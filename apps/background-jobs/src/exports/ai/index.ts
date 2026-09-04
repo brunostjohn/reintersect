@@ -10,9 +10,9 @@ import type { MultiExecuteAuth, ToolkitAuthType } from "#ai/schema";
 import type {
   AgentOnlyReintersectToolkit,
   ExecuteToolkit,
+  PrivateConversationToolkit,
   ReintersectToolkit,
 } from "#ai/tools/reintersectToolkit";
-import { Schema } from "effect";
 
 /** JSON object returned by Composio when a nested payload has no stable schema. */
 export type ComposioJsonObject = Record<string, unknown>;
@@ -350,6 +350,15 @@ export type AgentOnlyReintersectUITools = {
   };
 };
 
+type PrivateConversationToolkitTools = Toolkit.Tools<typeof PrivateConversationToolkit>;
+export type PrivateConversationToolName = keyof PrivateConversationToolkitTools;
+export type PrivateConversationUITools = {
+  [K in PrivateConversationToolName]: {
+    input: Tool.Parameters<PrivateConversationToolkitTools[K]>;
+    output: Tool.SuccessEncoded<PrivateConversationToolkitTools[K]>;
+  };
+};
+
 type ExecuteToolkitTools = Toolkit.Tools<typeof ExecuteToolkit>;
 export type ExecuteToolName = keyof ExecuteToolkitTools;
 export type ExecuteUITools = {
@@ -376,6 +385,7 @@ export type HarnessTools = HarnessSharedTools & ClaudeCodeHarnessTools & CodexHa
 export type AllTools = ComposioMetaUITools &
   ReintersectUITools &
   AgentOnlyReintersectUITools &
+  PrivateConversationUITools &
   ExecuteUITools &
   HarnessTools &
   InferUITools<typeof clientTools>;
@@ -395,9 +405,16 @@ export interface AgentMessageTiming {
   steps: AgentStepTiming[];
 }
 
+export interface AgentMessageUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
+
 export interface Metadata {
   timing?: AgentMessageTiming;
   traceId?: string;
+  usage?: AgentMessageUsage;
 }
 
 export type AgentErrorKind =
@@ -514,20 +531,4 @@ export type PartialObject<ObjectType extends object> = {
   [KeyType in keyof ObjectType]?: DeepPartialInternal<ObjectType[KeyType]>;
 };
 
-export const WebSearchCitationSchema = Schema.Struct({
-  id: Schema.String,
-  favicon: Schema.String.pipe(Schema.optional),
-  title: Schema.String.pipe(Schema.optional),
-  url: Schema.String,
-  image: Schema.String.pipe(Schema.optional),
-});
-
-export const WebSearchDataSchema = Schema.Struct({
-  answer: Schema.String,
-  citations: Schema.Array(WebSearchCitationSchema),
-});
-
-export const WebSearchSchema = Schema.Struct({
-  successful: Schema.Boolean,
-  data: Schema.optional(WebSearchDataSchema),
-});
+export { WebSearchArgumentsSchema, WebSearchResponseSchema } from "./webSearch.ts";

@@ -26,6 +26,58 @@ const runtimeCallback = <LAYERS, OPTIONS, RESULT>(
     ? async (options: OPTIONS) => await Runtime.runPromise(runtime)(callback(options))
     : undefined;
 
+const executeEffect =
+  <R>(
+    runtime: Runtime.Runtime<R>,
+    execute: (
+      input: unknown,
+      options: ToolExecutionOptions<Context>,
+    ) => Effect.Effect<unknown, unknown, R>,
+  ) =>
+  async (input: unknown, options: ToolExecutionOptions<Context>) =>
+    toJsonValue(
+      await Runtime.runPromise(runtime)(execute(input, options), { signal: options.abortSignal }),
+    );
+
+const executeStreamEffect =
+  <R>(
+    runtime: Runtime.Runtime<R>,
+    execute: (
+      input: unknown,
+      options: ToolExecutionOptions<Context>,
+    ) => Effect.Effect<unknown, unknown, R>,
+  ) =>
+  (input: unknown, options: ToolExecutionOptions<Context>) => ({
+    async *[Symbol.asyncIterator]() {
+      const result = await Runtime.runPromise(runtime)(execute(input, options), {
+        signal: options.abortSignal,
+      });
+
+      if (!isStream(result)) {
+        yield toJsonValue(result);
+        return;
+      }
+
+      const stream = result as Stream.Stream<unknown, unknown>;
+
+      yield* Stream.toAsyncIterable(Stream.map(stream, toJsonValue));
+    },
+  });
+
+const wrapExecute = <R>(options: {
+  readonly runtime: Runtime.Runtime<R>;
+  readonly execute?: (
+    input: unknown,
+    options: ToolExecutionOptions<Context>,
+  ) => Effect.Effect<unknown, unknown, R>;
+  readonly streaming?: boolean;
+}) => {
+  if (options.execute === undefined) return;
+  if (options.streaming) return executeStreamEffect(options.runtime, options.execute);
+
+  return executeEffect(options.runtime, options.execute);
+};
+
 export function tool<
   RUNTIME_LAYERS,
   ERRORS,
@@ -393,24 +445,12 @@ export function tool(tool: any): any {
     inputSchema,
     contextSchema,
     outputSchema,
+    streaming,
     ...rest
   } = tool;
   return toolVercel({
     ...rest,
-    execute: execute
-      ? async (input: any, options: any) => {
-          const result = await Runtime.runPromise(runtime)(execute(input, options));
-
-          if (isStream(result)) {
-            const validatedStream = result as Stream.Stream<any>;
-            const asyncIterable = Stream.toAsyncIterable(Stream.map(validatedStream, toJsonValue));
-
-            return asyncIterable;
-          }
-
-          return toJsonValue(result);
-        }
-      : undefined,
+    execute: wrapExecute({ runtime, execute, streaming }),
     onInputAvailable: runtimeCallback(runtime, onInputAvailable),
     onInputDelta: runtimeCallback(runtime, onInputDelta),
     onInputStart: runtimeCallback(runtime, onInputStart),

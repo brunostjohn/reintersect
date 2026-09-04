@@ -29,7 +29,7 @@ test.describe("pending client tools", () => {
       resolver.getByRole("button", { name: /One combined digest, roughly twice as long/ }),
     ).toBeVisible();
 
-    const freeText = resolver.getByPlaceholder("Answer in your own words...");
+    const freeText = resolver.getByPlaceholder("Answer in your own words…");
     await expect(freeText).toBeVisible();
     await expect(resolver.getByRole("button", { name: "Skip", exact: true })).toBeVisible();
 

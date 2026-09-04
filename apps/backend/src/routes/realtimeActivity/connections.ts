@@ -34,6 +34,10 @@ export interface ConnectionState {
   viewingDmMemberId: string | null;
   /** Validated agent conversation the client currently has open and visible. */
   viewingAgentConversationId: string | null;
+  /** Last targets written to the member's recent activity; blur and refocus never re-record. */
+  lastRecordedViewingPostId: string | null;
+  lastRecordedDmMemberId: string | null;
+  lastRecordedAgentConversationId: string | null;
   /** Typing scopes the client wants snapshots for, keyed by scope key. Validated. */
   watchedTypingScopes: Map<string, TypingScope>;
   /**
@@ -74,6 +78,9 @@ const makeState = (
   viewingPostId: null,
   viewingDmMemberId: null,
   viewingAgentConversationId: null,
+  lastRecordedViewingPostId: null,
+  lastRecordedDmMemberId: null,
+  lastRecordedAgentConversationId: null,
   watchedTypingScopes: new Map(),
   activeTyping: null,
   lastSentTyping: new Map(),

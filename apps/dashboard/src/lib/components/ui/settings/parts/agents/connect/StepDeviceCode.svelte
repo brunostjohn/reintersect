@@ -121,7 +121,7 @@
       <LoaderCircle class="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
       <p class="text-sm font-medium">Waiting for approval</p>
       <p class="max-w-[36ch] text-[13px] text-muted-foreground">
-        Approve the connection in the <ProviderDisplayName {provider} textOnly /> tab we just
+        Approve the connection in the <ProviderDisplayName {provider} textOnly /> tab that just
         opened.
       </p>
     </div>
@@ -134,7 +134,7 @@
   {#if isWaiting}
     {#if copyBlocked}
       <p class="text-center text-[13px] text-destructive" role="alert">
-        We couldn't reach your clipboard — select the code above and copy it yourself.
+        Couldn't reach your clipboard. Select the code above and copy it yourself.
       </p>
     {/if}
 

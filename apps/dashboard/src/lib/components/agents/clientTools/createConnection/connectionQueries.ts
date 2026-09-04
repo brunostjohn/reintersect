@@ -1,5 +1,9 @@
 import { Effect } from "effect";
-import { connectionsQueryKey, toolkitQueryKey } from "$lib/components/connections";
+import {
+  connectionsQueryKey,
+  presentToolkitSummary,
+  toolkitQueryKey,
+} from "$lib/components/connections";
 import { ConnectionsRPCClient, eq } from "$lib/effect";
 
 export const toolkitQueryOptions = (toolkitSlug: string) =>
@@ -9,7 +13,9 @@ export const toolkitQueryOptions = (toolkitSlug: string) =>
     queryFn: Effect.fnUntraced(function* () {
       const client = yield* ConnectionsRPCClient;
 
-      return yield* client.GetToolkit({ slug: toolkitSlug });
+      return yield* client
+        .GetToolkit({ slug: toolkitSlug })
+        .pipe(Effect.map(presentToolkitSummary));
     }),
   });
 

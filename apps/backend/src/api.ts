@@ -389,8 +389,20 @@ export const ZeroApi = HttpApiGroup.make("Zero")
       .middleware(OrgMiddleware),
   );
 
+const DomainJoinOfferSchema = Schema.NullOr(
+  Schema.Struct({
+    organizationId: Schema.String,
+    name: Schema.String,
+    logo: Schema.NullOr(Schema.String),
+    memberCount: Schema.Number,
+  }),
+);
+
 export const PartialAuthData = Schema.TaggedStruct("Partial", {
   hasOrganizations: Schema.Boolean,
+  domainJoinOffer: DomainJoinOfferSchema,
+  dismissedDomainJoinOffer: DomainJoinOfferSchema,
+  usesPublicEmailDomain: Schema.Boolean,
   session: SessionSchema,
   user: UserSchema,
 });
@@ -400,6 +412,9 @@ export const FullAuthData = Schema.TaggedStruct("Full", {
   user: UserSchema,
   org: OrgSchema,
   member: MemberSchema,
+  domainJoinOffer: DomainJoinOfferSchema,
+  dismissedDomainJoinOffer: DomainJoinOfferSchema,
+  usesPublicEmailDomain: Schema.Boolean,
   featurebase: TokenHashSchema,
   intercom: TokenHashSchema,
   meilisearch: TokenSchema,
@@ -502,6 +517,64 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .addError(GenericError)
       .addError(UnauthorizedError)
       .addError(RateLimitError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("codingCommandStream", "/chat/:id/commands/:commandId/stream")
+      .setPath(Schema.Struct({ id: Schema.String, commandId: Schema.String }))
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("codingCommandOutput", "/chat/:id/commands/:commandId/output")
+      .setPath(Schema.Struct({ id: Schema.String, commandId: Schema.String }))
+      .setUrlParams(
+        Schema.Struct({ afterCursor: Schema.optional(Schema.NumberFromString.pipe(Schema.int())) }),
+      )
+      .addSuccess(
+        Schema.Struct({
+          chunks: Schema.Array(
+            Schema.Struct({
+              cursor: Schema.NonNegativeInt,
+              stream: Schema.Literal("Stdout", "Stderr"),
+              content: Schema.String,
+            }),
+          ),
+          cursor: Schema.NonNegativeInt,
+          hasMore: Schema.Boolean,
+          totalBytes: Schema.NonNegativeInt,
+          totalLines: Schema.NonNegativeInt,
+        }),
+      )
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("codingCommandInput", "/chat/:id/commands/:commandId/input")
+      .setPath(Schema.Struct({ id: Schema.String, commandId: Schema.String }))
+      .setPayload(Schema.Struct({ input: Schema.String.pipe(Schema.maxLength(100_000)) }))
+      .addSuccess(Schema.Void)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("codingCommandStop", "/chat/:id/commands/:commandId/stop")
+      .setPath(Schema.Struct({ id: Schema.String, commandId: Schema.String }))
+      .addSuccess(Schema.Void)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
       .addError(NotFoundError)
       .middleware(PaidMiddleware),
   );

@@ -15,8 +15,11 @@
     ConnectionFlow,
     connectionStatusDisplay,
     connectionsQueryKey,
+    internalToolkitSlug,
+    presentToolkit,
+    publicToolkitSlug,
     seedConnection,
-    ToolkitLogo,
+    ToolkitPresentationIcon,
   } from "$lib/components/connections";
   import { useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
@@ -47,24 +50,33 @@
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
   const { toolkitSlug, purpose } = $derived(input);
+  const providerToolkitSlug = $derived(internalToolkitSlug(toolkitSlug));
 
   let resolved = $state(false);
   let watchId = $state<string | null>(null);
   let flowError = $state<string | null>(null);
 
-  const toolkitQuery = createQuery(() => toolkitQueryOptions(toolkitSlug));
+  const toolkitQuery = createQuery(() => toolkitQueryOptions(providerToolkitSlug));
   const connectionsQuery = createQuery(() => connectionsQueryOptions(ctx.memberId));
 
   const watchMutation = createMutation(() =>
-    watchConnectionMutationOptions({ chatId, messageId, toolCallId, toolkitSlug }),
+    watchConnectionMutationOptions({
+      chatId,
+      messageId,
+      toolCallId,
+      toolkitSlug: providerToolkitSlug,
+    }),
   );
   const stopMutation = createMutation(() => stopConnectionWatchMutationOptions());
 
-  const toolkitName = $derived(toolkitQuery.data?.name ?? toolkitSlug);
+  const toolkitName = $derived(
+    toolkitQuery.data?.name ?? presentToolkit({ slug: toolkitSlug, name: toolkitSlug }).name,
+  );
   const subtitle = $derived(connectionPurposeSentence({ toolkitName, purpose }));
   const activeConnection = $derived(
     connectionsQuery.data?.find(
-      (connection) => connection.toolkitSlug === toolkitSlug && connection.status === "ACTIVE",
+      (connection) =>
+        connection.toolkitSlug === providerToolkitSlug && connection.status === "ACTIVE",
     ),
   );
 
@@ -88,7 +100,9 @@
 
     const record = output.outcome === "cancelled" ? skip : submit;
 
-    await record(output).catch(() => undefined);
+    await record({ ...output, toolkitSlug: publicToolkitSlug(output.toolkitSlug) }).catch(
+      () => undefined,
+    );
   };
 
   let chosenScope = $state<ConnectionScope>("member");
@@ -98,7 +112,7 @@
       if (outcome.kind === "connected") {
         seedConnection(queryClient, connectionsQueryKey(ctx.memberId), {
           connectedAccountId: outcome.connectedAccountId,
-          toolkitSlug,
+          toolkitSlug: providerToolkitSlug,
           toolkitName,
           status: "ACTIVE",
           scope: outcome.scope,
@@ -125,10 +139,10 @@
     chosenScope = scope;
     abandonWatch();
 
-    const start = await flow.begin(toolkitSlug, scope);
+    const start = await flow.begin(providerToolkitSlug, scope);
 
     if (!start.ok) {
-      const reason = start.reason ?? `${toolkitName} could not be connected`;
+      const reason = start.reason ?? `Couldn't connect ${toolkitName}. Try again.`;
 
       if (start.isTerminal) return await finish({ toolkitSlug, outcome: "failed", reason });
 
@@ -173,7 +187,7 @@
 
 <div class="flex flex-col gap-3 p-2">
   <div class="flex items-start gap-3">
-    <ToolkitLogo slug={toolkitSlug} size="lg" class="mt-0.5" />
+    <ToolkitPresentationIcon slug={toolkitSlug} name={toolkitName} size="lg" class="mt-0.5" />
     <div class="flex min-w-0 flex-col gap-0.5">
       <p class="text-sm font-medium">
         Reintersect {agentNoun.title} would like to use {toolkitName}.

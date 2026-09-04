@@ -1,0 +1,231 @@
+import type { OnboardingMemberRole, OnboardingStepSlug } from "./steps";
+import { Array, Option } from "effect";
+import { getContext, setContext } from "svelte";
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { page } from "$app/state";
+import { analytics } from "$lib/analytics";
+import { useAuthContext } from "$lib/components/authGuard/context";
+import { HOME_LANDING_PATH } from "$lib/hooks";
+import {
+  nextStep,
+  OWNER_STEPS,
+  previousStep,
+  resolveOnboardingFlow,
+  stepAtPath,
+  stepsForFlow,
+} from "./steps";
+
+export const ONBOARDING_FINISH_PATH_STORAGE_KEY = "reintersect::onboarding::finishPath";
+
+const ONBOARDING_FLOW_CTX_KEY = "onboardingFlow";
+
+const MEMBER_ROLES = [
+  "owner",
+  "admin",
+  "member",
+] as const satisfies readonly OnboardingMemberRole[];
+
+const ROLE_FREE_STEPS = ["you", "workspace"] as const satisfies readonly OnboardingStepSlug[];
+
+type OnboardingStepEventName =
+  | "onboarding_back_clicked"
+  | "onboarding_finish_later_clicked"
+  | "onboarding_step_completed"
+  | "onboarding_step_skipped"
+  | "onboarding_step_viewed";
+
+type OnboardingAdvanceEventName = "onboarding_step_completed" | "onboarding_step_skipped";
+
+const memberRole = (role: string | undefined) =>
+  Array.findFirst(MEMBER_ROLES, (known) => known === role).pipe(Option.getOrUndefined);
+
+const ownerIndexOf = (slug: OnboardingStepSlug) =>
+  Array.findFirst(OWNER_STEPS, (step) => step.slug === slug).pipe(
+    Option.map((step) => step.index),
+    Option.getOrElse(() => OWNER_STEPS.length),
+  );
+
+const storedFinishPath = () =>
+  Option.fromNullable(sessionStorage.getItem(ONBOARDING_FINISH_PATH_STORAGE_KEY)).pipe(
+    Option.filter((path) => path.startsWith("/") && !path.startsWith("//")),
+  );
+
+export class OnboardingFlowState {
+  readonly #auth = useAuthContext();
+
+  #viewedSlug = $state<OnboardingStepSlug | undefined>(undefined);
+  #skipped = $state<readonly OnboardingStepSlug[]>([]);
+  #role = $state<OnboardingMemberRole | undefined>(undefined);
+  #roleResolved = $state(false);
+  #landingPath = $state<string>(HOME_LANDING_PATH);
+
+  readonly #hasMember = $derived(this.#auth.memberId.length > 0);
+  readonly #roleKnown = $derived(!this.#hasMember || this.#roleResolved);
+  readonly #flow = $derived(this.#roleKnown ? resolveOnboardingFlow(this.#role) : "owner");
+  readonly #steps = $derived(stepsForFlow(this.#flow, this.#auth.usesPublicEmailDomain));
+  readonly #current = $derived(stepAtPath(this.#steps, page.url.pathname));
+  readonly #index = $derived(
+    Option.match(this.#current, { onNone: () => 0, onSome: (step) => step.index }),
+  );
+  readonly #isFirst = $derived(this.#index === 0);
+  readonly #isLast = $derived(this.#index === this.#steps.length - 1);
+  readonly #roleFreeStep = $derived(
+    Option.match(this.#current, {
+      onNone: () => false,
+      onSome: (step) => Array.some(ROLE_FREE_STEPS, (slug) => slug === step.slug),
+    }),
+  );
+  readonly #awaitingRole = $derived(!(this.#roleKnown || this.#roleFreeStep));
+  readonly #canAdvance = $derived(!this.#awaitingRole && Option.isSome(this.#current));
+  readonly #redirectTarget = $derived.by(() => {
+    if (!this.#roleKnown) return Option.none<string>();
+
+    return stepAtPath(OWNER_STEPS, page.url.pathname).pipe(
+      Option.filter((step) => Option.isNone(stepAtPath(this.#steps, step.path))),
+      Option.map((step) =>
+        Array.findFirst(
+          this.#steps,
+          (available) => ownerIndexOf(available.slug) >= step.index,
+        ).pipe(
+          Option.match({ onNone: () => this.finishPath, onSome: (available) => available.path }),
+        ),
+      ),
+    );
+  });
+
+  get hasMember() {
+    return this.#hasMember;
+  }
+
+  get roleKnown() {
+    return this.#roleKnown;
+  }
+
+  get flow() {
+    return this.#flow;
+  }
+
+  get steps() {
+    return this.#steps;
+  }
+
+  get current() {
+    return this.#current;
+  }
+
+  get index() {
+    return this.#index;
+  }
+
+  get isFirst() {
+    return this.#isFirst;
+  }
+
+  get isLast() {
+    return this.#isLast;
+  }
+
+  get awaitingRole() {
+    return this.#awaitingRole;
+  }
+
+  get canAdvance() {
+    return this.#canAdvance;
+  }
+
+  get canFinishLater() {
+    return this.#hasMember;
+  }
+
+  get finishPath() {
+    return Option.getOrElse(storedFinishPath(), () => this.#landingPath);
+  }
+
+  get redirectTarget() {
+    return this.#redirectTarget;
+  }
+
+  syncRole = (role: string | undefined, complete: boolean) => {
+    this.#role = memberRole(role);
+    this.#roleResolved = complete;
+  };
+
+  syncLandingPath = (path: string) => {
+    this.#landingPath = path;
+  };
+
+  viewed = () => {
+    const step = Option.getOrUndefined(this.#current);
+    if (!step || this.#viewedSlug === step.slug) return;
+
+    this.#viewedSlug = step.slug;
+    this.#capture("onboarding_step_viewed", step.slug, step.index);
+  };
+
+  continue = () => this.#advance("onboarding_step_completed");
+
+  skip = () => this.#advance("onboarding_step_skipped");
+
+  back = () => {
+    const step = Option.getOrUndefined(this.#current);
+    if (!step) return;
+
+    const previous = previousStep(this.#steps, step.slug);
+    if (Option.isNone(previous)) return;
+
+    this.#capture("onboarding_back_clicked", step.slug, step.index);
+    void goto(resolve(previous.value.path));
+  };
+
+  finishLater = () => {
+    if (this.#awaitingRole) return;
+
+    const step = Option.getOrUndefined(this.#current);
+    const target = this.finishPath;
+
+    if (step) this.#capture("onboarding_finish_later_clicked", step.slug, step.index);
+
+    sessionStorage.removeItem(ONBOARDING_FINISH_PATH_STORAGE_KEY);
+    void goto(target);
+  };
+
+  #advance(event: OnboardingAdvanceEventName) {
+    if (!this.#canAdvance) return Promise.resolve();
+
+    const step = Option.getOrUndefined(this.#current);
+    if (!step) return Promise.resolve();
+
+    this.#capture(event, step.slug, step.index);
+
+    if (event === "onboarding_step_skipped") {
+      this.#skipped = Array.union(this.#skipped, [step.slug]);
+    }
+
+    const next = nextStep(this.#steps, step.slug);
+    if (Option.isNone(next)) {
+      analytics.capture("onboarding_completed", {
+        flow: this.#flow,
+        skipped_steps: this.#skipped.length,
+        total_steps: this.#steps.length,
+      });
+      return goto(this.finishPath);
+    }
+
+    return goto(resolve(next.value.path));
+  }
+
+  #capture(event: OnboardingStepEventName, step: OnboardingStepSlug, stepIndex: number) {
+    analytics.capture(event, { step, flow: this.#flow, step_index: stepIndex });
+  }
+}
+
+export const provideOnboardingFlow = () =>
+  setContext(ONBOARDING_FLOW_CTX_KEY, new OnboardingFlowState());
+
+export const useOnboardingFlow = () => {
+  const flow = getContext<OnboardingFlowState | undefined>(ONBOARDING_FLOW_CTX_KEY);
+  if (!flow) throw new Error("useOnboardingFlow was called outside provideOnboardingFlow");
+
+  return flow;
+};

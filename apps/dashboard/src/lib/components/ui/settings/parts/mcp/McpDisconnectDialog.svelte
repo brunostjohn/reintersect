@@ -18,8 +18,8 @@
       <ResponsiveDialog.Title>Disconnect {name}?</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
         {name}
-        will lose access to your circles and conversations, and the token we stored is deleted. You
-        can connect it again at any time.
+        will lose access to your circles and conversations, and its stored token is deleted. You can
+        connect it again at any time.
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>

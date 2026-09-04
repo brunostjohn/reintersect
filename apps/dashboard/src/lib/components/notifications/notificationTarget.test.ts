@@ -54,8 +54,35 @@ describe("resolveNotificationPrefetchTarget", () => {
     });
   });
 
+  it("resolves an agent conversation target from an agent attention href", () => {
+    expect(
+      resolveNotificationPrefetchTarget(
+        "https://app.reintersect.com/agents/conversation-3",
+        APP_URL,
+      ),
+    ).toEqual({ kind: "agent", conversationId: "conversation-3" });
+  });
+
+  it("resolves an agent conversation target from a relative agent href", () => {
+    expect(resolveNotificationPrefetchTarget("/agents/conversation-4", APP_URL)).toEqual({
+      kind: "agent",
+      conversationId: "conversation-4",
+    });
+  });
+
+  it("keeps the agent conversation target when the href carries a message permalink", () => {
+    expect(
+      resolveNotificationPrefetchTarget("/agents/conversation-5#message-turn-5", APP_URL),
+    ).toEqual({ kind: "agent", conversationId: "conversation-5" });
+  });
+
+  it("does not treat the agent conversation list as a conversation", () => {
+    expect(resolveNotificationPrefetchTarget("/agents/all", APP_URL)).toBeUndefined();
+  });
+
   it("does not preload unrelated notifications", () => {
     expect(resolveNotificationPrefetchTarget("/people", APP_URL)).toBeUndefined();
     expect(resolveNotificationPrefetchTarget("/settings", APP_URL)).toBeUndefined();
+    expect(resolveNotificationPrefetchTarget("/agents", APP_URL)).toBeUndefined();
   });
 });

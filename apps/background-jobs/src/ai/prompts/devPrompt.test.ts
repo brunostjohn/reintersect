@@ -5,6 +5,7 @@ import { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 import { EXECUTE_RUNS_SECTION } from "./executeSection";
 import {
   AGENT_GLOSSARY_SECTION,
+  ATTACHMENTS_SECTION,
   attributionSection,
   CHAT_ROLE_LINE,
   CONNECTED_APPS_SECTION,
@@ -14,11 +15,12 @@ import {
   RESPONSE_BEHAVIOR_SECTION,
   SEARCH_DISCIPLINE_SECTION,
   SYSTEM_METADATA_SECTION,
+  TASK_TRACKING_SECTION,
   WEB_RESEARCH_SECTION,
 } from "./sections";
 
 const PUBLISHED_REINTERSECT_AGENT_SHA256 =
-  "72345add8caf65c56ece017ba2b67ec9cf2293748eb37377ba41fa84f1901ad0";
+  "9d9dabed34acf446111fd6ea115c792931ecd06d56fe6f6c2e9e7fd27a692060";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -34,6 +36,7 @@ const SHARED_SECTIONS = [
   CONNECTED_APPS_SECTION,
   PROGRESS_UPDATES_SECTION,
   SYSTEM_METADATA_SECTION,
+  ATTACHMENTS_SECTION,
   RESPONSE_BEHAVIOR_SECTION,
 ];
 
@@ -96,6 +99,26 @@ describe("DEV_EXECUTE_PROMPT", () => {
       "Saying nothing is the right\nanswer when nothing has changed",
     );
     expect(PROGRESS_UPDATES_SECTION).toContain("never the\nanswer and never the final report");
+  });
+
+  it("tracks work as a todo list rather than a plan", () => {
+    expect(TASK_TRACKING_SECTION).toContain("Write the list only once you know the concrete");
+    expect(TASK_TRACKING_SECTION).toContain("never before the reading, searching, or");
+    expect(TASK_TRACKING_SECTION).toContain('never a placeholder like "investigate"');
+    expect(TASK_TRACKING_SECTION).toContain("Write the todo list with SetTodos as soon as");
+    expect(TASK_TRACKING_SECTION).toContain(
+      "SetTodos again only when the list itself changes shape",
+    );
+    expect(TASK_TRACKING_SECTION).not.toMatch(/\bplan\b/i);
+  });
+
+  it("keeps the connected-app implementation vendor out of user-facing prose", () => {
+    expect(CONNECTED_APPS_SECTION).toContain('call it "Web search"');
+    expect(CONNECTED_APPS_SECTION).toContain(
+      'Describe the integration\nplatform as "connected apps"',
+    );
+    expect(CONNECTED_APPS_SECTION.toLowerCase()).not.toContain("composio");
+    expect(CONNECTED_APPS_SECTION).toContain("Never mention provider vendors");
   });
 
   it("puts attribution after the external-source rules and before system metadata", () => {

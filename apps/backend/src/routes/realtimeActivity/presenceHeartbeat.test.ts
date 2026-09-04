@@ -22,6 +22,9 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     viewingDmMemberId: null,
     viewingAgentConversationId: null,
     viewingPostId: null,
+    lastRecordedViewingPostId: null,
+    lastRecordedDmMemberId: null,
+    lastRecordedAgentConversationId: null,
     watchedTypingScopes: new Map(),
   };
 });

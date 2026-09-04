@@ -1,13 +1,28 @@
 import type { TextStreamPart, ToolSet } from "ai";
-import type { AgentMessageTiming, AgentUIMessage } from "#exports/ai/index";
+import type { AgentMessageTiming, AgentMessageUsage, AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref, TestClock } from "effect";
 import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
 
-const chunk = (type: string) => ({ type }) as unknown as TextStreamPart<ToolSet>;
+const chunk = (type: string, extra?: Record<string, unknown>) =>
+  ({ type, ...extra }) as unknown as TextStreamPart<ToolSet>;
 
-const assistantMessage = (timing?: AgentMessageTiming) =>
-  ({ id: "assistant-1", role: "assistant", parts: [], metadata: { timing } }) as AgentUIMessage;
+const usage = (inputTokens: number, outputTokens: number): AgentMessageUsage => ({
+  inputTokens,
+  outputTokens,
+  totalTokens: inputTokens + outputTokens,
+});
+
+const finishStep = (stepUsage: AgentMessageUsage = usage(0, 0)) =>
+  chunk("finish-step", { usage: stepUsage });
+
+const assistantMessage = (timing?: AgentMessageTiming, carriedUsage?: AgentMessageUsage) =>
+  ({
+    id: "assistant-1",
+    role: "assistant",
+    parts: [],
+    metadata: { timing, usage: carriedUsage },
+  }) as AgentUIMessage;
 
 const userMessage = () =>
   ({ id: "user-1", role: "user", parts: [{ type: "text", text: "hi" }] }) as AgentUIMessage;
@@ -22,9 +37,19 @@ describe("makeMessageTiming", () => {
       };
 
       yield* TestClock.adjust("5 minutes");
-      const timing = yield* makeMessageTiming([userMessage(), assistantMessage(carried)]);
+      const meta = yield* makeMessageTiming([userMessage(), assistantMessage(carried)]);
 
-      expect(yield* Ref.get(timing)).toEqual(carried);
+      expect((yield* Ref.get(meta)).timing).toEqual(carried);
+    }),
+  );
+
+  it.effect("resumes the usage of the assistant message it continues", () =>
+    Effect.gen(function* () {
+      const carried = { startedAt: 1000, steps: [] };
+
+      const meta = yield* makeMessageTiming([assistantMessage(carried, usage(1200, 40))]);
+
+      expect((yield* Ref.get(meta)).usage).toEqual(usage(1200, 40));
     }),
   );
 
@@ -37,11 +62,11 @@ describe("makeMessageTiming", () => {
       };
 
       yield* TestClock.adjust("5 minutes");
-      const timing = yield* makeMessageTiming([assistantMessage(carried)]);
+      const meta = yield* makeMessageTiming([assistantMessage(carried)]);
 
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
       yield* TestClock.adjust("3 seconds");
-      const closed = yield* recordStreamTiming({ part: chunk("finish-step"), timing });
+      const closed = yield* recordStreamTiming({ part: finishStep(), meta });
 
       expect(closed?.timing?.steps).toEqual([
         { startedAt: 0, finishedAt: 5000 },
@@ -58,17 +83,17 @@ describe("makeMessageTiming", () => {
       const empty = yield* makeMessageTiming([]);
       const trailingUser = yield* makeMessageTiming([assistantMessage(carried), userMessage()]);
 
-      expect(yield* Ref.get(empty)).toEqual({ startedAt: 2000, steps: [] });
-      expect(yield* Ref.get(trailingUser)).toEqual({ startedAt: 2000, steps: [] });
+      expect((yield* Ref.get(empty)).timing).toEqual({ startedAt: 2000, steps: [] });
+      expect((yield* Ref.get(trailingUser)).timing).toEqual({ startedAt: 2000, steps: [] });
     }),
   );
 
   it.effect("anchors a fresh turn to the start the sender published", () =>
     Effect.gen(function* () {
       yield* TestClock.adjust("2 seconds");
-      const timing = yield* makeMessageTiming([], 500);
+      const meta = yield* makeMessageTiming([], 500);
 
-      expect(yield* Ref.get(timing)).toEqual({ startedAt: 500, steps: [] });
+      expect((yield* Ref.get(meta)).timing).toEqual({ startedAt: 500, steps: [] });
     }),
   );
 
@@ -81,18 +106,18 @@ describe("makeMessageTiming", () => {
       };
 
       yield* TestClock.adjust("5 minutes");
-      const timing = yield* makeMessageTiming([assistantMessage(carried)], 290_000);
+      const meta = yield* makeMessageTiming([assistantMessage(carried)], 290_000);
 
-      expect(yield* Ref.get(timing)).toEqual(carried);
+      expect((yield* Ref.get(meta)).timing).toEqual(carried);
     }),
   );
 
   it.effect("starts fresh when the continued message never recorded timing", () =>
     Effect.gen(function* () {
       yield* TestClock.adjust("2 seconds");
-      const timing = yield* makeMessageTiming([assistantMessage()]);
+      const meta = yield* makeMessageTiming([assistantMessage()]);
 
-      expect(yield* Ref.get(timing)).toEqual({ startedAt: 2000, steps: [] });
+      expect((yield* Ref.get(meta)).timing).toEqual({ startedAt: 2000, steps: [] });
     }),
   );
 });
@@ -100,19 +125,19 @@ describe("makeMessageTiming", () => {
 describe("recordStreamTiming", () => {
   it.effect("emits nothing for chunks between step boundaries", () =>
     Effect.gen(function* () {
-      const timing = yield* makeMessageTiming([]);
+      const meta = yield* makeMessageTiming([]);
 
-      expect(yield* recordStreamTiming({ part: chunk("text-delta"), timing })).toBeUndefined();
-      expect(yield* recordStreamTiming({ part: chunk("reasoning-delta"), timing })).toBeUndefined();
+      expect(yield* recordStreamTiming({ part: chunk("text-delta"), meta })).toBeUndefined();
+      expect(yield* recordStreamTiming({ part: chunk("reasoning-delta"), meta })).toBeUndefined();
     }),
   );
 
   it.effect("backdates the first step to the message start so the wait for the model counts", () =>
     Effect.gen(function* () {
-      const timing = yield* makeMessageTiming([]);
+      const meta = yield* makeMessageTiming([]);
 
       yield* TestClock.adjust("2 seconds");
-      const opened = yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      const opened = yield* recordStreamTiming({ part: chunk("start-step"), meta });
 
       expect(opened?.timing?.steps).toEqual([{ startedAt: 0, finishedAt: 0 }]);
     }),
@@ -121,12 +146,12 @@ describe("recordStreamTiming", () => {
   it.effect("spans a whole anchored turn from the moment the sender saw it start", () =>
     Effect.gen(function* () {
       yield* TestClock.adjust("2 seconds");
-      const timing = yield* makeMessageTiming([], 500);
+      const meta = yield* makeMessageTiming([], 500);
 
       yield* TestClock.adjust("3 seconds");
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
       yield* TestClock.adjust("6 seconds");
-      const closed = yield* recordStreamTiming({ part: chunk("finish-step"), timing });
+      const closed = yield* recordStreamTiming({ part: finishStep(), meta });
 
       expect(closed?.timing?.steps).toEqual([{ startedAt: 500, finishedAt: 11_000 }]);
     }),
@@ -134,16 +159,16 @@ describe("recordStreamTiming", () => {
 
   it.effect("closes each step at the moment its finish chunk arrives", () =>
     Effect.gen(function* () {
-      const timing = yield* makeMessageTiming([]);
+      const meta = yield* makeMessageTiming([]);
 
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
       yield* TestClock.adjust("3 seconds");
-      const afterFirst = yield* recordStreamTiming({ part: chunk("finish-step"), timing });
+      const afterFirst = yield* recordStreamTiming({ part: finishStep(), meta });
 
       yield* TestClock.adjust("1 second");
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
       yield* TestClock.adjust("5 seconds");
-      const afterSecond = yield* recordStreamTiming({ part: chunk("finish-step"), timing });
+      const afterSecond = yield* recordStreamTiming({ part: finishStep(), meta });
 
       expect(afterFirst?.timing?.steps).toEqual([{ startedAt: 0, finishedAt: 3000 }]);
       expect(afterSecond?.timing?.steps).toEqual([
@@ -153,15 +178,42 @@ describe("recordStreamTiming", () => {
     }),
   );
 
+  it.effect("captures each step's usage so the latest request's context size wins", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
+      const afterFirst = yield* recordStreamTiming({ part: finishStep(usage(1000, 50)), meta });
+
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
+      const afterSecond = yield* recordStreamTiming({ part: finishStep(usage(1800, 90)), meta });
+
+      expect(afterFirst?.usage).toEqual(usage(1000, 50));
+      expect(afterSecond?.usage).toEqual(usage(1800, 90));
+    }),
+  );
+
+  it.effect("keeps the last step's usage when the stream finishes", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
+      yield* recordStreamTiming({ part: finishStep(usage(1800, 90)), meta });
+      const finished = yield* recordStreamTiming({ part: chunk("finish"), meta });
+
+      expect(finished?.usage).toEqual(usage(1800, 90));
+    }),
+  );
+
   it.effect("stamps the message start on the first chunk and the end on the last", () =>
     Effect.gen(function* () {
       yield* TestClock.adjust("2 seconds");
-      const timing = yield* makeMessageTiming([]);
+      const meta = yield* makeMessageTiming([]);
 
-      const started = yield* recordStreamTiming({ part: chunk("start"), timing });
+      const started = yield* recordStreamTiming({ part: chunk("start"), meta });
 
       yield* TestClock.adjust("7 seconds");
-      const finished = yield* recordStreamTiming({ part: chunk("finish"), timing });
+      const finished = yield* recordStreamTiming({ part: chunk("finish"), meta });
 
       expect(started?.timing).toEqual({ startedAt: 2000, steps: [] });
       expect(finished?.timing).toEqual({ startedAt: 2000, finishedAt: 9000, steps: [] });
@@ -170,14 +222,14 @@ describe("recordStreamTiming", () => {
 
   it.effect("leaves finishedAt absent when the stream is cancelled mid-step", () =>
     Effect.gen(function* () {
-      const timing = yield* makeMessageTiming([]);
+      const meta = yield* makeMessageTiming([]);
 
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
       yield* TestClock.adjust("4 seconds");
-      const closed = yield* recordStreamTiming({ part: chunk("finish-step"), timing });
+      const closed = yield* recordStreamTiming({ part: finishStep(), meta });
 
       yield* TestClock.adjust("6 seconds");
-      yield* recordStreamTiming({ part: chunk("start-step"), timing });
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
 
       expect(closed?.timing?.finishedAt).toBeUndefined();
       expect(closed?.timing?.steps.at(-1)?.finishedAt).toBe(4000);

@@ -27,8 +27,15 @@ export {
 } from "./blockTags";
 export { BUILTIN_MARKDOWN_PROMPT } from "./builtinMarkdownPrompt";
 export { AGENT_INLINE_TAG_NAMES, AGENT_MDX_CATALOG, type AgentTagName } from "./catalog";
-export { AGENT_MARKDOWN_CATALOG_PROMPT } from "./catalogPrompt";
 export { CHART_META, type ChartAttrs, POINT_META, type PointAttrs } from "./chartTags";
+export {
+  type ComponentAttribute,
+  type ComponentDetail,
+  type ComponentDetails,
+  type ComponentSummary,
+  describeComponents,
+} from "./componentDetails";
+export { AGENT_RICH_RESPONSES_PROMPT } from "./componentIndex";
 export {
   COMPARISON_META,
   type ComparisonAttrs,
@@ -42,10 +49,19 @@ export {
 export {
   BADGE_META,
   type BadgeAttrs,
+  CITE_META,
+  type CiteAttrs,
   KBD_META,
   type KbdAttrs,
   MENTION_META,
   type MentionAttrs,
 } from "./inlineTags";
-export { GALLERY_META, type GalleryAttrs, IMAGE_META, type ImageAttrs } from "./mediaTags";
+export {
+  FILE_DOWNLOAD_META,
+  type FileDownloadAttrs,
+  GALLERY_META,
+  type GalleryAttrs,
+  IMAGE_META,
+  type ImageAttrs,
+} from "./mediaTags";
 export { isAllowedAgentHref } from "./urlPolicy";

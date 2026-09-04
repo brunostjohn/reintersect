@@ -2,7 +2,7 @@ import type { Milestone } from "#schema/marketing";
 import type { MAILING_LISTS_TO_ID, MILESTONES } from "#services/marketing/constants";
 import type { Event, EventPayload } from "#services/marketing/events";
 
-export type UserSource = "selfOnboarded" | "waitlist" | "invited";
+export type UserSource = "selfOnboarded" | "waitlist" | "invited" | "autoJoined";
 export type MemberSource = "createdWorkspace" | "invited";
 
 export type MilestoneProperty = (typeof MILESTONES)[Milestone]["property"];
@@ -34,6 +34,9 @@ export type UserProperties = {
   firstDmReactionAt?: string;
   firstInviteAcceptedAt?: string;
   firstCircleJoinedAt?: string;
+  firstProviderConnectedAt?: string;
+  firstConnectorConnectedAt?: string;
+  firstAgentRunAt?: string;
   trialEndsAt?: string;
   convertedAt?: string;
   churnedAt?: string | null;

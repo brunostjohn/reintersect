@@ -45,6 +45,7 @@ const deps: ConversationSessionDeps = {
   modelReasoningEffort: () => undefined,
   analyticsSessionId: () => "session-1",
   resumeSeed: () => undefined,
+  ongoingStreamId: () => null,
 };
 
 interface SendRequestOptions {
@@ -221,7 +222,7 @@ describe("ConversationSession", () => {
     expect(session.sendRejection?.retryable).toBe(false);
   });
 
-  it("retryTransport regenerates on a trailing assistant message and reattaches otherwise", () => {
+  it("retryTransport regenerates on a dead trailing assistant message and reattaches otherwise", () => {
     const session = makeSession("convo-a");
     session.chat.resumeStream = vi.fn(async () => {});
     session.chat.regenerate = vi.fn(async () => {});
@@ -259,6 +260,35 @@ describe("ConversationSession", () => {
     });
   });
 
+  it("retryTransport resumes a still-live stream instead of regenerating", () => {
+    const session = new ConversationSession({
+      id: "convo-a",
+      resetToken: 0,
+      seedMessages: [],
+      deps: { ...deps, ongoingStreamId: () => "stream-1" },
+    });
+    session.chat.resumeStream = vi.fn(async () => {});
+    session.chat.regenerate = vi.fn(async () => {});
+    session.reconnects = { streamId: "stream-1", attempts: 8 };
+
+    session.chat.messages = [userMessage("m1"), assistantMessage("m2")];
+    session.retryTransport();
+    expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
+    expect(session.chat.regenerate).not.toHaveBeenCalled();
+    expect(session.reconnects).toEqual({ streamId: "", attempts: 0 });
+  });
+
+  it("attachToStream clears a lingering error before resuming", () => {
+    const session = makeSession("convo-a");
+    session.chat.resumeStream = vi.fn(async () => {});
+    session.chat.clearError = vi.fn();
+    Object.defineProperty(session.chat, "status", { value: "error", configurable: true });
+
+    session.attachToStream();
+    expect(session.chat.clearError).toHaveBeenCalledTimes(1);
+    expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
+  });
+
   it("setModelOverrides records the full override set", () => {
     const session = makeSession("convo-a");
 
@@ -271,7 +301,7 @@ describe("ConversationSession", () => {
 });
 
 describe("attachToStream seeding", () => {
-  it("the AI SDK continues a trailing assistant message on resume", async () => {
+  it("a resumed stream with a new message id starts a fresh assistant message", async () => {
     const chat = new Chat<AgentUIMessage>({
       id: "convo-a",
       messages: [completedAssistant("a1", "First reply")],
@@ -281,7 +311,8 @@ describe("attachToStream seeding", () => {
     await chat.resumeStream();
 
     expect(chat.messages.map(({ id }) => id)).toEqual(["a1", "a2"]);
-    expect(textOf(chat.messages[1] as AgentUIMessage)).toEqual(["First reply", "Second reply"]);
+    expect(textOf(chat.messages[0] as AgentUIMessage)).toEqual(["First reply"]);
+    expect(textOf(chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
   });
 
   it("seeds a foreign attach from Zero so the stream continues the empty placeholder", async () => {

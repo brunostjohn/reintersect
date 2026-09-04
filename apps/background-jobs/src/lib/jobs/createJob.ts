@@ -56,4 +56,5 @@ export const createJob = <
     client: makeClient<Fields>({ id, ...options }),
     payload,
     run,
+    onFinalFailure,
   }) as const;

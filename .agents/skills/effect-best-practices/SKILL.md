@@ -51,6 +51,8 @@ and platform adapters for most infrastructure.
   Effect caller explicitly composes a retry.
 - Use structured `Effect.log*`, span annotations, and safe identifiers. Never log secrets, tokens,
   document bodies, signed URLs, or binary payloads.
+- Load `product-analytics` for user-observable outcomes. Capture backend-owned outcomes inside
+  Effect at the authoritative post-commit boundary and keep analytics delivery non-blocking.
 
 ## Services and layers
 
@@ -182,3 +184,4 @@ running its CLI.
 - Could Effect collections, `Match`, or `Option` remove mutation or branching?
 - Are platform IO, time, and config represented as services?
 - Do focused tests cover failure, cleanup, interruption, and layer substitution?
+- Do changed user outcomes have one privacy-safe analytics owner and a non-blocking capture test?

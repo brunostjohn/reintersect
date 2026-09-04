@@ -57,7 +57,7 @@
       <ResponsiveDialog.Title>Disconnect {displayName}?</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
         {agentNoun.title}
-        runs will stop using your {displayName} subscription, and the credentials we stored are
+        runs will stop using your {displayName} subscription, and the stored credentials are
         deleted. You can reconnect at any time.
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
@@ -72,7 +72,7 @@
       >
         {#if disconnectMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Please wait...
+          Disconnecting…
         {:else}
           Disconnect
         {/if}

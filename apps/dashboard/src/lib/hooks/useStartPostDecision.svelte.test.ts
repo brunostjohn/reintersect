@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   decide: vi.fn((args: unknown) => args),
   createId: vi.fn(),
   standardErrorHandler: vi.fn(),
+  capture: vi.fn(),
 }));
 
 vi.mock("@paralleldrive/cuid2", () => ({
@@ -24,6 +25,8 @@ vi.mock("$lib/components/zero", () => ({
 vi.mock("$lib/utils", () => ({
   standardErrorHandler: mocks.standardErrorHandler,
 }));
+
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 
 beforeEach(() => {
   mocks.createId.mockReturnValueOnce("run-id").mockReturnValueOnce("decision-id");
@@ -44,6 +47,9 @@ describe("useStartPostDecision", () => {
     const start = useStartPostDecision();
     const result = await start({
       postId: "post-id",
+      teamId: "team-id",
+      source: "reply_menu",
+      isUpdate: true,
       mode: "reply_and_resolve",
       replyId: "reply-id",
     });
@@ -56,6 +62,41 @@ describe("useStartPostDecision", () => {
       anchorReplyId: "reply-id",
       resolutionNote: null,
     });
+    expect(mocks.capture).toHaveBeenCalledWith("decision_requested", {
+      post_id: "post-id",
+      circle_id: "team-id",
+      source: "reply_menu",
+      mode: "reply_and_resolve",
+      has_resolution_note: false,
+      is_update: true,
+    });
+  });
+
+  it("reports a retry of an existing decision with its resolution note", async () => {
+    const server = Promise.withResolvers<MutatorResultDetails>();
+    mocks.mutate.mockReturnValue({
+      client: Promise.resolve({ type: "success" }),
+      server: server.promise,
+    });
+
+    const start = useStartPostDecision();
+    await start({
+      postId: "post-id",
+      teamId: "team-id",
+      source: "retry",
+      isUpdate: true,
+      mode: "resolve",
+      resolutionNote: { type: "doc" },
+    });
+
+    expect(mocks.capture).toHaveBeenCalledWith("decision_requested", {
+      post_id: "post-id",
+      circle_id: "team-id",
+      source: "retry",
+      mode: "retry",
+      has_resolution_note: true,
+      is_update: true,
+    });
   });
 
   it("reports authoritative failure in the background", async () => {
@@ -67,7 +108,15 @@ describe("useStartPostDecision", () => {
     });
 
     const start = useStartPostDecision();
-    await expect(start({ postId: "post-id", mode: "resolve" })).resolves.toBe(true);
+    await expect(
+      start({
+        postId: "post-id",
+        teamId: "team-id",
+        source: "resolve_dialog",
+        isUpdate: false,
+        mode: "resolve",
+      }),
+    ).resolves.toBe(true);
 
     server.resolve({ type: "error", error });
     await server.promise;

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { DECISION_PIPELINE_VERSION } from "@reintersect/decisions";
-import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  AiObservabilityTestLayer,
+  AnalyticsTestLayer,
+  PosthogTest,
+} from "@reintersect/effect/test";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { isCurrentDecisionCheckpoint, loadActiveDecisionRun } from "./runState";
@@ -73,6 +77,7 @@ const makePrismaLayer = (run: ReturnType<typeof makeRun>) => {
       },
     } as never),
     AiObservabilityTestLayer,
+    AnalyticsTestLayer,
   );
 
   return { layer, updateMany, updatePrivate, upsertPrivate };
@@ -157,7 +162,7 @@ describe("decision run versions", () => {
       expect(trace).toMatchObject({
         distinctId: "user-1",
         event: "$ai_trace",
-        groups: { company: "org-1", team: "team-1" },
+        groups: { organization: "org-1", team: "team-1" },
         properties: {
           $ai_trace_id: "run-1",
           $ai_session_id: "post-1",

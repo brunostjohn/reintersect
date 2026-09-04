@@ -7,6 +7,7 @@ import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessage from "$lib/components/agents/messages/AssistantMessage.svelte";
 import { markSendReveal } from "$lib/components/agents/model/sendReveal";
+import { HEIGHT_PIN_REARM_MS } from "$lib/components/agents/parts/heightPin";
 
 interface FlagResult {
   key: string;
@@ -59,10 +60,22 @@ class TestResizeObserver {
   observe = vi.fn();
   unobserve = vi.fn();
 
-  constructor() {
+  readonly callback: ResizeObserverCallback;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
     TestResizeObserver.instances.push(this);
   }
 }
+
+const rootHeight = { current: 0 };
+
+const resizeRootTo = (height: number) => {
+  rootHeight.current = height;
+
+  const [observer] = TestResizeObserver.instances;
+  observer?.callback([], observer as unknown as ResizeObserver);
+};
 
 class TestAnimation {
   currentTime = 0;
@@ -109,6 +122,18 @@ const reasoningPart = (state: "streaming" | "done") =>
     state,
   }) as AllParts;
 
+const progressUpdatePart = (update: string) =>
+  ({
+    type: "tool-ReportProgress",
+    ...toolInvocation({
+      state: "output-available",
+      toolCallId: "progress-1",
+      input: { update },
+      output: { acknowledged: true },
+      errorText: "",
+    }),
+  }) as AllParts;
+
 const workbenchPart = (state: "input-streaming" | "input-available" = "input-available") =>
   ({
     type: "tool-COMPOSIO_REMOTE_WORKBENCH" as const,
@@ -129,6 +154,7 @@ interface MessagePropsOptions {
   timing?: AgentMessageTiming;
   isLastMessage?: boolean;
   turnSettled?: boolean;
+  isCompactionPending?: boolean;
 }
 
 const messageProps = ({
@@ -139,6 +165,7 @@ const messageProps = ({
   timing,
   isLastMessage = true,
   turnSettled = false,
+  isCompactionPending = false,
 }: MessagePropsOptions) => {
   const message = {
     id: messageId,
@@ -155,6 +182,7 @@ const messageProps = ({
       lastAssistantMessageId: undefined,
     },
     turnSettled,
+    isCompactionPending,
     feedbackApi: { clear: vi.fn(() => Promise.resolve()), set: vi.fn(() => Promise.resolve()) },
     turnRewrite: { regenerate: vi.fn() },
     conversationId: undefined,
@@ -166,7 +194,11 @@ const messageProps = ({
 
 beforeEach(() => {
   TestResizeObserver.instances = [];
+  rootHeight.current = 0;
   vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    () => rootHeight.current,
+  );
   Object.defineProperty(Element.prototype, "animate", {
     configurable: true,
     value: vi.fn(() => new TestAnimation()),
@@ -179,10 +211,11 @@ afterEach(() => {
   posthogMock.results.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "animate");
 });
 
-const CHAIN_ROW = /Worked for|Worked on it|Working\.\.\./;
+const CHAIN_ROW = /Worked for|Worked on it|Working…/;
 
 const summaryTrigger = () => screen.queryByRole("button", { name: CHAIN_ROW });
 
@@ -204,7 +237,7 @@ describe("AssistantMessage chain activity", () => {
 
     expect(summaryTrigger()?.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("Searched for a tool that can find issues.")).toBeTruthy();
-    expect(screen.getAllByText("Using workbench to inspect the data...")).toHaveLength(1);
+    expect(screen.getAllByText("Using workbench to inspect the data…")).toHaveLength(1);
   });
 
   it("ticks the live row from the chain's own step start and never counts backwards", async () => {
@@ -215,11 +248,11 @@ describe("AssistantMessage chain activity", () => {
     const parts = [stepStart(), workbenchPart()];
     const view = render(AssistantMessage, messageProps({ parts, timing }));
 
-    expect(screen.getByRole("button", { name: "Working... (20s)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Working… (20s)" })).toBeTruthy();
 
     await vi.advanceTimersByTimeAsync(4000);
 
-    expect(screen.getByRole("button", { name: "Working... (24s)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Working… (24s)" })).toBeTruthy();
 
     await view.rerender(
       messageProps({
@@ -302,7 +335,7 @@ describe("AssistantMessage chain activity", () => {
 
     await vi.advanceTimersByTimeAsync(9000);
 
-    expect(screen.getByRole("button", { name: "Working... (29s)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Working… (29s)" })).toBeTruthy();
 
     await view.rerender(messageProps({ parts: [...parts, textPart("Here you go.")], timing }));
 
@@ -327,7 +360,39 @@ describe("AssistantMessage chain activity", () => {
 
     expect(earlier?.getAttribute("aria-expanded")).toBe("false");
     expect(trailing?.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Using workbench to inspect the data...")).toBeTruthy();
+    expect(screen.getByText("Using workbench to inspect the data…")).toBeTruthy();
+  });
+
+  it("settles a chain behind a progress update while the response remains active", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(30_000);
+
+    render(
+      AssistantMessage,
+      messageProps({
+        parts: [
+          stepStart(10_000),
+          reasoningPart("done"),
+          progressUpdatePart("The first phase is complete."),
+          stepStart(20_000),
+          workbenchPart(),
+        ],
+        timing: {
+          startedAt: 10_000,
+          steps: [
+            { startedAt: 10_000, finishedAt: 10_000 },
+            { startedAt: 20_000, finishedAt: 20_000 },
+          ],
+        },
+      }),
+    );
+
+    const [completed, active] = screen.getAllByRole("button", { name: CHAIN_ROW });
+
+    expect(completed?.textContent).toContain("Worked on it.");
+    expect(completed?.getAttribute("aria-expanded")).toBe("false");
+    expect(active?.textContent).toContain("Working… (10s)");
+    expect(active?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("mounts persisted chains closed but leaves them expandable", async () => {
@@ -343,6 +408,7 @@ describe("AssistantMessage chain activity", () => {
     const trigger = summaryTrigger();
 
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Searched for a tool that can find issues.")).toBeNull();
 
     await fireEvent.click(trigger as HTMLElement);
 
@@ -409,7 +475,7 @@ describe("AssistantMessage shimmer liveness", () => {
   it("shimmers the unfinished step while the turn is live", () => {
     render(AssistantMessage, messageProps({ parts: [workbenchPart()] }));
 
-    const label = screen.getByText("Using workbench to inspect the data...");
+    const label = screen.getByText("Using workbench to inspect the data…");
 
     expect(label.classList.contains("shimmer")).toBe(true);
   });
@@ -427,7 +493,7 @@ describe("AssistantMessage shimmer liveness", () => {
 
     await fireEvent.click(summaryTrigger() as HTMLElement);
 
-    const label = screen.getByText("Using workbench to inspect the data...");
+    const label = screen.getByText("Using workbench to inspect the data…");
 
     expect(label.classList.contains("shimmer")).toBe(false);
   });
@@ -435,7 +501,7 @@ describe("AssistantMessage shimmer liveness", () => {
   it("distinguishes the live step by its shimmer rather than a brighter colour", () => {
     render(AssistantMessage, messageProps({ parts: [stepStart(Date.now()), workbenchPart()] }));
 
-    const root = stepRoot("Using workbench to inspect the data...");
+    const root = stepRoot("Using workbench to inspect the data…");
 
     expect(root.classList.contains("text-muted-foreground")).toBe(true);
     expect(root.classList.contains("text-foreground")).toBe(false);
@@ -446,7 +512,7 @@ describe("AssistantMessage shimmer liveness", () => {
 
     await fireEvent.click(summaryTrigger() as HTMLElement);
 
-    const label = screen.getByText("Using workbench to inspect the data...");
+    const label = screen.getByText("Using workbench to inspect the data…");
 
     expect(label.classList.contains("shimmer")).toBe(false);
   });
@@ -489,11 +555,11 @@ describe("AssistantMessage shimmer liveness", () => {
 describe("AssistantMessage working row", () => {
   const openStep = () => stepStart(Date.now());
 
-  it("shows a shimmering Working... row with no chevron before anything streams in", () => {
+  it("shows a shimmering Working… row with no chevron before anything streams in", () => {
     render(AssistantMessage, messageProps({ parts: [openStep()] }));
 
     expect(summaryTrigger()).toBeNull();
-    expect(shimmering()).toEqual(["Working..."]);
+    expect(shimmering()).toEqual(["Working…"]);
   });
 
   it("hands the shimmer to the newest row once the chain has something in it", async () => {
@@ -504,13 +570,13 @@ describe("AssistantMessage working row", () => {
     await tick();
 
     expect(summaryTrigger()?.getAttribute("aria-expanded")).toBe("true");
-    expect(shimmering()).toEqual(["Searching for tools..."]);
+    expect(shimmering()).toEqual(["Searching for tools…"]);
   });
 
   it("keeps the shimmer on the newest row rather than an earlier unfinished one", () => {
     render(AssistantMessage, messageProps({ parts: [openStep(), searchPart(), workbenchPart()] }));
 
-    expect(shimmering()).toEqual(["Using workbench to inspect the data..."]);
+    expect(shimmering()).toEqual(["Using workbench to inspect the data…"]);
   });
 
   it("takes the shimmer back when the chain is collapsed mid-stream", async () => {
@@ -519,13 +585,13 @@ describe("AssistantMessage working row", () => {
     await fireEvent.click(summaryTrigger() as HTMLElement);
 
     expect(summaryTrigger()?.getAttribute("aria-expanded")).toBe("false");
-    expect(shimmering()).toEqual(["Working..."]);
+    expect(shimmering()).toEqual(["Working…"]);
   });
 
   it("opens a fresh working row when the model starts another step after text", () => {
     render(AssistantMessage, messageProps({ parts: [textPart("First answer"), openStep()] }));
 
-    expect(screen.getByText("Working...")).toBeTruthy();
+    expect(screen.getByText("Working…")).toBeTruthy();
   });
 
   it("reports a duration above a plain answer that needed no chain", () => {
@@ -570,16 +636,49 @@ describe("AssistantMessage working row", () => {
   });
 });
 
+describe("AssistantMessage pending compaction", () => {
+  const openStep = () => stepStart(Date.now());
+
+  it("leaves the empty assistant silent while the compaction row is the only signal", () => {
+    render(AssistantMessage, messageProps({ parts: [openStep()], isCompactionPending: true }));
+
+    expect(screen.queryByText("Working…")).toBeNull();
+    expect(summaryTrigger()).toBeNull();
+    expect(shimmering()).toEqual([]);
+  });
+
+  it("brings the working row back once the compaction finishes", async () => {
+    const parts = [openStep()];
+    const view = render(AssistantMessage, messageProps({ parts, isCompactionPending: true }));
+
+    expect(screen.queryByText("Working…")).toBeNull();
+
+    await view.rerender(messageProps({ parts }));
+
+    expect(screen.getByText("Working…")).toBeTruthy();
+  });
+
+  it("settles a chain that already streamed content instead of shimmering it", () => {
+    render(
+      AssistantMessage,
+      messageProps({ parts: [openStep(), workbenchPart()], isCompactionPending: true }),
+    );
+
+    expect(summaryTrigger()?.getAttribute("aria-expanded")).toBe("false");
+    expect(shimmering()).toEqual([]);
+  });
+});
+
 describe("AssistantMessage send reveal", () => {
   const openStep = () => stepStart(Date.now());
 
-  it("holds the Working... row for seconds after a send, then reveals it", async () => {
+  it("holds the Working… row for seconds after a send, then reveals it", async () => {
     vi.useFakeTimers();
     markSendReveal({ userMessageId: "user-1", assistantMessageId: "assistant-1" });
 
     render(AssistantMessage, messageProps({ parts: [openStep()], messageId: "assistant-1" }));
 
-    expect(screen.getByText("Working...")).toBeTruthy();
+    expect(screen.getByText("Working…")).toBeTruthy();
     expect(isHeld()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(1999);
@@ -591,10 +690,10 @@ describe("AssistantMessage send reveal", () => {
     expect(isHeld()).toBe(false);
   });
 
-  it("leaves a Working... row alone when the turn was not sent from this tab", () => {
+  it("leaves a Working… row alone when the turn was not sent from this tab", () => {
     render(AssistantMessage, messageProps({ parts: [openStep()], messageId: "assistant-2" }));
 
-    expect(screen.getByText("Working...")).toBeTruthy();
+    expect(screen.getByText("Working…")).toBeTruthy();
     expect(isHeld()).toBe(false);
   });
 
@@ -667,15 +766,58 @@ describe("AssistantMessage send reveal", () => {
 });
 
 describe("AssistantMessage height pin", () => {
-  it("disconnects the grow-only observer when the first visible text arrives", async () => {
-    const view = render(AssistantMessage, messageProps({ parts: [stepStart()] }));
-    const [observer] = TestResizeObserver.instances;
+  const liveParts = () => [stepStart(), reasoningPart("done")];
+  const reasoningTrigger = () => screen.getByRole("button", { name: /weighing options/i });
 
-    expect(observer?.observe).toHaveBeenCalledOnce();
+  it("ratchets the floor upward only", () => {
+    render(AssistantMessage, messageProps({ parts: liveParts() }));
+
+    resizeRootTo(94);
+    expect(messageRoot()?.style.minHeight).toBe("94px");
+
+    resizeRootTo(60);
+    expect(messageRoot()?.style.minHeight).toBe("94px");
+  });
+
+  it("releases the floor on a user toggle and re-arms at the settled height", async () => {
+    vi.useFakeTimers();
+    render(AssistantMessage, messageProps({ parts: liveParts() }));
+    resizeRootTo(94);
+
+    await fireEvent.click(reasoningTrigger());
+
+    expect(reasoningTrigger().getAttribute("aria-expanded")).toBe("true");
+    expect(messageRoot()?.style.minHeight).toBe("");
+
+    resizeRootTo(180);
+    expect(messageRoot()?.style.minHeight).toBe("");
+
+    await vi.advanceTimersByTimeAsync(HEIGHT_PIN_REARM_MS + 20);
+    expect(messageRoot()?.style.minHeight).toBe("180px");
+
+    await fireEvent.click(reasoningTrigger());
+
+    expect(reasoningTrigger().getAttribute("aria-expanded")).toBe("false");
+    expect(messageRoot()?.style.minHeight).toBe("");
+
+    resizeRootTo(120);
+    expect(messageRoot()?.style.minHeight).toBe("");
+
+    rootHeight.current = 94;
+    await vi.advanceTimersByTimeAsync(HEIGHT_PIN_REARM_MS + 20);
+    expect(messageRoot()?.style.minHeight).toBe("94px");
+  });
+
+  it("clears the floor and disconnects when the first visible text arrives", async () => {
+    const view = render(AssistantMessage, messageProps({ parts: liveParts() }));
+    resizeRootTo(94);
+
+    expect(messageRoot()?.style.minHeight).toBe("94px");
 
     await view.rerender(messageProps({ parts: [textPart("Visible answer")] }));
 
-    expect(observer?.disconnect).toHaveBeenCalledOnce();
+    expect(messageRoot()?.style.minHeight).toBe("");
+    expect(TestResizeObserver.instances[0]?.disconnect).toHaveBeenCalledOnce();
   });
 });
 
@@ -695,7 +837,7 @@ describe("AssistantMessage silly working lines", () => {
     const parts = [stepStart(), workbenchPart()];
     const view = render(AssistantMessage, messageProps({ parts, timing, messageId: "message-1" }));
 
-    expect(screen.getByRole("button", { name: "Yapping... (20s)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Yapping… (20s)" })).toBeTruthy();
 
     await view.rerender(
       messageProps({
@@ -718,7 +860,7 @@ describe("AssistantMessage silly working lines", () => {
     enableSillyLines();
 
     render(AssistantMessage, messageProps({ parts: [stepStart(), workbenchPart()] }));
-    expect(screen.getByRole("button", { name: /^Yapping\.\.\./ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Yapping…/ })).toBeTruthy();
 
     cleanup();
 
@@ -726,12 +868,12 @@ describe("AssistantMessage silly working lines", () => {
       AssistantMessage,
       messageProps({ parts: [stepStart(), workbenchPart()], messageId: "message-2" }),
     );
-    expect(screen.getByRole("button", { name: /^Working\.\.\./ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Working…/ })).toBeTruthy();
   });
 
   it("leaves everyone without the flag on Working", () => {
     render(AssistantMessage, messageProps({ parts: [stepStart(), workbenchPart()] }));
 
-    expect(screen.getByRole("button", { name: /^Working\.\.\./ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Working…/ })).toBeTruthy();
   });
 });

@@ -17,6 +17,10 @@
     queries: getInitialAgentConversationEventPageQuery({ conversationId: id }),
   }));
 
+  const _queuedMessagesPrefetch = usePrefetch(() => ({
+    queries: queries.ai.queuedMessages({ conversationId: id }),
+  }));
+
   const _originPostPrefetch = usePrefetch(() => ({
     queries:
       originPostId === undefined ? undefined : queries.posts.recent({ postIds: [originPostId] }),

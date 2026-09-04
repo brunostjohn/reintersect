@@ -73,7 +73,7 @@ test("renders real content for each seeded kitchen sink group", async ({
     ),
   );
   await expect(recoveredRow.getByTestId("agent-error-recovered")).toBeVisible();
-  await expect(recoveredRow.getByTestId("agent-error-recovered")).toContainText("recovered");
+  await expect(recoveredRow.getByTestId("agent-error-recovered")).toContainText("Recovered.");
 
   const markdownRow = await openVariant(
     adminPage,

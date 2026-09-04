@@ -62,7 +62,7 @@ export const summarizeSubReplies = Effect.fn("summarizeSubReplies")(
       withAiTrace({
         name: "post_sub_reply_digest",
         sessionId: post.id,
-        groups: { company: post.team.orgId, team: post.team.id },
+        groups: { organization: post.team.orgId, team: post.team.id },
         properties: {
           feature: "notification_copy",
           notification: "new-post-subreply",

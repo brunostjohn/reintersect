@@ -34,7 +34,7 @@
     content: editDrafts.get(editKey) ?? null,
     disableDefaultExtensions: true,
     autofocus: "end",
-    placeholder: "Edit message...",
+    placeholder: "Edit message…",
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });

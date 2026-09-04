@@ -94,4 +94,18 @@ describe.each(modes)("DropdownContextMenu.Item in a %s", (mode) => {
     expect(onSelect).toHaveBeenCalledOnce();
     expect(screen.getByTestId("open-state").textContent).toContain("false");
   });
+
+  it("describes the item with the supplied element id", async () => {
+    render(ItemTest, { mode, ...openProps(mode), describedBy: "reason-1" });
+
+    const item = await screen.findByRole("menuitem", { name: "Action" });
+    expect(item.getAttribute("aria-describedby")).toBe("reason-1");
+  });
+
+  it("leaves the item undescribed when no id is supplied", async () => {
+    render(ItemTest, { mode, ...openProps(mode) });
+
+    const item = await screen.findByRole("menuitem", { name: "Action" });
+    expect(item.hasAttribute("aria-describedby")).toBe(false);
+  });
 });

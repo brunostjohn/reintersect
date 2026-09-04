@@ -14,13 +14,13 @@ describe("connectionLabelForSlug", () => {
 describe("callbackFailureMessage", () => {
   it("returns the mapped message when no provider is named", () => {
     expect(callbackFailureMessage("integration-rejected", null)).toBe(
-      "The authorization was declined. Please try again.",
+      "The authorization was declined. Try again.",
     );
   });
 
   it("prefixes the provider label when one is named", () => {
     expect(callbackFailureMessage("integration-unavailable", "github")).toBe(
-      "GitHub: We could not reach that app. Please try again shortly.",
+      "GitHub: Couldn't reach that app. Try again in a moment.",
     );
   });
 

@@ -14,11 +14,12 @@ import {
 } from "./blockTags";
 import { CHART_META, POINT_META } from "./chartTags";
 import { COMPARISON_META, CTA_META, FAQ_META, WALKTHROUGH_META } from "./compositeTags";
-import { BADGE_META, KBD_META, MENTION_META } from "./inlineTags";
-import { GALLERY_META, IMAGE_META } from "./mediaTags";
+import { BADGE_META, CITE_META, KBD_META, MENTION_META } from "./inlineTags";
+import { FILE_DOWNLOAD_META, GALLERY_META, IMAGE_META } from "./mediaTags";
 
 export const AGENT_MDX_CATALOG = [
   MENTION_META,
+  CITE_META,
   BADGE_META,
   KBD_META,
   BUTTON_META,
@@ -35,6 +36,7 @@ export const AGENT_MDX_CATALOG = [
   SUGGESTION_META,
   GALLERY_META,
   IMAGE_META,
+  FILE_DOWNLOAD_META,
   COMPARISON_META,
   FAQ_META,
   CTA_META,

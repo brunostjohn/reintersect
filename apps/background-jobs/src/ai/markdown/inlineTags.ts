@@ -41,6 +41,25 @@ export const BADGE_META = {
   },
 } as const satisfies AgentMdxTagMeta<BadgeAttrs>;
 
+export interface CiteAttrs {
+  url: string;
+}
+
+export const CITE_META = {
+  name: "Cite",
+  placement: "inline",
+  selfClosing: true,
+  description:
+    "Attributes the sentence before it to one external source, as a small chip carrying the site's favicon and, on hover, the page title and date.",
+  example:
+    'Anthropic reached a $965B valuation in May 2026. <Cite url="https://fortune.com/2026/06/01/anthropic-files-ipo/" />',
+  whenToUse:
+    "Immediately after any sentence built on something you read on the web, using a url a search returned verbatim. This replaces a sources list: never end a reply with a Sources or References section, and never restate the same url twice in a row. Ordinary Markdown links still belong in the prose whenever the link itself is the point — a profile the reader should open, a page you are telling them to visit — while Cite is for backing up a claim you just made.",
+  propDescriptions: {
+    url: "The source's absolute https url, copied exactly from the search result that supports the sentence. Never invent one, and never point it at a Reintersect page — link those with Mention tags instead.",
+  },
+} as const satisfies AgentMdxTagMeta<CiteAttrs>;
+
 export interface KbdAttrs {
   keys: string;
 }

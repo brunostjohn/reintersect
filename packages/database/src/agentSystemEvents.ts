@@ -2,9 +2,28 @@ import type { JSONContent } from "@tiptap/core";
 
 export const EXECUTE_SYSTEM_EVENT_KIND = "execute";
 
+export const COMPACTION_SYSTEM_EVENT_KIND = "compaction";
+
+export const MANUAL_COMPACTION_STALE_MS = 180_000;
+
 export interface AgentSystemSummaryPayload {
   readonly summary: string;
 }
+
+export interface AgentCompactionPendingPayload {
+  readonly status: "pending";
+}
+
+export interface AgentCompactionDonePayload {
+  readonly status: "done";
+  readonly summary: string;
+  readonly durationMs: number;
+  readonly tokensBefore?: number;
+}
+
+export type AgentCompactionSystemEventPayload =
+  | AgentCompactionPendingPayload
+  | AgentCompactionDonePayload;
 
 export interface AgentExecuteSystemEventPayload {
   readonly kind: typeof EXECUTE_SYSTEM_EVENT_KIND;
@@ -13,4 +32,7 @@ export interface AgentExecuteSystemEventPayload {
   readonly note?: JSONContent;
 }
 
-export type AgentSystemEventPayload = AgentExecuteSystemEventPayload | AgentSystemSummaryPayload;
+export type AgentSystemEventPayload =
+  | AgentExecuteSystemEventPayload
+  | AgentCompactionSystemEventPayload
+  | AgentSystemSummaryPayload;

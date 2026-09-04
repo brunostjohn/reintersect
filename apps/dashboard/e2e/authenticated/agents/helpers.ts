@@ -20,7 +20,10 @@ export const agentComposerInput = (page: Page) =>
   page.locator("svelte=BottomAccessories").getByRole("textbox");
 
 export const modelSelectorTrigger = (page: Page) =>
-  page.locator("svelte=BottomAccessories").getByRole("button").first();
+  page
+    .locator("svelte=BottomAccessories")
+    .locator('button:not([aria-label="Add attachment"])')
+    .first();
 
 export const sendMessageButton = (page: Page) =>
   page.getByRole("button", { name: "Send message", exact: true });
@@ -43,7 +46,7 @@ export const openAgentComposer = async (page: Page) => {
 export const pickAgentModel = async (page: Page, displayName: string) => {
   const trigger = modelSelectorTrigger(page);
   await trigger.click();
-  await page.getByRole("menuitemcheckbox", { name: displayName }).click();
+  await page.getByRole("menuitemradio", { name: displayName }).click();
   await expect(trigger).toContainText(displayName);
 };
 

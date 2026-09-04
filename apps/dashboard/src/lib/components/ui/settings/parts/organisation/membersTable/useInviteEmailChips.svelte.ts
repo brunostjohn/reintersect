@@ -16,27 +16,33 @@ type EmailRejectionReason = keyof typeof EMAIL_ERROR_MESSAGES;
 
 export interface InviteEmailChipState {
   email: string;
-  status: "valid" | "rejected";
+  status: "valid" | "rejected" | "member";
 }
 
 interface EmailChip extends InviteEmailChipState {
   reason?: EmailRejectionReason;
+  memberId?: string;
 }
 
 export interface InviteEmailConstraints {
   currentUserEmail: () => string;
   memberEmails: () => Set<string>;
   pendingInviteEmails: () => Set<string>;
+  circleMemberId: (email: string) => string | undefined;
 }
 
 export const emptyInviteEmailConstraints: InviteEmailConstraints = {
   currentUserEmail: () => "",
   memberEmails: () => new Set(),
   pendingInviteEmails: () => new Set(),
+  circleMemberId: () => undefined,
 };
 
 const validEmailsFrom = (chips: EmailChip[]) =>
   chips.filter((chip) => chip.status === "valid").map((chip) => chip.email);
+
+const circleMemberIdsFrom = (chips: EmailChip[]) =>
+  chips.flatMap((chip) => (chip.status === "member" && chip.memberId ? [chip.memberId] : []));
 
 const inviteEmailTokens = (value: string) =>
   value.split(EMAIL_SPLIT_REGEX).map(normalizeInviteEmail).filter(Boolean);
@@ -48,6 +54,7 @@ export class InviteEmailChipsStore {
   #constraints;
 
   #validEmails = $derived(validEmailsFrom(this.#chips));
+  #circleMemberIds = $derived(circleMemberIdsFrom(this.#chips));
   #rejectedChip = $derived(this.#chips.find((chip) => chip.status === "rejected"));
   #hasRejectedEmail = $derived(!!this.#rejectedChip);
   #error = $derived.by(() => {
@@ -59,32 +66,34 @@ export class InviteEmailChipsStore {
     this.#constraints = constraints;
   }
 
-  #rejectionReason(email: string, stagedEmails: string[], isValidEmail = EMAIL_REGEX.test(email)) {
-    if (!isValidEmail) return "invalidEmail";
-    if (stagedEmails.includes(email)) return "alreadyAdded";
-    if (email === this.#constraints.currentUserEmail()) return "currentUser";
-    if (this.#constraints.memberEmails().has(email)) return "workspaceMember";
-    if (this.#constraints.pendingInviteEmails().has(email)) return "pendingInvite";
-    return undefined;
+  #chipFor(email: string, stagedEmails: string[]): EmailChip {
+    if (!EMAIL_REGEX.test(email)) return { email, reason: "invalidEmail", status: "rejected" };
+    if (stagedEmails.includes(email)) return { email, reason: "alreadyAdded", status: "rejected" };
+    if (email === this.#constraints.currentUserEmail())
+      return { email, reason: "currentUser", status: "rejected" };
+
+    const memberId = this.#constraints.circleMemberId(email);
+    if (memberId) return { email, memberId, status: "member" };
+
+    if (this.#constraints.memberEmails().has(email))
+      return { email, reason: "workspaceMember", status: "rejected" };
+    if (this.#constraints.pendingInviteEmails().has(email))
+      return { email, reason: "pendingInvite", status: "rejected" };
+
+    return { email, status: "valid" };
   }
 
   #appendToken(token: string, nextChips: EmailChip[]) {
     const email = token;
     if (!email) return;
 
-    const reason = this.#rejectionReason(
-      email,
-      validEmailsFrom(nextChips),
-      EMAIL_REGEX.test(email),
+    const chip = this.#chipFor(email, validEmailsFrom(nextChips));
+    const isDuplicate = nextChips.some(
+      (existing) => existing.status === chip.status && existing.email === email,
     );
-    if (reason) {
-      if (!nextChips.some((chip) => chip.status === "rejected" && chip.email === email)) {
-        nextChips.push({ email, reason, status: "rejected" });
-      }
-      return;
-    }
+    if (isDuplicate) return;
 
-    nextChips.push({ email, status: "valid" });
+    nextChips.push(chip);
   }
 
   #revalidate(chips: EmailChip[]) {
@@ -152,11 +161,12 @@ export class InviteEmailChipsStore {
 
     const nextChips = this.#revalidate(this.#chips);
     const emailsToInvite = validEmailsFrom(nextChips);
+    const hasCircleMembers = circleMemberIdsFrom(nextChips).length > 0;
 
     this.#chips = nextChips;
     if (
       this.#limitError ||
-      emailsToInvite.length === 0 ||
+      (emailsToInvite.length === 0 && !hasCircleMembers) ||
       nextChips.some((chip) => chip.status === "rejected")
     ) {
       return { emailsToInvite: undefined, staged };
@@ -179,6 +189,14 @@ export class InviteEmailChipsStore {
     return this.#selectedChip;
   }
 
+  get circleMemberIds(): readonly string[] {
+    return this.#circleMemberIds;
+  }
+
+  get hasCircleMembers() {
+    return this.#circleMemberIds.length > 0;
+  }
+
   get error() {
     return this.#error;
   }
@@ -193,7 +211,12 @@ export class InviteEmailChipsStore {
 
   canSubmit = (input: string) => {
     const inputEmail = normalizeInviteEmail(input);
-    return !this.#limitError && (this.#validEmails.length > 0 || EMAIL_REGEX.test(inputEmail));
+    return (
+      !this.#limitError &&
+      (this.#validEmails.length > 0 ||
+        this.#circleMemberIds.length > 0 ||
+        EMAIL_REGEX.test(inputEmail))
+    );
   };
 }
 

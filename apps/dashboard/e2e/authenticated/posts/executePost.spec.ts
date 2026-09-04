@@ -77,7 +77,7 @@ const expectTooltip = async (page: Page, trigger: Locator, text: RegExp) => {
 const pickDialogModel = async (page: Page, dialog: Locator, displayName: string) => {
   const trigger = dialog.getByTestId("executeModelSelector").getByRole("button").first();
   await trigger.click();
-  await page.getByRole("menuitemcheckbox", { name: displayName }).click();
+  await page.getByRole("menuitemradio", { name: displayName }).click();
   await expect(trigger).toContainText(displayName);
 };
 

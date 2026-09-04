@@ -1,6 +1,7 @@
-import type { Component, ComponentProps } from "svelte";
+import type { ComponentProps } from "svelte";
+import type { SlashCommandOptions, SlashMenuItem } from "./types";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
-import { type Editor, Extension, type Range } from "@tiptap/core";
+import { Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
@@ -14,17 +15,20 @@ import {
 import { blocks } from "./blocks";
 import SlashMenu from "./SlashMenu.svelte";
 
-interface SlashMenuItem {
-  title: string;
-  description: string;
-  icon: Component;
-  command: (props: { editor: Editor; range: Range }) => void;
-}
-
-export const SlashCommandExtension = Extension.create({
+export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
   name: "SlashCommand",
 
+  addOptions() {
+    return {
+      items: blocks,
+      menuLabel: "Block commands",
+      dismissWhenEmpty: false,
+    };
+  },
+
   addProseMirrorPlugins() {
+    const { menuLabel, dismissWhenEmpty } = this.options;
+
     return [
       Suggestion({
         char: "/",
@@ -32,16 +36,21 @@ export const SlashCommandExtension = Extension.create({
           props.command({ editor, range });
         },
         editor: this.editor,
-        items: ({ query }) =>
-          query.trim() === ""
-            ? blocks
-            : new Fuse(blocks, {
+        items: ({ query }) => {
+          const availableItems = this.options.items.filter(
+            ({ available }) => available?.() !== false,
+          );
+
+          return query.trim() === ""
+            ? availableItems
+            : new Fuse(availableItems, {
                 includeScore: true,
                 keys: ["title", { name: "alias", weight: 2 }],
               })
                 .search(query)
                 .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
-                .map(({ item }) => item),
+                .map(({ item }) => item);
+        },
         shouldShow: ({ editor }) => editor.isFocused,
         render: () => {
           const { editor } = this;
@@ -91,6 +100,7 @@ export const SlashCommandExtension = Extension.create({
                   editor,
                   items: currentItems,
                   range: currentRange,
+                  menuLabel,
                   onNoResultsSelect: dismissSuggestion,
                 },
               });
@@ -98,6 +108,11 @@ export const SlashCommandExtension = Extension.create({
               syncItems(props.items);
               syncRange(props.range);
               suggestionState.attachSuggestion(suggestionId, true);
+
+              if (dismissWhenEmpty && props.items.length === 0) {
+                dismissSuggestion();
+                return;
+              }
 
               if (!props.clientRect) {
                 return;
@@ -121,6 +136,11 @@ export const SlashCommandExtension = Extension.create({
 
             onUpdate(props) {
               if (!props.clientRect) {
+                return;
+              }
+
+              if (dismissWhenEmpty && props.items.length === 0) {
+                dismissSuggestion();
                 return;
               }
 

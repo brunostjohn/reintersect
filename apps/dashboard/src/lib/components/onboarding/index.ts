@@ -1,3 +1,14 @@
+export { default as DomainStep } from "./DomainStep.svelte";
+export { default as JoinOfferCard } from "./JoinOfferCard.svelte";
+export { default as OnboardingLandingSync } from "./OnboardingLandingSync.svelte";
+export { default as OnboardingRoleSync } from "./OnboardingRoleSync.svelte";
+export { default as OnboardingShell } from "./OnboardingShell.svelte";
 export { default as OrganisationForm } from "./OrganisationForm.svelte";
+export { default as PlanStep } from "./PlanStep.svelte";
+export { default as StepActions } from "./StepActions.svelte";
+export * from "./steps";
+export { default as TeamStep } from "./TeamStep.svelte";
+export { ToolsStep } from "./tools";
+export * from "./useOnboardingFlow.svelte";
 export { default as YouForm } from "./YouForm.svelte";
 export * from "./youFormSchema";

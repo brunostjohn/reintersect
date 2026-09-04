@@ -16,6 +16,14 @@
       "types": "./src/services/index.ts",
       "default": "./src/services/index.ts"
     },
+    "./services/recentActivity": {
+      "types": "./src/services/recentActivity/schema.ts",
+      "default": "./src/services/recentActivity/schema.ts"
+    },
+    "./services/githubRepositories": {
+      "types": "./src/services/workspaceIntegrations/adapters/github/repositories.ts",
+      "default": "./src/services/workspaceIntegrations/adapters/github/repositories.ts"
+    },
     "./clientServices": {
       "types": "./src/clientServices/index.ts",
       "default": "./src/clientServices/index.ts"
@@ -132,6 +140,7 @@
     "stripe": "catalog:"
   },
   "dependencies": {
+    "@vercel/sandbox": "2.8.0",
     "@ai-sdk/anthropic": "catalog:ai",
     "@ai-sdk/azure": "catalog:ai",
     "@ai-sdk/harness": "catalog:ai",

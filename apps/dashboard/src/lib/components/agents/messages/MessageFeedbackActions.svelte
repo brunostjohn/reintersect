@@ -122,7 +122,7 @@
       <Textarea
         bind:value={reason}
         class="mt-2 min-h-20 text-sm"
-        placeholder="Tell us more..."
+        placeholder="Tell us more…"
         aria-label="Feedback reason"
       />
       <div class="mt-2 flex justify-end">

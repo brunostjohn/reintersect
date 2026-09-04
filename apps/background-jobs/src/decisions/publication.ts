@@ -1,6 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect } from "effect";
-import { captureDecisionRunTrace } from "#decisions/observability";
+import {
+  captureDecisionRunEvent,
+  captureDecisionRunTrace,
+  DECISION_RUN_REQUESTER_SELECT,
+} from "#decisions/observability";
 import { Notifications } from "#exports/services/notifications";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -49,6 +53,31 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
   yield* captureDecisionRunTrace({ decisionRunId, status: "published", failureCode }).pipe(
     Effect.when(() => published.count > 0),
   );
+  yield* Effect.gen(function* () {
+    const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+      where: { id: decisionRunId },
+      select: {
+        postId: true,
+        createdAt: true,
+        resultDecisionId: true,
+        post: { select: { teamId: true } },
+        requestedByMember: DECISION_RUN_REQUESTER_SELECT,
+      },
+    });
+
+    yield* captureDecisionRunEvent({
+      run,
+      capture: (session) =>
+        session.capture("decision_published", {
+          post_id: run.postId,
+          decision_run_id: decisionRunId,
+          decision_id: run.resultDecisionId ?? undefined,
+          latency_ms: now - run.createdAt.getTime(),
+          delivery_incomplete: failureCode !== null,
+          $insert_id: `decision-published-${decisionRunId}`,
+        }),
+    });
+  }).pipe(Effect.when(() => published.count > 0));
 });
 
 export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDecision")(function* ({

@@ -15,6 +15,12 @@
   const COLLAPSE_EXIT_PROGRESS_RATIO = 0.4;
   const EXIT_SCALE_DELTA = 0.08;
   const MAX_BLUR_PX = 6;
+  const STATUS_TONE_CLASSES = {
+    rejected:
+      "border-destructive/60 bg-destructive/15 text-destructive hover:border-destructive hover:bg-destructive/25",
+    member: "border-transparent bg-primary/10 text-foreground",
+    valid: "border border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+  };
 
   const { chip, selected, onRemove }: Props = $props();
 
@@ -42,9 +48,7 @@
     variant={chip.status === "rejected" ? "outline" : "secondary"}
     class={[
       "flex max-w-full select-none items-center gap-1.5 rounded-full py-0.5 pl-2.5 pr-1.5 text-xs font-medium transition-colors",
-      chip.status === "rejected"
-        ? "border-destructive/60 bg-destructive/15 text-destructive hover:border-destructive hover:bg-destructive/25"
-        : "border border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+      STATUS_TONE_CLASSES[chip.status],
       selected &&
         (chip.status === "rejected"
           ? "border-destructive bg-destructive/30"
@@ -52,6 +56,9 @@
     ]}
   >
     <span class="min-w-0 truncate">{chip.email}</span>
+    {#if chip.status === "member"}
+      <span class="text-[11px] text-muted-foreground">Add to circle</span>
+    {/if}
     <button
       type="button"
       aria-label={chip.status === "rejected" ? `Remove invalid ${chip.email}` : `Remove ${chip.email}`}

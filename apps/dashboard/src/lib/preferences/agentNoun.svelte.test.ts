@@ -39,6 +39,7 @@ describe("useAgentNoun", () => {
     expect(store.lowerPlural).toBe("agents");
     expect(store.title).toBe("Agent");
     expect(store.titlePlural).toBe("Agents");
+    expect(store.indefinite).toBe("an agent");
   });
 
   it("persists a chosen noun and exposes every clanker form", () => {
@@ -52,6 +53,7 @@ describe("useAgentNoun", () => {
     expect(store.lowerPlural).toBe("clankers");
     expect(store.title).toBe("Clanker");
     expect(store.titlePlural).toBe("Clankers");
+    expect(store.indefinite).toBe("a clanker");
     expect(localStorage.setItem).toHaveBeenCalledWith(
       agentNounStorageKey("user_persists"),
       '"clanker"',
@@ -69,6 +71,7 @@ describe("useAgentNoun", () => {
     expect(store.lowerPlural).toBe("meeseeks");
     expect(store.title).toBe("Meeseeks");
     expect(store.titlePlural).toBe("Meeseeks");
+    expect(store.indefinite).toBe("a meeseeks");
     expect(localStorage.setItem).toHaveBeenCalledWith(
       agentNounStorageKey("user_meeseeks"),
       '"meeseeks"',

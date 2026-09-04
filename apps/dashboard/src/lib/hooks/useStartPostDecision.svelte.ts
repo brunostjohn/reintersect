@@ -1,11 +1,23 @@
+import type { DecisionMode, DecisionSource } from "$lib/analytics/types";
 import type { DecisionResolution } from "$lib/components/teams/postView/types";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
+import { analytics } from "$lib/analytics";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
 
 type StartPostDecisionOptions = DecisionResolution & {
   postId: string;
+  teamId: string;
+  source: DecisionSource;
+  isUpdate: boolean;
+};
+
+const toDecisionMode = (options: StartPostDecisionOptions): DecisionMode => {
+  if (options.mode === "reply_and_resolve") return "reply_and_resolve";
+  if (options.source === "retry") return "retry";
+
+  return options.isUpdate ? "update" : "resolve";
 };
 
 export const useStartPostDecision = () => {
@@ -37,6 +49,15 @@ export const useStartPostDecision = () => {
       standardErrorHandler("Failed to start the decision", optimistic.error);
       return false;
     }
+
+    analytics.capture("decision_requested", {
+      post_id: options.postId,
+      circle_id: options.teamId,
+      source: options.source,
+      mode: toDecisionMode(options),
+      has_resolution_note: resolution.resolutionNote !== null,
+      is_update: options.isUpdate,
+    });
 
     return true;
   };

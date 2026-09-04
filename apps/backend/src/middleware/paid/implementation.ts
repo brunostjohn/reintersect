@@ -7,10 +7,10 @@ import {
   makeRedisKeyValueStoreKey,
   RedisClientService,
 } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { Cache, Duration, Effect, Either, Exit, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "#errors/index";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
-import { OrgMiddlewareImpl } from "#middleware/org/implementation";
+import { makeOrgAndMemberCache, OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { Paid, PaidMiddleware, PaidRpcMiddleware } from "#middleware/paid/definition";
 import { BILLABLE_SUBSCRIPTION_STATUSES, getTrialAwareCacheExpiry } from "#schema/index";
 import { BetterAuth } from "#services/index";
@@ -20,6 +20,8 @@ const cachedPaidSchema = Schema.Struct({
 });
 
 const PAID_CACHE_EXPIRY = Duration.hours(3);
+const PAID_MEMORY_CACHE_CAPACITY = 2048;
+const PAID_MEMORY_CACHE_TTL = Duration.seconds(30);
 
 const paidCacheKey = (orgId: string) => `reintersect::{paid}::${orgId}`;
 
@@ -28,12 +30,13 @@ export const getPaidCacheExpiry = (subscription: {
   trialEnd?: Date | null;
 }) => getTrialAwareCacheExpiry(subscription, PAID_CACHE_EXPIRY);
 
-export const PaidMiddlewareImpl = (
-  db: DrizzleService,
-  redis: RedisClientService,
-  kv: KeyValueStore.KeyValueStore,
-  orgMiddleware: ReturnType<typeof OrgMiddlewareImpl>,
-) => {
+interface PaidResolverOptions {
+  readonly db: DrizzleService;
+  readonly kv: KeyValueStore.KeyValueStore;
+  readonly redis: RedisClientService;
+}
+
+const makePaidResolver = ({ db, kv, redis }: PaidResolverOptions) => {
   const paidCachedStore = kv.forSchema(cachedPaidSchema);
   const preparedSubscriptionLookup = db
     .select()
@@ -54,47 +57,80 @@ export const PaidMiddlewareImpl = (
     .limit(1)
     .prepare();
 
-  return Effect.fn("paid.middleware.impl")(
+  return Effect.fn(function* (orgId: string) {
+    const paidCached = yield* paidCachedStore
+      .get(paidCacheKey(orgId))
+      .pipe(
+        Effect.mapError(
+          (originalError) => new DbError({ message: "Failed to get paid cached", originalError }),
+        ),
+      );
+
+    if (Option.isSome(paidCached)) {
+      return "redis" as const;
+    }
+
+    const subscription = yield* preparedSubscriptionLookup
+      .execute({
+        orgId,
+        now: new Date(),
+      })
+      .pipe(
+        Effect.map((rows) => rows[0]),
+        Effect.andThen(Option.fromNullable),
+        Effect.mapError(
+          (_error) =>
+            new UnpaidError({
+              message: "Failed to find subscription",
+            }),
+        ),
+      );
+
+    yield* getPaidCacheExpiry(subscription).pipe(
+      Option.match({
+        onNone: () => Effect.void,
+        onSome: (expire) =>
+          redis.set(
+            makeRedisKeyValueStoreKey(paidCacheKey(orgId)),
+            JSON.stringify({ paid: true }),
+            {
+              expire,
+            },
+          ),
+      }),
+    );
+
+    return "miss" as const;
+  });
+};
+
+export const makePaidCache = Effect.gen(function* () {
+  const db = yield* Drizzle;
+  const kv = yield* KeyValueStore.KeyValueStore;
+  const redis = yield* RedisClientService;
+
+  return yield* Cache.makeWith({
+    capacity: PAID_MEMORY_CACHE_CAPACITY,
+    lookup: makePaidResolver({ db, kv, redis }),
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? PAID_MEMORY_CACHE_TTL : Duration.zero),
+  });
+});
+
+export type PaidCache = Effect.Effect.Success<typeof makePaidCache>;
+
+interface PaidMiddlewareOptions {
+  readonly isPaid: (orgId: string) => ReturnType<PaidCache["getEither"]>;
+  readonly orgMiddleware: ReturnType<typeof OrgMiddlewareImpl>;
+}
+
+export const PaidMiddlewareImpl = ({ isPaid, orgMiddleware }: PaidMiddlewareOptions) =>
+  Effect.fn("paid.middleware.impl")(
     function* ({ headers }: { headers?: EffectHeaders.Headers } = {}) {
       const { org, member, session, user } = yield* orgMiddleware({ headers });
 
-      const paidCached = yield* paidCachedStore
-        .get(paidCacheKey(org.id))
-        .pipe(
-          Effect.mapError(
-            (originalError) => new DbError({ message: "Failed to get paid cached", originalError }),
-          ),
-        );
-
-      if (Option.isNone(paidCached)) {
-        const subscription = yield* preparedSubscriptionLookup
-          .execute({
-            orgId: org.id,
-            now: new Date(),
-          })
-          .pipe(
-            Effect.map((rows) => rows[0]),
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              (_error) =>
-                new UnpaidError({
-                  message: "Failed to find subscription",
-                }),
-            ),
-          );
-
-        yield* getPaidCacheExpiry(subscription).pipe(
-          Option.match({
-            onNone: () => Effect.void,
-            onSome: (expire) =>
-              redis.set(
-                makeRedisKeyValueStoreKey(paidCacheKey(org.id)),
-                JSON.stringify({ paid: true }),
-                { expire },
-              ),
-          }),
-        );
-      }
+      const paidCacheSource = yield* isPaid(org.id).pipe(
+        Effect.map(Either.getOrElse(() => "memory" as const)),
+      );
 
       const paid = yield* Schema.decodeUnknown(Paid)({
         paid: true,
@@ -118,24 +154,24 @@ export const PaidMiddlewareImpl = (
       yield* Effect.annotateCurrentSpan("member.id", member.id);
       yield* Effect.annotateCurrentSpan("member.role", member.role);
       yield* Effect.annotateCurrentSpan("org.paid", true);
+      yield* Effect.annotateCurrentSpan("org.paid_cache", paidCacheSource);
 
       return paid;
     },
     Effect.onError((error) => Effect.logDebug("Error in PaidMiddleware", { cause: error })),
   );
-};
 
 export const PaidMiddlewareLive = Layer.effect(
   PaidMiddleware,
   Effect.gen(function* () {
-    const db = yield* Drizzle;
-    const redis = yield* RedisClientService;
-    const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
+    const orgCache = yield* makeOrgAndMemberCache;
+    const paidCache = yield* makePaidCache;
 
-    const authMiddleware = AuthMiddlewareImpl(auth);
-    const orgMiddleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
-    const middleware = PaidMiddlewareImpl(db, redis, kv, orgMiddleware);
+    const middleware = PaidMiddlewareImpl({
+      isPaid: (orgId) => paidCache.getEither(orgId),
+      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => orgCache.get(key)),
+    });
 
     yield* Effect.logTrace("Creating OrgMiddleware");
 
@@ -146,14 +182,14 @@ export const PaidMiddlewareLive = Layer.effect(
 export const PaidRpcMiddlewareLive = Layer.effect(
   PaidRpcMiddleware,
   Effect.gen(function* () {
-    const db = yield* Drizzle;
-    const redis = yield* RedisClientService;
-    const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
+    const orgCache = yield* makeOrgAndMemberCache;
+    const paidCache = yield* makePaidCache;
 
-    const authMiddleware = AuthMiddlewareImpl(auth);
-    const orgMiddleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
-    const middleware = PaidMiddlewareImpl(db, redis, kv, orgMiddleware);
+    const middleware = PaidMiddlewareImpl({
+      isPaid: (orgId) => paidCache.getEither(orgId),
+      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => orgCache.get(key)),
+    });
 
     return PaidRpcMiddleware.of(middleware);
   }),

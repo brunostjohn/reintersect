@@ -60,6 +60,9 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
     viewingPostId,
     viewingDmMemberId: null,
     viewingAgentConversationId: null,
+    lastRecordedViewingPostId: null,
+    lastRecordedDmMemberId: null,
+    lastRecordedAgentConversationId: null,
     watchedTypingScopes: new Map(
       watchedTypingScopes.map((scope) => [activityScopeKey(scope, memberId), scope]),
     ),

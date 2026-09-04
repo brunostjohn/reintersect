@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { YouForm } from "$lib/components/onboarding";
+  import { OnboardingShell, YouForm } from "$lib/components/onboarding";
 </script>
 
-<div class="flex h-full w-full flex-row gap-4"><YouForm class="w-full bg-background" /></div>
+<OnboardingShell
+  title="About you"
+  description="Your name shows up on conversations and replies. You can change it any time."
+>
+  <YouForm class="w-full bg-background" />
+</OnboardingShell>

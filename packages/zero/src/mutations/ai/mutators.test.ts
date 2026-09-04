@@ -5,12 +5,13 @@ import {
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  COMPACTION_SYSTEM_EVENT_KIND,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { createUlid } from "@reintersect/database/ulid";
+import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
@@ -98,6 +99,36 @@ const seedTurn = Effect.fn("test.seedTurn")(function* (memberId: string) {
 
   return { assistantEventId, assistantMessageId, conversationId, userEventId, userMessageId };
 });
+
+interface SeedCompactionOptions {
+  readonly conversationId: string;
+  readonly sortPath: string;
+  readonly data: { status: "pending" } | { status: "done"; summary: string; durationMs: number };
+}
+
+const seedCompaction = Effect.fn("test.seedCompaction")(function* ({
+  conversationId,
+  sortPath,
+  data,
+}: SeedCompactionOptions) {
+  const db = yield* PrismaService;
+  const systemEventId = createId();
+
+  yield* db.memberAgentConversationSystemEvent.create({
+    data: { id: systemEventId, conversationId, kind: COMPACTION_SYSTEM_EVENT_KIND, data },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: createUlid(Date.now()), conversationId, sortPath, systemEventId },
+  });
+
+  return systemEventId;
+});
+
+const doneCompaction = { status: "done", summary: "Earlier turns.", durationMs: 1200 } as const;
+
+const compactedAfterFailure = Exit.fail(
+  new NotAllowedException({ message: "Context was compacted after this message." }),
+);
 
 const startGenerationArgs = (conversationId: string) => ({
   conversationId,
@@ -213,6 +244,132 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         });
 
         expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to regenerate once a checkpoint has been appended to the tail",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedCompaction({
+          conversationId: turn.conversationId,
+          sortPath: buildSortPath(turn.assistantEventId, createUlid(Date.now())),
+          data: doneCompaction,
+        });
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(compactedAfterFailure);
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(3);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to regenerate when a checkpoint splits the prompt from its reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedCompaction({
+          conversationId: turn.conversationId,
+          sortPath: buildSortPath(turn.userEventId, createUlid(Date.now())),
+          data: doneCompaction,
+        });
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(compactedAfterFailure);
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(3);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "still regenerates when the only checkpoint never finished",
+    Effect.fn(
+      function* () {
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedCompaction({
+          conversationId: turn.conversationId,
+          sortPath: buildSortPath(turn.assistantEventId, createUlid(Date.now())),
+          data: { status: "pending" },
+        });
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to edit a prompt that a checkpoint has already summarised past",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedCompaction({
+          conversationId: turn.conversationId,
+          sortPath: buildSortPath(turn.assistantEventId, createUlid(Date.now())),
+          data: doneCompaction,
+        });
+
+        const result = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(compactedAfterFailure);
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(3);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

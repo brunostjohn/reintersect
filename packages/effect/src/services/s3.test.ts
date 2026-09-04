@@ -10,6 +10,9 @@ const TestConfigProvider = ConfigProvider.fromMap(
     ["APHRODITE_BUCKET_NAME", "test-private-bucket"],
     ["APOLLO_BUCKET_NAME", "test-public-bucket"],
     ["APP_STAGE", "dev"],
+    ["AGENT_ATTACHMENTS_R2_ACCESS_KEY_ID", "test-attachment-access-key"],
+    ["AGENT_ATTACHMENTS_R2_SECRET_ACCESS_KEY", "test-attachment-secret-key"],
+    ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
   ]),
 );
 

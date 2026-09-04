@@ -20,8 +20,8 @@
 
   const actionLabel = $derived(
     notificationPreference.isReceivingNotifications
-      ? "Turn off notifications for this post"
-      : "Follow post",
+      ? "Turn off notifications for this conversation"
+      : "Follow conversation",
   );
 
   const handleToggleNotifications = (event: MouseEvent) => {

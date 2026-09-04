@@ -52,7 +52,7 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
       withAiTrace({
         name: "post_reply_digest",
         sessionId: post.id,
-        groups: { company: post.team.orgId, team: post.team.id },
+        groups: { organization: post.team.orgId, team: post.team.id },
         properties: {
           feature: "notification_copy",
           notification: "new-post-reply",

@@ -2,7 +2,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { memberClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -45,6 +45,19 @@ export const memberServerMutators = {
       });
 
       yield* scheduleUserMembersSync(ctx.userId).pipe(defer);
+    }),
+  ),
+  dismissSetupChecklist: defineServerEffectMutator(
+    Schema.Struct({
+      dismissedAt: Schema.Int,
+    }),
+    Effect.fn("member.dismissSetupChecklist.server")(function* ({ args: { dismissedAt }, ctx }) {
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* memberClientMutators.dismissSetupChecklist.effect({
+        args: { dismissedAt: Math.min(dismissedAt, now) },
+        ctx,
+      });
     }),
   ),
 };

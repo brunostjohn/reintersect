@@ -5,8 +5,12 @@ import { PosthogService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
-import { makeAgentPromptVariables, preparePromptsAndUserData } from "./preparePrompts";
+import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
+import {
+  compileAgentPrompt,
+  loadAgentPromptContext,
+  makeAgentPromptVariables,
+} from "./preparePrompts";
 import { CHAT_ROLE_LINE, EXECUTE_RUNS_SECTION } from "./prompts";
 
 describe("makeAgentPromptVariables", () => {
@@ -59,126 +63,128 @@ describe("makeAgentPromptVariables", () => {
   });
 });
 
-describe("preparePromptsAndUserData", () => {
-  it.effect("loads only an active workspace member's active circles", () => {
-    const findUnique = vi.fn(() =>
-      Effect.succeed({
-        user: {
-          email: "ada@example.com",
-          firstName: "Ada",
-          id: "user-1",
-          lastName: "Lovelace",
-        },
-        organization: { id: "workspace-1", name: "Analytical Engines" },
-        teamMember: [{ team: { id: "circle-1", name: "Research" } }],
-      }),
-    );
-    const layer = Layer.mergeAll(
-      Layer.succeed(PrismaService, { member: { findUnique } } as never),
-      Layer.succeed(PosthogService, {
-        prompts: {
-          get: () =>
-            Effect.succeed({
-              compiledPrompt: "Production prompt",
-              prompt: { source: "api", name: "reintersect-agent", version: 4 },
-            }),
-        },
-      } as never),
-    );
+const ADA = {
+  email: "ada@example.com",
+  firstName: "Ada",
+  id: "user-1",
+  lastName: "Lovelace",
+};
 
-    return preparePromptsAndUserData({
-      chatId: "conversation-1",
-      memberId: "member-1",
-      purpose: "chat",
-    }).pipe(
-      Effect.tap(({ promptRef, userData }) =>
+const WORKSPACE = { id: "workspace-1", name: "Analytical Engines" };
+
+interface PrismaSpies {
+  readonly memberFindUnique: ReturnType<typeof vi.fn>;
+  readonly teamMemberFindMany: ReturnType<typeof vi.fn>;
+}
+
+const prismaSpies = (): PrismaSpies => ({
+  memberFindUnique: vi.fn(() =>
+    Effect.succeed({ id: "member-1", organizationId: "workspace-1", userId: "user-1" }),
+  ),
+  teamMemberFindMany: vi.fn(() => Effect.succeed([{ team: { id: "circle-1", name: "Research" } }])),
+});
+
+const prismaLayer = ({ memberFindUnique, teamMemberFindMany }: PrismaSpies) =>
+  Layer.succeed(PrismaService, {
+    member: { findUnique: memberFindUnique },
+    organization: { findUnique: () => Effect.succeed(WORKSPACE) },
+    teamMember: { findMany: teamMemberFindMany },
+    user: { findUnique: () => Effect.succeed(ADA) },
+  } as never);
+
+describe("loadAgentPromptContext", () => {
+  it.effect("loads only an active workspace member's active circles", () => {
+    const spies = prismaSpies();
+
+    return loadAgentPromptContext({ chatId: "conversation-1", memberId: "member-1" }).pipe(
+      Effect.tap(({ promptVariables, userData }) =>
         Effect.sync(() => {
           expect(userData).toEqual({
             memberId: "member-1",
             orgId: "workspace-1",
             userId: "user-1",
           });
-          expect(promptRef).toEqual(
-            dev ? { name: "dev-prompt" } : { name: "reintersect-agent", version: 4 },
+          expect(promptVariables.circlesAndIds).toBe("Research (ID: circle-1)");
+          expect(spies.memberFindUnique).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: "member-1", deactivated: false } }),
           );
-          expect(findUnique).toHaveBeenCalledWith(
-            expect.objectContaining({
-              where: { id: "member-1", deactivated: false },
-              select: expect.objectContaining({
-                teamMember: expect.objectContaining({ where: { disabled: false } }),
-              }),
-            }),
+          expect(spies.teamMemberFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { memberId: "member-1", disabled: false } }),
           );
         }),
       ),
-      Effect.provide(layer),
+      Effect.provide(prismaLayer(spies)),
     );
   });
 });
 
-describe("preparePromptsAndUserData prompt selection", () => {
-  const layer = Layer.mergeAll(
-    Layer.succeed(PrismaService, {
-      member: {
-        findUnique: () =>
-          Effect.succeed({
-            user: {
-              email: "ada@example.com",
-              firstName: "Ada",
-              id: "user-1",
-              lastName: "Lovelace",
-            },
-            organization: { id: "workspace-1", name: "Analytical Engines" },
-            teamMember: [{ team: { id: "circle-1", name: "Research" } }],
-          }),
-      },
-    } as never),
-    Layer.succeed(PosthogService, {
-      prompts: {
-        get: (name: string) =>
-          Effect.succeed({
-            compiledPrompt: `Published ${name}`,
-            prompt: { source: "api", name, version: 1 },
-          }),
-      },
-    } as never),
-  );
+describe("compileAgentPrompt", () => {
+  const posthogLayer = Layer.succeed(PosthogService, {
+    isFeatureEnabled: () => Effect.succeed(true),
+    prompts: {
+      get: (name: string) =>
+        Effect.succeed({
+          compiledPrompt: `Published ${name}`,
+          prompt: { source: "api", name, version: 4 },
+        }),
+    },
+  } as never);
 
+  const compileFor = (purpose: "chat" | "execute") => {
+    const spies = prismaSpies();
+
+    return loadAgentPromptContext({ chatId: "conversation-1", memberId: "member-1" }).pipe(
+      Effect.flatMap(({ organization, promptVariables, user }) =>
+        compileAgentPrompt({ organization, promptVariables, purpose, user }),
+      ),
+      Effect.provide(Layer.mergeAll(prismaLayer(spies), posthogLayer)),
+    );
+  };
+
+  const DEV_MARKER = { chat: CHAT_ROLE_LINE, execute: EXECUTE_RUNS_SECTION };
   const marker = (purpose: "chat" | "execute") =>
     dev
       ? DEV_MARKER[purpose]
       : `Published reintersect-agent${purpose === "execute" ? "-execute" : ""}`;
-  const DEV_MARKER = { chat: CHAT_ROLE_LINE, execute: EXECUTE_RUNS_SECTION };
+
+  it.effect("appends the coding and rich response instructions", () =>
+    compileFor("chat").pipe(
+      Effect.tap(({ codingEnabled, compiledPrompt, promptRef }) =>
+        Effect.sync(() => {
+          expect(codingEnabled).toBe(true);
+          expect(compiledPrompt).toContain("You always have access to an isolated computer");
+          expect(compiledPrompt).toContain("always begin with repository setup");
+          expect(compiledPrompt).toMatch(/install\s+dependencies before editing/);
+          expect(compiledPrompt).toContain("Every turn that changes");
+          expect(promptRef).toEqual(
+            dev ? { name: "dev-prompt" } : { name: "reintersect-agent", version: 4 },
+          );
+        }),
+      ),
+    ),
+  );
 
   it.effect("compiles the execute prompt for execute conversations", () =>
-    preparePromptsAndUserData({
-      chatId: "conversation-1",
-      memberId: "member-1",
-      purpose: "execute",
-    }).pipe(
+    compileFor("execute").pipe(
       Effect.tap(({ compiledPrompt }) =>
         Effect.sync(() => {
           expect(compiledPrompt).toContain(marker("execute"));
-          expect(compiledPrompt).toContain(AGENT_MARKDOWN_CATALOG_PROMPT);
+          expect(compiledPrompt).toContain("You always have access to an isolated computer");
+          expect(compiledPrompt).toContain("Generated by Reintersect Agent line");
+          expect(compiledPrompt).toContain(AGENT_RICH_RESPONSES_PROMPT);
         }),
       ),
-      Effect.provide(layer),
     ),
   );
 
   it.effect("keeps the chat prompt free of execute instructions", () =>
-    preparePromptsAndUserData({
-      chatId: "conversation-1",
-      memberId: "member-1",
-      purpose: "chat",
-    }).pipe(
+    compileFor("chat").pipe(
       Effect.tap(({ compiledPrompt }) =>
         Effect.sync(() => {
           expect(compiledPrompt).toContain(marker("chat"));
           expect(compiledPrompt).not.toContain(EXECUTE_RUNS_SECTION);
         }),
       ),
-      Effect.provide(layer),
     ),
   );
 });

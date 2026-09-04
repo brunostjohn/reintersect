@@ -55,19 +55,17 @@ const makePosthogTest = Effect.sync(() => {
   const identifyAttempts = [] as IdentifyMessage[];
   const groupIdentifies = [] as GroupIdentifyMessage[];
   const groupIdentifyAttempts = [] as GroupIdentifyMessage[];
-  let shouldFailCaptures = false;
-  let shouldFailIdentifies = false;
-  let shouldFailGroupIdentifies = false;
+  const failures = { captures: false, groupIdentifies: false, identifies: false };
 
   const fixture = {
     failCaptures: Effect.sync(() => {
-      shouldFailCaptures = true;
+      failures.captures = true;
     }),
     failGroupIdentifies: Effect.sync(() => {
-      shouldFailGroupIdentifies = true;
+      failures.groupIdentifies = true;
     }),
     failIdentifies: Effect.sync(() => {
-      shouldFailIdentifies = true;
+      failures.identifies = true;
     }),
     getCaptureAttempts: Effect.sync(() => [...captureAttempts]),
     getCapturedEvents: Effect.sync(() => [...capturedEvents]),
@@ -78,9 +76,9 @@ const makePosthogTest = Effect.sync(() => {
     getIdentifyAttempts: Effect.sync(() => [...identifyAttempts]),
     getIdentifies: Effect.sync(() => [...identifies]),
     resetFailures: Effect.sync(() => {
-      shouldFailCaptures = false;
-      shouldFailIdentifies = false;
-      shouldFailGroupIdentifies = false;
+      failures.captures = false;
+      failures.identifies = false;
+      failures.groupIdentifies = false;
     }),
   };
 
@@ -110,9 +108,9 @@ const makePosthogTest = Effect.sync(() => {
     pushIdentify: (props: IdentifyMessage) => {
       identifies.push(props);
     },
-    shouldFailCaptures: () => shouldFailCaptures,
-    shouldFailGroupIdentifies: () => shouldFailGroupIdentifies,
-    shouldFailIdentifies: () => shouldFailIdentifies,
+    shouldFailCaptures: () => failures.captures,
+    shouldFailGroupIdentifies: () => failures.groupIdentifies,
+    shouldFailIdentifies: () => failures.identifies,
   } satisfies PosthogTestStateService;
 });
 
@@ -132,6 +130,7 @@ const PosthogTestService = Layer.effect(
     const posthog = yield* PosthogTestState;
     return {
       _tag: "@reintersect/backend/posthog/PosthogService" as const,
+      isFeatureEnabled: Effect.fn("posthog.isFeatureEnabled.test")(() => Effect.succeed(true)),
       capture: Effect.fn("posthog.capture.test")(function* (props: EventMessage) {
         posthog.pushCaptureAttempt(props);
 
@@ -198,6 +197,9 @@ const PosthogTestService = Layer.effect(
       // invented answer.
       prompts: {
         get: Effect.fn("posthog.prompts.get.test")(() =>
+          Effect.die(new Error("PostHog prompts are not modelled by the test fixture.")),
+        ),
+        getWithOptions: Effect.fn("posthog.prompts.getWithOptions.test")(() =>
           Effect.die(new Error("PostHog prompts are not modelled by the test fixture.")),
         ),
       },

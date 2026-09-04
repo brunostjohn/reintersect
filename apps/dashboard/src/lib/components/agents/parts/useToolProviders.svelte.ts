@@ -1,14 +1,14 @@
-import type { ToolMetadataEntry, ToolProvider } from "$lib/components/agents/parts/activity";
+import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import { createQueries } from "@tanstack/svelte-query";
-import { Effect } from "effect";
-import { getToolProviders } from "$lib/components/agents/parts/activity";
+import { Array, Effect } from "effect";
 import { toolMetaQueryKey } from "$lib/components/connections";
 import { eq, ToolMetadataLoader } from "$lib/effect";
 
 export const useToolProviders = (toolSlugs: () => string[]) => {
   const slugs = $derived(toolSlugs());
+  const uniqueSlugs = $derived(Array.dedupe(slugs));
   const metadataQueries = createQueries(() => ({
-    queries: slugs.map((toolId) =>
+    queries: uniqueSlugs.map((toolId) =>
       eq.queryOptions({
         queryKey: toolMetaQueryKey(toolId),
         staleTime: Number.POSITIVE_INFINITY,
@@ -21,31 +21,25 @@ export const useToolProviders = (toolSlugs: () => string[]) => {
       }),
     ),
   }));
-  const resolved = $derived(slugs.every((_, index) => metadataQueries[index]?.data !== undefined));
-  const entries = $derived(
-    slugs.map(
-      (toolSlug, index): ToolMetadataEntry => ({
-        toolSlug,
-        metadata: metadataQueries[index]?.data,
+  const resolved = $derived(uniqueSlugs.every((_, index) => !metadataQueries[index]?.isPending));
+  const metadataBySlug = $derived(
+    Object.fromEntries(
+      uniqueSlugs.flatMap((toolSlug, index) => {
+        const metadata = metadataQueries[index]?.data;
+
+        return metadata === undefined ? [] : [[toolSlug, metadata]];
       }),
     ),
   );
-  const resolvedProviders = $derived(resolved ? getToolProviders(entries) : []);
-
-  let lastResolved = $state<ToolProvider[]>([]);
-
-  $effect(() => {
-    if (resolvedProviders.length > 0) lastResolved = resolvedProviders;
-  });
-
-  const providers = $derived(resolvedProviders.length > 0 ? resolvedProviders : lastResolved);
-
+  const entries = $derived(
+    slugs.map((toolSlug): ToolMetadataEntry => ({ toolSlug, metadata: metadataBySlug[toolSlug] })),
+  );
   return {
     get ready() {
-      return providers.length > 0;
+      return resolved && entries.some(({ metadata }) => metadata !== undefined);
     },
-    get providers() {
-      return providers;
+    get entries() {
+      return entries;
     },
   };
 };

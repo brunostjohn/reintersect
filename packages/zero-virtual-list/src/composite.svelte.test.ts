@@ -89,6 +89,80 @@ describe("CompositeRows", () => {
     dispose();
   });
 
+  it("holds a departing tail row until the run carries its key", () => {
+    const { run, composite, state, dispose } = mount([row("u", "sent"), row("g", "generating")]);
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.length).toBe(3);
+
+    state.tail = [];
+    flushSync();
+
+    expect(composite.length).toBe(3);
+    expect(composite.at(1)?.body).toBe("sent");
+    expect(composite.at(2)?.body).toBe("generating");
+    expect(composite.indexOfKey("u")).toBe(1);
+    expect(composite.indexOfKey("g")).toBe(2);
+
+    run.append([row("u", "persisted"), row("g", "persisted")]);
+    flushSync();
+
+    expect(composite.length).toBe(3);
+    expect(composite.tail).toHaveLength(0);
+    expect(composite.at(1)?.body).toBe("persisted");
+    expect(composite.indexOfKey("g")).toBe(2);
+    dispose();
+  });
+
+  it("holds each departing tail row through a staggered handover", () => {
+    const { run, composite, state, dispose } = mount([row("u", "sent"), row("g", "generating")]);
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.length).toBe(3);
+
+    state.tail = [row("g", "generating")];
+    flushSync();
+
+    expect(composite.length).toBe(3);
+    expect(composite.indexOfKey("u")).toBe(1);
+    expect(composite.indexOfKey("g")).toBe(2);
+
+    run.append([row("u", "persisted")]);
+    flushSync();
+
+    expect(composite.length).toBe(3);
+    expect(composite.indexOfKey("u")).toBe(1);
+    expect(composite.indexOfKey("g")).toBe(2);
+    expect(composite.at(2)?.body).toBe("generating");
+
+    state.tail = [];
+    run.append([row("g", "persisted")]);
+    flushSync();
+
+    expect(composite.length).toBe(3);
+    expect(composite.tail).toHaveLength(0);
+    expect(composite.at(2)?.body).toBe("persisted");
+    dispose();
+  });
+
+  it("drops a departing tail row when a different message replaces it", () => {
+    const { run, composite, state, dispose } = mount([row("z", "part")]);
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.tailSignature).toBe("z");
+
+    state.tail = [row("w", "different message")];
+    flushSync();
+
+    expect(composite.tailSignature).toBe("w");
+    expect(composite.length).toBe(2);
+    expect(composite.indexOfKey("z")).toBeUndefined();
+    dispose();
+  });
+
   it("holds the tail signature steady while only tail content changes", () => {
     const { run, composite, state, dispose } = mount([row("z", "part")]);
     run.seed([row("a")], "end");

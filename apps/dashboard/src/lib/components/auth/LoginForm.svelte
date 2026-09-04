@@ -68,7 +68,7 @@
         toast.error("Failed to process request.", {
           description: dev
             ? `${error instanceof Error ? error.message : "Failed to process request."}`
-            : "Please try again later.",
+            : "Try again.",
         });
       }
     },
@@ -89,6 +89,7 @@
       allowedAccess: waitlistData.allowedAccess,
       alreadyOnWaitlist: waitlistData.alreadyOnWaitlist ?? false,
       invitationExists: waitlistData.invitationExists ?? false,
+      domainWorkspace: waitlistData.domainWorkspace ?? undefined,
     };
   };
 
@@ -106,7 +107,7 @@
   const requestSignInOtp = async () => {
     const trimmedEmail = $formData.email.trim();
 
-    const { allowedAccess, alreadyOnWaitlist, invitationExists } =
+    const { allowedAccess, alreadyOnWaitlist, invitationExists, domainWorkspace } =
       await checkWaitlistAccess(trimmedEmail);
 
     const hasVerifiedInvite = !!inviteId && invitationExists;
@@ -125,6 +126,7 @@
         email: trimmedEmail,
         ...(inviteId ? { inviteId } : {}),
         ...(continueTo ? { continueTo } : {}),
+        ...(domainWorkspace ? { domainWorkspace } : {}),
       },
     });
   };

@@ -49,7 +49,7 @@ export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(f
     const exchangeThenPersist = Effect.gen(function* () {
       const outcome = yield* adapter.refreshTokenIfExpired(current.value.specifics, horizon).pipe(
         Effect.catchIf(isRejectedGrant, (error) =>
-          recordRefreshFailure({ memberId, provider }).pipe(
+          recordRefreshFailure({ memberId, provider, reason: error.cause._tag }).pipe(
             logAndIgnoreFailure({
               label: "integrations.refreshCredentials.recordRefreshFailure",
             }),

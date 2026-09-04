@@ -1,0 +1,157 @@
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { AgentEnvironmentEncryption, CurrentUser } from "@reintersect/effect/services";
+import { Effect, Layer, Redacted } from "effect";
+import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
+
+const variables = [
+  {
+    id: "workspace-shared",
+    key: "SHARED_TOKEN",
+    memberId: null,
+    organizationId: "organization-1",
+    createdAt: new Date(1),
+    secret: { encryptedValue: "workspace-value" },
+  },
+  {
+    id: "workspace-only",
+    key: "WORKSPACE_TOKEN",
+    memberId: null,
+    organizationId: "organization-1",
+    createdAt: new Date(2),
+    secret: { encryptedValue: "workspace-only-value" },
+  },
+  {
+    id: "personal-shared",
+    key: "SHARED_TOKEN",
+    memberId: "member-1",
+    organizationId: null,
+    createdAt: new Date(3),
+    secret: { encryptedValue: "personal-value" },
+  },
+];
+
+const TestLayer = CodingEnvironmentVariables.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.succeed(PrismaService, {
+        agentEnvironmentVariable: {
+          findMany: ({ where }: { where: { OR?: unknown } }) =>
+            Effect.succeed(where.OR === undefined ? variables.slice(0, 2) : variables),
+        },
+        memberAgentConversation: {
+          findUnique: ({ where: { id } }: { where: { id: string } }) =>
+            Effect.succeed({
+              memberId: "member-1",
+              hasMultipleParticipants: id === "multiple-participants",
+              _count: {
+                sharedWithMembers: id === "shared-with-member" ? 1 : 0,
+                sharedWithCircles: id === "shared-with-circle" ? 1 : 0,
+              },
+            }),
+        },
+        memberAgentConversationCodingCommandEnvironment: {
+          findUnique: () => Effect.succeed({ encryptedEnvironment: "command-environment" }),
+        },
+      } as unknown as PrismaService),
+      Layer.succeed(AgentEnvironmentEncryption, {
+        decrypt: ({ envelope }: { envelope: string }) => Effect.succeed(Redacted.make(envelope)),
+        encryptCommandEnvironment: ({ commandId }: { commandId: string }) =>
+          Effect.succeed(`encrypted:${commandId}`),
+        decryptCommandEnvironment: () =>
+          Effect.succeed(Redacted.make({ SHARED_TOKEN: "original-value", EMPTY_VALUE: "" })),
+      } as unknown as AgentEnvironmentEncryption),
+    ),
+  ),
+);
+const RuntimeLayer = Layer.merge(
+  TestLayer,
+  Layer.succeed(CurrentUser, {
+    memberId: "member-1",
+    orgId: "organization-1",
+    userId: "user-1",
+  }),
+);
+
+const run = <A, E>(effect: Effect.Effect<A, E, CodingEnvironmentVariables | CurrentUser>) =>
+  effect.pipe(Effect.provide(RuntimeLayer));
+
+describe("CodingEnvironmentVariables", () => {
+  it.effect("lets explicit tool-supplied values override configured ones per command", () =>
+    run(
+      Effect.gen(function* () {
+        const service = yield* CodingEnvironmentVariables;
+        const environment = yield* service.effective({
+          SHARED_TOKEN: "model-value",
+          WORKSPACE_TOKEN: "model-workspace-value",
+          TOOL_VALUE: "tool-value",
+        });
+
+        expect(environment).toStrictEqual({
+          names: ["SHARED_TOKEN", "WORKSPACE_TOKEN"],
+          personalIncluded: true,
+          sensitiveEnvironment: {
+            SHARED_TOKEN: "model-value",
+            WORKSPACE_TOKEN: "model-workspace-value",
+            TOOL_VALUE: "tool-value",
+          },
+          sensitiveValues: [
+            "personal-value",
+            "workspace-only-value",
+            "model-value",
+            "model-workspace-value",
+            "tool-value",
+          ],
+          values: {
+            SHARED_TOKEN: "model-value",
+            WORKSPACE_TOKEN: "model-workspace-value",
+            TOOL_VALUE: "tool-value",
+          },
+        });
+      }),
+    ),
+  );
+
+  it.effect("returns names without loading values", () =>
+    run(
+      Effect.gen(function* () {
+        const service = yield* CodingEnvironmentVariables;
+
+        expect(yield* service.listNames()).toStrictEqual(["SHARED_TOKEN", "WORKSPACE_TOKEN"]);
+      }),
+    ),
+  );
+
+  it.effect("excludes personal names and values from shared conversations", () =>
+    run(
+      Effect.gen(function* () {
+        const service = yield* CodingEnvironmentVariables;
+
+        expect(yield* service.personalAvailable("shared-with-member")).toBe(false);
+        expect(yield* service.personalAvailable("shared-with-circle")).toBe(false);
+        expect(yield* service.personalAvailable("multiple-participants")).toBe(false);
+        expect(yield* service.listNames(false)).toStrictEqual(["SHARED_TOKEN", "WORKSPACE_TOKEN"]);
+        expect(yield* service.effective({}, false)).toMatchObject({
+          personalIncluded: false,
+          sensitiveEnvironment: {
+            SHARED_TOKEN: "workspace-value",
+            WORKSPACE_TOKEN: "workspace-only-value",
+          },
+        });
+      }),
+    ),
+  );
+
+  it.effect("recovers the launch values from a command snapshot", () =>
+    run(
+      Effect.gen(function* () {
+        const service = yield* CodingEnvironmentVariables;
+
+        expect(yield* service.commandSensitiveValues("command-1")).toStrictEqual([
+          "original-value",
+          "",
+        ]);
+      }),
+    ),
+  );
+});

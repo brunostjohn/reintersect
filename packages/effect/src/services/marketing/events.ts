@@ -1,7 +1,7 @@
 export type EventsMap = {
   userSignedUp: {};
   userOnboarded: {
-    source: "selfOnboarded" | "waitlist" | "invited";
+    source: "selfOnboarded" | "waitlist" | "invited" | "autoJoined";
   };
   userAddedToWaitlist: {};
   userAcceptedInvite: {};
@@ -19,6 +19,9 @@ export type EventsMap = {
   userMadeFirstDmReaction: {};
   userHadFirstInviteAccepted: {};
   userJoinedFirstCircle: {};
+  userConnectedFirstProvider: {};
+  userConnectedFirstConnector: {};
+  userRanFirstAgent: {};
   trialEndingSoon: {
     trialEnd: Date;
   };

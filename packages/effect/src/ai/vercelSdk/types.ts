@@ -226,6 +226,7 @@ export type EffectFunctionTool<
 > & {
   type?: undefined | "function";
   runtime: Runtime.Runtime<RUNTIME_LAYERS>;
+  streaming?: boolean;
 };
 
 export type EffectClientTool<

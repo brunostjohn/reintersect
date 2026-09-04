@@ -9,6 +9,6 @@ export const useZeroMutation = createUseZeroMutation(({ error, errorMessage, mut
   if (!dev && errorMessage === undefined) return;
 
   toast.error(errorMessage ?? `Mutation failed: ${mutatorName}`, {
-    description: dev ? describeError(error) : "Please try again later.",
+    description: dev ? describeError(error) : "Try again.",
   });
 });

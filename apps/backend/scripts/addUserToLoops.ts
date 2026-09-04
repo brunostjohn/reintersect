@@ -49,6 +49,9 @@ const EXPECTED_LOOPS_PROPERTIES = [
   { name: "firstDmReactionAt", type: "date" },
   { name: "firstInviteAcceptedAt", type: "date" },
   { name: "firstCircleJoinedAt", type: "date" },
+  { name: "firstProviderConnectedAt", type: "date" },
+  { name: "firstConnectorConnectedAt", type: "date" },
+  { name: "firstAgentRunAt", type: "date" },
   { name: "trialEndsAt", type: "date" },
   { name: "convertedAt", type: "date" },
   { name: "churnedAt", type: "date" },
@@ -258,6 +261,30 @@ const gatherUserSnapshot = Effect.fn("gatherUserSnapshot")(function* (user: User
     })
     .pipe(Effect.map(Option.fromNullable));
 
+  const firstProviderConnected = yield* db.thirdPartyModelAuth
+    .findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  const firstConnectorConnected = yield* db.integrationConnection
+    .findFirst({
+      where: { member: { userId: user.id } },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  const firstAgentRun = yield* db.memberAgentConversationAssistantMessage
+    .findFirst({
+      where: { triggeredBy: { userId: user.id } },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
   const waitlistRow = yield* db.waitlist
     .findFirst({
       where: {
@@ -336,6 +363,16 @@ const gatherUserSnapshot = Effect.fn("gatherUserSnapshot")(function* (user: User
     firstCircleJoinedAt: Option.map(firstCircleJoined, (teamMember) => teamMember.createdAt).pipe(
       Option.getOrNull,
     ),
+    firstProviderConnectedAt: Option.map(firstProviderConnected, (auth) => auth.createdAt).pipe(
+      Option.getOrNull,
+    ),
+    firstConnectorConnectedAt: Option.map(
+      firstConnectorConnected,
+      (connection) => connection.createdAt,
+    ).pipe(Option.getOrNull),
+    firstAgentRunAt: Option.map(firstAgentRun, (message) => message.createdAt).pipe(
+      Option.getOrNull,
+    ),
   };
 });
 
@@ -386,6 +423,9 @@ const buildBackfillContact = ({
   firstDmReactionAt,
   firstInviteAcceptedAt,
   firstCircleJoinedAt,
+  firstProviderConnectedAt,
+  firstConnectorConnectedAt,
+  firstAgentRunAt,
 }: Effect.Effect.Success<ReturnType<typeof gatherUserSnapshot>>) => {
   const onboarded = user.firstName !== null && user.lastName !== null;
   const firstWorkspaceDate = earliest(memberCreatedAts);
@@ -431,6 +471,9 @@ const buildBackfillContact = ({
       firstDmReactionAt: firstDmReactionAt?.toISOString(),
       firstInviteAcceptedAt: firstInviteAcceptedAt?.toISOString(),
       firstCircleJoinedAt: firstCircleJoinedAt?.toISOString(),
+      firstProviderConnectedAt: firstProviderConnectedAt?.toISOString(),
+      firstConnectorConnectedAt: firstConnectorConnectedAt?.toISOString(),
+      firstAgentRunAt: firstAgentRunAt?.toISOString(),
       isWorkspaceOwner: isWorkspaceOwner ? true : undefined,
       isPaying: paidState.hadRealSubscription ? paidState.isPaid : undefined,
       plan: paidState.plan ?? undefined,

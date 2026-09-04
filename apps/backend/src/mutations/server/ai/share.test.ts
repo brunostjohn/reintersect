@@ -47,7 +47,9 @@ describe("[zero.server] ai share mutators", () => {
     "defers the shared notification for direct member grants",
     Effect.fn(
       function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
         const notifications = yield* NotificationsTest;
+
         const conversationId = yield* seedConversation();
         const grantId = createId();
 
@@ -65,6 +67,13 @@ describe("[zero.server] ai share mutators", () => {
             idempotencyKey: grantId,
           }),
         );
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "revoke-personal-command-environments",
+            payload: { conversationId },
+            idempotencyKey: `member-share-${grantId}`,
+          }),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -75,16 +84,50 @@ describe("[zero.server] ai share mutators", () => {
     "keeps circle shares silent",
     Effect.fn(
       function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
         const notifications = yield* NotificationsTest;
+
         const conversationId = yield* seedConversation();
+        const grantId = createId();
 
         const result = yield* runMutator(aiShareServerMutators.addCircleShare, {
-          args: { id: createId(), conversationId, teamId: FRENS_TEAM_ID },
+          args: { id: grantId, conversationId, teamId: FRENS_TEAM_ID },
           ctx: brunoContext,
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
         expect(yield* notifications.getScheduledNotifications).toStrictEqual([]);
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "revoke-personal-command-environments",
+            payload: { conversationId },
+            idempotencyKey: `circle-share-${grantId}`,
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "allows sharing while a conversation generation is active",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { ongoingStreamId: createId() },
+        });
+
+        const result = yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

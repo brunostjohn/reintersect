@@ -1,9 +1,21 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { profileName } from "@reintersect/effect/clientUtils";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException } from "#effect/errors";
+
+export const SETUP_ITEM_SLUGS = [
+  "plan",
+  "invite",
+  "integrations",
+  "connectors",
+  "first-post",
+  "decision",
+  "domain",
+] as const;
+export const SetupItemSlugSchema = Schema.Literal(...SETUP_ITEM_SLUGS);
+export type SetupItemSlug = typeof SetupItemSlugSchema.Type;
 
 export const memberClientMutators = {
   updateProfile: defineEffectMutator(
@@ -64,6 +76,111 @@ export const memberClientMutators = {
           subtitle: trimmedSubtitle,
         });
       }
+    }),
+  ),
+  dismissSetupChecklist: defineEffectMutator(
+    Schema.Struct({
+      dismissedAt: Schema.Int,
+    }),
+    Effect.fn("member.dismissSetupChecklist.client")(function* ({
+      args: { dismissedAt },
+      ctx: { memberId, orgId, userId },
+    }) {
+      const tx = yield* TransactionService;
+
+      yield* tx
+        .run(
+          builder.member
+            .where("id", "=", memberId)
+            .where("userId", "=", userId)
+            .where("organizationId", "=", orgId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.member.update({
+        id: memberId,
+        setupChecklistDismissedAt: dismissedAt,
+      });
+    }),
+  ),
+  restoreSetupChecklist: defineEffectMutator(
+    Schema.Struct({}),
+    Effect.fn("member.restoreSetupChecklist.client")(function* ({
+      ctx: { memberId, orgId, userId },
+    }) {
+      const tx = yield* TransactionService;
+
+      yield* tx
+        .run(
+          builder.member
+            .where("id", "=", memberId)
+            .where("userId", "=", userId)
+            .where("organizationId", "=", orgId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.member.update({
+        id: memberId,
+        setupChecklistDismissedAt: null,
+      });
+    }),
+  ),
+  skipSetupItem: defineEffectMutator(
+    Schema.Struct({
+      slug: SetupItemSlugSchema,
+    }),
+    Effect.fn("member.skipSetupItem.client")(function* ({
+      args: { slug },
+      ctx: { memberId, orgId, userId },
+    }) {
+      const tx = yield* TransactionService;
+
+      const member = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", memberId)
+            .where("userId", "=", userId)
+            .where("organizationId", "=", orgId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (Array.contains(member.setupSkippedItems, slug)) return;
+
+      yield* tx.mutate.member.update({
+        id: memberId,
+        setupSkippedItems: Array.append(member.setupSkippedItems, slug),
+      });
+    }),
+  ),
+  unskipSetupItem: defineEffectMutator(
+    Schema.Struct({
+      slug: SetupItemSlugSchema,
+    }),
+    Effect.fn("member.unskipSetupItem.client")(function* ({
+      args: { slug },
+      ctx: { memberId, orgId, userId },
+    }) {
+      const tx = yield* TransactionService;
+
+      const member = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", memberId)
+            .where("userId", "=", userId)
+            .where("organizationId", "=", orgId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (!Array.contains(member.setupSkippedItems, slug)) return;
+
+      yield* tx.mutate.member.update({
+        id: memberId,
+        setupSkippedItems: Array.filter(member.setupSkippedItems, (item) => item !== slug),
+      });
     }),
   ),
 };

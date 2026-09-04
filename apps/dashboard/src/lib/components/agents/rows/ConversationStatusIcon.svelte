@@ -15,8 +15,5 @@
 {#if isGenerating}
   <LoaderCircle class={cn("size-4 animate-spin", className)} />
 {:else if hasError}
-  <TriangleAlert
-    class={cn("size-4 text-destructive", className)}
-    aria-label="Last response failed"
-  />
+  <TriangleAlert class={cn("size-4 text-destructive", className)} aria-label="Last reply failed" />
 {/if}

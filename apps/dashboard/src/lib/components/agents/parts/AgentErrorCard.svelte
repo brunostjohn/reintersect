@@ -38,7 +38,7 @@
     data-testid="agent-error-recovered"
   >
     <CircleCheck class="size-3.5 shrink-0" aria-hidden="true" />
-    <span>{data.title} — recovered</span>
+    <span>{data.title}. Recovered.</span>
   </div>
 {:else}
   <div

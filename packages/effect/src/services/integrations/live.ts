@@ -11,6 +11,7 @@ import type {
 import { HttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
+import { AnalyticsService } from "#services/analytics/index";
 import { Composio } from "#services/composio/index";
 import { getAdapter } from "#services/integrations/adapters/index";
 import { startFlow } from "#services/integrations/beginFlow";
@@ -36,12 +37,14 @@ export const IntegrationsLive = Layer.effect(
     const redis = yield* RedisClientService;
     const composio = yield* Composio;
     const client = yield* HttpClient.HttpClient;
+    const analytics = yield* AnalyticsService;
 
     const services = Layer.mergeAll(
       Layer.succeed(HttpClient.HttpClient, client),
       Layer.succeed(PrismaService, db),
       Layer.succeed(RedisClientService, redis),
       Layer.succeed(Composio, composio),
+      Layer.succeed(AnalyticsService, analytics),
     );
 
     const ensureFresh = Effect.fn("Integrations.Live.ensureFresh")(function* ({

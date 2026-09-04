@@ -1,6 +1,8 @@
 import type { GenerationLifecycleFields } from "@reintersect/zero/mutations";
-import { isGenerationActive } from "@reintersect/zero/mutations";
+import type { CompactionRow } from "./compactionRow";
+import { isGenerationActive, MANUAL_COMPACTION_STALE_MS } from "@reintersect/zero/mutations";
 import { browser } from "$app/environment";
+import { PENDING_COMPACTION_VISIBILITY_MAX_MS } from "./compactionRow";
 
 const GENERATION_CLOCK_TICK_MS = 5000;
 
@@ -26,3 +28,14 @@ export const isConversationGenerating = (conversation: GenerationLifecycleFields
 
 export const isConversationPendingGeneration = (conversation: GenerationLifecycleFields) =>
   conversation.ongoingStreamId === null && isGenerationActive(conversation, clock.now);
+
+export const isCompactionInFlight = (row: CompactionRow | null) =>
+  row !== null &&
+  row.manual &&
+  row.state.status === "pending" &&
+  clock.now - row.createdAt < MANUAL_COMPACTION_STALE_MS;
+
+export const isCompactionPending = (row: CompactionRow | null) =>
+  row !== null &&
+  row.state.status === "pending" &&
+  clock.now - row.createdAt < PENDING_COMPACTION_VISIBILITY_MAX_MS;

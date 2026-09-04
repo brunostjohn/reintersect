@@ -1,5 +1,7 @@
 import type { PromptsAndArgs } from "#types/index";
 import type {
+  EvaluateFeatureFlagOptions,
+  FeatureFlagNames,
   GetPromptOptions,
   GroupIdentifyMessage,
   IdentifyMessage,
@@ -14,6 +16,7 @@ import {
   PosthogCaptureCause,
   PosthogCompilePromptsCause,
   PosthogError,
+  PosthogFeatureFlagCause,
   PosthogFlushCause,
   PosthogGetPromptsCause,
   PosthogGroupIdentifyCause,
@@ -57,7 +60,7 @@ export class PosthogService extends Effect.Service<PosthogService>()(
                 ),
             }),
         ),
-        (posthog: PostHog) => Effect.promise(() => posthog.flush()),
+        (acquiredPosthog: PostHog) => Effect.promise(() => acquiredPosthog.flush()),
       );
 
       const prompts = new Prompts({
@@ -95,6 +98,28 @@ export class PosthogService extends Effect.Service<PosthogService>()(
       };
 
       return {
+        isFeatureEnabled: Effect.fn("posthog.isFeatureEnabled")(function* (
+          name: FeatureFlagNames,
+          options: EvaluateFeatureFlagOptions,
+        ) {
+          const flags = yield* Effect.tryPromise({
+            try: () =>
+              posthog.evaluateFlags(options.distinctId, {
+                flagKeys: [name],
+                groups: options.groups,
+                groupProperties: options.groupProperties,
+              }),
+            catch: (error) =>
+              new PosthogError({
+                cause: new PosthogFeatureFlagCause({
+                  originalError: Option.fromNullable(error),
+                  message: "Failed to evaluate feature flag",
+                }),
+              }),
+          });
+
+          return flags.isEnabled(name);
+        }),
         flush: Effect.tryPromise({
           try: () => posthog.flush(),
           catch: (error) =>
@@ -162,6 +187,17 @@ export class PosthogService extends Effect.Service<PosthogService>()(
             T extends keyof PromptsAndArgs,
           >(name: T, ...args: PromptArgs<T>) {
             const prompt = yield* promptsPrivate.get(name);
+            const compiledPrompt = yield* promptsPrivate.compile<T>(prompt.prompt, ...args);
+
+            return {
+              prompt,
+              compiledPrompt,
+            };
+          }),
+          getWithOptions: Effect.fn("posthog.prompts.getAndCompileWithOptions")(function* <
+            T extends keyof PromptsAndArgs,
+          >(name: T, options: GetPromptOptions, ...args: PromptArgs<T>) {
+            const prompt = yield* promptsPrivate.get(name, options);
             const compiledPrompt = yield* promptsPrivate.compile<T>(prompt.prompt, ...args);
 
             return {

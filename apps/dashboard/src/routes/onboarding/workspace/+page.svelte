@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { OrganisationForm } from "$lib/components/onboarding";
+  import { OnboardingShell, OrganisationForm, useOnboardingFlow } from "$lib/components/onboarding";
+
+  const flow = useOnboardingFlow();
 </script>
 
-<div class="align-center flex h-full w-full flex-row justify-center gap-4">
-  <OrganisationForm />
-</div>
+<OnboardingShell
+  title="Name your workspace"
+  description="Everyone you invite joins this workspace. You can change the name and logo later in Settings."
+>
+  <OrganisationForm hideHeader onCreated={() => flow.continue()} />
+</OnboardingShell>

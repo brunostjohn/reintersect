@@ -1,13 +1,16 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import type { DrizzleService } from "@reintersect/effect/services";
 import type { OrgMiddlewareImpl } from "#middleware/org/implementation";
-import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
+import { Drizzle, RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { getPaidCacheExpiry, PaidMiddlewareImpl } from "#middleware/paid/implementation";
+import {
+  getPaidCacheExpiry,
+  makePaidCache,
+  PaidMiddlewareImpl,
+} from "#middleware/paid/implementation";
 
 vi.mock("#services/index", () => ({
   BetterAuth: class BetterAuth {},
@@ -84,6 +87,17 @@ const createDb = (executeSubscriptionLookup: ReturnType<typeof vi.fn>) =>
     }),
   }) as unknown as DrizzleService;
 
+interface OrgMiddlewareContext {
+  readonly member: typeof member;
+  readonly session: typeof session;
+  readonly user: typeof user;
+}
+
+const orgMiddlewareOf = (context: OrgMiddlewareContext) =>
+  Effect.fn("test.orgMiddleware")((_args: { headers?: EffectHeaders.Headers } = {}) =>
+    Effect.succeed({ org, ...context }),
+  ) as ReturnType<typeof OrgMiddlewareImpl>;
+
 describe("PaidMiddlewareImpl", () => {
   it("caps trial paid cache expiry at the trial boundary", () => {
     vi.useFakeTimers();
@@ -123,32 +137,26 @@ describe("PaidMiddlewareImpl", () => {
       const executeSubscriptionLookup = vi.fn(() =>
         Effect.succeed([{ id: "subscription-1", referenceId: org.id }]),
       );
-      const db = createDb(executeSubscriptionLookup);
       const redis = yield* RedisClientService;
-      const kv = yield* KeyValueStore.KeyValueStore;
 
-      let currentSession = session;
-      let currentUser = user;
-      let currentMember = member;
-
-      const orgMiddleware = Effect.fn("test.orgMiddleware")(
-        (_args: { headers?: EffectHeaders.Headers } = {}) =>
-          Effect.succeed({
-            org,
-            member: currentMember,
-            session: currentSession,
-            user: currentUser,
-          }),
-      ) as ReturnType<typeof OrgMiddlewareImpl>;
-
-      const paidMiddleware = PaidMiddlewareImpl(db, redis, kv, orgMiddleware);
+      const cache = yield* makePaidCache.pipe(
+        Effect.provideService(Drizzle, createDb(executeSubscriptionLookup)),
+      );
+      const isPaid = (orgId: string) => cache.getEither(orgId);
       const cacheKey = `reintersect::{key-value-store}::reintersect::{paid}::${org.id}`;
 
-      const first = yield* paidMiddleware();
-      currentSession = secondSession;
-      currentUser = secondUser;
-      currentMember = secondMember;
-      const second = yield* paidMiddleware();
+      const first = yield* PaidMiddlewareImpl({
+        isPaid,
+        orgMiddleware: orgMiddlewareOf({ member, session, user }),
+      })();
+      const second = yield* PaidMiddlewareImpl({
+        isPaid,
+        orgMiddleware: orgMiddlewareOf({
+          member: secondMember,
+          session: secondSession,
+          user: secondUser,
+        }),
+      })();
       const cachedValue = yield* redis.get(cacheKey);
       const legacyCached = yield* redis.has(`reintersect::{paid}::${org.id}`);
       const unscopedCached = yield* redis.has(`reintersect::paid::${org.id}`);
@@ -166,6 +174,38 @@ describe("PaidMiddlewareImpl", () => {
       expect(unscopedCached).toBe(false);
       expect(typeof cachedValue).toBe("string");
       expect(cached).toStrictEqual({ paid: true });
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "serves a repeated paid check from the in-process cache",
+    Effect.fn(function* () {
+      const executeSubscriptionLookup = vi.fn(() =>
+        Effect.succeed([{ id: "subscription-1", referenceId: org.id }]),
+      );
+      const redis = yield* RedisClientService;
+
+      const cache = yield* makePaidCache.pipe(
+        Effect.provideService(Drizzle, createDb(executeSubscriptionLookup)),
+      );
+      const paidMiddleware = PaidMiddlewareImpl({
+        isPaid: (orgId) => cache.getEither(orgId),
+        orgMiddleware: orgMiddlewareOf({ member, session, user }),
+      });
+      const cacheKey = `reintersect::{key-value-store}::reintersect::{paid}::${org.id}`;
+
+      const first = yield* paidMiddleware();
+      const cachedInRedis = yield* redis.has(cacheKey);
+
+      yield* redis.delete(cacheKey);
+
+      const second = yield* paidMiddleware();
+
+      expect(first.paid).toBe(true);
+      expect(cachedInRedis).toBe(true);
+      expect(yield* redis.has(cacheKey)).toBe(false);
+      expect(second.paid).toBe(true);
+      expect(executeSubscriptionLookup).toHaveBeenCalledTimes(1);
     }, Effect.provide(TestLayer)),
   );
 });

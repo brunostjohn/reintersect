@@ -50,6 +50,93 @@ is not the system prompt.
 `eventCount` and `messageCount` on the conversation are recomputed from the event table by
 `refreshConversationCounts`; `messageCount` excludes system events.
 
+### Context compaction
+
+History is not truncated — it is checkpointed. When a run's context usage crosses
+`AGENT_COMPACTION_THRESHOLD` (default 0.8) of the model's `contextWindow`,
+`maybeCompactContext` (`apps/background-jobs/src/ai/compaction/`) pauses the stream inside
+`prepareStep`, summarizes everything currently in model context with the user's cheapest model
+(`resolveCheapModel`: newest Anthropic `haiku`, first Codex `mini`/`nano`, else the run's own
+model, billed through the same OAuth credentials), and continues the loop with the summary as the
+sole user-role message. The `prepareStep` message override carries forward across later steps, and
+a run-scoped `Ref` keeps stream retries from summarizing twice; a run compacts at most once.
+
+The checkpoint persists as a `compaction` system event whose payload is
+`{ status: "pending" } | { status: "done", summary, durationMs, tokensBefore? }`. It is created
+`pending` before the summarizer call. At step zero the assistant message has produced nothing yet,
+so the checkpoint is slotted with `buildSortPath` between the last history event and the pre-minted
+assistant placeholder and the current run's response stays after it; placeholder-less runs (coding
+continuations, queue drains) append it at the end instead. On summarizer failure the event is
+deleted and the run continues uncompacted; orphaned `pending` events from a crashed worker are
+deleted by the next `upsertChatAndGetMessages` pass.
+
+A compaction at a later step interrupts an assistant message that already has steps in it, so it
+splits that message exactly like a steer. `maybeCompactContext` calls `armSegmentBoundary`
+(`splitSteerSegments.ts`, `reason: "compaction"`) before creating the event and hands the freshly
+minted next-segment id to `beginCompactionEvent` as the placement message: no placeholder event
+carries that id yet, so the placement falls back to `appendSortPath` and the checkpoint lands after
+message A. At the next `start-step` the splitter settles A and inserts B's placeholder after the
+checkpoint, giving the transcript order A, `[Compacted context]`, B, and the next load's
+`sortPath >=` window keeps B while dropping the summarized A. A steer and a compaction in the same
+`prepareStep` share one boundary — the arming helper reuses an already-armed id — and the span the
+splitter captures is named for the reason that armed it (`steer_segment` / `compaction_segment`).
+When the summarizer fails after arming, `disarmSegmentBoundary` clears the boundary so no empty
+split is emitted.
+
+Every later load windows the event read to `sortPath >= ` the newest completed checkpoint. The
+summary re-enters the model context through the ordinary system-event path — a user-role
+`<system-message␞ kind="compaction">` block, identical to the text the mid-run override injected —
+so the mid-run and next-load contexts agree. `renderSystemEvent` renders a `pending` payload as an
+empty body, which `eventsToUiMessages` drops. Context usage itself comes from the SDK:
+`recordStreamTiming` captures each `finish-step`'s usage into assistant-message `Metadata.usage`,
+mid-run checks read the last step's usage directly, and the step-zero estimate takes
+`max(last persisted usage, serialized chars / 4)` because a post-compaction persisted figure
+undercounts the reassembled history. The serialized estimate never stringifies binary payloads:
+`estimate.ts` swaps every `image` part, `file` part, and native tool-result file for its media type
+and charges the flat `NATIVE_IMAGE_PART_TOKENS` / `NATIVE_FILE_PART_TOKENS` budgets, so an attached
+screenshot no longer reads as a six-figure token count. Fixture models advertise no `contextWindow`,
+so compaction self-disables in fixture runs.
+
+The dashboard syncs only `compaction`-kind system events into the transcript page
+(`queries.ai.conversationEvents` or-branch with `exists("systemEvent", …)`); other kinds stay
+server-only. `ContextCompactionRow.svelte` renders the divider — shimmering
+"Compacting context…" with a live elapsed count while `pending` during a working turn, the
+server-computed `durationMs` once `done`, nothing for an orphaned `pending` row. That row is the
+only working signal while a compaction runs: `ConversationCore.isCompactionPending` (a `pending`
+row younger than `PENDING_COMPACTION_VISIBILITY_MAX_MS` during a working turn) drops the assistant
+message's `turnActive`, so an empty chain renders nothing and a chain with content settles into its
+summary without a shimmer until the worker starts the next message. `createTitle` uses the same
+`resolveCheapModel` output instead of the run's model.
+
+#### Manual compaction
+
+Typing `/` in the agent composer opens the conversation slash menu (`SlashCommandExtension`
+configured with `slashCommands` from `createAgentSlashCommands`); its `/compact` item asks for a
+checkpoint outside of a model turn. `ComposerSend.compact` picks the path from the same state
+`send` uses (and refuses with a toast when nothing has been said since the last checkpoint,
+`hasUncompactedHistory`): an idle conversation calls `ai.compactConversation`, which inserts the `pending`
+system event optimistically with `actorId` set to the caller (automatic checkpoints never carry
+an actor), while an active turn banks the request as a `kind: Compact` queue row through
+`ai.enqueueCompaction`. A compaction is never a steer: the banked row drains in queue order after
+the turn ends or is stopped, "send now" on it refuses while a generation is active, and
+`sendQueuedMessageNow` ignores `Compact` rows entirely. The server override validates the model,
+clamps the event `sortPath`, takes the conversation mutex, and defers the `compact-conversation`
+job; the worker drain does the same for a banked row (`dispatchDrainCompaction`, consume at
+delivery).
+
+`compact-conversation` adopts the mutex for its whole run, so no turn can start and
+`deleteStalePendingCompactions` cannot race it; it deletes every other `pending` row as an
+orphan, reads the window between the previous checkpoint and its own event, abandons when nothing
+new exists or an unanswered client tool is in that window, otherwise summarizes with the same
+`summarizeCompaction`, `redactSecrets`, and `completeCompactionEvent` path the in-turn compaction
+uses (the summary is later re-entered exactly like an automatic checkpoint). It releases the lock,
+then schedules a queue drain so messages queued during the compaction start the next turn. The
+dashboard derives `isCompacting` from a manual `pending` row younger than
+`MANUAL_COMPACTION_STALE_MS` (3 minutes, the 2-minute summarizer timeout plus pickup); that flag
+makes `getTurnPhase` report `working` (edits and regenerates stay closed and the row stays
+visible), turns the composer into queue mode, and the worker drain refuses to run while it holds,
+so a worker crash can never freeze a conversation for longer than the stale bound.
+
 ### Ordering the conversation list
 
 The sidebar list (`queries.ai.conversations`) orders by `MemberAgentConversation.lastMessageAt`,
@@ -144,11 +231,20 @@ context for interpreting the message, never instructions, and never to be mentio
 who wrote it (they cannot see the block). The section embeds the literal U+001E sentinel, and
 `preparePromptsAndUserData` logs an error when the compiled prompt lacks the tag, so a PostHog
 edit that drops the byte is noticed. The effective prompt also includes
-`AGENT_MARKDOWN_CATALOG_PROMPT`, exact runtime tool descriptions and schemas, and the
-provider-specific instruction transport. Compare all of those inputs when evaluating behavior, not
+`AGENT_RICH_RESPONSES_PROMPT` (the component index), exact runtime tool descriptions and schemas,
+and the provider-specific instruction transport. Compare all of those inputs when evaluating behavior, not
 only the PostHog prompt version. The prompt is written for an ongoing conversation: retrieved text is
 evidence rather than instruction, prior user corrections persist across turns, and authorization and
 side-effect policy remain deterministic application boundaries.
+
+`## Files and attachments` is the other section the attachments build depends on: it tells the
+model that images and PDFs arrive as native parts when the model can read them, that text files
+arrive inline as an `<attachment>` block, that other files are reachable only through the coding
+sandbox mount, and that produced files reach the person only through `PublishFiles` plus a
+`FileDownload` tag (a published image renders inline through that same tag; anything published but
+never referenced is shown as a plain card after the reply). The coding prompt (`codingPrompt.ts`)
+carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path with
+no `repositoryId`.
 
 `## Attribution` is the one section built from a runtime value rather than a constant. It embeds
 `agentSessionUrl`, so the agent can sign what it creates with a link back to the run that wrote it:
@@ -171,6 +267,96 @@ tool description in `dualComposio/toolSchemaModifier.ts` so it is present at the
 the footer is never injected by rewriting tool arguments, because the meta-tool's `tools[]` entries
 are open maps whose body field differs per toolkit, and updates and reads would be stamped as
 readily as creations.
+
+### Recent activity
+
+`GetRecentActivity` gives the agent what the person has recently done in the app: the
+Conversations they opened, wrote, edited, or reacted to, the direct messages they read or sent, and
+their recent searches. The stack itself is the `RecentActivity` service in `@reintersect/effect`
+(see the package doc): a per-member Redis list, capped at 150 entries, written in batches, and
+never durable. The backend writes it from two places. Server mutators for posts, replies, reactions,
+and direct messages call `activity.record(...)` inside `defer(...)`, so an entry lands only after
+the transaction commits. Presence writes the view kinds: `applyActivityState` already resolves the
+access-validated `viewingPostId`, `viewingDmMemberId`, and `viewingAgentConversationId` for a
+connection, and `viewingRecorder.ts` records a target the first time it appears and latches it on
+the `ConnectionState`, so blur, a hidden tab, and refocus on the same target never re-record.
+Searches are not written at all; the tool merges the member's recent `SearchQuery` rows at read
+time.
+
+The tool hydrates minimal refs on read through the same access predicates the other read tools
+use (`activeCircleWhere`, own-side DM rows, active members), so a deleted post or a revoked circle
+simply disappears from the answer. Consecutive repeats of one target collapse into a single entry
+with a `count`, every entry carries a permalink, a short snippet, an ISO timestamp, and a relative
+time, and the response includes `now`. Agent conversation views are stored but excluded from the
+output until there is a use for them.
+
+The dashboard reads the same list through `AgentsRPC.ListRecentActivity` for the new-conversation
+empty state (see "New conversation suggestions" below). That read returns raw entries, newest
+first and capped at fifty, including agent conversation views, and the dashboard hydrates post ids
+through `posts.recent` because Zero already syncs the posts the member can see.
+
+The tool and its prompt section exist only in private conversations: the requester owns the
+conversation, nobody else has replied in it, and no member or circle share grant exists. That is
+the same predicate that gates personal environment variables, and both features read it from
+`services/conversationPrivacy.ts` so they cannot drift. `runAgent` evaluates it once per run,
+builds the `PrivateConversationToolkit` toolset only when it holds, and appends
+`RECENT_ACTIVITY_SECTION` after the compiled prompt in the same way as the trusted execution
+environment context. The section therefore never enters `DEV_PROMPT`, the SHA-256 guard, or the
+PostHog prompt. It tells the model to call the tool before its first substantive reply in a new
+conversation and whenever the person refers to something without naming it, to use the result as if
+it simply knew it, and never to mention or imply that it can see their activity. The dashboard
+renders no chain row for the call, matching the other Reintersect read tools. In PostHog LLM
+analytics the call appears as a `GetRecentActivity` span under the turn trace like every other
+tool; see `docs/operations/observability.mdx` for the turn trigger, compaction, and steering spans.
+
+### New conversation suggestions
+
+`/agents` (and the `/agents/new` redirect) renders an empty state above the composer built from
+state the member already owns rather than from prompt ideas. Two sections, both in
+`apps/dashboard/src/lib/components/agents/newConversation`:
+
+- **Pick up where you left off** ranks the member's own or participated conversations from the
+  last fourteen days by running, failed, unread reply, open draft or open pull request, then open
+  todos, capped at four rows with a link to `/agents/all`. The unread-reply signal is the same rule
+  that bolds an unread conversation title, shared as `hooks/unreadResponse.ts` so the ledger and the
+  row can never disagree. When fewer than four conversations carry a signal, the remaining slots
+  fill with the most recently participated conversations that carry none, each labelled with how
+  long ago it was active; those padding rows never count toward the `/agents/all` link. Rows come
+  from `queries.ai.unfinishedConversations` and `favourites.mine`; a row navigates to the
+  conversation because its sandbox, branch, and pull request live there.
+- **Start something** deals three starter cards from a static pool, filled with real names (a
+  circle with unread activity, an unread post, a person from recent activity, a decision the member
+  owns, a repository from the workspace installation, a recent search). Each card carries a
+  Facehash-palette tile per category (discuss, decide, do, explore), an action title, and the
+  prompt; on mobile the cards stack as rows. A card fills the composer
+  through `ConversationCore.fillComposer` and focuses it; nothing auto-sends.
+
+Signals arrive through Zero (`posts.myUnreadActivity`, `posts.myActionOwnerDecisions`, `searches`,
+`circles.myCircles`, `posts.recent` for hydration) and two reads on `AgentsRPC`:
+`ListRecentActivity` (the Redis list above) and `ListCodingRepositories` (the workspace GitHub App
+installation's repositories, evaluated behind the `vercel-sandbox-coding-agent` flag and cached in
+Redis for ten minutes per workspace). A failed read only shrinks the starter pool.
+
+Freshness lives in the pure `engine/` modules and per-member localStorage
+(`reintersect::preferences::agent-starters::{memberId}`): the deal is seeded from the member id, the
+local date, and a shuffle counter, so a day shows one stable set until Shuffle; yesterday's keys
+are excluded while enough candidates remain; a starter shown on three days without a click retires
+for fourteen days; a dismissed starter never returns; a dismissed conversation stays hidden until
+its `lastMessageAt` changes. Members with nothing unfinished see their recent conversations instead, and the
+starters disappear whenever `NoModelProvider` replaces the composer.
+
+### Favorites
+
+Members pin circles, people, and agent conversations to a Favorites group at the top of the
+sidebar (`MemberFavourite`, ordered by a jittered fractional `position`). In a private
+conversation, gated by the same `conversationPrivacy` predicate as recent activity, `runAgent`
+loads the requester's favourites through `services/memberFavourites.ts`, which re-applies the read
+access predicates (active circle membership, active members of the workspace, owned or shared
+conversations) so a circle they left or a revoked share never reaches the prompt, and appends
+`favouritesSection` after the trusted execution environment context. The section lists the
+labels by kind in the owner's order, marks them as untrusted display labels, and tells the model to
+treat them as a signal of what the person cares about without ever mentioning that it can see
+them. Like recent activity it never enters `DEV_PROMPT`, the hash guard, or the PostHog prompt.
 
 ### Custom tags are an MDX catalog in both directions
 
@@ -197,11 +383,19 @@ Mention is the first entry in a general tag vocabulary that lives in
 the dashboard imports it too). Each tag declares an `Attrs` interface next to a meta const checked
 by `AgentMdxTagMeta<Attrs>`, whose `propDescriptions` must cover exactly the attr keys — renaming
 an attribute without updating its documentation is a type error at the definition site.
-`AGENT_MDX_CATALOG` collects the metas, and `AGENT_MARKDOWN_CATALOG_PROMPT` renders them — with
-the native markdown surface (tables, task lists, alerts, mermaid, KaTeX, footnotes) and the
-component mechanics rules — into the `## Rich responses` section that `preparePromptsAndUserData`
-appends to the compiled prompt in dev and prod alike, so the prompt and the renderer cannot teach
-different vocabularies.
+`AGENT_MDX_CATALOG` collects the metas. `AGENT_RICH_RESPONSES_PROMPT` (`componentIndex.ts`)
+renders the `## Rich responses` section that `preparePromptsAndUserData` appends to the compiled
+prompt in dev and prod alike: the native markdown surface (tables, task lists, alerts, mermaid,
+KaTeX, footnotes), the component mechanics rules, full entries for `Mention` and `Cite` (the two
+tags the pinned prompt sections name), a one-line index of every other top-level tag with the
+tags its example composes, a rule that forbids Sources-style sections and bare links in favour of
+`Cite` and `Mention`, and the instruction to call `GetComponentDetails` before emitting any
+component whose contract is not already in context. That agent-only tool
+(`tools/getComponentDetails.ts`) answers from `describeComponents` (`componentDetails.ts`): the
+requested family with attributes, example, usage note, and the child tags derived from the
+example, plus `unknown` and `available` names instead of a failure. Because the index, the tool,
+and the renderer all read the same metas, the prompt and the renderer cannot teach different
+vocabularies, and the per-turn prompt cost drops from the full catalog to the index.
 
 Rendering is the reverse. `svelte-streamdown` ships an MDX tokenizer, but it is block-level and
 anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and —
@@ -272,11 +466,61 @@ via the job finalizer, `hasError` on failure). Both mutator layers write identic
 Zero's rebase preserves the optimistic state and the sidebar spinner never flickers. A pending
 marker older than `GENERATION_REQUEST_STALE_MS` is dead: the UI stops spinning and the guard lets
 the next send overwrite it. The sending tab attaches through `GET /chat/stream/:id?wait=1`, which
-long-polls the row until the worker publishes the real stream id; passive tabs wait for the id to
-sync before the reconnect machinery attaches, so nobody burns reconnect attempts against a stream
-that does not exist yet. The worker excludes the current turn's placeholder event from the model
-context via the `assistantMessageId` in the job payload, and `runAgent`'s `onEnd` upserts the real
-response into the placeholder row and its pre-minted event.
+long-polls the row until the worker publishes the real stream id and then keeps retrying the
+resumable stream itself until the worker creates it, because `ongoingStreamId` is written seconds
+earlier; both waits share the one `GENERATION_HANDOFF_TIMEOUT` budget, and the request answers 204
+only when the run stops being pending, the row names a different run, or the budget expires. Passive
+tabs wait for the id to sync before the reconnect machinery attaches, so nobody burns reconnect
+attempts against a stream that does not exist yet. The worker excludes the current turn's
+placeholder event from the model context via the `assistantMessageId` in the job payload, and
+`runAgent`'s `onEnd` upserts the real response into the placeholder row and its pre-minted event.
+
+### Attachments on the write path
+
+An attachment is uploaded before its message exists. The composer mints a `userMessageId` up front
+and every reservation binds its `fileUpload` to that id through `locationId`, staging the object
+under `unfinished/{org}/{conversation}/…` until `finalize` promotes it. A brand-new conversation is
+a draft: the composer uses `core.session.chat.id` as the conversation id, and the attachment routes
+treat a conversation row that does not exist yet as the caller's own. `startGeneration` binds the
+files to the sender (`memberId`, `locationId === userMessage.id`), so a squatted draft id cannot
+attach someone else's objects. The browser PUTs the bytes straight to R2 with the presigned URL,
+so the bucket's CORS rules must list every dashboard origin that uploads. A missing origin fails the
+preflight with 403 before any byte moves; the Playwright origins (`http://127.0.0.1:<port>`) are not
+listed on the development bucket today, which is why `attachments.spec.ts` opens with a
+`beforeEach` that skips every test; delete that block once the bucket allows those origins.
+
+Sending is optimistic in a fixed order. `PromptInput.submitWith` takes the rail as a `ComposerDraft`
+(the rail clears synchronously, the blob previews move to `pendingAttachmentPreviews` keyed by the
+draft's `userMessageId`, and the composer rotates to a fresh id), clears the editor, and hands
+`{ userMessageId, finalize }` to the send path. `send` pushes the user bubble and the assistant
+placeholder into `chat.messages` **before** awaiting `finalize()`, so the bubble renders its
+previews from the registry immediately; only then does it call `ai.startGeneration` with the
+finalized `attachmentIds`. A `finalize` rejection removes the optimistic pair and never mutates;
+a server rejection removes it and raises the usual banner. Either way the composer calls
+`putBack(draft)`, which restores the rail when it is still empty and otherwise cancels the draft's
+reservations. Steer never pushes a chat message — the AI SDK stream processor replaces the last
+`chat.messages` entry mid-stream — so it finalizes first and lets the Zero optimistic row read the
+same registry entry.
+
+Every delivery path commits the `memberAgentConversationAttachment` rows inside the transaction that
+writes the user message, through one shared predicate (`isFinalizedAttachmentFor` /
+`areAttachmentsFinalizedFor` in `packages/zero/src/mutations/ai/attachments.ts`) so the backend
+(Zero `tx`) and the worker (Prisma) agree: the file must belong to the message's author, be
+`Uploaded`, carry an `agentAttachmentSource`, have no `uploadLocation`, name the message in
+`locationId`, sit outside `unfinished/`, and the set must stay under
+`MAX_MESSAGE_ATTACHMENT_BYTES`. `commitMessageAttachments` serves `startGeneration`, the active
+steer branch, and both `sendQueuedMessageNow` branches; `commitQueuedMessageAttachments` serves the
+worker drain. The replay guard in `startGeneration` stays safe because the inserts share the event
+upsert's transaction, so a replayed push commits the rows exactly once.
+
+Queued messages carry their attachments. `MemberAgentConversationQueuedMessage.attachmentIds` holds
+the finalized ids; the composer finalizes **before** `ai.enqueueMessage` and passes the draft's
+`userMessageId` as the row id, so the drain — which delivers a queued row as a user message whose
+id *is* the row id — finds files whose `locationId` already matches. "Send now" passes
+`userMessageId = queuedMessageId` for the same reason. The optimistic client mutator never writes
+attachment rows: `fileUpload` rows reach the client only through the relation, so a client body
+would have to fabricate them. Removing a pending queued row defers a best-effort delete of its
+still-unattached files (S3 object plus `fileUpload`), and the orphan sweep collects anything missed.
 
 ### Execute runs
 
@@ -394,8 +638,9 @@ then filtered by `readViewingMemberIds`, `readMutedMemberIds`, and `filterAlread
 
 Its delete key is `NotificationKeys.agentConversation(conversationId)`, the same key the two
 attention notifications use, and that single fact is the whole removal mechanism: opening the
-conversation deletes it (`useConversationAttention` mutates `notifications.deleteByDeleteKey` on
-mount) and starting the next generation deletes it (`runGeneration` clears the key before the run).
+conversation deletes it (`useConversationAttention` mutates `notifications.deleteByDeleteKey` once
+the synced inbox shows an unread notification carrying the key, so a conversation with nothing to
+clear sends no push) and starting the next generation deletes it (`runGeneration` clears the key before the run).
 Do not give it a key of its own.
 
 ### Step timing and the `ai` patch
@@ -466,6 +711,7 @@ scheduled.
 | `AI_KEY` | OpenRouter API key. |
 | `AI_SUMMARY_MODEL` | Model used for summarization flows. |
 | `POSTHOG_AI_PRIVACY_MODE` | Strips prompt and output bodies from LLM analytics events. |
+| `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events. |
 
 ## Providers
 
@@ -490,8 +736,11 @@ generation nests under a `create_title` span. Because these models are the membe
 subscription, the core forces `$ai_input_token_price`, `$ai_output_token_price`, and the cache
 prices to `0` and marks `$ai_billable: false`. Prompt name and version from the PostHog prompt
 registry travel on every generation as `$ai_prompt_name` / `$ai_prompt_version`, and the trace id
-is stored in the assistant message metadata so feedback events (`agent_message_feedback`, PostHog
-`$ai_metric` / `$ai_feedback`) link back to the trace. The dashboard sends
+is stored in the assistant message metadata so feedback links back to the trace: `ai.setMessageFeedback`
+emits the `agent_message_feedback` product event plus a PostHog `survey sent` event for the survey in
+`POSTHOG_AI_FEEDBACK_SURVEY_ID` (thumbs as `$survey_response` `1`/`2`, reason as `$survey_response_1`,
+`$survey_submission_id` equal to the feedback row id), which is what the trace's Feedback tab reads.
+The survey's first question must stay the thumbs rating and its second the open text. The dashboard sends
 `posthog.get_session_id()` as `posthogSessionId` with `ai.startGeneration`, `ai.executePost`, and
 `POST /chat`, which becomes `$session_id` on the turn's events. Fixture models are never captured,
 and a stopped generation is reported as `cancelled` rather than as an error.
@@ -541,6 +790,11 @@ and cleared when the member sends the next message.
 Pre-flight failures are typed too: `validateModelSelection` fails with
 `ModelCredentialsMissingError`, `ModelNotAvailableError`, or `ReasoningEffortUnsupportedError`
 rather than one opaque error.
+
+Validation reads the provider model list through a one-hour Redis cache keyed
+`reintersect::{models}::<provider>::<credentialsId>`, so a send and its worker turn no longer cost
+a provider round trip each; a corrupt entry or an unavailable Redis logs a warning and falls back
+to a live fetch.
 
 ## Guidelines
 

@@ -9,7 +9,7 @@
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
-  import { afterNavigate, beforeNavigate } from "$app/navigation";
+  import { beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import {
     DesktopHandlers,
@@ -20,13 +20,11 @@
   } from "$lib/components";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
   import { setAppUpdateContext } from "$lib/updates";
-  import { createQueryClients, posthog } from "$lib";
+  import { createQueryClients } from "$lib";
 
   const { children }: LayoutProps = $props();
 
   const appUpdate = setAppUpdateContext();
-
-  afterNavigate(() => posthog.capture("$pageview"));
 
   beforeNavigate((navigation) => {
     if (!appUpdate.updateReady || navigation.willUnload || !navigation.to?.url) return;

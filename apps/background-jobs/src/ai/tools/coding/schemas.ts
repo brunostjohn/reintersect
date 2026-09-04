@@ -1,0 +1,254 @@
+import { Schema } from "effect";
+import { TodoListSchema } from "#ai/tools/todoState";
+
+export const RepositoryId = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256));
+export const RepositoryPath = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1024));
+
+export const FileChangeStatus = Schema.Literal("created", "modified", "deleted", "renamed");
+
+export const FileChange = Schema.Struct({
+  path: RepositoryPath,
+  status: FileChangeStatus,
+  previousPath: Schema.optional(RepositoryPath),
+  patch: Schema.String,
+  binary: Schema.Boolean,
+  additions: Schema.NonNegativeInt,
+  deletions: Schema.NonNegativeInt,
+  beforeHash: Schema.optional(Schema.String),
+  afterHash: Schema.optional(Schema.String),
+});
+
+export const FileChangeSet = Schema.Struct({
+  changes: Schema.Array(FileChange),
+  summary: Schema.String,
+});
+
+export const GitDiffMode = Schema.Literal("working-tree", "staged", "branch");
+
+export const GitDiffResult = Schema.Struct({
+  ...FileChangeSet.fields,
+  mode: GitDiffMode,
+  baseSha: Schema.optional(Schema.String),
+});
+
+export const FileMutationOperation = Schema.Literal("create", "edit", "delete");
+
+export const FileMutationResult = Schema.Struct({
+  operation: FileMutationOperation,
+  changes: Schema.Array(FileChange),
+  summary: Schema.String,
+});
+
+export const CommandStatus = Schema.Literal(
+  "queued",
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+  "timedOut",
+  "lost",
+  "outputLimitExceeded",
+);
+
+export const CommandResult = Schema.Struct({
+  commandId: Schema.String,
+  command: Schema.String,
+  cwd: Schema.optional(Schema.String),
+  status: CommandStatus,
+  startedAt: Schema.String,
+  finishedAt: Schema.optional(Schema.String),
+  exitCode: Schema.optional(Schema.Int),
+  totalBytes: Schema.NonNegativeInt,
+  totalLines: Schema.NonNegativeInt,
+  head: Schema.optional(Schema.String),
+  tail: Schema.optional(Schema.String),
+  diagnostic: Schema.optional(Schema.String),
+  keyLines: Schema.optional(Schema.Array(Schema.String)),
+  omittedBytes: Schema.NonNegativeInt,
+  omittedLines: Schema.NonNegativeInt,
+  modelOutputTruncated: Schema.Boolean,
+});
+
+export const CommandOutputChunk = Schema.Struct({
+  cursor: Schema.NonNegativeInt,
+  stream: Schema.Literal("stdout", "stderr"),
+  content: Schema.String,
+});
+
+export const CommandOutputPage = Schema.Struct({
+  commandId: Schema.String,
+  chunks: Schema.Array(CommandOutputChunk),
+  nextCursor: Schema.optional(Schema.String),
+  totalBytes: Schema.NonNegativeInt,
+  totalLines: Schema.NonNegativeInt,
+  complete: Schema.Boolean,
+});
+
+export const RepositorySummary = Schema.Struct({
+  repositoryId: RepositoryId,
+  owner: Schema.String,
+  name: Schema.String,
+  fullName: Schema.String,
+  defaultBranch: Schema.String,
+  private: Schema.Boolean,
+});
+
+export const OpenedRepository = Schema.Struct({
+  repositoryId: RepositoryId,
+  fullName: Schema.String,
+  defaultBranch: Schema.String,
+  branch: Schema.String,
+  workDir: Schema.String,
+  alreadyOpen: Schema.optional(Schema.Boolean),
+  setup: Schema.optional(
+    Schema.Struct({
+      durationMilliseconds: Schema.NonNegativeInt,
+      steps: Schema.Array(
+        Schema.Struct({
+          command: Schema.String,
+          output: Schema.String,
+          state: Schema.Literal("completed", "failed"),
+        }),
+      ),
+      warnings: Schema.Array(Schema.String),
+    }),
+  ),
+});
+
+export const PullRequestResult = Schema.Struct({
+  repository: Schema.String,
+  number: Schema.Int,
+  title: Schema.String,
+  url: Schema.String,
+  draft: Schema.Literal(true),
+  branch: Schema.String,
+  status: Schema.Literal("created", "updated"),
+  workspaceConfigurationOffer: Schema.optional(
+    Schema.Struct({
+      repositoryId: RepositoryId,
+      path: Schema.Literal("reintersect.toml"),
+    }),
+  ),
+});
+
+export const WorkspaceConfigurationPullRequestResult = Schema.Struct({
+  status: Schema.Literal("created", "updated", "alreadyConfigured"),
+  repository: Schema.String,
+  changes: Schema.optional(FileChangeSet),
+  pullRequest: Schema.optional(PullRequestResult),
+});
+
+export const PullRequestCheckSummary = Schema.Struct({
+  available: Schema.Boolean,
+  total: Schema.NonNegativeInt,
+  success: Schema.NonNegativeInt,
+  failure: Schema.NonNegativeInt,
+  pending: Schema.NonNegativeInt,
+  failing: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      conclusion: Schema.String,
+      detailsUrl: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+export const PullRequestReviewSummary = Schema.Struct({
+  approved: Schema.NonNegativeInt,
+  changesRequested: Schema.NonNegativeInt,
+  commented: Schema.NonNegativeInt,
+  latest: Schema.Array(
+    Schema.Struct({
+      author: Schema.String,
+      state: Schema.String,
+      submittedAt: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+export const PullRequestStatusResult = Schema.Struct({
+  repository: Schema.String,
+  number: Schema.Int,
+  title: Schema.String,
+  url: Schema.String,
+  state: Schema.Literal("open", "closed", "merged"),
+  draft: Schema.Boolean,
+  branch: Schema.String,
+  headSha: Schema.String,
+  localHeadPublished: Schema.Boolean,
+  mergeable: Schema.optional(Schema.Boolean),
+  mergeableState: Schema.optional(Schema.String),
+  checks: PullRequestCheckSummary,
+  reviews: PullRequestReviewSummary,
+  reviewComments: Schema.Struct({ count: Schema.NonNegativeInt, truncated: Schema.Boolean }),
+  updatedAt: Schema.String,
+});
+
+export const WorkStatusResult = Schema.Struct({
+  repositories: Schema.Array(
+    Schema.Struct({
+      repositoryId: RepositoryId,
+      fullName: Schema.String,
+      branch: Schema.String,
+      workDir: Schema.String,
+      dirtyFiles: Schema.optional(Schema.NonNegativeInt),
+      commitsAhead: Schema.optional(Schema.NonNegativeInt),
+      pullRequest: Schema.optional(
+        Schema.Struct({ number: Schema.Int, url: Schema.String, state: Schema.String }),
+      ),
+      published: Schema.optional(Schema.Boolean),
+    }),
+  ),
+  commands: Schema.Array(
+    Schema.Struct({
+      commandId: Schema.String,
+      command: Schema.String,
+      status: CommandStatus,
+      mode: Schema.Literal("foreground", "background"),
+    }),
+  ),
+  todos: TodoListSchema,
+});
+
+export const COMMIT_FILE_LIMIT = 50;
+
+export const CommitFile = Schema.Struct({
+  path: Schema.String,
+  status: FileChangeStatus,
+  additions: Schema.NonNegativeInt,
+  deletions: Schema.NonNegativeInt,
+  previousPath: Schema.optional(Schema.String),
+  binary: Schema.Boolean,
+});
+
+export const CommitResult = Schema.Struct({
+  repository: Schema.String,
+  sha: Schema.String,
+  message: Schema.String,
+  author: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  committedAt: Schema.String,
+  filesChanged: Schema.NonNegativeInt,
+  additions: Schema.NonNegativeInt,
+  deletions: Schema.NonNegativeInt,
+  files: Schema.Array(CommitFile),
+  filesTruncated: Schema.Boolean,
+  hookOutput: Schema.optional(Schema.String),
+  hookOutputTruncated: Schema.Boolean,
+});
+
+export type FileChangeSet = Schema.Schema.Type<typeof FileChangeSet>;
+export type GitDiffMode = Schema.Schema.Type<typeof GitDiffMode>;
+export type GitDiffResult = Schema.Schema.Type<typeof GitDiffResult>;
+export type FileMutationResult = Schema.Schema.Type<typeof FileMutationResult>;
+export type CommandResult = Schema.Schema.Type<typeof CommandResult>;
+export type CommandOutputPage = Schema.Schema.Type<typeof CommandOutputPage>;
+export type RepositorySummary = Schema.Schema.Type<typeof RepositorySummary>;
+export type OpenedRepository = Schema.Schema.Type<typeof OpenedRepository>;
+export type PullRequestResult = Schema.Schema.Type<typeof PullRequestResult>;
+export type WorkspaceConfigurationPullRequestResult = Schema.Schema.Type<
+  typeof WorkspaceConfigurationPullRequestResult
+>;
+export type CommitFile = Schema.Schema.Type<typeof CommitFile>;
+export type CommitResult = Schema.Schema.Type<typeof CommitResult>;
+export type PullRequestStatusResult = Schema.Schema.Type<typeof PullRequestStatusResult>;
+export type WorkStatusResult = Schema.Schema.Type<typeof WorkStatusResult>;

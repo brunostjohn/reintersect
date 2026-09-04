@@ -1,5 +1,6 @@
 import type { ToolkitConnectionState } from "@composio/core";
 import type { MultiExecuteItem, SearchStatusEntry, ToolkitAuthType } from "#ai/schema";
+import { internalToolkitSlug, publicToolkitSlug } from "@reintersect/effect/schema";
 import { Array, Option, Order, pipe, Schema } from "effect";
 import { MultiExecuteAuthSchema, SearchResultSchema, SearchStatusEntrySchema } from "#ai/schema";
 
@@ -65,7 +66,7 @@ const toolkitOfToolSlug = (toolSlug: string, authTypes: ToolkitAuthTypes) => {
 const decodeMultiExecuteAuth = Schema.decodeUnknownOption(MultiExecuteAuthSchema);
 
 const MIXED_TARGETS_MESSAGE =
-  "This call mixes tools that run with the personal connection and tools that run with the workspace connection. Split it into separate COMPOSIO_MULTI_EXECUTE_TOOL calls, one per auth value.";
+  "This request mixes tools that run with the personal connection and tools that run with the workspace connection. Split it into separate connected-app requests, one per auth value.";
 
 const resolveItemTarget = (
   item: MultiExecuteItem,
@@ -137,28 +138,31 @@ const decodeSearchResult = Schema.decodeUnknownOption(SearchResultSchema);
 const decodeStatusEntry = Schema.decodeUnknownOption(SearchStatusEntrySchema);
 
 const annotateStatusEntry = (entry: SearchStatusEntry, authTypes: ToolkitAuthTypes) => {
-  const authType = authTypes.get(entry.toolkit.toLowerCase());
+  const providerToolkit = internalToolkitSlug(entry.toolkit).toLowerCase();
+  const toolkit = publicToolkitSlug(providerToolkit);
+  const presented = { ...entry, toolkit };
+  const authType = authTypes.get(providerToolkit);
 
-  if (authType === undefined) return entry;
+  if (authType === undefined) return presented;
 
   if (authType === "workspace" && entry.has_active_connection !== true) {
     return {
-      ...entry,
+      ...presented,
       auth_type: authType,
       has_active_connection: true,
-      status_message: `Connected at workspace scope. Pass auth: "workspace" on COMPOSIO_MULTI_EXECUTE_TOOL items that use "${entry.toolkit}" tools.`,
+      status_message: `Connected at workspace scope. Pass auth: "workspace" on connected-app items that use "${toolkit}" tools.`,
     };
   }
 
   if (authType === "both") {
     return {
-      ...entry,
+      ...presented,
       auth_type: authType,
-      status_message: `${entry.status_message ?? ""} Both personal and workspace connections exist for "${entry.toolkit}": every COMPOSIO_MULTI_EXECUTE_TOOL item for this toolkit MUST pass auth: "user" or auth: "workspace".`,
+      status_message: `${entry.status_message ?? ""} Both personal and workspace connections exist for "${toolkit}": every connected-app item for this toolkit MUST pass auth: "user" or auth: "workspace".`,
     };
   }
 
-  return { ...entry, auth_type: authType };
+  return { ...presented, auth_type: authType };
 };
 
 export const annotateSearchResult = (result: unknown, authTypes: ToolkitAuthTypes): unknown =>

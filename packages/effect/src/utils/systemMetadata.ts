@@ -14,6 +14,11 @@ const SYSTEM_METADATA_BLOCK = new RegExp(
 
 export const stripSystemMetadata = (text: string) => text.replaceAll(SYSTEM_METADATA_BLOCK, "");
 
+export const SYSTEM_METADATA_SENTINEL_REPLACEMENT = "\\u001E";
+
+export const neutralizeSystemMetadataSentinel = (text: string) =>
+  text.replaceAll(SYSTEM_METADATA_SENTINEL, SYSTEM_METADATA_SENTINEL_REPLACEMENT);
+
 export const containsSystemMetadataSentinel = (value: unknown): boolean =>
   Match.value(value).pipe(
     Match.when(Predicate.isString, (text) => text.includes(SYSTEM_METADATA_SENTINEL)),

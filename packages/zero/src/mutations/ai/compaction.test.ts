@@ -1,0 +1,271 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { Effect, Exit, Option } from "effect";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
+import { aiCompactionClientMutators, compactCommandContent } from "#mutations/ai/compaction";
+import { aiQueueClientMutators } from "#mutations/ai/queue";
+
+const brunoContext = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const fabiaContext = {
+  memberId: FABIA_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: FABIA_USER_ID,
+};
+
+const doc = (text: string) =>
+  ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  }) as PrismaJson.TiptapDocument;
+
+interface SeedConversationOptions {
+  readonly active?: boolean;
+  readonly pendingCompactionAgeMs?: number;
+}
+
+const seedConversation = Effect.fn("test.seedCompactionConversation")(function* ({
+  active,
+  pendingCompactionAgeMs,
+}: SeedConversationOptions = {}) {
+  const db = yield* PrismaService;
+
+  const conversationId = createId();
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: conversationId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Compaction fixtures",
+      modelProvider: "OpenAICodex",
+      modelId: "gpt-5",
+      eventCount: 1,
+      messageCount: 1,
+      ...(active === true && { ongoingStreamId: createId() }),
+    },
+  });
+
+  yield* db.sharedMemberToMemberAgentConversation.create({
+    data: {
+      id: createId(),
+      memberId: FABIA_MEMBER_ID,
+      conversationId,
+      permission: "readWrite",
+      grantedById: BRUNO_MEMBER_ID,
+    },
+  });
+
+  yield* Effect.transposeMapOption(Option.fromNullable(pendingCompactionAgeMs), (ageMs) =>
+    db.memberAgentConversationSystemEvent.create({
+      data: {
+        conversationId,
+        actorId: BRUNO_MEMBER_ID,
+        kind: "compaction",
+        data: { status: "pending" },
+        createdAt: new Date(Date.now() - ageMs),
+        event: { create: { id: createUlid(Date.now() - ageMs), conversationId, sortPath: "0" } },
+      },
+    }),
+  );
+
+  return { conversationId };
+});
+
+const compactArgs = (conversationId: string, queuedMessageId?: string) => ({
+  conversationId,
+  systemEventId: createId(),
+  eventId: createUlid(Date.now()),
+  participantId: createId(),
+  modelProvider: "OpenAICodex" as const,
+  modelId: "gpt-5",
+  ...(queuedMessageId !== undefined && { queuedMessageId }),
+});
+
+const compact = (conversationId: string, queuedMessageId?: string, ctx = brunoContext) => {
+  const args = compactArgs(conversationId, queuedMessageId);
+
+  return runMutator(aiCompactionClientMutators.compactConversation, { args, ctx }).pipe(
+    Effect.exit,
+    Effect.map((exit) => ({ args, exit })),
+  );
+};
+
+const bank = (conversationId: string, ctx = brunoContext) => {
+  const id = createId();
+
+  return runMutator(aiCompactionClientMutators.enqueueCompaction, {
+    args: { conversationId, id, position: "a1", participantId: createId() },
+    ctx,
+  }).pipe(Effect.as(id));
+};
+
+const layer = () => createAllDbsLayer({ seed: true });
+
+describe("[zero.client] ai compaction", () => {
+  it.effect(
+    "starts a manual compaction as a pending system event attributed to the caller",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation();
+      const { args, exit } = yield* compact(conversationId, undefined, fabiaContext);
+
+      expect(exit).toStrictEqual(Exit.succeed(undefined));
+
+      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: conversationId },
+        include: { systemEvents: true, events: true, participants: true },
+      });
+
+      expect(conversation.eventCount).toBe(2);
+      expect(conversation.ongoingStreamId).toBeNull();
+      expect(conversation.generationRequestedAt).toBeNull();
+      expect(conversation.systemEvents).toHaveLength(1);
+      expect(conversation.systemEvents[0]).toMatchObject({
+        id: args.systemEventId,
+        actorId: FABIA_MEMBER_ID,
+        kind: "compaction",
+        data: { status: "pending" },
+      });
+      expect(
+        conversation.events.map(({ id, sortPath, systemEventId }) => ({
+          id,
+          sortPath,
+          systemEventId,
+        })),
+      ).toStrictEqual([
+        { id: args.eventId, sortPath: args.eventId, systemEventId: args.systemEventId },
+      ]);
+      expect(conversation.participants.map(({ memberId }) => memberId)).toContain(FABIA_MEMBER_ID);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "refuses to compact while a generation is active",
+    Effect.fn(function* () {
+      const { conversationId } = yield* seedConversation({ active: true });
+      const { exit } = yield* compact(conversationId);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new GenerationInProgressException({
+            message: "Stop the current turn or wait for it to finish before compacting.",
+          }),
+        ),
+      );
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "refuses a second compaction while a fresh one is pending, but replays itself as a no-op",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation();
+      const first = yield* compact(conversationId);
+      const second = yield* compact(conversationId);
+      const replay = yield* runMutator(aiCompactionClientMutators.compactConversation, {
+        args: first.args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(first.exit).toStrictEqual(Exit.succeed(undefined));
+      expect(second.exit).toStrictEqual(
+        Exit.fail(
+          new GenerationInProgressException({ message: "Context is already being compacted." }),
+        ),
+      );
+      expect(replay).toStrictEqual(Exit.succeed(undefined));
+      expect(
+        yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
+      ).toBe(1);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "ignores a stale pending compaction left behind by a dead worker",
+    Effect.fn(function* () {
+      const { conversationId } = yield* seedConversation({ pendingCompactionAgeMs: 240_000 });
+      const { exit } = yield* compact(conversationId);
+
+      expect(exit).toStrictEqual(Exit.succeed(undefined));
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "banks a compaction as a Compact queue row carrying the command text",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation({ active: true });
+      const rowId = yield* bank(conversationId, fabiaContext);
+
+      const row = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+        where: { id: rowId },
+      });
+
+      expect(row).toMatchObject({
+        kind: "Compact",
+        status: "Pending",
+        authorId: FABIA_MEMBER_ID,
+        position: "a1",
+        content: compactCommandContent(),
+      });
+      expect(
+        yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
+      ).toBe(0);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "runs a banked compaction now by consuming its row, and never a plain queued message",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation();
+      const bankedId = yield* bank(conversationId);
+      const queuedId = createId();
+      yield* runMutator(aiQueueClientMutators.enqueueMessage, {
+        args: { conversationId, id: queuedId, content: doc("later"), position: "a2" },
+        ctx: brunoContext,
+      });
+
+      const queued = yield* compact(conversationId, queuedId);
+
+      expect(queued.exit).toStrictEqual(
+        Exit.fail(
+          new NotAllowedException({ message: "This queued command can no longer be run." }),
+        ),
+      );
+
+      const banked = yield* compact(conversationId, bankedId);
+
+      expect(banked.exit).toStrictEqual(Exit.succeed(undefined));
+
+      const row = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+        where: { id: bankedId },
+      });
+
+      expect(row.status).toBe("Consumed");
+      expect(row.consumedAt).not.toBeNull();
+      expect(
+        yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
+      ).toBe(1);
+    }, Effect.provide(layer())),
+  );
+});

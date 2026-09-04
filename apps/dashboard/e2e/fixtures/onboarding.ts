@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
+import { getCurrentWorkspaceName } from "$e2e/fixtures/workspace";
 
 const TEST_OTP = "111111";
 const inviteEntryState = async (page: Page) => {
@@ -24,15 +25,32 @@ const inviteEntryState = async (page: Page) => {
 };
 
 /** Creates a bare user, opens a fresh browser context, logs in via OTP,
- *  and asserts we land on /onboarding/you. Returns page + context for the test. */
-export const loginAsBareUser = async (browser: Browser) => {
-  const { email } = await createTestBareUser();
+ *  and asserts we land on /onboarding/you. Returns page + context for the test.
+ *  Pass an email to control the domain the new account signs up with. */
+export const loginAsBareUser = async (browser: Browser, email?: string) => {
+  const bareUser = await createTestBareUser(email);
   const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
   const page = await context.newPage();
 
   await page.goto("/auth");
-  await loginViaOTP(page, email);
-  await expect(page).toHaveURL(/\/onboarding\/you/);
+  await loginViaOTP(page, bareUser.email);
+  await expect(page).toHaveURL(/\/onboarding\/you/, { timeout: 30_000 });
+
+  return { page, context, email: bareUser.email };
+};
+
+/** Opens a fresh browser context on /auth and requests a sign-in code for an email that has
+ *  no user row yet. Nothing is written first, so a workspace that claimed the email's domain
+ *  is what admits it past the waitlist. Stops on /auth/otp so callers can assert the join
+ *  badge before entering the code. */
+export const requestOTPForNewEmail = async (browser: Browser, email: string) => {
+  const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+  const page = await context.newPage();
+
+  await page.goto("/auth");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL("/auth/otp");
 
   return { page, context, email };
 };
@@ -77,7 +95,7 @@ export const completeProfileSetup = async ({
   lastName = shortId(),
   image,
 }: CompleteProfileSetupInfo) => {
-  await expect(page).toHaveURL(/\/onboarding\/you/);
+  await expect(page).toHaveURL(/\/onboarding\/you/, { timeout: 30_000 });
   await expect(page.getByLabel("Your first name")).toBeEnabled();
   await expect(page.getByLabel("Your last name")).toBeEnabled();
 
@@ -95,21 +113,66 @@ export const completeProfileSetup = async ({
   return { firstName, lastName };
 };
 
+/** Clicks the "Skip for now" ghost action on an onboarding step and waits for the next path. */
+export const skipOnboardingStep = async (page: Page, nextPath: RegExp | string) => {
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(nextPath, { timeout: 30_000 });
+};
+
+/** Waits for the segmented rail to report the given position. A member's rail stays a
+ *  placeholder until the role arrives from Zero, so this is how a step becomes actionable. */
+export const expectOnboardingStep = async (page: Page, position: number, total: number) => {
+  await expect(page.getByText(`Step ${position} of ${total}`)).toBeVisible({ timeout: 30_000 });
+};
+
+/** Walks the joiner steps from /onboarding/plan through tools and out of onboarding, and
+ *  waits for the app shell to name the joined workspace so callers do not race Zero's first
+ *  sync for the new membership. */
+export const completeJoinerOnboarding = async (page: Page) => {
+  await expect(page).toHaveURL(/\/onboarding\/plan/, { timeout: 30_000 });
+
+  await expectOnboardingStep(page, 2, 3);
+  await skipOnboardingStep(page, /\/onboarding\/tools/);
+
+  await expectOnboardingStep(page, 3, 3);
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/onboarding"));
+  if (new URL(page.url()).pathname.startsWith("/auth")) return;
+
+  await expect(getCurrentWorkspaceName(page)).toBeVisible({ timeout: 30_000 });
+};
+
+/** Claims the signed-in user's email domain on /onboarding/domain and moves on to the team step. */
+const claimDomainStep = async (page: Page) => {
+  await expect(page.getByRole("switch", { name: /^Let anyone with @/ })).toBeChecked();
+  await page.getByRole("button", { name: "Claim domain" }).click();
+  await expect(page.getByText("joins automatically")).toBeVisible();
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/team/, { timeout: 30_000 });
+};
+
 interface CompleteWorkspaceSetupInfo {
   page: Page;
   name?: string;
   logo?: string;
+  claimDomain?: boolean;
   finishInviteStep?: boolean;
 }
-/** Fills the /onboarding/workspace form and submits.
- *  Optionally uploads a workspace logo (absolute path to an image file). */
+/** Fills the /onboarding/workspace form and walks the owner steps: you, workspace, domain,
+ *  team, tools and plan, landing in the General circle.
+ *  Optionally uploads a workspace logo (absolute path to an image file).
+ *  With `claimDomain`, the domain step claims the signed-in user's email domain instead of
+ *  skipping it. With `finishInviteStep` off, the walk stops on the team step so the caller
+ *  can drive the invite form. */
 export const completeWorkspaceSetup = async ({
   page,
   name = `E2E Workspace ${shortId()}`,
   logo,
+  claimDomain = false,
   finishInviteStep = true,
 }: CompleteWorkspaceSetupInfo) => {
-  await expect(page).toHaveURL(/\/onboarding\/workspace/);
+  await expect(page).toHaveURL(/\/onboarding\/workspace/, { timeout: 30_000 });
 
   if (logo) {
     await uploadAndCropImage(page, logo);
@@ -117,12 +180,19 @@ export const completeWorkspaceSetup = async ({
 
   await page.getByLabel("Your workspace's name").fill(name);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/onboarding\/invite-team/);
+  await expect(page).toHaveURL(/\/onboarding\/domain/, { timeout: 30_000 });
 
-  if (finishInviteStep) {
-    await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(page).toHaveURL("/");
+  if (claimDomain) {
+    await claimDomainStep(page);
+  } else {
+    await skipOnboardingStep(page, /\/onboarding\/team/);
   }
+
+  if (!finishInviteStep) return { name };
+
+  await skipOnboardingStep(page, /\/onboarding\/tools/);
+  await skipOnboardingStep(page, /\/onboarding\/plan/);
+  await skipOnboardingStep(page, "/circles/general");
 
   return { name };
 };
@@ -133,9 +203,9 @@ interface AcceptOrgInviteInfo {
   firstName?: string;
   lastName?: string;
 }
-/** Follows an invite link, logs in via OTP, completes profile onboarding if needed,
- *  and lands on the home page. Handles both new users (no name) and existing users.
- *  Returns the profile names used. */
+/** Follows an invite link, logs in via OTP, completes profile onboarding if needed, walks the
+ *  joiner steps the join hands off to, and lands on the home page. Handles both new users
+ *  (no name) and existing users. Returns the profile names used. */
 export const acceptOrgInvite = async ({
   page,
   email,
@@ -159,27 +229,36 @@ export const acceptOrgInvite = async ({
   // After OTP, new users land on /onboarding/you, existing users go to /onboarding/join-workspace
   // or through the normal org/subscription pickers.
   let profile = { firstName: firstName ?? "", lastName: lastName ?? "" };
-  await page.waitForURL(/\/(onboarding\/(you|join-workspace)|auth\/(pick-org|no-subscription))?$/);
+  await page.waitForURL(
+    /\/(onboarding\/(you|join-workspace|plan)|auth\/(pick-org|no-subscription))?$/,
+  );
 
   if (page.url().includes("/onboarding/you")) {
     profile = await completeProfileSetup({ page, firstName, lastName });
-    await page.waitForURL(/\/(onboarding\/join-workspace|auth\/(pick-org|no-subscription))?$/);
+    await page.waitForURL(
+      /\/(onboarding\/(join-workspace|plan)|auth\/(pick-org|no-subscription))?$/,
+    );
   }
 
   if (page.url().includes("/onboarding/join-workspace")) {
     await expect(page.getByRole("button", { name: "Join workspace" })).toBeVisible();
     await page.getByRole("button", { name: "Join workspace" }).click();
-    await page.waitForURL(/\/(auth\/no-subscription)?$/);
+    await page.waitForURL(/\/(onboarding\/plan|auth\/no-subscription)?$/);
   }
 
   if (page.url().includes("/auth/pick-org")) {
     // Wait for org list to load, then pick the first org button (not the sign-out button)
     await expect(page.getByText("Please pick an organisation")).toBeVisible();
     await page.locator("button.group").first().click();
-    await page.waitForURL(/\/(auth\/no-subscription)?$/);
+    await page.waitForURL(/\/(onboarding\/plan|auth\/no-subscription)?$/);
   }
 
-  await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+  if (page.url().includes("/onboarding/plan")) {
+    await completeJoinerOnboarding(page);
+  }
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/, { timeout: 30_000 });
 
   return { ...profile };
 };

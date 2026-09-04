@@ -1,6 +1,4 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
-import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
@@ -9,27 +7,37 @@ import { Effect, Option, Schema } from "effect";
 import { Api } from "#api";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
 import { DbError, InviteError, UnauthorizedError } from "#errors/index";
-import { scheduleActivation, scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
-import { scheduleUserMembersSync } from "#meilisearchSync";
-import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { scheduleActivation } from "#marketing/scheduling";
+import { inviteLandingPathKey, isUsableInviteLandingPath } from "#routes/member";
 import { InviteRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
+import { completeMemberJoin } from "#workspaceDomains/memberJoin";
+
+interface ResolvedInvite {
+  id: string;
+  organizationId: string;
+  reactivate: boolean;
+  teamId: string | null;
+}
 
 /**
- * Records the inviter-side `inviteAccepted` activation milestone. Only fires for
- * standard Better Auth invitations (not the KV reactivation path), and resolves
- * the inviter's user id straight from the invitation row's `inviterId`. Best
- * effort: a missing/failed lookup never blocks the acceptance flow.
+ * Records the inviter-side acceptance signals: the `inviteAccepted` activation
+ * milestone plus the `invite_accepted_for_inviter` analytics event attributed to
+ * the inviter rather than the accepting user. Only fires for standard Better
+ * Auth invitations (not the KV reactivation path), and resolves the inviter's
+ * user id straight from the invitation row's `inviterId`. Best effort: a
+ * missing/failed lookup never blocks the acceptance flow.
  */
-const scheduleInviterActivation = Effect.fn("invite.scheduleInviterActivation")(function* (invite: {
-  id: string;
-  reactivate: boolean;
-}) {
+const recordInviterAcceptance = Effect.fn("invite.recordInviterAcceptance")(function* (
+  invite: ResolvedInvite,
+  acceptedMemberId: string,
+) {
   if (invite.reactivate) {
     return;
   }
 
   const db = yield* PrismaService;
+  const analytics = yield* AnalyticsService;
 
   const inviteRow = yield* db.invitation
     .findUnique({ where: { id: invite.id }, select: { inviterId: true } })
@@ -37,71 +45,10 @@ const scheduleInviterActivation = Effect.fn("invite.scheduleInviterActivation")(
 
   if (inviteRow?.inviterId) {
     yield* scheduleActivation("inviteAccepted", inviteRow.inviterId);
-  }
-});
 
-const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(function* (
-  memberId: string,
-  orgId: string,
-) {
-  const db = yield* PrismaService;
-
-  const publicTeams = yield* db.team
-    .findMany({
-      where: { orgId, visibility: "public" },
-      select: { id: true, latestActivityId: true },
-    })
-    .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
-
-  if (publicTeams.length === 0) return;
-
-  const existingTeamMembers = yield* db.teamMember
-    .findMany({
-      where: { memberId, teamId: { in: publicTeams.map((t) => t.id) } },
-      select: { id: true, teamId: true, disabled: true },
-    })
-    .pipe(Effect.mapError(() => new DbError({ message: "Failed to get existing team members" })));
-
-  const existingByTeamId = new Map(existingTeamMembers.map((tm) => [tm.teamId, tm]));
-  const latestActivityByTeamId = new Map(
-    publicTeams.map((team) => [team.id, team.latestActivityId]),
-  );
-
-  const toReactivate = existingTeamMembers.filter((tm) => tm.disabled);
-  const toInsert = publicTeams.filter((t) => !existingByTeamId.has(t.id));
-
-  if (toReactivate.length > 0) {
-    yield* Effect.forEach(toReactivate, (teamMember) =>
-      db.teamMember.update({
-        where: { id: teamMember.id },
-        data: {
-          disabled: false,
-          lastSeenActivityId: latestActivityByTeamId.get(teamMember.teamId) ?? null,
-          updatedAt: new Date(),
-        },
-      }),
-    ).pipe(Effect.mapError(() => new DbError({ message: "Failed to reactivate team members" })));
-  }
-
-  if (toInsert.length > 0) {
-    yield* db.teamMember
-      .createMany({
-        data: toInsert.map((t) => ({
-          id: createId(),
-          teamId: t.id,
-          memberId,
-          role: "member" as const,
-          disabled: false,
-          notificationMode: "relevant" as const,
-          subscribed: false,
-          lastSeenActivityId: t.latestActivityId,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })),
-      })
-      .pipe(
-        Effect.mapError(() => new DbError({ message: "Failed to add member to public teams" })),
-      );
+    yield* analytics
+      .forSubject({ userId: inviteRow.inviterId, orgId: invite.organizationId })
+      .capture("invite_accepted_for_inviter", { target_member_id: acceptedMemberId });
   }
 });
 
@@ -170,7 +117,6 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
           const analytics = yield* AnalyticsService;
-          const schedule = yield* BackgroundJobs;
 
           const { session, user } = yield* auth.session.get(headers);
 
@@ -183,6 +129,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
               inviterId: Schema.String,
               memberId: Schema.String,
               organizationId: Schema.String,
+              teamId: Schema.optional(Schema.String),
             }),
           );
 
@@ -190,19 +137,26 @@ export const InviteRPCLive = InviteRPC.toLayer(
             ? yield* kvInvites.get(`reintersect::invite::${id}`).pipe(
                 Effect.flatten,
                 Effect.mapError(() => new InviteError({ message: "Failed to get invitation" })),
-                Effect.map(({ memberId, organizationId }) => ({
+                Effect.map(({ memberId, organizationId, teamId }) => ({
                   memberId,
                   reactivate: true as const,
                   organizationId,
                   id,
+                  teamId: teamId ?? null,
                 })),
               )
             : yield* auth.invitation.get({ id }, headers).pipe(
-                Effect.map(({ organizationId }) => ({
-                  reactivate: false as const,
-                  organizationId,
-                  id,
-                })),
+                Effect.flatMap(({ organizationId }) =>
+                  db.invitation.findUnique({ where: { id }, select: { teamId: true } }).pipe(
+                    Effect.orElseSucceed(() => null),
+                    Effect.map((row) => ({
+                      reactivate: false as const,
+                      organizationId,
+                      id,
+                      teamId: row?.teamId ?? null,
+                    })),
+                  ),
+                ),
               );
 
           yield* assertCurrentBillableSubscriptionRow(invite.organizationId).pipe(
@@ -282,36 +236,25 @@ export const InviteRPCLive = InviteRPC.toLayer(
                 return memberWithUser;
               });
 
-          yield* scheduleInviteAcceptedMarketing(member.user.id, invite.organizationId);
+          yield* recordInviterAcceptance(invite, member.id);
 
-          yield* scheduleInviterActivation(invite);
+          yield* completeMemberJoin({
+            memberId: member.id,
+            userId: member.user.id,
+            userEmail: member.user.email,
+            organizationId: invite.organizationId,
+            teamIds: invite.teamId === null ? [] : [invite.teamId],
+          });
 
-          yield* addMemberToPublicTeams(member.id, invite.organizationId);
+          const landingPathKey = inviteLandingPathKey(invite.id);
 
-          yield* invalidateMeilisearchTokens([member.id]);
-
-          yield* schedule("sync-organization-subscription-seats", {
-            payload: { orgId: invite.organizationId },
-          }).pipe(
-            Effect.mapError(() => new InviteError({ message: "Failed to schedule seat update" })),
+          const landingPath = yield* kv.get(landingPathKey).pipe(
+            Effect.tap(() => kv.remove(landingPathKey)),
+            Effect.map((stored) =>
+              stored.pipe(Option.filter(isUsableInviteLandingPath), Option.getOrNull),
+            ),
+            Effect.orElseSucceed(() => null),
           );
-
-          yield* scheduleUserMembersSync(member.userId);
-
-          const waitlist = yield* db.waitlist
-            .findFirst({ where: { email: member.user.email } })
-            .pipe(
-              Effect.map(Option.fromNullable),
-              Effect.mapError(() => new DbError({ message: "Failed to get waitlist" })),
-            );
-          if (Option.isSome(waitlist)) {
-            yield* db.waitlist
-              .update({
-                where: { id: waitlist.value.id },
-                data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
-              })
-              .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
-          }
 
           return {
             invitation: {
@@ -320,6 +263,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
               organizationId: invite.organizationId,
               id: invite.id,
             },
+            landingPath,
           };
         },
         Effect.onError((e) =>

@@ -4,9 +4,12 @@
   import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
   import { onDestroy } from "svelte";
   import { clearAnalyticsContext, setAnalyticsContext } from "$lib/analytics";
+  import { captureAppOpened } from "$lib/analytics/appOpened";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useIsDesktop } from "$lib/hooks";
   import { posthog } from "$lib/posthog";
 
+  const isDesktop = useIsDesktop();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const activeOrg = useZeroQuery(() => queries.orgs.current());
 
@@ -28,21 +31,28 @@
         lastName: member.user.lastName,
       });
 
-      if (!posthog._isIdentified()) {
-        posthog.identify(member.user.id, {
-          email: member.user.email,
-          name: userDisplayName(member.user),
-          firstName: member.user.firstName,
-          lastName: member.user.lastName,
-        });
+      const personProperties = {
+        email: member.user.email,
+        name: userDisplayName(member.user),
+        firstName: member.user.firstName,
+        lastName: member.user.lastName,
+      };
+
+      if (posthog._isIdentified()) {
+        posthog.setPersonProperties(personProperties);
+      } else {
+        posthog.identify(member.user.id, personProperties);
       }
 
       if (activeOrg.current) {
         posthog.group("organization", activeOrg.current.id, {
           name: activeOrg.current.name,
+          slug: activeOrg.current.slug,
           dateJoined: activeOrg.current.createdAt,
         });
       }
+
+      captureAppOpened(isDesktop.current);
 
       const featureFlags =
         getClient()?.getIntegrationByName<FeatureFlagsIntegration>("FeatureFlags");
@@ -69,6 +79,5 @@
   onDestroy(() => {
     clearAnalyticsContext();
     setUser(null);
-    posthog.reset();
   });
 </script>

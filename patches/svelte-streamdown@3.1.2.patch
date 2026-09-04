@@ -1,14 +1,203 @@
 diff --git a/dist/utils/parse-incomplete-markdown.js b/dist/utils/parse-incomplete-markdown.js
-index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..aece073bc346fd225e1a188ed4b9173d0192c8a0 100644
+index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e398bd6899 100644
 --- a/dist/utils/parse-incomplete-markdown.js
 +++ b/dist/utils/parse-incomplete-markdown.js
-@@ -436,12 +436,13 @@ export class IncompleteMarkdownParser {
+@@ -191,10 +191,11 @@ export class IncompleteMarkdownParser {
+                     if (line.trim() === '***') {
+                         return line;
+                     }
+-                    const isEndingWithTripleAsterisk = line.endsWith('***');
+-                    const tripleAsterisks = (line.match(/\*\*\*/g) || []).length;
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
++                    const isEndingWithTripleAsterisk = scanLine.endsWith('***');
++                    const tripleAsterisks = (scanLine.match(/\*\*\*/g) || []).length;
+                     if (tripleAsterisks % 2 === 1) {
+-                        const lastTripleAsteriskIndex = line.lastIndexOf('***');
++                        const lastTripleAsteriskIndex = scanLine.lastIndexOf('***');
+                         const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastTripleAsteriskIndex);
+                         if (isEndingWithTripleAsterisk) {
+                             return line.substring(0, lastTripleAsteriskIndex);
+@@ -203,7 +204,7 @@ export class IncompleteMarkdownParser {
+                         // Part of the closing '***' may have already arrived (a trailing '*' or
+                         // '**'); only add the missing asterisks so we complete to exactly '***'
+                         // instead of leaving stray asterisks after the text.
+-                        const trailing = before.match(/\*+$/)?.[0].length ?? 0;
++                        const trailing = scanLine.substring(0, endOfCellOrLine).match(/\*+$/)?.[0].length ?? 0;
+                         const missing = trailing >= 1 && trailing <= 2 ? 3 - trailing : 3;
+                         return before + '*'.repeat(missing) + line.substring(endOfCellOrLine);
+                     }
+@@ -218,19 +219,21 @@ export class IncompleteMarkdownParser {
+                     if (line.trim() === '***') {
+                         return line;
+                     }
+-                    const doubleAsteriskMatches = (line.match(/\*\*/g) || []).length;
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
++                    const doubleAsteriskMatches = (scanLine.match(/\*\*/g) || []).length;
+                     if (doubleAsteriskMatches % 2 === 1) {
+-                        const isEndingWithDoubleAsterisk = line.endsWith('**');
+-                        const lastDoubleAsteriskIndex = line.lastIndexOf('**');
++                        const isEndingWithDoubleAsterisk = scanLine.endsWith('**');
++                        const lastDoubleAsteriskIndex = scanLine.lastIndexOf('**');
+                         const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastDoubleAsteriskIndex);
+                         if (isEndingWithDoubleAsterisk) {
+                             return line.substring(0, lastDoubleAsteriskIndex);
+                         }
+                         const before = line.substring(0, endOfCellOrLine);
++                        const scanBefore = scanLine.substring(0, endOfCellOrLine);
+                         // If the content already ends with a single '*' — the first half of the
+                         // closing '**' arriving mid-stream — only add one more '*' to complete it.
+                         // Otherwise we'd emit '***' and leave a stray '*' after the bold text.
+-                        const closing = before.endsWith('*') && !before.endsWith('**') ? '*' : '**';
++                        const closing = scanBefore.endsWith('*') && !scanBefore.endsWith('**') ? '*' : '**';
+                         return before + closing + line.substring(endOfCellOrLine);
+                     }
+                     return line;
+@@ -244,18 +247,20 @@ export class IncompleteMarkdownParser {
+                     if (line.trim() === '___') {
+                         return line;
+                     }
+-                    const underscorePairs = (line.match(/__/g) || []).length;
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
++                    const underscorePairs = (scanLine.match(/__/g) || []).length;
+                     if (underscorePairs % 2 === 1) {
+-                        const isEndingWithDoubleUnderscore = line.endsWith('__');
+-                        const lastDoubleUnderscoreIndex = line.lastIndexOf('__');
++                        const isEndingWithDoubleUnderscore = scanLine.endsWith('__');
++                        const lastDoubleUnderscoreIndex = scanLine.lastIndexOf('__');
+                         const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastDoubleUnderscoreIndex);
+                         if (isEndingWithDoubleUnderscore) {
+                             return line.substring(0, lastDoubleUnderscoreIndex);
+                         }
+                         const before = line.substring(0, endOfCellOrLine);
++                        const scanBefore = scanLine.substring(0, endOfCellOrLine);
+                         // A half-typed closing '__' (a lone trailing '_') only needs one more '_',
+                         // not a full '__' that would leave a stray underscore after the text.
+-                        const closing = before.endsWith('_') && !before.endsWith('__') ? '_' : '__';
++                        const closing = scanBefore.endsWith('_') && !scanBefore.endsWith('__') ? '_' : '__';
+                         return before + closing + line.substring(endOfCellOrLine);
+                     }
+                     return line;
+@@ -266,10 +271,11 @@ export class IncompleteMarkdownParser {
+                 pattern: /~~/,
+                 skipInBlockTypes: ['code', 'math'],
+                 handler: ({ line }) => {
+-                    const tildePairs = (line.match(/~~/g) || []).length;
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
++                    const tildePairs = (scanLine.match(/~~/g) || []).length;
+                     if (tildePairs % 2 === 1) {
+-                        const isEndingWithDoubleTilde = line.endsWith('~~');
+-                        const lastDoubleTildeIndex = line.lastIndexOf('~~');
++                        const isEndingWithDoubleTilde = scanLine.endsWith('~~');
++                        const lastDoubleTildeIndex = scanLine.lastIndexOf('~~');
+                         const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastDoubleTildeIndex);
+                         // Only complete if there's content after the tildes
+                         const contentAfterTildes = line.substring(lastDoubleTildeIndex + 2, endOfCellOrLine);
+@@ -278,8 +284,9 @@ export class IncompleteMarkdownParser {
+                                 return line.substring(0, lastDoubleTildeIndex);
+                             }
+                             const before = line.substring(0, endOfCellOrLine);
++                            const scanBefore = scanLine.substring(0, endOfCellOrLine);
+                             // A half-typed closing '~~' (a lone trailing '~') only needs one more '~'.
+-                            const closing = before.endsWith('~') && !before.endsWith('~~') ? '~' : '~~';
++                            const closing = scanBefore.endsWith('~') && !scanBefore.endsWith('~~') ? '~' : '~~';
+                             return before + closing + line.substring(endOfCellOrLine);
+                         }
+                     }
+@@ -294,15 +301,16 @@ export class IncompleteMarkdownParser {
+                     if (line.trim() === '***') {
+                         return line;
+                     }
+-                    // Inline countSingleAsterisks logic
++                    // Inline countSingleAsterisks logic, ignoring asterisks inside inline code and html/mdx tag spans
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
+                     let singleAsterisks = 0;
+-                    for (let i = 0; i < line.length; i++) {
+-                        if (line[i] === '*') {
+-                            const prevChar = i > 0 ? line[i - 1] : '';
+-                            const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                    for (let i = 0; i < scanLine.length; i++) {
++                        if (scanLine[i] === '*') {
++                            const prevChar = i > 0 ? scanLine[i - 1] : '';
++                            const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                             let lineStartIndex = i;
+                             for (let j = i - 1; j >= 0; j--) {
+-                                if (line[j] === '\n') {
++                                if (scanLine[j] === '\n') {
+                                     lineStartIndex = j + 1;
+                                     break;
+                                 }
+@@ -311,7 +319,7 @@ export class IncompleteMarkdownParser {
+                                     break;
+                                 }
+                             }
+-                            const beforeAsterisk = line.substring(lineStartIndex, i);
++                            const beforeAsterisk = scanLine.substring(lineStartIndex, i);
+                             if (beforeAsterisk.trim() === '' && (nextChar === ' ' || nextChar === '\t')) {
+                                 continue;
+                             }
+@@ -323,10 +331,10 @@ export class IncompleteMarkdownParser {
+                     if (singleAsterisks % 2 === 1) {
+                         // Inline findFirstSingleAsterisk logic
+                         let firstSingleAsteriskIndex = -1;
+-                        for (let i = 0; i < line.length; i++) {
+-                            if (line[i] === '*' && line[i - 1] !== '*' && line[i + 1] !== '*') {
+-                                const prevChar = i > 0 ? line[i - 1] : '';
+-                                const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                        for (let i = 0; i < scanLine.length; i++) {
++                            if (scanLine[i] === '*' && scanLine[i - 1] !== '*' && scanLine[i + 1] !== '*') {
++                                const prevChar = i > 0 ? scanLine[i - 1] : '';
++                                const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                                 if (/\w/.test(prevChar) && /\w/.test(nextChar))
+                                     continue;
+                                 if (/\w/.test(prevChar) && !/\s/.test(prevChar))
+@@ -381,12 +389,13 @@ export class IncompleteMarkdownParser {
+                 pattern: /[\s\S]*/,
+                 skipInBlockTypes: ['code', 'math'],
+                 handler: ({ line }) => {
+-                    // Inline countSingleUnderscores logic
++                    // Inline countSingleUnderscores logic, ignoring underscores inside inline code and html/mdx tag spans
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
+                     let singleUnderscores = 0;
+-                    for (let i = 0; i < line.length; i++) {
+-                        if (line[i] === '_') {
+-                            const prevChar = i > 0 ? line[i - 1] : '';
+-                            const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                    for (let i = 0; i < scanLine.length; i++) {
++                        if (scanLine[i] === '_') {
++                            const prevChar = i > 0 ? scanLine[i - 1] : '';
++                            const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                             if (prevChar === '\\')
+                                 continue;
+                             if (isWithinMathBlock(line, i))
+@@ -405,14 +414,14 @@ export class IncompleteMarkdownParser {
+                     if (singleUnderscores % 2 === 1) {
+                         // Inline findFirstSingleUnderscore logic
+                         let firstSingleUnderscoreIndex = -1;
+-                        for (let i = 0; i < line.length; i++) {
+-                            if (line[i] === '_' &&
+-                                line[i - 1] !== '_' &&
+-                                line[i + 1] !== '_' &&
+-                                line[i - 1] !== '\\' &&
++                        for (let i = 0; i < scanLine.length; i++) {
++                            if (scanLine[i] === '_' &&
++                                scanLine[i - 1] !== '_' &&
++                                scanLine[i + 1] !== '_' &&
++                                scanLine[i - 1] !== '\\' &&
+                                 !isWithinMathBlock(line, i)) {
+-                                const prevChar = i > 0 ? line[i - 1] : '';
+-                                const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                                const prevChar = i > 0 ? scanLine[i - 1] : '';
++                                const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                                 if (prevChar &&
+                                     nextChar &&
+                                     /[\p{L}\p{N}_]/u.test(prevChar) &&
+@@ -436,12 +445,13 @@ export class IncompleteMarkdownParser {
                  pattern: /~/,
                  skipInBlockTypes: ['code', 'math'],
                  handler: ({ line }) => {
 -                    // Inline countSingleTildes logic
-+                    // Inline countSingleTildes logic, ignoring tildes inside html/mdx tag spans
-+                    const scanLine = maskTagSpans(line);
++                    // Inline countSingleTildes logic, ignoring tildes inside inline code and html/mdx tag spans
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
                      let singleTildes = 0;
 -                    for (let i = 0; i < line.length; i++) {
 -                        if (line[i] === '~') {
@@ -21,7 +210,7 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..aece073bc346fd225e1a188ed4b9173d
                              if (prevChar === '\\')
                                  continue;
                              if (prevChar !== '~' && nextChar !== '~')
-@@ -449,7 +450,7 @@ export class IncompleteMarkdownParser {
+@@ -449,7 +459,7 @@ export class IncompleteMarkdownParser {
                          }
                      }
                      if (singleTildes % 2 === 1) {
@@ -30,7 +219,81 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..aece073bc346fd225e1a188ed4b9173d
                          if (lastTildeIndex !== -1 && !isWithinMathBlock(line, lastTildeIndex)) {
                              const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastTildeIndex);
                              // Only complete if there's content after the tilde
-@@ -866,6 +867,42 @@ export const parseIncompleteMarkdown = (text) => {
+@@ -536,11 +546,12 @@ export class IncompleteMarkdownParser {
+                 pattern: /\^/,
+                 skipInBlockTypes: ['code', 'math'],
+                 handler: ({ line }) => {
+-                    // Inline countSingleCarets logic
++                    // Inline countSingleCarets logic, ignoring carets inside inline code and html/mdx tag spans
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
+                     let singleCarets = 0;
+-                    for (let i = 0; i < line.length; i++) {
+-                        if (line[i] === '^') {
+-                            const prevChar = i > 0 ? line[i - 1] : '';
++                    for (let i = 0; i < scanLine.length; i++) {
++                        if (scanLine[i] === '^') {
++                            const prevChar = i > 0 ? scanLine[i - 1] : '';
+                             if (prevChar === '\\')
+                                 continue;
+                             if (!isWithinFootnoteRef(line, i))
+@@ -548,7 +559,7 @@ export class IncompleteMarkdownParser {
+                         }
+                     }
+                     if (singleCarets % 2 === 1) {
+-                        const lastCaretIndex = line.lastIndexOf('^');
++                        const lastCaretIndex = scanLine.lastIndexOf('^');
+                         if (lastCaretIndex !== -1 &&
+                             !isWithinMathBlock(line, lastCaretIndex) &&
+                             !isWithinFootnoteRef(line, lastCaretIndex)) {
+@@ -568,12 +579,13 @@ export class IncompleteMarkdownParser {
+                 pattern: /\$/,
+                 skipInBlockTypes: ['code', 'math'],
+                 handler: ({ line }) => {
+-                    // Inline countSingleDollarSigns logic
++                    // Inline countSingleDollarSigns logic, ignoring dollars inside inline code and html/mdx tag spans
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
+                     let singleDollars = 0;
+-                    for (let i = 0; i < line.length; i++) {
+-                        if (line[i] === '$') {
+-                            const prevChar = i > 0 ? line[i - 1] : '';
+-                            const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                    for (let i = 0; i < scanLine.length; i++) {
++                        if (scanLine[i] === '$') {
++                            const prevChar = i > 0 ? scanLine[i - 1] : '';
++                            const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                             if (prevChar === '\\')
+                                 continue;
+                             if (prevChar === '$' || nextChar === '$')
+@@ -585,10 +597,10 @@ export class IncompleteMarkdownParser {
+                     }
+                     if (singleDollars % 2 === 1) {
+                         let lastDollarIndex = -1;
+-                        for (let i = line.length - 1; i >= 0; i--) {
+-                            if (line[i] === '$') {
+-                                const prevChar = i > 0 ? line[i - 1] : '';
+-                                const nextChar = i < line.length - 1 ? line[i + 1] : '';
++                        for (let i = scanLine.length - 1; i >= 0; i--) {
++                            if (scanLine[i] === '$') {
++                                const prevChar = i > 0 ? scanLine[i - 1] : '';
++                                const nextChar = i < scanLine.length - 1 ? scanLine[i + 1] : '';
+                                 if (prevChar !== '\\' &&
+                                     prevChar !== '$' &&
+                                     nextChar !== '$' &&
+@@ -615,10 +627,11 @@ export class IncompleteMarkdownParser {
+                     // Don't process block boundaries (lines that are just $$)
+                     if (line.trim() === '$$')
+                         return line;
+-                    const dollarPairs = (line.match(/\$\$/g) || []).length;
++                    const scanLine = maskCodeSpans(maskTagSpans(line));
++                    const dollarPairs = (scanLine.match(/\$\$/g) || []).length;
+                     if (dollarPairs % 2 === 0)
+                         return line;
+-                    const firstDollarIndex = line.indexOf('$$');
++                    const firstDollarIndex = scanLine.indexOf('$$');
+                     // Only complete if there's content after $$ on the same line (no newline immediately after)
+                     const hasNewlineAfterStart = line.indexOf('\n', firstDollarIndex) !== -1;
+                     if (!hasNewlineAfterStart) {
+@@ -866,6 +879,63 @@ export const parseIncompleteMarkdown = (text) => {
      return defaultParser.parse(text);
  };
  // Utility functions
@@ -63,6 +326,27 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..aece073bc346fd225e1a188ed4b9173d
 +                result += '<' + ' '.repeat(line.length - i - 1);
 +                i = line.length;
 +            }
++            continue;
++        }
++        result += line[i];
++        i++;
++    }
++    return result;
++};
++const maskCodeSpans = (line) => {
++    let result = '';
++    let i = 0;
++    while (i < line.length) {
++        if (line[i] === '`') {
++            let runLength = 1;
++            while (i + runLength < line.length && line[i + runLength] === '`') {
++                runLength++;
++            }
++            const fence = '`'.repeat(runLength);
++            const closeIndex = line.indexOf(fence, i + runLength);
++            const end = closeIndex === -1 ? line.length : closeIndex + runLength;
++            result += ' '.repeat(end - i);
++            i = end;
 +            continue;
 +        }
 +        result += line[i];

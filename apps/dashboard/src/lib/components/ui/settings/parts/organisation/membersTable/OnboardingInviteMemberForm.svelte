@@ -1,5 +1,6 @@
 <script lang="ts">
   import { toast } from "svelte-sonner";
+  import { analytics } from "$lib/analytics";
   import InviteEmailInput from "./InviteEmailInput.svelte";
   import { useBulkInviteMembersMutation } from "./useBulkInviteMembersMutation.svelte";
   import { emptyInviteEmailConstraints, useInviteEmailChips } from "./useInviteEmailChips.svelte";
@@ -31,6 +32,8 @@
 
       const invitedCount = result.invitations.length;
       const failedCount = result.failures.length;
+
+      analytics.capture("onboarding_invites_sent", { count: invitedCount, failed: failedCount });
 
       if (invitedCount > 0 && failedCount === 0) {
         toast.success(invitedCount === 1 ? "Invite sent" : "Invites sent");

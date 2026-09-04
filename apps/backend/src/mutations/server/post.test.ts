@@ -13,7 +13,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import {
   createContentWithFile,
@@ -116,6 +116,37 @@ describe("[zero.server] post.clearUnreadActivity", () => {
 });
 
 describe("[zero.server] post.create", () => {
+  it.effect(
+    "records the created post in the author's recent activity",
+    Effect.fn(
+      function* () {
+        const recentActivity = yield* RecentActivityTest;
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* recentActivity.getRecorded).toMatchObject([
+          { memberId: BRUNO_MEMBER_ID, entry: { kind: "postCreated", postId: TEST_POST_ID } },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "orders activity after the locked circle head",
     Effect.fn(

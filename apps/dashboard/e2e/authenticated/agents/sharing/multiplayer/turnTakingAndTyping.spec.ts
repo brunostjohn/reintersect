@@ -51,7 +51,7 @@ test.describe("turn taking and typing", () => {
       .poll(() => getLiveAgentTypingMemberIds(conversationId), { timeout: 15_000 })
       .toContain(workspaceActors.user.memberId);
 
-    const indicator = adminPage.getByText(`${workspaceActors.user.name} is typing...`, {
+    const indicator = adminPage.getByText(`${workspaceActors.user.name} is typing…`, {
       exact: true,
     });
     await expect(indicator).toBeVisible({ timeout: 15_000 });

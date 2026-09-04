@@ -15,8 +15,13 @@ const CUTOFF = new Date("2026-07-11T00:00:00.000Z");
 const STALE = new Date("2026-07-10T00:00:00.000Z");
 const FRESH = new Date("2026-07-12T00:00:00.000Z");
 
+const AGENT_ATTACHMENTS_BUCKET = "reintersect-agent-uploads-dev";
+
 interface MakeFileOptions {
   readonly id: string;
+  readonly agentAttachmentSource?: FileCleanupRecord["agentAttachmentSource"];
+  readonly agentConversationAttachment?: FileCleanupRecord["agentConversationAttachment"];
+  readonly bucket?: string;
   readonly locationId?: string | null;
   readonly status?: FileCleanupRecord["status"];
   readonly updatedAt?: Date;
@@ -25,12 +30,18 @@ interface MakeFileOptions {
 
 const makeFile = ({
   id,
+  agentAttachmentSource = null,
+  agentConversationAttachment = null,
+  bucket = "apollo",
   locationId = null,
   status = "Pending",
   updatedAt = STALE,
   uploadLocation = null,
 }: MakeFileOptions): FileCleanupRecord => ({
-  bucket: "apollo",
+  bucket,
+  agentAttachmentSource,
+  agentConversationAttachment,
+  agentConversationId: null,
   createdAt: STALE,
   fileName: `${id}.txt`,
   fileSize: 10,
@@ -63,6 +74,7 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
 }: MakeHarnessOptions) {
   const state = yield* Ref.make(files);
   const deleted = yield* Ref.make<ReadonlyArray<{ bucket: string; key: string }>>(Array.empty());
+
   const claimFailureIds = HashSet.fromIterable(claimFailures);
   const claimMissIds = HashSet.fromIterable(claimMisses);
   const completeFailureIds = HashSet.fromIterable(completeFailures);
@@ -128,9 +140,9 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
         ),
     });
   });
-  const deleteFile = Effect.fn("PendingFileCleanupJob.test.deleteFile")(function* (
+  const recordDelete = Effect.fn("PendingFileCleanupJob.test.recordDelete")(function* (
     key: string,
-    bucket: "apollo" | "aphrodite" = "aphrodite",
+    bucket: string,
   ) {
     const fileId = key.replace("files/", "");
 
@@ -144,6 +156,9 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
       onFalse: () => Ref.update(deleted, Array.append({ bucket, key })),
     });
   });
+  const deleteFile = (key: string, bucket: "apollo" | "aphrodite" = "aphrodite") =>
+    recordDelete(key, bucket);
+  const deleteAgentAttachment = (key: string) => recordDelete(key, AGENT_ATTACHMENTS_BUCKET);
   const database = {
     claimFile,
     completeFile,
@@ -151,7 +166,9 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
   } satisfies PendingFileCleanupDatabase;
 
   return {
+    agentAttachmentsBucket: AGENT_ATTACHMENTS_BUCKET,
     database,
+    deleteAgentAttachment,
     deleteFile,
     deleted: Ref.get(deleted),
     files: Ref.get(state),
@@ -178,8 +195,10 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
         cutoff: CUTOFF,
         database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
         deleteFile: harness.deleteFile,
       });
 
@@ -212,8 +231,10 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
         cutoff: CUTOFF,
         database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
         deleteFile: harness.deleteFile,
       });
 
@@ -233,8 +254,10 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
         cutoff: CUTOFF,
         database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
         deleteFile: harness.deleteFile,
       });
 
@@ -261,8 +284,10 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
         cutoff: CUTOFF,
         database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
         deleteFile: harness.deleteFile,
       });
 
@@ -286,12 +311,87 @@ describe("pending file cleanup", () => {
     Effect.fn("PendingFileCleanupJob.test.surfacesLoadFailure")(function* () {
       const harness = yield* makeHarness({ files: [], loadFailure: true });
       const error = yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
         cutoff: CUTOFF,
         database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
         deleteFile: harness.deleteFile,
       }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ _tag: "GenericError", message: "load failed" });
+    }),
+  );
+});
+
+describe("agent attachment cleanup", () => {
+  const agentFile = (id: string, overrides?: Partial<Parameters<typeof makeFile>[0]>) =>
+    makeFile({
+      id,
+      agentAttachmentSource: "Picker",
+      bucket: AGENT_ATTACHMENTS_BUCKET,
+      locationId: "user-message-1",
+      status: "Uploaded",
+      ...overrides,
+    });
+
+  it.effect(
+    "sweeps a finalized attachment that never reached a message",
+    Effect.fn("PendingFileCleanupJob.test.sweepsUnattachedAgentFile")(function* () {
+      const harness = yield* makeHarness({ files: [agentFile("orphan")] });
+
+      yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        cutoff: CUTOFF,
+        database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
+        deleteFile: harness.deleteFile,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "orphan")).toEqual(
+        Option.some("Pruned"),
+      );
+      expect(yield* harness.deleted).toEqual([
+        { bucket: AGENT_ATTACHMENTS_BUCKET, key: "files/orphan" },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "keeps an attachment that a message already carries",
+    Effect.fn("PendingFileCleanupJob.test.keepsAttachedAgentFile")(function* () {
+      const harness = yield* makeHarness({
+        files: [agentFile("attached", { agentConversationAttachment: { id: "attachment-1" } })],
+      });
+
+      yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        cutoff: CUTOFF,
+        database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
+        deleteFile: harness.deleteFile,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "attached")).toEqual(
+        Option.some("Uploaded"),
+      );
+      expect(yield* harness.deleted).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "still routes a CDN file to the bucket-scoped deleter",
+    Effect.fn("PendingFileCleanupJob.test.routesCdnFile")(function* () {
+      const harness = yield* makeHarness({ files: [makeFile({ id: "cdn" })] });
+
+      yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        cutoff: CUTOFF,
+        database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
+        deleteFile: harness.deleteFile,
+      });
+
+      expect(yield* harness.deleted).toEqual([{ bucket: "apollo", key: "files/cdn" }]);
     }),
   );
 });

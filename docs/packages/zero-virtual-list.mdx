@@ -140,7 +140,9 @@ notifications and DM surfaces cannot opt into a tail even by accident.
 The `tailRows` contract:
 
 - Their keys must be the keys the persisted rows will carry. A tail row whose key is already in the
-  run is dropped from the tail, so handover is a pure source swap — the DOM node, its measured
+  run is dropped from the tail, and a tail row the consumer stops supplying is kept until the run
+  carries its key (a shrinking tail never dips the composed row count or the sizer, which used to
+  clamp the reader's scroll position), so handover is a pure source swap — the DOM node, its measured
   height and its component state all survive.
 - The package never uses them for `toStartRow`, page diffing, permalink targets, or edge proofs.
   Their cursor fields are local and are never read.

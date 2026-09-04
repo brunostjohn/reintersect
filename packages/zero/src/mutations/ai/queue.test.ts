@@ -1,0 +1,603 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { Effect, Exit, Option } from "effect";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { NotAllowedException } from "#effect/errors";
+import { aiQueueClientMutators } from "#mutations/ai/queue";
+
+const brunoContext = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const fabiaContext = {
+  memberId: FABIA_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: FABIA_USER_ID,
+};
+
+const austinContext = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
+
+const doc = (text: string) =>
+  ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  }) as PrismaJson.TiptapDocument;
+
+interface SeedQueueConversationOptions {
+  readonly active?: boolean;
+}
+
+const seedQueueConversation = Effect.fn("test.seedQueueConversation")(function* ({
+  active,
+}: SeedQueueConversationOptions = {}) {
+  const db = yield* PrismaService;
+
+  const conversationId = createId();
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: conversationId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Queue fixtures",
+      modelProvider: "OpenAICodex",
+      modelId: "gpt-5",
+      ...(active === true && { ongoingStreamId: createId() }),
+    },
+  });
+
+  yield* db.sharedMemberToMemberAgentConversation.create({
+    data: {
+      id: createId(),
+      memberId: FABIA_MEMBER_ID,
+      conversationId,
+      permission: "readWrite",
+      grantedById: BRUNO_MEMBER_ID,
+    },
+  });
+
+  return { conversationId };
+});
+
+const enqueue = (conversationId: string, position: string, ctx = brunoContext) => {
+  const id = createId();
+
+  return runMutator(aiQueueClientMutators.enqueueMessage, {
+    args: { conversationId, id, content: doc(`queued ${position}`), position },
+    ctx,
+  }).pipe(Effect.as(id));
+};
+
+const pauseQueue = Effect.fn("test.pauseQueue")(function* (conversationId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.update({
+    where: { id: conversationId },
+    data: { queuePausedAt: new Date() },
+  });
+});
+
+const startGenerationArgs = (conversationId: string) => {
+  const now = Date.now();
+
+  return {
+    conversationId,
+    streamId: createId(),
+    eventId: createUlid(now),
+    assistantMessageId: createId(),
+    assistantEventId: createUlid(now + 1),
+    participantId: createId(),
+    startedAt: now,
+    modelProvider: "OpenAICodex" as const,
+    modelId: "gpt-5",
+  };
+};
+
+describe("[zero.client] ai queue", () => {
+  it.effect(
+    "queues an attributed pending row for a writable grantee",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const rowId = yield* enqueue(conversationId, "a1", fabiaContext);
+
+        const row = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: rowId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(row.kind).toBe("Queued");
+        expect(row.status).toBe("Pending");
+        expect(row.authorId).toBe(FABIA_MEMBER_ID);
+        expect(row.position).toBe("a1");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "re-appends a stale position behind the current tail",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        yield* enqueue(conversationId, "a1");
+        const staleId = yield* enqueue(conversationId, "a0");
+
+        const stale = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: staleId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(stale.position > "a1").toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses queue writes from a member without a grant",
+    Effect.fn(
+      function* () {
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+
+        const result = yield* runMutator(aiQueueClientMutators.enqueueMessage, {
+          args: { conversationId, id: createId(), content: doc("intruder"), position: "a1" },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "You don't have access to this conversation." }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets any writable member remove any pending row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const rowId = yield* enqueue(conversationId, "a1", brunoContext);
+
+        const result = yield* runMutator(aiQueueClientMutators.removeQueuedMessage, {
+          args: { conversationId, id: rowId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const row = yield* db.memberAgentConversationQueuedMessage.findFirst({
+          where: { id: rowId },
+        });
+
+        expect(row).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "reorders with the caller's key when it still fits between its neighbours",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const firstId = yield* enqueue(conversationId, "a1");
+        const secondId = yield* enqueue(conversationId, "a2");
+        const thirdId = yield* enqueue(conversationId, "a3");
+
+        const result = yield* runMutator(aiQueueClientMutators.reorderQueuedMessage, {
+          args: {
+            conversationId,
+            id: thirdId,
+            position: "a1V",
+            beforeId: firstId,
+            afterId: secondId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const moved = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: thirdId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(moved.position).toBe("a1V");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "recomputes an out-of-bounds reorder key between the neighbours",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const firstId = yield* enqueue(conversationId, "a1");
+        const secondId = yield* enqueue(conversationId, "a2");
+        const thirdId = yield* enqueue(conversationId, "a3");
+
+        yield* runMutator(aiQueueClientMutators.reorderQueuedMessage, {
+          args: {
+            conversationId,
+            id: thirdId,
+            position: "a9",
+            beforeId: firstId,
+            afterId: secondId,
+          },
+          ctx: brunoContext,
+        });
+
+        const moved = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: thirdId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(moved.position > "a1").toBe(true);
+        expect(moved.position < "a2").toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "steers an active run by landing the message in the transcript and a pending steer row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const queueRowId = createId();
+        const messageId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.steerGeneration, {
+          args: {
+            ...args,
+            userMessage: { id: messageId, content: doc("steer this way") },
+            queueRowId,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const message = yield* db.memberAgentConversationUserMessage
+          .findFirst({ where: { id: messageId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const event = yield* db.memberAgentConversationEvent.findFirst({
+          where: { userMessageId: messageId },
+        });
+        const steerRow = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: queueRowId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(message.authorId).toBe(FABIA_MEMBER_ID);
+        expect(event).not.toBe(null);
+        expect(steerRow.kind).toBe("Steer");
+        expect(steerRow.status).toBe("Pending");
+        expect(steerRow.eventId).toBe(event?.id ?? null);
+        expect(conversation.hasMultipleParticipants).toBe(true);
+        expect(conversation.generationRequestedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "falls back to a fresh generation when steering an idle conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation();
+        const queueRowId = createId();
+        const messageId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.steerGeneration, {
+          args: {
+            ...args,
+            userMessage: { id: messageId, content: doc("too late to steer") },
+            queueRowId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const steerRow = yield* db.memberAgentConversationQueuedMessage.findFirst({
+          where: { id: queueRowId },
+        });
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const placeholder = yield* db.memberAgentConversationAssistantMessage.findFirst({
+          where: { id: args.assistantMessageId },
+        });
+
+        expect(steerRow).toBe(null);
+        expect(conversation.generationRequestedAt).not.toBe(null);
+        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(placeholder).not.toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "converts a queued row into a steer when sent now during an active run",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const rowId = yield* enqueue(conversationId, "a1", fabiaContext);
+        const userMessageId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
+          args: { ...args, queuedMessageId: rowId, userMessageId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const row = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: rowId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const message = yield* db.memberAgentConversationUserMessage
+          .findFirst({ where: { id: userMessageId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(row.kind).toBe("Steer");
+        expect(row.status).toBe("Pending");
+        expect(message.authorId).toBe(FABIA_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "fires a queued row as the next turn when the conversation is idle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const rowId = yield* enqueue(conversationId, "a1", fabiaContext);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { ongoingStreamId: null, queuePausedAt: new Date() },
+        });
+
+        const userMessageId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
+          args: { ...args, queuedMessageId: rowId, userMessageId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const row = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: rowId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const message = yield* db.memberAgentConversationUserMessage
+          .findFirst({ where: { id: userMessageId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(row.status).toBe("Consumed");
+        expect(message.authorId).toBe(FABIA_MEMBER_ID);
+        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+  it.effect(
+    "persists attachment ids on the queued row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const rowId = createId();
+        const attachmentIds = [createId(), createId()];
+
+        yield* runMutator(aiQueueClientMutators.enqueueMessage, {
+          args: {
+            conversationId,
+            id: rowId,
+            content: doc("queued with attachments"),
+            position: "a1",
+            attachmentIds,
+          },
+          ctx: brunoContext,
+        });
+
+        const row = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { id: rowId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(row.attachmentIds).toStrictEqual(attachmentIds);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps attachment rows out of the optimistic steer transaction",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+        const messageId = createId();
+
+        yield* runMutator(aiQueueClientMutators.steerGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            userMessage: { id: messageId, content: doc("steer with an image") },
+            attachmentIds: [createId()],
+            queueRowId: createId(),
+          },
+          ctx: brunoContext,
+        });
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId: messageId },
+        });
+        const steerRow = yield* db.memberAgentConversationQueuedMessage
+          .findFirst({ where: { conversationId, kind: "Steer" } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(relations).toStrictEqual([]);
+        expect(steerRow.attachmentIds).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "clears the pause latch for the conversation owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation();
+        yield* pauseQueue(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets a writable grantee resume a paused queue",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation();
+        yield* pauseQueue(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps the queue paused for a member without a grant",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation();
+        yield* pauseQueue(conversationId);
+
+        const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "You don't have access to this conversation." }),
+          ),
+        );
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.queuePausedAt).not.toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "resumes a running queue as a no-op",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+
+        const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

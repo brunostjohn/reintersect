@@ -1,27 +1,34 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import type { HTMLAttributes } from "svelte/elements";
+  import BellOff from "@lucide/svelte/icons/bell-off";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Sidebar } from "@reintersect/ui";
+  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { watch } from "runed";
-  import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import PersonMenuItems from "$lib/components/ui/sidebar/people/PersonMenuItems.svelte";
+  import { type PersonConversation, usePersonMuteState, usePersonReadState } from "$lib/hooks";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
   import { useIsIdle } from "$lib/stores/idle.svelte";
   import { testIdProps } from "$lib/utils";
 
-  interface Props {
+  interface Props extends HTMLAttributes<HTMLLIElement> {
     id: string;
     user: NonNullable<QueryResultType<typeof queries.people.myPeople>[number]["user"]>;
-    unreadCount: number;
+    conversation: PersonConversation | undefined;
   }
 
-  const { id, user, unreadCount }: Props = $props();
+  const { id, user, conversation, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
+  const readState = usePersonReadState(() => ({ personId: id, conversation }));
+  const muteState = usePersonMuteState(() => ({ personId: id, conversation }));
 
+  const unreadCount = $derived(readState.unreadCount);
   // svelte-ignore state_referenced_locally
   let displayedUnreadCount = $state(unreadCount);
   const isIdle = useIsIdle(1000);
@@ -38,15 +45,17 @@
     },
   );
 
-  const handleSelectPerson = () => {
+  const showBadge = $derived(
+    displayedUnreadCount > 0 || readState.isMarkedUnread || muteState.isMuted,
+  );
+
+  const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
-    goto(resolve(`/people/${id}`));
   };
 
   let prefetchIntent = $state(false);
   const latchPrefetch = () => {
     prefetchIntent = true;
-    void preloadCode(resolve(`/people/${id}`));
   };
 </script>
 
@@ -54,17 +63,56 @@
   <PersonPrefetches {id} />
 {/if}
 
-<Sidebar.MenuItem onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
-  <Sidebar.MenuButton
-    isActive={page.url.pathname === `/people/${id}`}
-    onclick={handleSelectPerson}
-    {...testIdProps("personButton")}
-    class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-  >
-    <AvatarWrapper memberId={id} {user} class="size-4" />
-    <p>{userDisplayName(user)}</p>
-    {#if displayedUnreadCount > 0}
-      <Sidebar.MenuBadge>{displayedUnreadCount}</Sidebar.MenuBadge>
-    {/if}
-  </Sidebar.MenuButton>
-</Sidebar.MenuItem>
+<DropdownContextMenu.Root>
+  <DropdownContextMenu.Area>
+    <Sidebar.MenuItem {...rest} onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
+      <Sidebar.MenuButton
+        isActive={page.url.pathname === `/people/${id}`}
+        {...testIdProps("personButton")}
+        class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+      >
+        {#snippet child({ props })}
+          <a
+            href={resolve(`/people/${id}`)}
+            {...props}
+            data-sveltekit-preload-code="viewport"
+            onclick={closeMobileSidebar}
+          >
+            <AvatarWrapper memberId={id} {user} class="size-4" />
+            <p class:text-muted-foreground={muteState.isMuted}>{userDisplayName(user)}</p>
+          </a>
+        {/snippet}
+      </Sidebar.MenuButton>
+      {#if showBadge}
+        <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
+          {#if muteState.isMuted}
+            <BellOff class="size-3.5 text-muted-foreground" aria-label="Notifications muted" />
+          {/if}
+          {#if displayedUnreadCount > 0}
+            {displayedUnreadCount}
+          {:else if readState.isMarkedUnread}
+            <span class="size-2 rounded-full bg-brand-500">
+              <span class="sr-only">Marked unread</span>
+            </span>
+          {/if}
+        </Sidebar.MenuBadge>
+      {/if}
+      <div>
+        <DropdownContextMenu.Button>
+          {#snippet child({ props: dropdownProps })}
+            <Sidebar.MenuAction
+              showOnHover
+              aria-label="Actions for {userDisplayName(user)}"
+              {...dropdownProps}
+            >
+              <Ellipsis />
+            </Sidebar.MenuAction>
+          {/snippet}
+        </DropdownContextMenu.Button>
+      </div>
+    </Sidebar.MenuItem>
+  </DropdownContextMenu.Area>
+  <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+    <PersonMenuItems personId={id} {readState} {muteState} />
+  </DropdownContextMenu.Content>
+</DropdownContextMenu.Root>

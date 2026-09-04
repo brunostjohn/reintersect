@@ -83,7 +83,10 @@
   };
 
   const startReplyResolution = async (replyId: string) => {
-    const started = await decisions.resolve({ mode: "reply_and_resolve", replyId });
+    const started = await decisions.resolve(
+      { mode: "reply_and_resolve", replyId },
+      "reply_and_resolve",
+    );
     if (!started) {
       updateDecisionOpen = true;
       return false;

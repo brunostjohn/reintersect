@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  import { cn, type WithElementRef } from "#lib/utils.js";
-  import type { HTMLButtonAttributes } from "svelte/elements";
+  import { cn } from "#lib/utils.js";
   import type { Snippet } from "svelte";
+  import type { Collapsible as CollapsiblePrimitive } from "bits-ui";
 
-  export interface QueueSectionTriggerProps extends WithElementRef<HTMLButtonAttributes> {
+  export interface QueueSectionTriggerProps extends CollapsiblePrimitive.TriggerProps {
     children?: Snippet;
   }
 </script>
@@ -19,16 +19,13 @@
   }: QueueSectionTriggerProps = $props();
 </script>
 
-<CollapsibleTrigger class="group w-full">
-  <button
-    bind:this={ref}
-    class={cn(
-			"bg-muted/40 text-muted-foreground hover:bg-muted  flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors",
-			className
-		)}
-    type="button"
-    {...restProps}
-  >
-    {@render children?.()}
-  </button>
+<CollapsibleTrigger
+  bind:ref
+  class={cn(
+		"group bg-muted/40 text-muted-foreground hover:bg-muted flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors",
+		className
+	)}
+  {...restProps}
+>
+  {@render children?.()}
 </CollapsibleTrigger>

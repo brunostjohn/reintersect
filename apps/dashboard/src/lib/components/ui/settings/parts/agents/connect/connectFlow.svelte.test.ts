@@ -81,7 +81,7 @@ describe("ConnectFlowState", () => {
 
   it("names nothing the user cannot have seen when a paste is rejected", () => {
     expect(failureMessage({ _tag: "InvalidGrant" })).toBe(
-      "We couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
+      "Couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
     );
   });
 

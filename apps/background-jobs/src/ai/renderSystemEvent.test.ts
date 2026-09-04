@@ -48,6 +48,51 @@ describe("renderSystemEvent", () => {
     ),
   );
 
+  it.effect("renders a completed compaction event's summary as the body", () =>
+    renderSystemEvent({
+      chat,
+      event: event("compaction", {
+        status: "done",
+        summary: "Everything so far.",
+        durationMs: 1200,
+      }),
+    }).pipe(
+      Effect.tap((rendered) =>
+        Effect.sync(() => {
+          expect(rendered).toStrictEqual({
+            id: "system-1",
+            kind: "compaction",
+            body: "Everything so far.",
+          });
+        }),
+      ),
+      Effect.provide(untouchedPrisma),
+    ),
+  );
+
+  it.effect("renders a pending compaction event as an empty body", () =>
+    renderSystemEvent({ chat, event: event("compaction", { status: "pending" }) }).pipe(
+      Effect.tap((rendered) =>
+        Effect.sync(() => {
+          expect(rendered).toStrictEqual({ id: "system-1", kind: "compaction", body: "" });
+        }),
+      ),
+      Effect.provide(untouchedPrisma),
+    ),
+  );
+
+  it.effect("fails malformed compaction data with a typed error", () =>
+    renderSystemEvent({ chat, event: event("compaction", { summary: "no status" }) }).pipe(
+      Effect.exit,
+      Effect.tap((exit) =>
+        Effect.sync(() => {
+          expect(exit).toStrictEqual(Exit.fail(invalid("compaction")));
+        }),
+      ),
+      Effect.provide(untouchedPrisma),
+    ),
+  );
+
   it.effect("fails malformed execute data before touching the database", () =>
     renderSystemEvent({
       chat,

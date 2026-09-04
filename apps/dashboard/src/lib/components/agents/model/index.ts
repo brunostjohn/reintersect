@@ -1,10 +1,15 @@
 export type { AgentEventRow, AgentStartRow } from "./agentRow";
+export type { CompactionRow } from "./compactionRow";
+export type { ConversationTodo } from "./conversationTodos";
 export type {
   ConversationMessageMeta,
+  MessageAttachment,
   MessageAuthor,
   MessageFeedback,
   MessageReaction,
 } from "./eventsToChatMessages";
+export type { MessageAttachmentView } from "./messageAttachmentViews";
+export type { PendingAttachmentPreview } from "./pendingAttachmentPreviews.svelte";
 export type { TurnPhase } from "./turnState";
 export {
   AgentTailEvents,
@@ -14,12 +19,36 @@ export {
   toAgentRow,
   toAgentRows,
 } from "./agentRow";
-export { authorDisplayName, conversationMessageMeta } from "./eventsToChatMessages";
 export {
+  hasUncompactedHistory,
+  isLatestTurnCompacted,
+  PENDING_COMPACTION_VISIBILITY_MAX_MS,
+  toCompactionRow,
+} from "./compactionRow";
+export { ConversationTodoSchema, todosFromConversationRow } from "./conversationTodos";
+export {
+  authorDisplayName,
+  conversationMessageMeta,
+  toMessageAuthor,
+} from "./eventsToChatMessages";
+export {
+  isCompactionInFlight,
+  isCompactionPending,
   isConversationGenerating,
   isConversationPendingGeneration,
 } from "./generationStatus.svelte";
-export { isMoreAdvanced } from "./messageProgress";
+export {
+  ATTACHMENT_DOWNLOAD_FAILED,
+  attachmentTypeLabel,
+  formatAttachmentSize,
+  isImageAttachmentView,
+  messageAttachmentViews,
+} from "./messageAttachmentViews";
+export { isMoreAdvanced, selectStreamTailMessage } from "./messageProgress";
+export {
+  PENDING_PREVIEWS_LIMIT,
+  pendingAttachmentPreviews,
+} from "./pendingAttachmentPreviews.svelte";
 export { isRunTriggeredByMe } from "./runOwnership";
 export { getSendRevealDelayMs, markSendReveal } from "./sendReveal";
 export { getTurnPhase } from "./turnState";

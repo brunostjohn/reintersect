@@ -3,11 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { Context, Effect, Option, Runtime, Schema } from "effect";
 import { identity } from "effect/Function";
+import { GetRecentActivity } from "./getRecentActivity";
 import { SentenceText } from "./lib";
 import {
   AgentOnlyReintersectToolkit,
   ExecuteToolkit,
   ExecuteToolkitLive,
+  FullReintersectToolkit,
+  PrivateConversationToolkit,
   ReintersectToolkit,
 } from "./reintersectToolkit";
 import { ReportProgressLive } from "./reportProgress";
@@ -53,6 +56,27 @@ describe("ExecuteToolkit", () => {
     expect(mcpToolNames).not.toContain("CheckConnections");
     expect(mcpToolNames).not.toContain("TaskComplete");
     expect(mcpToolNames).not.toContain("TaskFailed");
+    expect(mcpToolNames).not.toContain("GetRecentActivity");
+    expect(mcpToolNames).not.toContain("GetComponentDetails");
+    expect(Object.keys(AgentOnlyReintersectToolkit.tools)).toContain("GetComponentDetails");
+  });
+
+  it("keeps GetRecentActivity on its own private-conversation toolkit", () => {
+    expect(Object.keys(PrivateConversationToolkit.tools)).toStrictEqual(["GetRecentActivity"]);
+    expect(Object.keys(FullReintersectToolkit.tools)).not.toContain("GetRecentActivity");
+    expect(Object.keys(AgentOnlyReintersectToolkit.tools)).not.toContain("GetRecentActivity");
+  });
+
+  it("annotates GetRecentActivity as a read-only, idempotent lookup", () => {
+    const { annotations } = GetRecentActivity;
+    const annotation = <A, I>(tag: Context.Tag<I, A>) =>
+      Option.getOrNull(Context.getOption(annotations, tag));
+
+    expect(annotation(Tool.Title)).toBe("Get Recent Activity");
+    expect(annotation(Tool.Readonly)).toBe(true);
+    expect(annotation(Tool.Destructive)).toBe(false);
+    expect(annotation(Tool.Idempotent)).toBe(true);
+    expect(annotation(Tool.OpenWorld)).toBe(false);
   });
 
   it.effect("annotates the outcome tools as non-destructive writes", () =>

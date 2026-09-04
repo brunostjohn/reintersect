@@ -1,17 +1,25 @@
 <script lang="ts">
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-  import type { Attachment } from "svelte/attachments";
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import { untrack } from "svelte";
-  import { type ConversationMessageMeta, getSendRevealDelayMs } from "$lib/components/agents/model";
+  import { setAttachmentContext, setCitationContext } from "$lib/components/agents/mdx";
+  import {
+    type ConversationMessageMeta,
+    getSendRevealDelayMs,
+    messageAttachmentViews,
+  } from "$lib/components/agents/model";
   import { ProgressUpdate, TaskOutcomeCard, Text } from "$lib/components/agents/parts";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
+  import { HeightPin, setHeightPinContext } from "$lib/components/agents/parts/heightPin";
   import { useRowInteractive } from "$lib/hooks";
   import { useWorkingLine } from "$lib/hooks/useWorkingLine.svelte";
   import AgentMessageReactions from "./AgentMessageReactions.svelte";
   import AssistantMessageActions from "./AssistantMessageActions.svelte";
   import AssistantMessageChain from "./AssistantMessageChain.svelte";
   import { toTaskOutcome } from "./executeParts";
+  import MessageAttachments from "./MessageAttachments.svelte";
+  import { referencedAttachmentIds } from "./messageAttachmentReferences";
+  import { getMessageCitations } from "./messageCitations";
   import { dropDanglingChainSegment, getAssistantMessageSegments } from "./messageSegments";
 
   interface Props {
@@ -50,6 +58,19 @@
     return () => clearTimeout(timer);
   });
 
+  const citations = $derived(getMessageCitations(message.parts));
+  const attachments = $derived(meta?.attachments ?? []);
+  const attachmentViews = $derived(
+    messageAttachmentViews({
+      attachments,
+      pending: [],
+      exclude: referencedAttachmentIds(message.parts),
+    }),
+  );
+
+  setCitationContext(() => citations);
+  setAttachmentContext(() => attachments);
+
   const segments = $derived(getAssistantMessageSegments(message.parts));
   const hasVisibleText = $derived(segments.some((segment) => segment.type === "text"));
   const hasRenderedContent = $derived(
@@ -62,9 +83,10 @@
       (chat.status === "submitted" || chat.status === "streaming"),
   );
   const turnActive = $derived(isLastMessage && !turnSettled);
+  const chainsActive = $derived(turnActive && !core.isCompactionPending);
   const shouldPinHeight = $derived(live && !hasVisibleText);
 
-  const visibleSegments = $derived(turnActive ? segments : dropDanglingChainSegment(segments));
+  const visibleSegments = $derived(chainsActive ? segments : dropDanglingChainSegment(segments));
   const chainOrdinalByKey = $derived(
     new Map(
       visibleSegments
@@ -73,40 +95,24 @@
     ),
   );
 
-  const growOnlyHeight: Attachment<HTMLElement> = (node) => {
-    const observer = new ResizeObserver(() => {
-      const height = node.offsetHeight;
-      const current = Number.parseFloat(node.style.minHeight) || 0;
-
-      if (height > current) {
-        node.style.minHeight = `${height}px`;
-      }
-    });
-
-    observer.observe(node);
-
-    return () => {
-      observer.disconnect();
-      node.style.minHeight = "";
-    };
-  };
+  const heightPin = new HeightPin();
+  setHeightPinContext(heightPin);
 </script>
 
 <div
   bind:this={rowElement}
   class="group flex w-full flex-col transition-opacity duration-150 ease-out motion-reduce:transition-none"
   class:opacity-0={revealHeld}
-  {@attach shouldPinHeight ? growOnlyHeight : undefined}
+  {@attach shouldPinHeight ? heightPin.attachment : undefined}
 >
-  {#each visibleSegments as segment, segmentIndex (segment.key)}
+  {#each visibleSegments as segment (segment.key)}
     {#if segment.type === "chain"}
       <AssistantMessageChain
         {segment}
         timing={message.metadata?.timing}
-        isTrailingSegment={segmentIndex === visibleSegments.length - 1}
-        {turnActive}
+        turnActive={chainsActive}
         line={workingLine.lineFor(chainOrdinalByKey.get(segment.key) ?? 0)}
-        interactive={interactive.ready}
+        {conversationId}
       />
     {:else if segment.type === "error"}
       <AgentErrorCard data={segment.part.data} onRetry={() => chat.regenerate()} />
@@ -125,6 +131,10 @@
       />
     {/if}
   {/each}
+
+  {#if attachmentViews.length > 0}
+    <MessageAttachments views={attachmentViews} align="start" class="mt-2" />
+  {/if}
 
   {#if conversationId !== undefined && meta !== undefined && !turnActive}
     <AgentMessageReactions

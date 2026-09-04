@@ -129,3 +129,10 @@ workaround for any reactivity limitation.
 8. **Sequential awaits in load functions** - Use `Promise.all` for parallel requests
 9. **Hand-declaring `$env` modules** - SvelteKit generates environment-module types
 10. **Showing fallback state as confirmed state** - Gate UX on a completed current-context check
+
+## Product analytics
+
+- Load `product-analytics` when a component introduces or materially changes a user outcome.
+- Capture only browser-owned intent and outcomes that the backend cannot observe. Do not duplicate
+  an authoritative server event, and never include user content, filenames, paths, URLs, or raw
+  errors in properties.

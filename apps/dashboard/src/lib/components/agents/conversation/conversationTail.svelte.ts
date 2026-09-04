@@ -1,6 +1,7 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ConversationSession } from "./conversationSession.svelte";
-import { chatOverridesByMessageId } from "$lib/components/agents/model";
+import { chatOverridesByMessageId, selectStreamTailMessage } from "$lib/components/agents/model";
+import { streamTailCache } from "$lib/components/agents/stream";
 import {
   isAwaitingUserResponse,
   lastMessageIdWithRole,
@@ -13,10 +14,14 @@ import {
 interface ConversationTailInputs {
   session: () => ConversationSession;
   uiMessages: () => readonly AgentUIMessage[];
+  conversationId: () => string | undefined;
+  ongoingStreamId: () => string | null;
 }
 
 export class ConversationTail {
   readonly #lastChatMessage;
+  readonly #cachedTailMessage;
+  readonly #displayLastMessage;
   readonly #renderLastMessageFromChat;
   readonly #penultimateChatMessage;
   readonly #renderPenultimateFromChat;
@@ -28,12 +33,16 @@ export class ConversationTail {
   readonly #lastRenderedMessage;
   readonly #isAwaitingUser;
 
-  constructor({ session, uiMessages }: ConversationTailInputs) {
+  constructor({ session, uiMessages, conversationId, ongoingStreamId }: ConversationTailInputs) {
     this.#lastChatMessage = $derived(session().chat.messages[session().chat.messages.length - 1]);
+    this.#cachedTailMessage = $derived(streamTailCache.read(conversationId(), ongoingStreamId()));
+    this.#displayLastMessage = $derived(
+      selectStreamTailMessage({ live: this.#lastChatMessage, cached: this.#cachedTailMessage }),
+    );
 
     this.#renderLastMessageFromChat = $derived(
       shouldRenderLastFromChat({
-        lastChatMessage: this.#lastChatMessage,
+        lastChatMessage: this.#displayLastMessage,
         chatStatus: session().chat.status,
         uiMessages: uiMessages(),
       }),
@@ -51,14 +60,18 @@ export class ConversationTail {
       }),
     );
 
-    this.#tailRows = $derived([
-      ...(this.#renderPenultimateFromChat
-        ? [session().tailEvents.event(this.#penultimateChatMessage)]
-        : []),
-      ...(this.#renderLastMessageFromChat
-        ? [session().tailEvents.event(this.#lastChatMessage)]
-        : []),
-    ]);
+    this.#tailRows = $derived.by(() => {
+      const displayLast = this.#displayLastMessage;
+
+      return [
+        ...(this.#renderPenultimateFromChat
+          ? [session().tailEvents.event(this.#penultimateChatMessage)]
+          : []),
+        ...(this.#renderLastMessageFromChat && displayLast !== undefined
+          ? [session().tailEvents.event(displayLast)]
+          : []),
+      ];
+    });
 
     this.#chatRendered = $derived(chatOverridesByMessageId(this.#tailRows));
     this.#newestMessages = $derived(

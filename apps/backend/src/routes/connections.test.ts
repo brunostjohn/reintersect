@@ -8,6 +8,7 @@ import {
   ComposioSessionCause,
 } from "@reintersect/effect/errors";
 import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Option, Schema } from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { ConnectionsRPCLive } from "#routes/connections";
@@ -252,7 +253,11 @@ const runHandler = <A, E>(
 ) =>
   ConnectionsRPC.accessHandler(name).pipe(
     Effect.flatMap((handler) => use(handler as never)),
-    Effect.provide(ConnectionsRPCLive.pipe(Layer.provide(Layer.mergeAll(stub, infraStub(infra))))),
+    Effect.provide(
+      ConnectionsRPCLive.pipe(
+        Layer.provide(Layer.mergeAll(stub, infraStub(infra), AnalyticsTestLayer)),
+      ),
+    ),
   );
 
 describe("ConnectionsRPC ownership", () => {

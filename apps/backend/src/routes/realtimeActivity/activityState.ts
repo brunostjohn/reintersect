@@ -6,6 +6,7 @@ import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { actorFor, watchedViewingPostIds } from "./connections";
 import { forgetUnwatchedSnapshots, syncNewlyWatched } from "./snapshots";
+import { recordViewingTransitions } from "./viewingRecorder";
 
 interface ApplyActivityStateOptions {
   readonly reindexConnection: (state: ConnectionState) => Effect.Effect<void>;
@@ -316,6 +317,11 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
   });
 
   yield* syncViewingPresence(previousViewingPostId, nextViewingPostId, state);
+  yield* recordViewingTransitions(state, {
+    nextViewingAgentConversationId,
+    nextViewingDmMemberId,
+    nextViewingPostId,
+  });
 
   state.observedPostIds = accessible;
   state.watchedTypingScopes = nextWatchedTypingScopes;

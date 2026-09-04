@@ -53,7 +53,7 @@
     onError: (error) => {
       captureException(error);
       toast.error("Failed to set active organization.", {
-        description: dev ? error.message : "Please try again later.",
+        description: dev ? error.message : "Try again.",
       });
     },
   }));

@@ -18,7 +18,7 @@
   <span class="mb-4 rounded-full bg-destructive/10 p-3 text-destructive" aria-hidden="true">
     <TriangleAlert class="size-5" />
   </span>
-  <h4 class="font-medium">We couldn't load your providers</h4>
+  <h4 class="font-medium">Couldn't load your providers. Try again.</h4>
   <p class="mt-1 max-w-sm text-sm text-muted-foreground">
     Your connections are still there. Check your connection and try again.
   </p>

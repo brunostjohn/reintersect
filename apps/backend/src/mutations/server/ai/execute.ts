@@ -1,22 +1,15 @@
-import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  AnalyticsService,
-  RedisClientService,
-  validateModelSelection,
-} from "@reintersect/effect/services";
+import { AnalyticsService, validateModelSelection } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
-import {
-  GenerationInProgressException,
-  NotAllowedException,
-} from "@reintersect/zero/effect/errors";
+import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
+import { acquireGenerationLock } from "./generationLock.ts";
 import { withScheduleRollback } from "./scheduleGeneration.ts";
 
 export const aiExecuteServerMutators = {
@@ -27,7 +20,6 @@ export const aiExecuteServerMutators = {
     }),
     Effect.fn("ai.executePost.server")(function* ({ args: { note, ...args }, ctx }) {
       const tx = yield* TransactionService;
-      const redis = yield* RedisClientService;
       const scheduleJob = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
@@ -94,19 +86,7 @@ export const aiExecuteServerMutators = {
         .run(builder.sharedCircleToMemberAgentConversation.where("id", "=", args.shareId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      const mutex = redis.synchronizedMutex(args.conversationId);
-      const unlockId = createId();
-
-      yield* mutex.unsafeLock.pipe(
-        Effect.mapError(
-          () =>
-            new GenerationInProgressException({
-              message: "A generation is already running for this conversation.",
-            }),
-        ),
-      );
-
-      yield* mutex.passLock(unlockId).pipe(Effect.onError(() => mutex.unlock.pipe(Effect.ignore)));
+      const unlockId = yield* acquireGenerationLock(args.conversationId);
 
       const session = analytics.sessionFromCtx(ctx, { circleId: share.teamId });
 

@@ -1,6 +1,11 @@
 import type { ToolkitConnectionState } from "@composio/core";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
+import {
+  internalToolkitSlug,
+  isWebSearchToolkit,
+  publicToolkitSlug,
+} from "@reintersect/effect/schema";
 import { Array, Effect, Option, Schema } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
 import { authTypeOf, isConnectedWithAuth } from "#ai/dualComposio/routing";
@@ -9,7 +14,7 @@ import { withSafeToolFailure } from "#ai/tools/lib";
 
 export const CheckConnections = Tool.make("CheckConnections", {
   description:
-    'Check which third-party apps you can actually use for this user, with the live status of each. Call this before using any app tool. An app is usable when isActive is true, or when isNoAuth is true (those need no sign-in at all). Anything else — absent from the results, or present with isActive false — means you cannot use it yet, so call createConnection to ask the user to sign in; never paste a sign-in link into your reply. authType tells you which credential an app uses: "user" is a personal connection, "workspace" is a workspace-wide connection (pass auth: "workspace" when executing its tools), and "both" means you MUST pass auth: "user" or auth: "workspace" on every executed tool for that app. Pass toolkitSlugs to check specific apps, or omit it to list the apps that are already connected.',
+    'Check which third-party apps you can actually use for this user, with the live status of each. Call this before using any app tool. An app is usable when isActive is true, or when isNoAuth is true (those need no sign-in at all). Anything else, absent from the results or present with isActive false, means you cannot use it yet, so call createConnection to ask the user to sign in; never paste a sign-in link into your reply. authType tells you which credential an app uses: "user" is a personal connection, "workspace" is a workspace-wide connection (pass auth: "workspace" when executing its tools), and "both" means you MUST pass auth: "user" or auth: "workspace" on every executed tool for that app. Pass toolkitSlugs to check specific apps, or omit it to list the apps that are already connected.',
   parameters: {
     toolkitSlugs: Schema.Array(Schema.String).pipe(
       Schema.annotations({
@@ -40,6 +45,11 @@ export const CheckConnections = Tool.make("CheckConnections", {
 
 type MergedToolkitStatus = Tool.Success<typeof CheckConnections>[number];
 
+const presentToolkitStatus = (item: ToolkitConnectionState) => ({
+  toolkitSlug: publicToolkitSlug(item.slug),
+  toolkitName: isWebSearchToolkit(item) ? "Web search" : item.name,
+});
+
 const mergeToolkitStatuses = (
   personal: ReadonlyArray<ToolkitConnectionState>,
   workspace: ReadonlyArray<ToolkitConnectionState>,
@@ -53,8 +63,7 @@ const mergeToolkitStatuses = (
     const workspaceActive = counterpart !== undefined && isConnectedWithAuth(counterpart);
 
     return {
-      toolkitSlug: item.slug,
-      toolkitName: item.name,
+      ...presentToolkitStatus(item),
       isActive: item.connection?.isActive === true || workspaceActive,
       isNoAuth: item.isNoAuth,
       status: item.connection?.connectedAccount?.status,
@@ -66,8 +75,7 @@ const mergeToolkitStatuses = (
     if (personalSlugs.has(item.slug.toLowerCase())) return Option.none();
 
     return Option.some({
-      toolkitSlug: item.slug,
-      toolkitName: item.name,
+      ...presentToolkitStatus(item),
       isActive: isConnectedWithAuth(item),
       isNoAuth: item.isNoAuth,
       status: item.connection?.connectedAccount?.status,
@@ -86,7 +94,7 @@ export const CheckConnectionsLive = Effect.fn("ai.CheckConnectionsLive")(functio
   const requested = Option.filter(
     Option.fromNullable(toolkitSlugs),
     (slugs) => slugs.length > 0,
-  ).pipe(Option.map(Array.map((slug) => slug.toLowerCase())));
+  ).pipe(Option.map(Array.map((slug) => internalToolkitSlug(slug.toLowerCase()))));
 
   const options = Option.match(requested, {
     onNone: () => ({ isConnected: true }),

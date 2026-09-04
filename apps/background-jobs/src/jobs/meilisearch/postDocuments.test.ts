@@ -34,6 +34,7 @@ const POST = {
   id: "post-1",
   team: { orgId: "org-1" },
   teamId: "team-1",
+  seeded: false,
   title: {
     content: [{ content: [{ text: "Title", type: "text" }], type: "paragraph" }],
     type: "doc",

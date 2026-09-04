@@ -2,7 +2,7 @@ import type { AgentMessageTiming } from "@reintersect/background-jobs/ai";
 import type { WorkingLine } from "$lib/components/agents/workingLines";
 import { Array } from "effect";
 import { formatNameList } from "$lib/components/agents/parts/activity";
-import { lowerFirst } from "$lib/components/agents/parts/sentence";
+import { lowerFirst, ongoingLabel, pluralize } from "$lib/components/agents/parts/sentence";
 
 const TICK_MS = 1000;
 
@@ -87,37 +87,51 @@ export const formatDuration = (durationMs: number) => {
 
 export const formatWorkingLabel = (line: WorkingLine, elapsedMs?: number) =>
   elapsedMs === undefined || elapsedMs < 1000
-    ? `${line.active}...`
-    : `${line.active}... (${formatDuration(elapsedMs)})`;
+    ? ongoingLabel(line.active)
+    : `${ongoingLabel(line.active)} (${formatDuration(elapsedMs)})`;
 
 export interface ChainFacts {
   durationMs?: number;
   usedApps: string[];
   totalCalls: number;
+  webSearchCalls: number;
   connectedApps: string[];
   questionCount: number;
 }
 
 const countedTimes = (count: number) => (count === 1 ? "once" : `${count} times`);
 
-const usedClause = (usedApps: string[], totalCalls: number) => {
+const usedClause = (usedApps: string[], totalCalls: number, explicitSingleCount = false) => {
   if (usedApps.length > 1) {
     return `used ${formatNameList(usedApps)} across ${totalCalls} calls`;
   }
 
-  return totalCalls > 1 ? `used ${usedApps[0]} ${totalCalls} times` : `used ${usedApps[0]}`;
+  if (totalCalls > 1) return `used ${usedApps[0]} ${totalCalls} times`;
+
+  return explicitSingleCount ? `used ${usedApps[0]} once` : `used ${usedApps[0]}`;
 };
 
-const appClauses = ({ usedApps, totalCalls, connectedApps }: ChainFacts) => {
+const appClauses = (
+  { usedApps, totalCalls, connectedApps }: ChainFacts,
+  explicitSingleCount = false,
+) => {
   if (connectedApps.length === 1 && usedApps.length === 1 && connectedApps[0] === usedApps[0]) {
     return [`connected ${connectedApps[0]}, then used it ${countedTimes(totalCalls)}`];
   }
 
   return [
     ...(connectedApps.length > 0 ? [`connected ${formatNameList(connectedApps)}`] : []),
-    ...(usedApps.length > 0 ? [usedClause(usedApps, totalCalls)] : []),
+    ...(usedApps.length > 0 ? [usedClause(usedApps, totalCalls, explicitSingleCount)] : []),
   ];
 };
+
+interface QuestionClauseOptions {
+  count: number;
+  addressed: boolean;
+}
+
+const questionClause = ({ count, addressed }: QuestionClauseOptions) =>
+  count > 0 ? [`asked ${addressed ? "you " : ""}${pluralize(count, "question")}`] : [];
 
 const joinClauses = (clauses: string[]) => {
   if (clauses.length < 3) return clauses.join(", ");
@@ -125,16 +139,47 @@ const joinClauses = (clauses: string[]) => {
   return `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
 };
 
+const capitalize = (sentence: string) =>
+  `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}`;
+
+const webSearchSentence = (count: number) =>
+  count === 1 ? "Searched the web." : `Searched the web ${count} times.`;
+
+interface WebSearchSummaryOptions {
+  leading?: string;
+  facts: ChainFacts;
+  trailingClauses: string[];
+}
+
+const webSearchSummary = ({ leading, facts, trailingClauses }: WebSearchSummaryOptions) =>
+  [
+    leading,
+    webSearchSentence(facts.webSearchCalls),
+    trailingClauses.length > 0 ? `${capitalize(joinClauses(trailingClauses))}.` : undefined,
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(" ");
+
 export const getChainSummary = (facts: ChainFacts, line: WorkingLine) => {
   const { durationMs, questionCount } = facts;
+  if (facts.webSearchCalls > 0) {
+    const leading =
+      durationMs !== undefined && durationMs > 0
+        ? `${line.done} for ${formatDuration(durationMs)}.`
+        : undefined;
+    const trailingClauses = [
+      ...appClauses(facts, true),
+      ...questionClause({ count: questionCount, addressed: true }),
+    ];
+
+    return webSearchSummary({ leading, facts, trailingClauses });
+  }
   const clauses = [
     ...(durationMs !== undefined && durationMs > 0
       ? [`${lowerFirst(line.done)} for ${formatDuration(durationMs)}`]
       : []),
     ...appClauses(facts),
-    ...(questionCount > 0
-      ? [`asked you ${questionCount} question${questionCount === 1 ? "" : "s"}`]
-      : []),
+    ...questionClause({ count: questionCount, addressed: true }),
   ];
 
   if (clauses.length === 0) return `${line.done} on it.`;
@@ -144,20 +189,23 @@ export const getChainSummary = (facts: ChainFacts, line: WorkingLine) => {
   return `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}.`;
 };
 
-const capitalize = (sentence: string) =>
-  `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}`;
-
 export const getRunSummary = (facts: ChainFacts) => {
   const { durationMs, questionCount } = facts;
   const done =
     durationMs !== undefined && durationMs > 0 ? `Done in ${formatDuration(durationMs)}.` : "Done.";
   const clauses = [
     ...appClauses(facts),
-    ...(questionCount > 0
-      ? [`asked ${questionCount} question${questionCount === 1 ? "" : "s"}`]
-      : []),
+    ...questionClause({ count: questionCount, addressed: false }),
   ];
 
+  if (facts.webSearchCalls > 0) {
+    const webSearchClauses = [
+      ...appClauses(facts, true),
+      ...questionClause({ count: questionCount, addressed: false }),
+    ];
+
+    return webSearchSummary({ leading: done, facts, trailingClauses: webSearchClauses });
+  }
   if (clauses.length === 0) return done;
 
   return `${done} ${capitalize(joinClauses(clauses))}.`;

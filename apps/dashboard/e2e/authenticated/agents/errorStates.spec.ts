@@ -48,7 +48,7 @@ test.describe("agent error states", () => {
 
     const recoveredMarkers = adminPage.getByTestId("agent-error-recovered");
     await expect(recoveredMarkers.last()).toBeVisible({ timeout: 45_000 });
-    await expect(recoveredMarkers.last()).toContainText("Anthropic is overloaded — recovered");
+    await expect(recoveredMarkers.last()).toContainText("Anthropic is overloaded. Recovered.");
     await expect(adminPage.locator("blockquote").getByText(secondPrompt)).toBeVisible({
       timeout: 30_000,
     });
@@ -59,6 +59,6 @@ test.describe("agent error states", () => {
     await expect(adminPage.getByTestId("agent-error-card")).toBeVisible({ timeout: 30_000 });
     await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 60_000 });
     await expect(recoveredMarkers.last()).toBeVisible();
-    await expect(recoveredMarkers.last()).toContainText("Anthropic is overloaded — recovered");
+    await expect(recoveredMarkers.last()).toContainText("Anthropic is overloaded. Recovered.");
   });
 });

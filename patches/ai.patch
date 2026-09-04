@@ -11,7 +11,7 @@ index b8156ed97e425bce803daf77f6b3ed64c20af9a6..408455bcf84b38ed9238b82fb0e4f569
  type DataUIPart<DATA_TYPES extends UIDataTypes> = ValueOf<{
      [NAME in keyof DATA_TYPES & string]: {
 diff --git a/dist/index.js b/dist/index.js
-index 698260352a07823d787ae7716a510e43c6bc1a85..0f4527e5f5bd7255772bb0881e436f61d96867d9 100644
+index 698260352a07823d787ae7716a510e43c6bc1a85..55832bbd525e6a71d0810b7cb4cb05f6c6ccecbe 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -6997,7 +6997,7 @@ function processUIMessageStream({
@@ -23,7 +23,28 @@ index 698260352a07823d787ae7716a510e43c6bc1a85..0f4527e5f5bd7255772bb0881e436f61
                break;
              }
              case "finish-step": {
-@@ -10620,7 +10620,8 @@ var uiMessagesSchema = lazySchema2(
+@@ -7007,7 +7007,19 @@ function processUIMessageStream({
+             }
+             case "start": {
+               if (chunk.messageId != null) {
+-                state.message.id = chunk.messageId;
++                if (chunk.messageId !== state.message.id && state.message.parts.length > 0) {
++                  state.message = {
++                    id: chunk.messageId,
++                    metadata: void 0,
++                    role: "assistant",
++                    parts: []
++                  };
++                  state.activeTextParts = createIdMap();
++                  state.activeReasoningParts = createIdMap();
++                  state.partialToolCalls = createIdMap();
++                } else {
++                  state.message.id = chunk.messageId;
++                }
+               }
+               await updateMessageMetadata(chunk.messageMetadata);
+               if (chunk.messageId != null || chunk.messageMetadata != null) {
+@@ -10620,7 +10632,8 @@ var uiMessagesSchema = lazySchema2(
                providerMetadata: providerMetadataSchema.optional()
              }),
              z7.object({

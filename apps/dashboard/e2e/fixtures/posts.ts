@@ -19,7 +19,7 @@ interface DeleteCurrentPostOptions {
 
 export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
   const moreOptionsButton = page.getByRole("button", { name: "More options", exact: true });
-  const deleteMenuItem = page.getByRole("menuitem", { name: "Delete post", exact: true });
+  const deleteMenuItem = page.getByRole("menuitem", { name: "Delete conversation", exact: true });
 
   await moreOptionsButton.click();
   await expect(deleteMenuItem).toBeVisible();

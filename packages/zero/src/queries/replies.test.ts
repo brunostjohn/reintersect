@@ -4,15 +4,17 @@ import {
   ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
   ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
+  testPostId,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
 import { repliesQueries } from "#queries/replies";
 
 interface ReplyQueryContext {
@@ -158,6 +160,81 @@ describe("replies.replyPresenceById", () => {
         expect(foreign).toBeUndefined();
         expect(missing).toBeUndefined();
         expect(mismatchedPost).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const AUTHORED_BY_ME_REPLY_ID = "authored-by-me-reply";
+const AUTHORED_BY_OTHER_REPLY_ID = "authored-by-other-reply";
+
+const brunoSession = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const austinSession = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
+
+const seedAuthoredReplies = Effect.fn("test.seedAuthoredReplies")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.createMany({
+    data: [
+      {
+        id: AUTHORED_BY_ME_REPLY_ID,
+        content: validParagraphContent,
+        postId: testPostId(0),
+        authorId: BRUNO_MEMBER_ID,
+        createdAt: new Date("2200-01-01T00:00:00.000Z"),
+      },
+      {
+        id: AUTHORED_BY_OTHER_REPLY_ID,
+        content: validParagraphContent,
+        postId: testPostId(0),
+        authorId: AUSTIN_MEMBER_ID,
+        createdAt: new Date("2200-01-02T00:00:00.000Z"),
+      },
+    ],
+  });
+});
+
+const authoredByMeReplies = (ctx: ReplyQueryContext, limit: number) =>
+  runZQL(repliesQueries.authoredByMe.fn({ args: { limit }, ctx }));
+
+describe("replies.authoredByMe", () => {
+  it.effect(
+    "returns the member's own newest replies and never another member's",
+    () =>
+      Effect.gen(function* () {
+        yield* seedAuthoredReplies();
+
+        const brunoReplies = yield* authoredByMeReplies(brunoSession, 2);
+        const austinReplies = yield* authoredByMeReplies(austinSession, 2);
+
+        expect(brunoReplies.map(({ id }) => id)).toContain(AUTHORED_BY_ME_REPLY_ID);
+        expect(brunoReplies.map(({ id }) => id)).not.toContain(AUTHORED_BY_OTHER_REPLY_ID);
+        expect(brunoReplies.every(({ authorId }) => authorId === BRUNO_MEMBER_ID)).toBe(true);
+        expect(austinReplies.map(({ id }) => id)).toContain(AUTHORED_BY_OTHER_REPLY_ID);
+        expect(austinReplies.map(({ id }) => id)).not.toContain(AUTHORED_BY_ME_REPLY_ID);
+        expect(austinReplies.every(({ authorId }) => authorId === AUSTIN_MEMBER_ID)).toBe(true);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "caps the result at the requested limit",
+    () =>
+      Effect.gen(function* () {
+        yield* seedAuthoredReplies();
+
+        expect((yield* authoredByMeReplies(brunoSession, 1)).map(({ id }) => id)).toStrictEqual([
+          AUTHORED_BY_ME_REPLY_ID,
+        ]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

@@ -9,7 +9,11 @@ import {
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Clock, Effect, Option } from "effect";
-import { captureDecisionRunTrace, DECISION_RUN_REQUESTER_SELECT } from "#decisions/observability";
+import {
+  captureDecisionRunEvent,
+  captureDecisionRunTrace,
+  DECISION_RUN_REQUESTER_SELECT,
+} from "#decisions/observability";
 
 interface CurrentDecisionCheckpointOptions {
   checkpoint: unknown;
@@ -128,6 +132,16 @@ export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(functio
       status: "superseded",
       completedAt: new Date(now),
     });
+    yield* captureDecisionRunEvent({
+      run,
+      capture: (session) =>
+        session.capture("decision_superseded", {
+          post_id: run.postId,
+          decision_run_id: run.id,
+          reason: "stale_pointer",
+          $insert_id: `decision-superseded-${run.id}`,
+        }),
+    });
 
     return Option.none();
   }
@@ -212,7 +226,7 @@ export const failDecisionRun = Effect.fn("decision.failRun")(function* ({
   const now = yield* Clock.currentTimeMillis;
   const run = yield* db.teamMessageBoardPostDecisionRun.findUnique({
     where: { id: decisionRunId },
-    include: { post: true },
+    include: { post: true, requestedByMember: DECISION_RUN_REQUESTER_SELECT },
   });
 
   if (run === null || isTerminalDecisionRunStatus(run.status)) {
@@ -235,4 +249,15 @@ export const failDecisionRun = Effect.fn("decision.failRun")(function* ({
   yield* captureDecisionRunTrace({ decisionRunId, status: "failed", failureCode }).pipe(
     Effect.when(() => current && failed),
   );
+  yield* captureDecisionRunEvent({
+    run,
+    capture: (session) =>
+      session.capture("decision_failed", {
+        post_id: run.postId,
+        decision_run_id: decisionRunId,
+        failure_code: failureCode,
+        stage: run.status,
+        $insert_id: `decision-failed-${decisionRunId}`,
+      }),
+  }).pipe(Effect.when(() => current && failed));
 });

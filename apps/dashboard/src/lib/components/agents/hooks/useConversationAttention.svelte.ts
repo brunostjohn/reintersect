@@ -1,13 +1,16 @@
+import type { QueryResultType } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { mutators } from "@reintersect/zero";
+import { mutators, queries } from "@reintersect/zero";
 import { useDebounce } from "runed";
 import { untrack } from "svelte";
 import { on } from "svelte/events";
 import { beforeNavigate } from "$app/navigation";
+import { analytics } from "$lib/analytics";
+import { conversationHasShares } from "$lib/components/agents/rows/shareEntries";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
-import { useZero } from "$lib/components/zero";
+import { useZero, useZeroQuery } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
 import { useRealtimeActivity } from "$lib/realtimeActivity";
 import { useIsIdle } from "$lib/stores/idle.svelte";
@@ -15,11 +18,20 @@ import { useIsIdle } from "$lib/stores/idle.svelte";
 const READ_MARK_DEBOUNCE_MS = 1000;
 const READ_MARK_IDLE_TIMEOUT_MS = 60_000;
 
+type Conversation = QueryResultType<typeof queries.ai.conversation>;
+
+const trackedSharedConversationOpens = new Set<string>();
+
 class ConversationReadMarker {
   #z = useZero();
+  #onFlushed: (conversationId: string) => void;
   #pendingConversationId: string | null = null;
   #reportedMark: string | null = null;
   #debouncedFlush = useDebounce(() => this.flush(), READ_MARK_DEBOUNCE_MS);
+
+  constructor(onFlushed: (conversationId: string) => void) {
+    this.#onFlushed = onFlushed;
+  }
 
   report(conversationId: string, respondedAt: number) {
     const mark = `${conversationId}:${respondedAt}`;
@@ -47,16 +59,19 @@ class ConversationReadMarker {
         lastReadAt: Date.now(),
       }),
     );
+    this.#onFlushed(conversationId);
   }
 }
 
 interface ConversationAttentionOptions {
+  conversation: () => Conversation | undefined;
   conversationId: () => string | undefined;
   conversationReady: () => boolean;
   lastRespondedAt: () => number | undefined;
 }
 
 export const useConversationAttention = ({
+  conversation,
   conversationId,
   conversationReady,
   lastRespondedAt,
@@ -67,7 +82,30 @@ export const useConversationAttention = ({
   const readContext = useNotificationReadContext();
   const isIdle = useIsIdle(READ_MARK_IDLE_TIMEOUT_MS);
   const windowFocus = useWindowFocus();
-  const marker = new ConversationReadMarker();
+
+  const trackSharedConversationOpen = (id: string) => {
+    if (trackedSharedConversationOpens.has(id)) return;
+
+    const row = conversation();
+    if (!row || row.id !== id || !conversationHasShares(row)) return;
+
+    trackedSharedConversationOpens.add(id);
+    analytics.capture("agent_shared_conversation_opened", {
+      conversation_id: id,
+      is_owner: row.memberId === auth.memberId,
+      share_kind: (row.sharedWithCircles?.length ?? 0) > 0 ? "circle" : "member",
+    });
+  };
+
+  const marker = new ConversationReadMarker(trackSharedConversationOpen);
+
+  const inboxQuery = useZeroQuery(() =>
+    queries.notifications.list({ isRead: true, isArchived: false }),
+  );
+  const inboxDeleteKeys = $derived(
+    new Set(inboxQuery.current?.flatMap(({ deleteKeys }) => deleteKeys) ?? []),
+  );
+  const pushedDeleteKeys = new Set<string>();
 
   $effect(() => {
     const id = conversationId();
@@ -82,14 +120,27 @@ export const useConversationAttention = ({
 
     const deleteKey = NotificationKeys.agentConversation(id);
     readContext.setActiveReadKey(deleteKey);
-    z.mutate(mutators.notifications.deleteByDeleteKey({ deleteKey }));
-    z.mutate(
-      mutators.notifications.deleteByDeleteKey({
-        deleteKey: NotificationKeys.agentConversationShare(id, auth.memberId),
-      }),
-    );
 
     return () => readContext.clearActiveReadKey(deleteKey);
+  });
+
+  $effect(() => {
+    const id = conversationId();
+    if (!id) return;
+
+    for (const pushedKey of pushedDeleteKeys) {
+      if (!inboxDeleteKeys.has(pushedKey)) pushedDeleteKeys.delete(pushedKey);
+    }
+
+    const deletableKeys = [
+      NotificationKeys.agentConversation(id),
+      NotificationKeys.agentConversationShare(id, auth.memberId),
+    ].filter((deleteKey) => inboxDeleteKeys.has(deleteKey) && !pushedDeleteKeys.has(deleteKey));
+
+    for (const deleteKey of deletableKeys) {
+      pushedDeleteKeys.add(deleteKey);
+      z.mutate(mutators.notifications.deleteByDeleteKey({ deleteKey }));
+    }
   });
 
   $effect(() => {

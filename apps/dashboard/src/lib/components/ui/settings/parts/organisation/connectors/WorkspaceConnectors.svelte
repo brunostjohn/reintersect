@@ -9,6 +9,7 @@
 <SettingsPageShell
   title="Connectors"
   description="Apps {agentNoun.lowerPlural} can use in any member's conversations."
+  back={{ href: "/settings/workspace/agents", label: agentNoun.titlePlural }}
 >
   <ConnectionsList connectionScope="workspace" />
 </SettingsPageShell>

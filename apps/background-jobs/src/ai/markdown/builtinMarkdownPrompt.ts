@@ -4,7 +4,7 @@ Everything below renders natively — use it before reaching for components.
 
 - Headings: start at ## and go deeper with ###; never skip levels.
 - Emphasis: **bold** for key terms, *italics* for nuance, ~~strikethrough~~ for corrections.
-- Links: [text](https://example.com) — absolute https URLs only.
+- Links: [text](https://example.com) — absolute https URLs only, and only when the link itself is the deliverable; otherwise attribute with Cite or name Reintersect content with Mention.
 - Lists: - and 1. with nesting; keep items parallel and short.
 - Task lists: - [ ] open and - [x] done, for checklists and progress.
 - Tables: GFM pipes with :--- alignment — the best fit for enumerable, comparable facts.

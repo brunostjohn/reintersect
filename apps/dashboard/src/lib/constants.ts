@@ -40,6 +40,8 @@ export const ZERO_URL = resolveServiceUrl("zero", isPlaywright ? "4747" : "4848"
 
 export const MEILISEARCH_URL = resolveServiceUrl("search", isPlaywright ? "7707" : "7700");
 
+export const WORKSPACE_FALLBACK_NAME = "your workspace";
+
 // mode-watcher's own default storage key, restated here for the pre-paint theme bootstrap
 // in src/app.html, which cannot import anything. constants.test.ts pins the two together.
 //

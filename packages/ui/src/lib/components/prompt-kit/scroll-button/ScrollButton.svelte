@@ -54,6 +54,8 @@
   {variant}
   {size}
   aria-label={generating ? "Scroll to latest, response in progress" : "Scroll to latest"}
+  aria-hidden={isAwayFromBottom ? undefined : "true"}
+  tabindex={isAwayFromBottom ? 0 : -1}
   class={cn(
 		"h-10 w-10 rounded-full transition-all duration-150 ease-out",
 		isAwayFromBottom

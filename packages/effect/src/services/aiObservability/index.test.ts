@@ -65,7 +65,7 @@ describe("AiObservability", () => {
       expect(aiEvents[0]).toMatchObject({
         distinctId: "user-test",
         event: "$ai_generation",
-        groups: { company: "org-test" },
+        groups: { organization: "org-test" },
         properties: {
           $ai_trace_id: "trace-test",
           $ai_session_id: "session-test",

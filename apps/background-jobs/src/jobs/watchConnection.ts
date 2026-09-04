@@ -1,12 +1,18 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { Composio, RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Fiber, Option, Schedule, Schema } from "effect";
+import {
+  AnalyticsService,
+  Composio,
+  composioWorkspaceUserId,
+  RedisClientService,
+} from "@reintersect/effect/services";
+import { Array, Clock, Duration, Effect, Fiber, Match, Option, Schedule, Schema } from "effect";
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { GenerationScheduler } from "#services/generationScheduling";
+import { MarketingScheduling } from "#services/marketingScheduling";
 
 const POLL_INTERVAL = Duration.seconds(30);
 const WATCH_BUDGET = Duration.minutes(15);
@@ -99,6 +105,13 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
 
     yield* mutex.passLock(unlockId);
 
+    const requestedAt = yield* Clock.currentTimeMillis;
+
+    yield* db.memberAgentConversation.update({
+      where: { id: chatId },
+      data: { generationRequestedAt: new Date(requestedAt), generationRequestedById: memberId },
+    });
+
     yield* scheduleGeneration({
       memberId,
       chatId,
@@ -119,22 +132,101 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
   }).pipe(Effect.onError(() => Effect.ignore(mutex.unlock)));
 });
 
+interface CaptureOutcomeOptions {
+  readonly memberId: string;
+  readonly connectedAccountId: string;
+  readonly toolkitSlug: string;
+}
+
+const captureOutcome = Effect.fn("jobs.watchConnection.captureOutcome")(
+  function* ({
+    memberId,
+    connectedAccountId,
+    toolkitSlug,
+    ...result
+  }: CaptureOutcomeOptions & ConnectionOutcome) {
+    const db = yield* PrismaService;
+    const composio = yield* Composio;
+    const analytics = yield* AnalyticsService;
+
+    const member = yield* db.member
+      .findUnique({ where: { id: memberId }, select: { userId: true, organizationId: true } })
+      .pipe(Effect.map(Option.fromNullable));
+
+    if (Option.isNone(member)) return;
+
+    const { userId, organizationId } = member.value;
+
+    const { items } = yield* composio.connectedAccounts.list({
+      userIds: [composioWorkspaceUserId(organizationId)],
+      toolkitSlugs: [toolkitSlug],
+    });
+
+    const scope = Array.some(items, ({ id }) => id === connectedAccountId) ? "workspace" : "member";
+
+    const session = analytics.forSubject({ memberId, orgId: organizationId, userId });
+
+    yield* Match.value(result).pipe(
+      Match.when({ outcome: "connected" }, () =>
+        session.capture("connection_created", { toolkit_slug: toolkitSlug, scope }),
+      ),
+      Match.when({ outcome: "failed" }, ({ reason }) =>
+        session.capture("connection_failed", { toolkit_slug: toolkitSlug, scope, reason }),
+      ),
+      Match.exhaustive,
+    );
+  },
+  Effect.catchAllCause((cause) =>
+    Effect.logWarning("Failed to record analytics for a resolved connection watch", { cause }),
+  ),
+);
+
 const pollOnce = Effect.fn("jobs.watchConnection.poll")(function* (options: WatchOptions) {
+  const db = yield* PrismaService;
   const composio = yield* Composio;
+  const marketing = yield* MarketingScheduling;
 
   const account = yield* composio.connectedAccounts.get(options.connectedAccountId);
 
   if (account.status === "ACTIVE") {
     yield* resolveAndResume({ ...options, outcome: "connected" });
 
+    yield* captureOutcome({
+      memberId: options.memberId,
+      connectedAccountId: options.connectedAccountId,
+      toolkitSlug: options.toolkitSlug,
+      outcome: "connected",
+    });
+
+    yield* db.member.findUnique({ where: { id: options.memberId }, select: { userId: true } }).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: ({ userId }) => marketing.scheduleActivation("connectorConnected", userId),
+        }),
+      ),
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Skipping connector milestone after a member lookup failure", {
+          cause,
+        }),
+      ),
+    );
+
     return Option.some(account.status);
   }
 
   if (TERMINAL_STATUSES.includes(account.status)) {
-    yield* resolveAndResume({
-      ...options,
+    const reason = `${options.toolkitSlug} reported the connection as ${account.status.toLowerCase()}.`;
+
+    yield* resolveAndResume({ ...options, outcome: "failed", reason });
+
+    yield* captureOutcome({
+      memberId: options.memberId,
+      connectedAccountId: options.connectedAccountId,
+      toolkitSlug: options.toolkitSlug,
       outcome: "failed",
-      reason: `${options.toolkitSlug} reported the connection as ${account.status.toLowerCase()}.`,
+      reason,
     });
 
     return Option.some(account.status);

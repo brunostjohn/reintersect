@@ -1,6 +1,7 @@
 import { ModelProvider } from "@reintersect/database";
 import { type ModelDetails, parseAuthorizationGrant } from "@reintersect/effect/schema";
 import {
+  AnalyticsService,
   GenericError,
   readToolkitMetadata,
   readToolMetadata,
@@ -13,6 +14,7 @@ import {
   writeAvailableModels,
 } from "#availableModelsCache";
 import { CurrentPaid } from "#client";
+import { scheduleActivation } from "#marketing/scheduling";
 import { PaidRpcMiddlewareLive } from "#middleware/index";
 import { ModelRPC } from "#rpc";
 
@@ -89,6 +91,7 @@ const readToolMeta = Effect.fn("model.readToolMeta")(
 
 export const ModelRPCLive = ModelRPC.toLayer(
   Effect.gen(function* () {
+    const analytics = yield* AnalyticsService;
     const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
 
     return {
@@ -122,27 +125,66 @@ export const ModelRPCLive = ModelRPC.toLayer(
       }),
 
       BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({ provider, preferredFlow }) {
-        const { user } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
 
-        return yield* umc
+        const session = analytics.sessionFromAuth({ user, member, org });
+
+        const begun = yield* umc
           .beginOauth({ credentialsType: provider, userId: user.id, preferredFlow })
-          .pipe(UserModelCredentials.refineModelOauthFailure);
+          .pipe(
+            UserModelCredentials.refineModelOauthFailure,
+            Effect.tapError((failure) =>
+              session.capture("model_provider_connect_failed", {
+                model_provider: provider,
+                flow_kind: preferredFlow ?? "Unknown",
+                reason: failure._tag,
+              }),
+            ),
+          );
+
+        yield* session.capture("model_provider_connect_started", {
+          model_provider: provider,
+          flow_kind: begun.flow._tag,
+        });
+
+        return begun;
       }),
       PollDeviceAuth: Effect.fn("ModelRPCLive.PollDeviceAuth")(function* ({ provider }) {
-        const { user } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
+
+        const session = analytics.sessionFromAuth({ user, member, org });
 
         const progress = yield* umc
           .pollDeviceAuth({ credentialsType: provider, userId: user.id })
-          .pipe(UserModelCredentials.refineModelOauthFailure);
+          .pipe(
+            UserModelCredentials.refineModelOauthFailure,
+            Effect.tapError((failure) =>
+              session.capture("model_provider_connect_failed", {
+                model_provider: provider,
+                flow_kind: "Device",
+                reason: failure._tag,
+              }),
+            ),
+          );
 
         if (progress._tag === "Authorized") {
           yield* invalidateAvailableModels(user.id);
+
+          yield* session.capture("model_provider_connected", {
+            model_provider: provider,
+            flow_kind: "Device",
+            $set_once: { first_model_provider_connected_at: new Date() },
+          });
+
+          yield* scheduleActivation("providerConnected", user.id);
         }
 
         return progress;
       }),
       CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({ provider, grant }) {
-        const { user } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
+
+        const session = analytics.sessionFromAuth({ user, member, org });
 
         const completed = yield* umc
           .completeOauth({
@@ -150,9 +192,29 @@ export const ModelRPCLive = ModelRPC.toLayer(
             userId: user.id,
             grant: parseAuthorizationGrant(grant),
           })
-          .pipe(UserModelCredentials.refineModelOauthFailure);
+          .pipe(
+            UserModelCredentials.refineModelOauthFailure,
+            Effect.tapError((failure) =>
+              session.capture("model_provider_connect_failed", {
+                model_provider: provider,
+                flow_kind: "Paste",
+                reason: failure._tag,
+              }),
+            ),
+          );
 
         yield* invalidateAvailableModels(user.id);
+
+        yield* session.capture("model_provider_connected", {
+          model_provider: provider,
+          flow_kind: "Paste",
+          email_domain: Option.getOrUndefined(
+            Option.flatMap(completed.email, (email) => Array.get(email.split("@"), 1)),
+          ),
+          $set_once: { first_model_provider_connected_at: new Date() },
+        });
+
+        yield* scheduleActivation("providerConnected", user.id);
 
         return completed;
       }),

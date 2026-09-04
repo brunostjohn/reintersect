@@ -48,6 +48,7 @@ end
 
 local accepted = false
 local reason = "not-owned"
+local eventType = action
 local append = action ~= "probe" and (exists or action == "acquire")
 local owns = state.status == "locked"
   and state.unlockId == unlockId
@@ -94,13 +95,28 @@ elseif action == "release" then
       leaseUntil = cjson.null
     }
   end
+elseif action == "break" then
+  accepted = true
+  eventType = "release"
+  if state.status == "unlocked" then
+    reason = "unlocked"
+    append = false
+  else
+    reason = "broken"
+    state = {
+      status = "unlocked",
+      acquisitionId = cjson.null,
+      unlockId = cjson.null,
+      leaseUntil = cjson.null
+    }
+  end
 elseif action == "probe" then
   accepted = true
   reason = state.status
 end
 
 local event = {
-  type = action,
+  type = eventType,
   operationId = operationId,
   accepted = accepted,
   reason = reason,
@@ -129,7 +145,7 @@ end
 -- polling isLocked() keeps a dead mutex's stream alive indefinitely.
 if accepted and action ~= "probe" and state.status == "locked" then
   redis.call("PEXPIRE", key, leaseMs)
-elseif accepted and action == "release" and exists then
+elseif accepted and eventType == "release" and exists then
   redis.call("PEXPIRE", key, retentionMs)
 end
 

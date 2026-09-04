@@ -5,7 +5,7 @@
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
 
-  const { part, isLast, shimmer, interactive = false }: ChainPartProps<"reasoning"> = $props();
+  const { part, isLast, shimmer }: ChainPartProps<"reasoning"> = $props();
 
   const reasoningText = $derived(getReasoningDetail(part));
   const hasDetail = $derived(reasoningText.length > 0);
@@ -19,11 +19,13 @@
   open={streaming || expanded}
   onOpenChange={(next) => (expanded = next)}
   expandable={hasDetail}
-  {interactive}
 >
   <ChainPartActivity {part} {shimmer} />
 
   {#snippet detail()}
-    <AgentMarkdown content={reasoningText} class="opacity-50" />
+    <AgentMarkdown
+      content={reasoningText}
+      class="compactProse text-muted-foreground pt-1 text-[13px] [&_:is(p,ol,ul,li,blockquote)]:text-muted-foreground"
+    />
   {/snippet}
 </ChainStep>

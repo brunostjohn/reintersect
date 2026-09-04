@@ -52,6 +52,15 @@ class InviteMemberSuggestionsStore {
       ),
   );
 
+  #memberIdByEmail = $derived.by(
+    () =>
+      new Map<string, string>(
+        (this.#membersQuery.current ?? [])
+          .map((member) => [normalizeInviteEmail(member.user?.email ?? ""), member.id] as const)
+          .filter(([email]) => email.length > 0),
+      ),
+  );
+
   #pendingInviteEmails = $derived.by(
     () =>
       new Set(
@@ -123,6 +132,10 @@ class InviteMemberSuggestionsStore {
 
   get memberEmails() {
     return this.#memberEmails;
+  }
+
+  get memberIdByEmail(): ReadonlyMap<string, string> {
+    return this.#memberIdByEmail;
   }
 
   get pendingInviteEmails() {

@@ -1,7 +1,10 @@
 import type { Tool, ToolSet } from "ai";
 import type { DualComposioSessions } from "#ai/agentSession";
 import type { ToolkitAuthTypes } from "#ai/dualComposio/routing";
+import type { MultiExecuteItem } from "#ai/schema";
+import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Option, pipe, Record, Ref, Runtime, Schema } from "effect";
+import { readCachedAuthTypes, writeCachedAuthTypes } from "#ai/dualComposio/authTypesCache";
 import {
   annotateSearchResult,
   buildToolkitAuthTypes,
@@ -24,20 +27,47 @@ const rejectionResult = (message: string) => ({
   logId: null,
 });
 
+const isBlockedGithubMutation = (toolSlug = "") => {
+  const upper = toolSlug.toUpperCase();
+
+  return (
+    upper.startsWith("GITHUB_") &&
+    !/^GITHUB_(?:GET|LIST|SEARCH|FIND|FETCH|COMPARE|CHECK)_/.test(upper)
+  );
+};
+
 type ToolExecute = NonNullable<Tool["execute"]>;
 type ToolExecuteParams = Parameters<ToolExecute>[0];
 type ToolExecuteOptions = Parameters<ToolExecute>[1];
 
+interface ResolvedAuthTypes {
+  readonly authTypes: ToolkitAuthTypes;
+  readonly fresh: boolean;
+}
+
 export interface BuildDualComposioToolsOptions<R> {
+  readonly blockGithubMutations: boolean;
   readonly sessions: DualComposioSessions;
   readonly runtime: Runtime.Runtime<R>;
+  readonly authTypesCacheKey: string;
 }
 
 export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(function* <R>({
+  blockGithubMutations,
   sessions,
   runtime,
+  authTypesCacheKey,
 }: BuildDualComposioToolsOptions<R>) {
-  const authTypesRef = yield* Ref.make(Option.none<ToolkitAuthTypes>());
+  const redis = yield* RedisClientService;
+
+  const authTypesRef = yield* Ref.make(Option.none<ResolvedAuthTypes>());
+  const cachedAuthTypes = readCachedAuthTypes(authTypesCacheKey).pipe(
+    Effect.provideService(RedisClientService, redis),
+  );
+  const storeAuthTypes = (authTypes: ToolkitAuthTypes) =>
+    writeCachedAuthTypes(authTypesCacheKey, authTypes).pipe(
+      Effect.provideService(RedisClientService, redis),
+    );
 
   const loadAuthTypes = Effect.gen(function* () {
     const [personal, workspace] = yield* Effect.all(
@@ -45,12 +75,13 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
         sessions.personal.toolkits({ isConnected: true }),
         sessions.workspace.toolkits({ isConnected: true }),
       ],
-      { concurrency: 2 },
+      { concurrency: "unbounded" },
     );
 
     const authTypes = buildToolkitAuthTypes(personal.items, workspace.items);
 
-    yield* Ref.set(authTypesRef, Option.some(authTypes));
+    yield* Ref.set(authTypesRef, Option.some({ authTypes, fresh: true }));
+    yield* storeAuthTypes(authTypes);
 
     return authTypes;
   }).pipe(
@@ -61,9 +92,44 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
     ),
   );
 
-  const cachedOrLoadAuthTypes = Ref.get(authTypesRef).pipe(
-    Effect.flatMap(Option.match({ onNone: () => loadAuthTypes, onSome: Effect.succeed })),
+  const adoptCachedAuthTypes = (authTypes: ToolkitAuthTypes) =>
+    Ref.set(authTypesRef, Option.some({ authTypes, fresh: false })).pipe(
+      Effect.as<ResolvedAuthTypes>({ authTypes, fresh: false }),
+    );
+
+  const resolveAuthTypes = Ref.get(authTypesRef).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          cachedAuthTypes.pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: () =>
+                  Effect.map(
+                    loadAuthTypes,
+                    (authTypes): ResolvedAuthTypes => ({
+                      authTypes,
+                      fresh: true,
+                    }),
+                  ),
+                onSome: adoptCachedAuthTypes,
+              }),
+            ),
+          ),
+        onSome: Effect.succeed,
+      }),
+    ),
   );
+
+  const routeItems = (items: ReadonlyArray<MultiExecuteItem>) =>
+    Effect.gen(function* () {
+      const resolved = yield* resolveAuthTypes;
+      const route = routeMultiExecute(items, resolved.authTypes);
+
+      if (route.kind !== "reject" || resolved.fresh) return route;
+
+      return routeMultiExecute(items, yield* loadAuthTypes);
+    });
 
   const tools = yield* sessions.personal.tools({ modifySchema: dualSessionModifySchema });
 
@@ -72,7 +138,7 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
   const wrapSearch = (original: Tool): Tool => ({
     ...original,
     execute: async (params: ToolExecuteParams, options: ToolExecuteOptions) => {
-      const authTypes = await runPromise(loadAuthTypes);
+      const { authTypes } = await runPromise(resolveAuthTypes);
       const result = await original.execute?.(params, options);
 
       return annotateSearchResult(result, authTypes);
@@ -85,9 +151,16 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
       const decoded = decodeMultiExecuteParams(params);
 
       if (Option.isNone(decoded)) return original.execute?.(params, options);
+      if (
+        blockGithubMutations &&
+        decoded.value.tools.some(({ tool_slug }) => isBlockedGithubMutation(tool_slug))
+      ) {
+        return rejectionResult(
+          "GitHub mutations must use the guarded coding tools so protected branches and draft pull requests remain enforced.",
+        );
+      }
 
-      const authTypes = await runPromise(cachedOrLoadAuthTypes);
-      const route = routeMultiExecute(decoded.value.tools, authTypes);
+      const route = await runPromise(routeItems(decoded.value.tools));
 
       if (route.kind === "reject") return rejectionResult(route.message);
 
@@ -105,7 +178,7 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
             Effect.catchTag("ComposioError", () =>
               Effect.succeed(
                 rejectionResult(
-                  'The workspace-scoped execution failed to reach Composio. Try again, or use auth: "user" if a personal connection exists.',
+                  'The workspace-scoped execution could not reach the connected-app service. Try again, or use auth: "user" if a personal connection exists.',
                 ),
               ),
             ),

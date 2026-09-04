@@ -1,0 +1,428 @@
+import type { AllParts } from "$lib/components/agents/parts/types";
+import {
+  CODING_TOOL_NAMES,
+  type CodingToolName,
+} from "@reintersect/background-jobs/ai/codingToolNames";
+import { pluralize } from "./sentence";
+
+export { CODING_TOOL_NAMES, type CodingToolName };
+export type CodingToolState =
+  | "input-streaming"
+  | "input-available"
+  | "approval-requested"
+  | "approval-responded"
+  | "output-available"
+  | "output-error"
+  | "output-denied";
+
+export interface CodingToolPartShape {
+  type: `tool-${CodingToolName}`;
+  state: CodingToolState;
+  toolCallId: string;
+  input?: unknown;
+  output?: unknown;
+  errorText?: string;
+  preliminary?: boolean;
+}
+
+export type CodingToolPart = CodingToolPartShape;
+
+export type FileChangeStatus = "created" | "modified" | "deleted" | "renamed";
+
+export interface FileChange {
+  path: string;
+  status: FileChangeStatus;
+  previousPath?: string;
+  patch: string;
+  binary: boolean;
+  additions: number;
+  deletions: number;
+  beforeHash?: string;
+  afterHash?: string;
+}
+
+export interface FileChangeOutput {
+  changes: FileChange[];
+  summary: string;
+}
+
+export interface PublishedFile {
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+export type CommandStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "timedOut"
+  | "lost"
+  | "outputLimitExceeded";
+
+export interface CommandOutputChunk {
+  cursor: number;
+  stream: "Stdout" | "Stderr";
+  content: string;
+}
+
+export interface CommandOutput {
+  commandId: string;
+  command: string;
+  cwd?: string;
+  status: CommandStatus;
+  startedAt: string;
+  finishedAt?: string;
+  exitCode?: number;
+  output?: string;
+  outputChunks?: CommandOutputChunk[];
+  totalBytes?: number;
+  totalLines?: number;
+  head?: string;
+  tail?: string;
+  diagnostic?: string;
+  keyLines?: string[];
+  omittedBytes?: number;
+  omittedLines?: number;
+  modelOutputTruncated?: boolean;
+}
+
+export interface CommitFile {
+  path: string;
+  status: FileChangeStatus;
+  additions: number;
+  deletions: number;
+  previousPath?: string;
+  binary: boolean;
+}
+
+export interface CommitAuthor {
+  name: string;
+  email: string;
+}
+
+export interface CommitOutput {
+  repository: string;
+  sha: string;
+  message: string;
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+  author: CommitAuthor;
+  committedAt: string;
+  files: CommitFile[];
+  filesTruncated: boolean;
+  hookOutput?: string;
+  hookOutputTruncated?: boolean;
+}
+
+export interface PullRequestOutput {
+  repository: string;
+  number: number;
+  title: string;
+  url: string;
+  draft: true;
+  branch: string;
+  status?: "created" | "updated";
+}
+
+export interface PullRequestStatusOutput {
+  repository: string;
+  number: number;
+  title: string;
+  url: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  branch: string;
+  localHeadPublished: boolean;
+  mergeable?: boolean;
+  mergeableState?: string;
+  checks: {
+    available: boolean;
+    total: number;
+    success: number;
+    failure: number;
+    pending: number;
+    failing: Array<{ name: string; conclusion: string; detailsUrl?: string }>;
+  };
+  reviews: {
+    approved: number;
+    changesRequested: number;
+    commented: number;
+    latest: Array<{ author: string; state: string; submittedAt?: string }>;
+  };
+  reviewComments: { count: number; truncated: boolean };
+}
+
+export interface OpenedRepositoryOutput {
+  repositoryId: string;
+  fullName: string;
+  defaultBranch: string;
+  branch: string;
+  workDir: string;
+  setup?: {
+    durationMilliseconds: number;
+    steps: Array<{ command: string; output: string; state?: "completed" | "failed" }>;
+    warnings: string[];
+  };
+}
+
+export interface CodingToolError {
+  code: string;
+  message: string;
+  path?: string;
+  expectedHash?: string;
+  currentHash?: string;
+  matchCount?: number;
+  matchingLineRanges?: Array<{ startLine: number; endLine: number }>;
+  editIndex?: number;
+  similarPaths?: string[];
+  acceptedForms?: string[];
+  context?: string;
+  suggestedRecovery?: string;
+  correlationId?: string;
+}
+
+export const getCodingToolError = (part: CodingToolPart): CodingToolError | undefined => {
+  if (part.state !== "output-error" || !part.errorText) return;
+
+  const start = part.errorText.indexOf("{");
+  const end = part.errorText.lastIndexOf("}");
+  if (start < 0 || end < start) return;
+
+  try {
+    const parsed = JSON.parse(part.errorText.slice(start, end + 1)) as unknown;
+    if (!(isRecord(parsed) && isRecord(parsed.error))) return;
+    if (typeof parsed.error.code !== "string" || typeof parsed.error.message !== "string") return;
+
+    return parsed.error as unknown as CodingToolError;
+  } catch {
+    return;
+  }
+};
+
+const CODING_TOOL_NAME_SET = new Set<string>(CODING_TOOL_NAMES);
+
+export const getCodingToolPart = (
+  part: AllParts | CodingToolPartShape,
+): CodingToolPart | undefined => {
+  if (!part.type.startsWith("tool-")) return;
+
+  const name = part.type.slice("tool-".length);
+
+  return CODING_TOOL_NAME_SET.has(name) ? (part as CodingToolPartShape) : undefined;
+};
+
+export const getCodingToolName = (part: CodingToolPart) =>
+  part.type.slice("tool-".length) as CodingToolName;
+
+export const isHiddenCodingTool = (part: CodingToolPart) => {
+  const name = getCodingToolName(part);
+
+  return (
+    name === "ListRepositories" ||
+    name === "WaitCommand" ||
+    name === "CheckCommand" ||
+    name === "ReadCommandOutput" ||
+    name === "SendCommandInput" ||
+    name === "StopCommand"
+  );
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const stringField = (value: unknown, field: string) => {
+  if (!isRecord(value)) return;
+
+  const fieldValue = value[field];
+
+  return typeof fieldValue === "string" ? fieldValue : undefined;
+};
+
+export const getInputPath = (part: CodingToolPart) =>
+  stringField(part.input, "path") ?? stringField(part.input, "filePath");
+
+const ATTACHMENT_MOUNT_PREFIX = "/mnt/reintersect-attachments/";
+
+const ATTACHMENT_FILE_ID_PREFIX = /^[a-z][a-z0-9]{23,31}-/u;
+
+export const displayPath = (path: string) => {
+  if (!path.startsWith(ATTACHMENT_MOUNT_PREFIX)) return path;
+
+  const name = path.split("/").at(-1) ?? "";
+
+  return name === "" ? path : name.replace(ATTACHMENT_FILE_ID_PREFIX, "");
+};
+
+export const displayInputPath = (part: CodingToolPart) => {
+  const path = getInputPath(part);
+
+  return path === undefined ? undefined : displayPath(path);
+};
+
+export const getInputQuery = (part: CodingToolPart) =>
+  stringField(part.input, "query") ?? stringField(part.input, "pattern");
+
+export const getOutputStatus = (part: CodingToolPart) => stringField(part.output, "status");
+
+export const getFileChangeOutput = (part: CodingToolPart): FileChangeOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (!Array.isArray(part.output.changes) || typeof part.output.summary !== "string") return;
+
+  return part.output as unknown as FileChangeOutput;
+};
+
+export const getPublishedFiles = (part: CodingToolPart): PublishedFile[] | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (!Array.isArray(part.output.files)) return;
+
+  return part.output.files as unknown as PublishedFile[];
+};
+
+export const getCommandOutput = (part: CodingToolPart): CommandOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (typeof part.output.commandId !== "string" || typeof part.output.command !== "string") return;
+  if (typeof part.output.status !== "string" || typeof part.output.startedAt !== "string") return;
+
+  return part.output as unknown as CommandOutput;
+};
+
+export const isCommandRunning = (status: CommandStatus) =>
+  status === "queued" || status === "running";
+
+export const resolveCommandOutput = (
+  initial: CommandOutput | undefined,
+  live: CommandOutput | undefined,
+) => {
+  if (!initial) return;
+  if (!(live && isCommandRunning(initial.status))) return initial;
+
+  return { ...initial, ...live };
+};
+
+export const isOngoingCodingCommand = (part: AllParts | CodingToolPartShape) => {
+  const codingPart = getCodingToolPart(part);
+
+  if (!codingPart) return false;
+
+  const name = getCodingToolName(codingPart);
+
+  if (name !== "RunCommand" && name !== "StartCommand" && name !== "RunCode") return false;
+
+  const output = getCommandOutput(codingPart);
+
+  return output !== undefined && isCommandRunning(output.status);
+};
+
+export const getCommitOutput = (part: CodingToolPart): CommitOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (typeof part.output.repository !== "string" || typeof part.output.sha !== "string") return;
+  if (typeof part.output.message !== "string") return;
+
+  return part.output as unknown as CommitOutput;
+};
+
+export const getPullRequestOutput = (part: CodingToolPart): PullRequestOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  const output = isRecord(part.output.pullRequest) ? part.output.pullRequest : part.output;
+  if (typeof output.repository !== "string" || typeof output.url !== "string") return;
+  if (typeof output.number !== "number" || typeof output.title !== "string") return;
+
+  return output as unknown as PullRequestOutput;
+};
+
+export const getPullRequestStatusOutput = (
+  part: CodingToolPart,
+): PullRequestStatusOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (!(isRecord(part.output.checks) && isRecord(part.output.reviews))) return;
+  if (typeof part.output.number !== "number" || typeof part.output.url !== "string") return;
+
+  return part.output as unknown as PullRequestStatusOutput;
+};
+
+export const describePullRequestChecks = ({ checks }: PullRequestStatusOutput) => {
+  const { available, total, failure, pending } = checks;
+
+  if (!available) return "Check results are unavailable.";
+  if (total === 0) return "No checks have run yet.";
+  if (total === 1 && failure > 0) return "The check failed.";
+  if (total === 1 && pending > 0) return "The check is still running.";
+  if (total === 1) return "The check passed.";
+  if (failure > 0) return `${failure} of ${total} checks failed.`;
+  if (pending > 0) return `${pending} of ${total} checks are still running.`;
+
+  return `All ${total} checks passed.`;
+};
+
+export const describePullRequestReviews = ({ reviews }: PullRequestStatusOutput) => {
+  const sentences = [
+    reviews.changesRequested > 0
+      ? `${pluralize(reviews.changesRequested, "reviewer")} requested changes.`
+      : undefined,
+    reviews.approved > 0 ? `${pluralize(reviews.approved, "reviewer")} approved it.` : undefined,
+    reviews.commented > 0
+      ? `${pluralize(reviews.commented, "reviewer")} left comments.`
+      : undefined,
+  ].filter((sentence) => sentence !== undefined);
+
+  return sentences.length === 0 ? "No reviews yet." : sentences.join(" ");
+};
+
+export const getOpenedRepositoryOutput = (
+  part: CodingToolPart,
+): OpenedRepositoryOutput | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (typeof part.output.repositoryId !== "string" || typeof part.output.fullName !== "string") {
+    return;
+  }
+
+  return part.output as unknown as OpenedRepositoryOutput;
+};
+
+export interface CommandStatusPresentation {
+  label: string;
+  tone: "muted" | "destructive" | "amber" | "success";
+}
+
+export const getCommandStatusPresentation = (
+  output: CommandOutput,
+): CommandStatusPresentation | undefined => {
+  switch (output.status) {
+    case "completed":
+      return output.exitCode === undefined || output.exitCode === 0
+        ? { label: "Succeeded", tone: "success" }
+        : { label: `Exited with code ${output.exitCode}`, tone: "muted" };
+    case "failed":
+      return {
+        label: output.exitCode === undefined ? "Failed" : `Exited with code ${output.exitCode}`,
+        tone: "destructive",
+      };
+    case "cancelled":
+      return { label: "Stopped", tone: "muted" };
+    case "timedOut":
+      return { label: "Timed out", tone: "muted" };
+    case "lost":
+      return { label: "Lost contact", tone: "muted" };
+    case "outputLimitExceeded":
+      return { label: "Stopped at the output limit", tone: "amber" };
+    case "queued":
+    case "running":
+      return undefined;
+  }
+};
+
+export const formatElapsed = (elapsedMs: number) => {
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+};

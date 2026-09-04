@@ -25,6 +25,7 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 
 catalog:
+  '@visulima/free-email-domains': 1.0.1
   '@types/web-push': 3.6.4
   web-push: 3.6.7
   attio-js: 0.1.1
@@ -166,6 +167,7 @@ catalog:
   '@testcontainers/redis': 12.0.4
   '@testing-library/jest-dom': 6.4.7
   '@testing-library/svelte': 5.3.1
+  '@thisux/sveltednd': 0.7.0
   '@tiptap/core': 3.23.1
   '@tiptap/extension-bubble-menu': 3.23.1
   '@tiptap/extension-code-block-lowlight': 3.23.1
@@ -237,6 +239,7 @@ catalog:
   inquirer: ^9.0.0
   ioredis: 5.8.2
   isomorphic-dompurify: ^2.32.0
+  jittered-fractional-indexing: 1.0.1
   joi: 17.13.3
   jsdom: 27.3.0
   lint-staged: ^15.4.3
@@ -268,6 +271,7 @@ catalog:
   runed: 0.37.1
   shiki: 4.0.2
   slugify: 1.6.6
+  smol-toml: 1.6.0
   sst: 3.17.38
   streamdown-svelte: ^3.0.6
   stripe: ^20.0.0

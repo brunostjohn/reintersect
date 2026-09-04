@@ -1,7 +1,13 @@
 <script lang="ts">
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
-  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+  import { queries } from "@reintersect/zero";
+  import { parseAsBoolean, parseAsString, useQueryState } from "nuqs-svelte";
   import InviteMemberForm from "$lib/components/ui/settings/parts/organisation/membersTable/inviteMemberForm.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
+
+  const INVITE_DESCRIPTION =
+    "They'll receive an email to join. Once they accept, they'll be added to your Reintersect subscription.";
+  const INVITE_LANDING_LINE = "They'll open this conversation after they join.";
 
   interface Props {
     disabled?: boolean;
@@ -11,7 +17,16 @@
   const { disabled = false, buttonClass = "" }: Props = $props();
 
   const open = useQueryState("invite", parseAsBoolean.withDefault(false));
+  const landing = useQueryState("landing", parseAsString);
+  const circle = useQueryState("circle", parseAsString);
   const isPhone = new IsPhone();
+
+  const landingPath = $derived(landing.current ?? undefined);
+  const circleId = $derived(circle.current ?? undefined);
+  const circleQuery = useZeroQuery(() =>
+    circleId ? queries.circles.byId({ circleId }) : undefined,
+  );
+  const targetCircle = $derived(circleQuery.current ?? undefined);
 
   const closeInvite = () => {
     open.current = false;
@@ -28,13 +43,19 @@
     <Drawer.Content class="max-h-[90dvh] overflow-hidden border-0">
       <Drawer.Header class="shrink-0 text-left">
         <Drawer.Title>Invite members</Drawer.Title>
-        <Drawer.Description>
-          They will receive an email to join. Once they accept, they will be added to your
-          Reintersect subscription.
-        </Drawer.Description>
+        <Drawer.Description>{INVITE_DESCRIPTION}</Drawer.Description>
+        {#if landingPath}
+          <p class="text-xs text-muted-foreground">{INVITE_LANDING_LINE}</p>
+        {/if}
+        {#if targetCircle}
+          <p class="text-xs text-muted-foreground">
+            They'll be added to {targetCircle.emoji}
+            {targetCircle.name}.
+          </p>
+        {/if}
       </Drawer.Header>
       <div class="min-h-0 overflow-y-auto px-4 pb-6 pt-1">
-        <InviteMemberForm onInvited={closeInvite} />
+        <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />
       </div>
     </Drawer.Content>
   </Drawer.Root>
@@ -48,12 +69,20 @@
     <Dialog.Content class="max-w-xl">
       <Dialog.Header>
         <Dialog.Title>Invite members</Dialog.Title>
-        <Dialog.Description>
-          They will receive an email to join. Once they accept, they will be added to your
-          Reintersect subscription.
-        </Dialog.Description>
+        <Dialog.Description>{INVITE_DESCRIPTION}</Dialog.Description>
+        {#if landingPath}
+          <p class="text-xs text-muted-foreground">{INVITE_LANDING_LINE}</p>
+        {/if}
+        {#if targetCircle}
+          <p class="text-xs text-muted-foreground">
+            They'll be added to {targetCircle.emoji}
+            {targetCircle.name}.
+          </p>
+        {/if}
       </Dialog.Header>
-      <div class="pt-1"><InviteMemberForm onInvited={closeInvite} /></div>
+      <div class="pt-1">
+        <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />
+      </div>
     </Dialog.Content>
   </Dialog.Root>
 {/if}

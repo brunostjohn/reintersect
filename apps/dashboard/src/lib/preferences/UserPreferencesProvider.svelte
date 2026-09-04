@@ -3,6 +3,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
   import { setSendKeyPreferencesContext } from "$lib/preferences/context";
+  import { useSidebarSections } from "$lib/preferences/sidebarSections.svelte";
 
   interface Props {
     children: Snippet;
@@ -14,6 +15,7 @@
 
   setSendKeyPreferencesContext(auth.userId);
   useAgentNoun().bindUser(auth.userId);
+  useSidebarSections().bindUser(auth.userId);
 </script>
 
 {@render children()}

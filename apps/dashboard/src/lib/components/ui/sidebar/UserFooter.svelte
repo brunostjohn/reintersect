@@ -2,18 +2,20 @@
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
   import BadgePlus from "@lucide/svelte/icons/badge-plus";
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
+  import { analytics } from "$lib/analytics";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
   import { createLogoutMutation } from "$lib/logout";
   import { usePushNotifications } from "$lib/pushNotifications";
@@ -24,6 +26,12 @@
   const logoutMutation = createLogoutMutation({
     unregisterCurrentDevice: () => pushNotifications.unregisterCurrentDevice(),
   });
+  const restoreSetup = useZeroMutation(() => ({
+    mutator: mutators.member.restoreSetupChecklist,
+    errorMessage: "Couldn't show setup.",
+  }));
+
+  const setupHidden = $derived(meMemberQuery.current?.setupChecklistDismissedAt != null);
 
   let accountMenuOpen = $state(false);
 
@@ -155,6 +163,18 @@
         <BadgePlus />
         Changelog
       </Dropdown.Item>
+      {#if setupHidden}
+        <Dropdown.Item
+          class="gap-2"
+          onSelect={() => {
+            analytics.capture("setup_checklist_restored", { source: "user_menu" });
+            void restoreSetup.mutate({});
+          }}
+        >
+          <ListChecks />
+          Show setup
+        </Dropdown.Item>
+      {/if}
       <Dropdown.Item
         class="gap-2"
         disabled={logoutMutation.isPending}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import Bot from "@lucide/svelte/icons/bot";
+  import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import { conversationPath } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
@@ -42,7 +43,6 @@
 </script>
 
 {#snippet body()}
-  <Bot class="size-3 shrink-0" />
   <span class="shrink-0">Started from</span>
   <span class="min-w-0 max-w-[220px] truncate" {@attach truncation.watch(label)}>
     {label}
@@ -56,13 +56,15 @@
         <a
           {...props}
           {href}
-          class="{chipClass} transition-colors hover:text-foreground"
+          class="{chipClass} transition-colors hover:text-foreground hover:underline hover:underline-offset-4 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
           {...testIdProps("startedFromChip")}
         >
+          <CornerUpLeft class="size-3 shrink-0" aria-hidden="true" />
           {@render body()}
         </a>
       {:else}
         <span {...props} class={chipClass} {...testIdProps("startedFromChip")}>
+          <Bot class="size-3 shrink-0" />
           {@render body()}
         </span>
       {/if}

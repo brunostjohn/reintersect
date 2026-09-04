@@ -8,6 +8,7 @@ const settled = {
   hasExhaustedReconnects: false,
   isStopping: false,
   isAwaitingUser: false,
+  isCompacting: false,
 } as const;
 
 describe("getTurnPhase", () => {
@@ -37,6 +38,13 @@ describe("getTurnPhase", () => {
 
   it("treats a pending stop as work so the turn cannot look finished mid-abort", () => {
     expect(getTurnPhase({ ...settled, isStopping: true })).toBe("working");
+  });
+
+  it("treats a manual compaction as work so edits and regenerates stay closed", () => {
+    expect(getTurnPhase({ ...settled, isCompacting: true })).toBe("working");
+    expect(getTurnPhase({ ...settled, isCompacting: true, isAwaitingUser: true })).toBe(
+      "awaiting-user",
+    );
   });
 
   it("distinguishes waiting on the user from working", () => {

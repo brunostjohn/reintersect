@@ -1,12 +1,82 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createId } from "@paralleldrive/cuid2";
-import { eq, Waitlist } from "@reintersect/database/drizzle";
+import {
+  and,
+  count,
+  eq,
+  gt,
+  inArray,
+  Member,
+  Organization,
+  or,
+  Subscription,
+  Waitlist,
+} from "@reintersect/database/drizzle";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
+import { Option } from "effect";
 import { z } from "zod";
 import { drizzle } from "#db";
 import { env } from "#env";
 import { log } from "#log";
+import { BILLABLE_SUBSCRIPTION_STATUSES } from "#schema/index";
+import { isPublicEmailDomain, normalizeEmailDomain } from "#workspaceDomains/domain";
+
+export interface AutoJoinWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  logo: string | null;
+  memberCount: number;
+}
+
+export const findAutoJoinWorkspaceForEmail = async (
+  email: string,
+): Promise<AutoJoinWorkspace | null> => {
+  const domain = normalizeEmailDomain(email).pipe(
+    Option.filter((candidate) => !isPublicEmailDomain(candidate)),
+    Option.getOrNull,
+  );
+
+  if (!domain) return null;
+
+  const [claimed] = await drizzle
+    .select({
+      id: Organization.id,
+      name: Organization.name,
+      slug: Organization.slug,
+      logo: Organization.logo,
+    })
+    .from(Organization)
+    .innerJoin(Subscription, eq(Subscription.referenceId, Organization.id))
+    .where(
+      and(
+        eq(Organization.emailDomain, domain),
+        eq(Organization.letUsersJoinByDomain, true),
+        or(
+          inArray(Subscription.status, [...BILLABLE_SUBSCRIPTION_STATUSES]),
+          and(eq(Subscription.status, "trialing"), gt(Subscription.trialEnd, new Date())),
+        ),
+      ),
+    )
+    .limit(1);
+
+  const workspace = Option.fromNullable(claimed).pipe(
+    Option.flatMap(({ slug, ...rest }) =>
+      Option.map(Option.fromNullable(slug), (claimedSlug) => ({ ...rest, slug: claimedSlug })),
+    ),
+    Option.getOrNull,
+  );
+
+  if (!workspace) return null;
+
+  const [members] = await drizzle
+    .select({ total: count() })
+    .from(Member)
+    .where(and(eq(Member.organizationId, workspace.id), eq(Member.deactivated, false)));
+
+  return { ...workspace, memberCount: members?.total ?? 0 };
+};
 
 export const waitlistPlugin = () =>
   ({
@@ -39,6 +109,15 @@ export const waitlistPlugin = () =>
 
               const invitationExists = !!existingInvitation;
 
+              const existingUser = await drizzle.query.User.findFirst({
+                where: { email: normalizedEmail },
+              });
+
+              const domainWorkspace = await Option.match(Option.fromNullable(existingUser), {
+                onNone: () => findAutoJoinWorkspaceForEmail(normalizedEmail),
+                onSome: () => Promise.resolve(null),
+              });
+
               if (env.DISABLE_WAITLIST) {
                 span.setAttribute("action", "allowed_waitlist_disabled");
 
@@ -47,12 +126,9 @@ export const waitlistPlugin = () =>
                   allowedAccess: true,
                   invitationExists,
                   alreadyOnWaitlist: false,
+                  domainWorkspace,
                 };
               }
-
-              const existingUser = await drizzle.query.User.findFirst({
-                where: { email: normalizedEmail },
-              });
 
               if (existingUser) {
                 span.setAttribute("action", "user_exists");
@@ -61,6 +137,7 @@ export const waitlistPlugin = () =>
                   allowedAccess: true,
                   invitationExists,
                   alreadyOnWaitlist: false,
+                  domainWorkspace,
                 };
               }
 
@@ -78,6 +155,19 @@ export const waitlistPlugin = () =>
                   allowedAccess: existingWaitlist.accepted,
                   invitationExists,
                   alreadyOnWaitlist: true,
+                  domainWorkspace,
+                };
+              }
+
+              if (domainWorkspace) {
+                span.setAttribute("action", "allowed_domain_workspace");
+
+                return {
+                  success: true,
+                  allowedAccess: true,
+                  invitationExists,
+                  alreadyOnWaitlist: false,
+                  domainWorkspace,
                 };
               }
 
@@ -99,6 +189,7 @@ export const waitlistPlugin = () =>
                 allowedAccess: false,
                 invitationExists,
                 alreadyOnWaitlist: false,
+                domainWorkspace,
               };
             } catch (error) {
               span.setAttribute("error", true);

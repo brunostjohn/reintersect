@@ -18,13 +18,21 @@ const composioStatusCode = (error: unknown) =>
     ? Option.some(error.statusCode)
     : Option.none();
 
+export const vendorNeutralConnectionReason = (reason: string) =>
+  reason
+    .replaceAll(/composio search/giu, "web search")
+    .replaceAll(/composio connection/giu, "connected-app connection")
+    .replaceAll(/composio authorization/giu, "connected-app authorization")
+    .replaceAll(/composio/giu, "connected-app provider");
+
 export const describeComposioFailure = ({ cause }: ComposioError) => {
   const original = cause.originalError;
 
   return {
     reason: Option.match(original, {
-      onNone: () => cause.message,
-      onSome: (error) => (error instanceof Error ? error.message : cause.message),
+      onNone: () => vendorNeutralConnectionReason(cause.message),
+      onSome: (error) =>
+        vendorNeutralConnectionReason(error instanceof Error ? error.message : cause.message),
     }),
     isRequestFault: Option.match(Option.flatMap(original, composioStatusCode), {
       onNone: () => false,

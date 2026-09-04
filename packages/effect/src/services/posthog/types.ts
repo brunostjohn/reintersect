@@ -27,3 +27,9 @@ export type PosthogPromptArgs<T extends PosthogPrompts> = PromptsAndArgs[T];
 export type PosthogPrompts = keyof PromptsAndArgs;
 
 export type FeatureFlagNames = keyof FeatureFlagsAndTypes;
+
+export interface EvaluateFeatureFlagOptions {
+  readonly distinctId: string;
+  readonly groups?: Record<string, string>;
+  readonly groupProperties?: Record<string, Record<string, string>>;
+}

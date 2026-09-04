@@ -1,0 +1,198 @@
+import { Tool } from "@effect/ai";
+import { Schema } from "effect";
+import {
+  CodingToolDependencies,
+  CodingToolFailure,
+  OptionalRepositoryInput,
+  RepositoryInput,
+} from "./common";
+import { OpenedRepository, RepositoryPath, RepositorySummary, WorkStatusResult } from "./schemas";
+
+export const ListRepositories = Tool.make("ListRepositories", {
+  dependencies: CodingToolDependencies,
+  parameters: {},
+  description:
+    "List repositories the current workspace GitHub App installation can access. Use this internally to identify the repository for a coding task. Ask the user only when the relevant repository remains ambiguous.",
+  success: Schema.Struct({ repositories: Schema.Array(RepositorySummary) }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "List repositories")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
+export const OpenRepository = Tool.make("OpenRepository", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    ...RepositoryInput,
+    branchName: Schema.String.pipe(
+      Schema.pattern(/^reintersect\/[a-z0-9]+(?:-[a-z0-9]+){2,6}$/),
+      Schema.annotations({
+        description:
+          "A concise semantic branch such as reintersect/add-live-command-streaming. Never use conversation IDs, timestamps, or random hashes.",
+      }),
+    ),
+  },
+  description:
+    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true. Default and protected branches are valid read-only bases but can never be published to. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
+  success: OpenedRepository,
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Open repository")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
+export const GetWorkStatus = Tool.make("GetWorkStatus", {
+  dependencies: CodingToolDependencies,
+  parameters: {},
+  description:
+    "Read one compact snapshot of the current coding work: every open repository with its branch, work directory, dirty file count, commits ahead of the base, draft pull request, and whether the local HEAD is published; queued or running commands; and the todo list. Use it instead of several bookkeeping calls.",
+  success: WorkStatusResult,
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Check work status")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const ListFiles = Tool.make("ListFiles", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    ...RepositoryInput,
+    path: Schema.optional(RepositoryPath),
+    depth: Schema.optional(
+      Schema.Int.pipe(
+        Schema.between(1, 8),
+        Schema.annotations({
+          description: "Directory levels below path; 1 lists immediate children. Defaults to 2.",
+        }),
+      ),
+    ),
+    include: Schema.optional(
+      Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256))).pipe(
+        Schema.maxItems(20),
+        Schema.annotations({
+          description:
+            "Shell globs relative to path; only entries matching one of them are returned. `*` also matches `/`, so `src/*` covers everything beneath src.",
+        }),
+      ),
+    ),
+    exclude: Schema.optional(
+      Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256))).pipe(
+        Schema.maxItems(20),
+        Schema.annotations({
+          description:
+            "Shell globs relative to path; matching entries are omitted and matching directories are not descended.",
+        }),
+      ),
+    ),
+    maxEntries: Schema.optional(
+      Schema.Int.pipe(
+        Schema.between(1, 2000),
+        Schema.annotations({
+          description: "Upper bound on returned entries; defaults to 500. truncated reports a cut.",
+        }),
+      ),
+    ),
+  },
+  description:
+    "List files beneath a repository-relative path without reading their contents. Version-control, dependency, build-output, and cache directories (.git, node_modules, dist, build, coverage, .turbo, .cache, .next, .svelte-kit, __pycache__, .venv, target, and similar) are reported but never descended; list one explicitly when you need its contents.",
+  success: Schema.Struct({
+    path: Schema.String,
+    entries: Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        kind: Schema.Literal("file", "directory", "symlink"),
+        size: Schema.optional(Schema.NonNegativeInt),
+      }),
+    ),
+    truncated: Schema.Boolean,
+  }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "List files")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const ReadFile = Tool.make("ReadFile", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    ...OptionalRepositoryInput,
+    path: RepositoryPath,
+    startLine: Schema.optional(Schema.Positive.pipe(Schema.int())),
+    endLine: Schema.optional(Schema.Positive.pipe(Schema.int())),
+  },
+  description:
+    "Read a UTF-8 repository file or a bounded inclusive line range, or an attached file by its exact mounted path under /mnt/reintersect-attachments/ (omit repositoryId). Attached images and PDFs come back as native content when the model accepts them, with an empty content field.",
+  success: Schema.Struct({
+    path: Schema.String,
+    content: Schema.String,
+    hash: Schema.String,
+    totalLines: Schema.NonNegativeInt,
+    truncated: Schema.Boolean,
+    mediaType: Schema.optional(Schema.String),
+    bytes: Schema.optional(Schema.NonNegativeInt),
+  }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Read file")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const PublishFiles = Tool.make("PublishFiles", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    ...RepositoryInput,
+    paths: Schema.Array(RepositoryPath).pipe(Schema.minItems(1), Schema.maxItems(20)),
+  },
+  description:
+    "Publish completed files from the repository into this conversation so the user can download them. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response.",
+  success: Schema.Struct({
+    files: Schema.Array(
+      Schema.Struct({
+        attachmentId: Schema.String,
+        fileName: Schema.String,
+        mimeType: Schema.String,
+        fileSize: Schema.NonNegativeInt,
+      }),
+    ),
+  }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Publish files")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
+export const SearchFiles = Tool.make("SearchFiles", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    ...RepositoryInput,
+    query: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
+    path: Schema.optional(RepositoryPath),
+    glob: Schema.optional(Schema.String.pipe(Schema.maxLength(256))),
+    limit: Schema.optional(Schema.Int.pipe(Schema.between(1, 200))),
+  },
+  description: "Search repository text with ripgrep and return matching lines with exact paths.",
+  success: Schema.Struct({
+    matches: Schema.Array(
+      Schema.Struct({ path: Schema.String, line: Schema.Positive, text: Schema.String }),
+    ),
+    truncated: Schema.Boolean,
+  }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Search files")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);

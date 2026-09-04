@@ -10,6 +10,7 @@
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { FavouriteMenuItems } from "$lib/components/favourites";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
   import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
@@ -44,6 +45,10 @@
     });
   };
 </script>
+
+{#if thisCircleQuery.current}
+  <FavouriteMenuItems target={{ _tag: "team", teamId: thisCircleQuery.current.id }} />
+{/if}
 
 {#if canAddMembers}
   <DropdownContextMenu.Item onSelect={() => openAddMembersDialog(slug)}>

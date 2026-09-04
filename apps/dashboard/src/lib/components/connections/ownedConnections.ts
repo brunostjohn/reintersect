@@ -8,6 +8,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import { integrationProviderLabel, integrationToolkitSlug } from "@reintersect/effect/schema";
 import { Array, Order, pipe } from "effect";
+import { presentConnectionReason, presentToolkit } from "./providerPresentation";
 
 const UNLINKED_TOOLS_REASON = "Connected, but its tools are still finishing setup";
 
@@ -118,6 +119,14 @@ export const mergeConnections = ({
   return pipe(
     composio,
     Array.filter((connection) => !mirrorsAnOwnedRow(connection)),
+    Array.map((connection) => ({
+      ...connection,
+      toolkitName: presentToolkit({
+        slug: connection.toolkitSlug,
+        name: connection.toolkitName,
+      }).name,
+      statusReason: presentConnectionReason(connection.statusReason),
+    })),
     Array.appendAll(owned),
     Array.appendAll(workspaceIntegrations),
     Array.sort(connectionOrder),

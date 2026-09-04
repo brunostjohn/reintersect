@@ -11,7 +11,7 @@ import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { DevToolsTelemetry } from "@ai-sdk/devtools";
 import { makePostHogTelemetry } from "@reintersect/effect/ai";
-import { Effect, Option } from "effect";
+import { Effect, Option, pipe } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { getUserContent } from "#exports/ai/index";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
@@ -41,6 +41,35 @@ export const agentTelemetryIntegrations = Effect.fn("ai.agentTelemetryIntegratio
   return integrations;
 });
 
+export type AgentTurnTrigger =
+  | "user"
+  | "client_tool_result"
+  | "queued_message"
+  | "coding_continuation";
+
+export interface AgentTurnTriggerSource {
+  readonly clientToolResult?: unknown;
+  readonly queuedMessageId?: string | undefined;
+  readonly continuationCommandId?: string | undefined;
+}
+
+export const agentTurnTrigger = ({
+  clientToolResult,
+  queuedMessageId,
+  continuationCommandId,
+}: AgentTurnTriggerSource): AgentTurnTrigger =>
+  pipe(
+    Option.fromNullable(continuationCommandId),
+    Option.as("coding_continuation" as const),
+    Option.orElse(() =>
+      Option.fromNullable(queuedMessageId).pipe(Option.as("queued_message" as const)),
+    ),
+    Option.orElse(() =>
+      Option.fromNullable(clientToolResult).pipe(Option.as("client_tool_result" as const)),
+    ),
+    Option.getOrElse((): AgentTurnTrigger => "user"),
+  );
+
 export interface AgentTurnUserData {
   readonly memberId: string;
   readonly orgId: string;
@@ -61,6 +90,9 @@ export interface AgentTurnTraceOptions {
   readonly enabled: boolean;
   readonly startedAt: number | undefined;
   readonly input: unknown;
+  readonly trigger: AgentTurnTrigger;
+  readonly queuedMessageId?: string | undefined;
+  readonly continuationCommandId?: string | undefined;
 }
 
 export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit => ({
@@ -68,7 +100,7 @@ export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit 
   traceId: options.streamId,
   sessionId: options.chatId,
   distinctId: options.userData.userId,
-  groups: { company: options.userData.orgId },
+  groups: { organization: options.userData.orgId },
   replaySessionId: options.replaySessionId,
   enabled: options.enabled,
   startedAt: options.startedAt,
@@ -85,6 +117,9 @@ export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit 
     reasoning_effort: options.reasoningEffort,
     prompt_name: options.promptRef.name,
     prompt_version: options.promptRef.version,
+    turn_trigger: options.trigger,
+    queued_message_id: options.queuedMessageId,
+    continuation_command_id: options.continuationCommandId,
   },
 });
 

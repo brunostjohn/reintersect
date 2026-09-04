@@ -51,11 +51,17 @@ const messageContent = (tail = ""): JSONContent => ({
 const makePrismaLayer = ({
   content = messageContent(),
   createManyAndReturn = vi.fn(),
+  mutedAt,
 }: {
   readonly content?: JSONContent;
   readonly createManyAndReturn?: ReturnType<typeof vi.fn>;
+  readonly mutedAt?: Date;
 } = {}) =>
   Layer.succeed(PrismaService, {
+    memberChatConversation: {
+      findUnique: () =>
+        Effect.succeed(mutedAt === undefined ? null : { notificationsMutedAt: mutedAt }),
+    },
     memberChatMessage: {
       findFirst: () => Effect.succeed({ toMemberId: RECIPIENT_ID }),
       findFirstOrThrow: () =>
@@ -216,6 +222,23 @@ describe("NewDirectMessageNotification transient delivery", () => {
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       yield* addViewingPresence(RECIPIENT_ID, now);
+      const webPush = yield* WebPushTest;
+
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+      expect(publications).toStrictEqual([]);
+      expect(yield* webPush.getSentNotifications).toStrictEqual([]);
+    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("suppresses Redis and Web Push when the recipient muted this DM", () => {
+    const createManyAndReturn = vi.fn();
+    const prismaLayer = makePrismaLayer({ createManyAndReturn, mutedAt: new Date() });
+
+    return Effect.gen(function* () {
       const webPush = yield* WebPushTest;
 
       const { publications } = yield* observeRedisPublications({

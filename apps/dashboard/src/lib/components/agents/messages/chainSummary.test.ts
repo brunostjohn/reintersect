@@ -25,6 +25,7 @@ const timing = {
 const facts = (overrides: Partial<ChainFacts> = {}): ChainFacts => ({
   usedApps: [],
   totalCalls: 0,
+  webSearchCalls: 0,
   connectedApps: [],
   questionCount: 0,
   ...overrides,
@@ -262,6 +263,23 @@ describe("getChainSummary", () => {
     ).toBe("Connected Gmail, then used it once.");
   });
 
+  it("reports web searches as a separate sentence from connected app use", () => {
+    expect(
+      getChainSummary(
+        facts({
+          durationMs: 36_000,
+          usedApps: ["Linear"],
+          totalCalls: 1,
+          webSearchCalls: 4,
+        }),
+        DEFAULT_WORKING_LINE,
+      ),
+    ).toBe("Worked for 36s. Searched the web 4 times. Used Linear once.");
+    expect(getChainSummary(facts({ webSearchCalls: 1 }), DEFAULT_WORKING_LINE)).toBe(
+      "Searched the web.",
+    );
+  });
+
   it("falls back to plain prose when the chain carries nothing worth naming", () => {
     expect(getChainSummary(facts(), DEFAULT_WORKING_LINE)).toBe("Worked on it.");
     expect(getChainSummary(facts({ durationMs: 0 }), DEFAULT_WORKING_LINE)).toBe("Worked on it.");
@@ -282,11 +300,11 @@ describe("getChainSummary", () => {
 
 describe("formatWorkingLabel", () => {
   it("shows the running clock, and omits it for the first second", () => {
-    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 12_000)).toBe("Working... (12s)");
-    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 95_000)).toBe("Working... (1m 35s)");
-    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 1000)).toBe("Working... (1s)");
-    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 200)).toBe("Working...");
-    expect(formatWorkingLabel(DEFAULT_WORKING_LINE)).toBe("Working...");
+    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 12_000)).toBe("Working… (12s)");
+    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 95_000)).toBe("Working… (1m 35s)");
+    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 1000)).toBe("Working… (1s)");
+    expect(formatWorkingLabel(DEFAULT_WORKING_LINE, 200)).toBe("Working…");
+    expect(formatWorkingLabel(DEFAULT_WORKING_LINE)).toBe("Working…");
   });
 
   it("carries a silly line through both the running clock and the settled sentence", () => {
@@ -298,13 +316,13 @@ describe("formatWorkingLabel", () => {
       throw new Error("Expected the shipped working lines");
     }
 
-    expect(formatWorkingLabel(cooking, 12_000)).toBe("Cooking... (12s)");
+    expect(formatWorkingLabel(cooking, 12_000)).toBe("Cooking… (12s)");
     expect(getChainSummary(facts({ durationMs: 12_000 }), cooking)).toBe("Cooked for 12s.");
     expect(
       getChainSummary(facts({ durationMs: 12_000, usedApps: ["Gmail"], totalCalls: 6 }), cooking),
     ).toBe("Cooked for 12s, used Gmail 6 times.");
     expect(getChainSummary(facts(), lockingIn)).toBe("Locked in on it.");
-    expect(formatWorkingLabel(lockingIn, 200)).toBe("Locking in...");
+    expect(formatWorkingLabel(lockingIn, 200)).toBe("Locking in…");
     expect(getChainSummary(facts({ durationMs: 12_000 }), rummaging)).toBe(
       "Rummaged Epstein's island for 12s.",
     );
@@ -314,13 +332,20 @@ describe("formatWorkingLabel", () => {
 describe("getRunSummary", () => {
   it("reports a plain finish when nothing else happened", () => {
     expect(
-      getRunSummary({ usedApps: [], totalCalls: 0, connectedApps: [], questionCount: 0 }),
+      getRunSummary({
+        usedApps: [],
+        totalCalls: 0,
+        webSearchCalls: 0,
+        connectedApps: [],
+        questionCount: 0,
+      }),
     ).toBe("Done.");
     expect(
       getRunSummary({
         durationMs: 72_000,
         usedApps: [],
         totalCalls: 0,
+        webSearchCalls: 0,
         connectedApps: [],
         questionCount: 0,
       }),
@@ -333,6 +358,7 @@ describe("getRunSummary", () => {
         durationMs: 72_000,
         usedApps: ["Linear"],
         totalCalls: 7,
+        webSearchCalls: 0,
         connectedApps: [],
         questionCount: 0,
       }),
@@ -342,6 +368,7 @@ describe("getRunSummary", () => {
         durationMs: 124_000,
         usedApps: ["Gmail", "Linear"],
         totalCalls: 12,
+        webSearchCalls: 0,
         connectedApps: [],
         questionCount: 2,
       }),
@@ -350,8 +377,27 @@ describe("getRunSummary", () => {
 
   it("never addresses the reader when counting questions", () => {
     expect(
-      getRunSummary({ usedApps: [], totalCalls: 0, connectedApps: [], questionCount: 1 }),
+      getRunSummary({
+        usedApps: [],
+        totalCalls: 0,
+        webSearchCalls: 0,
+        connectedApps: [],
+        questionCount: 1,
+      }),
     ).toBe("Done. Asked 1 question.");
+  });
+
+  it("gives web search its own sentence before connected app use", () => {
+    expect(
+      getRunSummary({
+        durationMs: 72_000,
+        usedApps: ["Linear"],
+        totalCalls: 1,
+        webSearchCalls: 4,
+        connectedApps: [],
+        questionCount: 0,
+      }),
+    ).toBe("Done in 1m 12s. Searched the web 4 times. Used Linear once.");
   });
 });
 

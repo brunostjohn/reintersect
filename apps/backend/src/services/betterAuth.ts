@@ -372,6 +372,49 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
 
             return org;
           }),
+          addMember: Effect.fn("betterAuth.organisation.addMember")(function* (opts: {
+            readonly userId: string;
+            readonly organizationId: string;
+            readonly role: "member" | "admin" | "owner";
+          }) {
+            const member = yield* Effect.tryPromise({
+              try: async () =>
+                await auth.api.addMember({
+                  body: {
+                    userId: opts.userId,
+                    organizationId: opts.organizationId,
+                    role: opts.role,
+                  },
+                }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to add member", originalError: error }),
+            });
+
+            if (!member) {
+              return yield* new BetterAuthError({
+                message: "Failed to add member",
+              });
+            }
+
+            return member;
+          }),
+          setActive: Effect.fn("betterAuth.organisation.setActive")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.setActiveOrganization>[0]>["body"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const organization = yield* Effect.tryPromise({
+              try: async () => await auth.api.setActiveOrganization({ headers, body: opts }),
+              catch: (error) =>
+                new BetterAuthError({
+                  message: "Failed to set active organization",
+                  originalError: error,
+                }),
+            });
+
+            return organization;
+          }),
         },
       };
     }),

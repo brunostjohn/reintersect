@@ -19,7 +19,7 @@
     runningMinDuration: Duration.millis(250),
     showFailedState: true,
     tooltips: {
-      running: "Copying...",
+      running: "Copying…",
       completed: "Copied!",
       idle: label,
       failed: "Copy failed. Try again.",

@@ -1,0 +1,28 @@
+export const CODING_TOOL_NAMES = [
+  "ListRepositories",
+  "OpenRepository",
+  "GetWorkStatus",
+  "ListFiles",
+  "ReadFile",
+  "SearchFiles",
+  "GitStatus",
+  "GitDiff",
+  "EditFile",
+  "CreateFile",
+  "DeleteFile",
+  "RunCommand",
+  "StartCommand",
+  "WaitCommand",
+  "CheckCommand",
+  "ReadCommandOutput",
+  "SendCommandInput",
+  "StopCommand",
+  "RunCode",
+  "PublishFiles",
+  "CommitChanges",
+  "SubmitDraftPullRequest",
+  "CheckPullRequest",
+  "SubmitWorkspaceConfigurationPullRequest",
+] as const;
+
+export type CodingToolName = (typeof CODING_TOOL_NAMES)[number];

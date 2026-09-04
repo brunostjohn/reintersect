@@ -34,7 +34,7 @@ export const withConversationFilter =
 
 export const withConversationRelated =
   (ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) =>
+  <TReturn>(q: Query<"memberAgentConversation", LiveSchema, TReturn>) =>
     q
       .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
       .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
@@ -43,6 +43,13 @@ export const withConversationRelated =
         share.related("member", (member) => member.related("user")),
       )
       .related("sharedWithCircles", (share) => share.related("team"));
+
+export const withCodingRelated = <TReturn>(
+  q: Query<"memberAgentConversation", LiveSchema, TReturn>,
+) =>
+  q.related("codingSandbox", (sandbox) =>
+    sandbox.related("repositories", (repository) => repository.orderBy("updatedAt", "desc")),
+  );
 
 export const agentMessageReactions = <
   T extends Query<"memberAgentConversationMessageReaction", LiveSchema>,
@@ -57,14 +64,21 @@ export const withEventMessageRelated =
       .related("userMessage", (message) =>
         message
           .related("author", (author) => author.related("user"))
+          .related("attachments", (attachment) =>
+            attachment.orderBy("position", "asc").related("fileUpload"),
+          )
           .related("reactions", agentMessageReactions),
       )
       .related("assistantMessage", (message) =>
         message
           .related("feedback", (feedback) => feedback.where("memberId", "=", ctx.memberId))
+          .related("attachments", (attachment) =>
+            attachment.orderBy("position", "asc").related("fileUpload"),
+          )
           .related("reactions", agentMessageReactions)
           .related("triggeredBy", (member) => member.related("user")),
-      );
+      )
+      .related("systemEvent");
 
 export const executeConversations =
   (ctx: WithMemberId) =>

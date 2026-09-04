@@ -15,6 +15,7 @@ describe("getAssistantMessageSegments", () => {
       {
         key: "chain-0",
         type: "chain",
+        complete: false,
         parts: [],
         startedAt: 1000,
         firstStepIndex: 0,
@@ -44,6 +45,7 @@ describe("getAssistantMessageSegments", () => {
       {
         key: "chain-0",
         type: "chain",
+        complete: false,
         parts: [
           { part: initial[1], partIndex: 1 },
           { part: initial[3], partIndex: 3 },
@@ -57,6 +59,139 @@ describe("getAssistantMessageSegments", () => {
       key: "chain-0",
       parts: [{ partIndex: 1 }, { partIndex: 3 }, { partIndex: 4 }],
     });
+  });
+
+  it("shows repository cloning and coding work while hiding infrastructure calls", () => {
+    const messageParts = parts(
+      { type: "tool-ListRepositories", state: "output-available", toolCallId: "repos", output: {} },
+      { type: "tool-OpenRepository", state: "output-available", toolCallId: "open", output: {} },
+      {
+        type: "tool-ReadFile",
+        state: "output-available",
+        toolCallId: "read",
+        input: { path: "src/index.ts" },
+        output: {},
+      },
+      {
+        type: "tool-RunCommand",
+        state: "input-available",
+        toolCallId: "command",
+        input: { command: "pnpm test" },
+      },
+      {
+        type: "tool-WaitCommand",
+        state: "output-available",
+        toolCallId: "wait",
+        input: { commandId: "command-1" },
+        output: {},
+      },
+      {
+        type: "tool-CheckCommand",
+        state: "output-available",
+        toolCallId: "check",
+        input: { commandId: "command-1" },
+        output: {},
+      },
+    );
+
+    expect(getAssistantMessageSegments(messageParts)).toMatchObject([
+      { type: "chain", parts: [{ partIndex: 1 }, { partIndex: 2 }, { partIndex: 3 }] },
+    ]);
+  });
+
+  it("renders each exact file change once when later tools return cumulative diffs", () => {
+    const repeatedChange = {
+      path: "src/index.ts",
+      status: "modified",
+      patch: "diff --git a/src/index.ts b/src/index.ts\n-old\n+new",
+      binary: false,
+      additions: 1,
+      deletions: 1,
+      beforeHash: "before",
+      afterHash: "after",
+    };
+    const secondChange = {
+      ...repeatedChange,
+      path: "src/other.ts",
+      patch: "diff --git a/src/other.ts b/src/other.ts\n-old\n+new",
+    };
+    const messageParts = parts(
+      {
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit-1",
+        output: { summary: "Edited files", changes: [repeatedChange] },
+      },
+      {
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit-2",
+        output: { summary: "Edited files", changes: [repeatedChange, secondChange] },
+      },
+      {
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit-3",
+        output: { summary: "Edited files", changes: [repeatedChange, secondChange] },
+      },
+    );
+
+    const [segment] = getAssistantMessageSegments(messageParts);
+
+    expect(segment?.type).toBe("chain");
+    if (segment?.type !== "chain") return;
+
+    expect(segment.parts).toHaveLength(2);
+    expect(segment.parts[0]?.part).toMatchObject({
+      output: { changes: [{ path: "src/index.ts" }] },
+    });
+    expect(segment.parts[1]?.part).toMatchObject({
+      output: { changes: [{ path: "src/other.ts" }] },
+    });
+  });
+
+  it("deduplicates the same edit when only Git patch metadata changes", () => {
+    const change = {
+      path: "src/index.ts",
+      status: "modified",
+      patch:
+        "diff --git a/src/index.ts b/src/index.ts\nindex 1111111..2222222 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -1 +1 @@\n-old\n+new",
+      binary: false,
+      additions: 1,
+      deletions: 1,
+    };
+    const repeated = {
+      ...change,
+      patch: change.patch.replace("1111111..2222222", "3333333..4444444"),
+    };
+    const messageParts = parts(
+      {
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit-1",
+        output: { summary: "+1 -1", changes: [change] },
+      },
+      {
+        type: "tool-GitDiff",
+        state: "output-available",
+        toolCallId: "diff-1",
+        output: { summary: "+1 -1", changes: [repeated] },
+      },
+      {
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit-2",
+        output: { summary: "+1 -1", changes: [repeated] },
+      },
+    );
+
+    const [segment] = getAssistantMessageSegments(messageParts);
+
+    expect(segment?.type).toBe("chain");
+    if (segment?.type !== "chain") return;
+
+    expect(segment.parts).toHaveLength(2);
+    expect(segment.parts.map(({ partIndex }) => partIndex)).toEqual([0, 1]);
   });
 
   it("keeps the opening timestamp when later steps extend the same chain", () => {
@@ -206,10 +341,15 @@ describe("dropDanglingChainSegment", () => {
       { type: "reasoning", state: "done", text: "**Regrouping**" },
     );
 
-    expect(getAssistantMessageSegments(messageParts).map(({ type }) => type)).toEqual([
-      "chain",
-      "update",
-      "chain",
+    expect(
+      getAssistantMessageSegments(messageParts).map((segment) => ({
+        type: segment.type,
+        complete: segment.type === "chain" ? segment.complete : undefined,
+      })),
+    ).toEqual([
+      { type: "chain", complete: true },
+      { type: "update", complete: undefined },
+      { type: "chain", complete: false },
     ]);
   });
 

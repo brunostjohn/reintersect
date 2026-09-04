@@ -122,7 +122,7 @@
       </p>
     {:else if clipboardBlocked}
       <p class="text-[13px] text-muted-foreground">
-        Your browser wouldn't share the clipboard — paste with
+        Your browser wouldn't share the clipboard. Paste with
         {navigator.platform.includes("Mac")
           ? "⌘V"
           : "Ctrl+V"}
@@ -130,7 +130,7 @@
       </p>
     {:else if fromDeadPage}
       <p class="text-[13px] text-muted-foreground">
-        Copy the whole address from that tab, error page and all — the code is in there.
+        Copy the whole address from that tab, error page and all. The code is in there.
       </p>
     {:else}
       <p class="text-[13px] text-muted-foreground">

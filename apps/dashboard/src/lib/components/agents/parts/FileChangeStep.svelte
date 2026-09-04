@@ -1,0 +1,87 @@
+<script lang="ts">
+  import type { CodingToolName, FileChange } from "./codingActivity";
+  import type { CodingLabelSegment } from "./codingLabels";
+  import AgentDiffBlock from "./AgentDiffBlock.svelte";
+  import ChainStep from "./ChainStep.svelte";
+  import PartActivity from "./PartActivity.svelte";
+
+  interface Props {
+    change: FileChange;
+    operation: CodingToolName;
+    isLast: boolean;
+    shimmer: boolean;
+  }
+
+  const { change, operation, isLast, shimmer }: Props = $props();
+
+  const FILE_CHANGE_VERBS = {
+    created: "Created",
+    deleted: "Deleted",
+    modified: "Edited",
+    renamed: "Renamed",
+  } as const;
+
+  const baseName = (path: string) => path.split("/").at(-1) ?? path;
+
+  const fileName = $derived(baseName(change.path));
+  const editing = $derived(operation === "EditFile");
+  const labelParts: CodingLabelSegment[] = $derived(
+    change.status === "renamed" && change.previousPath
+      ? [
+          { text: "Renamed ", kind: "text" },
+          { text: baseName(change.previousPath), kind: "subject" },
+          { text: " → ", kind: "text" },
+          { text: fileName, kind: "subject" },
+          { text: ".", kind: "text" },
+        ]
+      : [
+          { text: `${FILE_CHANGE_VERBS[change.status]} `, kind: "text" },
+          { text: fileName, kind: "subject" },
+          { text: ".", kind: "text" },
+        ],
+  );
+  const activity = $derived({
+    icon: { type: editing ? "pencil" : "file" } as const,
+    label: labelParts.map(({ text }) => text).join(""),
+    labelParts,
+  });
+  const expandable = $derived(change.binary || change.patch.includes("@@"));
+
+  let open = $state(false);
+</script>
+
+{#snippet detail()}
+  {#if change.binary}
+    <p class="text-muted-foreground py-2 text-xs">Binary files don't have a text diff.</p>
+  {:else if change.patch}
+    <AgentDiffBlock
+      patch={change.patch}
+      path={change.path}
+      additions={change.additions}
+      deletions={change.deletions}
+    />
+  {/if}
+{/snippet}
+
+{#snippet suffix()}
+  {#if change.binary}
+    <span class="text-muted-foreground rounded-full border px-1.5 text-[10px] leading-4">
+      Binary
+    </span>
+  {:else}
+    {#if change.additions > 0}
+      <span class="font-mono text-[13px] text-emerald-600 tabular-nums dark:text-emerald-400">
+        +{change.additions}
+      </span>
+    {/if}
+    {#if change.deletions > 0}
+      <span class="font-mono text-[13px] text-red-600 tabular-nums dark:text-red-400">
+        −{change.deletions}
+      </span>
+    {/if}
+  {/if}
+{/snippet}
+
+<ChainStep {isLast} {expandable} {detail} {open} onOpenChange={(next) => (open = next)}>
+  <PartActivity {activity} {shimmer} {suffix} />
+</ChainStep>

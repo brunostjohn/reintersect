@@ -2,7 +2,11 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  AiObservabilityTestLayer,
+  AnalyticsTestLayer,
+  PosthogTest,
+} from "@reintersect/effect/test";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { Notifications } from "#exports/services/notifications";
@@ -54,6 +58,7 @@ describe("ComposePostDecision", () => {
       }),
       OpenRouterStub,
       AiObservabilityTestLayer,
+      AnalyticsTestLayer,
     );
 
     return Effect.gen(function* () {
@@ -93,7 +98,7 @@ describe("ComposePostDecision", () => {
       expect(trace).toMatchObject({
         distinctId: "user-1",
         event: "$ai_trace",
-        groups: { company: "org-1", team: "team-1" },
+        groups: { organization: "org-1", team: "team-1" },
         properties: {
           $ai_trace_id: "run-1",
           $ai_session_id: "post-1",

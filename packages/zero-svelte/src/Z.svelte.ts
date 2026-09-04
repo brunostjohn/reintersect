@@ -295,7 +295,7 @@ export class Z<
     if (dev) {
       const hashery = new Hashery();
 
-      const stringified = fjsh.stringify(mr.args);
+      const stringified = fjsh.stringify(JSON.parse(JSON.stringify(mr.args ?? null)));
       const hash = hashery.toHashSync(`${mr.mutator.mutatorName}-${stringified}`);
 
       const mutateLogEntry = {

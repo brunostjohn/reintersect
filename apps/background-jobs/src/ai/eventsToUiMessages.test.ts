@@ -15,6 +15,7 @@ import { eventsToUiMessages } from "#ai/eventsToUiMessages";
 
 const single = { attributeSenders: false };
 const shared = { attributeSenders: true };
+const coding = { attributeSenders: false, codingEnabled: true };
 const ada: AgentConversationUserMessageRow["author"]["user"] = {
   firstName: "Ada",
   lastName: "Lovelace",
@@ -40,6 +41,25 @@ const userEvent = (id: string, text: string, author = ada): AgentConversationEve
   id,
   sortPath: id,
   userMessage: { id: `user-${id}`, content: paragraph(text), author: { user: author } },
+});
+
+const attachedEvent = (
+  id: string,
+  text: string,
+  objectUrls: readonly string[],
+): AgentConversationEventRow => ({
+  ...emptyEvent,
+  id,
+  sortPath: id,
+  userMessage: {
+    id: `user-${id}`,
+    content: paragraph(text),
+    author: { user: ada },
+    attachments: objectUrls.map((objectUrl, position) => ({
+      position: objectUrls.length - position,
+      fileUpload: { objectUrl },
+    })),
+  },
 });
 
 const assistantEvent = (id: string, text: string): AgentConversationEventRow => ({
@@ -201,6 +221,63 @@ describe("eventsToUiMessages", () => {
     expect(textOf(message as AgentUIMessage)).toBe("hello");
   });
 
+  describe("with attachments", () => {
+    const key = (name: string) => `org-1/conversation-1/user-01/file-1-${name}`;
+
+    it("lists mounted paths derived from the stored object key in position order", () => {
+      const [message] = eventsToUiMessages(
+        [attachedEvent("01", "look at these", [key("second.png"), key("first.png")])],
+        coding,
+      );
+
+      expect(textOf(message as AgentUIMessage)).toBe(
+        [
+          SYSTEM_METADATA_OPEN_TAG,
+          "Attachments were included with this message. They are available inside a coding sandbox at:",
+          "/mnt/reintersect-attachments/user-01/file-1-first.png",
+          "/mnt/reintersect-attachments/user-01/file-1-second.png",
+          SYSTEM_METADATA_CLOSE_TAG,
+          "",
+          "look at these",
+        ].join("\n"),
+      );
+    });
+
+    it("omits the mount block when coding is not enabled for the turn", () => {
+      const [message] = eventsToUiMessages(
+        [attachedEvent("01", "look at these", [key("first.png")])],
+        single,
+      );
+
+      expect(textOf(message as AgentUIMessage)).toBe("look at these");
+    });
+
+    it("skips a key that carries no path below the conversation prefix", () => {
+      const [message] = eventsToUiMessages(
+        [attachedEvent("01", "look at these", ["org-1/conversation-1"])],
+        coding,
+      );
+
+      expect(textOf(message as AgentUIMessage)).toBe("look at these");
+    });
+
+    it("keeps an attachment-only message alive through its mount block", () => {
+      const event = attachedEvent("01", "", [key("first.png")]);
+      event.userMessage = {
+        id: "user-01",
+        author: { user: ada },
+        content: { type: "doc", content: [] },
+        attachments: [{ position: 0, fileUpload: { objectUrl: key("first.png") } }],
+      };
+
+      const [message] = eventsToUiMessages([event], coding);
+
+      expect(textOf(message as AgentUIMessage)).toContain(
+        "/mnt/reintersect-attachments/user-01/file-1-first.png",
+      );
+    });
+  });
+
   describe("in a shared conversation", () => {
     it("opens each user message with its sender", () => {
       const [message] = eventsToUiMessages([userEvent("01", "hello")], shared);
@@ -307,5 +384,15 @@ describe("stripSystemMetadata", () => {
 
   it("leaves text without a block untouched", () => {
     expect(stripSystemMetadata("hello\n\nworld")).toBe("hello\n\nworld");
+  });
+});
+
+describe("system events with empty bodies", () => {
+  it("drops a system event whose rendered body is empty", () => {
+    const events = [userEvent("01", "hi"), systemEvent("02", ""), assistantEvent("03", "hello")];
+    const messages = eventsToUiMessages(events, single);
+
+    expect(messages).toHaveLength(2);
+    expect(textOf(messages[0] as AgentUIMessage)).toBe("hi");
   });
 });

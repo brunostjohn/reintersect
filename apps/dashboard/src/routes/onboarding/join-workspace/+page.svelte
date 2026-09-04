@@ -11,7 +11,7 @@
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
-  import { createAuthQuery } from "$lib/components/authQuery";
+  import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
@@ -21,7 +21,6 @@
   const pendingInviteStorageKey = "reintersect::pendingInviteId";
 
   const qc = useQueryClient();
-  const authQuery = createAuthQuery();
   const logoutMutation = createLogoutMutation();
   const inviteId = page.state.inviteId ?? localStorage.getItem(pendingInviteStorageKey);
 
@@ -84,17 +83,24 @@
             }),
         });
 
+        yield* Effect.sync(() =>
+          Option.match(Option.fromNullable(acceptInviteResult.landingPath), {
+            onNone: () => sessionStorage.removeItem(ONBOARDING_FINISH_PATH_STORAGE_KEY),
+            onSome: (path) => sessionStorage.setItem(ONBOARDING_FINISH_PATH_STORAGE_KEY, path),
+          }),
+        );
+
         return acceptInviteResult;
       }),
       onSuccess: async () => {
         localStorage.removeItem(pendingInviteStorageKey);
         await qc.invalidateQueries({ queryKey: ["authContext"] });
         await qc.refetchQueries({ queryKey: ["authContext"] });
-        await goto(resolve("/"));
+        await goto(resolve("/onboarding/plan"));
       },
       onError: (e) => {
         captureException(e);
-        toast.error("Failed to join workspace");
+        toast.error("Couldn't join the workspace. Try again.");
       },
     }),
   );
@@ -113,10 +119,10 @@
     value ? Option.getOrNull(value) : null;
 </script>
 
-<div class="align-center flex h-full w-full flex-row justify-center gap-4">
+<div class="align-center flex min-h-full w-full flex-row justify-center gap-4">
   <div class="min-w-md my-auto flex w-full max-w-sm flex-col gap-6 pb-24">
     <div class="flex flex-col items-center gap-6 text-center">
-      <BrandHeader description="We've got an invite for you." />
+      <BrandHeader description="You have an invite." />
 
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinWorkspaceOrg">
         <OrgAvatarWrapper
@@ -157,7 +163,7 @@
             {#if logoutMutation.isPending}
               Signing out…
             {:else}
-              not {authQuery.data?.user?.email}?
+              Use a different account
             {/if}
           </button>
         </div>

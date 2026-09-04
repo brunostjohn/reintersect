@@ -1,5 +1,6 @@
-import { EXECUTE_SYSTEM_EVENT_KIND } from "@reintersect/database";
+import { COMPACTION_SYSTEM_EVENT_KIND, EXECUTE_SYSTEM_EVENT_KIND } from "@reintersect/database";
 import {
+  CompactionSystemEventDataSchema,
   ExecuteSystemEventDataSchema,
   SummarySystemEventDataSchema,
 } from "@reintersect/effect/schema";
@@ -49,6 +50,12 @@ const summaryBody = (options: RenderSystemEventOptions) =>
     Effect.mapError(() => invalidData(options)),
   );
 
+const compactionBody = (options: RenderSystemEventOptions) =>
+  Schema.decodeUnknown(CompactionSystemEventDataSchema)(options.event.data).pipe(
+    Effect.map((data) => (data.status === "done" ? data.summary : "")),
+    Effect.mapError(() => invalidData(options)),
+  );
+
 const executeBody = (options: RenderSystemEventOptions) =>
   Schema.decodeUnknown(ExecuteSystemEventDataSchema)(options.event.data).pipe(
     Effect.mapError(() => invalidData(options)),
@@ -70,6 +77,7 @@ export const renderSystemEvent = Effect.fn("ai.renderSystemEvent")(
   (options: RenderSystemEventOptions) =>
     Match.value(options.event.kind).pipe(
       Match.when(EXECUTE_SYSTEM_EVENT_KIND, () => executeBody(options)),
+      Match.when(COMPACTION_SYSTEM_EVENT_KIND, () => compactionBody(options)),
       Match.orElse(() => summaryBody(options)),
       Effect.map((body) => ({ id: options.event.id, kind: options.event.kind, body })),
     ),

@@ -11,6 +11,7 @@ import {
 } from "#errors/index";
 import { Composio } from "#services/composio/index";
 import { refreshCredentials } from "#services/integrations/refreshCredentials";
+import { AnalyticsTestLayer } from "#testFixtures/analytics";
 import { RedisTestLayer } from "#testFixtures/redis";
 
 type GithubSpecifics = IntegrationSpecificsWithoutDBKeys<"Github">;
@@ -20,6 +21,10 @@ type Exchange = (
 ) => Effect.Effect<RefreshOutcome, IntegrationAdapterError>;
 
 const CONNECTION_ID = "conn_refresh";
+
+const ORG_ID = "org_refresh";
+
+const USER_ID = "usr_refresh";
 
 const STALE = new Date("2020-01-01T00:00:00.000Z");
 
@@ -165,6 +170,7 @@ const run = ({
         composioLayer(recorder),
         Layer.orDie(RedisTestLayer),
         HttpClientStub,
+        AnalyticsTestLayer,
       ),
     ),
   );

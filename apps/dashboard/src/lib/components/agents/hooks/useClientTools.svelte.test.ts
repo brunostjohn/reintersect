@@ -42,20 +42,44 @@ const declined = {
   answers: [{ question: "Which inbox?", selected: "skipped" }],
 };
 
-const makeChat = () => ({
-  messages: [pendingQuestion],
+const askerCopy = {
+  ...pendingQuestion,
+  parts: [{ type: "step-start", startedAt: 1000 }, ...pendingQuestion.parts],
+} as unknown as AgentUIMessage;
+
+const answeredElsewhere = {
+  ...pendingQuestion,
+  parts: pendingQuestion.parts.map((part) => ({
+    ...part,
+    state: "output-available",
+    output: declined,
+  })),
+} as unknown as AgentUIMessage;
+
+const makeChat = (messages: AgentUIMessage[] = [pendingQuestion]) => ({
+  messages,
   status: "ready",
   addToolOutput: vi.fn(async () => {}),
   sendMessage: vi.fn(async () => {}),
 });
 
-const createState = (chat: ReturnType<typeof makeChat>, isGenerating = false) => {
+interface StateOptions {
+  chat: ReturnType<typeof makeChat>;
+  messagesFromZero?: AgentUIMessage[];
+  isGenerating?: boolean;
+}
+
+const createState = ({
+  chat,
+  messagesFromZero = [pendingQuestion],
+  isGenerating = false,
+}: StateOptions) => {
   const holder: { state?: ReturnType<typeof useClientTools> } = {};
 
   const cleanup = $effect.root(() => {
     holder.state = useClientTools(() => ({
       chat: chat as unknown as Chat<AgentUIMessage>,
-      messagesFromZero: [pendingQuestion],
+      messagesFromZero,
       isGenerating,
     }));
   });
@@ -67,7 +91,7 @@ const createState = (chat: ReturnType<typeof makeChat>, isGenerating = false) =>
 };
 
 const createPending = (chat: ReturnType<typeof makeChat>) => {
-  const { cleanup, state } = createState(chat);
+  const { cleanup, state } = createState({ chat });
   const { pending } = state;
 
   if (!pending) throw new Error("Expected a pending client tool");
@@ -102,7 +126,19 @@ describe("useClientTools", () => {
   });
 
   it("offers nothing to resolve while the generation that asked still holds the conversation", () => {
-    const { cleanup, state } = createState(makeChat(), true);
+    const { cleanup, state } = createState({ chat: makeChat(), isGenerating: true });
+
+    expect(state.pending).toBeUndefined();
+    expect(state.promptBlocked).toBe(false);
+
+    cleanup();
+  });
+
+  it("releases the asker once another participant answers the question", () => {
+    const { cleanup, state } = createState({
+      chat: makeChat([askerCopy]),
+      messagesFromZero: [answeredElsewhere],
+    });
 
     expect(state.pending).toBeUndefined();
     expect(state.promptBlocked).toBe(false);

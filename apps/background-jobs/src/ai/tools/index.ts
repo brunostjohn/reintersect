@@ -3,6 +3,7 @@ export * from "./checkConnections";
 export * from "./getCircles";
 export * from "./getConversation";
 export * from "./getConversations";
+export * from "./getRecentActivity";
 export * from "./reintersectToolkit";
 export * from "./reportProgress";
 export * from "./searchReintersect";

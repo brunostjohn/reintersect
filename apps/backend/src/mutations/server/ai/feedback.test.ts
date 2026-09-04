@@ -1,3 +1,4 @@
+import type { AgentMessageFeedbackRating } from "@reintersect/effect/schema";
 import type { EventMessage } from "posthog-node";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -9,7 +10,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import {
   createServerTestLayer,
   MockConfigProvider,
@@ -23,6 +24,13 @@ const brunoContext = {
   orgId: REINTERSECT_ORG_ID,
   userId: BRUNO_USER_ID,
 };
+
+const SURVEY_ID = "0192f6a4-6a1e-7000-8000-0f2b9c3d4e5f";
+
+const surveyConfigProvider = (surveyId: string) =>
+  ConfigProvider.fromMap(new Map([["POSTHOG_AI_FEEDBACK_SURVEY_ID", surveyId]])).pipe(
+    ConfigProvider.orElse(() => MockConfigProvider),
+  );
 
 interface SeedTurnOptions {
   readonly traceId?: string | undefined;
@@ -88,35 +96,48 @@ interface SeededTurn {
   readonly assistantMessageId: string;
 }
 
-const feedbackArgs = (turn: SeededTurn, reason: string | null) => ({
-  id: createId(),
+interface FeedbackArgsOptions {
+  readonly id?: string;
+  readonly rating: AgentMessageFeedbackRating;
+  readonly reason: string | null;
+}
+
+const feedbackArgs = (
+  turn: SeededTurn,
+  { id = createId(), rating, reason }: FeedbackArgsOptions,
+) => ({
+  id,
   conversationId: turn.conversationId,
   assistantMessageId: turn.assistantMessageId,
-  rating: "Up" as const,
+  rating,
   reason,
 });
 
 const eventNamed = (events: ReadonlyArray<EventMessage>, name: string) =>
   events.find((event) => event.event === name);
 
-const withServerDeps = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.provide(createServerTestLayer({ seed: true })),
-    Effect.withConfigProvider(MockConfigProvider),
-  );
+const eventsNamed = (events: ReadonlyArray<EventMessage>, name: string) =>
+  events.filter((event) => event.event === name);
+
+const withServerDeps =
+  (configProvider: ConfigProvider.ConfigProvider = MockConfigProvider) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.withConfigProvider(configProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    );
 
 describe("[zero.server] ai.setMessageFeedback", () => {
-  it.effect("links product and native feedback events to the assistant message's trace", () =>
+  it.effect("captures a completed thumbs survey response on the assistant message's trace", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
       const turn = yield* seedTurn({ traceId: "stream-1" });
+      const args = feedbackArgs(turn, { rating: "Up", reason: null });
 
-      yield* runMutator(aiServerMutators.setMessageFeedback, {
-        args: feedbackArgs(turn, "Nice"),
-        ctx: brunoContext,
-      });
+      yield* runMutator(aiServerMutators.setMessageFeedback, { args, ctx: brunoContext });
 
       const events = yield* posthog.getCapturedEvents;
+      const survey = eventNamed(events, "survey sent");
 
       expect(eventNamed(events, "agent_message_feedback")).toMatchObject({
         distinctId: BRUNO_USER_ID,
@@ -124,54 +145,71 @@ describe("[zero.server] ai.setMessageFeedback", () => {
           conversation_id: turn.conversationId,
           message_id: turn.assistantMessageId,
           rating: "Up",
-          reason: "Nice",
           $ai_trace_id: "stream-1",
         },
       });
-      expect(eventNamed(events, "$ai_metric")).toMatchObject({
+      expect(survey).toMatchObject({
         distinctId: BRUNO_USER_ID,
-        groups: { company: REINTERSECT_ORG_ID },
+        groups: { organization: REINTERSECT_ORG_ID },
         properties: {
+          $survey_id: SURVEY_ID,
+          $survey_submission_id: args.id,
+          $survey_completed: true,
+          $survey_response: 1,
           $ai_trace_id: "stream-1",
           $ai_session_id: turn.conversationId,
-          $ai_metric_name: "rating",
-          $ai_metric_value: "up",
           conversation_id: turn.conversationId,
           message_id: turn.assistantMessageId,
           member_id: BRUNO_MEMBER_ID,
           workspace_id: REINTERSECT_ORG_ID,
         },
       });
-      expect(eventNamed(events, "$ai_feedback")).toMatchObject({
-        properties: { $ai_trace_id: "stream-1", $ai_feedback_text: "Nice" },
-      });
-    }).pipe(withServerDeps),
+      expect(survey?.properties).not.toHaveProperty("$survey_response_1");
+      expect(eventNamed(events, "$ai_metric")).toBeUndefined();
+      expect(eventNamed(events, "$ai_feedback")).toBeUndefined();
+    }).pipe(withServerDeps(surveyConfigProvider(SURVEY_ID))),
   );
 
-  it.effect("omits the feedback text event when no reason was given", () =>
+  it.effect("re-sends the thumbs answer with the reason under the same submission", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
       const turn = yield* seedTurn({ traceId: "stream-1" });
+      const id = createId();
 
       yield* runMutator(aiServerMutators.setMessageFeedback, {
-        args: feedbackArgs(turn, null),
+        args: feedbackArgs(turn, { id, rating: "Down", reason: null }),
+        ctx: brunoContext,
+      });
+      yield* runMutator(aiServerMutators.setMessageFeedback, {
+        args: feedbackArgs(turn, { id, rating: "Down", reason: "Hallucinated the API" }),
         ctx: brunoContext,
       });
 
-      const events = yield* posthog.getCapturedEvents;
+      const surveys = eventsNamed(yield* posthog.getCapturedEvents, "survey sent");
 
-      expect(eventNamed(events, "$ai_metric")).toBeDefined();
-      expect(eventNamed(events, "$ai_feedback")).toBeUndefined();
-    }).pipe(withServerDeps),
+      expect(surveys).toHaveLength(2);
+      expect(surveys[0]?.properties).toMatchObject({
+        $survey_submission_id: id,
+        $survey_response: 2,
+        $survey_completed: true,
+      });
+      expect(surveys[0]?.properties).not.toHaveProperty("$survey_response_1");
+      expect(surveys[1]?.properties).toMatchObject({
+        $survey_submission_id: id,
+        $survey_response: 2,
+        $survey_response_1: "Hallucinated the API",
+        $survey_completed: true,
+      });
+    }).pipe(withServerDeps(surveyConfigProvider(SURVEY_ID))),
   );
 
-  it.effect("keeps the product event and skips native events without a trace id", () =>
+  it.effect("keeps the product event and skips the survey without a trace id", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
       const turn = yield* seedTurn();
 
       yield* runMutator(aiServerMutators.setMessageFeedback, {
-        args: feedbackArgs(turn, "Nice"),
+        args: feedbackArgs(turn, { rating: "Up", reason: "Nice" }),
         ctx: brunoContext,
       });
 
@@ -180,18 +218,53 @@ describe("[zero.server] ai.setMessageFeedback", () => {
 
       expect(feedback).toBeDefined();
       expect(feedback?.properties).not.toHaveProperty("$ai_trace_id");
-      expect(eventNamed(events, "$ai_metric")).toBeUndefined();
-      expect(eventNamed(events, "$ai_feedback")).toBeUndefined();
-    }).pipe(withServerDeps),
+      expect(eventNamed(events, "survey sent")).toBeUndefined();
+    }).pipe(withServerDeps(surveyConfigProvider(SURVEY_ID))),
+  );
+
+  it.effect("skips the survey when no survey id is configured", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const turn = yield* seedTurn({ traceId: "stream-1" });
+
+      yield* runMutator(aiServerMutators.setMessageFeedback, {
+        args: feedbackArgs(turn, { rating: "Up", reason: null }),
+        ctx: brunoContext,
+      });
+
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(eventNamed(events, "agent_message_feedback")?.properties).toMatchObject({
+        $ai_trace_id: "stream-1",
+      });
+      expect(eventNamed(events, "survey sent")).toBeUndefined();
+    }).pipe(withServerDeps()),
+  );
+
+  it.effect("ignores a malformed survey id without failing the mutation", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const turn = yield* seedTurn({ traceId: "stream-1" });
+
+      yield* runMutator(aiServerMutators.setMessageFeedback, {
+        args: feedbackArgs(turn, { rating: "Down", reason: null }),
+        ctx: brunoContext,
+      });
+
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(eventNamed(events, "agent_message_feedback")).toBeDefined();
+      expect(eventNamed(events, "survey sent")).toBeUndefined();
+    }).pipe(withServerDeps(surveyConfigProvider("not-a-uuid"))),
   );
 });
 
 describe("[zero.server] ai.clearMessageFeedback", () => {
-  it.effect("carries the trace id on the cleared event", () =>
+  it.effect("carries the trace id on the cleared event without a survey retraction", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
       const turn = yield* seedTurn({ traceId: "stream-1" });
-      const args = feedbackArgs(turn, null);
+      const args = feedbackArgs(turn, { rating: "Up", reason: null });
 
       yield* runMutator(aiServerMutators.setMessageFeedback, { args, ctx: brunoContext });
       yield* runMutator(aiServerMutators.clearMessageFeedback, {
@@ -208,6 +281,7 @@ describe("[zero.server] ai.clearMessageFeedback", () => {
           $ai_trace_id: "stream-1",
         },
       });
-    }).pipe(withServerDeps),
+      expect(eventsNamed(events, "survey sent")).toHaveLength(1);
+    }).pipe(withServerDeps(surveyConfigProvider(SURVEY_ID))),
   );
 });

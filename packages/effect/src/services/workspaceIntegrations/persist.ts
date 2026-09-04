@@ -6,6 +6,8 @@ import type { IntegrationAccountIdentity } from "#types/integrations";
 import type { WorkspaceSpecificsWithoutDBKeys } from "#types/workspaceIntegrations";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Option } from "effect";
+import { integrationToolkitSlug } from "#schema/integrations";
+import { AnalyticsService } from "#services/analytics/index";
 import { dbFailure } from "#services/integrations/failures";
 import { tokenExpiryOf } from "#services/integrations/utils";
 import { WORKSPACE_GITHUB_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/github/constants";
@@ -118,21 +120,45 @@ export const updateWorkspaceSpecifics = Effect.fn("workspaceIntegrations.persist
 export interface RecordWorkspaceRefreshFailureOptions {
   readonly orgId: string;
   readonly provider: IntegrationProvider;
+  readonly reason: string;
 }
 
 export const recordWorkspaceRefreshFailure = Effect.fn(
   "workspaceIntegrations.persist.recordRefreshFailure",
-)(function* ({ orgId, provider }: RecordWorkspaceRefreshFailureOptions) {
+)(function* ({ orgId, provider, reason }: RecordWorkspaceRefreshFailureOptions) {
   const db = yield* PrismaService;
+  const analytics = yield* AnalyticsService;
 
   const now = yield* Clock.currentTimeMillis;
 
-  yield* db.workspaceIntegration
+  const stamped = yield* db.workspaceIntegration
     .updateMany({
-      where: { organizationId: orgId, provider },
+      where: { organizationId: orgId, provider, refreshFailedAt: null },
       data: { refreshFailedAt: new Date(now) },
     })
     .pipe(Effect.mapError(dbFailure));
+
+  if (stamped.count === 0) return;
+
+  const owner = yield* db.member
+    .findFirst({
+      where: { deactivated: false, organizationId: orgId, role: "owner" },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, userId: true },
+    })
+    .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));
+
+  yield* Option.match(owner, {
+    onNone: () => Effect.void,
+    onSome: (member) =>
+      analytics
+        .forSubject({ memberId: member.id, orgId, userId: member.userId })
+        .capture("connection_refresh_failed", {
+          toolkit_slug: integrationToolkitSlug(provider),
+          scope: "workspace",
+          reason,
+        }),
+  });
 });
 
 export interface RecordWorkspaceComposioAccountOptions {

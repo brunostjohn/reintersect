@@ -1,0 +1,42 @@
+const REDACTED = "[Redacted]";
+
+const SECRET_ASSIGNMENT =
+  /(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth(?:orization)?|cookie|client[_-]?secret|password|passwd|secret|token)\b\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const JSON_SECRET =
+  /(["'](?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth(?:orization)?|cookie|client[_-]?secret|password|passwd|secret|token)["']\s*:\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi;
+const URL_CREDENTIALS = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi;
+const BEARER_TOKEN = /(\bBearer\s+)[A-Za-z0-9._~+/-]+=*/gi;
+const SECRET_TOKEN =
+  /\b(?:github_pat_[A-Za-z0-9_]+|gh[opsu]_[A-Za-z0-9]+|sk-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]+|xox[baprs]-[A-Za-z0-9-]+|AKIA[A-Z0-9]{16})\b/g;
+const PRIVATE_KEY = /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g;
+
+const redactedValue = (value: string) => {
+  if (value.startsWith('"')) return `"${REDACTED}"`;
+  if (value.startsWith("'")) return `'${REDACTED}'`;
+
+  return REDACTED;
+};
+
+export const redactExactValues = (value: string, sensitiveValues: Iterable<string>) =>
+  [...new Set(sensitiveValues)]
+    .filter((sensitiveValue) => sensitiveValue.length > 0)
+    .sort((left, right) => right.length - left.length)
+    .reduce((redacted, sensitiveValue) => redacted.replaceAll(sensitiveValue, REDACTED), value);
+
+export const redactSecrets = (value: string, sensitiveValues: Iterable<string> = []) =>
+  redactExactValues(value, sensitiveValues)
+    .replace(
+      PRIVATE_KEY,
+      (privateKey) => `${REDACTED}${"\n".repeat(privateKey.split("\n").length - 1)}`,
+    )
+    .replace(URL_CREDENTIALS, `$1${REDACTED}@`)
+    .replace(BEARER_TOKEN, `$1${REDACTED}`)
+    .replace(
+      JSON_SECRET,
+      (_, prefix: string, secretValue: string) => `${prefix}${redactedValue(secretValue)}`,
+    )
+    .replace(
+      SECRET_ASSIGNMENT,
+      (_, prefix: string, secretValue: string) => `${prefix}${redactedValue(secretValue)}`,
+    )
+    .replace(SECRET_TOKEN, REDACTED);

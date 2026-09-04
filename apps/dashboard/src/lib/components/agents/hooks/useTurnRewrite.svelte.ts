@@ -10,6 +10,7 @@ import { captureException } from "@sentry/sveltekit";
 interface UseTurnRewriteInputs {
   chat: Chat<AgentUIMessage>;
   conversationId: string | undefined;
+  latestTurnCompacted: boolean;
   messageMeta: ReadonlyMap<string, ConversationMessageMeta>;
   turnSettled: boolean;
   uiMessages: AgentUIMessage[];
@@ -30,9 +31,9 @@ export class TurnRewriteState {
   }
 
   get canRewrite() {
-    const { conversationId, turnSettled } = this.#inputs();
+    const { conversationId, latestTurnCompacted, turnSettled } = this.#inputs();
 
-    return turnSettled && conversationId !== undefined && !this.#inFlight;
+    return turnSettled && !latestTurnCompacted && conversationId !== undefined && !this.#inFlight;
   }
 
   regenerate = async (assistantMessageId: string) => {

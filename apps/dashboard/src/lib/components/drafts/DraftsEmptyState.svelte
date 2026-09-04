@@ -19,8 +19,8 @@
     Nothing in progress
   </h2>
   <p class="mt-2 max-w-[380px] text-sm leading-[1.6] text-muted-foreground [text-wrap:pretty]">
-    Save a draft from the composer and we'll keep it here — ready to pick up on any device until you
-    post it.
+    Save a draft from the composer and it stays here, ready to pick up on any device until you post
+    it.
   </p>
   <Button class="mt-[22px]" onclick={onStartConversation}>
     <Pencil class="size-3.5" />

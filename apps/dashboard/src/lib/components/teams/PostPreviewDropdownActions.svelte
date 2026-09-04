@@ -9,11 +9,15 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import Share2 from "@lucide/svelte/icons/share-2";
   import Trash from "@lucide/svelte/icons/trash";
-  import { getConversationPermalink } from "@reintersect/effect/schema";
+  import UserPlus from "@lucide/svelte/icons/user-plus";
+  import { conversationPath, getConversationPermalink } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -21,6 +25,7 @@
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import {
     useFeatureFlag,
+    useOrgPermissions,
     usePostNotificationPreference,
     usePostReadState,
     useStartPostDecision,
@@ -52,6 +57,7 @@
   }: Props = $props();
 
   const auth = useAuthContext();
+  const orgPermissions = useOrgPermissions();
   const startDecision = useStartPostDecision();
   const decisionsFeatureFlag = useFeatureFlag(
     () => "decisions",
@@ -59,6 +65,12 @@
   );
 
   const isAuthor = $derived(post.author?.user?.id === auth.userId);
+  const canInviteHere = $derived(orgPermissions.hasRole(["admin", "owner"]));
+  const invitePath = $derived(
+    `${resolve("/settings/workspace/invites")}?invite=true&landing=${encodeURIComponent(
+      conversationPath({ postId: post.id, teamSlug }),
+    )}&circle=${encodeURIComponent(post.teamId)}`,
+  );
 
   const notificationPreference = usePostNotificationPreference(() => ({
     postId: post.id,
@@ -91,7 +103,13 @@
       onUpdateDecision();
       return;
     }
-    void startDecision({ postId: post.id, mode: "resolve" });
+    void startDecision({
+      postId: post.id,
+      teamId: post.teamId,
+      source: "post_dropdown",
+      isUpdate: false,
+      mode: "resolve",
+    });
   };
 
   const executeIntent = useExecuteIntent(() => ({
@@ -100,6 +118,7 @@
     source: "dropdown",
     onOpenDialog: () => onExecute?.(),
   }));
+  const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
   let altHeld = $state(false);
   const rememberAlt = (event: PointerEvent | KeyboardEvent) => {
     altHeld = event.altKey;
@@ -114,26 +133,89 @@
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
   <RichContentContextMenuItems />
+
   {#if isAuthor && onEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
       Edit
     </DropdownContextMenu.Item>
   {/if}
-  <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
-    <LinkIcon class="mr-2 size-4" />
-    Copy conversation link
-  </DropdownContextMenu.Item>
-  <SharePermalinkMenuItem
-    label="Share conversation"
-    getShareData={() =>
-      getConversationShareData({
-        origin: window.location.origin,
-        postId: post.id,
-        teamSlug,
-        title: conversationTitle,
-      })}
-  />
+
+  {#if decisionsFeatureFlag.flagValue || (executeIntent.enabled && onExecute)}
+    <DropdownContextMenu.Separator />
+    {#if decisionsFeatureFlag.flagValue}
+      <DropdownContextMenu.Item
+        closeOnSelect
+        disabled={decisionState.pending}
+        onSelect={handleDecideSelect}
+      >
+        <Gavel class="mr-2 size-4" />
+        {decisionState.decided ? "Update decision" : "Resolve conversation"}
+      </DropdownContextMenu.Item>
+    {/if}
+    {#if executeIntent.enabled && onExecute}
+      <DropdownContextMenu.Item
+        closeOnSelect
+        disabled={executeIntent.blockedReason !== undefined || executeIntent.pending}
+        describedBy={executeIntent.blockedReason === undefined ? undefined : EXECUTE_REASON_ID}
+        class={executeIntent.blockedReason === undefined
+          ? undefined
+          : "flex-col items-start gap-0.5 whitespace-normal"}
+        textValue={executeIntent.label}
+        onSelect={() => void executeIntent.request({ skipDialog: altHeld })}
+      >
+        <span class="flex items-center">
+          <Bot class="mr-2 size-4" />
+          {executeIntent.label}
+        </span>
+        {#if executeIntent.blockedReason !== undefined}
+          <span
+            id={EXECUTE_REASON_ID}
+            class="max-w-[18rem] pl-6 text-[11px] leading-snug text-muted-foreground"
+          >
+            {executeIntent.blockedReason}
+          </span>
+        {/if}
+      </DropdownContextMenu.Item>
+    {/if}
+  {/if}
+
+  <DropdownContextMenu.Separator />
+  <DropdownContextMenu.Sub>
+    <DropdownContextMenu.SubTrigger>
+      <Share2 class="mr-2 size-4" />
+      Share…
+    </DropdownContextMenu.SubTrigger>
+    <DropdownContextMenu.SubContent>
+      <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
+        <LinkIcon class="mr-2 size-4" />
+        Copy link
+      </DropdownContextMenu.Item>
+      <SharePermalinkMenuItem
+        label="Share via…"
+        getShareData={() =>
+          getConversationShareData({
+            origin: window.location.origin,
+            postId: post.id,
+            teamSlug,
+            title: conversationTitle,
+          })}
+      />
+      {#if canInviteHere}
+        <DropdownContextMenu.Item closeOnSelect onSelect={() => void goto(invitePath)}>
+          <UserPlus class="mr-2 size-4" />
+          Invite people…
+        </DropdownContextMenu.Item>
+        <DropdownContextMenu.Group>
+          <DropdownContextMenu.GroupHeading
+            >Links don't grant access</DropdownContextMenu.GroupHeading
+          >
+        </DropdownContextMenu.Group>
+      {/if}
+    </DropdownContextMenu.SubContent>
+  </DropdownContextMenu.Sub>
+
+  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!readState.canToggle}
@@ -147,26 +229,6 @@
       Mark as unread
     {/if}
   </DropdownContextMenu.Item>
-  {#if decisionsFeatureFlag.flagValue}
-    <DropdownContextMenu.Item
-      closeOnSelect
-      disabled={decisionState.pending}
-      onSelect={handleDecideSelect}
-    >
-      <Gavel class="mr-2 size-4" />
-      {decisionState.decided ? "Update decision" : "Resolve conversation"}
-    </DropdownContextMenu.Item>
-  {/if}
-  {#if executeIntent.enabled && onExecute}
-    <DropdownContextMenu.Item
-      closeOnSelect
-      disabled={executeIntent.blockedReason !== undefined || executeIntent.pending}
-      onSelect={() => void executeIntent.request({ skipDialog: altHeld })}
-    >
-      <Bot class="mr-2 size-4" />
-      {executeIntent.label}
-    </DropdownContextMenu.Item>
-  {/if}
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!notificationPreference.isReady || notificationPreference.isPending}
@@ -174,17 +236,18 @@
   >
     {#if notificationPreference.isReceivingNotifications}
       <BellOff class="mr-2 size-4" />
-      Turn off notifications for this post
+      Turn off notifications for this conversation
     {:else}
       <Bell class="mr-2 size-4" />
-      Follow post
+      Follow conversation
     {/if}
   </DropdownContextMenu.Item>
+
   {#if isAuthor}
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />
-      Delete post
+      Delete conversation
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

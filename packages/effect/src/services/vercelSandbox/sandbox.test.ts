@@ -1,0 +1,426 @@
+import type { Command, Sandbox as SdkSandbox } from "@vercel/sandbox";
+import { describe, expect, it } from "@effect/vitest";
+import { APIError } from "@vercel/sandbox";
+import { Effect, Fiber, Logger, Ref } from "effect";
+import { VercelSandboxCommand } from "./command";
+import { VercelSandboxInstance } from "./sandbox";
+
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+interface RunCommandRequest {
+  readonly args?: ReadonlyArray<string>;
+  readonly cmd: string;
+  readonly signal?: AbortSignal;
+}
+
+const credentials = { projectId: "project", teamId: "team", token: "token" };
+const LISTING_FIXTURE = "d\t755\t4096\tsrc\0f\t644\t120\tsrc/index.ts\0";
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
+
+const finishedCommand = (exitCode: number, stdout: string) => ({
+  cmdId: "command",
+  exitCode,
+  stderr: () => Promise.resolve(""),
+  stdout: () => Promise.resolve(stdout),
+});
+
+const makeInstance = (sdkSandbox: SdkSandbox, deleteUntilLeaseCommitted: boolean) =>
+  Effect.gen(function* () {
+    const sandbox = yield* Ref.make(sdkSandbox);
+    const leaseCommitted = yield* Ref.make(false);
+
+    return new VercelSandboxInstance({
+      credentials,
+      deleteUntilLeaseCommitted,
+      id: "sandbox",
+      leaseCommitted,
+      sandbox,
+    });
+  });
+
+describe("VercelSandboxInstance", () => {
+  it.effect("deletes an uncommitted newly-created sandbox on release", () =>
+    Effect.gen(function* () {
+      const deleted = { count: 0 };
+      const sdkSandbox = {
+        delete: () => {
+          deleted.count += 1;
+
+          return Promise.resolve();
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, true);
+
+      yield* sandbox.release;
+
+      expect(deleted.count).toBe(1);
+    }),
+  );
+
+  it.effect("preserves established and committed sandboxes on release", () =>
+    Effect.gen(function* () {
+      const deleted = { count: 0 };
+      const sdkSandbox = {
+        delete: () => {
+          deleted.count += 1;
+
+          return Promise.resolve();
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const established = yield* makeInstance(sdkSandbox, false);
+      const committed = yield* makeInstance(sdkSandbox, true);
+
+      yield* committed.commitLease;
+      yield* established.release;
+      yield* committed.release;
+
+      expect(deleted.count).toBe(0);
+    }),
+  );
+
+  it.effect("passes an Effect-managed abort signal to filesystem operations", () =>
+    Effect.gen(function* () {
+      const received = { signal: undefined as AbortSignal | undefined };
+      const sdkSandbox = {
+        fs: {
+          readFile: (_path: string, options: { signal?: AbortSignal }) => {
+            received.signal = options.signal;
+
+            return Promise.resolve("content");
+          },
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const content = yield* sandbox.readFile({ path: "/workspace/file.ts" });
+
+      expect(content).toBe("content");
+      expect(received.signal).toBeInstanceOf(AbortSignal);
+    }),
+  );
+
+  it.effect("packages text writes as exact UTF-8 bytes", () =>
+    Effect.gen(function* () {
+      const received = {
+        content: undefined as Buffer | undefined,
+        signal: undefined as AbortSignal | undefined,
+      };
+      const sdkSandbox = {
+        name: "sandbox",
+        writeFiles: (
+          files: ReadonlyArray<{ content: Buffer }>,
+          options: { signal?: AbortSignal },
+        ) => {
+          received.content = files[0]?.content;
+          received.signal = options.signal;
+
+          return Promise.resolve();
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.writeFile({ path: "/workspace/file.ts", content: "const face = '😀';" });
+
+      expect(Buffer.isBuffer(received.content)).toBe(true);
+      expect(received.content?.toString("utf8")).toBe("const face = '😀';");
+      expect(received.content?.byteLength).toBe(Buffer.byteLength("const face = '😀';"));
+      expect(received.signal).toBeInstanceOf(AbortSignal);
+    }),
+  );
+
+  it.effect("reads binary files with an Effect-managed abort signal", () =>
+    Effect.gen(function* () {
+      const received = {
+        encoding: undefined as null | undefined,
+        signal: undefined as AbortSignal | undefined,
+      };
+      const expected = Buffer.from([0, 255, 10]);
+      const sdkSandbox = {
+        fs: {
+          readFile: (_path: string, options: { encoding: null; signal?: AbortSignal }) => {
+            received.encoding = options.encoding;
+            received.signal = options.signal;
+
+            return Promise.resolve(expected);
+          },
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const content = yield* sandbox.readBinaryFile({ path: "/workspace/file.bin" });
+
+      expect(content).toEqual(expected);
+      expect(received.encoding).toBeNull();
+      expect(received.signal).toBeInstanceOf(AbortSignal);
+    }),
+  );
+
+  it.effect("maps missing binary files to the filesystem error", () =>
+    Effect.gen(function* () {
+      const missing = Object.assign(new Error("missing"), { code: "ENOENT" });
+      const sdkSandbox = {
+        fs: { readFile: () => Promise.reject(missing) },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const error = yield* sandbox
+        .readBinaryFile({ path: "/workspace/missing.bin" })
+        .pipe(Effect.flip);
+
+      expect(error._tag).toBe("VercelSandboxFileNotFoundError");
+    }),
+  );
+
+  it.effect("aborts an interrupted binary read", () =>
+    Effect.gen(function* () {
+      const received = { signal: undefined as AbortSignal | undefined };
+      const sdkSandbox = {
+        fs: {
+          readFile: (_path: string, options: { signal?: AbortSignal }) => {
+            received.signal = options.signal;
+
+            return new Promise((_resolve, reject) =>
+              options.signal?.addEventListener("abort", () => reject(options.signal?.reason), {
+                once: true,
+              }),
+            );
+          },
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+      const fiber = yield* Effect.fork(sandbox.readBinaryFile({ path: "/workspace/blocked.bin" }));
+      yield* Effect.yieldNow();
+
+      yield* Fiber.interrupt(fiber);
+
+      expect(received.signal?.aborted).toBe(true);
+    }),
+  );
+
+  it.effect("lists files through one find command with an Effect-managed abort signal", () =>
+    Effect.gen(function* () {
+      const received = { request: undefined as RunCommandRequest | undefined };
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: (request: RunCommandRequest) => {
+          received.request = request;
+
+          return Promise.resolve(finishedCommand(0, LISTING_FIXTURE));
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const { entries } = yield* sandbox.listFiles({
+        depth: 2,
+        path: "/workspace/repo",
+        prune: [".git"],
+      });
+
+      expect(received.request?.cmd).toBe("/bin/bash");
+      expect(received.request?.args?.slice(2)).toEqual([
+        "vercel-sandbox-list-files",
+        "/workspace/repo",
+        "2",
+        "100001",
+        "1",
+        ".git",
+        "0",
+        "0",
+      ]);
+      expect(received.request?.signal).toBeInstanceOf(AbortSignal);
+      expect(entries.map((entry) => entry.path)).toEqual([
+        "/workspace/repo/src",
+        "/workspace/repo/src/index.ts",
+      ]);
+      expect(entries[0]?.isDirectory).toBe(true);
+      expect(entries[1]?.size).toBe(120);
+    }),
+  );
+
+  it.effect("aborts an interrupted listing", () =>
+    Effect.gen(function* () {
+      const received = { signal: undefined as AbortSignal | undefined };
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: (request: RunCommandRequest) => {
+          received.signal = request.signal;
+
+          return new Promise((_resolve, reject) =>
+            request.signal?.addEventListener("abort", () => reject(request.signal?.reason), {
+              once: true,
+            }),
+          );
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+      const fiber = yield* Effect.fork(sandbox.listFiles({ path: "/workspace/repo" }));
+      yield* Effect.yieldNow();
+
+      yield* Fiber.interrupt(fiber);
+
+      expect(received.signal?.aborted).toBe(true);
+    }),
+  );
+
+  it.effect("maps a missing listing directory to the filesystem error", () =>
+    Effect.gen(function* () {
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: () => Promise.resolve(finishedCommand(2, "")),
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const error = yield* sandbox.listFiles({ path: "/workspace/missing" }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("VercelSandboxFileNotFoundError");
+    }),
+  );
+
+  it.effect("extends the active session deadline with an Effect-managed abort signal", () =>
+    Effect.gen(function* () {
+      const received = { duration: 0, signal: undefined as AbortSignal | undefined };
+      const sdkSandbox = {
+        extendTimeout: (duration: number, options: { signal?: AbortSignal }) => {
+          received.duration = duration;
+          received.signal = options.signal;
+
+          return Promise.resolve();
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.extendTimeout(30 * 60 * 1000);
+
+      expect(received.duration).toBe(30 * 60 * 1000);
+      expect(received.signal).toBeInstanceOf(AbortSignal);
+    }),
+  );
+
+  it.effect("only extends the session by the missing duration", () =>
+    Effect.gen(function* () {
+      const received = { duration: 0 };
+      const sdkSandbox = {
+        expiresAt: new Date(20 * 60 * 1000),
+        extendTimeout: (duration: number) => {
+          received.duration = duration;
+
+          return Promise.resolve();
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.extendTimeout(30 * 60 * 1000);
+
+      expect(received.duration).toBeGreaterThanOrEqual(9 * 60 * 1000);
+      expect(received.duration).toBeLessThanOrEqual(10 * 60 * 1000);
+    }),
+  );
+
+  it.effect("does not extend a fresh session for negligible clock drift", () =>
+    Effect.gen(function* () {
+      const received = { count: 0 };
+      const sdkSandbox = {
+        expiresAt: new Date(29 * 60 * 1000 + 30_000),
+        extendTimeout: () => {
+          received.count += 1;
+
+          return Promise.resolve();
+        },
+        name: "sandbox",
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.extendTimeout(30 * 60 * 1000);
+
+      expect(received.count).toBe(0);
+    }),
+  );
+});
+
+describe("VercelSandboxCommand", () => {
+  it.effect("stops foreground commands and preserves transferred background commands", () =>
+    Effect.gen(function* () {
+      const killed = { count: 0 };
+      const sdkCommand = {
+        cmdId: "command",
+        exitCode: null,
+        kill: () => {
+          killed.count += 1;
+
+          return Promise.resolve();
+        },
+      } as unknown as Command;
+      const foregroundOwnership = yield* Ref.make(false);
+      const backgroundOwnership = yield* Ref.make(false);
+
+      const foreground = new VercelSandboxCommand(sdkCommand, foregroundOwnership);
+      const background = new VercelSandboxCommand(sdkCommand, backgroundOwnership);
+
+      yield* foreground.release;
+      yield* background.transferToBackground;
+      yield* background.release;
+
+      expect(killed.count).toBe(1);
+    }),
+  );
+
+  it.effect("releases an already-exited foreground command silently", () =>
+    Effect.gen(function* () {
+      const logs: CapturedLog[] = [];
+      const killed = { count: 0 };
+      const sdkCommand = {
+        cmdId: "command",
+        exitCode: 0,
+        kill: () => {
+          killed.count += 1;
+
+          return Promise.reject(new APIError(new Response("", { status: 404 })));
+        },
+      } as unknown as Command;
+      const foregroundOwnership = yield* Ref.make(false);
+      const foreground = new VercelSandboxCommand(sdkCommand, foregroundOwnership);
+
+      yield* foreground.release.pipe(Effect.provide(captureLogs(logs)));
+
+      expect(killed.count).toBe(1);
+      expect(logs).toHaveLength(0);
+    }),
+  );
+
+  it.effect("warns when stopping a foreground command fails", () =>
+    Effect.gen(function* () {
+      const logs: CapturedLog[] = [];
+      const sdkCommand = {
+        cmdId: "command",
+        exitCode: null,
+        kill: () => Promise.reject(new APIError(new Response("", { status: 500 }))),
+      } as unknown as Command;
+      const foregroundOwnership = yield* Ref.make(false);
+      const foreground = new VercelSandboxCommand(sdkCommand, foregroundOwnership);
+
+      yield* foreground.release.pipe(Effect.provide(captureLogs(logs)));
+
+      expect(logs).toHaveLength(1);
+      expect(logs[0]?.level).toBe("WARN");
+      expect(logs[0]?.message).toEqual(["Failed to stop a foreground Vercel Sandbox command"]);
+    }),
+  );
+});

@@ -59,7 +59,7 @@ describe("getRunFacts", () => {
 
     expect(facts).toStrictEqual({
       totalCalls: 3,
-      toolSlugs: ["LINEAR_CREATE_ISSUE", "LINEAR_LIST_ISSUES"],
+      toolSlugs: ["LINEAR_CREATE_ISSUE", "LINEAR_LIST_ISSUES", "LINEAR_CREATE_ISSUE"],
       connectedSlugs: ["gmail"],
       questionCount: 1,
     });
@@ -76,7 +76,7 @@ describe("getRunFacts", () => {
 });
 
 describe("getLatestActivity", () => {
-  const options = { providers: [], metadataReady: false };
+  const options = { entries: [], metadataReady: false };
 
   it("describes the newest chain part once its reasoning is done", () => {
     const activity = getLatestActivity({
@@ -131,11 +131,43 @@ describe("getLatestActivity", () => {
   it("describes a tool call with the providers it was given", () => {
     const activity = getLatestActivity({
       message: message([{ type: "step-start" }, multiExecute(["LINEAR_CREATE_ISSUE"])]),
-      providers: [{ toolkitSlug: "linear", name: "Linear" }],
+      entries: [
+        {
+          toolSlug: "LINEAR_CREATE_ISSUE",
+          metadata: { toolkitSlug: "linear", name: "Linear" },
+        },
+      ],
       metadataReady: true,
     });
 
     expect(activity?.label).toContain("Linear");
+  });
+
+  it("shows coding-tool progress in an Execute run card", () => {
+    const activity = getLatestActivity({
+      ...options,
+      message: message([
+        { type: "step-start" },
+        {
+          type: "tool-OpenRepository",
+          toolCallId: "open-1",
+          state: "output-available",
+          input: { repositoryId: "repository-1" },
+          output: {
+            repositoryId: "repository-1",
+            fullName: "reintersect/reintersect",
+            defaultBranch: "dev",
+            branch: "reintersect/add-agent-coding",
+            workDir: "/vercel/sandbox/repositories/reintersect-reintersect",
+          },
+        },
+      ]),
+    });
+
+    expect(activity).toStrictEqual({
+      icon: { type: "github" },
+      label: "Set up reintersect/reintersect.",
+    });
   });
 });
 

@@ -1,9 +1,10 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
+import type { ActivitySession } from "@reintersect/database";
 import type { TokenSearchRules } from "meilisearch";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { PrismaService } from "@reintersect/database";
+import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { sql } from "@reintersect/database/drizzle";
 import {
   GenericError,
@@ -14,10 +15,17 @@ import {
   AnalyticsService,
   Drizzle,
   MeilisearchService,
+  makeRedisKeyValueStoreKey,
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
-import { appUrl, assert, profileName, userDisplayName } from "@reintersect/effect/utils";
+import {
+  appUrl,
+  assert,
+  logAndIgnoreFailure,
+  profileName,
+  userDisplayName,
+} from "@reintersect/effect/utils";
 import {
   Array,
   Clock,
@@ -51,12 +59,44 @@ const MEILISEARCH_TOKEN_EXPIRATION = Duration.days(3);
 const MEILISEARCH_TOKEN_CACHE_EXPIRATION = Duration.days(2);
 const EMAIL_REGEX = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const BULK_INVITE_CONCURRENCY = 5;
+const INVITE_LANDING_PATH_MAX_LENGTH = 512;
+
+export const inviteLandingPathKey = (invitationId: string) =>
+  `reintersect::inviteLanding::${invitationId}`;
+
+export const isUsableInviteLandingPath = (landingPath: string) =>
+  landingPath.length <= INVITE_LANDING_PATH_MAX_LENGTH &&
+  landingPath.startsWith("/") &&
+  !landingPath.startsWith("//") &&
+  !landingPath.startsWith("/\\") &&
+  !landingPath.includes("://");
+
+const storeInviteLandingPath = Effect.fn("member.inviteMember.storeLandingPath")(
+  function* (invitationId: string, landingPath: string | undefined) {
+    const redis = yield* RedisClientService;
+
+    const usablePath = Option.fromNullable(landingPath).pipe(
+      Option.filter(isUsableInviteLandingPath),
+    );
+
+    if (Option.isNone(usablePath)) {
+      return;
+    }
+
+    const key = makeRedisKeyValueStoreKey(inviteLandingPathKey(invitationId));
+
+    yield* redis.set(key, usablePath.value, { expire: INVITATION_EXPIRATION });
+  },
+  logAndIgnoreFailure({ label: "Failed to store the invite landing path" }),
+);
 
 interface InviteMemberCoreOptions {
   email: string;
   headers?: EffectHeaders.Headers;
+  landingPath?: string;
   recreatePendingInvitation?: boolean;
   role: "admin" | "member";
+  teamId?: string;
 }
 
 class InviteConflictError extends Schema.TaggedError<InviteConflictError>()("InviteConflictError", {
@@ -73,11 +113,57 @@ const inviteConflict = (email: string, reason: string) =>
 const isInviteConflictError = (error: unknown): error is InviteConflictError =>
   error instanceof InviteConflictError;
 
+interface AssertInvitableTeamOptions {
+  readonly email: string;
+  readonly session: ActivitySession;
+  readonly teamId: string | undefined;
+}
+
+const assertInvitableTeam = Effect.fn("member.inviteMember.assertInvitableTeam")(function* ({
+  email,
+  session,
+  teamId,
+}: AssertInvitableTeamOptions) {
+  const db = yield* PrismaService;
+
+  if (teamId === undefined) return;
+
+  const team = yield* db.team
+    .findFirst({ where: { id: teamId, ...teamAccessibleBy(session) }, select: { id: true } })
+    .pipe(
+      Effect.mapError(() => new DbError({ message: "Failed to check the circle" })),
+      Effect.map(Option.fromNullable),
+    );
+
+  if (Option.isNone(team)) {
+    return yield* inviteConflict(email, "This circle is not available to you");
+  }
+});
+
+const storeInviteTeam = Effect.fn("member.inviteMember.storeTeam")(function* (
+  invitationId: string,
+  teamId: string | undefined,
+) {
+  const db = yield* PrismaService;
+
+  if (teamId === undefined) return;
+
+  yield* db.invitation
+    .update({ where: { id: invitationId }, data: { teamId } })
+    .pipe(
+      Effect.mapError(
+        () => new DbError({ message: "Failed to attach the circle to the invitation" }),
+      ),
+    );
+});
+
 const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
   email,
   headers,
+  landingPath,
   recreatePendingInvitation = true,
   role,
+  teamId,
 }: InviteMemberCoreOptions) {
   const { user, member, org } = yield* CurrentPaid;
   const auth = yield* BetterAuth;
@@ -89,6 +175,12 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
   if (normalizedEmail === user.email.trim().toLowerCase()) {
     return yield* inviteConflict(normalizedEmail, "You cannot invite yourself");
   }
+
+  yield* assertInvitableTeam({
+    email: normalizedEmail,
+    session: { memberId: member.id, orgId: org.id, userId: user.id },
+    teamId,
+  });
 
   return yield* auth.invitation
     .create(
@@ -108,6 +200,8 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
         }),
       ),
       Effect.tap(() => scheduleActivation("invitedMember", user.id)),
+      Effect.tap((invitation) => storeInviteLandingPath(invitation.id, landingPath)),
+      Effect.tap((invitation) => storeInviteTeam(invitation.id, teamId)),
       Effect.map((invitation) => ({
         id: invitation.id,
         inviterId: member.id,
@@ -156,6 +250,9 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               $set_once: { first_workspace_invite_sent_at: new Date() },
             });
 
+            yield* storeInviteLandingPath(invitationNew.id, landingPath);
+            yield* storeInviteTeam(invitationNew.id, teamId);
+
             return {
               id: invitationNew.id,
               inviterId: member.id,
@@ -203,6 +300,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
                 memberId: existingMember.id,
                 organizationId: org.id,
                 role,
+                teamId,
               },
               {
                 expire: INVITATION_EXPIRATION,
@@ -716,7 +814,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
       GetIntercomJWT,
       GetMeilisearchJWT,
       InviteMember: Effect.fn("member.inviteMember")(
-        function* ({ email, role }, { headers }) {
+        function* ({ email, role, landingPath, teamId }, { headers }) {
           const auth = yield* BetterAuth;
 
           yield* auth.hasPermission(
@@ -726,7 +824,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
             headers,
           );
 
-          return yield* inviteMemberCore({ email, headers, role }).pipe(
+          return yield* inviteMemberCore({ email, headers, landingPath, role, teamId }).pipe(
             Effect.mapError((error) =>
               isInviteConflictError(error) ? new BetterAuthError({ message: error.reason }) : error,
             ),
@@ -737,7 +835,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
         ),
       ),
       BulkInviteMembers: Effect.fn("member.bulkInviteMembers")(
-        function* ({ emails }, { headers }) {
+        function* ({ emails, landingPath, teamId }, { headers }) {
           const auth = yield* BetterAuth;
 
           yield* auth.hasPermission(
@@ -756,8 +854,10 @@ export const MemberRPCLive = MemberRPC.toLayer(
               inviteMemberCore({
                 email,
                 headers,
+                landingPath,
                 recreatePendingInvitation: false,
                 role: "member",
+                teamId,
               }).pipe(
                 Effect.match({
                   onFailure: (error) => ({

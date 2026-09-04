@@ -255,6 +255,7 @@ export const postClientMutators = {
         updatedAt: createdAt,
         commentCount: 0,
         eventCount: 0,
+        seeded: false,
       });
 
       yield* tx.mutate.teamMessageBoardEvent.insert({

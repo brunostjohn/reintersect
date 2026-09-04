@@ -1,14 +1,27 @@
 <script lang="ts">
   import type { AgentMessageTiming } from "@reintersect/background-jobs/ai";
+  import type { ChainPartItem } from "$lib/components/agents/parts/chainGroups";
   import type { WorkingLine } from "$lib/components/agents/workingLines";
   import type { AssistantChainSegment } from "./messageSegments";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { Collapsible, Shimmer } from "@reintersect/ui";
-  import { Array } from "effect";
   import { untrack } from "svelte";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
+  import CodingToolActivity from "$lib/components/agents/parts/CodingToolActivity.svelte";
+  import CommandGroupActivity from "$lib/components/agents/parts/CommandGroupActivity.svelte";
+  import { groupCodingChainParts } from "$lib/components/agents/parts/chainGroups";
+  import {
+    getCodingToolPart,
+    isOngoingCodingCommand,
+  } from "$lib/components/agents/parts/codingActivity";
+  import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
+  import ExplorationGroupActivity from "$lib/components/agents/parts/ExplorationGroupActivity.svelte";
+  import FileChangeGroupActivity from "$lib/components/agents/parts/FileChangeGroupActivity.svelte";
+  import { getHeightPinContext } from "$lib/components/agents/parts/heightPin";
   import MultiChoicePart from "$lib/components/agents/parts/MultiChoicePart.svelte";
+  import MultiExecutePart from "$lib/components/agents/parts/MultiExecutePart.svelte";
+  import ReadGroupActivity from "$lib/components/agents/parts/ReadGroupActivity.svelte";
   import Reasoning from "$lib/components/agents/parts/Reasoning.svelte";
   import ChainSummary from "./ChainSummary.svelte";
   import { getChainConnectedSlugs, getChainQuestionCount, getChainToolSlugs } from "./chainFacts";
@@ -22,25 +35,21 @@
   interface Props {
     segment: AssistantChainSegment;
     timing?: AgentMessageTiming;
-    isTrailingSegment: boolean;
     turnActive: boolean;
     line: WorkingLine;
-    interactive?: boolean;
+    conversationId?: string;
   }
 
-  const {
-    segment,
-    timing,
-    isTrailingSegment,
-    turnActive,
-    line,
-    interactive = false,
-  }: Props = $props();
+  const { segment, timing, turnActive, line, conversationId }: Props = $props();
 
-  const chainActive = $derived(turnActive && isTrailingSegment);
+  const heightPin = getHeightPinContext();
+
+  const chainActive = $derived(turnActive && !segment.complete);
+  const backgroundCommandActive = $derived(
+    segment.parts.some(({ part }) => isOngoingCodingCommand(part)),
+  );
   const hasContent = $derived(segment.parts.length > 0);
-  const toolCalls = $derived(getChainToolSlugs(segment.parts));
-  const toolSlugs = $derived(Array.dedupe(toolCalls));
+  const toolSlugs = $derived(getChainToolSlugs(segment.parts));
   const connectedSlugs = $derived(getChainConnectedSlugs(segment.parts));
   const needsAppNames = $derived(toolSlugs.length > 0 || connectedSlugs.length > 0);
 
@@ -49,7 +58,7 @@
   let latchedMs = $state(0);
 
   $effect(() => {
-    if (!turnActive) return;
+    if (!chainActive) return;
 
     const scheduledFromMs = nowMs;
     const delayMs = untrack(() =>
@@ -72,7 +81,7 @@
       startedAt: segment.startedAt,
       firstStepIndex: segment.firstStepIndex,
       lastStepIndex: segment.lastStepIndex,
-      runningAtMs: turnActive ? nowMs : undefined,
+      runningAtMs: chainActive ? nowMs : undefined,
     }) ?? 0,
   );
 
@@ -82,23 +91,46 @@
 
   const displayedMs = $derived(Math.max(latchedMs, measuredMs));
 
-  const open = $derived(userExpanded ?? chainActive);
+  const open = $derived(userExpanded ?? (chainActive || backgroundCommandActive));
   const headerShimmer = $derived(chainActive && !(hasContent && open));
+  const items = $derived(groupCodingChainParts(segment.parts));
+
+  const contentPresence = createCollapsiblePresence(() => open);
 
   const handleOpenChange = (next: boolean) => {
     if (next === open) return;
 
+    heightPin?.release();
     userExpanded = next;
   };
 
   const facts = $derived({
     durationMs: displayedMs > 0 ? displayedMs : undefined,
     usedApps: [],
-    totalCalls: toolCalls.length,
+    totalCalls: toolSlugs.length,
+    webSearchCalls: 0,
     connectedApps: [],
     questionCount: getChainQuestionCount(segment.parts),
   });
 </script>
+
+{#snippet chainPartStep(row: ChainPartItem, isLast: boolean, shimmer: boolean)}
+  {@const part = row.part}
+  {@const codingPart = getCodingToolPart(part)}
+  {#if part.type === "reasoning"}
+    <Reasoning {part} {isLast} {shimmer} />
+  {:else if part.type === "tool-multiChoice"}
+    <MultiChoicePart {part} {isLast} {shimmer} />
+  {:else if part.type === "tool-COMPOSIO_MULTI_EXECUTE_TOOL"}
+    <MultiExecutePart {part} {isLast} {shimmer} />
+  {:else if codingPart}
+    <CodingToolActivity part={codingPart} {isLast} {shimmer} {conversationId} />
+  {:else}
+    <ChainStep {isLast}>
+      <ChainPartActivity {part} {shimmer} />
+    </ChainStep>
+  {/if}
+{/snippet}
 
 {#snippet label()}
   <Shimmer as="span" active={headerShimmer} class="min-w-0 truncate">
@@ -130,20 +162,22 @@
     <Collapsible.Content
       class="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden transition-opacity duration-150 data-[state=closed]:opacity-0"
     >
-      {#if open || interactive}
+      {#if contentPresence.present}
         <div class="pt-3">
-          {#each segment.parts as { part, partIndex }, index (partIndex)}
-            {@const isLast = index === segment.parts.length - 1}
+          {#each items as item, index (item.kind === "part" ? item.partIndex : `${item.kind}-${item.partIndex}`)}
+            {@const isLast = index === items.length - 1}
             {@const shimmer = chainActive && open && isLast}
             <div class="motion-reduce:animate-none" class:animate-chain-step-reveal={chainActive}>
-              {#if part.type === "reasoning"}
-                <Reasoning {part} {isLast} {shimmer} {interactive} />
-              {:else if part.type === "tool-multiChoice"}
-                <MultiChoicePart {part} {isLast} {shimmer} {interactive} />
+              {#if item.kind === "reads"}
+                <ReadGroupActivity parts={item.parts} {isLast} {shimmer} />
+              {:else if item.kind === "mutations"}
+                <FileChangeGroupActivity parts={item.parts} {isLast} {shimmer} />
+              {:else if item.kind === "exploration"}
+                <ExplorationGroupActivity parts={item.parts} {isLast} {shimmer} />
+              {:else if item.kind === "commands"}
+                <CommandGroupActivity parts={item.parts} {isLast} {shimmer} {conversationId} />
               {:else}
-                <ChainStep {isLast}>
-                  <ChainPartActivity {part} {shimmer} />
-                </ChainStep>
+                {@render chainPartStep(item, isLast, shimmer)}
               {/if}
             </div>
           {/each}
@@ -153,7 +187,7 @@
   </Collapsible.Root>
 {:else}
   <div
-    class="text-muted-foreground mt-4 mb-2 flex max-w-full items-center text-sm tabular-nums first:mt-2"
+    class="text-muted-foreground animate-message-reveal motion-reduce:animate-none mt-4 mb-2 flex max-w-full items-center text-sm tabular-nums first:mt-2"
   >
     {@render label()}
   </div>

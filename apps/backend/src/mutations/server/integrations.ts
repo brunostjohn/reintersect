@@ -1,6 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { IntegrationProviderSchema } from "@reintersect/effect/schema";
-import { unlinkComposioAccount } from "@reintersect/effect/services";
+import { IntegrationProviderSchema, integrationToolkitSlug } from "@reintersect/effect/schema";
+import { AnalyticsService, unlinkComposioAccount } from "@reintersect/effect/services";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { integrationsClientMutators } from "@reintersect/zero/mutations";
@@ -14,6 +14,9 @@ export const integrationsServerMutators = {
     }),
     Effect.fn("integrations.disconnect.server")(function* ({ args: { provider }, ctx }) {
       const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
+
+      const session = analytics.sessionFromCtx(ctx);
 
       const connection = yield* tx
         .run(
@@ -37,6 +40,13 @@ export const integrationsServerMutators = {
             ),
           ),
       });
+
+      yield* defer(
+        session.capture("connection_removed", {
+          toolkit_slug: integrationToolkitSlug(provider),
+          scope: "member",
+        }),
+      );
     }),
   ),
 };

@@ -4,7 +4,7 @@ import { SentenceText } from "#ai/tools/lib";
 
 export const TaskFailed = Tool.make("TaskFailed", {
   description:
-    "Declare that you could not finish the task, in one sentence explaining why. Call this exactly once, as the very last thing you emit in the turn, AFTER you have written your reply as normal text. Use it when the task is genuinely blocked, not when you merely need a person to decide something — ask with multiChoice instead. The sentence is shown to everyone following this run and sent to them as a notification, so name the obstacle plainly and in past tense: no preamble, no markdown, no questions.",
+    "Declare that you could not finish the task, in one sentence explaining why. Call this exactly once, as the very last thing you emit in the turn, AFTER you have written your reply as normal text. Use it when the task is genuinely blocked, not when you merely need a person to decide something; ask with multiChoice instead. The sentence is shown to everyone following this run and sent to them as a notification, so name the obstacle plainly and in past tense: no preamble, no markdown, no questions.",
   parameters: {
     reason: SentenceText.pipe(
       Schema.annotations({

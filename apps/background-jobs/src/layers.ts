@@ -1,38 +1,25 @@
-import type { OpenRouterClient } from "@effect/ai-openrouter";
-import type { Resource } from "@effect/opentelemetry";
-import type { FileSystem, KeyValueStore } from "@effect/platform";
-import type { SqlError } from "@effect/sql";
-import type {
-  AttioError,
-  ComposioError,
-  LoopsError,
-  RedisError,
-  ResendError,
-  ResumableStreamsError,
-  S3Error,
-  StripeError,
-} from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { PrismaService } from "@reintersect/database";
 import {
+  AgentEnvironmentEncryption,
   AiObservability,
+  AnalyticsService,
   AttioService,
   Composio,
   log as createLog,
-  type Drizzle,
   DrizzleClientLive,
   DrizzleLive,
   getLoggerLayer,
-  type Integrations,
   IntegrationsLive,
   LivePrismaLayer,
   Loops,
   MarketingService,
   MeilisearchService,
   PosthogService,
+  RecentActivity,
   RedisClientService,
   RedisKeyValueStoreLayer,
   Resend,
@@ -40,17 +27,24 @@ import {
   S3Service,
   Stripe,
   UserModelCredentials,
+  VercelSandbox,
   WaitTokens,
   WebPush,
-  type WorkspaceIntegrations,
   WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
-import { type ConfigError, Layer, type Scope } from "effect";
+import { Layer } from "effect";
 import { OpenRouterLive } from "#ai";
 import { env } from "#env";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
+import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { CodingSandboxRuntimeLive } from "#services/codingSandboxRuntime";
+import { CodingWorkspace } from "#services/codingWorkspace";
+import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
+import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
+import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
+import { GithubCoding } from "#services/githubCoding";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
@@ -67,44 +61,49 @@ const ReintersectSearchLayer = ReintersectSearch.DefaultWithoutDependencies.pipe
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
 );
+const AnalyticsLayer = AnalyticsService.Default.pipe(Layer.provide(PosthogService.Default));
+const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      RedisClientService.Default,
+      PrismaLayer,
+      FetchHttpClient.layer,
+      Composio.Default,
+      AnalyticsLayer,
+    ),
+  ),
+);
+const GithubCodingLayer = GithubCoding.Default.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
+);
+const CodingEnvironmentVariablesLayer = CodingEnvironmentVariables.Default.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, AgentEnvironmentEncryption.Default)),
+);
+const CodingWorkspaceCacheLayer = CodingWorkspaceCache.Default;
+const CodingWorkspaceAttachmentsLayer = CodingWorkspaceAttachments.Default;
+const CodingWorkspaceSetupLayer = CodingWorkspaceSetup.Default.pipe(
+  Layer.provide(Layer.mergeAll(CodingWorkspaceCacheLayer, CodingEnvironmentVariablesLayer)),
+);
+const CodingSandboxRuntimeLayer = CodingSandboxRuntimeLive.pipe(
+  Layer.provide(VercelSandbox.Default),
+);
+const CodingWorkspaceLayer = CodingWorkspace.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      PrismaLayer,
+      VercelSandbox.Default,
+      CodingEnvironmentVariablesLayer,
+      CodingWorkspaceCacheLayer,
+      CodingWorkspaceAttachmentsLayer,
+      CodingWorkspaceSetupLayer,
+      GithubCodingLayer,
+      CodingSandboxRuntimeLayer,
+      AnalyticsLayer,
+    ),
+  ),
+);
 
-export const MainLive: Layer.Layer<
-  | Resource.Resource
-  | PrismaService
-  | ReintersectSearch
-  | MeilisearchService
-  | PosthogService
-  | AiObservability
-  | S3Service
-  | Stripe
-  | FileSystem.FileSystem
-  | RedisClientService
-  | KeyValueStore.KeyValueStore
-  | WaitTokens
-  | Resend
-  | Drizzle
-  | Loops
-  | AttioService
-  | MarketingService
-  | WebPush
-  | UserModelCredentials.UserModelCredentialsProvider
-  | ResumableStreams
-  | Composio
-  | Integrations
-  | WorkspaceIntegrations
-  | OpenRouterClient.OpenRouterClient,
-  | ConfigError.ConfigError
-  | StripeError
-  | ResendError
-  | SqlError.SqlError
-  | LoopsError
-  | AttioError
-  | RedisError
-  | S3Error
-  | ResumableStreamsError
-  | ComposioError,
-  Scope.Scope
-> = Layer.mergeAll(
+export const MainLive = Layer.mergeAll(
   effectOpenTelemetry,
   effectDevTools && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
@@ -115,11 +114,13 @@ export const MainLive: Layer.Layer<
   ReintersectSearchLayer,
   PosthogService.Default,
   AiObservability.Default.pipe(Layer.provide(PosthogService.Default)),
+  AnalyticsLayer,
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+  RecentActivity.Default.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
@@ -133,6 +134,15 @@ export const MainLive: Layer.Layer<
   ),
   ResumableStreams.Default,
   Composio.Default,
+  AgentEnvironmentEncryption.Default,
+  VercelSandbox.Default,
+  CodingSandboxRuntimeLayer,
+  CodingEnvironmentVariablesLayer,
+  CodingWorkspaceCacheLayer,
+  CodingWorkspaceAttachmentsLayer,
+  CodingWorkspaceSetupLayer,
+  GithubCodingLayer,
+  CodingWorkspaceLayer,
   IntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -140,19 +150,11 @@ export const MainLive: Layer.Layer<
         PrismaLayer,
         FetchHttpClient.layer,
         Composio.Default,
+        AnalyticsLayer,
       ),
     ),
   ),
-  WorkspaceIntegrationsLive.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        RedisClientService.Default,
-        PrismaLayer,
-        FetchHttpClient.layer,
-        Composio.Default,
-      ),
-    ),
-  ),
+  WorkspaceIntegrationsLayer,
   OpenRouterLive,
 );
 

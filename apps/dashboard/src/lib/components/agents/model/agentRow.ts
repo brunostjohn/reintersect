@@ -63,6 +63,7 @@ export const toAgentRow = (
         sortPath: event.sortPath,
         author: toMessageAuthor(event.userMessage),
         reactions: event.userMessage.reactions,
+        attachments: event.userMessage.attachments,
       },
     };
   }
@@ -80,6 +81,7 @@ export const toAgentRow = (
         feedback: event.assistantMessage.feedback?.[0],
         sortPath: event.sortPath,
         reactions: event.assistantMessage.reactions,
+        attachments: event.assistantMessage.attachments,
       },
     };
   }

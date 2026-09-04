@@ -1,6 +1,7 @@
 import {
   CONVERSATION_EVENTS_PAGE_SIZE,
   getConversationEventPageQuery,
+  getInitialAgentConversationEventPageQuery,
   getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,
   queries,
@@ -29,6 +30,7 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
   const postTarget = $derived(target?.kind === "post" ? target : undefined);
   const dmTarget = $derived(target?.kind === "dm" ? target : undefined);
   const circleTarget = $derived(target?.kind === "circle" ? target : undefined);
+  const agentTarget = $derived(target?.kind === "agent" ? target : undefined);
 
   const _postPrefetch = usePrefetch(() => ({
     queries: postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined,
@@ -131,4 +133,23 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
         : undefined,
     ttl: "1m",
   });
+
+  const _agentConversationPrefetch = usePrefetch(() => ({
+    queries: agentTarget ? queries.ai.conversation({ id: agentTarget.conversationId }) : undefined,
+    ttl: "1m",
+  }));
+
+  const _agentEventsPrefetch = usePrefetch(() => ({
+    queries: agentTarget
+      ? getInitialAgentConversationEventPageQuery({ conversationId: agentTarget.conversationId })
+      : undefined,
+    ttl: "1m",
+  }));
+
+  const _agentQueuedMessagesPrefetch = usePrefetch(() => ({
+    queries: agentTarget
+      ? queries.ai.queuedMessages({ conversationId: agentTarget.conversationId })
+      : undefined,
+    ttl: "1m",
+  }));
 };

@@ -181,6 +181,8 @@ export const makeRedisMutex = ({
     Effect.map((result) => result.state.status === "locked"),
   );
 
+  const forceRelease = transition({ action: "break" }).pipe(Effect.asVoid);
+
   return {
     id,
     unlockId,
@@ -192,6 +194,7 @@ export const makeRedisMutex = ({
     isLocked,
     renew,
     unlock,
+    forceRelease,
     passLock,
   };
 };

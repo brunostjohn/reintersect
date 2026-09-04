@@ -31,6 +31,6 @@
   {@render children()}
 {:else if agentsState === "disabled"}
   <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
-    Returning to settings…
+    Agent settings aren't available in this workspace.
   </p>
 {/if}

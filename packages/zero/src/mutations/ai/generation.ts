@@ -1,6 +1,12 @@
+import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import {
+  CompactionSystemEventDataSchema,
+  Cuid2Schema,
+  ModelProviderSchema,
+  ReasoningEffort,
+} from "@reintersect/effect/schema";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
@@ -27,7 +33,40 @@ export const assistantPlaceholderMessage = (assistantMessageId: string, startedA
   metadata: { timing: { startedAt, steps: [] } },
 });
 
-const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (options: {
+interface CompactionCandidate {
+  readonly systemEvent?: { readonly kind: string; readonly data: unknown } | null;
+}
+
+const isCompletedCompaction = (event: CompactionCandidate) =>
+  event.systemEvent != null &&
+  event.systemEvent.kind === COMPACTION_SYSTEM_EVENT_KIND &&
+  Option.exists(
+    Schema.decodeUnknownOption(CompactionSystemEventDataSchema)(event.systemEvent.data),
+    (data) => data.status === "done",
+  );
+
+const compactedAfterError = () =>
+  new NotAllowedException({
+    message: "Context was compacted after this message.",
+  });
+
+const hasCompletedCompactionAfter = Effect.fn("ai.hasCompletedCompactionAfter")(function* (
+  conversationId: string,
+  sortPath: string,
+) {
+  const tx = yield* TransactionService;
+
+  const events = yield* tx.run(
+    builder.memberAgentConversationEvent
+      .where("conversationId", "=", conversationId)
+      .where("sortPath", ">", sortPath)
+      .related("systemEvent"),
+  );
+
+  return pipe(events, Array.some(isCompletedCompaction));
+});
+
+export const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (options: {
   conversationId: string;
   memberId: string;
   participantId: string | undefined;
@@ -297,6 +336,21 @@ export const aiGenerationClientMutators = {
         });
       }
 
+      const promptEvent = yield* tx.run(
+        builder.memberAgentConversationEvent
+          .where("conversationId", "=", conversationId)
+          .where("sortPath", "<", event.sortPath)
+          .where("userMessageId", "IS NOT", null)
+          .orderBy("sortPath", "desc")
+          .one(),
+      );
+
+      const replayFrom = promptEvent?.sortPath ?? event.sortPath;
+
+      if (yield* hasCompletedCompactionAfter(conversationId, replayFrom)) {
+        return yield* compactedAfterError();
+      }
+
       yield* tx.mutate.memberAgentConversationEvent.delete({ id: event.id });
       yield* tx.mutate.memberAgentConversationAssistantMessage.delete({ id: assistantMessageId });
 
@@ -366,7 +420,8 @@ export const aiGenerationClientMutators = {
         builder.memberAgentConversationEvent
           .where("conversationId", "=", conversationId)
           .where("sortPath", ">", event.sortPath)
-          .related("userMessage"),
+          .related("userMessage")
+          .related("systemEvent"),
       );
 
       const foreignTail = trailing.some(
@@ -377,6 +432,10 @@ export const aiGenerationClientMutators = {
         return yield* new NotAllowedException({
           message: "Another participant has replied after this message.",
         });
+      }
+
+      if (pipe(trailing, Array.some(isCompletedCompaction))) {
+        return yield* compactedAfterError();
       }
 
       yield* tx.mutate.memberAgentConversationUserMessage.update({

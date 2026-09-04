@@ -1,0 +1,55 @@
+<script lang="ts">
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import { Collapsible } from "@reintersect/ui";
+  import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
+  import TerminalOutput from "./TerminalOutput.svelte";
+
+  interface Props {
+    step: { command: string; output: string; state?: "completed" | "failed" };
+    onOpenChange?: (open: boolean) => void;
+  }
+
+  const { step, onOpenChange }: Props = $props();
+
+  let open = $state(false);
+  const outputPresence = createCollapsiblePresence(() => open);
+
+  const handleOpenChange = (next: boolean) => {
+    open = next;
+    onOpenChange?.(next);
+  };
+</script>
+
+<Collapsible.Root
+  {open}
+  onOpenChange={handleOpenChange}
+  class="bg-background overflow-hidden rounded-md border"
+>
+  <Collapsible.Trigger
+    class="group/setup-step flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left"
+  >
+    <code class="text-foreground min-w-0 flex-1 truncate font-mono text-xs" title={step.command}>
+      {step.command}
+    </code>
+    {#if step.state === "failed"}
+      <span
+        data-setup-step-failed
+        class="bg-destructive/10 text-destructive shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold"
+      >
+        Failed
+      </span>
+    {/if}
+    <ChevronDownIcon
+      class="text-muted-foreground size-3.5 shrink-0 transition-transform group-data-[state=open]/setup-step:rotate-180"
+    />
+  </Collapsible.Trigger>
+  <Collapsible.Content
+    class="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden"
+  >
+    {#if step.output && outputPresence.present}
+      <div class="border-t">
+        <TerminalOutput output={step.output} />
+      </div>
+    {/if}
+  </Collapsible.Content>
+</Collapsible.Root>

@@ -13,7 +13,7 @@ Server mutators stay in `apps/backend/src/mutations/server`, along with `defineS
 | --- | --- |
 | `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
-| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), and the locked entity lookups needed by backend server mutators before snapshotting related rows. Low-level row locks and mutation `*.utils` modules are internal-only |
+| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), and the locked entity lookups needed by backend server mutators before snapshotting related rows. Low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
 | `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
@@ -24,15 +24,15 @@ Server mutators stay in `apps/backend/src/mutations/server`, along with `defineS
 
 The root entrypoint also carries the `declare module "@reintersect/database/zero"` augmentation that registers `Schema` and `SessionContext` (`{ memberId, orgId, userId }`) as the Zero default types. Importing anything from `@reintersect/zero` activates it.
 
-The `./test` entrypoint re-exports those two types so the harness activates the augmentation on its own. A consumer that imports only `@reintersect/zero/test` would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`.
+The `./test` and `./mutations` entrypoints re-export those two types so they activate the augmentation on their own. A consumer that reaches only one of those subpaths would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`, followed by an `unknown` mutator `ctx` in every mutation module. `apps/landing` reaches `./mutations` transitively through `@reintersect/background-jobs`.
 
 ## Source layout
 
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `position.ts` holds the jittered fractional-index validation shared by favourites and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -95,6 +95,77 @@ remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConvers
 count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.thisPost` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
 `/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
 validated against the post inside the mutator.
+
+### New conversation suggestions
+
+`queries.ai.unfinishedConversations({ since })` feeds the empty state on `/agents`. It walks the
+caller's `memberAgentConversationParticipant` rows newer than `since` (an epoch-millis filter the
+dashboard pins to the start of the local day minus fourteen days, so the hash stays stable per
+day), keeps only accessible top-level conversations, and embeds the usual conversation relations
+plus `codingSandbox -> repositories` through `withCodingRelated`. Ranking (running, failed, open
+pull request, open todos), the four-row cap, and dismissals are presentation logic in the
+dashboard's `newConversation/engine`; the query only scopes and orders. Note the coding relation
+ships repository and sandbox identifiers to every member who can read the conversation.
+
+`queries.posts.myActionOwnerDecisions()` lists the current decisions on accessible posts where the
+caller is an `action_owner` participant, with the owning post and circle. There is no per-item
+completion state in the relational layer, so the dashboard treats every row as open.
+
+### Queued message attachments
+
+`queries.ai.queuedMessageAttachments({ conversationId })` lists the files a conversation has
+reserved for it: `fileUpload` rows on that conversation whose `status` is `Pending` or
+`Uploaded`, oldest first. Files already committed to a message stay in the result because Zero
+cannot evaluate `not(exists())` on the client (rocicorp issue 3438), so a queued row resolves its
+own files by `attachmentIds` instead of relying on the query to exclude committed ones. Rows
+arrive whole, and the fields a composer redraws its chips from are `id`, `fileName`, `mimeType`,
+`fileSize`, and `status`. Access runs through the same
+`accessibleAgentConversationById(ctx, conversationId)` scalar subquery that gates
+`queries.ai.queuedMessages`, so a share grantee sees the same rows as the owner and a bystander sees
+none.
+
+A file reserved before the conversation row existed still carries a null `agentConversationId` and
+is absent from the result. That is the intended behavior: those files ride along with the first
+message, and that first send is what creates the conversation row, so nothing is stranded.
+
+### Setup checklist
+
+`queries.posts.authoredByMe({ limit })` returns the caller's own board posts in circles they can
+still read, newest first, limited to `AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT` (2) when `limit` is
+omitted. It also excludes `seeded = true` rows, so the welcome post that `seedWelcomePost` writes
+under the owner's own `authorId` never reads as something the owner wrote, and the dashboard
+compares the row count against zero instead of against a seeded-content threshold.
+`queries.replies.authoredByMe({ limit })` is the same shape over `teamMessageBoardPostComment`,
+gated by `inAccessibleTeam(ctx)` on the parent post and defaulting to
+`AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT` (2); comments carry no `seeded` column, so it needs no
+matching filter. Both are existence probes for the sidebar setup checklist, not feeds, which is why
+the defaults are tiny and no relations are embedded.
+
+`queries.orgs.pendingInvitations({ limit, search })` filters `expiresAt > Date.now()` next to
+`status = "pending"`, so an expired invite stops counting toward the invite item without any status
+write. That bound is a literal captured when the query is constructed, exactly like the
+`trialEnd > Date.now()` comparison in `orgQueries.subscriptions`: an invitation that expires while a
+view stays mounted keeps showing until that query is built again.
+
+`mutators.member.dismissSetupChecklist({ dismissedAt })` writes `setupChecklistDismissedAt` on the
+caller's own member row, which is what keeps the checklist hidden across devices instead of only in
+one browser. The client mutator resolves the row by `id`, `userId`, and `organizationId` together, so
+a caller cannot dismiss the checklist for another member, and takes `dismissedAt` as epoch millis
+(`Schema.Int`). The backend override in `apps/backend/src/mutations/server/member.ts` clamps that
+value to `Clock.currentTimeMillis` before delegating to the client effect, so a skewed or forged
+client clock cannot push the timestamp into the future.
+
+`mutators.member.restoreSetupChecklist({})` sets `setupChecklistDismissedAt` back to null and brings
+the checklist back on every device. `mutators.member.skipSetupItem({ slug })` and
+`mutators.member.unskipSetupItem({ slug })` append and remove a single slug in
+`Member.setupSkippedItems`, each returning early when the array already holds the wanted state, so a
+repeated click stays a no-op rather than a duplicate entry. `slug` is decoded by
+`SetupItemSlugSchema`, the `Schema.Literal` over `SETUP_ITEM_SLUGS` that `@reintersect/zero`
+exports, so an unknown item id fails argument decoding instead of writing free text into the column.
+All three resolve the caller's own row by `id`, `userId`, and `organizationId` together, and none of
+them has a backend override: `apps/backend/src/mutations/server/member.ts` overrides only
+`updateProfile` and `dismissSetupChecklist`, so `defineMutators` replays the client effect on the
+server for the other three.
 
 ## Build and typecheck
 

@@ -1,22 +1,30 @@
 import type { DecisionRunFailureCode } from "@reintersect/decisions";
-import type { AiTraceInit } from "@reintersect/effect/services";
+import type { AiTraceInit, AnalyticsSession } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { DECISION_PIPELINE_VERSION } from "@reintersect/decisions";
-import { AiObservability, makeAiTraceContext, provideAiTrace } from "@reintersect/effect/services";
+import {
+  AiObservability,
+  AnalyticsService,
+  makeAiTraceContext,
+  provideAiTrace,
+} from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Option } from "effect";
 
 interface DecisionRunRequester {
   readonly userId: string;
   readonly organizationId: string;
 }
 
-export interface DecisionRunTraceSource {
+export interface DecisionRunAnalyticsSource {
+  readonly post: { readonly teamId: string };
+  readonly requestedByMember: DecisionRunRequester | null;
+}
+
+export interface DecisionRunTraceSource extends DecisionRunAnalyticsSource {
   readonly id: string;
   readonly postId: string;
   readonly createdAt: Date;
-  readonly post: { readonly teamId: string };
-  readonly requestedByMember: DecisionRunRequester | null;
 }
 
 export const DECISION_RUN_REQUESTER_SELECT = {
@@ -29,7 +37,9 @@ export const decisionRunTraceInit = (run: DecisionRunTraceSource): AiTraceInit =
   sessionId: run.postId,
   distinctId: run.requestedByMember?.userId,
   groups: {
-    ...(run.requestedByMember === null ? {} : { company: run.requestedByMember.organizationId }),
+    ...(run.requestedByMember === null
+      ? {}
+      : { organization: run.requestedByMember.organizationId }),
     team: run.post.teamId,
   },
   startedAt: run.createdAt.getTime(),
@@ -99,4 +109,30 @@ export const captureDecisionRunTrace = Effect.fn("decision.captureRunTrace")(
         context: { decisionRunId },
       }),
     ),
+);
+
+interface CaptureDecisionRunEventOptions {
+  readonly run: DecisionRunAnalyticsSource;
+  readonly capture: (session: AnalyticsSession) => Effect.Effect<void>;
+}
+
+export const captureDecisionRunEvent = Effect.fn("decision.captureRunEvent")(
+  function* ({ run, capture }: CaptureDecisionRunEventOptions) {
+    const analytics = yield* AnalyticsService;
+
+    yield* Option.fromNullable(run.requestedByMember).pipe(
+      Option.match({
+        onNone: () => Effect.void,
+        onSome: ({ organizationId, userId }) =>
+          capture(
+            analytics.forSubject({
+              circleId: run.post.teamId,
+              orgId: organizationId,
+              userId,
+            }),
+          ),
+      }),
+    );
+  },
+  logAndIgnoreFailure({ label: "Failed to capture decision run analytics" }),
 );

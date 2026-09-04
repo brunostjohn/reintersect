@@ -4,6 +4,7 @@ import { clientMutators } from "@reintersect/zero/mutations";
 import { aiServerMutators } from "#mutations/server/ai/index";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
+import { conversationNudgeServerMutators } from "#mutations/server/conversationNudges";
 import { decisionServerMutators } from "#mutations/server/decision";
 import { integrationsServerMutators } from "#mutations/server/integrations";
 import { memberServerMutators } from "#mutations/server/member";
@@ -23,6 +24,7 @@ const __serverOverrides = {
   ai: aiServerMutators,
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
+  conversationNudges: conversationNudgeServerMutators,
   decision: decisionServerMutators,
   integrations: integrationsServerMutators,
   member: memberServerMutators,

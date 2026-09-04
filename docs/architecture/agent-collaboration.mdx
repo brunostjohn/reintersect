@@ -156,10 +156,84 @@ non-matching identity next to the widened filter.
   new member of the strict `TypingScopeSchema` union, so the backend must deploy before any
   dashboard that sends it — an old backend rejects the payload and kills the presence stream.
 
+## Message queue, steering, and todos
+
+While a generation is active, composer Enter enqueues into
+`MemberAgentConversationQueuedMessage` (`kind: Queued`) instead of sending, and Cmd+Enter steers:
+the message is persisted immediately as a real user event plus a `kind: Steer` row that the running
+turn's `prepareStep` claims and injects between tool calls. Rules that must survive refactors:
+
+- A steer splits the assistant message in-stream. `claimPendingSteers` moves rows
+  `Pending → Claimed` with claim id `{streamId}-inject`; `prepareStep` arms a boundary signal and
+  `splitSteerSegments` splices a synthetic `finish` plus `start` into the UI stream at the next
+  `start-step`, persisting segment A (via `persistAssistantSegment`, which also inserts segment B's
+  placeholder message and event) before emitting, so the transcript reads A, then the steer bubble,
+  then a new assistant message B with a fresh reasoning chain, all in one run and one resumable
+  stream. Steers already present when `upsertChatAndGetMessages` reads events are claimed there
+  with `{streamId}-context` so they are never double-injected. `settleClaimedSteers` consumes both
+  claim suffixes when the run ends (success or failure: an injected steer is in the transcript
+  either way) and releases them on a `responseAlreadyPersisted` replay so the drain can answer them
+  as a fresh turn.
+- A mid-run compaction arms the same boundary through `armSegmentBoundary`, so it splits the
+  assistant message the same way and the checkpoint lands between A and B (see
+  [Context compaction](/architecture/ai#context-compaction)). Arming is idempotent per
+  `prepareStep`: a steer and a compaction in one step share a single boundary and produce one
+  split.
+- The queue drains one item per turn, worker-side only, from the successful `run-generation`
+  finalizer via `QueuedMessageScheduling.scheduleQueueDrain`. A drain claims the head row
+  (`Pending → Claimed`, steers first by `createdAt`, then queued rows by fractional `position`),
+  takes the conversation mutex, inserts the assistant placeholder worker-side, and schedules the
+  next `run-generation`; stale claims are reclaimed after ten minutes by the
+  `sweep-stale-queued-messages` cron, which also runs locally so hot-reload kills self-heal.
+- A claimed row is consumed inside the same transaction that writes its user message into the
+  transcript (consume at delivery), so the panel row disappears the moment the message lands; the
+  run-end `consumeQueuedMessage` stays as a no-op backstop. When `ongoingStreamId` is set but the
+  conversation mutex is free, the run is dead (runs renew a 60s lease every 20s): the drain clears
+  the stale lifecycle, marks the turn failed, pauses the queue, and reclaims the row.
+- Two crons recover the runs a drain never reaches, because a conversation with no queued rows is
+  never drained. `sweep-stale-generations` runs every ten minutes and hands each conversation whose
+  `ongoingStreamId` outlived a ten minute `updatedAt` to `reapDeadRun` in `services/queuedRunReaping.ts`,
+  which owns the probe-and-clear rule the blocked drain uses: mutex free means the run is dead, so
+  the lifecycle is cleared, the turn is marked failed, the queue is paused, and the claims are
+  released. `force-release-stuck-generations` runs nightly at 21:10 for the case that rule cannot
+  see, a hung but alive fiber that keeps renewing its lease: for every run stuck longer than six
+  hours it interrupts the stream, breaks the mutex through the mutex handle's `forceRelease` (a
+  Lua `break` transition that clears the lock whatever its owner and announces an ordinary release
+  so waiters wake), clears the conversation into the same failed state, and then releases the
+  conversation's claimed queue rows and coding continuations, deletes orphaned pending compaction
+  events, and schedules the sandbox stop. Each cleanup step is logged and ignored on its own so one
+  failure cannot strand the rest.
+- A cancelled or failed turn stamps `queuePausedAt` on the conversation and the drain refuses to
+  run while it is set; the next successful turn clears it. "Send now" on a queued row steers it
+  into an active run or, when idle, fires it as the next turn under the clicker's
+  `generationRequestedById` while the message keeps its original author.
+- `/compact` typed during an active turn banks a `kind: Compact` row (`ai.enqueueCompaction`).
+  It is never a steer: the drain runs it as a `compact-conversation` job (not a `run-generation`)
+  when it reaches the head, "send now" on it refuses while a generation is active and otherwise
+  runs `ai.compactConversation` with the row consumed at delivery, and `sendQueuedMessageNow`
+  never touches `Compact` rows. The drain also stays quiet while a manual compaction younger than
+  `MANUAL_COMPACTION_STALE_MS` is pending (re-arming one delayed drain for the moment that row
+  goes stale), so an enqueue during a compaction waits for the job's own drain instead of
+  retrying every second against the held mutex, and a crashed worker cannot strand the queue.
+- Any writable member may enqueue, remove, and reorder any queued row. `position` is a
+  jittered-fractional-indexing key: clients mint it (jittered) and pass it as an argument; mutator
+  bodies validate it and recompute deterministically (`jitterBits: 0`) when it is stale or
+  malformed, so an invalid client key can never be stored or poison later midpoints.
+- Todos live in the `todos` Json column on the conversation (never in `harnessState`), written by
+  the agent-only tools `SetTodos` (wholesale todo list), `AddTodo` (append mid-run),
+  `MarkTodoDone` (complete one item and auto-advance the first pending item to in_progress), and
+  `UpdateTodoStatus` (reopen an item or move the single in_progress marker), and treated as
+  read-only by the dashboard. Tool calls within a step run in parallel, so every todo
+  read-modify-write is serialized through the per-run `todoSemaphore` on
+  `AgentConversationContext`. When a turn ends in any way and every todo is completed,
+  `clearCompletedTodos` erases the list.
+
 ## Concurrency invariants that must survive v2
 
 - One generation at a time per conversation, serialized by the Redis mutex keyed on the
-  conversation id in the chat route. `ongoingStreamId` is a single slot by design.
+  conversation id in the chat route. `ongoingStreamId` is a single slot by design. A manual
+  compaction holds the same mutex for its whole job, so it is serialized with turns without
+  touching `ongoingStreamId` or `generationRequestedAt`.
 - `eventCount` and `messageCount` are authoritative only via `refreshConversationCounts`; the
   optimistic client increments are cosmetic and may drift transiently. Never make product decisions
   off the optimistic values.

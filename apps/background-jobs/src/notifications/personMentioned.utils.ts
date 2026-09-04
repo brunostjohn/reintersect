@@ -159,7 +159,10 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
       name: "person_mentioned_notification",
       sessionId: postId,
       distinctId: actor.userId,
-      groups: { company: actor.organizationId, ...(team === undefined ? {} : { team: team.id }) },
+      groups: {
+        organization: actor.organizationId,
+        ...(team === undefined ? {} : { team: team.id }),
+      },
       properties: {
         feature: "notification_copy",
         notification: "person-mentioned",

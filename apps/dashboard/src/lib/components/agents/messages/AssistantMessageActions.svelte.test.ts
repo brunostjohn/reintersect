@@ -49,6 +49,12 @@ const failedMessage = {
 
 const readyChat = { status: "ready" } as unknown as Chat<AgentUIMessage>;
 
+const placeholderMessage = {
+  id: "assistant-3",
+  role: "assistant",
+  parts: [{ type: "step-start" }],
+} as unknown as AgentUIMessage;
+
 const connectionPrompt = (state: "input-available" | "output-available") =>
   ({
     id: "assistant-2",
@@ -73,6 +79,7 @@ interface RenderActionsOptions {
   isLastMessage?: boolean;
   isLastAssistantMessage?: boolean;
   turnSettled?: boolean;
+  latestTurnCompacted?: boolean;
   onRegenerate?: (assistantMessageId: string) => void;
   conversationId?: string;
   reactionsEnabled?: boolean;
@@ -84,6 +91,7 @@ const renderActions = ({
   isLastMessage = true,
   isLastAssistantMessage = true,
   turnSettled = true,
+  latestTurnCompacted = false,
   onRegenerate = vi.fn(),
   conversationId,
   reactionsEnabled = false,
@@ -97,6 +105,7 @@ const renderActions = ({
           lastAssistantMessageId: isLastAssistantMessage ? message.id : undefined,
         },
         turnSettled,
+        latestTurnCompacted,
         feedbackApi,
         turnRewrite: { regenerate: onRegenerate },
         conversationId,
@@ -141,6 +150,13 @@ describe("AssistantMessageActions", () => {
     renderActions({ turnSettled: false });
 
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+  });
+
+  it("withholds regenerate once the turn sits behind a compaction checkpoint", () => {
+    renderActions({ latestTurnCompacted: true });
+
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 
   it("stays out of the way while a client tool waits on the user", () => {
@@ -227,5 +243,19 @@ describe("AssistantMessageActions add-reaction trigger", () => {
     renderActions({ ...reactionProps, reactionsEnabled: false });
 
     expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
+  });
+});
+
+describe("AssistantMessageActions on touch", () => {
+  it("keeps the actions visible where hover does not exist", () => {
+    const { container } = renderActions({});
+
+    expect(container.firstElementChild?.className).toContain("[@media(hover:none)]:opacity-100");
+  });
+
+  it("stays suppressed on a placeholder row where hover does not exist", () => {
+    const { container } = renderActions({ message: placeholderMessage });
+
+    expect(container.firstElementChild?.className).toContain("[@media(hover:none)]:opacity-0");
   });
 });

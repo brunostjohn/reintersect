@@ -3,6 +3,15 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { useNotificationTargetPrefetch } from "./useNotificationTargetPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
+  agentConversationQuery: vi.fn((args: { id: string }) => ({ kind: "agentConversation", ...args })),
+  agentEventsQuery: vi.fn((args: { conversationId: string }) => ({
+    kind: "agentEvents",
+    ...args,
+  })),
+  agentQueuedMessagesQuery: vi.fn((args: { conversationId: string }) => ({
+    kind: "agentQueuedMessages",
+    ...args,
+  })),
   circleFeedQuery: vi.fn((args: { afterActivityId?: string; teamId: string }) => ({
     kind: "circleFeed",
     ...args,
@@ -36,10 +45,15 @@ vi.mock("@reintersect/zero", () => ({
   CONVERSATION_EVENTS_PAGE_SIZE: 50,
   getConversationEventPageQuery: mocks.pageQuery,
   getDmMessagesPageQuery: mocks.dmMessagesQuery,
+  getInitialAgentConversationEventPageQuery: mocks.agentEventsQuery,
   getInitialCircleFeedQuery: mocks.circleFeedQuery,
   getInitialConversationEventPageQuery: mocks.eventsQuery,
   getInitialDmMessagesQuery: mocks.dmInitialQuery,
   queries: {
+    ai: {
+      conversation: mocks.agentConversationQuery,
+      queuedMessages: mocks.agentQueuedMessagesQuery,
+    },
     circles: { meMember: mocks.memberQuery, thisCircle: mocks.thisCircleQuery },
     events: { conversationEventByReplyId: mocks.eventByReplyIdQuery },
     people: { conversation: mocks.dmConversationQuery, person: mocks.personQuery },
@@ -88,7 +102,7 @@ test("prefetches the post and parent row from the notification redirect URL", ()
     flushSync();
   });
 
-  expect(mocks.prefetchOptions).toHaveLength(12);
+  expect(mocks.prefetchOptions).toHaveLength(15);
   expect(mocks.prefetchOptions[0]?.()).toEqual({
     queries: { kind: "post", postId: "post-1" },
     ttl: "1m",
@@ -234,6 +248,44 @@ test("prefetches the circle and its feed for circle targets", () => {
     },
     ttl: "1m",
   });
+
+  dispose();
+});
+
+test("prefetches the conversation, first events page, and queue for agent targets", () => {
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/agents/conversation-6");
+    flushSync();
+  });
+
+  expect(mocks.prefetchOptions[12]?.()).toEqual({
+    queries: { kind: "agentConversation", id: "conversation-6" },
+    ttl: "1m",
+  });
+  expect(mocks.prefetchOptions[13]?.()).toEqual({
+    queries: { kind: "agentEvents", conversationId: "conversation-6" },
+    ttl: "1m",
+  });
+  expect(mocks.prefetchOptions[14]?.()).toEqual({
+    queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" },
+    ttl: "1m",
+  });
+  for (const slot of mocks.prefetchOptions.slice(0, 12)) {
+    expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
+  }
+
+  dispose();
+});
+
+test("registers no agent queries for the agent conversation list", () => {
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/agents/all");
+    flushSync();
+  });
+
+  for (const slot of mocks.prefetchOptions) {
+    expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
+  }
 
   dispose();
 });

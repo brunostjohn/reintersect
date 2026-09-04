@@ -5,6 +5,7 @@
   import { Effect } from "effect";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { analytics } from "$lib/analytics";
   import { BrandHeader } from "$lib/components";
   import { LoginForm } from "$lib/components/auth";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
@@ -67,6 +68,16 @@
       (inviteQuery.isPending && !inviteQuery.data) ||
       isCheckingAuthenticatedInvite,
   );
+
+  const reportedInviteIds = new Set<string>();
+
+  $effect(() => {
+    if (authQuery.isPending && !authQuery.data) return;
+    if (reportedInviteIds.has(data.id)) return;
+
+    reportedInviteIds.add(data.id);
+    analytics.capture("invite_link_opened", { is_signed_in: isSignedIn });
+  });
 
   $effect(() => {
     if (!inviteMatchesSignedInUser) return;

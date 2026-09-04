@@ -10,6 +10,7 @@ export interface AuthContext {
   intercomHash: string | undefined;
   intercomToken: string | undefined;
   meilisearchToken: string | undefined;
+  usesPublicEmailDomain: boolean;
   activeSubscription: Subscription | undefined;
   subscriptions: readonly Subscription[];
 }
@@ -19,7 +20,12 @@ export type AuthRedirectTarget =
   | "/auth"
   | "/auth/no-subscription"
   | "/auth/pick-org"
+  | "/onboarding/domain"
+  | "/onboarding/join-offer"
   | "/onboarding/join-workspace"
+  | "/onboarding/plan"
+  | "/onboarding/team"
+  | "/onboarding/tools"
   | "/onboarding/workspace"
   | "/onboarding/you";
 
@@ -38,7 +44,16 @@ export type AuthGuardDecision =
       targetPath: AuthGuardRedirectTarget;
     };
 
+export interface DomainJoinOffer {
+  organizationId: string;
+  name: string;
+  logo: string | null;
+  memberCount: number;
+}
+
 export interface AuthGuardData extends Partial<Omit<AuthContext, "memberId" | "orgId" | "userId">> {
+  domainJoinOffer?: DomainJoinOffer | null;
+  dismissedDomainJoinOffer?: DomainJoinOffer | null;
   hasOrganizations?: boolean;
   user?: {
     id?: string;

@@ -1,0 +1,22 @@
+{
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": ["apps/dashboard/src/lib/components/ui/sidebar/setup/SetupChecklist.svelte"],
+        "createdAt": "2026-09-02T22:29:42.743Z",
+        "reason": "user confirmed: Bruno asked for the transitions.dev pro-gradient-text wash on the sidebar setup label (2026-09-02)"
+      }
+    ]
+  }
+}

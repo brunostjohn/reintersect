@@ -1,6 +1,8 @@
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { defer } from "@reintersect/effect/utils";
 import { getContentStatus } from "@reintersect/tiptap/isomorphic";
 import { TiptapDraftSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
@@ -47,6 +49,8 @@ export const postDraftServerMutators = {
       args: { id, title, content, teamId },
       ctx,
     }) {
+      const analytics = yield* AnalyticsService;
+
       const now = yield* Clock.currentTimeMillis;
 
       yield* requireActiveMember(ctx);
@@ -64,6 +68,12 @@ export const postDraftServerMutators = {
         locationId: id,
         content,
       });
+
+      yield* defer(
+        analytics
+          .sessionFromCtx(ctx, { circleId: teamId ?? undefined })
+          .capture("post_draft_saved", { draft_id: id, circle_id: teamId ?? undefined }),
+      );
     }),
   ),
   save: defineServerEffectMutator(
@@ -91,6 +101,7 @@ export const postDraftServerMutators = {
     Schema.Struct({ id: Cuid2Schema }),
     Effect.fn("postDraft.delete.server")(function* ({ args: { id }, ctx }) {
       const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
 
       yield* requireActiveMember(ctx);
 
@@ -104,6 +115,17 @@ export const postDraftServerMutators = {
         onNone: () => Effect.void,
         onSome: (draft) => deleteAssociatedUploads("PostDraft", draft.id),
       });
+
+      const discardedCircleId = owned.pipe(
+        Option.flatMapNullable((draft) => draft.teamId),
+        Option.getOrUndefined,
+      );
+
+      yield* defer(
+        analytics
+          .sessionFromCtx(ctx, { circleId: discardedCircleId })
+          .capture("post_draft_discarded", { draft_id: id, circle_id: discardedCircleId }),
+      );
     }),
   ),
 };

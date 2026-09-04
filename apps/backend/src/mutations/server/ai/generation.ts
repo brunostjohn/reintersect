@@ -3,11 +3,7 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
-import {
-  AnalyticsService,
-  RedisClientService,
-  validateModelSelection,
-} from "@reintersect/effect/services";
+import { AnalyticsService, validateModelSelection } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
@@ -22,9 +18,15 @@ import {
   isGenerationActive,
   StartGenerationArgsSchema,
 } from "@reintersect/zero/mutations";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
-import { AgentUserContentSchema } from "./contentSchemas.ts";
+import { commitMessageAttachments } from "./attachments.ts";
+import {
+  AgentUserContentSchema,
+  AttachableUserContentSchema,
+  requiresContentOrAttachments,
+} from "./contentSchemas.ts";
+import { acquireGenerationLock } from "./generationLock.ts";
 import { withScheduleRollback } from "./scheduleGeneration.ts";
 
 export const aiGenerationServerMutators = {
@@ -97,9 +99,13 @@ export const aiGenerationServerMutators = {
       ...StartGenerationArgsSchema.fields,
       userMessage: Schema.Struct({
         id: Cuid2Schema,
-        content: AgentUserContentSchema,
+        content: AttachableUserContentSchema,
       }),
-    }),
+    }).pipe(
+      Schema.filter(({ userMessage, attachmentIds }) =>
+        requiresContentOrAttachments({ content: userMessage.content, attachmentIds }),
+      ),
+    ),
     Effect.fn("ai.startGeneration.server")(function* ({
       args: {
         conversationId,
@@ -114,11 +120,11 @@ export const aiGenerationServerMutators = {
         reasoningEffort,
         posthogSessionId,
         userMessage,
+        attachmentIds = [],
       },
       ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
-      const redis = yield* RedisClientService;
       const scheduleJob = yield* BackgroundJobs;
       const now = yield* Clock.currentTimeMillis;
 
@@ -129,11 +135,16 @@ export const aiGenerationServerMutators = {
         "gen_ai.request.model": modelId,
       });
 
-      const existingEvent = yield* tx.run(
-        builder.memberAgentConversationEvent.where("id", "=", eventId).one(),
+      const stagedEvents = yield* tx.run(
+        builder.memberAgentConversationEvent.where("id", "IN", [eventId, assistantEventId]),
       );
 
-      if (existingEvent) return;
+      if (Array.some(stagedEvents, (event) => event.id === eventId)) return;
+
+      const stagedAssistantEvent = Array.findFirst(
+        stagedEvents,
+        (event) => event.id === assistantEventId,
+      );
 
       yield* validateModelSelection({ modelProvider, userId, modelId, reasoningEffort }).pipe(
         Effect.catchTags({
@@ -157,7 +168,12 @@ export const aiGenerationServerMutators = {
           writableAgentConversationById(
             { memberId },
             conversationId,
-          )(builder.memberAgentConversation).one(),
+          )(builder.memberAgentConversation)
+            .related("participants", (participation) =>
+              participation.where("memberId", "=", memberId).one(),
+            )
+            .related("events", (event) => event.orderBy("sortPath", "desc").one())
+            .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
 
@@ -220,14 +236,7 @@ export const aiGenerationServerMutators = {
           }),
       });
 
-      const participant = yield* tx
-        .run(
-          builder.memberAgentConversationParticipant
-            .where("conversationId", "=", conversationId)
-            .where("memberId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
+      const participant = Option.flatMapNullable(conversation, ({ participants }) => participants);
 
       yield* Option.match(participant, {
         onSome: ({ id }) =>
@@ -275,14 +284,16 @@ export const aiGenerationServerMutators = {
           ),
       });
 
-      const lastEvent = yield* tx
-        .run(
-          builder.memberAgentConversationEvent
-            .where("conversationId", "=", conversationId)
-            .orderBy("sortPath", "desc")
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
+      yield* commitMessageAttachments({
+        conversationId,
+        userMessageId: userMessage.id,
+        attachmentIds,
+        ownerId: memberId,
+        now,
+        ctx: { memberId, orgId, userId },
+      });
+
+      const lastEvent = Option.flatMapNullable(conversation, ({ events }) => events);
 
       const userSortPath = clampSortPath({
         candidate: eventId,
@@ -333,21 +344,18 @@ export const aiGenerationServerMutators = {
         updatedAt: now,
       });
 
-      yield* tx
-        .run(builder.memberAgentConversationEvent.where("id", "=", assistantEventId).one())
-        .pipe(
-          Effect.map(Option.fromNullable),
-          Effect.filterOrFail(
-            Option.match({
-              onNone: () => true,
-              onSome: (existing) => existing.conversationId === conversationId,
+      yield* Effect.succeed(stagedAssistantEvent).pipe(
+        Effect.filterOrFail(
+          Option.match({
+            onNone: () => true,
+            onSome: (existing) => existing.conversationId === conversationId,
+          }),
+          () =>
+            new NotAllowedException({
+              message: "This event belongs to another conversation.",
             }),
-            () =>
-              new NotAllowedException({
-                message: "This event belongs to another conversation.",
-              }),
-          ),
-        );
+        ),
+      );
 
       yield* tx.mutate.memberAgentConversationEvent.upsert({
         id: assistantEventId,
@@ -360,19 +368,7 @@ export const aiGenerationServerMutators = {
         assistantMessageId,
       });
 
-      const mutex = redis.synchronizedMutex(conversationId);
-      const unlockId = createId();
-
-      yield* mutex.unsafeLock.pipe(
-        Effect.mapError(
-          () =>
-            new GenerationInProgressException({
-              message: "A generation is already running for this conversation.",
-            }),
-        ),
-      );
-
-      yield* mutex.passLock(unlockId).pipe(Effect.onError(() => mutex.unlock.pipe(Effect.ignore)));
+      const unlockId = yield* acquireGenerationLock(conversationId);
 
       yield* defer(
         withScheduleRollback(

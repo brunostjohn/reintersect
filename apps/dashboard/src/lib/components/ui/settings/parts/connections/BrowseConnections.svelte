@@ -10,6 +10,7 @@
   import { Debounced, watch } from "runed";
   import { toast } from "svelte-sonner";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
+  import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
     CONNECTION_POLL_TIMEOUT_MS,
@@ -19,6 +20,7 @@
     connectionsQueryKey,
     dropConnection,
     patchConnectionStatus,
+    presentToolkitSummary,
     seedConnection,
     useScopedConnections,
   } from "$lib/components/connections";
@@ -51,7 +53,7 @@
 
   const isWorkspace = $derived(connectionScope === "workspace");
   const connectionsHref = $derived(
-    isWorkspace ? "/settings/workspace/connectors" : "/settings/agents/connectors",
+    isWorkspace ? "/settings/workspace/agents/connectors" : "/settings/agents/connectors",
   );
 
   let search = $state("");
@@ -98,7 +100,9 @@
 
     for (const page of catalogQuery.data?.pages ?? []) {
       for (const toolkit of (page as ToolkitPage).items) {
-        if (!bySlug.has(toolkit.slug)) bySlug.set(toolkit.slug, toolkit);
+        if (!bySlug.has(toolkit.slug)) {
+          bySlug.set(toolkit.slug, presentToolkitSummary(toolkit));
+        }
       }
     }
 
@@ -218,7 +222,7 @@
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
   <a
-    href={connectionsHref}
+    href={resolve(connectionsHref)}
     onclick={(event) => navigateWithinSettings(event, connectionsHref)}
     class="mb-6 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
   >

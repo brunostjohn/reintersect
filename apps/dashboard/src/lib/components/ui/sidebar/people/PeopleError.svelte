@@ -15,6 +15,6 @@
   {...testIdProps("peopleQueryError")}
 >
   <CircleAlert class="size-6 shrink-0 text-destructive" />
-  <p class="text-center text-xs">There was an error loading people. Please try again.</p>
+  <p class="text-center text-xs">Couldn't load people. Try again.</p>
   <Button class="h-fit w-fit px-4 py-2" variant="secondary" onclick={onRetry}>Try again</Button>
 </div>

@@ -7,9 +7,11 @@
   interface Props {
     open: boolean;
     postId: string;
+    teamId: string;
+    isUpdate: boolean;
   }
 
-  let { open = $bindable(), postId }: Props = $props();
+  let { open = $bindable(), postId, teamId, isUpdate }: Props = $props();
 
   const startDecision = useStartPostDecision();
 
@@ -30,7 +32,14 @@
     const resolutionNote = getDocStatus(tiptap.editor.state.doc).ready
       ? trimJsonContent(tiptap.getJSON())
       : undefined;
-    const started = await startDecision({ postId, mode: "resolve", resolutionNote });
+    const started = await startDecision({
+      postId,
+      teamId,
+      source: "resolve_dialog",
+      isUpdate,
+      mode: "resolve",
+      resolutionNote,
+    });
     submitting = false;
 
     if (started) {

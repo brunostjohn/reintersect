@@ -1,5 +1,6 @@
 import type {
   FileCleanupRecord,
+  FileObjectDeleters,
   PrunePendingFileOptions,
   RunPendingFileCleanupBatchOptions,
 } from "#jobs/types";
@@ -12,29 +13,47 @@ const FileBucketSchema = Schema.Literal("apollo", "aphrodite");
 export const pendingFileCleanupCutoff = (now: number) =>
   new Date(now - Duration.toMillis(PRUNING_GRACE_PERIOD));
 
+export const isUnattachedAgentAttachment = (file: FileCleanupRecord) =>
+  file.agentAttachmentSource !== null && file.agentConversationAttachment === null;
+
 export const isPendingFileCleanupCandidate = (file: FileCleanupRecord, cutoff: Date) =>
   file.updatedAt.getTime() <= cutoff.getTime() &&
   (file.status === "Pending" ||
-    (file.status === "Uploaded" && file.locationId === null && file.uploadLocation === null));
+    (file.status === "Uploaded" &&
+      file.uploadLocation === null &&
+      (file.locationId === null || isUnattachedAgentAttachment(file))));
+
+interface DeleteFileObjectOptions extends FileObjectDeleters {
+  readonly file: FileCleanupRecord;
+}
+
+const deleteFileObject = ({
+  agentAttachmentsBucket,
+  deleteAgentAttachment,
+  deleteFile,
+  file,
+}: DeleteFileObjectOptions) =>
+  file.bucket === agentAttachmentsBucket
+    ? deleteAgentAttachment(file.objectUrl)
+    : Schema.decodeUnknown(FileBucketSchema)(file.bucket).pipe(
+        Effect.catchTag("ParseError", () =>
+          Effect.fail(new GenericError({ message: "The file bucket is invalid." })),
+        ),
+        Effect.flatMap((bucket) => deleteFile(file.objectUrl, bucket)),
+      );
 
 const prunePendingFile = Effect.fn("PendingFileCleanupJob.pruneFile")(function* ({
   cutoff,
   database,
-  deleteFile,
   file,
+  ...deleters
 }: PrunePendingFileOptions) {
   const claimed = yield* database.claimFile({ cutoff, file });
 
   yield* Effect.if(claimed, {
     onFalse: () => Effect.void,
     onTrue: () =>
-      Schema.decodeUnknown(FileBucketSchema)(file.bucket).pipe(
-        Effect.catchTag("ParseError", () =>
-          Effect.fail(new GenericError({ message: "The file bucket is invalid." })),
-        ),
-        Effect.flatMap((bucket) => deleteFile(file.objectUrl, bucket)),
-        Effect.zipRight(database.completeFile(file.id)),
-      ),
+      deleteFileObject({ ...deleters, file }).pipe(Effect.zipRight(database.completeFile(file.id))),
   });
 });
 
@@ -64,7 +83,7 @@ const prunePendingFileSafely = Effect.fn("PendingFileCleanupJob.pruneFileSafely"
 export const runPendingFileCleanupBatch = Effect.fn("PendingFileCleanupJob.runBatch")(function* ({
   cutoff,
   database,
-  deleteFile,
+  ...deleters
 }: RunPendingFileCleanupBatchOptions) {
   const loaded = yield* database.loadFiles(cutoff);
   const files = pipe(
@@ -75,7 +94,7 @@ export const runPendingFileCleanupBatch = Effect.fn("PendingFileCleanupJob.runBa
   yield* Effect.annotateCurrentSpan({ count: files.length });
   yield* Effect.forEach(
     files,
-    (file) => prunePendingFileSafely({ cutoff, database, deleteFile, file }),
+    (file) => prunePendingFileSafely({ ...deleters, cutoff, database, file }),
     { concurrency: 5, discard: true },
   );
 });

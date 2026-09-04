@@ -17,6 +17,7 @@ import {
   GenerationInProgressException,
   NotAllowedException,
 } from "@reintersect/zero/effect/errors";
+import { MAX_MESSAGE_ATTACHMENT_BYTES, nextQueuePosition } from "@reintersect/zero/mutations";
 import { Effect, Exit, Layer } from "effect";
 import {
   createAllDbsLayer,
@@ -66,6 +67,82 @@ const startGenerationArgs = (conversationId: string) => ({
   modelProvider: "OpenAICodex" as const,
   modelId: "gpt-5.5",
   userMessage: { id: createId(), content: validParagraphContent },
+});
+
+const seedAttachmentFiles = Effect.fn("test.seedAttachmentFiles")(function* (
+  conversationId: string,
+  userMessageId: string,
+  count: number,
+  overrides: { memberId?: string } = {},
+) {
+  const db = yield* PrismaService;
+  const ids = Array.from({ length: count }, () => createId());
+
+  yield* Effect.forEach(
+    ids,
+    (id, position) =>
+      db.fileUpload.create({
+        data: {
+          id,
+          fileName: `steered-${position}.png`,
+          mimeType: "image/png",
+          fileSize: position + 1,
+          memberId: overrides.memberId ?? BRUNO_MEMBER_ID,
+          uploadLocation: null,
+          locationId: userMessageId,
+          bucket: "attachments",
+          objectUrl: `${REINTERSECT_ORG_ID}/${conversationId}/${userMessageId}/${id}-steered.png`,
+          status: "Uploaded",
+          agentAttachmentSource: "Picker",
+        },
+      }),
+    { discard: true },
+  );
+
+  return ids;
+});
+
+const markConversationStreaming = Effect.fn("test.markConversationStreaming")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.update({
+    where: { id: conversationId },
+    data: { ongoingStreamId: createId() },
+  });
+});
+
+const steerGenerationArgs = (
+  conversationId: string,
+  userMessageId: string,
+  attachmentIds: readonly string[],
+) => ({
+  ...startGenerationArgs(conversationId),
+  userMessage: { id: userMessageId, content: validParagraphContent },
+  attachmentIds,
+  queueRowId: createId(),
+});
+
+interface EnqueueMessageArgsOptions {
+  readonly conversationId: string;
+  readonly id: string;
+  readonly attachmentIds: readonly string[];
+}
+
+const emptyDoc = { type: "doc", content: [] };
+
+const enqueueMessageArgs = ({ conversationId, id, attachmentIds }: EnqueueMessageArgsOptions) => ({
+  conversationId,
+  id,
+  content: validParagraphContent,
+  position: nextQueuePosition(null),
+  participantId: createId(),
+  attachmentIds,
+});
+
+const notFinalized = new NotAllowedException({
+  message: "One or more attachments are not finalized for this message.",
 });
 
 const sentinelParagraph = {
@@ -543,6 +620,39 @@ describe("[zero.server] ai.startGeneration", () => {
     ),
   );
 
+  it.live(
+    "waits for the conversation lock when the previous run is still settling",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation();
+        const mutex = redis.synchronizedMutex(conversationId);
+
+        yield* mutex.unsafeLock;
+        yield* Effect.sleep("600 millis").pipe(Effect.andThen(mutex.unlock), Effect.fork);
+
+        const result = yield* runMutator(aiServerMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.void);
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const generationJobs = jobs.filter((job) => job.jobId === "run-generation");
+
+        expect(generationJobs).toHaveLength(1);
+
+        const { unlockId } = (generationJobs[0]?.payload ?? {}) as { unlockId: string };
+        yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "replays idempotently without a second job or double-counted rows",
     Effect.fn(
@@ -574,8 +684,334 @@ describe("[zero.server] ai.startGeneration", () => {
         expect(conversation.eventCount).toBe(2);
         expect(conversation.messageCount).toBe(2);
 
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId },
+          orderBy: { sortPath: "asc" },
+        });
+        const userMessages = yield* db.memberAgentConversationUserMessage.findMany({
+          where: { conversationId },
+        });
+        const assistantMessages = yield* db.memberAgentConversationAssistantMessage.findMany({
+          where: { conversationId },
+        });
+        const participants = yield* db.memberAgentConversationParticipant.findMany({
+          where: { conversationId },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
+        expect(userMessages.map(({ id }) => id)).toStrictEqual([args.userMessage.id]);
+        expect(assistantMessages.map(({ id }) => id)).toStrictEqual([args.assistantMessageId]);
+        expect(participants).toHaveLength(1);
+
         const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
 
+        yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "reuses the existing participant row on a follow-up turn",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = createId();
+        const opening = startGenerationArgs(conversationId);
+
+        yield* runMutator(aiServerMutators.startGeneration, {
+          args: opening,
+          ctx: brunoContext,
+        });
+
+        const seeded = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: BRUNO_MEMBER_ID },
+        });
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { generationRequestedAt: null },
+        });
+
+        const firstJobs = yield* bgJobs.getScheduledJobs;
+        const { unlockId: firstUnlockId } = (firstJobs[0]?.payload ?? {}) as { unlockId: string };
+
+        yield* redis.synchronizedMutex(conversationId, { unlockId: firstUnlockId }).unlock;
+
+        const followUp = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiServerMutators.startGeneration, {
+          args: followUp,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const participants = yield* db.memberAgentConversationParticipant.findMany({
+          where: { conversationId },
+        });
+
+        expect(participants).toHaveLength(1);
+        expect(participants[0]?.id).toBe(seeded.id);
+        expect(participants[0]?.lastParticipatedAt.getTime()).toBeGreaterThanOrEqual(
+          seeded.lastParticipatedAt.getTime(),
+        );
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId },
+          orderBy: { sortPath: "asc" },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([
+          opening.eventId,
+          opening.assistantEventId,
+          followUp.eventId,
+          followUp.assistantEventId,
+        ]);
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const { unlockId } = (jobs.at(-1)?.payload ?? {}) as { unlockId: string };
+
+        yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "commits finalized attachments in message order before scheduling generation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = createId();
+        const args = startGenerationArgs(conversationId);
+        const attachmentIds = [createId(), createId()];
+
+        yield* Effect.forEach(
+          attachmentIds,
+          (id, position) =>
+            db.fileUpload.create({
+              data: {
+                id,
+                fileName: `attachment-${position}.txt`,
+                mimeType: "text/plain",
+                fileSize: position + 1,
+                memberId: BRUNO_MEMBER_ID,
+                uploadLocation: null,
+                locationId: args.userMessage.id,
+                bucket: "attachments",
+                objectUrl: `${REINTERSECT_ORG_ID}/${conversationId}/${args.userMessage.id}/attachment-${position}.txt`,
+                status: "Uploaded",
+                agentAttachmentSource: position === 0 ? "Picker" : "Clipboard",
+              },
+            }),
+          { discard: true },
+        );
+
+        yield* runMutator(aiServerMutators.startGeneration, {
+          args: { ...args, attachmentIds },
+          ctx: brunoContext,
+        });
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId: args.userMessage.id },
+          orderBy: { position: "asc" },
+        });
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
+        expect(jobs.filter((job) => job.jobId === "run-generation")).toHaveLength(1);
+
+        const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
+        yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects an attachment owned by another member without accepting the message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = createId();
+        const args = startGenerationArgs(conversationId);
+        const attachmentId = createId();
+
+        yield* db.fileUpload.create({
+          data: {
+            id: attachmentId,
+            fileName: "foreign.txt",
+            mimeType: "text/plain",
+            fileSize: 1,
+            memberId: FABIA_MEMBER_ID,
+            uploadLocation: null,
+            locationId: args.userMessage.id,
+            bucket: "attachments",
+            objectUrl: `${REINTERSECT_ORG_ID}/${conversationId}/${args.userMessage.id}/foreign.txt`,
+            status: "Uploaded",
+            agentAttachmentSource: "Picker",
+          },
+        });
+
+        const result = yield* runMutator(aiServerMutators.startGeneration, {
+          args: { ...args, attachmentIds: [attachmentId] },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "One or more attachments are not finalized for this message.",
+            }),
+          ),
+        );
+        expect(
+          yield* db.memberAgentConversationUserMessage.findUnique({
+            where: { id: args.userMessage.id },
+          }),
+        ).toBeNull();
+        expect(
+          (yield* bgJobs.getScheduledJobs).filter((job) => job.jobId === "run-generation"),
+        ).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.steerGeneration attachments", () => {
+  it.effect(
+    "commits attachment rows in order beside the steered message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const userMessageId = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, userMessageId, 2);
+
+        yield* markConversationStreaming(conversationId);
+
+        const result = yield* runMutator(aiServerMutators.steerGeneration, {
+          args: steerGenerationArgs(conversationId, userMessageId, attachmentIds),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId },
+          orderBy: { position: "asc" },
+        });
+
+        expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "keeps exactly one set of attachment rows when the steer is replayed",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const userMessageId = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, userMessageId, 2);
+        const args = steerGenerationArgs(conversationId, userMessageId, attachmentIds);
+
+        yield* markConversationStreaming(conversationId);
+
+        yield* runMutator(aiServerMutators.steerGeneration, { args, ctx: brunoContext });
+        yield* runMutator(aiServerMutators.steerGeneration, { args, ctx: brunoContext });
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId },
+        });
+
+        expect(relations).toHaveLength(2);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a steer carrying another member's file without landing the message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const userMessageId = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, userMessageId, 1, {
+          memberId: FABIA_MEMBER_ID,
+        });
+
+        yield* markConversationStreaming(conversationId);
+
+        const result = yield* runMutator(aiServerMutators.steerGeneration, {
+          args: steerGenerationArgs(conversationId, userMessageId, attachmentIds),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "One or more attachments are not finalized for this message.",
+            }),
+          ),
+        );
+        expect(
+          yield* db.memberAgentConversationUserMessage.findUnique({ where: { id: userMessageId } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "forwards the attachments to a fresh generation when the conversation is idle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation();
+        const userMessageId = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, userMessageId, 2);
+
+        const result = yield* runMutator(aiServerMutators.steerGeneration, {
+          args: steerGenerationArgs(conversationId, userMessageId, attachmentIds),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId },
+          orderBy: { position: "asc" },
+        });
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
+        expect(jobs.filter((job) => job.jobId === "run-generation")).toHaveLength(1);
+
+        const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
         yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
       },
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -709,6 +1145,310 @@ describe("[zero.server] ai.editUserMessage", () => {
         }).pipe(Effect.exit);
 
         expectParseError(result, "Content contains a reserved system character");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.enqueueMessage attachments", () => {
+  it.effect(
+    "accepts an attachment-only queued message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 1);
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: { ...enqueueMessageArgs({ conversationId, id, attachmentIds }), content: emptyDoc },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const row = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+          where: { id },
+        });
+
+        expect(row.attachmentIds).toStrictEqual(attachmentIds);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "still rejects an empty message with no attachments",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: {
+            ...enqueueMessageArgs({ conversationId, id: createId(), attachmentIds: [] }),
+            content: emptyDoc,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expectParseError(result, "Content is empty");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "queues the row and its attachments reserved under the queue row id",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 2);
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const row = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+          where: { id },
+        });
+
+        expect(row.attachmentIds).toStrictEqual(attachmentIds);
+        expect(yield* bgJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "drain-queued-messages",
+            idempotencyKey: `enqueue-${id}`,
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a queued message carrying another member's file",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 1, {
+          memberId: FABIA_MEMBER_ID,
+        });
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(notFinalized));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a queued message whose files are reserved for another message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, createId(), 1);
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(notFinalized));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a queued message whose upload never finished",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 1);
+
+        yield* db.fileUpload.updateMany({
+          where: { id: { in: attachmentIds } },
+          data: { status: "Pending" },
+        });
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(notFinalized));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a queued message over the total attachment byte budget",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 1);
+
+        yield* db.fileUpload.updateMany({
+          where: { id: { in: attachmentIds } },
+          data: { fileSize: MAX_MESSAGE_ATTACHMENT_BYTES + 1 },
+        });
+
+        const result = yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(notFinalized));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.resumeQueue", () => {
+  it.effect(
+    "clears the pause latch and schedules the drain safety net",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation();
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { queuePausedAt: new Date() },
+        });
+
+        const result = yield* runMutator(aiServerMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.queuePausedAt).toBeNull();
+        expect(yield* bgJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "drain-queued-messages",
+            idempotencyKey: `resume-${conversationId}`,
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.removeQueuedMessage", () => {
+  it.effect(
+    "drops a pending row and its unattached files",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 2);
+
+        yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        });
+
+        const result = yield* runMutator(aiServerMutators.removeQueuedMessage, {
+          args: { conversationId, id },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).toBeNull();
+        expect(
+          yield* db.fileUpload.findMany({ where: { id: { in: attachmentIds } } }),
+        ).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "leaves a claimed row and its files untouched",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation();
+        const id = createId();
+        const attachmentIds = yield* seedAttachmentFiles(conversationId, id, 2);
+
+        yield* runMutator(aiServerMutators.enqueueMessage, {
+          args: enqueueMessageArgs({ conversationId, id, attachmentIds }),
+          ctx: brunoContext,
+        });
+
+        yield* db.memberAgentConversationQueuedMessage.update({
+          where: { id },
+          data: { status: "Claimed", claimId: createId(), claimedAt: new Date() },
+        });
+
+        const result = yield* runMutator(aiServerMutators.removeQueuedMessage, {
+          args: { conversationId, id },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUnique({ where: { id } }),
+        ).not.toBeNull();
+        expect(
+          yield* db.fileUpload.findMany({ where: { id: { in: attachmentIds } } }),
+        ).toHaveLength(2);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

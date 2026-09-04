@@ -1,6 +1,6 @@
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type { AiPromptRef } from "@reintersect/effect/services";
-import type { PromptsAndArgs } from "@reintersect/effect/types";
+import type { PromptsAndArgs, ReintersectAgentPromptArgs } from "@reintersect/effect/types";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
@@ -8,16 +8,11 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
-import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
+import { CODING_AGENT_PROMPT } from "./codingPrompt";
+import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
 import { DEV_EXECUTE_PROMPT, DEV_PROMPT, promptContextValue } from "./prompts";
 
 const DEV_PROMPT_REF: AiPromptRef = { name: "dev-prompt" };
-
-export interface PreparePromptsOptions {
-  chatId: string;
-  memberId: string;
-  purpose: AgentConversationPurpose;
-}
 
 const promptSelection = (purpose: AgentConversationPurpose) =>
   Match.value(purpose).pipe(
@@ -61,60 +56,102 @@ export const makeAgentPromptVariables = ({
     ).join(", "),
   }) satisfies PromptsAndArgs["reintersect-agent"];
 
-export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData")(function* ({
+export interface LoadAgentPromptContextOptions {
+  chatId: string;
+  memberId: string;
+}
+
+export const loadAgentPromptContext = Effect.fn("ai.loadAgentPromptContext")(function* ({
   chatId,
   memberId,
-  purpose,
-}: PreparePromptsOptions) {
+}: LoadAgentPromptContextOptions) {
   const db = yield* PrismaService;
-  const posthog = yield* PosthogService;
 
-  const { user, organization, teamMember } = yield* db.member
+  const member = yield* db.member
     .findUnique({
       where: {
         id: memberId,
         deactivated: false,
       },
-      select: {
-        user: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-          },
-        },
-        organization: {
-          select: { id: true, name: true },
-        },
-        teamMember: {
-          where: { disabled: false },
-          select: {
-            team: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-        },
-      },
+      select: { id: true, organizationId: true, userId: true },
     })
     .pipe(Effect.andThen(Option.fromNullable));
 
-  if (!(user && organization && teamMember && user.id && organization.id)) {
+  const [user, organization, teamMember] = yield* Effect.all(
+    [
+      db.user.findUnique({
+        where: { id: member.userId },
+        select: { id: true, firstName: true, lastName: true, email: true },
+      }),
+      db.organization.findUnique({
+        where: { id: member.organizationId },
+        select: { id: true, name: true },
+      }),
+      db.teamMember.findMany({
+        where: { memberId: member.id, disabled: false },
+        select: { team: { select: { id: true, name: true } } },
+      }),
+    ],
+    { concurrency: "unbounded" },
+  );
+
+  if (!(user && organization)) {
     return yield* new GenericError({ message: "User, organization, or team member not found" });
   }
 
-  const promptVariables = makeAgentPromptVariables({
-    circles: teamMember.map(({ team }) => team),
-    conversationId: chatId,
+  return {
+    organization,
+    promptVariables: makeAgentPromptVariables({
+      circles: teamMember.map(({ team }) => team),
+      conversationId: chatId,
+      user,
+      workspace: organization,
+    }),
     user,
-    workspace: organization,
-  });
+    userData: {
+      memberId,
+      orgId: organization.id,
+      userId: user.id,
+    },
+  };
+});
+
+export interface CompileAgentPromptOptions {
+  organization: AgentPromptVariableContext["workspace"];
+  promptVariables: ReintersectAgentPromptArgs;
+  purpose: AgentConversationPurpose;
+  user: AgentPromptVariableContext["user"];
+}
+
+export const compileAgentPrompt = Effect.fn("ai.compileAgentPrompt")(function* ({
+  organization,
+  promptVariables,
+  purpose,
+  user,
+}: CompileAgentPromptOptions) {
+  const posthog = yield* PosthogService;
 
   const prompt = promptSelection(purpose);
-  const { compiledPrompt, promptRef } = yield* Effect.if(dev, {
+
+  const codingRollout = Effect.if(dev, {
+    onTrue: () => Effect.succeed(true),
+    onFalse: () =>
+      posthog
+        .isFeatureEnabled("vercel-sandbox-coding-agent", {
+          distinctId: user.id,
+          groups: { organization: organization.id },
+          groupProperties: { organization: { name: organization.name } },
+        })
+        .pipe(
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning(
+              "Could not evaluate the Vercel Sandbox coding-agent rollout flag",
+              cause,
+            ).pipe(Effect.as(false)),
+          ),
+        ),
+  });
+  const publishedPrompt = Effect.if(dev, {
     onTrue: () =>
       Effect.succeed({
         compiledPrompt: prompt.devPrompt({
@@ -136,17 +173,18 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
       ),
   });
 
+  const [codingEnabled, { compiledPrompt, promptRef }] = yield* Effect.all(
+    [codingRollout, publishedPrompt],
+    { concurrency: "unbounded" },
+  );
+
   yield* Effect.logError("Agent prompt is missing the system metadata tag").pipe(
     Effect.unless(() => compiledPrompt.includes(SYSTEM_METADATA_OPEN_TAG)),
   );
 
   return {
-    compiledPrompt: `${compiledPrompt}\n\n${AGENT_MARKDOWN_CATALOG_PROMPT}`,
+    codingEnabled,
+    compiledPrompt: `${compiledPrompt}${codingEnabled ? `\n\n${CODING_AGENT_PROMPT}` : ""}\n\n${AGENT_RICH_RESPONSES_PROMPT}`,
     promptRef,
-    userData: {
-      memberId,
-      orgId: organization.id,
-      userId: user.id,
-    },
   };
 });

@@ -1,9 +1,12 @@
 import { parseReplyPermalinkHash } from "@reintersect/effect/schema";
 
+const AGENT_CONVERSATION_LIST_SEGMENT = "all";
+
 export type NotificationPrefetchTarget =
   | { kind: "post"; postId: string; replyId?: string }
   | { kind: "dm"; memberId: string }
-  | { kind: "circle"; circleSlug: string };
+  | { kind: "circle"; circleSlug: string }
+  | { kind: "agent"; conversationId: string };
 
 export const resolveNotificationPrefetchTarget = (
   redirectUrl: string | null | undefined,
@@ -17,6 +20,15 @@ export const resolveNotificationPrefetchTarget = (
 
     if (segments.length === 2 && segments[0] === "people" && segments[1]) {
       return { kind: "dm", memberId: segments[1] };
+    }
+
+    if (
+      segments.length === 2 &&
+      segments[0] === "agents" &&
+      segments[1] &&
+      segments[1] !== AGENT_CONVERSATION_LIST_SEGMENT
+    ) {
+      return { kind: "agent", conversationId: segments[1] };
     }
 
     const [circlesSegment, circleSlug, conversationSegment, postId] = segments;

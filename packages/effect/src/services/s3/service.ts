@@ -1,7 +1,17 @@
-import type { CreatePutObjectCommandOptions, GetFileOptions, UploadFileOptions } from "./types";
+import type {
+  AgentAttachmentObjectMetadata,
+  CopyAgentAttachmentOptions,
+  CreateAgentAttachmentUploadOptions,
+  CreatePutObjectCommandOptions,
+  GetFileOptions,
+  UploadAgentAttachmentOptions,
+  UploadFileOptions,
+} from "./types";
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -17,6 +27,19 @@ import {
   S3UploadCause,
   SignedUrlCause,
 } from "#errors/s3";
+
+const agentAttachmentsBucketForStage = (appStage: string) => {
+  if (appStage === "production") return "reintersect-agent-uploads-production";
+  if (appStage === "staging") return "reintersect-agent-uploads-staging";
+  return "reintersect-agent-uploads-dev";
+};
+
+export const AGENT_ATTACHMENT_URL_EXPIRY_SECONDS = 60 * 5;
+
+export interface GetAgentAttachmentOptions {
+  readonly expiresIn?: number;
+  readonly fileName?: string;
+}
 
 /**
  * Build an RFC 6266 `Content-Disposition` value for an attachment download,
@@ -105,6 +128,14 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
           }),
       ),
     );
+    const agentAttachmentsAccessKeyId = yield* Config.string("AGENT_ATTACHMENTS_R2_ACCESS_KEY_ID");
+    const agentAttachmentsSecretAccessKey = yield* Config.redacted(
+      "AGENT_ATTACHMENTS_R2_SECRET_ACCESS_KEY",
+    );
+    const agentAttachmentsEndpoint = yield* Config.string("AGENT_ATTACHMENTS_R2_ENDPOINT");
+    const agentAttachmentsBucket = yield* Config.string("AGENT_ATTACHMENTS_R2_BUCKET_NAME").pipe(
+      Config.withDefault(agentAttachmentsBucketForStage(appStage)),
+    );
 
     const s3Client = yield* Effect.try({
       try: () =>
@@ -126,6 +157,26 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
         }),
     });
 
+    const agentAttachmentsClient = yield* Effect.try({
+      try: () =>
+        new S3Client({
+          region: "auto",
+          credentials: {
+            accessKeyId: agentAttachmentsAccessKeyId,
+            secretAccessKey: Redacted.value(agentAttachmentsSecretAccessKey),
+          },
+          endpoint: agentAttachmentsEndpoint,
+        }),
+      catch: (error) =>
+        new S3Error({
+          cause: new GenericS3ErrorCause({
+            originalError: Option.some(error),
+            message: "Failed to create the agent attachment S3 client",
+            method: "S3Service",
+          }),
+        }),
+    });
+
     yield* Effect.addFinalizer(() =>
       Effect.try({
         try: () => s3Client.destroy(),
@@ -134,6 +185,19 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
             cause: new GenericS3ErrorCause({
               originalError: Option.some(error),
               message: "Failed to destroy the S3 client",
+              method: "S3Service",
+            }),
+          }),
+      }).pipe(Effect.ignore),
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.try({
+        try: () => agentAttachmentsClient.destroy(),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to destroy the agent attachment S3 client",
               method: "S3Service",
             }),
           }),
@@ -248,11 +312,172 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       });
     });
 
+    const createAgentAttachmentUpload = Effect.fn("s3.createAgentAttachmentUpload")(function* ({
+      key,
+      contentLength,
+      contentType,
+    }: CreateAgentAttachmentUploadOptions) {
+      const command = new PutObjectCommand({
+        Bucket: agentAttachmentsBucket,
+        Key: key,
+        ContentLength: contentLength,
+        ContentType: contentType,
+      });
+
+      return yield* Effect.tryPromise({
+        try: () => getSignedUrl(agentAttachmentsClient, command, { expiresIn: 15 * 60 }),
+        catch: (error) =>
+          new S3Error({ cause: new SignedUrlCause({ originalError: Option.some(error) }) }),
+      });
+    });
+
+    const uploadAgentAttachment = Effect.fn("s3.uploadAgentAttachment")(function* ({
+      key,
+      file,
+      contentLength,
+      contentType,
+    }: UploadAgentAttachmentOptions) {
+      const command = yield* createPutObjectCommand({
+        bucket: agentAttachmentsBucket,
+        key,
+        file,
+        contentLength,
+        contentType,
+      });
+      yield* Effect.tryPromise({
+        try: () => agentAttachmentsClient.send(command),
+        catch: (error) =>
+          new S3Error({ cause: new S3UploadCause({ originalError: Option.some(error) }) }),
+      });
+    });
+
+    const headAgentAttachment = Effect.fn("s3.headAgentAttachment")(function* (key: string) {
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          agentAttachmentsClient.send(
+            new HeadObjectCommand({ Bucket: agentAttachmentsBucket, Key: key }),
+          ),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to inspect an agent attachment",
+              method: "headAgentAttachment",
+            }),
+          }),
+      });
+
+      return {
+        contentLength: response.ContentLength ?? 0,
+        contentType: response.ContentType ?? "application/octet-stream",
+        etag: response.ETag?.replaceAll('"', "") ?? "",
+      } satisfies AgentAttachmentObjectMetadata;
+    });
+
+    const copyAgentAttachment = Effect.fn("s3.copyAgentAttachment")(function* ({
+      sourceKey,
+      destinationKey,
+    }: CopyAgentAttachmentOptions) {
+      yield* Effect.tryPromise({
+        try: () =>
+          agentAttachmentsClient.send(
+            new CopyObjectCommand({
+              Bucket: agentAttachmentsBucket,
+              CopySource: `${agentAttachmentsBucket}/${encodeURIComponent(sourceKey).replaceAll("%2F", "/")}`,
+              Key: destinationKey,
+            }),
+          ),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to promote an agent attachment",
+              method: "copyAgentAttachment",
+            }),
+          }),
+      });
+    });
+
+    const deleteAgentAttachment = Effect.fn("s3.deleteAgentAttachment")(function* (key: string) {
+      yield* Effect.tryPromise({
+        try: () =>
+          agentAttachmentsClient.send(
+            new DeleteObjectCommand({ Bucket: agentAttachmentsBucket, Key: key }),
+          ),
+        catch: (error) =>
+          new S3Error({ cause: new S3DeleteCause({ originalError: Option.some(error) }) }),
+      });
+    });
+
+    const getAgentAttachment = Effect.fn("s3.getAgentAttachment")(function* (
+      key: string,
+      options?: GetAgentAttachmentOptions,
+    ) {
+      const command = new GetObjectCommand({
+        Bucket: agentAttachmentsBucket,
+        Key: key,
+        ResponseContentDisposition: options?.fileName
+          ? buildContentDisposition(options.fileName)
+          : undefined,
+      });
+
+      return yield* Effect.tryPromise({
+        try: () =>
+          getSignedUrl(agentAttachmentsClient, command, {
+            expiresIn: options?.expiresIn ?? AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
+          }),
+        catch: (error) =>
+          new S3Error({ cause: new SignedUrlCause({ originalError: Option.some(error) }) }),
+      });
+    });
+
+    const readAgentAttachment = Effect.fn("s3.readAgentAttachment")(function* (key: string) {
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          agentAttachmentsClient.send(
+            new GetObjectCommand({ Bucket: agentAttachmentsBucket, Key: key }),
+          ),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to read an agent attachment",
+              method: "readAgentAttachment",
+            }),
+          }),
+      });
+      if (response.Body === undefined) {
+        return yield* new S3Error({
+          cause: new GetFileCause({ message: "Attachment body is missing" }),
+        });
+      }
+      const body = response.Body;
+      return yield* Effect.tryPromise({
+        try: () => body.transformToByteArray(),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to buffer an agent attachment",
+              method: "readAgentAttachment",
+            }),
+          }),
+      });
+    });
+
     return {
       uploadFile,
       getFile,
       getFileIfKey,
       deleteFile,
+      agentAttachmentsBucket,
+      createAgentAttachmentUpload,
+      uploadAgentAttachment,
+      headAgentAttachment,
+      copyAgentAttachment,
+      deleteAgentAttachment,
+      getAgentAttachment,
+      readAgentAttachment,
     };
   }),
 }) {}

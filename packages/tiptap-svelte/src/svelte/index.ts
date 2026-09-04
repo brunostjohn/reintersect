@@ -1,6 +1,7 @@
 export type { Mentionable, MentionSuggestionItem } from "@reintersect/tiptap/isomorphic";
 export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
+export type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
 export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";
 export type { FileHandlerStorage } from "./nodes/file/fileHandler";

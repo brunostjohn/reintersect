@@ -40,6 +40,24 @@ describe("ScrollButton", () => {
     expect(chevronOf(container)).not.toBeNull();
   });
 
+  it("stays reachable by keyboard while it is away from the bottom", () => {
+    const { container } = render(ScrollButton, { awayFromBottom: true });
+
+    const button = container.querySelector("button");
+
+    expect(button?.getAttribute("tabindex")).toBe("0");
+    expect(button?.hasAttribute("aria-hidden")).toBe(false);
+  });
+
+  it("drops out of the tab order and the accessibility tree when hidden at the bottom", () => {
+    const { container } = render(ScrollButton, { awayFromBottom: false });
+
+    const button = container.querySelector("button");
+
+    expect(button?.getAttribute("tabindex")).toBe("-1");
+    expect(button?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("names the button for assistive technology in both states", () => {
     const { container: idle } = render(ScrollButton, { awayFromBottom: true });
 

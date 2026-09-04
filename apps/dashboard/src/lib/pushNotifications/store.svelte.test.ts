@@ -74,6 +74,7 @@ const authContext = (userId: string) => ({
   intercomHash: undefined,
   intercomToken: undefined,
   meilisearchToken: undefined,
+  usesPublicEmailDomain: false,
   activeSubscription: undefined,
   subscriptions: [],
 });

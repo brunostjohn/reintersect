@@ -18,6 +18,7 @@ export interface ConversationSessionDeps {
   modelReasoningEffort: () => ReasoningEffort | undefined;
   analyticsSessionId: () => string | undefined;
   resumeSeed: () => AgentUIMessage[] | undefined;
+  ongoingStreamId: () => string | null;
 }
 
 interface ConversationSessionOptions {
@@ -97,6 +98,8 @@ export class ConversationSession {
   attachToStream = () => {
     if (this.#disposed || this.isAttachedToStream) return;
 
+    if (this.chat.status === "error") this.chat.clearError();
+
     const seed = this.waitForOwnStream ? undefined : this.#deps.resumeSeed();
 
     if (seed !== undefined) this.chat.messages = seed;
@@ -112,6 +115,11 @@ export class ConversationSession {
     this.chat.clearError();
     this.reconnects = { streamId: "", attempts: 0 };
 
+    if (this.#deps.ongoingStreamId() !== null) {
+      this.attachToStream();
+      return;
+    }
+
     if (this.chat.messages.at(-1)?.role === "assistant") {
       void this.chat.regenerate();
       return;
@@ -122,6 +130,10 @@ export class ConversationSession {
 
   handleConversationCreated = (id: string) => {
     this.createdConversationId = id;
+  };
+
+  handleConversationCreateFailed = () => {
+    this.createdConversationId = undefined;
   };
 
   handleGenerationQueued = () => {

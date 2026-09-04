@@ -43,6 +43,7 @@ export interface RedisMutex {
   readonly isLocked: Effect.Effect<boolean, RedisSynchronizationFailure>;
   readonly renew: Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;
   readonly unlock: Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;
+  readonly forceRelease: Effect.Effect<void, RedisSynchronizationFailure>;
   readonly passLock: (
     unlockId: string,
   ) => Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;

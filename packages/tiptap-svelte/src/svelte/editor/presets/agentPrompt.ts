@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { agentShiftEnter, EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
@@ -7,6 +8,7 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { agentPromptStarterKit, sharedEmoji } from "./sharedExtensions";
 
@@ -14,11 +16,20 @@ export interface AgentPromptPresetConfig {
   placeholder?: string;
   editorId?: string;
   onSend?: () => void;
+  onModSend?: () => boolean;
+  slashCommands?: SlashMenuItem[];
   contexts: Contexts;
 }
 
 export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extensions => {
-  const { placeholder = "Ask anything", editorId = "", onSend, contexts } = config;
+  const {
+    placeholder = "Ask anything",
+    editorId = "",
+    onSend,
+    onModSend,
+    slashCommands = [],
+    contexts,
+  } = config;
 
   return [
     EditorIdExtension.configure({
@@ -31,9 +42,18 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     Mention.configure({ contexts }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
+    ...(slashCommands.length > 0
+      ? [
+          SlashCommandExtension.configure({
+            items: slashCommands,
+            menuLabel: "Conversation commands",
+            dismissWhenEmpty: true,
+          }),
+        ]
+      : []),
     PasteCleanup,
     collapseSelectionOnEscape,
     agentShiftEnter,
-    sendBehavior.configure({ contexts, surface: "agentPrompt", onSend }),
+    sendBehavior.configure({ contexts, surface: "agentPrompt", onSend, onModSend }),
   ];
 };

@@ -34,6 +34,14 @@ export const offListConversationQuery = $state<{
   enabledFor: undefined,
 });
 
+export const favouritesState = $state<{
+  conversationIds: string[];
+  favouritesCollapsed: boolean;
+}>({
+  conversationIds: [],
+  favouritesCollapsed: false,
+});
+
 export const makeConversations = (count: number): ConversationFixture[] =>
   Array.from({ length: count }, (_, index) => ({
     id: `conversation-${index}`,
@@ -52,4 +60,7 @@ export const resetConversationsQuery = (overrides: Partial<typeof conversationsQ
 
   offListConversationQuery.current = undefined;
   offListConversationQuery.enabledFor = undefined;
+
+  favouritesState.conversationIds = [];
+  favouritesState.favouritesCollapsed = false;
 };

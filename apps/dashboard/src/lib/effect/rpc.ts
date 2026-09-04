@@ -1,7 +1,10 @@
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
+  AgentEnvironmentVariablesRPC,
+  AgentsRPC,
   ConnectionsRPC,
+  DomainJoinRPC,
   IntegrationsRPC,
   InviteRPC,
   McpRPC,
@@ -11,6 +14,7 @@ import {
   OrganisationRPC,
   PushRPC,
   RealtimeActivityRPC,
+  WorkspaceDomainRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { AtomRpc } from "@reintersect/effect-atom-svelte";
@@ -36,6 +40,22 @@ export class WorkspaceRPCClient extends Effect.Service<WorkspaceRPCClient>()(
   {
     scoped: RpcClient.make(WorkspaceRPC),
     dependencies: [httpProtocol(`${API_URL}/rpc/workspace`)],
+  },
+) {}
+
+export class AgentEnvironmentVariablesRPCClient extends Effect.Service<AgentEnvironmentVariablesRPCClient>()(
+  "@reintersect/backend/client/AgentEnvironmentVariablesRPCClient",
+  {
+    scoped: RpcClient.make(AgentEnvironmentVariablesRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/agent-environment-variables`)],
+  },
+) {}
+
+export class AgentsRPCClient extends Effect.Service<AgentsRPCClient>()(
+  "@reintersect/backend/client/AgentsRPCClient",
+  {
+    scoped: RpcClient.make(AgentsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/agents`)],
   },
 ) {}
 
@@ -87,6 +107,22 @@ export class IntegrationsRPCClient extends Effect.Service<IntegrationsRPCClient>
   },
 ) {}
 
+export class DomainJoinRPCClient extends Effect.Service<DomainJoinRPCClient>()(
+  "@reintersect/backend/client/DomainJoinRPCClient",
+  {
+    scoped: RpcClient.make(DomainJoinRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/domain-join`)],
+  },
+) {}
+
+export class WorkspaceDomainRPCClient extends Effect.Service<WorkspaceDomainRPCClient>()(
+  "@reintersect/backend/client/WorkspaceDomainRPCClient",
+  {
+    scoped: RpcClient.make(WorkspaceDomainRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/workspace-domain`)],
+  },
+) {}
+
 export class McpRPCClient extends Effect.Service<McpRPCClient>()(
   "@reintersect/backend/client/McpRPCClient",
   {
@@ -121,6 +157,8 @@ export class PushRPCClient extends Effect.Service<PushRPCClient>()(
 ) {}
 
 export const RPCClient = Layer.mergeAll(
+  AgentEnvironmentVariablesRPCClient.Default,
+  AgentsRPCClient.Default,
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
   McpRPCClient.Default,
@@ -130,4 +168,6 @@ export const RPCClient = Layer.mergeAll(
   ModelRPCClient.Default,
   ConnectionsRPCClient.Default,
   IntegrationsRPCClient.Default,
+  DomainJoinRPCClient.Default,
+  WorkspaceDomainRPCClient.Default,
 );

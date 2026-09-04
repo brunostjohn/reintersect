@@ -36,6 +36,10 @@
       "types": "./src/exports/services/index.ts",
       "default": "./src/exports/services/index.ts"
     },
+    "./services/codingSandboxRuntimeLive": {
+      "types": "./src/exports/services/codingSandboxRuntimeLive.ts",
+      "default": "./src/exports/services/codingSandboxRuntimeLive.ts"
+    },
     "./meilisearchDocuments": {
       "types": "./src/exports/meilisearchDocuments.ts",
       "default": "./src/exports/meilisearchDocuments.ts"
@@ -55,6 +59,10 @@
     "./ai/markdown": {
       "types": "./src/ai/markdown/index.ts",
       "default": "./src/ai/markdown/index.ts"
+    },
+    "./ai/codingToolNames": {
+      "types": "./src/exports/ai/codingToolNames.ts",
+      "default": "./src/exports/ai/codingToolNames.ts"
     },
     "./ai/tools": {
       "types": "./src/ai/tools/index.ts",
@@ -88,7 +96,8 @@
     "@paralleldrive/cuid2": "catalog:",
     "@sentry/node": "catalog:",
     "@sentry/bun": "catalog:",
-    "remove-markdown": "catalog:"
+    "remove-markdown": "catalog:",
+    "jittered-fractional-indexing": "catalog:"
   },
   "devDependencies": {
     "@ai-sdk/anthropic": "catalog:ai",
@@ -159,6 +168,7 @@
     "bullmq-otel": "catalog:",
     "effect": "catalog:effect",
     "ioredis": "catalog:",
+    "jittered-fractional-indexing": "catalog:",
     "posthog-node": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -172,8 +182,10 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
-    "ioredis": "catalog:"
+    "ioredis": "catalog:",
+    "smol-toml": "catalog:"
   }
 }

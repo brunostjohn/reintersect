@@ -2,7 +2,7 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
@@ -149,6 +149,7 @@ export const commentServerMutators = {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
+      const activity = yield* RecentActivity;
 
       yield* lockPostMentionParticipants({
         sourcePostId: postId,
@@ -250,6 +251,14 @@ export const commentServerMutators = {
         scheduleActivation(activationEvent, userId),
       );
       yield* scheduleCommentSync(id).pipe(defer);
+      yield* defer(
+        activity.record(memberId, {
+          kind: "replyCreated",
+          replyId: id,
+          postId,
+          parentReplyId: repliesToId,
+        }),
+      );
 
       yield* associateUploads(memberId, "Comment", id, content);
     }),
@@ -264,6 +273,7 @@ export const commentServerMutators = {
       args: { id, content },
       ctx: { memberId, ...restCtx },
     }) {
+      const activity = yield* RecentActivity;
       const tx = yield* TransactionService;
 
       const comment = yield* tx
@@ -291,6 +301,7 @@ export const commentServerMutators = {
       yield* reassociateUploads(memberId, "Comment", id, content);
 
       yield* defer(scheduleCommentSync(id));
+      yield* defer(activity.record(memberId, { kind: "replyEdited", replyId: id }));
     }),
   ),
 };

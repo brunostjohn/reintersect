@@ -14,6 +14,7 @@
     onSelect?: () => void;
     onlyDropdown?: boolean;
     onlyContextMenu?: boolean;
+    describedBy?: string;
     contextMenuOpen?: boolean;
     dropdownOpen?: boolean;
   }
@@ -29,6 +30,7 @@
     onSelect,
     onlyDropdown,
     onlyContextMenu,
+    describedBy,
     contextMenuOpen = $bindable(false),
     dropdownOpen = $bindable(false),
   }: Props = $props();
@@ -50,6 +52,7 @@
       {onSelect}
       {onlyDropdown}
       {onlyContextMenu}
+      {describedBy}
     >
       Action
     </DropdownContextMenu.Item>

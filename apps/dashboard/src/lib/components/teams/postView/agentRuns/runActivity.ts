@@ -1,6 +1,6 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { PendingClientToolPart } from "$lib/components/agents/hooks";
-import type { PartActivity, ToolProvider } from "$lib/components/agents/parts/activity";
+import type { PartActivity, ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
 import { Array, Option, pipe } from "effect";
 import removeMarkdown from "remove-markdown";
@@ -26,8 +26,14 @@ import {
   getMultiExecuteToolSlugs,
   getReasoningActivity,
   getSearchToolsActivity,
+  getToolProviders,
   getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
+import { getCodingToolName, getCodingToolPart } from "$lib/components/agents/parts/codingActivity";
+import {
+  getCodingActivityIcon,
+  getCodingActivityLabel,
+} from "$lib/components/agents/parts/codingLabels";
 
 export const getRunChainParts = (message: AgentUIMessage | undefined): IndexedChainPart[] =>
   pipe(
@@ -43,7 +49,7 @@ export const getRunFacts = (message: AgentUIMessage | undefined) => {
 
   return {
     totalCalls: toolCalls.length,
-    toolSlugs: Array.dedupe(toolCalls),
+    toolSlugs: toolCalls,
     connectedSlugs: getChainConnectedSlugs(parts),
     questionCount: getChainQuestionCount(parts),
   };
@@ -96,15 +102,32 @@ export const getRunTickDelayMs = ({ message, fallbackStartedAt, nowMs }: RunTick
 
 interface LatestActivityOptions {
   readonly message: AgentUIMessage | undefined;
-  readonly providers: ToolProvider[];
+  readonly entries: ToolMetadataEntry[];
   readonly metadataReady: boolean;
   readonly toolkitName?: (slug: string) => string | undefined;
 }
 
+const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
+  getToolProviders(
+    toolSlugs.map((toolSlug) => ({
+      toolSlug,
+      metadata: entries.find((entry) => entry.toolSlug === toolSlug)?.metadata,
+    })),
+  );
+
 const partActivity = (
   part: ChainPart,
-  { providers, metadataReady, toolkitName }: LatestActivityOptions,
+  { entries, metadataReady, toolkitName }: LatestActivityOptions,
 ): PartActivity => {
+  const codingPart = getCodingToolPart(part);
+
+  if (codingPart) {
+    return {
+      icon: getCodingActivityIcon(getCodingToolName(codingPart)),
+      label: getCodingActivityLabel(codingPart),
+    };
+  }
+
   switch (part.type) {
     case "reasoning":
       return getReasoningActivity(part);
@@ -114,13 +137,16 @@ const partActivity = (
       return getSearchToolsActivity(part);
     case "tool-COMPOSIO_REMOTE_WORKBENCH":
       return getWorkbenchActivity(part);
-    case "tool-COMPOSIO_MULTI_EXECUTE_TOOL":
+    case "tool-COMPOSIO_MULTI_EXECUTE_TOOL": {
+      const toolSlugs = getMultiExecuteToolSlugs(part);
+
       return getMultiExecuteActivity({
         state: part.state,
-        totalCalls: getMultiExecuteToolSlugs(part).length,
-        providers,
+        totalCalls: toolSlugs.length,
+        providers: providersFor(toolSlugs, entries),
         metadataReady,
       });
+    }
     case "tool-createConnection": {
       const slug = part.state === "input-streaming" ? undefined : part.input?.toolkitSlug;
       const name = slug === undefined ? undefined : toolkitName?.(slug);
@@ -130,6 +156,8 @@ const partActivity = (
         slug !== undefined && name !== undefined ? { slug, name } : undefined,
       );
     }
+    default:
+      return { icon: { type: "dot" }, label: "Working…" };
   }
 };
 

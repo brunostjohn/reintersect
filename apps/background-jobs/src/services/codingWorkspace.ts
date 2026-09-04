@@ -1,0 +1,257 @@
+import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser, VercelSandbox } from "@reintersect/effect/services";
+import { Effect, Layer, Ref } from "effect";
+import { CodingConversationContext } from "#ai/tools/coding/context";
+import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
+import { decodeWorkspaceConfiguration } from "#services/codingWorkspaceConfiguration";
+import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
+import { GithubCoding } from "#services/githubCoding";
+import {
+  command,
+  commandResult,
+  readCommandOutput,
+  sendCommandInput,
+  startCommand,
+  stopCommand,
+} from "./codingWorkspaceCommands";
+import { submitWorkspaceConfigurationPullRequest } from "./codingWorkspaceConfigurationPullRequest";
+import { attachmentPath, deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
+import {
+  assertRepositoriesPublished,
+  commit,
+  salvage,
+  submitDraftPullRequest,
+} from "./codingWorkspaceGit";
+import { checkPullRequest } from "./codingWorkspacePullRequests";
+import {
+  diff,
+  listRepositories,
+  openRepository,
+  repository,
+  repositoryPath,
+} from "./codingWorkspaceRepositories";
+import { sandbox } from "./codingWorkspaceSandbox";
+import { workStatus } from "./codingWorkspaceStatus";
+import {
+  CodingRepositoryAccessCache,
+  type CodingSandboxLease,
+  CodingSandboxLeaseCache,
+} from "./codingWorkspaceTypes";
+
+export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
+  "@reintersect/background-jobs/CodingWorkspace",
+  {
+    effect: Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const vercel = yield* VercelSandbox;
+      const environmentVariables = yield* CodingEnvironmentVariables;
+      const cache = yield* CodingWorkspaceCache;
+      const setup = yield* CodingWorkspaceSetup;
+      const github = yield* GithubCoding;
+      const runtime = yield* CodingSandboxRuntime;
+      const analytics = yield* AnalyticsService;
+
+      const touchedRepositories = yield* Ref.make<ReadonlyMap<string, ReadonlySet<string>>>(
+        new Map(),
+      );
+      const repositoryAccess = yield* Ref.make<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+      const sandboxLeases = yield* Ref.make<ReadonlyMap<string, CodingSandboxLease>>(new Map());
+
+      const services = Layer.mergeAll(
+        Layer.succeed(PrismaService, db),
+        Layer.succeed(VercelSandbox, vercel),
+        Layer.succeed(CodingEnvironmentVariables, environmentVariables),
+        Layer.succeed(CodingWorkspaceCache, cache),
+        Layer.succeed(CodingWorkspaceSetup, setup),
+        Layer.succeed(GithubCoding, github),
+        Layer.succeed(CodingSandboxRuntime, runtime),
+        Layer.succeed(CodingSandboxLeaseCache, sandboxLeases),
+        Layer.succeed(CodingRepositoryAccessCache, repositoryAccess),
+        Layer.succeed(AnalyticsService, analytics),
+      );
+      const dropSandboxLease = (conversationId: string) =>
+        Ref.update(sandboxLeases, (current) => {
+          const updated = new Map(current);
+          updated.delete(conversationId);
+
+          return updated;
+        });
+      const dropRepositoryAccess = (conversationId: string) =>
+        Ref.update(repositoryAccess, (current) => {
+          const updated = new Map(current);
+          updated.delete(conversationId);
+
+          return updated;
+        });
+
+      const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(Effect.provide(services));
+      const updateConversation = (
+        current: ReadonlyMap<string, ReadonlySet<string>>,
+        conversationId: string,
+        repositories: ReadonlySet<string> | undefined,
+      ) => {
+        const updated = new Map(current);
+        if (repositories === undefined) updated.delete(conversationId);
+        else updated.set(conversationId, repositories);
+
+        return updated;
+      };
+      const markTouched = (repositoryId: string | undefined) =>
+        repositoryId === undefined
+          ? Effect.void
+          : Effect.gen(function* () {
+              const { conversationId } = yield* CodingConversationContext;
+
+              yield* Ref.update(touchedRepositories, (current) =>
+                updateConversation(
+                  current,
+                  conversationId,
+                  new Set([...(current.get(conversationId) ?? []), repositoryId]),
+                ),
+              );
+            });
+
+      const saveRepositoryCaches = Effect.fn("codingWorkspace.saveRepositoryCaches")(function* (
+        repositoryId: string,
+      ) {
+        const currentUser = yield* CurrentUser;
+        const opened = yield* repository({ repositoryId }, false);
+        yield* Effect.gen(function* () {
+          const configuration = yield* opened.sandbox
+            .readFile({ path: `${opened.repo.localPath}/reintersect.toml` })
+            .pipe(
+              Effect.flatMap(decodeWorkspaceConfiguration),
+              Effect.catchTags({
+                VercelSandboxFileNotFoundError: () => Effect.void,
+                CodingWorkspaceConfigurationParseError: () => Effect.void,
+                CodingWorkspaceConfigurationInvalidError: () => Effect.void,
+                CodingWorkspaceConfigurationTooLargeError: () => Effect.void,
+              }),
+            );
+          if (configuration === undefined || configuration.cache === undefined) return;
+
+          yield* cache
+            .save(
+              {
+                repositoryId,
+                repositoryPath: opened.repo.localPath,
+                sandbox: opened.sandbox,
+                workspaceId: currentUser.orgId,
+              },
+              configuration.cache,
+            )
+            .pipe(Effect.ignore);
+        }).pipe(
+          Effect.ensuring(
+            db.memberAgentConversationCodingSandbox
+              .findUnique({ where: { id: opened.repo.sandboxId }, select: { state: true } })
+              .pipe(
+                Effect.flatMap((current) =>
+                  current?.state === "Stopped"
+                    ? opened.sandbox.stop.pipe(Effect.ignore)
+                    : Effect.void,
+                ),
+                Effect.ignore,
+              ),
+          ),
+        );
+      });
+
+      return {
+        sandbox: () => withServices(sandbox()),
+        repository: (options: Parameters<typeof repository>[0]) =>
+          withServices(repository(options)),
+        command: (commandId: string) => withServices(command(commandId)),
+        repositoryPath: (options: Parameters<typeof repositoryPath>[0]) =>
+          withServices(repositoryPath(options)),
+        attachmentPath: (options: Parameters<typeof attachmentPath>[0]) =>
+          withServices(attachmentPath(options)),
+        listRepositories: () => withServices(listRepositories()),
+        openRepository: (
+          options: Parameters<typeof openRepository>[0],
+          onSetupProgress?: Parameters<typeof openRepository>[1],
+        ) => withServices(openRepository(options, onSetupProgress)),
+        saveRepositoryCaches: (repositoryId: string) =>
+          withServices(saveRepositoryCaches(repositoryId)),
+        saveCaches: () =>
+          Effect.gen(function* () {
+            const { conversationId } = yield* CodingConversationContext;
+            const conversations = yield* Ref.get(touchedRepositories);
+
+            yield* Effect.forEach(
+              [...(conversations.get(conversationId) ?? [])],
+              (repositoryId) => withServices(saveRepositoryCaches(repositoryId)),
+              { discard: true },
+            );
+          }),
+        readFile: (options: Parameters<typeof readFile>[0]) => withServices(readFile(options)),
+        writeFile: (options: Parameters<typeof writeFile>[0]) =>
+          withServices(writeFile(options)).pipe(
+            Effect.tap(() => markTouched(options.repositoryId)),
+          ),
+        deleteFile: (options: Parameters<typeof deleteFile>[0]) =>
+          withServices(deleteFile(options)).pipe(
+            Effect.tap(() => markTouched(options.repositoryId)),
+          ),
+        diff: (options: Parameters<typeof diff>[0]) => withServices(diff(options)),
+        startCommand: (options: Parameters<typeof startCommand>[0]) =>
+          withServices(startCommand(options)).pipe(
+            Effect.tap(() => markTouched(options.repositoryId)),
+          ),
+        commandResult: (commandId: string) => withServices(commandResult(commandId)),
+        readCommandOutput: (commandId: string, options: Parameters<typeof readCommandOutput>[1]) =>
+          withServices(readCommandOutput(commandId, options)),
+        sendCommandInput: (commandId: string, input: string) =>
+          withServices(sendCommandInput(commandId, input)),
+        stopCommand: (commandId: string) => withServices(stopCommand(commandId)),
+        commit: (options: Parameters<typeof commit>[0]) =>
+          withServices(commit(options)).pipe(Effect.tap(() => markTouched(options.repositoryId))),
+        submitDraftPullRequest: (options: Parameters<typeof submitDraftPullRequest>[0]) =>
+          withServices(submitDraftPullRequest(options)).pipe(
+            Effect.tap(() => markTouched(options.repositoryId)),
+          ),
+        checkPullRequest: (options: Parameters<typeof checkPullRequest>[0]) =>
+          withServices(checkPullRequest(options)),
+        workStatus: () => withServices(workStatus()),
+        submitWorkspaceConfigurationPullRequest: (
+          options: Parameters<typeof submitWorkspaceConfigurationPullRequest>[0],
+        ) => withServices(submitWorkspaceConfigurationPullRequest(options)),
+        assertTouchedRepositoriesPublished: () =>
+          Effect.gen(function* () {
+            const { conversationId } = yield* CodingConversationContext;
+            const conversations = yield* Ref.get(touchedRepositories);
+
+            yield* withServices(
+              assertRepositoriesPublished([...(conversations.get(conversationId) ?? [])]),
+            );
+          }),
+        resetTouchedRepositories: (conversationId: string) =>
+          Ref.update(touchedRepositories, (current) =>
+            updateConversation(current, conversationId, new Set()),
+          ).pipe(
+            Effect.zipRight(dropSandboxLease(conversationId)),
+            Effect.zipRight(dropRepositoryAccess(conversationId)),
+          ),
+        seedTouchedRepository: (conversationId: string, repositoryId: string) =>
+          Ref.update(touchedRepositories, (current) =>
+            updateConversation(
+              current,
+              conversationId,
+              new Set([...(current.get(conversationId) ?? []), repositoryId]),
+            ),
+          ),
+        clearTouchedRepositories: (conversationId: string) =>
+          Ref.update(touchedRepositories, (current) =>
+            updateConversation(current, conversationId, undefined),
+          ).pipe(
+            Effect.zipRight(dropSandboxLease(conversationId)),
+            Effect.zipRight(dropRepositoryAccess(conversationId)),
+          ),
+        salvage: () => withServices(salvage()),
+      };
+    }),
+  },
+) {}

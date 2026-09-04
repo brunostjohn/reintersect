@@ -264,7 +264,9 @@ describe("crons", () => {
     expect(nightlyCrons.map(({ schedule }) => schedule.pattern)).toEqual([
       "30 20 * * *",
       "45 20 * * *",
+      "50 20 * * *",
       "0 21 * * *",
+      "10 21 * * *",
       "15 21 * * *",
       "30 21 * * *",
       "45 21 * * *",
@@ -274,7 +276,11 @@ describe("crons", () => {
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);
   });
 
-  it("does not register recurring jobs during local development", () => {
-    expect(localDevelopmentCrons).toEqual([]);
+  it("keeps only the agent recovery sweeps as local development crons", () => {
+    expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
+      "sweep-stale-queued-messages",
+      "sweep-stale-generations",
+      "force-release-stuck-generations",
+    ]);
   });
 });

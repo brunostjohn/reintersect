@@ -35,10 +35,20 @@ describe("StartedFromChip", () => {
     render(StartedFromChipTestHost, { postId: "post-1" });
 
     const chip = screen.getByTestId("startedFromChip");
+    expect(chip.tagName).toBe("A");
     expect(chip.getAttribute("href")).toBe("/circles/product/conversation/post-1");
     expect(chip.textContent?.replace(/\s+/gu, " ").trim()).toBe(
       "Started from Rename the mobile Boards tab",
     );
+  });
+
+  it("offers the link as a way back", () => {
+    zero.rows = [post("Rename the mobile Boards tab")];
+    render(StartedFromChipTestHost, { postId: "post-1" });
+
+    const chip = screen.getByTestId("startedFromChip");
+    expect(chip.className).toContain("hover:underline");
+    expect(chip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("stays an inert chip when the conversation is out of reach", () => {
@@ -47,6 +57,7 @@ describe("StartedFromChip", () => {
 
     const chip = screen.getByTestId("startedFromChip");
     expect(chip.tagName).toBe("SPAN");
+    expect(chip.className).not.toContain("hover:underline");
     expect(chip.textContent).toContain("Untitled conversation");
   });
 

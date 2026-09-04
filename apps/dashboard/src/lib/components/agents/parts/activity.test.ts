@@ -6,9 +6,14 @@ import {
   getConnectionActivity,
   getMultiChoiceActivity,
   getMultiExecuteActivity,
+  getMultiExecuteRows,
   getMultiExecuteToolSlugs,
   getReasoningActivity,
   getSearchToolsActivity,
+  getTodoActivity,
+  getToolUsage,
+  getUpdateTodoStatusActivity,
+  getWebSearchActivity,
   getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
 
@@ -50,12 +55,13 @@ const connectionPart = (
   state: string,
   outcome: (typeof CONNECTION_OUTCOMES)[number] = "connected",
   reason = "The user closed the popup.",
+  toolkitSlug = "gmail",
 ) =>
   ({
     type: "tool-createConnection",
     state,
     toolCallId: "connect-1",
-    input: { toolkitSlug: "gmail" },
+    input: { toolkitSlug },
     output: state === "output-available" ? { outcome, reason } : undefined,
   }) as unknown as Parameters<typeof getConnectionActivity>[0];
 
@@ -64,18 +70,50 @@ const reasoningPart = (shape: ReasoningShape, state: "streaming" | "done") =>
     typeof getReasoningActivity
   >[0];
 
+const todoPart = (state: string, todos?: { status: string; title: string }[]) =>
+  ({
+    type: "tool-SetTodos",
+    state,
+    toolCallId: "todos-1",
+    input: todos ? { todos } : undefined,
+  }) as unknown as Parameters<typeof getTodoActivity>[0];
+
+const updateTodoPart = (state: string, status = "pending") =>
+  ({
+    type: "tool-UpdateTodoStatus",
+    state,
+    toolCallId: "todo-update-1",
+    input: { id: "todo-2", status },
+    output:
+      state === "output-available"
+        ? {
+            todos: [
+              { id: "todo-1", status: "completed", title: "Read the schema" },
+              { id: "todo-2", status, title: "Write the migration" },
+            ],
+          }
+        : undefined,
+  }) as unknown as Parameters<typeof getUpdateTodoStatusActivity>[0];
+
+const TODOS = [
+  { status: "completed", title: "Read the schema" },
+  { status: "pending", title: "Write the migration" },
+  { status: "completed", title: "Update the docs" },
+];
+
 const GMAIL = { toolkitSlug: "gmail", name: "Gmail" };
 const LINEAR = { toolkitSlug: "linear", name: "Linear" };
+const COMPOSIO_SEARCH = { toolkitSlug: "composio_search", name: "Composio Search" };
 const GMAIL_TOOLKIT = { slug: "gmail", name: "Gmail" };
 
 describe("getWorkbenchActivity", () => {
-  it("withholds a half-streamed thought so the label cannot rewrite itself", () => {
-    expect(getWorkbenchActivity(workbenchPart("input-streaming")).label).toBe("Using workbench...");
+  it("withholds a half-streamed thought so the label never rewrites itself", () => {
+    expect(getWorkbenchActivity(workbenchPart("input-streaming")).label).toBe("Using workbench…");
   });
 
   it("uses the thought once the input has finished streaming", () => {
     expect(getWorkbenchActivity(workbenchPart("input-available")).label).toBe(
-      "Using workbench to inspect the data...",
+      "Using workbench to inspect the data…",
     );
   });
 
@@ -89,7 +127,7 @@ describe("getWorkbenchActivity", () => {
 
   it("does not stack punctuation on a thought the model already ended", () => {
     expect(getWorkbenchActivity(workbenchPart("input-available", "Inspect the data.")).label).toBe(
-      "Using workbench to inspect the data...",
+      "Using workbench to inspect the data…",
     );
     expect(getWorkbenchActivity(workbenchPart("output-available", "Inspect the data.")).label).toBe(
       "Used workbench to inspect the data.",
@@ -101,7 +139,7 @@ describe("getSearchToolsActivity", () => {
   it("withholds half-streamed queries", () => {
     expect(
       getSearchToolsActivity(searchPart("input-streaming", [{ use_case: "find issues" }])).label,
-    ).toBe("Searching for tools...");
+    ).toBe("Searching for tools…");
   });
 
   it("keeps one icon for the whole life of the step", () => {
@@ -115,7 +153,7 @@ describe("getSearchToolsActivity", () => {
   it("only reaches for terminal punctuation once the step is terminal", () => {
     expect(
       getSearchToolsActivity(searchPart("input-available", [{ use_case: "find issues" }])).label,
-    ).toBe("Searching for a tool that can find issues...");
+    ).toBe("Searching for a tool that can find issues…");
     expect(
       getSearchToolsActivity(searchPart("output-available", [{ use_case: "find issues" }])).label,
     ).toBe("Searched for a tool that can find issues.");
@@ -127,17 +165,17 @@ describe("getSearchToolsActivity", () => {
     ).toBe("Searched for a tool that can find issues.");
     expect(
       getSearchToolsActivity(searchPart("input-available", [{ use_case: "find issues." }])).label,
-    ).toBe("Searching for a tool that can find issues...");
+    ).toBe("Searching for a tool that can find issues…");
   });
 });
 
 describe("getMultiChoiceActivity", () => {
   it("stays open-ended while the questions are still the user's to answer", () => {
     expect(getMultiChoiceActivity(multiChoicePart("input-available")).label).toBe(
-      "Asking question...",
+      "Asking question…",
     );
     expect(getMultiChoiceActivity(multiChoicePart("approval-requested")).label).toBe(
-      "Asking question...",
+      "Asking question…",
     );
   });
 
@@ -153,12 +191,21 @@ describe("getMultiChoiceActivity", () => {
 });
 
 describe("getConnectionActivity", () => {
+  it("presents web search before its metadata loads", () => {
+    expect(
+      getConnectionActivity(
+        connectionPart("input-available", "connected", undefined, "composio_search"),
+        undefined,
+      ),
+    ).toStrictEqual({ icon: { type: "search" }, label: "Requesting access to Web search…" });
+  });
+
   it("stays open-ended while the connection is still pending", () => {
     expect(getConnectionActivity(connectionPart("input-available"), GMAIL_TOOLKIT).label).toBe(
-      "Requesting access to Gmail...",
+      "Requesting access to Gmail…",
     );
     expect(getConnectionActivity(connectionPart("approval-requested"), GMAIL_TOOLKIT).label).toBe(
-      "Requesting access to Gmail...",
+      "Requesting access to Gmail…",
     );
   });
 
@@ -180,16 +227,16 @@ describe("getConnectionActivity", () => {
         .label;
 
     expect(failureLabel("The user closed the popup.")).toBe(
-      "Couldn't connect Gmail — The user closed the popup.",
+      "Couldn't connect Gmail: The user closed the popup.",
     );
     expect(failureLabel("The user closed the popup")).toBe(
-      "Couldn't connect Gmail — The user closed the popup.",
+      "Couldn't connect Gmail: The user closed the popup.",
     );
   });
 });
 
 describe("getMultiExecuteActivity", () => {
-  it("closes the sentence once the tool calls have settled", () => {
+  it("closes the sentence once the actions have settled", () => {
     const settled = (providers: ToolProvider[], totalCalls: number) =>
       getMultiExecuteActivity({
         state: "output-available",
@@ -200,7 +247,7 @@ describe("getMultiExecuteActivity", () => {
 
     expect(settled([GMAIL], 1)).toBe("Used Gmail.");
     expect(settled([GMAIL], 3)).toBe("Used Gmail 3 times.");
-    expect(settled([GMAIL, LINEAR], 4)).toBe("Used Gmail and Linear across 4 tool calls.");
+    expect(settled([GMAIL, LINEAR], 4)).toBe("Used Gmail and Linear across 4 actions.");
   });
 
   it("closes the sentence even before the toolkit names resolve", () => {
@@ -211,17 +258,207 @@ describe("getMultiExecuteActivity", () => {
         providers: [],
         metadataReady: false,
       }).label,
-    ).toBe("Used tools.");
+    ).toBe("Used connected apps.");
+  });
+
+  it("presents the search provider as first-party web search", () => {
+    const activity = (state: string, totalCalls = 1) =>
+      getMultiExecuteActivity({
+        state,
+        totalCalls,
+        providers: [COMPOSIO_SEARCH],
+        metadataReady: true,
+      });
+
+    expect(activity("input-available")).toStrictEqual({
+      icon: { type: "search" },
+      label: "Searching the web…",
+    });
+    expect(activity("output-available")).toStrictEqual({
+      icon: { type: "search" },
+      label: "Searched the web.",
+    });
+    expect(activity("output-available", 4).label).toBe("Searched the web 4 times.");
+    expect(activity("output-error").label).toBe("Couldn't search the web. Try again.");
+    expect(activity("output-denied").label).toBe("You declined the web search.");
+  });
+
+  it("labels a single search call with its own query", () => {
+    const call = {
+      index: 0,
+      toolSlug: "COMPOSIO_SEARCH_WEB",
+      query: "hayden bleasel",
+      sources: [],
+    };
+
+    expect(getWebSearchActivity({ state: "input-available", call }).label).toBe(
+      "Searching the web for hayden bleasel…",
+    );
+    expect(getWebSearchActivity({ state: "output-available", call }).label).toBe(
+      "Searched the web for hayden bleasel.",
+    );
+    expect(getWebSearchActivity({ state: "output-error", call }).label).toBe(
+      "Couldn't search the web. Try again.",
+    );
+  });
+
+  it("renders the query as a non-mono phrase segment", () => {
+    const call = { index: 0, toolSlug: "COMPOSIO_SEARCH_WEB", query: "one", sources: [] };
+
+    expect(getWebSearchActivity({ state: "output-available", call }).labelParts).toStrictEqual([
+      { kind: "text", text: "Searched the web for " },
+      { kind: "phrase", text: "one" },
+      { kind: "text", text: "." },
+    ]);
+  });
+
+  it("describes a query-less fetch call as reading pages", () => {
+    const source = (hostname: string) => ({ hostname, url: `https://${hostname}/a` });
+    const call = (sources: { hostname: string; url: string }[]) => ({
+      index: 0,
+      toolSlug: "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+      sources,
+    });
+
+    expect(getWebSearchActivity({ state: "output-available", call: call([]) })).toStrictEqual({
+      icon: { type: "bookOpen" },
+      label: "Read the page.",
+    });
+    expect(
+      getWebSearchActivity({ state: "output-available", call: call([source("vercel.com")]) }).label,
+    ).toBe("Read vercel.com.");
+    expect(
+      getWebSearchActivity({
+        state: "output-available",
+        call: call([source("vercel.com"), source("ai-sdk.dev")]),
+      }).label,
+    ).toBe("Read 2 pages.");
+    expect(getWebSearchActivity({ state: "input-available", call: call([]) }).label).toBe(
+      "Reading a page…",
+    );
+  });
+
+  it("gives every search call its own row, keeping the connected app row in place", () => {
+    const call = (index: number) => ({ index, toolSlug: "COMPOSIO_SEARCH_WEB", sources: [] });
+    const rowsOf = (entries: { toolSlug: string; metadata: ToolProvider }[], calls: number) =>
+      getMultiExecuteRows({
+        calls: Array.from({ length: calls }, (_, index) => call(index)),
+        usage: getToolUsage(entries),
+        metadataReady: true,
+      }).map((row) => (row.kind === "webSearch" ? `search-${row.call.index}` : row.kind));
+
+    expect(
+      rowsOf(
+        [
+          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
+          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
+          { toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR },
+        ],
+        2,
+      ),
+    ).toStrictEqual(["search-0", "search-1", "connectedApps"]);
+
+    expect(
+      rowsOf(
+        [
+          { toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR },
+          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
+        ],
+        1,
+      ),
+    ).toStrictEqual(["connectedApps", "search-0"]);
+
+    expect(rowsOf([{ toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR }], 0)).toStrictEqual([
+      "connectedApps",
+    ]);
+  });
+
+  it("keeps one combined row until the toolkit names resolve", () => {
+    const entries = [{ toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH }];
+
+    expect(
+      getMultiExecuteRows({ calls: [], usage: getToolUsage(entries), metadataReady: false }),
+    ).toStrictEqual([{ kind: "combined" }]);
+    expect(
+      getMultiExecuteRows({
+        calls: [],
+        usage: getToolUsage([{ toolSlug: "UNKNOWN" }]),
+        metadataReady: true,
+      }),
+    ).toStrictEqual([{ kind: "combined" }]);
+  });
+
+  it("keeps web search separate from connected app counts", () => {
+    const usage = getToolUsage([
+      { toolSlug: "COMPOSIO_SEARCH_QUERY", metadata: COMPOSIO_SEARCH },
+      { toolSlug: "COMPOSIO_SEARCH_QUERY", metadata: COMPOSIO_SEARCH },
+      { toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR },
+    ]);
+
+    expect(usage.webSearchCalls).toBe(2);
+    expect(usage.connectedAppCalls).toBe(1);
+    expect(usage.connectedAppProviders.map(({ name }) => name)).toEqual(["Linear"]);
+    expect(usage.providers.map(({ name }) => name)).toEqual(["Web search", "Linear"]);
+  });
+
+  it("uses the first-party name when web search is mixed with another provider", () => {
+    expect(
+      getMultiExecuteActivity({
+        state: "output-available",
+        totalCalls: 2,
+        providers: [COMPOSIO_SEARCH, LINEAR],
+        metadataReady: true,
+      }).label,
+    ).toBe("Used Web search and Linear across 2 actions.");
+  });
+});
+
+describe("getTodoActivity", () => {
+  it("reports a failed update against the todos", () => {
+    expect(getTodoActivity(todoPart("output-error")).label).toBe(
+      "Couldn't update the todos. Try again.",
+    );
+  });
+
+  it("stays open-ended while streaming with no item in progress", () => {
+    expect(getTodoActivity(todoPart("input-streaming", TODOS)).label).toBe("Updating the todos…");
+  });
+
+  it("says the todos were cleared when the settled list is empty", () => {
+    expect(getTodoActivity(todoPart("output-available", [])).label).toBe("Cleared the todos.");
+  });
+
+  it("counts completed todos once the update settles", () => {
+    expect(getTodoActivity(todoPart("output-available", TODOS)).label).toBe(
+      "Updated the todos. 2 of 3 done.",
+    );
+  });
+});
+
+describe("getUpdateTodoStatusActivity", () => {
+  it("names the verb for the requested status once settled", () => {
+    expect(getUpdateTodoStatusActivity(updateTodoPart("output-available", "pending")).label).toBe(
+      'Reopened the todo "Write the migration". 1 of 2 done.',
+    );
+    expect(
+      getUpdateTodoStatusActivity(updateTodoPart("output-available", "in_progress")).label,
+    ).toBe('Started the todo "Write the migration". 1 of 2 done.');
+  });
+
+  it("stays open-ended while streaming", () => {
+    expect(getUpdateTodoStatusActivity(updateTodoPart("input-streaming")).label).toBe(
+      "Updating a todo…",
+    );
   });
 });
 
 describe("getReasoningActivity", () => {
   it("marks a heading-only step as ongoing while it is still streaming", () => {
     expect(getReasoningActivity(reasoningPart("provisionalHeading", "streaming")).label).toBe(
-      "Planning the retry ladder...",
+      "Planning the retry ladder…",
     );
     expect(getReasoningActivity(reasoningPart("closedHeadingOnly", "streaming")).label).toBe(
-      "Planning the retry ladder...",
+      "Planning the retry ladder…",
     );
   });
 
@@ -236,7 +473,7 @@ describe("getReasoningActivity", () => {
 
   it("keeps the existing wording for a step that has a body", () => {
     expect(getReasoningActivity(reasoningPart("descriptiveWithDetail", "streaming")).label).toBe(
-      "Thinking about the retry ladder...",
+      "Thinking about the retry ladder…",
     );
     expect(getReasoningActivity(reasoningPart("descriptiveWithDetail", "done")).label).toBe(
       "Thought about the retry ladder.",
@@ -262,7 +499,7 @@ describe("getMultiExecuteToolSlugs", () => {
   });
 });
 
-const TERMINAL_PUNCTUATION = /(\.\.\.|[.!?…])$/;
+const TERMINAL_PUNCTUATION = /[.?…]$/;
 
 const REASONING_SHAPES = Object.keys(REASONING_TEXT) as ReasoningShape[];
 
@@ -281,6 +518,11 @@ const EVERY_STEP_LABEL = [
     {
       name: `workbench.noThought.${state}`,
       activity: getWorkbenchActivity(workbenchPart(state, undefined)),
+    },
+    { name: `todos.${state}`, activity: getTodoActivity(todoPart(state, TODOS)) },
+    {
+      name: `updateTodoStatus.${state}`,
+      activity: getUpdateTodoStatusActivity(updateTodoPart(state)),
     },
     { name: `multiChoice.one.${state}`, activity: getMultiChoiceActivity(multiChoicePart(state)) },
     {

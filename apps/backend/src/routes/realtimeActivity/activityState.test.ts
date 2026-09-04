@@ -3,6 +3,7 @@ import type { Context } from "effect";
 import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
+import { RecentActivityTest, RecentActivityTestLayer } from "@reintersect/effect/test";
 import { Effect, Exit, Layer, Mailbox, Schema } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
@@ -38,6 +39,9 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     viewingPostId: null,
     viewingDmMemberId: null,
     viewingAgentConversationId: null,
+    lastRecordedViewingPostId: null,
+    lastRecordedDmMemberId: null,
+    lastRecordedAgentConversationId: null,
     watchedTypingScopes: new Map(),
   };
 });
@@ -148,7 +152,7 @@ const makeTestLayer = ({
     viewingSnapshot: () => Effect.succeed([]),
   } as unknown as Context.Tag.Service<typeof RealtimeActivityService>);
 
-  return Layer.merge(accessCacheStub, activityStub);
+  return Layer.mergeAll(accessCacheStub, activityStub, RecentActivityTestLayer);
 };
 
 describe("applyActivityState", () => {
@@ -662,4 +666,83 @@ describe("applyActivityState", () => {
       expect(activityCalls.stopViewingDmMemberIds).toStrictEqual([]);
     }),
   );
+  it.effect("records a viewed post once across blur and refocus", () => {
+    const layer = makeTestLayer({
+      accessCalls: { allowedTypingScopeSizes: [], prunedPostIds: [], prunedTypingScopeKeys: [] },
+      activityCalls: makeActivityCalls(),
+      allowedPostIds: new Set(["post-a", "post-b"]),
+      allowedTypingScopeKeys: new Set(),
+    });
+
+    return Effect.gen(function* () {
+      const state = yield* makeState;
+      const recentActivity = yield* RecentActivityTest;
+      const view = (viewingPostId: string | null) =>
+        applyActivityState(
+          {
+            focused: true,
+            observedPostIds: [],
+            viewingPostId,
+            viewingDmMemberId: null,
+            viewingAgentConversationId: null,
+            watchedTypingScopes: [],
+          },
+          state,
+          { reindexConnection: () => Effect.void },
+        );
+
+      yield* view("post-a");
+      yield* view(null);
+      yield* view("post-a");
+      yield* view("post-b");
+      yield* view("post-a");
+
+      const recorded = yield* recentActivity.getRecorded;
+
+      expect(recorded.map(({ entry }) => entry)).toMatchObject([
+        { kind: "postViewed", postId: "post-a" },
+        { kind: "postViewed", postId: "post-b" },
+        { kind: "postViewed", postId: "post-a" },
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("records a viewed DM once across a focus flap and never for a denied one", () => {
+    const partnerId = "bob";
+    const layer = makeTestLayer({
+      accessCalls: { allowedTypingScopeSizes: [], prunedPostIds: [], prunedTypingScopeKeys: [] },
+      activityCalls: makeActivityCalls(),
+      allowedPostIds: new Set(),
+      allowedTypingScopeKeys: new Set([activityScopeKey(messageScope(partnerId), MEMBER_ID)]),
+    });
+
+    return Effect.gen(function* () {
+      const state = yield* makeState;
+      const recentActivity = yield* RecentActivityTest;
+      const view = (focused: boolean, viewingDmMemberId: string | null) =>
+        applyActivityState(
+          {
+            focused,
+            observedPostIds: [],
+            viewingPostId: null,
+            viewingDmMemberId,
+            viewingAgentConversationId: null,
+            watchedTypingScopes: [],
+          },
+          state,
+          { reindexConnection: () => Effect.void },
+        );
+
+      yield* view(true, partnerId);
+      yield* view(false, partnerId);
+      yield* view(true, partnerId);
+      yield* view(true, "stranger");
+
+      const recorded = yield* recentActivity.getRecorded;
+
+      expect(recorded.map(({ entry }) => entry)).toMatchObject([
+        { kind: "dmViewed", memberId: partnerId },
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
 });

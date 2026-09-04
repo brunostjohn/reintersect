@@ -20,8 +20,11 @@ export const useUnreadCounts = () => {
     notificationsQuery.current?.filter(({ isSnoozed }) => !isSnoozed).length ?? 0,
   );
   const conversations = $derived(
-    conversationsQuery.current?.reduce((count, { unreadCount }) => count + (unreadCount ?? 0), 0) ??
+    conversationsQuery.current?.reduce(
+      (count, { unreadCount, markedUnreadAt }) =>
+        count + Math.max(unreadCount ?? 0, markedUnreadAt != null ? 1 : 0),
       0,
+    ) ?? 0,
   );
   const postActivity = $derived(visiblePostActivity.current.length);
   const badgeCount = $derived(postActivity + conversations);

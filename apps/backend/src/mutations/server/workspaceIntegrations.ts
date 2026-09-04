@@ -1,5 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { unlinkComposioAccount } from "@reintersect/effect/services";
+import { integrationToolkitSlug } from "@reintersect/effect/schema";
+import { AnalyticsService, unlinkComposioAccount } from "@reintersect/effect/services";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
@@ -14,6 +15,9 @@ export const workspaceIntegrationsServerMutators = {
     DisconnectWorkspaceIntegrationArgsSchema,
     Effect.fn("workspaceIntegrations.disconnect.server")(function* ({ args: { provider }, ctx }) {
       const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
+
+      const session = analytics.sessionFromCtx(ctx);
 
       const integration = yield* tx
         .run(
@@ -44,6 +48,13 @@ export const workspaceIntegrationsServerMutators = {
               }),
             ),
           ),
+      );
+
+      yield* defer(
+        session.capture("connection_removed", {
+          toolkit_slug: integrationToolkitSlug(provider),
+          scope: "workspace",
+        }),
       );
     }),
   ),

@@ -1,3 +1,4 @@
+import type { DecisionSource } from "$lib/analytics/types";
 import type {
   DecisionPost,
   DecisionRemovalTarget,
@@ -6,6 +7,7 @@ import type {
   PublishedDecisionRecord,
 } from "./types";
 import { getContext, setContext } from "svelte";
+import { analytics } from "$lib/analytics";
 import { useFeatureFlag, useRemovePostDecision, useStartPostDecision } from "$lib/hooks";
 import { asDecisionRunRecord, asPublishedDecisionRecord } from "./types";
 import { useDecisionState } from "./useDecisionState.svelte";
@@ -20,7 +22,7 @@ export interface PostDecisionModel {
   readonly failed: boolean;
   readonly decided: boolean;
   readonly removing: boolean;
-  resolve: (resolution: DecisionResolution) => Promise<boolean>;
+  resolve: (resolution: DecisionResolution, source: DecisionSource) => Promise<boolean>;
   remove: (target?: DecisionRemovalTarget) => Promise<boolean>;
 }
 
@@ -74,13 +76,19 @@ class PostDecisionState implements PostDecisionModel {
     return this.#removing;
   }
 
-  async resolve(resolution: DecisionResolution) {
-    if (this.pending) return false;
+  async resolve(resolution: DecisionResolution, source: DecisionSource) {
+    if (this.pending) {
+      analytics.capture("decision_request_blocked", { post_id: this.#post.id, source });
+      return false;
+    }
 
     this.#starting = true;
     try {
       return await this.#startDecision({
         postId: this.#post.id,
+        teamId: this.#post.teamId,
+        source,
+        isUpdate: this.decided,
         ...resolution,
       });
     } finally {

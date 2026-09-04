@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   dropAllDatabases: vi.fn(() => Promise.resolve({ errors: [] })),
   goto: vi.fn(() => Promise.resolve()),
   hasZeroContext: vi.fn(() => true),
+  posthogReset: vi.fn(),
   setBadgeCount: vi.fn(() => Promise.resolve()),
   signOut: vi.fn<() => Promise<{ data: undefined; error: Error | null }>>(() =>
     Promise.resolve({ data: undefined, error: null }),
@@ -73,6 +74,7 @@ vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 vi.mock("$lib/authClient", () => ({ auth: { signOut: mocks.signOut } }));
 vi.mock("$lib/hooks", () => ({ useIsDesktop: () => ({ current: false }) }));
+vi.mock("$lib/posthog", () => ({ posthog: { reset: mocks.posthogReset } }));
 vi.mock("$lib/pwa/badge", () => ({ clearBadge: mocks.clearBadge }));
 vi.mock("$lib/push", () => ({
   unregisterCurrentPushSubscription: mocks.unregisterCurrentPushSubscription,
@@ -136,6 +138,7 @@ describe("createLogoutMutation", () => {
       "navigate",
     ]);
     expect(mocks.goto).toHaveBeenCalledWith("/signed-out");
+    expect(mocks.posthogReset).toHaveBeenCalledOnce();
   });
 
   it("continues signing out when cleanup fails", async () => {
@@ -166,6 +169,7 @@ describe("createLogoutMutation", () => {
     expect(mocks.goto).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledOnce();
+    expect(mocks.posthogReset).not.toHaveBeenCalled();
   });
 
   it("signs out outside the authenticated Zero context", async () => {

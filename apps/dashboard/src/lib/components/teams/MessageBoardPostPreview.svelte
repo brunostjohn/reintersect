@@ -137,7 +137,14 @@
   const startDecision = useStartPostDecision();
 
   const handleUpdateDecision = (resolutionNote?: JSONContent) =>
-    startDecision({ postId: post.id, mode: "resolve", resolutionNote });
+    startDecision({
+      postId: post.id,
+      teamId: post.teamId,
+      source: "update_dialog",
+      isUpdate: true,
+      mode: "resolve",
+      resolutionNote,
+    });
 
   useResizeObserver(
     () => contentContainer,
@@ -229,21 +236,25 @@
           bind:this={contentContainer}
         >
           {#if decision}
-            <div class="pointer-events-none relative px-4 sm:px-6">
-              <div class="border-l-2 border-brand-600 pl-3.5">
-                <p class="text-base leading-[1.5] text-foreground [text-wrap:pretty]">
-                  {decision.titleText}
-                </p>
-                {#if decisionSummary}
-                  <MaybeStaticContent
-                    content={decisionSummary}
-                    memoKey={`${decision.id}:${decision.updatedAt}:summary`}
-                    type="decisions"
-                    config={READ_ONLY_RICH_TEXT_CONFIG}
-                    class="mt-1.5 text-base text-muted-foreground [text-wrap:pretty]"
-                  />
-                {/if}
+            <div class="pointer-events-none relative px-4 pt-3 sm:px-6">
+              <div class="flex items-center gap-2 text-muted-foreground">
+                <Gavel class="size-3.5" />
+                <p class="text-xs font-semibold uppercase tracking-[0.09em]">Decision</p>
               </div>
+              <p
+                class="mt-1.5 text-[15px] font-semibold leading-snug text-foreground [text-wrap:pretty]"
+              >
+                {decision.titleText}
+              </p>
+              {#if decisionSummary}
+                <MaybeStaticContent
+                  content={decisionSummary}
+                  memoKey={`${decision.id}:${decision.updatedAt}:summary`}
+                  type="decisions"
+                  config={READ_ONLY_RICH_TEXT_CONFIG}
+                  class="mt-1 text-sm leading-relaxed text-muted-foreground [text-wrap:pretty]"
+                />
+              {/if}
             </div>
           {:else}
             <MaybeStaticContent

@@ -1,8 +1,13 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { IntegrationProviderSchema, integrationProviderLabel } from "@reintersect/effect/schema";
 import {
+  IntegrationProviderSchema,
+  integrationProviderLabel,
+  integrationToolkitSlug,
+} from "@reintersect/effect/schema";
+import {
+  AnalyticsService,
   Composio,
   composioWorkspaceUserId,
   Integrations,
@@ -48,6 +53,7 @@ const readConnectionStatus = Effect.fn("connections.readConnectionStatus")(funct
 
 export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
   Effect.gen(function* () {
+    const analytics = yield* AnalyticsService;
     const composio = yield* Composio;
     const integrations = yield* Integrations;
     const db = yield* PrismaService;
@@ -97,7 +103,9 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       }),
 
       BeginConnection: Effect.fn("connections.beginConnection")(function* ({ toolkitSlug, scope }) {
-        const { org, member } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
+
+        const analyticsSession = analytics.sessionFromAuth({ user, member, org });
 
         const owned = providerFromSlug(toolkitSlug);
 
@@ -114,6 +122,11 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
             });
           }
         }
+
+        yield* analyticsSession.capture("connection_started", {
+          toolkit_slug: toolkitSlug,
+          scope: scope ?? "member",
+        });
 
         if (Option.isSome(owned)) {
           const { authorizeUrl } = yield* integrations
@@ -266,7 +279,9 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       RemoveConnection: Effect.fn("connections.removeConnection")(function* ({
         connectedAccountId,
       }) {
-        const { org, member } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
+
+        const analyticsSession = analytics.sessionFromAuth({ user, member, org });
 
         const ownedConnections = yield* integrations
           .listForMember(member.id)
@@ -285,6 +300,11 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
           yield* integrations
             .disconnect({ memberId: member.id, provider })
             .pipe(mapIntegrationFailure({ provider, operation: "disconnect" }));
+
+          yield* analyticsSession.capture("connection_removed", {
+            toolkit_slug: integrationToolkitSlug(provider),
+            scope: "member",
+          });
 
           return { removed: true as const };
         }
@@ -307,6 +327,11 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
               ),
             ),
           );
+
+        yield* analyticsSession.capture("connection_removed", {
+          toolkit_slug: target.toolkit.slug,
+          scope: target.scope,
+        });
 
         return { removed: true as const };
       }),

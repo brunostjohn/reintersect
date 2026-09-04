@@ -72,6 +72,9 @@ mailing lists, or firing workflows. Unit tests should provide `LoopsTestLayer` (
 | First DM reaction | `userMadeFirstDmReaction` | `firstDmReactionAt` | `record-user-activation-in-marketing` → `mutations/server/messageReaction.ts` |
 | First invite accepted (inviter) | `userHadFirstInviteAccepted` | `firstInviteAcceptedAt` | `record-user-activation-in-marketing` → `routes/invite.ts` (inviter, Better Auth path) |
 | First circle joined | `userJoinedFirstCircle` | `firstCircleJoinedAt` | `record-user-activation-in-marketing` → `mutations/server/teamMember.ts` (joiner, non-owner, non-public) |
+| First model provider connected | `userConnectedFirstProvider` | `firstProviderConnectedAt` | `record-user-activation-in-marketing` → `routes/model.ts` (`PollDeviceAuth` once `Authorized`, and `CompleteOauth`) |
+| First connector connected | `userConnectedFirstConnector` | `firstConnectorConnectedAt` | `record-user-activation-in-marketing` → `jobs/watchConnection.ts` (Composio connected account reaches `ACTIVE`) |
+| First agent run | `userRanFirstAgent` | `firstAgentRunAt` | `record-user-activation-in-marketing` → `jobs/runGeneration.ts` (turn finished, skipped when cancelled or failed) |
 | Trial ending soon | `trialEndingSoon` (+`trialEnd`) | `trialEndsAt` | `record-trial-status-in-marketing` (delayed) → `afterCreateOrganization` |
 | Trial ended | `trialEnded` (+`trialEnd`) | `trialEndsAt` | `record-trial-status-in-marketing` (delayed) → `afterCreateOrganization` |
 | Converted to paid (first time) | `userConverted` (+`plan`) | `convertedAt` | `record-user-converted-in-marketing` (once) → `databaseHooks.subscription.{create,update}.after` |
@@ -81,9 +84,13 @@ mailing lists, or firing workflows. Unit tests should provide `LoopsTestLayer` (
 
 Plus `userAddedToWaitlist` (+`waitlist` list) from `apps/landing`, and `source` set by `onboardUser`.
 
+`userOnboarded` carries one of four sources: `selfOnboarded`, `waitlist`, `invited`, and `autoJoined`. `routes/onboarding.ts` picks `autoJoined` when the profile-completion handler joined the user into a workspace that claimed their email domain, `invited` when a pending non-expired invitation exists, and `selfOnboarded` otherwise. Use it to keep the welcome sequence for a member who landed inside an existing workspace apart from a founder starting alone. See [Auth and authorization](/architecture/auth) for the claimed-domain flow.
+
 Most timestamps are ISO-8601 strings, set once via `updateUserPropertiesOnce`, and filtered with **`is empty`** (never `is false`). Milestone events fire only the first time (the job checks whether the property was newly written). `isWorkspaceOwner` is set once at workspace creation and never overwritten, so non-owners match `is empty`.
 
 The engagement milestones (first DM, reply, reaction, invite accepted, circle joined) all reuse the **same** `record-user-activation-in-marketing` job and `MarketingService.recordMilestoneOnce` — adding one is a `Milestone` literal + a `MILESTONES` entry, then a `scheduleActivation(milestone, userId)` call at the trigger (see [Adding an activation milestone](#adding-an-activation-milestone)). Note the attribution: most are credited to the **actor**, but two are credited to the **affected** user — `userHadFirstInviteAccepted` to the **inviter** when their invite is accepted, and `userJoinedFirstCircle` to the member being added. `userJoinedFirstCircle` is intentionally scoped to deliberate, non-owner adds to non-public circles, so auto-joins to public circles (e.g. the default `General` circle on workspace creation, or public-circle provisioning) do **not** fire it.
+
+Backend trigger sites call `scheduleActivation` from `apps/backend/src/marketing/scheduling.ts` directly. Worker jobs cannot import the backend, so they take the `MarketingScheduling` tag (`apps/background-jobs/src/services/marketingScheduling.ts`), whose only member is `scheduleActivation(milestone, userId)`. `MarketingSchedulerLive` (`apps/background-jobs/src/services/marketingScheduler.ts`) implements it over `BackgroundJobs`, enqueuing `record-user-activation-in-marketing` under the idempotency key `activation-${milestone}-${userId}` and swallowing scheduling failures through `logAndIgnoreFailure` so a marketing hiccup never fails the job that reached the milestone. The layer is merged into the worker composition root in `apps/background-jobs/src/index.ts`; job tests provide a stub layer for the tag instead. `connectorConnected` and `firstAgentRun` are scheduled this way.
 
 `isPaying` is the exception that proves the rule: it is **only ever written once a real Stripe subscription has existed** (`true` while billable, `false` after churn). Trialing and never-converted owners keep it empty, so `isPaying is empty` remains a valid "hasn't paid yet" filter (the trial-ended email depends on this). `churnedAt` and `resubscribedAt` are **overwrite** (not set-once) and are cleared (`null`) on the opposite transition, so the paid cycle can repeat. `convertedAt` stays the one-time first-conversion anchor.
 
@@ -103,8 +110,8 @@ To add a "first X" engagement milestone end-to-end:
 1. Add the literal to `MilestoneSchema` (`packages/effect/src/schema/marketing.ts`).
 2. Add a `MILESTONES` entry mapping it to a set-once `property` + a celebration `event` (`packages/effect/src/services/marketing/constants.ts`), and add the property key to `USER_PROPERTY_KEYS`.
 3. Add the property to `UserProperties` (`types.ts`) and the event to `EventsMap` (`events.ts`).
-4. **Rebuild the package** — `pnpm --filter @reintersect/effect build`. Consumers (backend, background jobs) typecheck against the built `dist/` artifacts, so `src` edits are invisible until the package is rebuilt.
-5. Call `scheduleActivation(milestone, userId)` at the trigger site — `yield* defer(scheduleActivation(...))` inside a Zero server mutator, or a bare `yield* scheduleActivation(...)` inside an RPC/route handler. The `record-user-activation-in-marketing` job and its `MilestoneSchema` payload need no change; new literals flow through automatically.
+4. No rebuild is needed. Every entry in the `exports` map of `packages/effect/package.json` points at `./src/...`, so workspace consumers (backend, background jobs) compile the package from source and see `src` edits immediately. `pnpm --filter @reintersect/effect build` (tsdown) only matters for a consumer of the built `dist` output.
+5. Call `scheduleActivation(milestone, userId)` at the trigger site. Use `yield* defer(scheduleActivation(...))` inside a Zero server mutator, or a bare `yield* scheduleActivation(...)` inside an RPC or route handler. From a background job, take the `MarketingScheduling` tag and call `marketing.scheduleActivation(...)`. The `record-user-activation-in-marketing` job and its `MilestoneSchema` payload need no change; new literals flow through automatically.
 6. Add the property to the backfill (below) so existing users aren't mis-segmented as "hasn't done X".
 
 ### Backfilling existing users
@@ -116,6 +123,10 @@ To add a "first X" engagement milestone end-to-end:
 `apps/backend/scripts/addUserToLoops.ts` builds each contact's full property bag (onboarding, workspace, activation, and engagement timestamps, paid state, mailing lists) via `gatherUserSnapshot` → `buildBackfillContact`, then writes it with retry. There is also `backfillWaitlistLoops.ts` for waitlist contacts. Run through Infisical against the target environment (e.g. `infisical run --env=prod -- pnpm --filter @reintersect/backend loops:backfill`).
 
 Without a backfill, existing active users have the new properties **empty**, so "hasn't done X" nudges would wrongly target users who already did X before the signal shipped — always backfill a new property.
+
+<Warning>
+`firstConnectorConnectedAt` does not backfill completely. `gatherUserSnapshot` reads the earliest `IntegrationConnection` row for the user, and that table only holds the `Github` and `Linear` providers, while the `connectorConnected` milestone fires for **any** Composio connected account that reaches `ACTIVE`. Composio is the system of record for its toolkits and nothing is persisted locally, so a user whose only connectors are Composio-managed backfills empty and reads as "no connector yet" until the milestone fires live. Treat `firstConnectorConnectedAt is empty` as a soft signal for contacts created before the milestone shipped.
+</Warning>
 
 ## Mailing lists
 

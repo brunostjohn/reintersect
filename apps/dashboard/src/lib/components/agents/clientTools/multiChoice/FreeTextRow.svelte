@@ -53,7 +53,7 @@
   </span>
   <input
     {@attach blurWhenQuestionChanges}
-    placeholder="Answer in your own words..."
+    placeholder="Answer in your own words…"
     {disabled}
     class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm leading-6 outline-none"
     value={draft}

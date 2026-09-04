@@ -3,12 +3,7 @@
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
 
-  const {
-    part,
-    isLast,
-    shimmer,
-    interactive = false,
-  }: ChainPartProps<"tool-multiChoice"> = $props();
+  const { part, isLast, shimmer }: ChainPartProps<"tool-multiChoice"> = $props();
 
   let expanded = $state(false);
 
@@ -40,7 +35,6 @@
   open={expanded}
   onOpenChange={(next) => (expanded = next)}
   expandable={part.state === "output-available"}
-  {interactive}
 >
   <ChainPartActivity {part} {shimmer} />
 

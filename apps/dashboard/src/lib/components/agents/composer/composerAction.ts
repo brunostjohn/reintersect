@@ -1,21 +1,23 @@
-export type ComposerAction = "send" | "stop" | "stopping";
+export type ComposerAction = "send" | "queue" | "stop" | "stopping";
 
 interface ComposerActionInputs {
   isGenerating: boolean;
   isStopping: boolean;
+  isCompacting: boolean;
   hasPrompt: boolean;
-  runningTriggeredByOther?: boolean;
+  hasAttachments: boolean;
 }
 
 export const getComposerAction = ({
   isGenerating,
   isStopping,
+  isCompacting,
   hasPrompt,
-  runningTriggeredByOther = false,
+  hasAttachments,
 }: ComposerActionInputs): ComposerAction => {
   if (isStopping) return "stopping";
-  if (isGenerating && runningTriggeredByOther) return "stop";
-  if (isGenerating && !hasPrompt) return "stop";
+  if ((isGenerating || isCompacting) && (hasPrompt || hasAttachments)) return "queue";
+  if (isGenerating) return "stop";
 
   return "send";
 };

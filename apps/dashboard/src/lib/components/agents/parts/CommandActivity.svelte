@@ -1,0 +1,452 @@
+<script lang="ts">
+  import type { CodingToolPart, CommandOutput, CommandStatus } from "./codingActivity";
+  import type { CodingLabelSegment } from "./codingLabels";
+  import DownloadIcon from "@lucide/svelte/icons/download";
+  import { untrack } from "svelte";
+  import { API_URL } from "$lib/constants";
+  import ChainStep from "./ChainStep.svelte";
+  import CommandStatusLine from "./CommandStatusLine.svelte";
+  import {
+    formatElapsed,
+    getCodingToolError,
+    getCommandOutput,
+    getCommandStatusPresentation,
+    isCommandRunning,
+    resolveCommandOutput,
+  } from "./codingActivity";
+  import { getCodingActivityLabelParts, subjectSegment, textSegment } from "./codingLabels";
+  import PartActivity from "./PartActivity.svelte";
+  import { ELLIPSIS } from "./sentence";
+  import TerminalOutput from "./TerminalOutput.svelte";
+
+  interface Props {
+    part: CodingToolPart;
+    isLast: boolean;
+    shimmer: boolean;
+    onStop?: (commandId: string) => void;
+    onSendInput?: (commandId: string) => void;
+    conversationId?: string;
+  }
+
+  interface OutputPage {
+    chunks: NonNullable<CommandOutput["outputChunks"]>;
+    cursor: number;
+    hasMore: boolean;
+  }
+
+  const fetchOutputPage = async (options: {
+    conversationId: string;
+    commandId: string;
+    cursor: number;
+  }) => {
+    const response = await fetch(
+      `${API_URL}/chat/${encodeURIComponent(options.conversationId)}/commands/${encodeURIComponent(options.commandId)}/output?afterCursor=${options.cursor}`,
+      { credentials: "include" },
+    );
+
+    return response.ok ? ((await response.json()) as OutputPage) : undefined;
+  };
+
+  const { part, isLast, shimmer, onStop, onSendInput, conversationId }: Props = $props();
+
+  const initialOutput = $derived(getCommandOutput(part));
+  let seenCommandId = $state<string>();
+  let liveOutput = $state<CommandOutput>();
+  let loadedChunks = $state<NonNullable<CommandOutput["outputChunks"]>>([]);
+  const output = $derived(resolveCommandOutput(initialOutput, liveOutput));
+  const outputText = $derived.by(() => {
+    if (loadedChunks.length > 0) return "";
+    if (output?.output) return output.output;
+    if (output?.head && output.tail) return `${output.head}\n[Output omitted]\n${output.tail}`;
+
+    return `${output?.head ?? ""}${output?.tail ?? ""}`;
+  });
+  const running = $derived(output !== undefined && isCommandRunning(output.status));
+  const streamCommandId = $derived(
+    initialOutput && isCommandRunning(initialOutput.status) ? initialOutput.commandId : undefined,
+  );
+  const launchError = $derived(
+    output === undefined && part.state === "output-error" ? getCodingToolError(part) : undefined,
+  );
+  const launchErrorText = $derived(
+    output === undefined && part.state === "output-error" ? part.errorText : undefined,
+  );
+  const launchErrorReference = $derived(
+    launchError === undefined
+      ? undefined
+      : [launchError.code, launchError.correlationId].filter(Boolean).join(" · "),
+  );
+
+  let nowMs = $state(Date.now());
+  let commandInput = $state("");
+  let controlError = $state<string>();
+  let inputOpen = $state(false);
+  let userExpanded = $state<boolean | null>(null);
+  const open = $derived(userExpanded ?? false);
+
+  const downloadOutput = () => {
+    if (!output) return;
+
+    const text =
+      loadedChunks.length > 0 ? loadedChunks.map(({ content }) => content).join("") : outputText;
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `command-${output.commandId}.log`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const commandStatus = (status: string): CommandStatus => {
+    switch (status) {
+      case "Completed":
+        return "completed";
+      case "Failed":
+        return "failed";
+      case "Cancelled":
+        return "cancelled";
+      case "TimedOut":
+        return "timedOut";
+      case "OutputLimitExceeded":
+        return "outputLimitExceeded";
+      case "Lost":
+        return "lost";
+      case "Queued":
+        return "queued";
+      default:
+        return "running";
+    }
+  };
+
+  $effect(() => {
+    if (!initialOutput || initialOutput.commandId === untrack(() => seenCommandId)) return;
+
+    seenCommandId = initialOutput.commandId;
+    liveOutput = undefined;
+    loadedChunks = initialOutput.outputChunks ?? [];
+  });
+
+  $effect(() => {
+    const commandId = streamCommandId;
+    if (!(conversationId && commandId)) return;
+
+    const source = new EventSource(
+      `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/stream`,
+      { withCredentials: true },
+    );
+    source.onmessage = ({ data }) => {
+      const next = JSON.parse(data) as CommandOutput & { status: string };
+      const status = commandStatus(next.status);
+      liveOutput = { ...next, outputChunks: loadedChunks, status };
+      if (!isCommandRunning(status)) source.close();
+    };
+
+    return () => source.close();
+  });
+
+  $effect(() => {
+    const commandId = output?.commandId;
+    const shouldPoll = running;
+    if (!(open && conversationId && commandId)) return;
+
+    let active = true;
+    let loading = false;
+    let cursor = untrack(() => loadedChunks.at(-1)?.cursor ?? 0);
+    const appendFreshChunks = (chunks: NonNullable<CommandOutput["outputChunks"]>) => {
+      const known = new Set(loadedChunks.map((chunk) => chunk.cursor));
+      const fresh = chunks.filter((chunk) => !known.has(chunk.cursor));
+
+      if (fresh.length > 0) loadedChunks = [...loadedChunks, ...fresh];
+    };
+    const load = async () => {
+      if (loading) return;
+      loading = true;
+
+      try {
+        do {
+          const page = await fetchOutputPage({ conversationId, commandId, cursor });
+          if (!(page && active)) return;
+
+          appendFreshChunks(page.chunks);
+          ({ cursor } = page);
+          if (!page.hasMore) return;
+        } while (active);
+      } catch {
+        return;
+      } finally {
+        loading = false;
+      }
+    };
+
+    void load();
+    const timer = shouldPoll ? setInterval(() => void load(), 1000) : undefined;
+
+    return () => {
+      active = false;
+      if (timer !== undefined) clearInterval(timer);
+    };
+  });
+
+  const stopCommand = async (commandId: string) => {
+    if (onStop) return onStop(commandId);
+    if (!conversationId) return;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/stop`,
+        { method: "POST", credentials: "include" },
+      );
+      controlError = response.ok ? undefined : "Couldn't stop the command. Try again.";
+    } catch {
+      controlError = "Couldn't stop the command. Try again.";
+    }
+  };
+
+  const openInput = (commandId: string) => {
+    if (onSendInput) return onSendInput(commandId);
+
+    inputOpen = true;
+  };
+
+  const sendInput = async (commandId: string) => {
+    if (!(conversationId && commandInput)) return;
+
+    const input = `${commandInput}\n`;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/input`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input }),
+        },
+      );
+      controlError = response.ok ? undefined : "Couldn't send that input. Try again.";
+      if (response.ok) {
+        commandInput = "";
+        inputOpen = false;
+      }
+    } catch {
+      controlError = "Couldn't send that input. Try again.";
+    }
+  };
+
+  $effect(() => {
+    if (!running) return;
+
+    const timer = setInterval(() => (nowMs = Date.now()), 1000);
+
+    return () => clearInterval(timer);
+  });
+
+  const elapsedMs = $derived.by(() => {
+    if (!output) return 0;
+
+    const startedAt = Date.parse(output.startedAt);
+    const finishedAt = output.finishedAt ? Date.parse(output.finishedAt) : undefined;
+
+    if (!Number.isFinite(startedAt)) return 0;
+
+    return Math.max(0, (finishedAt ?? nowMs) - startedAt);
+  });
+
+  const labelParts: CodingLabelSegment[] = $derived.by(() => {
+    if (!output) return getCodingActivityLabelParts(part);
+
+    const elapsed = formatElapsed(elapsedMs);
+
+    switch (output.status) {
+      case "queued":
+      case "running":
+        return [
+          textSegment("Running "),
+          subjectSegment(output.command),
+          textSegment(` for ${elapsed}${ELLIPSIS}`),
+        ];
+      case "completed":
+        return [
+          textSegment("Ran "),
+          subjectSegment(output.command),
+          textSegment(` in ${elapsed}.`),
+        ];
+      case "failed":
+        return [
+          textSegment("Failed to run "),
+          subjectSegment(output.command),
+          textSegment(` after ${elapsed}.`),
+        ];
+      case "cancelled":
+        return [
+          textSegment("Stopped "),
+          subjectSegment(output.command),
+          textSegment(` after ${elapsed}.`),
+        ];
+      case "timedOut":
+        return [
+          textSegment("Timed out running "),
+          subjectSegment(output.command),
+          textSegment(` after ${elapsed}.`),
+        ];
+      case "lost":
+        return [
+          textSegment("Lost contact with "),
+          subjectSegment(output.command),
+          textSegment(` after ${elapsed}.`),
+        ];
+      case "outputLimitExceeded":
+        return [
+          textSegment("Stopped "),
+          subjectSegment(output.command),
+          textSegment(" after it exceeded the output limit."),
+        ];
+    }
+  });
+
+  const statusPresentation = $derived(output ? getCommandStatusPresentation(output) : undefined);
+  const activity = $derived({
+    icon: { type: part.state === "output-error" && !output ? "alert" : "terminal" } as const,
+    label: labelParts.map(({ text }) => text).join(""),
+    labelParts,
+  });
+  const hasDetail = $derived(Boolean(output) || Boolean(launchErrorText));
+</script>
+
+{#snippet detail()}
+  {#if output}
+    <div
+      class="overflow-hidden rounded-lg border border-white/10 bg-zinc-900 text-zinc-100"
+      data-command-id={output.commandId}
+      data-command-status={output.status}
+    >
+      <div class="flex items-start justify-between gap-3 px-3 pt-2">
+        <span class="min-w-0 truncate font-mono text-[11px] text-zinc-500">
+          {output.cwd ?? "Workspace root"}
+        </span>
+        <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-400 tabular-nums">
+          {#if running}
+            <span class="bg-brand-400 size-1.5 rounded-full motion-safe:animate-pulse"></span>
+          {/if}
+          {formatElapsed(elapsedMs)}
+        </span>
+      </div>
+
+      <code
+        class="block border-b border-white/10 px-3 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap"
+      >
+        $ {output.command}
+      </code>
+
+      {#if loadedChunks.length > 0}
+        <TerminalOutput chunks={loadedChunks} />
+      {:else if outputText}
+        <TerminalOutput output={outputText} />
+      {:else if running}
+        <p class="px-3 py-2 font-mono text-xs text-zinc-500">Waiting for output…</p>
+      {:else}
+        <p class="px-3 py-2 font-mono text-xs text-zinc-500">The command produced no output.</p>
+      {/if}
+
+      {#if (output.modelOutputTruncated && !conversationId) || (running && (conversationId || onStop || onSendInput))}
+        <div
+          class="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-[11px]"
+        >
+          {#if output.modelOutputTruncated && !conversationId}
+            <span class="text-zinc-500">Only part of the output was saved.</span>
+          {/if}
+          {#if running && (conversationId || onSendInput)}
+            <button
+              type="button"
+              class="ml-auto text-zinc-300 hover:text-white"
+              onclick={() => openInput(output.commandId)}
+            >
+              Send input
+            </button>
+          {/if}
+          {#if running && (conversationId || onStop)}
+            <button
+              type="button"
+              class="text-red-300 hover:text-red-200"
+              onclick={() => stopCommand(output.commandId)}
+            >
+              Stop
+            </button>
+          {/if}
+        </div>
+      {/if}
+      {#if inputOpen && conversationId && !onSendInput}
+        <form
+          class="flex items-center gap-2 border-t border-white/10 px-3 py-2"
+          onsubmit={async (event) => {
+            event.preventDefault();
+            await sendInput(output.commandId);
+          }}
+        >
+          <label class="shrink-0 text-[11px] text-zinc-400" for="command-input-{output.commandId}">
+            Input
+          </label>
+          <input
+            id="command-input-{output.commandId}"
+            class="min-w-0 flex-1 rounded border border-white/15 bg-black px-2 py-1 text-xs text-white outline-none focus:border-white/30"
+            placeholder="e.g. yes"
+            bind:value={commandInput}
+          >
+          <button
+            type="submit"
+            class="text-xs text-zinc-300 hover:text-white disabled:text-zinc-600"
+            disabled={!commandInput}
+          >
+            Send
+          </button>
+        </form>
+      {/if}
+      {#if controlError}
+        <p role="alert" class="border-t border-white/10 px-3 py-2 text-xs text-red-300">
+          {controlError}
+        </p>
+      {/if}
+
+      {#if statusPresentation}
+        <div class="flex items-center gap-3 border-t border-white/10 px-3 py-2">
+          <button
+            type="button"
+            class="mr-auto flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100"
+            onclick={downloadOutput}
+          >
+            <DownloadIcon class="size-3 shrink-0" />
+            Download
+          </button>
+          <CommandStatusLine presentation={statusPresentation} />
+        </div>
+      {/if}
+    </div>
+  {:else if launchErrorText}
+    <div
+      class="bg-muted/30 rounded-md border px-3 py-2 text-xs"
+      data-command-launch-error
+      title={launchErrorReference}
+    >
+      {#if launchError}
+        <p class="text-foreground">{launchError.message}</p>
+        {#if launchError.suggestedRecovery}
+          <p class="text-muted-foreground mt-2">{launchError.suggestedRecovery}</p>
+        {/if}
+      {:else}
+        <p class="text-muted-foreground font-mono break-words whitespace-pre-wrap">
+          {launchErrorText}
+        </p>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<ChainStep
+  {isLast}
+  expandable={hasDetail}
+  {detail}
+  {open}
+  onOpenChange={(next) => (userExpanded = next)}
+>
+  <PartActivity {activity} {shimmer} />
+</ChainStep>

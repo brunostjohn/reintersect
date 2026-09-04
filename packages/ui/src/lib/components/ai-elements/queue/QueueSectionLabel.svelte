@@ -13,7 +13,6 @@
 
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import { CollapsibleContent } from "#lib/components/ui/collapsible/index.js";
 
   let {
     count,

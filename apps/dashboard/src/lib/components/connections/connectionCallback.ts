@@ -5,14 +5,13 @@ import { Option } from "effect";
 const CALLBACK_FAILURE_MESSAGES: Record<IntegrationCallbackReason, string> = {
   "unknown-integration": "That app is not one we can connect.",
   "integration-not-configured": "That app is not configured on this environment yet.",
-  "integration-rejected": "The authorization was declined. Please try again.",
-  "integration-state-mismatch": "We could not verify that authorization. Please start again.",
-  "integration-session-expired": "That authorization window expired. Please try again.",
-  "integration-unavailable": "We could not reach that app. Please try again shortly.",
+  "integration-rejected": "The authorization was declined. Try again.",
+  "integration-state-mismatch": "Couldn't verify that authorization. Start again.",
+  "integration-session-expired": "That authorization window expired. Try again.",
+  "integration-unavailable": "Couldn't reach that app. Try again in a moment.",
   "github-install-requested":
     "The GitHub App install is waiting for an organization owner to approve it.",
-  "github-install-unverified":
-    "We could not confirm the GitHub App install. Please try installing it again.",
+  "github-install-unverified": "Couldn't confirm the GitHub App install. Try installing it again.",
 };
 
 export const connectionLabelForSlug = (slug: string) =>

@@ -15,10 +15,13 @@ import { MainLive } from "#layers";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
 import { RetoolRPCService } from "#retoolRpc/index";
 import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "#rpcs/index";
+import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
 import { GenerationSchedulerLive } from "#services/generationScheduler";
 import { NotificationsOnWorker } from "#services/index";
+import { MarketingSchedulerLive } from "#services/marketingScheduler";
+import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 
 const HealthzLive = HttpLayerRouter.add(
@@ -58,14 +61,18 @@ const allJobs = Array.map(
   (job) => job.layer,
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
+  CodingRuntimeSchedulerLive,
+  QueuedMessageSchedulerLive,
   SearchSyncSchedulerLive,
   GenerationSchedulerLive,
   CronSchedulerLive,
   DecisionPipelineSchedulerLive,
-).pipe(Layer.provide(BackgroundJobs.Default));
+  MarketingSchedulerLive,
+).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
     MainLive.pipe(
+      Layer.merge(BackgroundJobs.Default),
       Layer.merge(Notifications.Default),
       Layer.merge(NotificationsOnWorker.Default),
       Layer.merge(JobSchedulingLive),

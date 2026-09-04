@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { getExecuteBlockedReason } from "./executeGate";
 
-const agentNoun = { lower: "agent", lowerPlural: "agents", title: "Agent", titlePlural: "Agents" };
+const agentNoun = {
+  lower: "agent",
+  lowerPlural: "agents",
+  title: "Agent",
+  titlePlural: "Agents",
+  indefinite: "an agent",
+};
 
 describe("getExecuteBlockedReason", () => {
   it("explains how to connect a provider when none exists", () => {

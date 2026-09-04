@@ -34,6 +34,7 @@ interface SeedConversationOptions {
   deletedAt?: Date;
   ongoingStreamId?: string;
   hasError?: boolean;
+  purpose?: "chat" | "execute";
 }
 
 const seedConversation = Effect.fn("test.seedConversation")(function* ({
@@ -43,6 +44,7 @@ const seedConversation = Effect.fn("test.seedConversation")(function* ({
   deletedAt,
   ongoingStreamId,
   hasError,
+  purpose,
 }: SeedConversationOptions) {
   const db = yield* PrismaService;
   const id = createId();
@@ -56,6 +58,7 @@ const seedConversation = Effect.fn("test.seedConversation")(function* ({
       deletedAt,
       ongoingStreamId,
       hasError,
+      purpose,
       title: `Conversation ${id}`,
       lastMessageAt,
     },
@@ -88,6 +91,32 @@ const seedAssistantEvent = Effect.fn("test.seedAssistantEvent")(function* ({
   });
 
   return messageId;
+});
+
+interface SeedSystemEventOptions {
+  conversationId: string;
+  sortPath: string;
+  kind: string;
+  data: Record<string, unknown>;
+}
+
+const seedSystemEvent = Effect.fn("test.seedSystemEvent")(function* ({
+  conversationId,
+  sortPath,
+  kind,
+  data,
+}: SeedSystemEventOptions) {
+  const db = yield* PrismaService;
+  const systemEventId = createId();
+
+  yield* db.memberAgentConversationSystemEvent.create({
+    data: { id: systemEventId, conversationId, kind, data: data as never },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: createId(), conversationId, sortPath, systemEventId },
+  });
+
+  return systemEventId;
 });
 
 const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 0, minutes));
@@ -451,6 +480,44 @@ describe("ai soft deletion", () => {
 
         expect(page).toHaveLength(1);
         expect(single?.assistantMessageId).toBe(messageId);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "serves compaction system events but keeps other system events out of the page",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+
+        yield* seedAssistantEvent({ conversationId, sortPath: "00000000000001" });
+        const compactionId = yield* seedSystemEvent({
+          conversationId,
+          sortPath: "00000000000002",
+          kind: "compaction",
+          data: { status: "done", summary: "Earlier context.", durationMs: 1200 },
+        });
+        yield* seedSystemEvent({
+          conversationId,
+          sortPath: "00000000000003",
+          kind: "coding-command-completed",
+          data: { summary: "command finished" },
+        });
+
+        const page = yield* runZQL(
+          aiQueries.conversationEvents.fn({
+            args: { conversationId, dir: "forward", limit: 10, start: null },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(page).toHaveLength(2);
+        expect(page[1]?.systemEventId).toBe(compactionId);
+        expect(page[1]?.systemEvent?.kind).toBe("compaction");
+        expect(page[1]?.systemEvent?.data).toMatchObject({ status: "done" });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -837,6 +904,206 @@ describe("ai.sidebarConversations", () => {
   );
 });
 
+const seedCodingRepository = Effect.fn("test.seedCodingRepository")(function* (options: {
+  conversationId: string;
+  pullRequestNumber: number;
+  pullRequestState: string;
+}) {
+  const db = yield* PrismaService;
+  const sandboxId = createId();
+  const repositoryId = createId();
+
+  yield* db.memberAgentConversationCodingSandbox.create({
+    data: {
+      id: sandboxId,
+      conversationId: options.conversationId,
+      vercelSandboxName: `sandbox-${sandboxId}`,
+      lastTurnAt: at(0),
+      expiresAt: at(120),
+    },
+  });
+  yield* db.memberAgentConversationCodingRepository.create({
+    data: {
+      id: repositoryId,
+      sandboxId,
+      githubInstallationId: "installation-1",
+      githubRepositoryId: `repository-${repositoryId}`,
+      owner: "reintersect",
+      name: "reintersect",
+      localPath: "/vercel/sandbox/reintersect",
+      defaultBranch: "dev",
+      baseSha: "0000000000000000000000000000000000000000",
+      branchName: "agent/unfinished-work",
+      pullRequestNumber: options.pullRequestNumber,
+      pullRequestUrl: `https://github.com/reintersect/reintersect/pull/${options.pullRequestNumber}`,
+      pullRequestState: options.pullRequestState,
+    },
+  });
+
+  return repositoryId;
+});
+
+const unfinishedConversations = (ctx: typeof brunoContext, since: Date) =>
+  runZQL(aiQueries.unfinishedConversations.fn({ args: { since: since.getTime() }, ctx }));
+
+describe("ai.unfinishedConversations", () => {
+  it.effect(
+    "returns the caller's participated root conversations, newest participation first",
+    () =>
+      Effect.gen(function* () {
+        const earlier = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(50),
+        });
+        const later = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
+        const stale = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(60) });
+        const unvisited = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(70),
+        });
+
+        yield* seedParticipant({
+          conversationId: earlier,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(20),
+        });
+        yield* seedParticipant({
+          conversationId: later,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(40),
+        });
+        yield* seedParticipant({
+          conversationId: stale,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(5),
+        });
+
+        const rows = yield* unfinishedConversations(brunoContext, at(10));
+        const ids = rows.map(({ conversationId }) => conversationId);
+
+        expect(ids.filter((id) => id === earlier || id === later)).toStrictEqual([later, earlier]);
+        expect(ids).not.toContain(stale);
+        expect(ids).not.toContain(unvisited);
+        expect(rows.find(({ conversationId }) => conversationId === later)?.conversation?.id).toBe(
+          later,
+        );
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hides another member's unshared conversation but lists one shared with the caller",
+    () =>
+      Effect.gen(function* () {
+        const unshared = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const shared = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
+
+        yield* grantMemberShare({ conversationId: shared, memberId: FABIA_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId: unshared,
+          memberId: FABIA_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+        yield* seedParticipant({
+          conversationId: shared,
+          memberId: FABIA_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+
+        const rows = yield* unfinishedConversations(fabiaContext, at(0));
+        const ids = rows.map(({ conversationId }) => conversationId);
+        const sharedRow = rows.find(({ conversationId }) => conversationId === shared);
+
+        expect(ids).not.toContain(unshared);
+        expect(ids).toContain(shared);
+        expect(sharedRow?.conversation?.sharedWithMembers?.map(({ memberId }) => memberId)).toEqual(
+          [FABIA_MEMBER_ID],
+        );
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes sub-conversations and soft-deleted conversations",
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
+        const child = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+          parentId: parent,
+        });
+        const deleted = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+          deletedAt: at(5),
+        });
+
+        yield* seedParticipant({
+          conversationId: parent,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+        yield* seedParticipant({
+          conversationId: child,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+        yield* seedParticipant({
+          conversationId: deleted,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+
+        const rows = yield* unfinishedConversations(brunoContext, at(0));
+        const ids = rows.map(({ conversationId }) => conversationId);
+
+        expect(ids).toContain(parent);
+        expect(ids).not.toContain(child);
+        expect(ids).not.toContain(deleted);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "relates the coding sandbox and its repositories on each conversation",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+
+        yield* seedParticipant({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+        const repositoryId = yield* seedCodingRepository({
+          conversationId,
+          pullRequestNumber: 42,
+          pullRequestState: "draft",
+        });
+
+        const rows = yield* unfinishedConversations(brunoContext, at(0));
+        const row = rows.find((candidate) => candidate.conversationId === conversationId);
+
+        expect(row?.conversation?.codingSandbox?.conversationId).toBe(conversationId);
+        expect(row?.conversation?.codingSandbox?.repositories).toEqual([
+          expect.objectContaining({
+            id: repositoryId,
+            pullRequestNumber: 42,
+            pullRequestState: "draft",
+          }),
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("ai event reactions", () => {
   it.effect(
     "relates ordered reactions with member profiles on both message kinds",
@@ -881,6 +1148,385 @@ describe("ai event reactions", () => {
         );
 
         expect(single?.assistantMessage?.reactions).toHaveLength(3);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const executedByMe = (ctx: typeof brunoContext) =>
+  runZQL(aiQueries.executedByMe.fn({ args: { limit: 5 }, ctx })).pipe(
+    Effect.map((rows) => rows.map(({ id }) => id)),
+  );
+
+describe("ai.executedByMe", () => {
+  it.effect(
+    "returns the caller's own execute conversation",
+    () =>
+      Effect.gen(function* () {
+        const executed = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+          purpose: "execute",
+        });
+
+        const ids = yield* executedByMe(brunoContext);
+
+        expect(ids).toStrictEqual([executed]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes another member's execute conversation shared with the caller's circle",
+    () =>
+      Effect.gen(function* () {
+        const foreign = yield* seedConversation({
+          memberId: FABIA_MEMBER_ID,
+          lastMessageAt: at(0),
+          purpose: "execute",
+        });
+
+        yield* grantCircleShare({ conversationId: foreign, teamId: FRENS_TEAM_ID });
+
+        const ids = yield* executedByMe(brunoContext);
+        const accessible = yield* runZQL(
+          aiQueries.conversations.fn({
+            args: { dir: "backward", limit: 50, start: null },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(accessible.map(({ id }) => id)).toContain(foreign);
+        expect(ids).not.toContain(foreign);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes the caller's own chat conversation",
+    () =>
+      Effect.gen(function* () {
+        const chat = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
+        const executed = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(10),
+          purpose: "execute",
+        });
+
+        const ids = yield* executedByMe(brunoContext);
+
+        expect(ids).toContain(executed);
+        expect(ids).not.toContain(chat);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "still returns the caller's execute conversation after it is soft-deleted",
+    () =>
+      Effect.gen(function* () {
+        const deleted = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+          purpose: "execute",
+          deletedAt: at(5),
+        });
+
+        const ids = yield* executedByMe(brunoContext);
+
+        expect(ids).toStrictEqual([deleted]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const anyExecuteVisible = (ctx: typeof brunoContext) =>
+  runZQL(aiQueries.anyExecuteVisible.fn({ args: { limit: 5 }, ctx })).pipe(
+    Effect.map((rows) => rows.map(({ id }) => id)),
+  );
+
+describe("ai.anyExecuteVisible", () => {
+  it.effect(
+    "returns another member's execute conversation shared with the caller's circle",
+    () =>
+      Effect.gen(function* () {
+        const foreign = yield* seedConversation({
+          memberId: FABIA_MEMBER_ID,
+          lastMessageAt: at(0),
+          purpose: "execute",
+        });
+
+        yield* grantCircleShare({ conversationId: foreign, teamId: FRENS_TEAM_ID });
+
+        const ids = yield* anyExecuteVisible(brunoContext);
+
+        expect(ids).toContain(foreign);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes an execute conversation the caller neither owns nor was shared",
+    () =>
+      Effect.gen(function* () {
+        const foreign = yield* seedConversation({
+          memberId: FABIA_MEMBER_ID,
+          lastMessageAt: at(0),
+          purpose: "execute",
+        });
+        const mine = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(10),
+          purpose: "execute",
+        });
+
+        const ids = yield* anyExecuteVisible(brunoContext);
+
+        expect(ids).toContain(mine);
+        expect(ids).not.toContain(foreign);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes an accessible chat conversation",
+    () =>
+      Effect.gen(function* () {
+        const chat = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
+        const executed = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(10),
+          purpose: "execute",
+        });
+
+        const ids = yield* anyExecuteVisible(brunoContext);
+
+        expect(ids).toContain(executed);
+        expect(ids).not.toContain(chat);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+interface SeedDraftFileOptions {
+  conversationId: string;
+  memberId: string;
+  createdAt: Date;
+  status: "Pending" | "Uploaded" | "Cancelled";
+}
+
+const seedDraftFile = Effect.fn("test.seedDraftFile")(function* ({
+  conversationId,
+  memberId,
+  createdAt,
+  status,
+}: SeedDraftFileOptions) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.fileUpload.create({
+    data: {
+      id,
+      fileName: `${id}.png`,
+      mimeType: "image/png",
+      fileSize: 2048,
+      memberId,
+      bucket: "test-fixtures",
+      objectUrl: `https://placehold.co/${id}.png`,
+      status,
+      agentAttachmentSource: "Picker",
+      agentConversationId: conversationId,
+      createdAt,
+    },
+  });
+
+  return id;
+});
+
+interface LinkFileToUserMessageOptions {
+  conversationId: string;
+  fileUploadId: string;
+}
+
+const linkFileToUserMessage = Effect.fn("test.linkFileToUserMessage")(function* ({
+  conversationId,
+  fileUploadId,
+}: LinkFileToUserMessageOptions) {
+  const db = yield* PrismaService;
+  const messageId = createId();
+
+  yield* db.memberAgentConversationUserMessage.create({
+    data: {
+      id: messageId,
+      conversationId,
+      authorId: BRUNO_MEMBER_ID,
+      content: { type: "doc", content: [] } as PrismaJson.TiptapDocument,
+    },
+  });
+  yield* db.memberAgentConversationAttachment.create({
+    data: {
+      id: createId(),
+      fileUploadId,
+      userMessageId: messageId,
+      position: 0,
+    },
+  });
+});
+
+const queuedAttachments = (conversationId: string, ctx: typeof brunoContext) =>
+  runZQL(aiQueries.queuedMessageAttachments.fn({ args: { conversationId }, ctx }));
+
+describe("ai.queuedMessageAttachments", () => {
+  it.effect(
+    "returns the conversation's draft files oldest first",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const newer = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(10),
+          status: "Uploaded",
+        });
+        const oldest = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(0),
+          status: "Pending",
+        });
+
+        const rows = yield* queuedAttachments(conversationId, brunoContext);
+
+        expect(rows.map(({ id }) => id)).toStrictEqual([oldest, newer]);
+        expect(rows[0]).toMatchObject({
+          agentAttachmentSource: "Picker",
+          fileName: `${oldest}.png`,
+          fileSize: 2048,
+          memberId: BRUNO_MEMBER_ID,
+          mimeType: "image/png",
+          status: "Pending",
+        });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "serves the same files to a grantee and nothing to a bystander",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const fileId = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(0),
+          status: "Pending",
+        });
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID });
+
+        const grantee = yield* queuedAttachments(conversationId, fabiaContext);
+        const bystander = yield* queuedAttachments(conversationId, austinContext);
+
+        expect(grantee.map(({ id }) => id)).toStrictEqual([fileId]);
+        expect(bystander).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a file already attached to a message",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const committed = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(0),
+          status: "Uploaded",
+        });
+        const draft = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(10),
+          status: "Uploaded",
+        });
+
+        yield* linkFileToUserMessage({ conversationId, fileUploadId: committed });
+
+        const rows = yield* queuedAttachments(conversationId, brunoContext);
+
+        expect(rows.map(({ id }) => id)).toStrictEqual([committed, draft]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "omits a file drafted against another conversation",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const otherConversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(10),
+        });
+        const mine = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(0),
+          status: "Pending",
+        });
+        const foreign = yield* seedDraftFile({
+          conversationId: otherConversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(5),
+          status: "Pending",
+        });
+
+        const rows = yield* queuedAttachments(conversationId, brunoContext);
+
+        expect(rows.map(({ id }) => id)).toContain(mine);
+        expect(rows.map(({ id }) => id)).not.toContain(foreign);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "omits a cancelled file",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+        const cancelled = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(0),
+          status: "Cancelled",
+        });
+        const pending = yield* seedDraftFile({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          createdAt: at(10),
+          status: "Pending",
+        });
+
+        const rows = yield* queuedAttachments(conversationId, brunoContext);
+
+        expect(rows.map(({ id }) => id)).toStrictEqual([pending]);
+        expect(rows.map(({ id }) => id)).not.toContain(cancelled);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

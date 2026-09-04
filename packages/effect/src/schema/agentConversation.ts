@@ -16,3 +16,15 @@ export type ExecuteSystemEventData = typeof ExecuteSystemEventDataSchema.Type;
 export const SummarySystemEventDataSchema = Schema.Struct({
   summary: Schema.String,
 });
+
+export const CompactionSystemEventDataSchema = Schema.Union(
+  Schema.Struct({ status: Schema.Literal("pending") }),
+  Schema.Struct({
+    status: Schema.Literal("done"),
+    summary: Schema.String,
+    durationMs: Schema.Number,
+    tokensBefore: Schema.optional(Schema.Number),
+  }),
+);
+
+export type CompactionSystemEventData = typeof CompactionSystemEventDataSchema.Type;

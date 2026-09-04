@@ -611,6 +611,25 @@ describe("RedisMutex cancellation", () => {
     }),
   );
 
+  it.effect("breaks a lock with a transition that claims no acquisition", () =>
+    Effect.gen(function* () {
+      const calls = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
+      const adapter: RedisSynchronizationAdapter = {
+        atomicTransition: ({ arguments: args }) =>
+          Ref.update(calls, (current) => [...current, args]).pipe(Effect.as(unlockedResult)),
+        mailbox: () => makeMailbox(),
+      };
+      const mutex = makeRedisMutex({ adapter, id: "mutex", unlockId: "sweeper" });
+
+      yield* mutex.forceRelease;
+
+      const [transition] = yield* Ref.get(calls);
+
+      expect(transition?.[0]).toBe("break");
+      expect(transition?.[3]).toBe("");
+    }),
+  );
+
   it.effect("serializes an explicit unlock behind an in-flight scoped renewal", () =>
     assertIntentionalTransitionIsSerialized("release"),
   );

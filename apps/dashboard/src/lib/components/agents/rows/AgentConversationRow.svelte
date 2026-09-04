@@ -181,7 +181,7 @@
               live={interactive.ready}
               size="xs"
               class={cn(
-                "shrink-0 tabular-nums",
+                "w-[4.75rem] shrink-0 text-right tabular-nums",
                 readState.hasUnread && "font-medium text-foreground",
               )}
             />

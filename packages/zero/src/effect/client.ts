@@ -61,6 +61,15 @@ export const defineEffectMutator = <
     const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       Effect.scoped,
+      Effect.catchIf(
+        () => options.tx.reason === "rebase",
+        (error: unknown) =>
+          Effect.logWarning(
+            "Zero mutator failed during rebase; the server result is authoritative",
+            error,
+          ),
+      ),
+      Effect.tapError((error: unknown) => Effect.logError("Zero mutator failed", error)),
       Effect.annotateLogs({
         mutationID: options.tx.mutationID,
         clientID: options.tx.clientID,
@@ -80,12 +89,6 @@ export const defineEffectMutator = <
           ...options.ctx,
         }),
       ),
-      Effect.tapError((error: unknown) => {
-        if (error instanceof Error) {
-          return Effect.logError(error.message);
-        }
-        return Effect.logError(error);
-      }),
     );
 
     const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);

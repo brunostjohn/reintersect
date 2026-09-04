@@ -51,7 +51,7 @@ test.describe("model gap", () => {
     await expect(adminPage.getByTestId("no-model-provider")).toBeVisible({ timeout: 15_000 });
 
     await gate.getByRole("button").first().click();
-    await userPage.getByRole("menuitemcheckbox", { name: "Fixture: Echo" }).click();
+    await userPage.getByRole("menuitemradio", { name: "Fixture: Echo" }).click();
 
     await expect
       .poll(

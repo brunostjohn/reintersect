@@ -1,13 +1,19 @@
 import { Toolkit } from "@effect/ai";
 import { Effect } from "effect";
+import { AddTodo, AddTodoLive } from "./addTodo";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
 import { GetCircles, GetCirclesLive } from "./getCircles";
+import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
 import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
+import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
+import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
 import { ReportProgress, ReportProgressLive } from "./reportProgress";
 import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
+import { SetTodos, SetTodosLive } from "./setTodos";
 import { TaskComplete, TaskCompleteLive } from "./taskComplete";
 import { TaskFailed, TaskFailedLive } from "./taskFailed";
+import { UpdateTodoStatus, UpdateTodoStatusLive } from "./updateTodoStatus";
 
 export const ReintersectToolkit = Toolkit.make(
   SearchReintersect,
@@ -16,9 +22,19 @@ export const ReintersectToolkit = Toolkit.make(
   GetConversation,
 );
 
-export const AgentOnlyReintersectToolkit = Toolkit.make(CheckConnections, ReportProgress);
+export const AgentOnlyReintersectToolkit = Toolkit.make(
+  CheckConnections,
+  ReportProgress,
+  SetTodos,
+  AddTodo,
+  MarkTodoDone,
+  UpdateTodoStatus,
+  GetComponentDetails,
+);
 
 export const ExecuteToolkit = Toolkit.make(TaskComplete, TaskFailed);
+
+export const PrivateConversationToolkit = Toolkit.make(GetRecentActivity);
 
 export const ReintersectToolkitLive = {
   SearchReintersect: SearchReintersectLive,
@@ -30,6 +46,11 @@ export const ReintersectToolkitLive = {
 export const AgentOnlyReintersectToolkitLive = {
   CheckConnections: CheckConnectionsLive,
   ReportProgress: ReportProgressLive,
+  SetTodos: SetTodosLive,
+  AddTodo: AddTodoLive,
+  MarkTodoDone: MarkTodoDoneLive,
+  UpdateTodoStatus: UpdateTodoStatusLive,
+  GetComponentDetails: GetComponentDetailsLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 
 export const ExecuteToolkitLive = ExecuteToolkit.toLayer(
@@ -37,6 +58,12 @@ export const ExecuteToolkitLive = ExecuteToolkit.toLayer(
     TaskComplete: TaskCompleteLive,
     TaskFailed: TaskFailedLive,
   } satisfies Toolkit.HandlersFrom<(typeof ExecuteToolkit)["tools"]>),
+);
+
+export const PrivateConversationToolkitLive = PrivateConversationToolkit.toLayer(
+  Effect.succeed({
+    GetRecentActivity: GetRecentActivityLive,
+  } satisfies Toolkit.HandlersFrom<(typeof PrivateConversationToolkit)["tools"]>),
 );
 
 export const FullReintersectToolkit = Toolkit.merge(

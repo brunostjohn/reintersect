@@ -15,6 +15,7 @@
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
+  import { FavouriteMenuItems } from "$lib/components/favourites";
 
   interface Props {
     conversationId: string;
@@ -49,6 +50,8 @@
     }
   };
 </script>
+
+<FavouriteMenuItems target={{ _tag: "conversation", conversationId }} />
 
 {#if onShare}
   <DropdownContextMenu.Item onSelect={onShare}>

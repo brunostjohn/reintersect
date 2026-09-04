@@ -99,9 +99,23 @@ raised.
 | Path | `$ai_trace_id` | `$ai_session_id` | Cost |
 | --- | --- | --- | --- |
 | Agent turn (`runGeneration`) | `streamId` | conversation id | Subscription: `$ai_*_token_price: 0`, `$ai_billable: false` |
+| Agent turn: title, context compaction | same `streamId` (spans `create_title`, `compact_context`; generations `title_generation`, `context_compaction`) | conversation id | Subscription |
+| Manual compaction (`compact-conversation` job, trace `compact_conversation`) | compaction system event id (span `compact_context` with `trigger: manual`; generation `context_compaction`; property `compaction_trigger: manual`) | conversation id | Subscription |
 | Decision run | run id (spans the extract and compose jobs) | post id | OpenRouter pricing plus the provider-reported `$ai_total_cost_usd` |
 | Post summary, notification copy | fresh id per job | post id | OpenRouter pricing |
 | Eval CLI | eval run id, one child trace per corpus case | eval run id | OpenRouter pricing, `source: eval` |
+
+Inside an agent turn the trace carries `turn_trigger` (`user`, `client_tool_result`,
+`queued_message`, or `coding_continuation`) with the matching `queued_message_id` or
+`continuation_command_id`, so a drained queue message or a resumed coding command is
+distinguishable from a person typing. Every tool the model calls, including `GetRecentActivity`,
+the todo tools, and the coding tools, is a `$ai_span` named after the tool with its input and
+output, emitted by the AI SDK telemetry hook. Work that happens between model steps is spanned
+explicitly: `compact_context` wraps the summarizer (its model call is the `context_compaction`
+generation nested under it), `steer_injected` fires only when pending steer messages were claimed
+into the next step, and `steer_segment` marks the assistant message split that follows. The trace
+context reaches those `prepareStep` and stream-transform call sites through the turn runtime
+(`turnRuntime` in `runAgent.ts`) because they run outside the turn fiber.
 
 The cost policy is derived from the model provider, never chosen by the caller: Claude Code and
 Codex calls run on the member's own subscription and are forced to `$0`; OpenRouter calls keep
@@ -122,6 +136,23 @@ models (`fixture:*`, provider `reintersect.fixture`) are never captured. Interru
 reported as `cancelled: true` with `$ai_is_error: false`, so PostHog's error rate only counts
 real failures. The dashboard forwards `posthog.get_session_id()` with each agent send, so the
 turn's events carry `$session_id` and link to the session replay.
+
+Thumbs on an assistant message are PostHog user feedback on that turn's trace. `ai.setMessageFeedback`
+captures one `survey sent` event per rating change through `PosthogService` after the transaction
+commits, carrying `$survey_id` (`POSTHOG_AI_FEEDBACK_SURVEY_ID`), `$ai_trace_id`, `$ai_session_id`, the
+thumbs answer as `$survey_response` (`1` up, `2` down), the optional reason as `$survey_response_1`,
+`$survey_submission_id` set to the feedback row id, and `$survey_completed: true`. The survey is an
+API-presentation survey whose first question is the thumbs rating and whose second is the open-text
+follow-up; responses are keyed by question index, so inserting or reordering questions misattributes
+answers. Every event carries the full current answer set: with partial responses enabled on the survey,
+Surveys results keep the latest event per submission, while the trace's Feedback tab shows one event per
+survey. No `survey shown` impressions are sent, and clearing feedback emits only
+`agent_message_feedback_cleared` because PostHog has no retraction. Messages without a stored trace id,
+or an unset survey id, produce only the `agent_message_feedback` product event.
+
+To recreate the survey, open any agent trace in PostHog and use the Feedback tab wizard (thumbs
+question with the "What went wrong?" follow-up), enable partial responses, and store its UUID in
+Infisical: the Reintersect Dev survey under `dev` and `staging`, the Reintersect survey under `prod`.
 
 ## Sentry projects
 
@@ -151,12 +182,15 @@ Backend-style apps initialize Sentry and OTel before other imports. They skip or
 | `POSTHOG_API_TOKEN` | PostHog project token used for product analytics and LLM analytics capture. |
 | `POSTHOG_AI_PRIVACY_MODE` | Removes prompt and output bodies from LLM analytics events. |
 | `POSTHOG_AI_SOURCE` | Overrides the `source` tag (`production`, `eval`, `local`) on LLM analytics events. |
+| `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the API survey that receives agent thumbs as `survey sent` events. |
 
 See `/reference/env-vars` for the broader variable inventory.
 
 ## Browser proxies
 
 Browser PostHog (dashboard and landing) sends events through the PostHog managed reverse proxy at `https://n.reintersect.com` (`api_host` in `apps/dashboard/src/lib/posthog.ts` and `apps/landing/src/routes/+layout.ts`), with `ui_host` pointed at `https://eu.posthog.com`.
+
+The dashboard picks its project token from `APP_DEPLOYMENT_ENV`, the Vercel-provided build variable: `production` uses `PUBLIC_POSTHOG_API_TOKEN` (Reintersect), and every other value, including `staging` and the local `undeployed` default, uses `PUBLIC_POSTHOG_DEV_API_TOKEN` (Reintersect Dev). That mirrors the backend and worker, whose Infisical `POSTHOG_API_TOKEN` is the Reintersect Dev token in `dev` and `staging`. The `analytics.capture` helper and the replay session id forwarded with agent sends are active in every deployed environment and tag events with `environment: development` outside production; local development still opts out of capture entirely.
 
 `apps/backend/src/routes/proxies.ts` exposes:
 

@@ -37,3 +37,39 @@ describe("AgentMarkdown links", () => {
     );
   });
 });
+
+describe("AgentMarkdown incomplete-markdown repair", () => {
+  it("does not append a math dollar for runes inside inline code in a table", async () => {
+    render(Harness, {
+      content:
+        "| Svelte 4 | Svelte 5 |\n| --- | --- |\n| let count = 0 | `let count = $state(0)` |",
+    });
+
+    const cells = await screen.findAllByRole("cell");
+    const runeCell = cells.find((cell) => cell.textContent?.includes("state(0)"));
+
+    expect(runeCell?.textContent?.trim()).toBe("let count = $state(0)");
+  });
+
+  it("does not append repair characters for code spans in a paragraph", async () => {
+    render(Harness, {
+      content: "Use `$props()` to declare props computed via `count * 2`",
+    });
+
+    await screen.findByText("to declare props computed via", { exact: false });
+
+    expect(document.body.textContent).toContain("to declare props computed via count * 2");
+    expect(document.body.textContent).not.toMatch(/[$*]\s*$/);
+  });
+
+  it("still closes a genuinely unclosed inline math span", async () => {
+    render(Harness, { content: "The sum $x + y" });
+
+    const math = await screen.findByText(
+      (_, element) => element?.classList.contains("katex") === true,
+      { exact: false },
+    );
+
+    expect(math).not.toBeNull();
+  });
+});

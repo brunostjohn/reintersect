@@ -17,6 +17,9 @@
   import { BrandHeader } from "$lib/components";
   import OTPResendAction from "$lib/components/auth/OTPResendAction.svelte";
   import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
+  import { getAuthRedirectDestination } from "$lib/components/authGuard/decision";
+  import { createAuthQuery } from "$lib/components/authQuery";
+  import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
   import { eq, InviteRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { dev, leaveAppForUrl } from "$lib/utils";
@@ -28,6 +31,7 @@
   const { class: className, ...props }: Props = $props();
 
   const queryClient = useQueryClient();
+  const authQuery = createAuthQuery();
 
   let hasInvalidOTP = $state(false);
 
@@ -136,7 +140,10 @@
         localStorage.setItem("reintersect::acceptedRecentInvite", result.invitation.organizationId);
       }
 
-      return { organizationId: result.invitation?.organizationId as string };
+      return {
+        organizationId: result.invitation?.organizationId as string,
+        landingPath: result.landingPath,
+      };
     } catch (error) {
       captureException(error);
       localStorage.removeItem("reintersect::pendingInviteId");
@@ -177,7 +184,7 @@
       return;
     }
 
-    const { data: sessionData, error: sessionError } = await auth.getSession();
+    const { error: sessionError } = await auth.getSession();
     if (sessionError) {
       await genericErrorHandler(sessionError);
       await goto(resolve("/auth"));
@@ -187,10 +194,12 @@
     const inviteId = page.state.inviteId || localStorage.getItem("reintersect::pendingInviteId");
 
     const acceptedInvite = await handleAcceptInvite(inviteId);
+    const landingPath = acceptedInvite ? acceptedInvite.landingPath : null;
 
-    if (!(sessionData?.user.firstName && sessionData?.user.lastName)) {
-      await goto(resolve("/onboarding/you"));
-      return;
+    if (landingPath) {
+      sessionStorage.setItem(ONBOARDING_FINISH_PATH_STORAGE_KEY, landingPath);
+    } else {
+      sessionStorage.removeItem(ONBOARDING_FINISH_PATH_STORAGE_KEY);
     }
 
     if (page.state.continueTo) {
@@ -198,34 +207,13 @@
       return;
     }
 
-    const { data: orgs, error: orgsError } = await auth.organization.list();
-    if (orgsError) {
-      await genericErrorHandler(orgsError);
-      return;
-    }
-
-    if (orgs?.length === 0 && !(sessionData?.user.firstName && sessionData?.user.lastName)) {
-      await goto(resolve("/onboarding/you"), {
-        state: acceptedInvite
-          ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
-          : undefined,
-      });
-      return;
-    }
-
-    if (orgs?.length === 0 && sessionData?.user.firstName && sessionData?.user.lastName) {
-      await goto(resolve("/onboarding/workspace"));
-      return;
-    }
-
-    if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
-      await goto(resolve("/auth/pick-org"));
-      return;
-    }
-
     await queryClient.invalidateQueries({ queryKey: ["authContext"] });
-    await queryClient.refetchQueries({ queryKey: ["authContext"] });
-    await goto(resolve("/"), {
+    const { data } = await authQuery.refetch();
+
+    const pendingInviteId = acceptedInvite ? undefined : (inviteId ?? undefined);
+    const destination = getAuthRedirectDestination(data, pendingInviteId);
+
+    await goto(resolve(destination.targetPath), {
       state: acceptedInvite
         ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
         : undefined,

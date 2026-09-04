@@ -1,6 +1,7 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { getAgentPromptPreset } from "./agentPrompt";
 import { getCommentsPreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
@@ -18,8 +19,10 @@ export interface PresetConfig {
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   onSend?: () => void;
+  onModSend?: () => boolean;
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;
+  slashCommands?: SlashMenuItem[];
 }
 
 export type PresetType = TiptapContentType;

@@ -6,6 +6,7 @@ import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import LocalEditorDraftHarness from "./LocalEditorDraftHarness.test.svelte";
 import {
   scheduleStaleLocalEditorDraftSweep,
+  stashLocalEditorDraft,
   sweepStaleLocalEditorDrafts,
 } from "./useLocalEditorDraft.svelte";
 
@@ -260,5 +261,56 @@ describe("sweepStaleLocalEditorDrafts", () => {
     expect(localStorage.getItem("drafts::org1::member1::composer::post")).not.toBeNull();
     expect(localStorage.getItem("drafts::org1::member1::composer::title")).not.toBeNull();
     expect(localStorage.getItem("unrelated")).toBe("value");
+  });
+});
+
+describe("stashLocalEditorDraft", () => {
+  const stashKey = "org1::member1::agentPrompt::conversation1";
+  const stashTarget = {
+    scope: "agentPrompt" as const,
+    orgId: "org1",
+    memberId: "member1",
+    id: "conversation1",
+  };
+
+  it("stashes a rejected prompt into an untouched key", () => {
+    stashLocalEditorDraft({ ...stashTarget, content: doc("rejected prompt") });
+
+    expect(storedText(stashKey)).toBe("rejected prompt");
+  });
+
+  it("overwrites a stored draft whose document has no text", () => {
+    localStorage.setItem(
+      `drafts::${stashKey}`,
+      JSON.stringify({
+        content: { type: "doc", content: [{ type: "paragraph" }] },
+        updatedAt: Date.now(),
+      }),
+    );
+
+    stashLocalEditorDraft({ ...stashTarget, content: doc("rejected prompt") });
+
+    expect(storedText(stashKey)).toBe("rejected prompt");
+  });
+
+  it("keeps text typed after the send instead of clobbering it", () => {
+    localStorage.setItem(
+      `drafts::${stashKey}`,
+      JSON.stringify({ content: doc("typed since sending"), updatedAt: Date.now() }),
+    );
+
+    stashLocalEditorDraft({ ...stashTarget, content: doc("rejected prompt") });
+
+    expect(storedText(stashKey)).toBe("typed since sending");
+  });
+
+  it("stamps the stashed envelope with the current time", () => {
+    const before = Date.now();
+
+    stashLocalEditorDraft({ ...stashTarget, content: doc("rejected prompt") });
+
+    const { updatedAt } = storedDraft(stashKey) ?? {};
+    expect(updatedAt).toBeGreaterThanOrEqual(before);
+    expect(updatedAt).toBeLessThanOrEqual(Date.now());
   });
 });

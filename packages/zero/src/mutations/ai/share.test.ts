@@ -126,15 +126,9 @@ describe("[zero.client] ai share mutators", () => {
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
-      const sandboxMemberId = createId();
-
-      yield* db.member.create({
-        data: {
-          id: sandboxMemberId,
-          organizationId: SANDBOX_ORG_ID,
-          userId: BRUNO_USER_ID,
-          role: "member",
-        },
+      const sandboxMember = yield* db.member.findFirstOrThrow({
+        where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+        select: { id: true },
       });
       yield* db.member.update({
         where: { id: FABIA_MEMBER_ID },
@@ -142,7 +136,7 @@ describe("[zero.client] ai share mutators", () => {
       });
 
       const crossOrg = yield* runMutator(aiShareClientMutators.addMemberShare, {
-        args: { id: createId(), conversationId, memberId: sandboxMemberId },
+        args: { id: createId(), conversationId, memberId: sandboxMember.id },
         ctx: brunoContext,
       }).pipe(Effect.exit);
       const deactivated = yield* runMutator(aiShareClientMutators.addMemberShare, {

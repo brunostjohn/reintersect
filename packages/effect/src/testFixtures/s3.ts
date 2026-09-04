@@ -62,6 +62,20 @@ const S3ServiceTestLayer = Layer.effect(
 
     return {
       _tag: "@reintersect/backend/s3/S3Service" as const,
+      agentAttachmentsBucket: "agent-attachments-test",
+      createAgentAttachmentUpload: ({ key }) =>
+        Effect.succeed(`https://uploads.example.test/${key}`),
+      uploadAgentAttachment: () => Effect.void,
+      headAgentAttachment: () =>
+        Effect.succeed({
+          contentLength: 0,
+          contentType: "application/octet-stream",
+          etag: "test-etag",
+        }),
+      copyAgentAttachment: () => Effect.void,
+      deleteAgentAttachment: () => Effect.void,
+      getAgentAttachment: (key) => Effect.succeed(`https://downloads.example.test/${key}`),
+      readAgentAttachment: () => Effect.succeed(new Uint8Array()),
       deleteFile: Effect.fn("s3.deleteFile.test")(function* (
         key: string,
         bucket: "apollo" | "aphrodite" = "aphrodite",

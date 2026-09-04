@@ -2,12 +2,14 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
   completeProfileSetup,
+  completeWorkspaceSetup,
   countTestWorkspacesByName,
   createTestInvite,
   createTestUserWithoutWorkspace,
   loginAsBareUser,
   loginViaOTP,
   shortId,
+  skipOnboardingStep,
 } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { test } from "$e2e/fixtures/users";
@@ -115,11 +117,33 @@ test.describe("onboarding redirect guards", () => {
       .dblclick()
       .catch(() => {});
 
-    await expect(page).toHaveURL(/\/onboarding\/invite-team/);
+    await expect(page).toHaveURL(/\/onboarding\/domain/);
     await expect(await countTestWorkspacesByName(workspaceName)).toBe(1);
 
-    await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(page).toHaveURL("/");
+    await skipOnboardingStep(page, /\/onboarding\/team/);
+    await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
+
+    await context.close();
+  });
+
+  test("ready owners reopen optional steps and finished steps forward to the domain step", async ({
+    browser,
+  }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page });
+    await expect(page).toHaveURL("/circles/general");
+
+    await page.goto("/onboarding/plan");
+
+    await expect(page.getByRole("heading", { name: "Your Claude or ChatGPT plan" })).toBeVisible();
+    await expect(page).toHaveURL("/onboarding/plan");
+
+    await page.goto("/onboarding/you");
+
+    await expect(page).toHaveURL("/onboarding/domain");
+    await expect(page.getByRole("heading", { name: "Claim your domain" })).toBeVisible();
 
     await context.close();
   });

@@ -29,6 +29,7 @@
     onlyDropdown?: boolean;
     onlyContextMenu?: boolean;
     destructive?: boolean;
+    describedBy?: string;
   }
 
   let {
@@ -53,6 +54,7 @@
     onlyDropdown = false,
     onlyContextMenu = false,
     destructive = false,
+    describedBy = undefined,
   }: Props = $props();
 </script>
 
@@ -64,6 +66,7 @@
     closeOnSelect={contextMenuCloseOnSelect ?? closeOnSelect}
     bind:ref={contextMenuRef}
     class={cn(destructive && COMPACT_MENU_DESTRUCTIVE_ITEM_CLASS, contextMenuClass ?? className)}
+    aria-describedby={describedBy}
   >
     {@render children?.()}
   </ContextMenu.Item>
@@ -75,6 +78,7 @@
     closeOnSelect={dropdownCloseOnSelect ?? closeOnSelect}
     bind:ref={dropdownRef}
     class={cn(destructive && COMPACT_MENU_DESTRUCTIVE_ITEM_CLASS, dropdownClass ?? className)}
+    aria-describedby={describedBy}
   >
     {@render children?.()}
   </Dropdown.Item>

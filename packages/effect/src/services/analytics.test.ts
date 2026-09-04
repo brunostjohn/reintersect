@@ -48,7 +48,7 @@ describe("AnalyticsService", () => {
         distinctId: "user_1",
         event: "message_board_post_created",
         groups: {
-          company: "workspace_1",
+          organization: "workspace_1",
           team: "circle_1",
         },
         properties: {
@@ -98,7 +98,7 @@ describe("AnalyticsService", () => {
       expect(event).toMatchObject({
         distinctId: "user_2",
         groups: {
-          company: "workspace_2",
+          organization: "workspace_2",
           team: "circle_2",
         },
         properties: {
@@ -126,7 +126,7 @@ describe("AnalyticsService", () => {
         { email: "user@example.com", optional: undefined },
         { first_workspace_member_created_at: new Date("2026-05-22T10:00:00.000Z") },
       );
-      yield* session.groupIdentify("company", "workspace_1", {
+      yield* session.groupIdentify("organization", "workspace_1", {
         name: "Reintersect",
         optional: undefined,
       });
@@ -148,7 +148,7 @@ describe("AnalyticsService", () => {
       });
       expect(groupIdentify).toEqual({
         groupKey: "workspace_1",
-        groupType: "company",
+        groupType: "organization",
         properties: { name: "Reintersect" },
       });
     }, Effect.provide(AnalyticsTestLayer)),
@@ -170,7 +170,7 @@ describe("AnalyticsService", () => {
         workspace_slug: "workspace-1",
       });
       yield* session.identify({ email: "user@example.com" });
-      yield* session.groupIdentify("company", "workspace_1", { name: "Reintersect" });
+      yield* session.groupIdentify("organization", "workspace_1", { name: "Reintersect" });
 
       const [captureAttempt] = yield* posthog.getCaptureAttempts;
       const [identifyAttempt] = yield* posthog.getIdentifyAttempts;
@@ -186,7 +186,7 @@ describe("AnalyticsService", () => {
       });
       expect(groupIdentifyAttempt).toEqual({
         groupKey: "workspace_1",
-        groupType: "company",
+        groupType: "organization",
         properties: { name: "Reintersect" },
       });
 

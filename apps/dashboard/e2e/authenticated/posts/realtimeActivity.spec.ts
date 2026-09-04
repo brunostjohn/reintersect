@@ -55,7 +55,7 @@ test.describe("Realtime post activity", () => {
     const userComposer = userPage.locator("svelte=CreateNewPostReply");
     await userComposer.getByRole("textbox").pressSequentially("Typing from another browser");
 
-    const typingIndicator = adminPage.getByText(`${workspaceActors.user.name} is typing...`, {
+    const typingIndicator = adminPage.getByText(`${workspaceActors.user.name} is typing…`, {
       exact: true,
     });
     await expect(typingIndicator).toBeVisible();

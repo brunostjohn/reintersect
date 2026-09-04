@@ -33,8 +33,7 @@
         needs reconnecting
       </p>
       <p class="mt-0.5 text-[13px] text-muted-foreground">
-        We could not refresh its access. Reconnect to keep your {agentNoun.lowerPlural} working with
-        it.
+        Couldn't refresh its access. Reconnect to keep your {agentNoun.lowerPlural} working with it.
       </p>
     </div>
     <Button

@@ -34,6 +34,8 @@ Review in this order so aesthetic suggestions never hide correctness problems:
 4. Type precision and error semantics.
 5. Structural simplicity, decomposition, and legibility.
 6. Performance and concurrency only after semantic independence is proven.
+7. Product analytics for changed user outcomes: missing ownership, client/server duplication,
+   premature success capture, unbounded properties, and privacy-unsafe payloads.
 
 Never recommend parallelization solely because two calls look independent. First prove they do not
 encode causality, transaction visibility, rate limits, notification ordering, or partial-failure

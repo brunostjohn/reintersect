@@ -17,36 +17,24 @@ import {
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
-import { UI_MESSAGE_STREAM_HEADERS } from "ai";
-import { Clock, Duration, Effect, Layer, Option, Schedule, Schema } from "effect";
+import { Clock, Duration, Effect, Layer, Match, Option, Schedule } from "effect";
 import { Api } from "#api";
 import { CurrentPaid } from "#client";
 import { PaidMiddlewareLive } from "#middleware/index";
+import {
+  codingCommandOutput,
+  codingCommandStream,
+  sendCodingCommandInput,
+  stopCodingCommand,
+} from "#routes/chatCodingCommand";
+import * as ChatStream from "#routes/chatStreamConfiguration";
+import { cancelConversationGeneration } from "#services/generationCancellation";
 import {
   agentConversationAccessibleBy,
   agentConversationWritableBy,
 } from "#services/realtimeActivityAccess";
 
-const GENERATION_HANDOFF_TIMEOUT = Duration.seconds(15);
-const RESUME_ACK_RETRY_INTERVAL = Duration.millis(100);
-const RESUME_ACK_TIMEOUT = Duration.seconds(3);
-const PENDING_STREAM_POLL_INTERVAL = Duration.millis(100);
-
 const nothingToResume = HttpServerResponse.empty({ status: 204 });
-
-class StreamStillPendingError extends Schema.TaggedError<StreamStillPendingError>()(
-  "StreamStillPendingError",
-  {},
-) {}
-
-/** Both chat endpoints emit the same UI message stream, so they must announce it identically. */
-const SSE_RESPONSE_HEADERS = {
-  "Content-Type": "text/event-stream",
-  "Cache-Control": "no-cache",
-  "X-Accel-Buffering": "no",
-  Connection: "keep-alive",
-  ...UI_MESSAGE_STREAM_HEADERS,
-};
 
 export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
   handlers
@@ -216,12 +204,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           oneShot.await,
           rs.exists(streamId).pipe(
             Effect.repeat({
-              schedule: Schedule.spaced(PENDING_STREAM_POLL_INTERVAL),
+              schedule: Schedule.spaced(ChatStream.PENDING_STREAM_POLL_INTERVAL),
               until: Option.isSome,
             }),
           ),
         ).pipe(
-          Effect.timeout(GENERATION_HANDOFF_TIMEOUT),
+          Effect.timeout(ChatStream.GENERATION_HANDOFF_TIMEOUT),
           Effect.tapError((error) => Effect.logError("Failed to await one shot", error)),
           Effect.mapError(() => new GenericError({ message: "Failed to await one shot" })),
         );
@@ -240,7 +228,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           Effect.map((stream) =>
             HttpServerResponse.stream(toSSEStream(stream), {
               contentType: "text/event-stream",
-              headers: SSE_RESPONSE_HEADERS,
+              headers: ChatStream.SSE_RESPONSE_HEADERS,
             }),
           ),
           Effect.catchTag("ResumableStreamsStreamAlreadyDoneError", () =>
@@ -259,6 +247,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const rs = yield* ResumableStreams;
 
         const resumable = rs.forAI<AgentUIMessage>();
+        const requestedAt = yield* Clock.currentTimeMillis;
 
         yield* Effect.annotateCurrentSpan({ "gen_ai.conversation.id": id });
 
@@ -298,13 +287,13 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           : readStreamState.pipe(
               Effect.filterOrFail(
                 ({ streamId, isPending }) => Option.isSome(streamId) || !isPending,
-                () => new StreamStillPendingError(),
+                () => new ChatStream.StreamStillPendingError(),
               ),
               Effect.retry({
-                schedule: Schedule.spaced(PENDING_STREAM_POLL_INTERVAL),
+                schedule: Schedule.spaced(ChatStream.PENDING_STREAM_POLL_INTERVAL),
                 while: (error) => error._tag === "StreamStillPendingError",
               }),
-              Effect.timeout(GENERATION_HANDOFF_TIMEOUT),
+              Effect.timeout(ChatStream.GENERATION_HANDOFF_TIMEOUT),
               Effect.catchTags({
                 StreamStillPendingError: () => Effect.succeed(noStream),
                 TimeoutException: () => Effect.succeed(noStream),
@@ -319,40 +308,91 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           return nothingToResume;
         }
 
-        const streamLinks = yield* generationTraceLinks(state.streamId.value);
+        const ongoingStreamId = state.streamId.value;
+        const streamLinks = yield* generationTraceLinks(ongoingStreamId);
 
         yield* Effect.linkSpanCurrent(streamLinks);
         yield* Effect.annotateCurrentSpan({
-          "chat.stream_id": state.streamId.value,
+          "chat.stream_id": ongoingStreamId,
           "chat.stream_state": "attached",
           "chat.trace_continued": streamLinks.length > 0,
         });
 
-        return yield* resumable.get(state.streamId.value).pipe(
+        const recentStreamState = yield* readStreamState.pipe(
+          Effect.cachedWithTTL(ChatStream.STREAM_CREATION_RECHECK_INTERVAL),
+        );
+
+        const streamStillExpected = recentStreamState.pipe(
+          Effect.map((recent) => Option.contains(recent.streamId, ongoingStreamId)),
+          Effect.catchTag("NotFoundError", () => Effect.succeed(false)),
+        );
+
+        const attachStartedAt = yield* Clock.currentTimeMillis;
+        const attachBudget =
+          wait === undefined
+            ? ChatStream.RESUME_ACK_TIMEOUT
+            : Duration.max(
+                Duration.zero,
+                Duration.subtract(
+                  ChatStream.GENERATION_HANDOFF_TIMEOUT,
+                  Duration.millis(attachStartedAt - requestedAt),
+                ),
+              );
+
+        const annotateStreamWait = Effect.gen(function* () {
+          const attachedAt = yield* Clock.currentTimeMillis;
+
+          yield* Effect.annotateCurrentSpan("chat.stream_wait_ms", attachedAt - requestedAt);
+        });
+
+        return yield* resumable.get(ongoingStreamId).pipe(
           Effect.retry({
-            schedule: Schedule.spaced(RESUME_ACK_RETRY_INTERVAL),
-            while: (error) => error._tag === "ResumableStreamsError",
+            schedule: Schedule.spaced(ChatStream.RESUME_ACK_RETRY_INTERVAL),
+            while: (error) =>
+              wait === undefined
+                ? error._tag === "ResumableStreamsError"
+                : Match.value(error).pipe(
+                    Match.tag("ResumableStreamsError", () => Effect.succeed(true)),
+                    Match.tag("ResumableStreamNotFoundError", () => streamStillExpected),
+                    Match.orElse(() => Effect.succeed(false)),
+                  ),
           }),
-          Effect.timeout(RESUME_ACK_TIMEOUT),
+          Effect.timeout(attachBudget),
+          Effect.tap(() => annotateStreamWait),
           Effect.map((stream) =>
             HttpServerResponse.stream(toSSEStream(stream), {
               contentType: "text/event-stream",
-              headers: SSE_RESPONSE_HEADERS,
+              headers: ChatStream.SSE_RESPONSE_HEADERS,
             }),
           ),
           Effect.catchTags({
             ResumableStreamNotFoundError: () => Effect.succeed(nothingToResume),
             ResumableStreamsStreamAlreadyDoneError: () => Effect.succeed(nothingToResume),
+            TimeoutException: (error) =>
+              wait === undefined ? Effect.fail(error) : Effect.succeed(nothingToResume),
           }),
           Effect.tapError((error) => Effect.logError("Failed to get stream", error)),
           Effect.mapError(() => new GenericError({ message: "Failed to get stream" })),
         );
       }),
     )
+    .handle("codingCommandStream", ({ path: { id, commandId } }) =>
+      codingCommandStream(id, commandId),
+    )
+    .handle("codingCommandOutput", ({ path: { id, commandId }, urlParams: { afterCursor } }) =>
+      codingCommandOutput({
+        conversationId: id,
+        commandId,
+        afterCursor: afterCursor ?? 0,
+      }),
+    )
+    .handle("codingCommandInput", ({ path: { id, commandId }, payload: { input } }) =>
+      sendCodingCommandInput({ conversationId: id, commandId, input }),
+    )
+    .handle("codingCommandStop", ({ path: { id, commandId } }) => stopCodingCommand(id, commandId))
     .handle(
       "stopGeneration",
       Effect.fn("chat.stop.route")(function* ({ path: { id } }) {
-        const redis = yield* RedisClientService;
         const db = yield* PrismaService;
         const { member, org, user } = yield* CurrentPaid;
 
@@ -361,7 +401,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
             where: {
               id: id,
               AND: [
-                agentConversationAccessibleBy({
+                agentConversationWritableBy({
                   memberId: member.id,
                   orgId: org.id,
                   userId: user.id,
@@ -376,25 +416,22 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
             }),
           );
 
-        if (!chat.ongoingStreamId) {
-          return yield* new GenericError({ message: "Chat is not in progress" });
+        if (chat.ongoingStreamId !== null) {
+          const stopLinks = yield* generationTraceLinks(chat.ongoingStreamId);
+
+          yield* Effect.linkSpanCurrent(stopLinks);
+          yield* Effect.annotateCurrentSpan({
+            "chat.stream_id": chat.ongoingStreamId,
+            "chat.trace_continued": stopLinks.length > 0,
+            "gen_ai.conversation.id": id,
+          });
         }
 
-        const stopLinks = yield* generationTraceLinks(chat.ongoingStreamId);
+        const outcome = yield* cancelConversationGeneration(id);
 
-        yield* Effect.linkSpanCurrent(stopLinks);
-        yield* Effect.annotateCurrentSpan({
-          "chat.stream_id": chat.ongoingStreamId,
-          "chat.trace_continued": stopLinks.length > 0,
-          "gen_ai.conversation.id": id,
-        });
-
-        const interrupt = redis.synchronizedFiberInterrupt(chat.ongoingStreamId);
-
-        yield* interrupt.interrupt.pipe(
-          Effect.tapError((error) => Effect.logError("Failed to interrupt fiber", error)),
-          Effect.mapError(() => new GenericError({ message: "Failed to interrupt fiber" })),
-        );
+        if (outcome === "idle") {
+          return yield* new GenericError({ message: "Chat is not in progress" });
+        }
 
         return yield* HttpServerResponse.empty();
       }),

@@ -13,6 +13,19 @@ interface TransportErrorOptions {
   agentNoun: string;
 }
 
+interface VisibleChatErrorOptions {
+  chatError: Error | undefined;
+  ongoingStreamId: string | null;
+  hasExhaustedReconnects: boolean;
+}
+
+export const resolveVisibleChatError = ({
+  chatError,
+  ongoingStreamId,
+  hasExhaustedReconnects,
+}: VisibleChatErrorOptions) =>
+  ongoingStreamId !== null && !hasExhaustedReconnects ? undefined : chatError;
+
 export const resolveLostConnectionError = ({
   hasExhaustedReconnects,
   agentNoun,

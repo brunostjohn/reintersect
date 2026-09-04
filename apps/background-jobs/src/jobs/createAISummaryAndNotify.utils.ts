@@ -73,7 +73,7 @@ export const summarizePost = Effect.fn("summarizePost")(
         name: "post_summary_job",
         sessionId: post.id,
         distinctId: userId,
-        groups: { company: orgId, team: teamId },
+        groups: { organization: orgId, team: teamId },
         properties: { feature: "post_summary", post_id: post.id, team_id: teamId },
       }),
     ),

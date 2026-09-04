@@ -2,6 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { streamTailCache } from "$lib/components/agents/stream";
 import { type RunStreamWatch, useRunStreamWatch } from "./runStreamWatcher.svelte";
 
 const replay = vi.hoisted(() => ({ chunks: [] as unknown[], reconnects: 0 }));
@@ -60,9 +61,9 @@ interface Harness {
 
 const mount = (initial: Harness) => {
   const harness = $state(initial);
-  let watch: RunStreamWatch | undefined;
+  const holder = $state.raw<{ watch?: RunStreamWatch }>({});
   const cleanup = $effect.root(() => {
-    watch = useRunStreamWatch({
+    holder.watch = useRunStreamWatch({
       conversationId: () => "conversation-1",
       ongoingStreamId: () => harness.ongoingStreamId,
       seed: () => harness.seed,
@@ -75,14 +76,22 @@ const mount = (initial: Harness) => {
     harness,
     cleanup,
     get watch() {
-      return watch as RunStreamWatch;
+      return holder.watch as RunStreamWatch;
     },
   };
 };
 
+const cachedAssistant = (text: string) =>
+  ({
+    id: ASSISTANT_ID,
+    role: "assistant",
+    parts: [{ type: "step-start" }, { type: "text", text }],
+  }) as unknown as AgentUIMessage;
+
 afterEach(() => {
   replay.chunks = [];
   replay.reconnects = 0;
+  streamTailCache.drop("conversation-1");
 });
 
 describe("useRunStreamWatch", () => {
@@ -111,7 +120,7 @@ describe("useRunStreamWatch", () => {
     mounted.cleanup();
   });
 
-  it("drops the watcher once the stream id clears", async () => {
+  it("drops the watcher and the cached tail once the stream id clears", async () => {
     replay.chunks = textChunks(ASSISTANT_ID, "Working");
     const mounted = mount({ ongoingStreamId: "stream-1", seed: undefined });
 
@@ -123,6 +132,42 @@ describe("useRunStreamWatch", () => {
     flushSync();
 
     expect(mounted.watch.message).toBeUndefined();
+    expect(streamTailCache.read("conversation-1", "stream-1")).toBeUndefined();
+
+    mounted.cleanup();
+  });
+
+  it("prefers a more advanced cached tail while the live chat is behind", async () => {
+    streamTailCache.write({
+      conversationId: "conversation-1",
+      streamId: "stream-1",
+      message: cachedAssistant("Hello from the cache, way ahead"),
+    });
+    replay.chunks = textChunks(ASSISTANT_ID, "Hi");
+    const mounted = mount({ ongoingStreamId: "stream-1", seed: undefined });
+
+    expect(textOf(mounted.watch.message)).toBe("Hello from the cache, way ahead");
+
+    await vi.waitFor(() => {
+      expect(replay.reconnects).toBe(1);
+    });
+    expect(textOf(mounted.watch.message)).toBe("Hello from the cache, way ahead");
+
+    mounted.cleanup();
+  });
+
+  it("hands the tail back to the live chat once it catches up", async () => {
+    streamTailCache.write({
+      conversationId: "conversation-1",
+      streamId: "stream-1",
+      message: cachedAssistant("Hi"),
+    });
+    replay.chunks = textChunks(ASSISTANT_ID, "Hello from the run, past the cache");
+    const mounted = mount({ ongoingStreamId: "stream-1", seed: undefined });
+
+    await vi.waitFor(() => {
+      expect(textOf(mounted.watch.message)).toBe("Hello from the run, past the cache");
+    });
 
     mounted.cleanup();
   });

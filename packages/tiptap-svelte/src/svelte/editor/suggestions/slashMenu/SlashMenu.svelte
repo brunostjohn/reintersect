@@ -1,25 +1,19 @@
 <script lang="ts">
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
-  import type { Component } from "svelte";
+  import type { SlashMenuItem } from "./types";
   import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
-
-  interface SlashMenuItem {
-    title: string;
-    description: string;
-    icon: Component;
-    command: (props: { editor: Editor; range: Range }) => void;
-  }
 
   interface Props {
     editor: Editor;
     items: SlashMenuItem[];
     range: Range;
+    menuLabel: string;
     onNoResultsSelect: () => void;
   }
 
-  const { editor, items, range, onNoResultsSelect }: Props = $props();
+  const { editor, items, range, menuLabel, onNoResultsSelect }: Props = $props();
 
   let activeIndex = $state<number | null>(null);
 
@@ -107,7 +101,7 @@
   };
 </script>
 
-<div class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")} role="menu" aria-label="Block commands">
+<div class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")} role="menu" aria-label={menuLabel}>
   {#if items.length === 0}
     <button
       type="button"

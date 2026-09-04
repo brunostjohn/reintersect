@@ -10,13 +10,15 @@ import {
 
 export const runPendingFileCleanup = Effect.fn("PendingFileCleanupJob.run")(function* () {
   const db = yield* PrismaService;
-  const { deleteFile } = yield* S3Service;
+  const { agentAttachmentsBucket, deleteAgentAttachment, deleteFile } = yield* S3Service;
 
   const cutoff = yield* currentPendingFileCleanupCutoff();
 
   yield* runPendingFileCleanupBatch({
+    agentAttachmentsBucket,
     cutoff,
     database: makePendingFileCleanupDatabase(db),
+    deleteAgentAttachment,
     deleteFile,
   });
 });

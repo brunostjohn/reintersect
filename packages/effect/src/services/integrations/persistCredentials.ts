@@ -1,7 +1,9 @@
 import type { IntegrationProvider } from "@reintersect/database";
 import type { AnyIntegrationSpecifics, IntegrationAccountIdentity } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Option } from "effect";
+import { integrationToolkitSlug } from "#schema/integrations";
+import { AnalyticsService } from "#services/analytics/index";
 import { dbFailure } from "#services/integrations/failures";
 import { specificsCreate, specificsUpsert } from "#services/integrations/specificsWrite";
 import { tokenExpiryOf } from "#services/integrations/utils";
@@ -18,19 +20,43 @@ export const connectionHealthOf = (
 export interface RecordRefreshFailureOptions {
   readonly memberId: string;
   readonly provider: IntegrationProvider;
+  readonly reason: string;
 }
 
 export const recordRefreshFailure = Effect.fn("integrations.recordRefreshFailure")(function* ({
   memberId,
   provider,
+  reason,
 }: RecordRefreshFailureOptions) {
   const db = yield* PrismaService;
+  const analytics = yield* AnalyticsService;
 
   const now = yield* Clock.currentTimeMillis;
 
-  yield* db.integrationConnection
-    .updateMany({ where: { memberId, provider }, data: { refreshFailedAt: new Date(now) } })
+  const stamped = yield* db.integrationConnection
+    .updateMany({
+      where: { memberId, provider, refreshFailedAt: null },
+      data: { refreshFailedAt: new Date(now) },
+    })
     .pipe(Effect.mapError(dbFailure));
+
+  if (stamped.count === 0) return;
+
+  const member = yield* db.member
+    .findUnique({ where: { id: memberId }, select: { organizationId: true, userId: true } })
+    .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));
+
+  yield* Option.match(member, {
+    onNone: () => Effect.void,
+    onSome: ({ organizationId, userId }) =>
+      analytics
+        .forSubject({ memberId, orgId: organizationId, userId })
+        .capture("connection_refresh_failed", {
+          toolkit_slug: integrationToolkitSlug(provider),
+          scope: "member",
+          reason,
+        }),
+  });
 });
 
 export interface PersistCredentialsOptions {

@@ -96,7 +96,7 @@
         toast.error("Failed to process request.", {
           description: dev
             ? `${error instanceof Error ? error.message : "Failed to process request."}`
-            : "Please try again later.",
+            : "Try again.",
         });
       },
     }),
@@ -129,48 +129,52 @@
     </div>
   {:else}
     <div class="flex flex-col gap-4">
-      {#each orgs as org, i (org.id)}
-        {@const isSelected = effectiveOrgId === org.id}
-        <button
-          type="button"
-          onclick={() => {
+      <div
+        class="-mx-2 flex max-h-[min(22rem,50dvh)] flex-col gap-4 overflow-y-auto px-2 py-1 [scrollbar-width:thin]"
+      >
+        {#each orgs as org, i (org.id)}
+          {@const isSelected = effectiveOrgId === org.id}
+          <button
+            type="button"
+            onclick={() => {
             selectedOrgId = org.id;
           }}
-          class="group flex items-center gap-4"
-          aria-pressed={isSelected}
-        >
-          <OrgAvatarWrapper
-            src={wrapApollo(org.logo)}
-            name={org.name}
-            orgId={org.id}
-            class="size-8"
-            fallbackClass="text-xs"
-          />
-          <p
-            class={cn(
+            class="group flex items-center gap-4"
+            aria-pressed={isSelected}
+          >
+            <OrgAvatarWrapper
+              src={wrapApollo(org.logo)}
+              name={org.name}
+              orgId={org.id}
+              class="size-8"
+              fallbackClass="text-xs"
+            />
+            <p
+              class={cn(
               "transition-all group-hover:text-primary",
               isSelected ? "text-primary" : "text-muted-foreground",
             )}
-          >
-            {org.name}
-          </p>
-          <CheckIcon
-            class={cn(
+            >
+              {org.name}
+            </p>
+            <CheckIcon
+              class={cn(
               "ml-auto size-4 transition-all",
               isSelected ? "text-primary" : "text-transparent",
             )}
-          />
-        </button>
-        {@const isLast = i === orgs.length - 1}
-        {#if !isLast}
-          <div
-            aria-hidden="true"
-            class="align-center pointer-events-none flex w-full max-w-full items-center justify-center overflow-hidden px-8"
-          >
-            <Separator />
-          </div>
-        {/if}
-      {/each}
+            />
+          </button>
+          {@const isLast = i === orgs.length - 1}
+          {#if !isLast}
+            <div
+              aria-hidden="true"
+              class="align-center pointer-events-none flex w-full max-w-full items-center justify-center overflow-hidden px-8"
+            >
+              <Separator />
+            </div>
+          {/if}
+        {/each}
+      </div>
 
       <div class="mt-4 flex flex-col gap-3">
         <Button

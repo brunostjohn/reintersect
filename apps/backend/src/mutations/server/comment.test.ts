@@ -11,6 +11,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
+import { RecentActivityTest } from "@reintersect/effect/test";
 import { builder } from "@reintersect/zero";
 import { Effect, Exit, Option } from "effect";
 import {
@@ -30,6 +31,66 @@ import { commentServerMutators } from "#mutations/server/comment";
 const EVENT_TEST_TIME = Date.now();
 
 describe("[zero.server] comment.create", () => {
+  it.effect(
+    "records replies and sub-replies in the author's recent activity",
+    Effect.fn(
+      function* () {
+        const recentActivity = yield* RecentActivityTest;
+        const replyId = createId();
+        const subReplyId = createId();
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: replyId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME + 1,
+            eventId: createUlid(EVENT_TEST_TIME + 1),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: subReplyId,
+            postId: testPostId(0),
+            repliesToId: replyId,
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+
+        expect(yield* recentActivity.getRecorded).toMatchObject([
+          {
+            memberId: BRUNO_MEMBER_ID,
+            entry: { kind: "replyCreated", replyId, postId: testPostId(0) },
+          },
+          {
+            memberId: BRUNO_MEMBER_ID,
+            entry: {
+              kind: "replyCreated",
+              replyId: subReplyId,
+              postId: testPostId(0),
+              parentReplyId: replyId,
+            },
+          },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "should fail with invalid CUID for id",
     Effect.fn(

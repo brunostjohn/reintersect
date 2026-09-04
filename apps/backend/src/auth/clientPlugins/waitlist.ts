@@ -43,6 +43,13 @@ export const waitlistClient = () =>
                   allowedAccess: boolean;
                   alreadyOnWaitlist: boolean;
                   invitationExists: boolean;
+                  domainWorkspace: {
+                    id: string;
+                    name: string;
+                    slug: string;
+                    logo: string | null;
+                    memberCount: number;
+                  } | null;
                 },
               };
             }

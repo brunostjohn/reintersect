@@ -7,6 +7,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { RecentActivityTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -39,6 +40,44 @@ describe("[zero.server] postReaction.create", () => {
         expectParseError(mutatorResult, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] postReaction.create — recent activity", () => {
+  it.effect(
+    "records the reaction in the reacting member's recent activity",
+    Effect.fn(
+      function* () {
+        const recentActivity = yield* RecentActivityTest;
+
+        yield* runMutator(postReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: createId(),
+            postId: testPostId(0),
+            emoji: "👍",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* recentActivity.getRecorded).toMatchObject([
+          {
+            memberId: BRUNO_MEMBER_ID,
+            entry: {
+              kind: "reactionGiven",
+              target: { type: "post", id: testPostId(0) },
+              emoji: "👍",
+            },
+          },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

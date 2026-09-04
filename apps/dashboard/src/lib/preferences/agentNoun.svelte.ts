@@ -7,13 +7,26 @@ export const AGENT_NOUN_STORAGE_PREFIX = "reintersect::preferences::agent-noun";
 export const DEFAULT_AGENT_NOUN: AgentNoun = "agent";
 
 export const AGENT_NOUN_FORMS: Record<AgentNoun, AgentNounForms> = {
-  agent: { lower: "agent", lowerPlural: "agents", title: "Agent", titlePlural: "Agents" },
-  clanker: { lower: "clanker", lowerPlural: "clankers", title: "Clanker", titlePlural: "Clankers" },
+  agent: {
+    lower: "agent",
+    lowerPlural: "agents",
+    title: "Agent",
+    titlePlural: "Agents",
+    indefinite: "an agent",
+  },
+  clanker: {
+    lower: "clanker",
+    lowerPlural: "clankers",
+    title: "Clanker",
+    titlePlural: "Clankers",
+    indefinite: "a clanker",
+  },
   meeseeks: {
     lower: "meeseeks",
     lowerPlural: "meeseeks",
     title: "Meeseeks",
     titlePlural: "Meeseeks",
+    indefinite: "a meeseeks",
   },
 };
 
@@ -54,6 +67,10 @@ class AgentNounStore {
 
   get titlePlural() {
     return AGENT_NOUN_FORMS[this.current].titlePlural;
+  }
+
+  get indefinite() {
+    return AGENT_NOUN_FORMS[this.current].indefinite;
   }
 }
 

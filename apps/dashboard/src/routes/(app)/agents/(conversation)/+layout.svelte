@@ -3,6 +3,7 @@
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { Conversation } from "$lib/components/agents";
+  import DiffsPrefetch from "$lib/prefetches/DiffsPrefetch.svelte";
 
   const { children }: LayoutProps = $props();
 
@@ -24,5 +25,7 @@
 </script>
 
 <Conversation {id} {resetToken} />
+
+<DiffsPrefetch />
 
 {@render children()}

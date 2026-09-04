@@ -3,7 +3,7 @@ import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-job
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
@@ -93,6 +93,7 @@ export const postServerMutators = {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
+      const activity = yield* RecentActivity;
 
       const postTitle = yield* slugifyPostTitle(title);
 
@@ -170,6 +171,7 @@ export const postServerMutators = {
       yield* defer(
         session.capture("message_board_post_created", {
           post_id: id,
+          from_draft: Option.isSome(consumedDraft),
           $set_once: { first_post_at: new Date(firstPostAt) },
         }),
       );
@@ -191,6 +193,7 @@ export const postServerMutators = {
       );
 
       yield* defer(scheduleActivation("posted", userId));
+      yield* defer(activity.record(memberId, { kind: "postCreated", postId: id }));
     }),
   ),
   delete: defineServerEffectMutator(
@@ -256,6 +259,8 @@ export const postServerMutators = {
       args: { id, title, content },
       ctx: { memberId, ...restCtx },
     }) {
+      const activity = yield* RecentActivity;
+
       yield* lockPostMentionParticipants({
         sourcePostId: id,
         content,
@@ -276,6 +281,7 @@ export const postServerMutators = {
       yield* reassociateUploads(memberId, "Post", id, content);
 
       yield* defer(schedulePostSync(id));
+      yield* defer(activity.record(memberId, { kind: "postEdited", postId: id }));
     }),
   ),
 };

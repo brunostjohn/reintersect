@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
@@ -22,6 +23,9 @@ const queryOrgMembers = (ctx: OrgMembersContext) =>
 
 const queryMyOrgs = (ctx: OrgMembersContext) =>
   runZQL(orgQueries.myOrgs.fn({ args: undefined, ctx }));
+
+const queryPendingInvitations = (ctx: OrgMembersContext) =>
+  runZQL(orgQueries.pendingInvitations.fn({ args: {}, ctx }));
 
 describe("orgs.myOrgs", () => {
   it.effect(
@@ -177,6 +181,131 @@ describe("orgs.orgMembers", () => {
         const deactivatedRequester = yield* queryOrgMembers(fabiaCtx);
 
         expect(deactivatedRequester).toHaveLength(0);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const LIVE_INVITATION_ID = "invitation-pending-live";
+const EXPIRED_INVITATION_ID = "invitation-pending-expired";
+const ACCEPTED_INVITATION_ID = "invitation-accepted-live";
+const CANCELED_INVITATION_ID = "invitation-canceled-live";
+
+const seedInvitations = Effect.fn("test.seedInvitations")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.invitation.createMany({
+    data: [
+      {
+        id: LIVE_INVITATION_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        email: "live@example.com",
+        status: "pending",
+        expiresAt: new Date("2200-01-01T00:00:00.000Z"),
+        inviterId: BRUNO_USER_ID,
+      },
+      {
+        id: EXPIRED_INVITATION_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        email: "expired@example.com",
+        status: "pending",
+        expiresAt: new Date("2000-01-01T00:00:00.000Z"),
+        inviterId: BRUNO_USER_ID,
+      },
+      {
+        id: ACCEPTED_INVITATION_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        email: "accepted@example.com",
+        status: "accepted",
+        expiresAt: new Date("2200-01-01T00:00:00.000Z"),
+        inviterId: BRUNO_USER_ID,
+      },
+      {
+        id: CANCELED_INVITATION_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        email: "canceled@example.com",
+        status: "canceled",
+        expiresAt: new Date("2200-01-01T00:00:00.000Z"),
+        inviterId: BRUNO_USER_ID,
+      },
+    ],
+  });
+});
+
+const brunoOwnerCtx = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+describe("orgs.pendingInvitations", () => {
+  it.effect(
+    "returns only unexpired pending invitations for an owner",
+    () =>
+      Effect.gen(function* () {
+        yield* seedInvitations();
+
+        const invitations = yield* queryPendingInvitations(brunoOwnerCtx);
+        const invitationIds = invitations.map(({ id }) => id);
+
+        expect(invitationIds).toContain(LIVE_INVITATION_ID);
+        expect(invitationIds).not.toContain(EXPIRED_INVITATION_ID);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "omits accepted and canceled invitations that have not expired",
+    () =>
+      Effect.gen(function* () {
+        yield* seedInvitations();
+
+        const invitationIds = (yield* queryPendingInvitations(brunoOwnerCtx)).map(({ id }) => id);
+
+        expect(invitationIds).not.toContain(ACCEPTED_INVITATION_ID);
+        expect(invitationIds).not.toContain(CANCELED_INVITATION_ID);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing for a plain workspace member",
+    () =>
+      Effect.gen(function* () {
+        yield* seedInvitations();
+
+        const invitations = yield* queryPendingInvitations({
+          memberId: FABIA_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        });
+
+        expect(invitations).toHaveLength(0);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing for an admin of another workspace",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedInvitations();
+        const organization = yield* db.organization.create({
+          data: { name: "Outsider workspace" },
+        });
+        const outsider = yield* db.member.create({
+          data: { organizationId: organization.id, userId: FABIA_USER_ID, role: "admin" },
+        });
+
+        const invitations = yield* queryPendingInvitations({
+          memberId: outsider.id,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        });
+
+        expect(invitations).toHaveLength(0);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

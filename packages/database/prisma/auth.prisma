@@ -1,11 +1,11 @@
 model User {
-  id                       String                    @id @default(cuid())
+  id                       String                         @id @default(cuid())
   name                     String
   email                    String
   emailVerified            Boolean
   image                    String?
-  createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
+  createdAt                DateTime                       @default(now())
+  updatedAt                DateTime                       @updatedAt
   stripeCustomerId         String?
   role                     String?
   banned                   Boolean?
@@ -28,6 +28,7 @@ model User {
   mcpWorkspaceSelections   McpWorkspaceSelection[]
   thirdPartyModelAuths     ThirdPartyModelAuth[]
   userWebPushSubscriptions UserWebPushSubscription[]
+  domainJoinDismissals     WorkspaceDomainJoinDismissal[]
 
   @@unique([email])
   @@unique([normalizedEmail])
@@ -77,26 +78,54 @@ model Verification {
 }
 
 model Organization {
-  id                       String                    @id @default(cuid())
-  name                     String
-  slug                     String?
-  logo                     String?
-  createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
-  stripeCustomerId         String?
-  emailDomain              String?
-  letUsersJoinByDomain     Boolean                   @default(false)
-  metadata                 String?
-  members                  Member[]
-  invitations              Invitation[]
-  Team                     Team[]
-  subscriptions            Subscription[]
-  memberAgentConversations MemberAgentConversation[]
-  mcpWorkspaceSelections   McpWorkspaceSelection[]
-  workspaceIntegrations    WorkspaceIntegration[]
+  id                        String                         @id @default(cuid())
+  name                      String
+  slug                      String?
+  logo                      String?
+  createdAt                 DateTime                       @default(now())
+  updatedAt                 DateTime                       @updatedAt
+  stripeCustomerId          String?
+  emailDomain               String?                        @unique
+  letUsersJoinByDomain      Boolean                        @default(false)
+  emailDomainClaimedAt      DateTime?
+  metadata                  String?
+  members                   Member[]
+  invitations               Invitation[]
+  Team                      Team[]
+  subscriptions             Subscription[]
+  memberAgentConversations  MemberAgentConversation[]
+  mcpWorkspaceSelections    McpWorkspaceSelection[]
+  workspaceIntegrations     WorkspaceIntegration[]
+  agentEnvironmentVariables AgentEnvironmentVariable[]
+  domainJoinDismissals      WorkspaceDomainJoinDismissal[]
 
   @@unique([slug])
   @@map("organization")
+}
+
+model AgentEnvironmentVariable {
+  id             String                          @id @default(cuid())
+  key            String
+  memberId       String?
+  member         Member?                         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  secret         AgentEnvironmentVariableSecret?
+  createdAt      DateTime                        @default(now())
+  updatedAt      DateTime                        @updatedAt
+
+  @@unique([memberId, key])
+  @@unique([organizationId, key])
+  @@index([memberId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model AgentEnvironmentVariableSecret {
+  variableId     String                   @id
+  variable       AgentEnvironmentVariable @relation(fields: [variableId], references: [id], onDelete: Cascade)
+  encryptedValue String                   @db.Text
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
 }
 
 model Member {
@@ -110,6 +139,8 @@ model Member {
   teamId                                        String?
   slug                                          String?
   deactivated                                   Boolean                                   @default(false)
+  setupChecklistDismissedAt                     DateTime?
+  setupSkippedItems                             String[]                                  @default([])
   createdAt                                     DateTime                                  @default(now())
   updatedAt                                     DateTime                                  @updatedAt
   teamMessageBoardPost                          TeamMessageBoardPost[]
@@ -123,6 +154,7 @@ model Member {
   toConversations                               MemberChatConversation[]                  @relation("toMember")
   isFavourite                                   MemberFavourite[]                         @relation(name: "person")
   favourites                                    MemberFavourite[]                         @relation(name: "owner")
+  conversationNudgeDismissals                   MemberConversationNudgeDismissal[]
   messageReactions                              MemberChatMessageReaction[]
   notifications                                 Notification[]
   searches                                      SearchQuery[]
@@ -145,12 +177,16 @@ model Member {
   memberAgentConversationReads                  MemberAgentConversationRead[]
   memberAgentConversationMutes                  MemberAgentConversationMute[]
   memberAgentConversationUserMessages           MemberAgentConversationUserMessage[]
+  memberAgentConversationQueuedMessages         MemberAgentConversationQueuedMessage[]
   memberAgentConversationAssistantMessages      MemberAgentConversationAssistantMessage[]
   memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
+  initiatedCodingCommands                       MemberAgentConversationCodingCommand[]    @relation("CodingCommandInitiatedBy")
+  agentEnvironmentVariables                     AgentEnvironmentVariable[]
   integrationConnections                        IntegrationConnection[]
   installedWorkspaceIntegrations                WorkspaceIntegration[]
   postDrafts                                    PostDraft[]
 
+  @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
   @@index([userId, deactivated])
   @@index([organizationId, userId, deactivated])
@@ -175,6 +211,18 @@ model Invitation {
   @@index([organizationId, status])
   @@index([email, status])
   @@map("invitation")
+}
+
+model WorkspaceDomainJoinDismissal {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  dismissedAt    DateTime     @default(now())
+
+  @@unique([userId, organizationId])
+  @@map("workspace_domain_join_dismissal")
 }
 
 model Subscription {

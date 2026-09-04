@@ -3,18 +3,22 @@
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import { getUserContent } from "@reintersect/background-jobs/ai";
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap-svelte";
+  import { cn } from "@reintersect/ui";
   import { untrack } from "svelte";
   import { EditAgentPromptEditor } from "$lib/components/agents/composer";
   import {
     authorDisplayName,
     type ConversationMessageMeta,
     getSendRevealDelayMs,
+    messageAttachmentViews,
+    pendingAttachmentPreviews,
   } from "$lib/components/agents/model";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import AgentMessageReactions from "./AgentMessageReactions.svelte";
+  import MessageAttachments from "./MessageAttachments.svelte";
   import UserMessageActions from "./UserMessageActions.svelte";
 
   interface Props {
@@ -29,6 +33,7 @@
 
   const isLastUserMessage = $derived(message.id === core.tail.lastUserMessageId);
   const turnSettled = $derived(core.turnSettled);
+  const latestTurnCompacted = $derived(core.latestTurnCompacted);
   const showAuthor = $derived(core.hasMultipleParticipants);
   const selfAuthor = $derived(core.selfAuthor);
   const onResendEdit = $derived(core.turnRewrite.resendEditedMessage);
@@ -42,6 +47,13 @@
   setRichContentInteractive(() => interactive.ready);
 
   const content = $derived(getUserContent(message));
+  const hasBubble = $derived((content?.content?.length ?? 0) > 0);
+  const attachmentViews = $derived(
+    messageAttachmentViews({
+      attachments: meta?.attachments ?? [],
+      pending: pendingAttachmentPreviews.read(message.id),
+    }),
+  );
   const editKey = $derived(messageEditKey(message.id));
   const isEditing = $derived(editDrafts.has(editKey));
   const author = $derived(meta?.author ?? selfAuthor);
@@ -49,7 +61,11 @@
     meta?.author === undefined || meta.author.memberId === auth.memberId,
   );
   const canEdit = $derived(
-    isLastUserMessage && turnSettled && content !== undefined && isOwnMessage,
+    isLastUserMessage &&
+      turnSettled &&
+      content !== undefined &&
+      isOwnMessage &&
+      !latestTurnCompacted,
   );
 
   const handleEdit = () => {
@@ -86,20 +102,36 @@
       {onResendEdit}
     />
   {:else}
-    {#if content}
+    {#if hasBubble || attachmentViews.length > 0}
       {#if showAuthor && author !== undefined}
         <span class="text-muted-foreground mr-14 max-w-[75%] truncate text-[11px]">
           {authorDisplayName(author)}
         </span>
 
         <div class="flex w-full flex-row items-start justify-end gap-2">
-          <MaybeStaticContent
-            class="bg-muted text-primary max-w-[calc(85%-2rem)] rounded-3xl px-5 py-2.5 sm:max-w-[calc(75%-2rem)]"
-            type="agentPrompt"
-            {content}
-            memoKey={message.id}
-            config={{ compactProse: true }}
-          />
+          <div
+            class="flex min-w-0 max-w-[calc(85%-2rem)] flex-col items-end gap-2 sm:max-w-[calc(75%-2rem)]"
+          >
+            {#if content && hasBubble}
+              <MaybeStaticContent
+                class="bg-muted text-primary rounded-3xl px-5 py-2.5"
+                type="agentPrompt"
+                {content}
+                memoKey={message.id}
+                config={{ compactProse: true }}
+              />
+            {/if}
+
+            {#if attachmentViews.length > 0}
+              <MessageAttachments
+                views={attachmentViews}
+                align="end"
+                class="w-full"
+                onsettled={(fileUploadId) =>
+                  pendingAttachmentPreviews.settle(message.id, fileUploadId)}
+              />
+            {/if}
+          </div>
 
           <div class="flex max-h-12 items-center self-stretch">
             <RowAvatar memberId={author.memberId} user={author} class="size-6 shrink-0" />
@@ -108,13 +140,24 @@
 
         {@render reactions("mr-8 max-w-[60%] justify-end")}
       {:else}
-        <MaybeStaticContent
-          class="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]"
-          type="agentPrompt"
-          {content}
-          memoKey={message.id}
-          config={{ compactProse: true }}
-        />
+        {#if content && hasBubble}
+          <MaybeStaticContent
+            class="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]"
+            type="agentPrompt"
+            {content}
+            memoKey={message.id}
+            config={{ compactProse: true }}
+          />
+        {/if}
+
+        {#if attachmentViews.length > 0}
+          <MessageAttachments
+            views={attachmentViews}
+            align="end"
+            class={cn("max-w-[85%] sm:max-w-[75%]", hasBubble && "mt-2")}
+            onsettled={(fileUploadId) => pendingAttachmentPreviews.settle(message.id, fileUploadId)}
+          />
+        {/if}
 
         {@render reactions("max-w-[60%] justify-end")}
       {/if}

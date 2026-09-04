@@ -1,4 +1,5 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { commentReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
@@ -19,6 +20,8 @@ export const commentReactionServerMutators = {
       args: { emoji, commentId, id, createdAt: rawCreatedAt },
       ctx,
     }) {
+      const activity = yield* RecentActivity;
+
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
       yield* commentReactionClientMutators.create.effect({
@@ -29,6 +32,13 @@ export const commentReactionServerMutators = {
       yield* captureCommentReactionAdded({ commentId, ctx, emoji });
 
       yield* defer(scheduleActivation("commentReaction", ctx.userId));
+      yield* defer(
+        activity.record(ctx.memberId, {
+          kind: "reactionGiven",
+          target: { type: "reply", id: commentId },
+          emoji,
+        }),
+      );
     }),
   ),
 };

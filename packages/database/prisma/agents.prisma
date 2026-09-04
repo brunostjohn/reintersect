@@ -12,6 +12,8 @@ model MemberAgentConversation {
   modelProvider           ModelProvider?
   modelId                 String?
   harnessState            Json?
+  /// [AgentConversationTodos]
+  todos                   Json?
   reasoningEffort         ReasoningEffort?
   contextWindow           Int?
   events                  MemberAgentConversationEvent[]
@@ -26,6 +28,7 @@ model MemberAgentConversation {
   generationRequestedBy   Member?                                   @relation("AgentConversationGenerationRequestedBy", fields: [generationRequestedById], references: [id], onDelete: SetNull)
   hasError                Boolean                                   @default(false)
   hasMultipleParticipants Boolean                                   @default(false)
+  queuePausedAt           DateTime?
   lastRespondedAt         DateTime?
   lastRespondedById       String?
   lastRespondedBy         Member?                                   @relation("AgentConversationLastRespondedBy", fields: [lastRespondedById], references: [id], onDelete: SetNull)
@@ -47,6 +50,9 @@ model MemberAgentConversation {
   copiedFrom              MemberAgentConversation?                  @relation(fields: [copiedFromId], references: [id], name: "copiedFrom", onDelete: SetNull)
   copies                  MemberAgentConversation[]                 @relation("copiedFrom")
   mutes                   MemberAgentConversationMute[]
+  codingSandbox           MemberAgentConversationCodingSandbox?
+  queuedMessages          MemberAgentConversationQueuedMessage[]
+  attachmentUploads       FileUpload[]
 
   @@index([memberId])
   @@index([parentId])
@@ -56,6 +62,171 @@ model MemberAgentConversation {
   @@index([lastRespondedById])
   @@index([copiedFromId])
   @@index([initiatedFromPostId, createdAt(sort: Desc)])
+}
+
+enum AgentCodingSandboxState {
+  Provisioning
+  Running
+  Stopped
+  Expired
+}
+
+enum AgentCodingCommandMode {
+  Foreground
+  Background
+}
+
+enum AgentCodingCommandState {
+  Queued
+  Running
+  Completed
+  Failed
+  Cancelled
+  TimedOut
+  OutputLimitExceeded
+  Lost
+}
+
+enum AgentCodingCommandContinuationState {
+  Disabled
+  AwaitingCompletion
+  Pending
+  Claimed
+  Consumed
+}
+
+enum AgentCodingCommandOutputStream {
+  Stdout
+  Stderr
+}
+
+model MemberAgentConversationCodingSandbox {
+  id                        String                                                  @id @default(cuid())
+  conversationId            String                                                  @unique
+  conversation              MemberAgentConversation                                 @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  vercelSandboxName         String                                                  @unique
+  state                     AgentCodingSandboxState                                 @default(Provisioning)
+  lifecycleRevision         Int                                                     @default(0)
+  leaseCommittedAt          DateTime?
+  lastTurnAt                DateTime
+  expiresAt                 DateTime
+  repositories              MemberAgentConversationCodingRepository[]
+  configurationPullRequests MemberAgentConversationCodingConfigurationPullRequest[]
+  commands                  MemberAgentConversationCodingCommand[]
+  createdAt                 DateTime                                                @default(now())
+  updatedAt                 DateTime                                                @updatedAt
+
+  @@index([expiresAt])
+  @@index([state, lastTurnAt])
+}
+
+model MemberAgentConversationCodingRepository {
+  id                     String                                 @id @default(cuid())
+  sandboxId              String
+  sandbox                MemberAgentConversationCodingSandbox   @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  githubInstallationId   String
+  githubRepositoryId     String
+  owner                  String
+  name                   String
+  localPath              String
+  defaultBranch          String
+  baseSha                String
+  branchName             String?
+  publishedHeadSha       String?
+  publishedSourceHeadSha String?
+  pullRequestNumber      Int?
+  pullRequestUrl         String?
+  pullRequestState       String?
+  configurationOfferedAt DateTime?
+  commands               MemberAgentConversationCodingCommand[]
+  createdAt              DateTime                               @default(now())
+  updatedAt              DateTime                               @updatedAt
+
+  @@unique([sandboxId, githubRepositoryId], map: "CodingRepository_sandboxId_githubRepositoryId_key")
+  @@unique([sandboxId, localPath])
+  @@index([githubInstallationId], map: "CodingRepository_githubInstallationId_idx")
+}
+
+model MemberAgentConversationCodingConfigurationPullRequest {
+  id                 String                               @id @default(cuid())
+  sandboxId          String
+  sandbox            MemberAgentConversationCodingSandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingConfigPullRequest_sandboxId_fkey")
+  githubRepositoryId String
+  branchName         String
+  baseSha            String
+  publishedHeadSha   String?
+  pullRequestNumber  Int?
+  pullRequestUrl     String?
+  pullRequestState   String?
+  configurationHash  String
+  createdAt          DateTime                             @default(now())
+  updatedAt          DateTime                             @updatedAt
+
+  @@unique([sandboxId, githubRepositoryId], map: "CodingConfigPullRequest_sandboxId_githubRepositoryId_key")
+  @@index([githubRepositoryId, branchName], map: "CodingConfigPullRequest_githubRepositoryId_branchName_idx")
+}
+
+model MemberAgentConversationCodingCommand {
+  id                          String                                            @id @default(cuid())
+  sandboxId                   String
+  sandbox                     MemberAgentConversationCodingSandbox              @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  repositoryId                String?
+  repository                  MemberAgentConversationCodingRepository?          @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  initiatedByMemberId         String?
+  initiatedByMember           Member?                                           @relation("CodingCommandInitiatedBy", fields: [initiatedByMemberId], references: [id], onDelete: SetNull)
+  personalEnvironmentIncluded Boolean                                           @default(false)
+  vercelSessionId             String
+  vercelCommandId             String
+  command                     String
+  cwd                         String
+  mode                        AgentCodingCommandMode
+  state                       AgentCodingCommandState                           @default(Queued)
+  startedAt                   DateTime?
+  finishedAt                  DateTime?
+  exitCode                    Int?
+  outputCursor                Int                                               @default(0)
+  outputBytes                 Int                                               @default(0)
+  outputLines                 Int                                               @default(0)
+  outputEndsWithNewline       Boolean                                           @default(true)
+  firstDiagnostic             String?                                           @db.Text
+  continuationState           AgentCodingCommandContinuationState               @default(Disabled)
+  continuationClaimId         String?
+  continuationClaimedAt       DateTime?
+  continuationConsumedAt      DateTime?
+  nextWatchAt                 DateTime?
+  watchAttempts               Int                                               @default(0)
+  createdAt                   DateTime                                          @default(now())
+  updatedAt                   DateTime                                          @updatedAt
+  environmentSnapshot         MemberAgentConversationCodingCommandEnvironment?
+  outputChunks                MemberAgentConversationCodingCommandOutputChunk[]
+
+  @@unique([sandboxId, vercelSessionId, vercelCommandId], map: "CodingCommand_sandboxId_vercelSessionId_vercelCommandId_key")
+  @@index([repositoryId, createdAt])
+  @@index([initiatedByMemberId])
+  @@index([state, nextWatchAt])
+  @@index([continuationState, finishedAt], map: "CodingCommand_continuationState_finishedAt_idx")
+}
+
+model MemberAgentConversationCodingCommandOutputChunk {
+  id        String                               @id @default(cuid())
+  commandId String
+  command   MemberAgentConversationCodingCommand @relation(fields: [commandId], references: [id], onDelete: Cascade)
+  cursor    Int
+  stream    AgentCodingCommandOutputStream
+  content   String                               @db.Text
+  createdAt DateTime                             @default(now())
+
+  @@unique([commandId, cursor], map: "CodingCommandOutputChunk_commandId_cursor_key")
+  @@index([commandId, createdAt], map: "CodingCommandOutputChunk_commandId_createdAt_idx")
+}
+
+model MemberAgentConversationCodingCommandEnvironment {
+  id                   String                               @id @default(cuid())
+  commandId            String                               @unique
+  command              MemberAgentConversationCodingCommand @relation(fields: [commandId], references: [id], onDelete: Cascade)
+  encryptedEnvironment String                               @db.Text
+  createdAt            DateTime                             @default(now())
+  updatedAt            DateTime                             @updatedAt
 }
 
 model MemberAgentConversationRead {
@@ -186,23 +357,25 @@ model MemberAgentConversationEvent {
   assistantMessage   MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
   systemEventId      String?                                  @unique
   systemEvent        MemberAgentConversationSystemEvent?      @relation(fields: [systemEventId], references: [id], onDelete: Cascade)
+  queuedMessage      MemberAgentConversationQueuedMessage?
 
   @@index([conversationId, sortPath])
 }
 
 model MemberAgentConversationUserMessage {
-  id             String                        @id @default(cuid())
+  id             String                                   @id @default(cuid())
   conversationId String
-  conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation   MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   authorId       String
-  author         Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author         Member                                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
   /// [TiptapDocument]
   content        Json
-  schemaVersion  Int                           @default(1)
-  createdAt      DateTime                      @default(now())
-  updatedAt      DateTime                      @updatedAt
+  schemaVersion  Int                                      @default(1)
+  createdAt      DateTime                                 @default(now())
+  updatedAt      DateTime                                 @updatedAt
   event          MemberAgentConversationEvent?
   reactions      MemberAgentConversationMessageReaction[]
+  attachments    MemberAgentConversationAttachment[]      @relation("AgentUserMessageAttachments")
 
   @@index([conversationId])
   @@index([authorId])
@@ -225,9 +398,27 @@ model MemberAgentConversationAssistantMessage {
   event           MemberAgentConversationEvent?
   feedback        MemberAgentConversationMessageFeedback[]
   reactions       MemberAgentConversationMessageReaction[]
+  attachments     MemberAgentConversationAttachment[]      @relation("AgentAssistantMessageAttachments")
 
   @@index([conversationId])
   @@index([triggeredById])
+}
+
+model MemberAgentConversationAttachment {
+  id                 String                                   @id @default(cuid())
+  fileUploadId       String                                   @unique
+  fileUpload         FileUpload                               @relation(fields: [fileUploadId], references: [id], onDelete: Cascade)
+  userMessageId      String?
+  userMessage        MemberAgentConversationUserMessage?      @relation("AgentUserMessageAttachments", fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessageId String?
+  assistantMessage   MemberAgentConversationAssistantMessage? @relation("AgentAssistantMessageAttachments", fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  position           Int
+  createdAt          DateTime                                 @default(now())
+
+  @@unique([userMessageId, position])
+  @@unique([assistantMessageId, position])
+  @@index([userMessageId])
+  @@index([assistantMessageId])
 }
 
 model MemberAgentConversationMessageFeedback {
@@ -278,6 +469,45 @@ model MemberAgentConversationSystemEvent {
 
   @@index([conversationId])
   @@index([actorId])
+}
+
+enum AgentQueuedMessageKind {
+  Queued
+  Steer
+  Compact
+}
+
+enum AgentQueuedMessageStatus {
+  Pending
+  Claimed
+  Consumed
+}
+
+model MemberAgentConversationQueuedMessage {
+  id             String                        @id @default(cuid())
+  conversationId String
+  conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  kind           AgentQueuedMessageKind        @default(Queued)
+  status         AgentQueuedMessageStatus      @default(Pending)
+  /// [TiptapDocument]
+  content        Json
+  position       String
+  attachmentIds  String[]                      @default([])
+  eventId        String?                       @unique
+  event          MemberAgentConversationEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  claimId        String?
+  claimedAt      DateTime?
+  consumedAt     DateTime?
+  drainAttempts  Int                           @default(0)
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+
+  @@index([conversationId, status, kind, position], map: "QueuedMessage_conversationId_status_kind_position_idx")
+  @@index([conversationId, kind, status, createdAt], map: "QueuedMessage_conversationId_kind_status_createdAt_idx")
+  @@index([status, claimedAt], map: "QueuedMessage_status_claimedAt_idx")
+  @@index([authorId], map: "QueuedMessage_authorId_idx")
 }
 
 enum ReasoningEffort {

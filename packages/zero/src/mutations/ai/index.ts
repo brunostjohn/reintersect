@@ -1,15 +1,18 @@
 import { aiClientToolMutators } from "./clientTools.ts";
+import { aiCompactionClientMutators } from "./compaction.ts";
 import { aiConversationClientMutators } from "./conversation.ts";
 import { aiCopyClientMutators } from "./copy.ts";
 import { aiExecuteClientMutators } from "./execute.ts";
 import { aiFeedbackClientMutators } from "./feedback.ts";
 import { aiGenerationClientMutators } from "./generation.ts";
+import { aiQueueClientMutators } from "./queue.ts";
 import { aiReactionClientMutators } from "./reactions.ts";
 import { aiReadStateClientMutators } from "./readState.ts";
 import { aiShareClientMutators } from "./share.ts";
 
 export const aiClientMutators = {
   ...aiGenerationClientMutators,
+  ...aiQueueClientMutators,
   ...aiConversationClientMutators,
   ...aiFeedbackClientMutators,
   ...aiReadStateClientMutators,
@@ -18,9 +21,26 @@ export const aiClientMutators = {
   ...aiClientToolMutators,
   ...aiCopyClientMutators,
   ...aiExecuteClientMutators,
+  ...aiCompactionClientMutators,
 };
 
+export {
+  areAttachmentsFinalizedFor,
+  isFinalizedAttachmentFor,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  type MessageAttachmentFile,
+  messageAttachmentAnalytics,
+} from "./attachments.ts";
 export { aiClientToolMutators } from "./clientTools.ts";
+export {
+  aiCompactionClientMutators,
+  COMPACT_COMMAND_TEXT,
+  compactCommandContent,
+  consumeBankedCompaction,
+  guardCompactable,
+  insertCompactionRows,
+  MANUAL_COMPACTION_STALE_MS,
+} from "./compaction.ts";
 export { aiConversationClientMutators } from "./conversation.ts";
 export { aiCopyClientMutators } from "./copy.ts";
 export { aiExecuteClientMutators, ExecutePostNotFoundError } from "./execute.ts";
@@ -37,17 +57,33 @@ export {
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   isGenerationActive,
+  upsertParticipant,
 } from "./generation.ts";
 export { MAX_COPY_EVENTS, settledCopiedAssistantMessage } from "./messageParts.ts";
+export {
+  aiQueueClientMutators,
+  insertSteerRows,
+  lastPendingQueuedPosition,
+  nextQueuePosition,
+  writableConversation,
+} from "./queue.ts";
 export { aiReactionClientMutators } from "./reactions.ts";
 export { aiReadStateClientMutators } from "./readState.ts";
 export {
   AddMessageReactionArgsSchema,
+  CompactConversationArgsSchema,
   CopyConversationArgsSchema,
+  EnqueueCompactionArgsSchema,
+  EnqueueMessageArgsSchema,
   ExecutePostArgsSchema,
   PosthogSessionIdSchema,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
+  RemoveQueuedMessageArgsSchema,
+  ReorderQueuedMessageArgsSchema,
+  ResumeQueueArgsSchema,
+  SendQueuedMessageNowArgsSchema,
   StartGenerationArgsSchema,
+  SteerGenerationArgsSchema,
 } from "./schemas.ts";
 export { aiShareClientMutators } from "./share.ts";

@@ -5,13 +5,15 @@ import { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { aiClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Config, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
-const METRIC_VALUE_BY_RATING: Record<AgentMessageFeedbackRating, "up" | "down"> = {
-  Up: "up",
-  Down: "down",
+const SURVEY_RESPONSE_BY_RATING: Record<AgentMessageFeedbackRating, 1 | 2> = {
+  Up: 1,
+  Down: 2,
 };
+
+const feedbackSurveyId = Config.option(Schema.Config("POSTHOG_AI_FEEDBACK_SURVEY_ID", Schema.UUID));
 
 const assistantMessageTraceId = Effect.fn("ai.feedback.traceId")(function* (
   assistantMessageId: string,
@@ -37,53 +39,53 @@ interface FeedbackContext {
   readonly userId: string;
 }
 
-interface TraceFeedbackOptions {
+interface FeedbackSurveyOptions {
   readonly ctx: FeedbackContext;
   readonly traceId: string;
   readonly conversationId: string;
   readonly assistantMessageId: string;
+  readonly feedbackId: string;
   readonly rating: AgentMessageFeedbackRating;
   readonly reason: string | null;
 }
 
-const captureTraceFeedback = Effect.fn("ai.feedback.captureTrace")(
+const captureFeedbackSurvey = Effect.fn("ai.feedback.captureSurvey")(
   function* ({
     ctx,
     traceId,
     conversationId,
     assistantMessageId,
+    feedbackId,
     rating,
     reason,
-  }: TraceFeedbackOptions) {
+  }: FeedbackSurveyOptions) {
     const posthog = yield* PosthogService;
+    const surveyId = yield* feedbackSurveyId;
 
-    const event = (name: "$ai_metric" | "$ai_feedback", properties: Record<string, string>) => ({
-      distinctId: ctx.userId,
-      event: name,
-      groups: { company: ctx.orgId },
-      properties: {
-        $ai_trace_id: traceId,
-        $ai_session_id: conversationId,
-        conversation_id: conversationId,
-        message_id: assistantMessageId,
-        member_id: ctx.memberId,
-        workspace_id: ctx.orgId,
-        ...properties,
-      },
-    });
-
-    yield* posthog.capture(
-      event("$ai_metric", {
-        $ai_metric_name: "rating",
-        $ai_metric_value: METRIC_VALUE_BY_RATING[rating],
-      }),
-    );
-    yield* Option.match(Option.fromNullable(reason), {
+    yield* Option.match(surveyId, {
       onNone: () => Effect.void,
-      onSome: (text) => posthog.capture(event("$ai_feedback", { $ai_feedback_text: text })),
+      onSome: ($survey_id) =>
+        posthog.capture({
+          distinctId: ctx.userId,
+          event: "survey sent",
+          groups: { organization: ctx.orgId },
+          properties: {
+            $survey_id,
+            $survey_submission_id: feedbackId,
+            $survey_completed: true,
+            $survey_response: SURVEY_RESPONSE_BY_RATING[rating],
+            ...(reason === null ? {} : { $survey_response_1: reason }),
+            $ai_trace_id: traceId,
+            $ai_session_id: conversationId,
+            conversation_id: conversationId,
+            message_id: assistantMessageId,
+            member_id: ctx.memberId,
+            workspace_id: ctx.orgId,
+          },
+        }),
     });
   },
-  logAndIgnoreFailure({ label: "AI feedback capture failed" }),
+  logAndIgnoreFailure({ label: "AI feedback survey capture failed" }),
 );
 
 export const aiFeedbackServerMutators = {
@@ -122,11 +124,12 @@ export const aiFeedbackServerMutators = {
         onNone: () => Effect.void,
         onSome: (trace) =>
           defer(
-            captureTraceFeedback({
+            captureFeedbackSurvey({
               ctx,
               traceId: trace,
               conversationId,
               assistantMessageId,
+              feedbackId: id,
               rating,
               reason,
             }),

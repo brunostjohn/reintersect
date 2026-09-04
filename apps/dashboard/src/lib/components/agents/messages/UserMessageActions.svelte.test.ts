@@ -78,3 +78,11 @@ describe("UserMessageActions add-reaction trigger", () => {
     expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
   });
 });
+
+describe("UserMessageActions on touch", () => {
+  it("keeps the actions visible where hover does not exist", () => {
+    const { container } = renderActions({});
+
+    expect(container.firstElementChild?.className).toContain("[@media(hover:none)]:opacity-100");
+  });
+});

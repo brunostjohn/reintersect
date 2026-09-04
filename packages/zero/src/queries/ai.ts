@@ -1,3 +1,4 @@
+import type { QueryResultType } from "@reintersect/database/zero";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
@@ -11,10 +12,17 @@ import {
   hasAccessToTeam,
   paginateOptional,
   WithPagination,
+  withCodingRelated,
   withConversationFilter,
   withConversationRelated,
   withEventMessageRelated,
 } from "#helpers/index";
+
+export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
+
+const EXECUTED_BY_ME_DEFAULT_LIMIT = 1;
+
+const ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT = 1;
 
 export const aiQueries = {
   modelProviderByType: defineQuery(
@@ -64,6 +72,22 @@ export const aiQueries = {
         .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
         .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
         .limit(EXECUTE_CONVERSATIONS_FOR_POST_LIMIT),
+  ),
+  executedByMe: defineQuery(
+    Schema.Struct({ limit: Schema.optional(Schema.Number) }),
+    ({ args: { limit }, ctx }) =>
+      builder.memberAgentConversation
+        .where("memberId", "=", ctx.memberId)
+        .where("purpose", "=", "execute")
+        .orderBy("createdAt", "desc")
+        .limit(limit ?? EXECUTED_BY_ME_DEFAULT_LIMIT),
+  ),
+  anyExecuteVisible: defineQuery(
+    Schema.Struct({ limit: Schema.optional(Schema.Number) }),
+    ({ args: { limit }, ctx }) =>
+      executeConversations(ctx)(builder.memberAgentConversation).limit(
+        limit ?? ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT,
+      ),
   ),
   conversations: defineQuery(
     Schema.Struct({
@@ -118,6 +142,22 @@ export const aiQueries = {
         },
       ),
   ),
+  unfinishedConversations: defineQuery(
+    Schema.Struct({ since: Schema.Number }),
+    ({ args: { since }, ctx }) =>
+      builder.memberAgentConversationParticipant
+        .where("memberId", "=", ctx.memberId)
+        .where("lastParticipatedAt", ">=", since)
+        .whereExists("conversation", (conversation) =>
+          accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+        )
+        .related("conversation", (conversation) =>
+          withCodingRelated(withConversationRelated(ctx)(conversation)),
+        )
+        .orderBy("lastParticipatedAt", "desc")
+        .orderBy("id", "desc")
+        .limit(UNFINISHED_CONVERSATIONS_QUERY_LIMIT),
+  ),
   conversationEvents: defineQuery(
     Schema.Struct({
       conversationId: Schema.String,
@@ -127,8 +167,14 @@ export const aiQueries = {
         withEventMessageRelated(ctx)(
           builder.memberAgentConversationEvent
             .where("conversationId", "=", conversationId)
-            .where(({ or, cmp }) =>
-              or(cmp("userMessageId", "IS NOT", null), cmp("assistantMessageId", "IS NOT", null)),
+            .where(({ or, cmp, exists }) =>
+              or(
+                cmp("userMessageId", "IS NOT", null),
+                cmp("assistantMessageId", "IS NOT", null),
+                exists("systemEvent", (systemEvent) =>
+                  systemEvent.where("kind", "=", "compaction"),
+                ),
+              ),
             )
             .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
               scalar: true,
@@ -141,6 +187,35 @@ export const aiQueries = {
           orderBy: "sortPath",
         },
       ),
+  ),
+  queuedMessages: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.memberAgentConversationQueuedMessage
+        .where("conversationId", "=", conversationId)
+        .where("kind", "IN", ["Queued", "Compact"])
+        .where("status", "IN", ["Pending", "Claimed"])
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .related("author", (author) => author.related("user"))
+        .orderBy("position", "asc")
+        .orderBy("id", "asc"),
+  ),
+  queuedMessageAttachments: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.fileUpload
+        .where("agentConversationId", "=", conversationId)
+        .where("status", "IN", ["Pending", "Uploaded"])
+        .whereExists("agentConversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .orderBy("createdAt", "asc"),
   ),
   conversationEventByMessageId: defineQuery(
     Schema.Struct({
@@ -160,3 +235,15 @@ export const aiQueries = {
       ).one(),
   ),
 };
+
+export type UnfinishedConversationsResult = QueryResultType<
+  typeof aiQueries.unfinishedConversations
+>;
+
+export type ExecutedByMeResult = QueryResultType<typeof aiQueries.executedByMe>;
+
+export type AnyExecuteVisibleResult = QueryResultType<typeof aiQueries.anyExecuteVisible>;
+
+export type QueuedMessageAttachmentsResult = QueryResultType<
+  typeof aiQueries.queuedMessageAttachments
+>;

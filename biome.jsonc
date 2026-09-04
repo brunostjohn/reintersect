@@ -19,6 +19,8 @@
       "!**/generatedEffect",
       "!**/generatedDrizzle",
       "!**/storybook-static",
+      "!.agents/skills/impeccable/scripts",
+      "!**/.impeccable/hook.cache.json",
       "!**/.expo",
       "!**/.vercel",
       "!**/.fast-check",

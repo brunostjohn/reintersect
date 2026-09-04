@@ -1,8 +1,8 @@
 import { Tool, Toolkit } from "@effect/ai";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Runtime, Schema } from "effect";
+import { Effect, Runtime, Schema, Stream } from "effect";
 import { identity } from "effect/Function";
-import { effectToolkitToAiSdkToolset } from "./effectToolToAiSdkTool";
+import { effectStreamToolToAiSdkTool, effectToolkitToAiSdkToolset } from "./effectToolToAiSdkTool";
 
 const GetCircles = Tool.make("GetCircles", {
   description: "List circles.",
@@ -21,14 +21,34 @@ const GetConversations = Tool.make("GetConversations", {
   success: Schema.Struct({ ok: Schema.Boolean }),
 });
 
-const TestToolkit = Toolkit.make(GetCircles, GetConversations);
+class ExpectedToolError extends Schema.TaggedError<ExpectedToolError>()("ExpectedToolError", {
+  code: Schema.Literal("NOT_FOUND"),
+  path: Schema.String,
+}) {}
+
+const FailExpectedly = Tool.make("FailExpectedly", {
+  description: "Fail with a declared error.",
+  parameters: {},
+  success: Schema.Struct({ ok: Schema.Boolean }),
+  failure: ExpectedToolError,
+});
+
+const TestToolkit = Toolkit.make(GetCircles, GetConversations, FailExpectedly);
 
 const TestToolkitLive = TestToolkit.toLayer(
   Effect.succeed({
     GetCircles: () => Effect.succeed({ ok: true }),
     GetConversations: () => Effect.succeed({ ok: true }),
+    FailExpectedly: () =>
+      Effect.fail(new ExpectedToolError({ code: "NOT_FOUND", path: "missing.ts" })),
   }),
 );
+
+const StreamDates = Tool.make("StreamDates", {
+  description: "Stream dates.",
+  parameters: {},
+  success: Schema.Struct({ at: Schema.DateFromString }),
+});
 
 const toolset = effectToolkitToAiSdkToolset({
   toolkit: TestToolkit,
@@ -67,7 +87,11 @@ describe("effectToolkitToAiSdkToolset", () => {
     Effect.gen(function* () {
       const tools = yield* toolset;
 
-      expect(Object.keys(tools)).toStrictEqual(["GetCircles", "GetConversations"]);
+      expect(Object.keys(tools)).toStrictEqual([
+        "GetCircles",
+        "GetConversations",
+        "FailExpectedly",
+      ]);
     }),
   );
 
@@ -93,4 +117,43 @@ describe("effectToolkitToAiSdkToolset", () => {
       expect(seen).toStrictEqual(["call_1"]);
     }),
   );
+  it("encodes declared failures as stable JSON errors", async () => {
+    const tools = await Effect.runPromise(toolset);
+
+    await expect(tools.FailExpectedly.execute?.({}, {} as never)).rejects.toThrow(
+      JSON.stringify({
+        error: { code: "NOT_FOUND", path: "missing.ts", _tag: "ExpectedToolError" },
+      }),
+    );
+  });
+});
+
+describe("effectStreamToolToAiSdkTool", () => {
+  it("validates and encodes every preliminary output", async () => {
+    const streamTool = effectStreamToolToAiSdkTool({
+      tool: StreamDates,
+      handle: () =>
+        Effect.succeed(
+          Stream.fromIterable([
+            { at: new Date("2026-08-28T10:00:00.000Z") },
+            { at: new Date("2026-08-28T11:00:00.000Z") },
+          ]),
+        ),
+      runtime: Runtime.defaultRuntime,
+      transformToolEffect: identity,
+    });
+
+    const result = streamTool.execute?.({}, {} as never);
+    const iterable = result as AsyncIterable<unknown> | undefined;
+
+    expect(result).not.toBeInstanceOf(Promise);
+    expect(typeof iterable?.[Symbol.asyncIterator]).toBe("function");
+
+    const values = await Array.fromAsync(iterable as AsyncIterable<unknown>);
+
+    expect(values).toStrictEqual([
+      { at: "2026-08-28T10:00:00.000Z" },
+      { at: "2026-08-28T11:00:00.000Z" },
+    ]);
+  });
 });

@@ -73,6 +73,7 @@ describe("AgentErrorCard", () => {
     render(AgentErrorCard, { props: { data: error({ phase: "recovered" }) } });
 
     expect(screen.getByTestId("agent-error-recovered")).toBeTruthy();
+    expect(screen.getByText("Anthropic is overloaded. Recovered.")).toBeTruthy();
     expect(screen.queryByTestId("agent-error-card")).toBeNull();
   });
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { ConfigProvider, Effect, Layer, Ref } from "effect";
 import { afterEach, vi } from "vitest";
+import { AnalyticsService } from "#services/analytics/index";
 import { Composio } from "#services/composio/index";
 import { reconcileGithubInstallation } from "#services/integrations/reconcileGithubInstallation";
 import { RedisClientService } from "#services/redis";
@@ -56,6 +57,7 @@ const prismaLayer = ({ metadata, writes }: Recorder) =>
 const unusedRefreshServices = Layer.mergeAll(
   Layer.succeed(RedisClientService, {} as unknown as RedisClientService),
   Layer.succeed(Composio, {} as unknown as Composio),
+  Layer.succeed(AnalyticsService, {} as unknown as AnalyticsService),
 );
 
 const run = (recorder: Recorder, requested: boolean) =>

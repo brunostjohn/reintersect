@@ -160,7 +160,7 @@ describe("AgentConversationRow", () => {
   it("warns on a conversation whose last response failed", () => {
     renderRow({ ...CONVERSATION, hasError: true });
 
-    expect(screen.getByLabelText("Last response failed")).toBeTruthy();
+    expect(screen.getByLabelText("Last reply failed")).toBeTruthy();
   });
 
   it("shows the model, effort, and message count in the meta line", () => {
@@ -235,7 +235,7 @@ describe("AgentConversationRow", () => {
   it("prefers the streaming status over the warning while a new turn is running", () => {
     renderRow({ ...CONVERSATION, hasError: true, ongoingStreamId: "stream-1" });
 
-    expect(screen.queryByLabelText("Last response failed")).toBeNull();
+    expect(screen.queryByLabelText("Last reply failed")).toBeNull();
     expect(screen.getByText("Responding")).toBeTruthy();
   });
 

@@ -18,8 +18,8 @@
     <ResponsiveDialog.Header>
       <ResponsiveDialog.Title>Remove {toolkitName}?</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
-        Your {agentNoun.lowerPlural} will lose access to {toolkitName}, and the credentials Composio
-        stored are deleted. You can connect it again at any time.
+        Your {agentNoun.lowerPlural} lose access to {toolkitName} and its stored credentials are
+        deleted. You can connect it again at any time.
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>

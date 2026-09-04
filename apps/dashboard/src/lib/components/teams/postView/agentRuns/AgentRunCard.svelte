@@ -18,6 +18,7 @@
     getFailedSummary,
     getRunSummary,
   } from "$lib/components/agents/messages/chainSummary";
+  import { getToolUsage } from "$lib/components/agents/parts/activity";
   import { useToolkitNames } from "$lib/components/agents/parts/useToolkitNames.svelte";
   import { useToolProviders } from "$lib/components/agents/parts/useToolProviders.svelte";
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
@@ -113,6 +114,7 @@
 
   const facts = $derived(getRunFacts(message));
   const toolProviders = useToolProviders(() => facts.toolSlugs);
+  const toolUsage = $derived(getToolUsage(toolProviders.entries));
   const connectedToolkits = useToolkitNames(() => facts.connectedSlugs);
 
   const pendingTool = $derived(getPendingClientTool(message));
@@ -142,7 +144,7 @@
 
     const activity = getLatestActivity({
       message,
-      providers: toolProviders.providers,
+      entries: toolProviders.entries,
       metadataReady: toolProviders.ready,
       toolkitName: connectedToolkits.nameFor,
     })?.label;
@@ -169,9 +171,10 @@
           outcome?.sentence ??
           getRunSummary({
             durationMs: displayedMs,
-            usedApps: toolProviders.providers.map(({ name }) => name),
-            totalCalls: facts.totalCalls,
-            connectedApps: connectedToolkits.names,
+            usedApps: toolUsage.connectedAppProviders.map(({ name }) => name),
+            totalCalls: toolUsage.connectedAppCalls,
+            webSearchCalls: toolUsage.webSearchCalls,
+            connectedApps: connectedToolkits.connectedNames,
             questionCount: facts.questionCount,
           });
 
@@ -237,14 +240,14 @@
         placeholderClass="text-[8px]"
       />
 
-      <span class="hidden shrink-0 text-[13px] leading-5 text-muted-foreground @xs:inline">
+      <span class="hidden shrink-0 text-[13px] leading-5 text-muted-foreground @md:inline">
         {ownerName}
       </span>
 
       <Timestamp
         time={run.createdAt}
         size="xs"
-        class="shrink-0 min-w-12 max-w-24 w-full flex items-center justify-center tabular-nums"
+        class="shrink-0 whitespace-nowrap tabular-nums @md:min-w-12 @md:max-w-24 @md:w-full @md:flex @md:items-center @md:justify-center"
       />
     </a>
 
@@ -290,7 +293,7 @@
         {run}
         {postId}
         {teamId}
-        {turnActive}
+        {phase}
         onStop={() => void generation.stop()}
         onDelete={() => onDelete(run.id)}
       />

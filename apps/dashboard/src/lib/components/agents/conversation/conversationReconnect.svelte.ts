@@ -1,10 +1,7 @@
 import type { ConversationSession } from "./conversationSession.svelte";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
+import { StreamReconnectScheduler } from "$lib/components/agents/stream";
 import { dev } from "$lib/utils";
-
-export const RECONNECT_SETTLE_DELAY_MS = 1500;
-export const RECONNECT_BACKOFF_STEP_MS = 1000;
-export const RECONNECT_MAX_ATTEMPTS = 5;
 
 interface ConversationReconnectInputs {
   session: () => ConversationSession;
@@ -13,45 +10,29 @@ interface ConversationReconnectInputs {
 }
 
 export class ConversationReconnect {
-  readonly #isChatIdle;
   readonly #reconnectAttempts;
+  readonly #scheduler;
   readonly #hasExhaustedReconnects;
 
   constructor({ session, ongoingStreamId, isStopping }: ConversationReconnectInputs) {
-    this.#isChatIdle = $derived(
-      session().chat.status === "ready" || session().chat.status === "error",
-    );
     this.#reconnectAttempts = $derived(
       session().reconnects.streamId === ongoingStreamId() ? session().reconnects.attempts : 0,
     );
+    this.#scheduler = new StreamReconnectScheduler({
+      streamId: ongoingStreamId,
+      attempts: () => this.#reconnectAttempts,
+      isChatIdle: () => session().chat.status === "ready" || session().chat.status === "error",
+      isAttached: () => session().isAttachedToStream,
+      isSuspended: isStopping,
+      recordAttempt: (record) => {
+        session().reconnects = record;
+      },
+      attach: () => session().attachToStream(),
+    });
     this.#hasExhaustedReconnects = $derived(
       (dev && agentDevtoolsSeam.store?.forceExhaustedReconnects === true) ||
-        (ongoingStreamId() !== null &&
-          this.#isChatIdle &&
-          this.#reconnectAttempts >= RECONNECT_MAX_ATTEMPTS),
+        this.#scheduler.hasExhaustedAttempts,
     );
-
-    $effect(() => {
-      if (session().isAttachedToStream) return;
-
-      const streamId = ongoingStreamId();
-
-      if (streamId === null || !this.#isChatIdle) return;
-      if (this.#hasExhaustedReconnects || isStopping()) return;
-
-      const active = session();
-      const attempts = this.#reconnectAttempts;
-
-      const timer = setTimeout(
-        () => {
-          active.reconnects = { streamId, attempts: attempts + 1 };
-          active.attachToStream();
-        },
-        RECONNECT_SETTLE_DELAY_MS + attempts * RECONNECT_BACKOFF_STEP_MS,
-      );
-
-      return () => clearTimeout(timer);
-    });
   }
 
   get reconnectAttempts() {

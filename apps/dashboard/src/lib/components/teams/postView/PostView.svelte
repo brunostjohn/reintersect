@@ -33,6 +33,8 @@
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
+  import ConversationNudge from "$lib/components/teams/postView/nudges/ConversationNudge.svelte";
+  import { useConversationNudges } from "$lib/components/teams/postView/nudges/useConversationNudges.svelte";
   import { providePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import {
     type PostExecuteOpenOptions,
@@ -129,8 +131,10 @@
     open: openExecuteDialog,
   }));
 
+  const nudges = useConversationNudges(() => post);
+
   const handleUpdateDecision = (resolutionNote?: JSONContent) =>
-    decisions.resolve({ mode: "resolve", resolutionNote });
+    decisions.resolve({ mode: "resolve", resolutionNote }, "update_dialog");
 
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
@@ -223,7 +227,8 @@
             class="text-2xl font-semibold tracking-tight sm:text-3xl"
           />
 
-          <DecisionBlock />
+          <DecisionBlock teamId={post.teamId} />
+          <ConversationNudge {nudges} kind="decide" />
 
           <MaybeStaticContent
             {...testIdProps("postContent")}
@@ -235,6 +240,7 @@
           />
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
+          <ConversationNudge {nudges} kind="execute" />
         {/if}
 
         {#if !isEditing}

@@ -1,25 +1,48 @@
 <script lang="ts">
   import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ComposerAttachments } from "./composerAttachments.svelte";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
+  import ListPlusIcon from "@lucide/svelte/icons/list-plus";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import SquareIcon from "@lucide/svelte/icons/square";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
+  import { cmdOrCtrl } from "$lib/hooks/isMac.svelte";
+  import AttachmentMenu from "./AttachmentMenu.svelte";
+  import AttachmentRail from "./AttachmentRail.svelte";
   import { getComposerAction } from "./composerAction";
   import ModelSelector from "./ModelSelector.svelte";
   import NoModelProvider from "./NoModelProvider.svelte";
+
+  const SEND_ACTION_LABELS = {
+    send: "Send message",
+    queue: "Queue message",
+    stop: "Stop generating",
+    stopping: "Stop generating",
+  } as const;
+  const QUEUE_HINT = `Enter to queue · ${cmdOrCtrl}+Enter to send now`;
+  const QUEUE_ONLY_HINT = "Enter to queue";
 
   interface Props {
     core: ConversationCore;
     tiptap: TiptapController;
     onSubmit?: () => void;
     disablePromptSubmit?: boolean;
+    attachments: ComposerAttachments;
+    dropActive?: boolean;
   }
 
-  const { core, tiptap, onSubmit = () => {}, disablePromptSubmit = false }: Props = $props();
+  const {
+    core,
+    tiptap,
+    attachments,
+    dropActive = false,
+    onSubmit = () => {},
+    disablePromptSubmit = false,
+  }: Props = $props();
 
   const chatId = $derived(core.conversationId);
   const modelVendor = $derived(core.modelVendor);
@@ -60,10 +83,23 @@
     getComposerAction({
       isGenerating: core.generation.isGenerating,
       isStopping: core.generation.isStopping,
+      isCompacting: core.isCompacting,
       hasPrompt: !tiptap.isBlank,
-      runningTriggeredByOther: core.generation.isGenerating && !core.runTriggeredByMe,
+      hasAttachments: attachments.hasAttachments,
     }),
   );
+
+  const hasFailedUpload = $derived(attachments.items.some((item) => item.status === "failed"));
+  const uploadsUnfinished = $derived(attachments.hasAttachments && !attachments.isReady);
+
+  const sendTitle = $derived.by(() => {
+    if (action === "stop" || action === "stopping") return undefined;
+    if (hasFailedUpload) return "Retry or remove the failed attachments before sending";
+    if (uploadsUnfinished) return "Attachments are still uploading";
+    if (action === "queue") return core.composerSend.canSteer ? QUEUE_HINT : QUEUE_ONLY_HINT;
+
+    return undefined;
+  });
 
   const handleSubmit = () => {
     onSubmit();
@@ -99,10 +135,14 @@
   <ClientToolResolver {clientTools} {chatId} startedByMe={turnStartedByMe} />
 {:else}
   <div
-    class="border-input bg-popover cursor-text relative z-10 w-full rounded-3xl border p-0 shadow-xs bg-opacity-50 backdrop-blur-xl dark:backdrop-brightness-50 backdrop-saturate-150 border-opacity-75"
+    class={[
+      "border-input bg-popover cursor-text relative z-10 w-full rounded-3xl border p-0 shadow-xs bg-opacity-50 backdrop-blur-xl dark:backdrop-brightness-50 backdrop-saturate-150 border-opacity-75 transition-[box-shadow] duration-150",
+      dropActive && "ring-ring/40 ring-2 ring-inset",
+    ]}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="flex flex-col pt-1" onpointerdown={focusPromptFromChrome}>
+      <AttachmentRail {attachments} {dropActive} />
       {#if editorReady}
         <Tiptap
           controller={tiptap}
@@ -116,14 +156,17 @@
         </div>
       {/if}
       <div class="mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">
-        <div class="flex min-w-0 items-center gap-2 ml-auto">
+        <AttachmentMenu {attachments} />
+        <div class="ml-auto flex min-w-0 items-center gap-2">
           <ModelSelector {onModelChange} {chatId} />
 
           <Button
             size="icon"
-            aria-label={action === "send" ? "Send message" : "Stop generating"}
+            aria-label={SEND_ACTION_LABELS[action]}
+            title={sendTitle}
             disabled={action === "stopping" ||
-              (action === "send" && (tiptap.isBlank || disablePromptSubmit))}
+              ((action === "send" || action === "queue") &&
+                ((!attachments.hasAttachments && tiptap.isBlank) || disablePromptSubmit))}
             onclick={handleAction}
             class="size-9 shrink-0 rounded-full"
           >
@@ -131,6 +174,8 @@
               <LoaderCircleIcon class="h-[18px] w-[18px] animate-spin" />
             {:else if action === "stop"}
               <SquareIcon class="h-[18px] w-[18px] fill-current" />
+            {:else if action === "queue"}
+              <ListPlusIcon class="h-[18px] w-[18px]" />
             {:else}
               <ArrowUpIcon class="h-[18px] w-[18px]" />
             {/if}

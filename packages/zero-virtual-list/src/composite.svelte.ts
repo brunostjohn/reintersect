@@ -13,6 +13,7 @@ export class CompositeRows<TRow> {
   readonly #run: RowRun<TRow>;
   readonly #keyOf: (row: TRow) => RowKey;
   readonly #tailRows: () => readonly TRow[];
+  #composedTail: readonly TRow[] = [];
   readonly #tail: readonly TRow[];
   readonly #tailLength: number;
   readonly #tailSignature: string;
@@ -22,8 +23,20 @@ export class CompositeRows<TRow> {
     this.#keyOf = keyOf;
     this.#tailRows = tailRows;
     this.#tail = $derived.by(() => {
-      const rows = this.#tailRows();
-      return rows.length === 0 ? rows : rows.filter((row) => !this.#run.hasKey(this.#keyOf(row)));
+      const live = this.#tailRows().filter((row) => !this.#run.hasKey(this.#keyOf(row)));
+      const liveKeys = new Set(live.map((row) => this.#keyOf(row)));
+      const composedKeys = new Set(this.#composedTail.map((row) => this.#keyOf(row)));
+
+      const handingOver = live.every((row) => composedKeys.has(this.#keyOf(row)));
+      const awaitingHandover = handingOver
+        ? this.#composedTail.filter(
+            (row) => !(liveKeys.has(this.#keyOf(row)) || this.#run.hasKey(this.#keyOf(row))),
+          )
+        : [];
+
+      this.#composedTail = awaitingHandover.length === 0 ? live : [...awaitingHandover, ...live];
+
+      return this.#composedTail;
     });
     this.#tailLength = $derived(this.#tail.length);
     this.#tailSignature = $derived(

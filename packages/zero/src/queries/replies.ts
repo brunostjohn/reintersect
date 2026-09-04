@@ -1,3 +1,4 @@
+import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -6,8 +7,11 @@ import {
   hasAccess,
   hasAccessToTeam,
   inAccessiblePost,
+  inAccessibleTeam,
   myCommentSub,
 } from "#helpers/index";
+
+const AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT = 2;
 
 export const repliesQueries = {
   threadNotificationMute: defineQuery(
@@ -51,4 +55,15 @@ export const repliesQueries = {
       )
       .one(),
   ),
+  authoredByMe: defineQuery(
+    Schema.Struct({ limit: Schema.optional(Schema.Number) }),
+    ({ args: { limit }, ctx }) =>
+      builder.teamMessageBoardPostComment
+        .where("authorId", "=", ctx.memberId)
+        .whereExists("post", inAccessibleTeam(ctx))
+        .orderBy("createdAt", "desc")
+        .limit(limit ?? AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT),
+  ),
 };
+
+export type AuthoredByMeRepliesResult = QueryResultType<typeof repliesQueries.authoredByMe>;

@@ -7,6 +7,9 @@ import type {
   AuthRouteDecision,
   OnboardingRouteDecision,
 } from "$lib/components/authGuard/types";
+import { Array, Option } from "effect";
+import { isJoinOfferSnoozed } from "$lib/components/onboarding/joinOfferSnooze";
+import { JOINER_STEPS, optionalStepPaths, stepsForFlow } from "$lib/components/onboarding/steps";
 
 export type {
   AuthContext,
@@ -17,6 +20,7 @@ export type {
   AuthRedirectTarget,
   AuthRouteDecision,
   AuthRouteRedirectTarget,
+  DomainJoinOffer,
   OnboardingRouteDecision,
   OnboardingRouteRedirectTarget,
 } from "$lib/components/authGuard/types";
@@ -43,6 +47,10 @@ export const getAuthRedirectDestination = (
   }
 
   if (inviteId) return { reason: "no_member", targetPath: "/onboarding/join-workspace" };
+
+  if (data?.domainJoinOffer && !isJoinOfferSnoozed(data.domainJoinOffer.organizationId)) {
+    return { reason: "domain_join_offer", targetPath: "/onboarding/join-offer" };
+  }
 
   if (!hasActiveOrganization(data)) {
     return hasAnyOrganization(data)
@@ -87,6 +95,7 @@ export const getAuthGuardContext = (data: AuthGuardData | undefined): AuthContex
   intercomHash: data?.intercomHash,
   intercomToken: data?.intercomToken,
   meilisearchToken: data?.meilisearchToken,
+  usesPublicEmailDomain: data?.usesPublicEmailDomain ?? false,
   activeSubscription: data?.activeSubscription,
   subscriptions: data?.subscriptions ?? [],
 });
@@ -125,15 +134,48 @@ export const getAuthRouteDecision = (
   return { status: "redirect", targetPath: destination.targetPath };
 };
 
+const COMPLETED_REQUIRED_PATHS = ["/onboarding/you", "/onboarding/workspace"];
+
+const trimTrailingSlash = (path: string) => path.replace(/\/+$/, "");
+
+const isResumableOnboardingPath = (steps: ReturnType<typeof stepsForFlow>, currentPath: string) =>
+  Array.some(
+    [...optionalStepPaths(steps), ...optionalStepPaths(JOINER_STEPS)],
+    (path) => path === trimTrailingSlash(currentPath),
+  );
+
+const isCompletedRequiredPath = (currentPath: string) =>
+  Array.some(COMPLETED_REQUIRED_PATHS, (path) => path === trimTrailingSlash(currentPath));
+
+const firstOptionalStepPath = (steps: ReturnType<typeof stepsForFlow>) =>
+  Array.findFirst(steps, (step) => !step.required).pipe(
+    Option.map((step) => step.path),
+    Option.getOrElse(() => "/onboarding/team" as const),
+  );
+
 export const getOnboardingRouteDecision = (
   data: AuthGuardData | undefined,
   currentPath: string,
   inviteId?: string,
 ): OnboardingRouteDecision => {
   const destination = getAuthRedirectDestination(data, inviteId);
+  const ownerSteps = stepsForFlow("owner", data?.usesPublicEmailDomain === true);
+  const normalizedPath = trimTrailingSlash(currentPath);
 
-  if (destination.targetPath === "/" && currentPath === "/onboarding/invite-team") {
+  if (
+    destination.targetPath === "/" &&
+    data?.usesPublicEmailDomain === true &&
+    normalizedPath === "/onboarding/domain"
+  ) {
+    return { status: "redirect", inviteId, targetPath: "/onboarding/team" };
+  }
+
+  if (destination.targetPath === "/" && isResumableOnboardingPath(ownerSteps, normalizedPath)) {
     return { status: "ready", inviteId };
+  }
+
+  if (destination.targetPath === "/" && isCompletedRequiredPath(normalizedPath)) {
+    return { status: "redirect", inviteId, targetPath: firstOptionalStepPath(ownerSteps) };
   }
 
   if (destination.targetPath.startsWith("/onboarding/") && currentPath === destination.targetPath) {

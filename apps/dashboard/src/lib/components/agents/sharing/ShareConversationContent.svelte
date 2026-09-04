@@ -125,7 +125,7 @@
       >
         {#if isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Sharing...
+          Sharing…
         {:else}
           Share
         {/if}

@@ -62,7 +62,7 @@
 
     return names;
   });
-  const typingText = $derived(`${subjectText} ${displayText}...`);
+  const typingText = $derived(`${subjectText} ${displayText}…`);
   const animationItems = $derived<AnimationItem[]>([
     ...avatarsToShow.map((member, index) => ({
       id: member.id,

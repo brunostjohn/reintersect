@@ -13,8 +13,9 @@ export * from "$lib/analytics/types";
 
 let context: FrontendAnalyticsContext = {};
 
-const isProductionDeployment = import.meta.env.APP_DEPLOYMENT_ENV === "production";
-const analyticsEnvironment = isProductionDeployment ? "production" : "development";
+const deploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV ?? "undeployed";
+const isDeployed = deploymentEnvironment !== "undeployed";
+const analyticsEnvironment = deploymentEnvironment === "production" ? "production" : "development";
 
 const analyticsAppVersion = import.meta.env.VITE_APP_VERSION || "unspecified";
 
@@ -73,7 +74,7 @@ export const clearAnalyticsContext = () => {
 };
 
 const capture = <E extends FrontendAnalyticsEvent>(event: E, ...[properties]: CaptureArgs<E>) => {
-  if (!(browser && !building && isProductionDeployment)) return;
+  if (!(browser && !building && isDeployed)) return;
 
   posthog.capture(
     event,

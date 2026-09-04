@@ -1,67 +1,49 @@
 import { describe, expect, it } from "vitest";
 import { getComposerAction } from "$lib/components/agents/composer/composerAction";
 
+const idle = {
+  isGenerating: false,
+  isStopping: false,
+  isCompacting: false,
+  hasPrompt: false,
+  hasAttachments: false,
+};
+
 describe("getComposerAction", () => {
-  it("offers to stop a generation the user is not replying to", () => {
-    expect(getComposerAction({ isGenerating: true, isStopping: false, hasPrompt: false })).toBe(
-      "stop",
-    );
+  it("offers to stop a generation when nothing is typed or attached", () => {
+    expect(getComposerAction({ ...idle, isGenerating: true })).toBe("stop");
   });
 
-  it("stays a plain send button once the user has typed a reply", () => {
-    expect(getComposerAction({ isGenerating: true, isStopping: false, hasPrompt: true })).toBe(
-      "send",
-    );
+  it("queues once the user has typed while a generation runs", () => {
+    expect(getComposerAction({ ...idle, isGenerating: true, hasPrompt: true })).toBe("queue");
+  });
+
+  it("queues an attachment-only composer while a generation runs", () => {
+    expect(getComposerAction({ ...idle, isGenerating: true, hasAttachments: true })).toBe("queue");
   });
 
   it("reports the pending stop whatever else is true", () => {
-    expect(getComposerAction({ isGenerating: true, isStopping: true, hasPrompt: false })).toBe(
-      "stopping",
-    );
-    expect(getComposerAction({ isGenerating: true, isStopping: true, hasPrompt: true })).toBe(
-      "stopping",
-    );
+    expect(getComposerAction({ ...idle, isGenerating: true, isStopping: true })).toBe("stopping");
+    expect(
+      getComposerAction({ ...idle, isGenerating: true, isStopping: true, hasPrompt: true }),
+    ).toBe("stopping");
+    expect(
+      getComposerAction({ ...idle, isGenerating: true, isStopping: true, hasAttachments: true }),
+    ).toBe("stopping");
+  });
+
+  it("queues a typed prompt while the context is compacting and never offers a stop", () => {
+    expect(getComposerAction({ ...idle, isCompacting: true, hasPrompt: true })).toBe("queue");
+    expect(getComposerAction({ ...idle, isCompacting: true })).toBe("send");
+  });
+
+  it("queues an attachment-only composer while the context is compacting", () => {
+    expect(getComposerAction({ ...idle, isCompacting: true, hasAttachments: true })).toBe("queue");
   });
 
   it("sends when nothing is running", () => {
-    expect(getComposerAction({ isGenerating: false, isStopping: false, hasPrompt: true })).toBe(
-      "send",
-    );
-    expect(getComposerAction({ isGenerating: false, isStopping: false, hasPrompt: false })).toBe(
-      "send",
-    );
-  });
-
-  it("stays a stop button while someone else's generation runs, even with a typed reply", () => {
-    expect(
-      getComposerAction({
-        isGenerating: true,
-        isStopping: false,
-        hasPrompt: true,
-        runningTriggeredByOther: true,
-      }),
-    ).toBe("stop");
-  });
-
-  it("keeps stop-then-send for the caller's own running generation", () => {
-    expect(
-      getComposerAction({
-        isGenerating: true,
-        isStopping: false,
-        hasPrompt: true,
-        runningTriggeredByOther: false,
-      }),
-    ).toBe("send");
-  });
-
-  it("never blocks sending when nothing is running in a shared conversation", () => {
-    expect(
-      getComposerAction({
-        isGenerating: false,
-        isStopping: false,
-        hasPrompt: true,
-        runningTriggeredByOther: false,
-      }),
-    ).toBe("send");
+    expect(getComposerAction({ ...idle, hasPrompt: true })).toBe("send");
+    expect(getComposerAction({ ...idle, hasAttachments: true })).toBe("send");
+    expect(getComposerAction(idle)).toBe("send");
   });
 });

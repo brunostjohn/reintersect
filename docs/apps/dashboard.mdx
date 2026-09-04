@@ -299,8 +299,169 @@ only the Portless dashboard origin.
   `state`, `data`, and `params` are raw credentials and are excluded permanently;
   `connections.test.ts` asserts the exact response shape so a future field addition cannot leak them
   by accident.
-- `/auth/**` auth flows.
-- `/onboarding/**` onboarding flows.
+- `/auth/**` auth flows. `/auth/otp` renders `DomainWorkspaceBadge` when `POST /auth/waitlist/add`
+  came back with a `domainWorkspace`, carried across the navigation in `page.state`. The badge shows
+  the workspace avatar, "You'll join `<name>` once you're in", and a member count, so a new signup on
+  a claimed email domain knows where they are about to land before they type the code. The field is
+  `null` for an address that already has an account, so the badge never appears for a returning user.
+- `/integrations/complete` the landing tab for a workspace integration OAuth round trip. It reads
+  `provider` from the query string for its title, calls `window.close()` on mount, and otherwise
+  shows "Connected. You can close this tab." with a link back to `/onboarding/tools` for a
+  browser that refuses to close it. `integrationCompletePath` in
+  `$lib/components/onboarding/integrations/useIntegrationConnect.svelte.ts` builds the `returnTo`
+  handed to `IntegrationsRPC.BeginWorkspaceIntegration`.
+- `/onboarding/**` the setup wizard. `/onboarding` redirects to `/onboarding/you`. Step routes are
+  `you`, `workspace`, `domain`, `team`, `tools`, and `plan`; `join-workspace` (invite acceptance)
+  and `join-offer` sit alongside them without being steps. The optional step routes live in the
+  `(steps)` route group, whose layout mounts `ZeroInit` and `OnboardingRoleSync`; `you` and
+  `workspace` render outside it, so a fresh account never opens a Zero connection before its
+  workspace exists and the workspace form is not remounted mid-submit by a member appearing.
+
+  `$lib/components/onboarding/steps.ts` is the single registry. Two flows read from it: the owner
+  flow normally runs all six, while `JOINER_STEPS` runs `you`, `plan`, `tools`. When auth data marks
+  `usesPublicEmailDomain`, the owner flow omits `domain` and rebuilds the remaining five indices, so
+  Workspace advances to Team and Team's Back action returns to Workspace. `resolveOnboardingFlow` picks
+  `joiner` for a member whose role is not `owner`, and treats an unresolved role as `owner`. Each
+  definition yields a `slug`, a zero-based `index`, a `/onboarding/<slug>` `path`, a `label` for the
+  progress rail, and `required`; only `you` and `workspace` are required, and `optionalStepPaths`
+  feeds the auth guard the resumable set so a finished user can walk back into a skipped step without
+  being bounced home. A finished user who lands on `you` or `workspace` (a reload during the wizard,
+  a stale tab) is forwarded to the first eligible optional step: Domain for a company address or Team
+  for a public provider address. A direct `/onboarding/domain` visit also redirects public-provider
+  owners to Team before the claim screen renders.
+
+  `useOnboardingFlow` (`useOnboardingFlow.svelte.ts`) is the per-layout state, provided once from
+  `/onboarding/+layout.svelte` through `provideOnboardingFlow()`. It derives the flow, the current
+  step from `page.url.pathname`, and `isFirst` / `isLast`, and owns navigation: `continue` and `skip`
+  advance to the next step or to `finishPath`, `back` goes to the previous step, and `finishLater`
+  leaves the wizard. `finishPath` is `ONBOARDING_FINISH_PATH` (`/circles/general`) unless
+  `sessionStorage` holds a same-origin override under `reintersect::onboarding::finishPath`. A member
+  who resolves to `joiner` while standing on an owner-only step, or a public-provider owner who lands
+  on Domain, is redirected forward through `redirectTarget` rather than being left on a page their
+  flow does not contain.
+
+  Every transition captures an analytics event with `step`, `flow`, and `step_index`:
+  `onboarding_step_viewed` fires once per step from `OnboardingShell` (guarded by the last viewed
+  slug, so a re-render does not re-fire it), `onboarding_step_completed` on continue, and
+  `onboarding_step_skipped` on skip. Automatically omitted Domain steps emit neither the viewed nor
+  skipped event; `onboarding_completed.total_steps` reflects the five-step owner flow instead.
+
+  `/onboarding/join-offer` renders `JoinOfferCard` from the `domainJoinOffer` on the auth data and
+  redirects to `/` once the offer is gone. `getAuthRedirectDestination` sends anyone with a live
+  offer here (reason `domain_join_offer`) after onboarding is complete and before the workspace and
+  subscription checks. The card captures `domain_join_offer_shown`, then
+  `domain_join_offer_accepted` or `domain_join_offer_dismissed`, both carrying `workspace_id`, and
+  calls `DomainJoinRPC` for the write. See [Auth and authorization](/architecture/auth).
+
+## Sidebar setup checklist
+
+`$lib/components/setup` owns the setup checklist model and its Home block; `$lib/components/ui/sidebar/setup`
+renders the compact sidebar nudge. `items.ts` is a pure derivation: `deriveSetupItems(signals)` turns a
+`SetupSignals` record into the ordered `SetupItem` list (label, one-line `hint`, `href`, `done`, and a
+`part`), so the rules are unit-testable without a Zero client. Owners get plan, invite, integrations
+(done once GitHub or Linear is active), connectors, first post, decision, and a claim-your-domain item
+that disappears once `domainClaimed` is true; joiners get plan, connectors, first post, and decision.
+Both tool items link to `/onboarding/tools`, connectors to its `#connectors` section. The first-post
+item allows for seeded content: an owner needs more than one authored post, a joiner needs at least
+one, and either is satisfied by one authored reply. The decision item is done once the member has
+resolved a decision (`queries.decisions.resolvedByMe`).
+
+Every item belongs to one of three parts, `talk` (invite, domain), `decide` (first post, decision), or
+`act` (plan, integrations, connectors); `SETUP_PARTS`, `itemsForPart`, and the part copy in `parts.ts`
+carry that grouping.
+
+`useSetupChecklist.svelte.ts` collects the signals from Zero (`orgs.current`, `orgs.orgMembers`,
+`orgs.pendingInvitations` for admins and owners, `ai.modelProviders`, `posts.authoredByMe`,
+`replies.authoredByMe`, `decisions.resolvedByMe`) plus the scoped connection stores, and gates
+rendering on `ready` so nothing flashes a wrong count while queries are still filling. Dismissal writes
+`member.dismissSetupChecklist` and is read back from `member.setupChecklistDismissedAt`, so hiding the
+list is a synchronized per-member fact rather than browser state.
+
+On Home (`/`) the list renders as `HomeSetup`, a compact bordered block: one header line
+("Set up <workspace>", the count, an X) and one row per part. From `sm` each row is a 24px disc in the
+part's tint (Talk blue, Decide amber, Act emerald, the same meanings as the Discuss, Decide, and Do
+starter tints) holding the part icon, the part name, and the part's open steps as chips (step icon in
+the part tint, the label, the hint as the chip's `title`). Below `sm` the same parts form an
+accordion: each part is a tappable header line with its count, the first part with open steps starts
+expanded, one part is open at a time, and its steps are full-width rows. A part whose steps are all
+done switches on: the disc turns solid in its tint and shows a check, and its "on" line replaces the
+steps. A part with no steps for the current flow (Talk for joiners) reads as on. Once the last item
+completes the block stays for the rest of the session in its finished state, then hides. The
+first-post item names the General circle from `queries.circles.findBySlug` and carries it in
+`SetupItem.circle`; `labelSegments` splits the label so the circle's emoji renders in an
+`aria-hidden` span right before its name ("Create a conversation in 💬 General"), and without the
+circle (the dev seed has none) the label falls back to "General". `stepVisuals.ts` is the one icon
+map per item and reuses the Settings icons (Blocks for integrations, Workflow for connectors, Mail
+for invites); `parts.ts` holds the tint classes. Colour lives on Home only. Everywhere except Home the
+sidebar shows `SetupChecklist` pinned outside `Sidebar.Content`, between the scrolling nav lists and
+the account row, so it stays put while the lists scroll: the label carrying a pastel gradient wash,
+a 2px rail with the count, the next three open items with muted step icons, and a "See all steps"
+link to Home. The group is capped at `40dvh` and only its rows scroll, so a short viewport keeps its
+nav. The wizard shell shows the step icon in a neutral 36px disc beside each title.
+Analytics: `setup_checklist_shown` and `setup_checklist_completed` (both with `surface`),
+`setup_checklist_item_clicked` (`item`), and `setup_checklist_dismissed` (`open_items`).
+
+The wizard captures `onboarding_step_viewed`, `onboarding_step_completed`, `onboarding_step_skipped`,
+`onboarding_back_clicked`, and `onboarding_finish_later_clicked` (all with `step`, `flow`,
+`step_index`), `onboarding_completed` (`flow`, `skipped_steps`, `total_steps`), the domain outcome
+(`onboarding_domain_claimed`, `onboarding_domain_claim_failed`), `onboarding_invites_sent`, the tool
+outcomes (`onboarding_tool_connect_clicked`, `onboarding_tool_connected`,
+`onboarding_tool_connect_failed` with `tool`, `kind`, `scope`), `onboarding_browse_connectors_clicked`,
+the GitHub payoff (`onboarding_github_repositories_shown`, `onboarding_github_repo_setup_clicked`), and
+the plan step (`onboarding_plan_provider_selected`, `onboarding_plan_connected`). The backend owns
+`user_onboarded`, the `workspace_domain_*` events, `connection_*`, and `model_provider_*`.
+
+## Conversation nudges
+
+`$lib/components/teams/postView/nudges` holds two quiet one-line prompts inside the post view, each
+shown only while a real trigger is met and only until the member reaches the milestone it points at.
+`nudgeTriggers.ts` is a rune-free derivation: `resolveNudge(signals)` returns `decide`, `execute`, or
+`null`, and `commenterSentence` builds the "Ana and Sam have weighed in." line from the post's top
+commenters (capped at three by the recompute job, so the copy never implies completeness). Decide
+needs the decisions flag, no decision, no run pending, failed, or ever attempted, at least two
+replies from at least two commenters, a member who has never resolved a decision
+(`queries.decisions.resolvedByMe`), and no dismissal on the post. Execute needs a published decision,
+the agents flag, no execute conversation on the post yet, a member who has never executed
+(`queries.ai.executedByMe`, which deliberately counts soft-deleted runs), and no dismissal. Both go quiet for good once the member is
+more than fourteen days old and the workspace already has any visible decision
+(`queries.decisions.anyVisible`) or execute run (`queries.ai.anyExecuteVisible`), so a settled team is
+never nagged. Everything fails closed until the activation and workspace queries are complete, so
+nothing flashes on a cold open.
+
+`useConversationNudges.svelte.ts` wires the signals from `usePostDecisionState`, its own execute
+intent (source `nudge`, so `post_execute_started` attributes), and the member's dismissals from Zero
+(`queries.conversationNudges.dismissalsForPost`, one `MemberConversationNudgeDismissal` row per member,
+post, and nudge, written by `mutators.conversationNudges.dismiss`, so a dismissal follows the member
+across devices). The Decide action resolves straight away through
+`decisions.resolve({ mode: "resolve" }, "nudge")`, no dialog; Execute opens the execute dialog; when
+the model provider gate is blocked the line points at connecting a plan instead. `ConversationNudge`
+renders `NudgeCard`, a mid-weight dashed card in the slot the action will fill: a small icon disc
+(gavel or bot), a one-line title ("Ready to decide?" or "Decided. Hand it to an agent."), one muted
+line, and a neutral button plus X on the right. It is deliberately smaller than the decision card
+and larger than an agent run row. The decide card sits directly under `DecisionBlock`, so tapping
+Resolve lets the resolving card and then the decision replace it in place; the act card sits
+directly under `AgentRunsBlock`, where the run will appear. Events:
+`conversation_nudge_shown` (once per nudge and post per session), `conversation_nudge_clicked`, and
+`conversation_nudge_dismissed`, all with `nudge`, `post_id`, `circle_id`, `reply_count`,
+`top_commenter_count`, and `blocked_reason` when the gate blocked execution.
+
+## Workspace domain settings
+
+`WorkspaceDomainSettings` (`$lib/components/ui/settings/parts/organisation/domain`) renders under
+Workspace Profile, on `/settings/workspace/profile` and the matching settings dialog tab.
+`useWorkspaceDomain.svelte.ts` reads the claimed domain from the Zero `orgs.current` query and the
+caller's role from `useOrgPermissions`, so the card is role-shaped: admins see a read-only line
+stating the claimed domain and whether joining by domain is on, and owners get the controls. Anyone
+below admin sees nothing.
+
+For an unclaimed workspace the owner gets a domain input, an auto-join switch, and a claim button.
+Typing debounces into `PreviewWorkspaceDomain` so the reason line (invalid, public, mismatch, or
+already claimed) appears before the claim is attempted. For a claimed workspace the card states the
+domain, offers the auto-join switch, and puts release behind an `AlertDialog` confirmation. Failures
+are matched by tag and rendered as copy from `domainCopy.ts`; `NotWorkspaceOwner` has its own line
+because the server check in `requireOwner` is authoritative even when the UI thinks the caller is an
+owner. The onboarding `domain` step reuses the same RPC through `useDomainStep.svelte.ts` with its
+own copy file.
 
 ## Public lib exports
 
@@ -418,7 +579,12 @@ Current event groups:
 | Reactions | `post_reaction_selected`, `comment_reaction_selected` | Reaction added or removed from a chip or picker. |
 | Search | `search_performed`, `empty_state_shown` (`kind: "search_results"`) | Search runs; empty-state event fires when the query returns no hits. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
+| Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
+| Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |
 | Auth | `auth_guard_redirected` | `AuthGuard` redirects with `reason`, `target_path`, and optional `source_path`. |
+| Onboarding | `onboarding_step_viewed`, `onboarding_step_completed`, `onboarding_step_skipped` (`step`, `flow`, `step_index`) | A wizard step mounts, is continued past, or is skipped. |
+| Setup checklist | `setup_checklist_item_clicked` (`item`), `setup_checklist_dismissed` (`open_items`) | A member opens a checklist item, or hides the sidebar setup group. |
+| Domain join offer | `domain_join_offer_shown`, `domain_join_offer_accepted`, `domain_join_offer_dismissed` (`workspace_id`) | The claimed-domain join card mounts, is accepted, or is dismissed. |
 | Connection warnings | `zero_closed_shown`, `zero_error_shown`, `zero_offline_shown` | Sidebar surfaces a Zero connection warning. |
 | Billing warnings | `past_due_banner_shown` | Past-due banner renders in the sidebar. |
 | Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
@@ -495,7 +661,10 @@ parallel query and the Agents box would still land cold and shift the post. Each
 then warms its own destination on `pointerenter`/`focusin` through `claimConversationPrefetch` and
 `AgentConversationPrefetches`, exactly as `AgentConversationRow` does for the agents list, so
 clicking a run does not open a cold conversation. The claim set is shared with that list, so a
-conversation already warmed there is not warmed twice. The card passes its own `postId` as
+conversation already warmed there is not warmed twice. `AgentConversationPrefetches` warms the
+conversation row, the first events page, and `ai.queuedMessages`, which is the exact set a mount
+registers, so a warmed conversation sends zero desired-query changes on open; notification rows
+warm the same set for agent conversation targets through `useNotificationTargetPrefetch`. The card passes its own `postId` as
 `originPostId`, so the destination's `StartedFromChip` is warm on arrival too — until
 `posts.recent` lands, that chip has no `team.slug` and renders as a plain `<span>` rather than a
 link back to the post.
@@ -563,6 +732,16 @@ gap. The markdown root carries `pt-2` and zeroes its last child's bottom margin,
 above the text or progress update that follows it (`mb-2` plus that `pt-2`) but only 8px below one.
 `AssistantMessageChain` closes that with `mt-4 mb-2 first:mt-2`: 16px above a chain that follows
 something, and the original 8px when the chain opens the turn.
+
+While the last chat-rendered message is streaming and has no text yet, `AssistantMessage` pins the
+row with `HeightPin` (`parts/heightPin.ts`): a ResizeObserver raises the message root's inline
+`min-height` whenever the row grows and never lowers it, so reasoning auto-closes and chain
+regrouping cannot yank the reader. The virtual sizer mirrors row height, so the floor also holds the
+scroller's scroll range. A toggle the user makes must not be held: `ChainStep`,
+`AssistantMessageChain`, and the repository setup steps in `CodingToolActivity` call `release()` from
+their `onOpenChange`, which clears the floor for the collapse animation and re-arms it at the settled
+height after `HEIGHT_PIN_REARM_MS`. Parent-driven opens and closes never pass through
+`onOpenChange`, so they stay pinned. The first text part or the end of the turn tears the pin down.
 
 `PopInLine` animates the line whenever it changes: the outgoing words rise and blur out while the
 incoming ones spring up in a staggered cascade. It keys on a `changeKey` the card derives separately

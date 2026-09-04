@@ -7,7 +7,7 @@ export const OnboardUserInMarketing = createJob({
   id: "onboard-user-in-marketing",
   payload: Schema.Struct({
     userId: Schema.String,
-    source: Schema.Literal("selfOnboarded", "waitlist", "invited"),
+    source: Schema.Literal("selfOnboarded", "waitlist", "invited", "autoJoined"),
   }),
   run: Effect.fn("OnboardUserInMarketingJob.run")(function* ({ userId, source }) {
     const db = yield* PrismaService;

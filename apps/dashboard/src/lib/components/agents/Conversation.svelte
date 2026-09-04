@@ -12,6 +12,7 @@
   } from "$lib/components/agents/conversation";
   import { useConversationAttention } from "$lib/components/agents/hooks";
   import { setComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
+  import { NewConversationEmptyState } from "$lib/components/agents/newConversation";
   import { useTitle } from "$lib/hooks";
 
   const BOTTOM_THRESHOLD_PX = 50;
@@ -40,6 +41,7 @@
   });
 
   useConversationAttention({
+    conversation: () => core.convo.current,
     conversationId: () => core.conversationId,
     conversationReady: () => core.conversationConfirmed || core.conversationReady,
     lastRespondedAt: () => core.convo.current?.lastRespondedAt ?? undefined,
@@ -67,24 +69,42 @@
     </div>
   {:else}
     <div class="relative flex-1 overflow-hidden">
-      <div
-        bind:this={containerRef}
-        role="log"
-        onscroll={measureAwayFromBottom}
-        class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
-      >
-        <AgentMessageList
-          bind:controller={listController}
-          {core}
-          scroller={containerRef}
-          endInset={bottomInset + 24}
-        />
-        {#if (listController?.total ?? 0) > 0}
+      {#if core.conversationId === undefined}
+        <div
+          bind:this={containerRef}
+          onscroll={measureAwayFromBottom}
+          class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
+        >
+          <div
+            class="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end md:px-6"
+            style:padding-bottom="{bottomInset + 32}px"
+          >
+            <NewConversationEmptyState {core} />
+          </div>
           <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
             <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
           </div>
-        {/if}
-      </div>
+        </div>
+      {:else}
+        <div
+          bind:this={containerRef}
+          role="log"
+          onscroll={measureAwayFromBottom}
+          class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
+        >
+          <AgentMessageList
+            bind:controller={listController}
+            {core}
+            scroller={containerRef}
+            endInset={bottomInset + 24}
+          />
+          {#if (listController?.total ?? 0) > 0}
+            <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
+              <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       <ConversationOverlays {core} />
     </div>

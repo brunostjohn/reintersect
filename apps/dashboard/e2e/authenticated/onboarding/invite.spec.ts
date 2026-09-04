@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { expect } from "@playwright/test";
 import {
   acceptOrgInvite,
+  completeJoinerOnboarding,
   completeOTP,
   createTestInvite,
   createTestUser,
@@ -118,7 +119,7 @@ test.describe("invite flows", () => {
     await expect(page.getByText("Austin invited you to join their workspace")).toBeVisible();
     await expect(page.getByLabel("Email")).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Create my own" })).not.toBeVisible();
-    await expect(page.getByRole("button", { name: `not ${user.email}?` })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Use a different account" })).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/onboarding\/join-workspace/);
@@ -126,7 +127,9 @@ test.describe("invite flows", () => {
     await expect(page.getByText("Austin invited you to join their workspace")).toBeVisible();
 
     await page.getByRole("button", { name: "Join workspace" }).click();
+    await completeJoinerOnboarding(page);
 
+    await page.goto("/");
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText(
       "Reintersect",
@@ -150,7 +153,7 @@ test.describe("invite flows", () => {
     await page.goto(formatInviteUrl(invite.id, invite.email));
     await expect(page).toHaveURL(/\/onboarding\/join-workspace/);
 
-    await page.getByRole("button", { name: `not ${user.email}?` }).click();
+    await page.getByRole("button", { name: "Use a different account" }).click();
 
     await expect(page).toHaveURL(/\/auth/);
 

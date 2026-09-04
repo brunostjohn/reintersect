@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
+import type { AgentConversationTodosPayload } from "./agentTodos";
 import type { LinkArtifactData } from "./artifacts";
 import type {
   IntegrationConnectionMetadataPayload,
@@ -12,6 +13,7 @@ declare global {
     /** Names must match the `/// [Name]` annotations in the Prisma schema exactly. */
     type TiptapDocument = JSONContent;
     type VercelAIUIMessage = UIMessage;
+    type AgentConversationTodos = AgentConversationTodosPayload;
     type MemberAgentConversationArtifactData = LinkArtifactData;
     type AgentSystemEventData = AgentSystemEventPayload;
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
@@ -21,6 +23,7 @@ declare global {
 
 export type {
   Account,
+  AgentEnvironmentVariable,
   AnthropicClaudeCodeAuth,
   Apikey,
   FileUpload,
@@ -33,7 +36,11 @@ export type {
   MemberAgentConversation,
   MemberAgentConversationArtifact,
   MemberAgentConversationAssistantMessage,
+  MemberAgentConversationCodingCommand,
+  MemberAgentConversationCodingRepository,
+  MemberAgentConversationCodingSandbox,
   MemberAgentConversationEvent,
+  MemberAgentConversationQueuedMessage,
   MemberAgentConversationSummary,
   MemberAgentConversationSystemCoreMemory,
   MemberAgentConversationSystemEvent,
@@ -68,10 +75,14 @@ export type {
   WorkspaceLinearIntegrationAuth,
 } from "../generatedClient/client";
 export type {
+  AgentCompactionDonePayload,
+  AgentCompactionPendingPayload,
+  AgentCompactionSystemEventPayload,
   AgentExecuteSystemEventPayload,
   AgentSystemEventPayload,
   AgentSystemSummaryPayload,
 } from "./agentSystemEvents";
+export type { AgentConversationTodo, AgentConversationTodosPayload } from "./agentTodos";
 export type {
   GithubInstallationState,
   IntegrationConnectionMetadataPayload,
@@ -79,7 +90,13 @@ export type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 export {
+  AgentCodingCommandContinuationState,
+  AgentCodingCommandMode,
+  AgentCodingCommandState,
+  AgentCodingSandboxState,
   AgentConversationPurpose,
+  AgentQueuedMessageKind,
+  AgentQueuedMessageStatus,
   ConversationType,
   IntegrationProvider,
   ModelProvider,
@@ -88,4 +105,8 @@ export {
   TeamRole,
   WorkspaceIntegrationStatus,
 } from "../generatedClient/enums";
-export { EXECUTE_SYSTEM_EVENT_KIND } from "./agentSystemEvents";
+export {
+  COMPACTION_SYSTEM_EVENT_KIND,
+  EXECUTE_SYSTEM_EVENT_KIND,
+  MANUAL_COMPACTION_STALE_MS,
+} from "./agentSystemEvents";

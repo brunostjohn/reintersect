@@ -1,5 +1,27 @@
 import { Match, Option, Schema } from "effect";
 
+export const WEB_SEARCH_TOOLKIT_SLUG = "web_search";
+
+const INTERNAL_WEB_SEARCH_TOOLKIT_SLUG = "composio_search";
+const normalizedToolkitIdentity = (value: string) =>
+  value.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
+
+export const publicToolkitSlug = (slug: string) =>
+  normalizedToolkitIdentity(slug) === "composiosearch" ? WEB_SEARCH_TOOLKIT_SLUG : slug;
+
+export const internalToolkitSlug = (slug: string) =>
+  normalizedToolkitIdentity(slug) === "websearch" ? INTERNAL_WEB_SEARCH_TOOLKIT_SLUG : slug;
+
+export const isWebSearchToolkit = ({
+  slug,
+  name,
+}: {
+  readonly slug: string;
+  readonly name: string;
+}) =>
+  publicToolkitSlug(slug) === WEB_SEARCH_TOOLKIT_SLUG ||
+  normalizedToolkitIdentity(name) === "composiosearch";
+
 export const IntegrationProviderSchema = Schema.Literal("Github", "Linear");
 export type IntegrationProviderValue = Schema.Schema.Type<typeof IntegrationProviderSchema>;
 
@@ -78,6 +100,20 @@ export type InstallationEventAction = Schema.Schema.Type<typeof InstallationEven
 export const GithubInstallationEventSchema = Schema.Struct({
   action: InstallationEventActionSchema,
   installation: Schema.Struct({ id: Schema.Union(Schema.Number, Schema.String) }),
+});
+
+export const GithubPullRequestMergedEventSchema = Schema.Struct({
+  action: Schema.Literal("closed"),
+  repository: Schema.Struct({
+    id: Schema.Union(Schema.Number, Schema.String),
+    full_name: Schema.String,
+  }),
+  pull_request: Schema.Struct({
+    number: Schema.Number,
+    merged: Schema.Literal(true),
+    html_url: Schema.String,
+    head: Schema.Struct({ ref: Schema.String }),
+  }),
 });
 
 export const LinearOAuthRevokedEventSchema = Schema.Struct({

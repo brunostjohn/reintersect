@@ -15,6 +15,7 @@ import {
 import { WorkspaceRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
 import { genOrgSlug, uploadOrgImage } from "#utils";
+import { seedWelcomePost } from "#workspace/seedWelcomePost";
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
   handlers
@@ -39,6 +40,11 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
 
           const org = yield* auth.organisation.create({ name, slug });
           yield* scheduleUserMembersSync(user.id);
+          yield* seedWelcomePost({
+            organizationId: org.id,
+            workspaceName: org.name,
+            ownerUserId: user.id,
+          });
 
           const session = analytics.forSubject({ userId: user.id, orgId: org.id });
 
@@ -48,7 +54,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             $set_once: { first_workspace_created_at: new Date() },
           });
 
-          yield* session.groupIdentify("company", org.id, {
+          yield* session.groupIdentify("organization", org.id, {
             name: org.name,
             slug: org.slug,
           });

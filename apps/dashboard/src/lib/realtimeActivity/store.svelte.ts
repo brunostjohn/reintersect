@@ -30,7 +30,9 @@ interface ActiveTypingState {
 }
 
 const incrementCount = (counts: Map<string, number>, key: string) => {
-  counts.set(key, (counts.get(key) ?? 0) + 1);
+  const previous = counts.get(key) ?? 0;
+  counts.set(key, previous + 1);
+  return previous === 0;
 };
 
 /** Returns true when the count reached zero and the key was removed. */
@@ -274,8 +276,9 @@ export class RealtimeActivityStore {
   }
 
   #registerInterest(refs: Map<string, number>, key: string, onRemoved?: () => void) {
-    incrementCount(refs, key);
+    const isNewInterest = incrementCount(refs, key);
     this.#queueActivityStateSend();
+    if (isNewInterest) this.#scheduleActivityStateResend();
     this.#ensureConnected();
 
     return () => {

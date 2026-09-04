@@ -9,12 +9,19 @@ export interface BulkInviteMembersResult {
   readonly invitations: readonly { readonly id: string; readonly email: string }[];
 }
 
-export const useBulkInviteMembersMutation = () =>
+export const useBulkInviteMembersMutation = (
+  landingPath?: () => string | undefined,
+  teamId?: () => string | undefined,
+) =>
   createMutation(() =>
     eq.mutationOptions({
       mutationFn: Effect.fnUntraced(function* (emailsToInvite: string[]) {
         const client = yield* MemberRPCClient;
-        return yield* client.BulkInviteMembers({ emails: emailsToInvite });
+        return yield* client.BulkInviteMembers({
+          emails: emailsToInvite,
+          landingPath: landingPath?.(),
+          teamId: teamId?.(),
+        });
       }),
       onError: (e) => {
         captureException(e);

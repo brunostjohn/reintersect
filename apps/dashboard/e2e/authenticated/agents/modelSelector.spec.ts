@@ -30,10 +30,10 @@ test.describe("model selector", () => {
     await modelSelectorTrigger(adminPage).click();
 
     for (const name of FIXTURE_MODEL_NAMES) {
-      await expect(adminPage.getByRole("menuitemcheckbox", { name })).toBeVisible();
+      await expect(adminPage.getByRole("menuitemradio", { name })).toBeVisible();
     }
 
-    await adminPage.getByRole("menuitemcheckbox", { name: "Fixture: Slow stream" }).click();
+    await adminPage.getByRole("menuitemradio", { name: "Fixture: Slow stream" }).click();
     await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Slow stream");
     await expect(
       adminPage
@@ -94,5 +94,43 @@ test.describe("model selector", () => {
     const afterSwitch = await getConversationGenerationState(conversationId);
     expect(afterSwitch.modelId).toBe("fixture:kitchen-sink");
     expect(afterSwitch.modelProvider).toBe("AnthropicClaudeCode");
+  });
+
+  test.describe("short viewport", () => {
+    test("scrolls to the last model when the menu overflows a short viewport", async ({
+      adminPage,
+    }) => {
+      await adminPage.setViewportSize({ width: 1024, height: 260 });
+      await openAgentComposer(adminPage);
+      await modelSelectorTrigger(adminPage).click();
+      await expect(adminPage.getByRole("menuitemradio", { name: "Fixture: Echo" })).toBeVisible();
+
+      const menu = adminPage.getByRole("menu");
+      const last = adminPage.getByRole("menuitemradio", { name: "Fixture: Execute run" });
+
+      await expect
+        .poll(() => menu.evaluate((node) => node.scrollHeight > node.clientHeight))
+        .toBe(true);
+
+      await menu.hover();
+      await adminPage.mouse.wheel(0, 400);
+      await expect(last).toBeInViewport();
+
+      await adminPage.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+
+      await adminPage.mouse.move(0, 0);
+      await modelSelectorTrigger(adminPage).click();
+      await expect(adminPage.getByRole("menuitemradio", { name: "Fixture: Echo" })).toBeVisible();
+
+      for (const _attempt of Array.from({ length: 10 })) {
+        if ((await last.getAttribute("data-highlighted")) !== null) break;
+
+        await adminPage.keyboard.press("ArrowDown");
+      }
+
+      await expect(last).toHaveAttribute("data-highlighted");
+      await expect(last).toBeInViewport();
+    });
   });
 });

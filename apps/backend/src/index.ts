@@ -4,7 +4,8 @@ import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { ReintersectApi } from "@reintersect/api";
-import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
+import { BackgroundJobs, GithubCoding, Notifications } from "@reintersect/background-jobs";
+import { CodingSandboxRuntimeLive } from "@reintersect/background-jobs/services/codingSandboxRuntimeLive";
 import { PrismaService } from "@reintersect/database/effect";
 import {
   AnalyticsService,
@@ -18,6 +19,7 @@ import {
   MarketingService,
   MeilisearchService,
   PosthogService,
+  RecentActivity,
   RedisClientService,
   RedisKeyValueStoreLayer,
   Resend,
@@ -25,6 +27,7 @@ import {
   S3Service,
   Stripe,
   UserModelCredentials,
+  VercelSandbox,
   WaitTokens,
   WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
@@ -48,13 +51,18 @@ import {
   ReintersectApiRequestMiddlewareLive,
 } from "#public/request";
 import {
+  AgentAttachmentRoutes,
+  AgentEnvironmentVariablesRPCLive,
+  AgentsRPCLive,
   AssetApiLive,
   AuthOAuthAuthorizationServer,
   BetterAuth,
   ChatApiLive,
+  CodingCacheProxy,
   ConnectionsRPCLive,
   DevPostsApiLive,
   DevQueuesApiLive,
+  DomainJoinRPCLive,
   FileApiLive,
   Health,
   IntegrationApiLive,
@@ -82,12 +90,13 @@ import {
   ToolkitLogoProxy,
   UserApiLive,
   WorkspaceApiLive,
+  WorkspaceDomainRPCLive,
   WorkspaceRPCLive,
   ZeroApiLive,
 } from "#routes/index";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
-import { BetterAuth as BetterAuthService, Zero } from "#services/index";
+import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#services/index";
 import { RateLimiterRedisLayer } from "#services/rateLimiter";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
@@ -111,6 +120,10 @@ const RPCLayer = AllRPCs.pipe(
       ModelRPCLive,
       ConnectionsRPCLive,
       IntegrationsRPCLive,
+      AgentEnvironmentVariablesRPCLive,
+      WorkspaceDomainRPCLive,
+      DomainJoinRPCLive,
+      AgentsRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -156,7 +169,9 @@ const DevRoutes =
     : Layer.empty;
 
 const AdditionalRoutes = HttpLayerRouter.addAll([
+  ...AgentAttachmentRoutes,
   BetterAuth,
+  CodingCacheProxy,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
   Rivet,
@@ -183,10 +198,36 @@ const ReintersectApiRoutes = HttpLayerRouter.addHttpApi(ReintersectApi).pipe(
   Layer.fresh,
 );
 
+const AnalyticsLayer = AnalyticsService.Default.pipe(Layer.provide(PosthogService.Default));
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const AgentAttachmentsLayer = AgentAttachments.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      AnalyticsLayer,
+      BetterAuthService.Default,
+      DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
+      PrismaLayer,
+      RedisClientService.Default,
+      RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+      S3Service.Default,
+    ),
+  ),
+);
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
+);
+
+const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      RedisClientService.Default,
+      PrismaLayer,
+      FetchHttpClient.layer,
+      Composio.Default,
+      AnalyticsLayer,
+    ),
+  ),
 );
 
 const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
@@ -217,12 +258,15 @@ const LayersLive = Layer.mergeAll(
   RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,
   RealtimeActivityService.Default.pipe(Layer.provide(RedisClientService.Default)),
+  RecentActivity.Default.pipe(Layer.provide(RedisClientService.Default)),
   RealtimeActivityAccessCache.Default.pipe(Layer.provide(LivePrismaLayer)),
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   BackgroundJobs.Default,
+  CodingSandboxRuntimeLive.pipe(Layer.provide(VercelSandbox.Default)),
   Notifications.Default,
   BetterAuthService.Default,
+  AgentAttachmentsLayer,
   Zero.Default,
   FetchHttpClient.layer,
   Resend.Default,
@@ -243,18 +287,13 @@ const LayersLive = Layer.mergeAll(
         PrismaLayer,
         FetchHttpClient.layer,
         Composio.Default,
+        AnalyticsLayer,
       ),
     ),
   ),
-  WorkspaceIntegrationsLive.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        RedisClientService.Default,
-        PrismaLayer,
-        FetchHttpClient.layer,
-        Composio.Default,
-      ),
-    ),
+  WorkspaceIntegrationsLayer,
+  GithubCoding.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
   ),
 );
 

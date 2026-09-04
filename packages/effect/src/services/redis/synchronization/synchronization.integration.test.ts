@@ -80,6 +80,27 @@ describe("Redis synchronization against a real server", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
+  it.live("breaks a lease held by another handle and reopens the mutex", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const id = `mutex-break-${createId()}`;
+      const stuck = redis.synchronizedMutex(id, { unlockId: "stuck" });
+      const sweeper = redis.synchronizedMutex(id, { unlockId: "sweeper" });
+
+      yield* stuck.unsafeLock;
+      yield* sweeper.forceRelease;
+
+      expect(yield* sweeper.isLocked).toBe(false);
+      expect((yield* stuck.renew.pipe(Effect.flip))._tag).toBe("MutexLockNotOwnedError");
+
+      yield* sweeper.unsafeLock;
+
+      expect(yield* sweeper.isLocked).toBe(true);
+
+      yield* sweeper.unlock;
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
   it.live("does not extend the key when isLocked probes it", () =>
     Effect.gen(function* () {
       const redis = yield* RedisClientService;

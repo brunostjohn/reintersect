@@ -68,7 +68,7 @@ test.describe("Settings — Connect a model provider", () => {
     const dialog = await openConnectDialog(page, "Codex");
     const lead = leadParagraph(dialog);
 
-    await expect(lead).toContainText("send you to a page that won't load — that's expected");
+    await expect(lead).toContainText("send you to a page that won't load. That's expected");
     await expect(lead).toContainText("its address is what you'll paste back here");
     await expect(lead).not.toContainText("show you a code");
     await expect(dialog.getByText("Paste address")).toBeVisible();

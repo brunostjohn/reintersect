@@ -120,19 +120,19 @@ describe("AgentItem", () => {
   it("shows no warning on a conversation that ended cleanly", () => {
     renderItem(AGENT);
 
-    expect(screen.queryByLabelText("Last response failed")).toBeNull();
+    expect(screen.queryByLabelText("Last reply failed")).toBeNull();
   });
 
   it("warns on a conversation whose last response failed", () => {
     renderItem({ ...AGENT, hasError: true });
 
-    expect(screen.getByLabelText("Last response failed")).toBeTruthy();
+    expect(screen.getByLabelText("Last reply failed")).toBeTruthy();
   });
 
   it("prefers the streaming spinner over the warning while a new turn is running", () => {
     renderItem({ ...AGENT, hasError: true, ongoingStreamId: "stream-1" });
 
-    expect(screen.queryByLabelText("Last response failed")).toBeNull();
+    expect(screen.queryByLabelText("Last reply failed")).toBeNull();
   });
 
   it("falls back to New Chat when the conversation has no title yet", () => {

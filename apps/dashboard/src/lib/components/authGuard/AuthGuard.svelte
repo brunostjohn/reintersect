@@ -14,6 +14,7 @@
   }
 
   const { children }: Props = $props();
+
   const queryResult = createAuthQuery();
   let lastRedirectKey: string | undefined;
 
@@ -42,6 +43,9 @@
     },
     get meilisearchToken() {
       return authModel.context.meilisearchToken;
+    },
+    get usesPublicEmailDomain() {
+      return authModel.context.usesPublicEmailDomain;
     },
     get activeSubscription() {
       return authModel.context.activeSubscription;

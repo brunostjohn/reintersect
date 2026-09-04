@@ -190,6 +190,20 @@ thrown error that parks the chat in a permanent `error` state. Since the dashboa
 mount, returning a failure here would break every page load of a finished conversation. Keep 404
 for a conversation the member cannot see.
 
+`?wait=1` turns that endpoint into the send handoff and spends one budget,
+`GENERATION_HANDOFF_TIMEOUT`, measured from the request. It first polls the conversation row every
+`PENDING_STREAM_POLL_INTERVAL` until `ongoingStreamId` appears or the generation stops being
+pending, then keeps retrying `resumable.get` every `RESUME_ACK_RETRY_INTERVAL` with whatever budget
+is left, because the worker sets `ongoingStreamId` in `upsertChatAndGetMessages` seconds before it
+creates the stream. `ResumableStreamNotFoundError` therefore means "not created yet" on this path
+instead of 204. Each retry consults the conversation row again through a value cached for
+`STREAM_CREATION_RECHECK_INTERVAL`, so a run that failed before creating its stream, or a row whose
+`ongoingStreamId` now names a different run, ends the wait immediately with 204 rather than spinning
+to the deadline, and the row is read about once a second instead of once per retry. 204 still ends
+the wait when the budget runs out. Without `wait`, an absent stream is an immediate 204, so ordinary
+reconnects and page loads never hang. The attached response annotates `chat.stream_wait_ms` with the
+time from the request to the attach.
+
 Both handlers write through `toSSEStream`, which carries the heartbeat that keeps the connection
 alive across a silent tool call. `BunHttpServer.layer` also raises `idleTimeout` above Bun's
 10-second default, which covers the window before the first byte — `oneShot.await` plus the stream

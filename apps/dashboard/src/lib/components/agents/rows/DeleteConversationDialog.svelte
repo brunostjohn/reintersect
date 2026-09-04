@@ -41,7 +41,7 @@
       >
         {#if deleteConversation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Deleting...
+          Deleting…
         {:else}
           Delete
         {/if}

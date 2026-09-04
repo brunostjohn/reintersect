@@ -41,9 +41,7 @@
 {:else if personQuery.error}
   <div class="flex items-center gap-2">
     <CircleAlert class="size-6 shrink-0 text-destructive" />
-    <p class="text-sm leading-none text-muted-foreground">
-      There was an error loading this person.
-    </p>
+    <p class="text-sm leading-none text-muted-foreground">Couldn't load this person. Try again.</p>
   </div>
 {:else if personQuery.notFound}
   <div class="flex items-center gap-2">

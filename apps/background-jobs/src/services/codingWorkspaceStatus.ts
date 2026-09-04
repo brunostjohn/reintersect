@@ -1,0 +1,121 @@
+import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
+import type { VercelSandboxInstance } from "@reintersect/effect/services";
+import type { WorkStatusResult } from "#ai/tools/coding/schemas";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Option, Ref } from "effect";
+import { CodingConversationContext } from "#ai/tools/coding/context";
+import { readTodos } from "#ai/tools/todoState";
+import { commandStatus } from "./codingWorkspaceCommands";
+import {
+  repositoryPublicationIsCurrent,
+  shellQuote,
+  visibleRuntimeText,
+} from "./codingWorkspaceHelpers";
+import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
+
+interface GitCounts {
+  readonly dirtyFiles: number;
+  readonly commitsAhead: number;
+  readonly headSha: string;
+}
+
+const gitCounts = Effect.fn("codingWorkspace.gitCounts")(function* (
+  sandbox: VercelSandboxInstance,
+  repo: MemberAgentConversationCodingRepository,
+) {
+  const result = yield* sandbox
+    .executeCommand({
+      cwd: repo.localPath,
+      command: `git status --porcelain | wc -l; git rev-list --count ${shellQuote(repo.baseSha)}..HEAD; git rev-parse HEAD`,
+    })
+    .pipe(Effect.option);
+
+  return Option.flatMap(result, ({ exitCode, stdout }) => {
+    const [dirty = "", ahead = "", head = ""] = stdout.trim().split("\n");
+    const counts: GitCounts = {
+      dirtyFiles: Number(dirty.trim()),
+      commitsAhead: Number(ahead.trim()),
+      headSha: head.trim(),
+    };
+
+    return exitCode === 0 && Number.isInteger(counts.dirtyFiles) && counts.headSha !== ""
+      ? Option.some(counts)
+      : Option.none();
+  });
+});
+
+const repositoryStatus = (
+  repo: MemberAgentConversationCodingRepository,
+  counts: Option.Option<GitCounts>,
+) => ({
+  repositoryId: repo.githubRepositoryId,
+  fullName: `${repo.owner}/${repo.name}`,
+  branch: repo.branchName ?? repo.defaultBranch,
+  workDir: visibleRuntimeText(repo.localPath),
+  dirtyFiles: Option.getOrUndefined(Option.map(counts, ({ dirtyFiles }) => dirtyFiles)),
+  commitsAhead: Option.getOrUndefined(Option.map(counts, ({ commitsAhead }) => commitsAhead)),
+  pullRequest:
+    repo.pullRequestNumber === null || repo.pullRequestUrl === null
+      ? undefined
+      : {
+          number: repo.pullRequestNumber,
+          url: repo.pullRequestUrl,
+          state: repo.pullRequestState ?? "unknown",
+        },
+  published: Option.getOrUndefined(
+    Option.map(counts, ({ dirtyFiles, headSha }) =>
+      repositoryPublicationIsCurrent({
+        status: dirtyFiles > 0 ? "dirty" : "",
+        sourceHeadSha: headSha,
+        baseSha: repo.baseSha,
+        publishedSourceHeadSha: repo.publishedSourceHeadSha,
+        pullRequestNumber: repo.pullRequestNumber,
+        pullRequestState: repo.pullRequestState,
+      }),
+    ),
+  ),
+});
+
+export const workStatus = Effect.fn("codingWorkspace.workStatus")(function* () {
+  const db = yield* PrismaService;
+  const { conversationId } = yield* CodingConversationContext;
+  const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
+
+  const lease = yield* Option.match(leaseCache, {
+    onNone: () => Effect.succeed(Option.none<CodingSandboxLease>()),
+    onSome: (leases) =>
+      Ref.get(leases).pipe(
+        Effect.map((current) => Option.fromNullable(current.get(conversationId))),
+      ),
+  });
+  const repositories = yield* db.memberAgentConversationCodingRepository.findMany({
+    where: { sandbox: { conversationId } },
+    orderBy: { createdAt: "asc" },
+  });
+  const commands = yield* db.memberAgentConversationCodingCommand.findMany({
+    where: { sandbox: { conversationId }, state: { in: ["Queued", "Running"] } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, command: true, state: true, mode: true },
+  });
+  const todos = yield* readTodos(conversationId);
+  const repositoryStatuses = yield* Effect.forEach(
+    repositories,
+    (repo) =>
+      Option.match(lease, {
+        onNone: () => Effect.succeed(Option.none<GitCounts>()),
+        onSome: ({ wrapper }) => gitCounts(wrapper, repo),
+      }).pipe(Effect.map((counts) => repositoryStatus(repo, counts))),
+    { concurrency: 2 },
+  );
+
+  return {
+    repositories: repositoryStatuses,
+    commands: commands.map(({ id, command, state, mode }) => ({
+      commandId: id,
+      command,
+      status: commandStatus(state),
+      mode: mode === "Background" ? ("background" as const) : ("foreground" as const),
+    })),
+    todos,
+  } satisfies WorkStatusResult;
+});

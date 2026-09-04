@@ -22,7 +22,7 @@
     type: "agentPrompt",
     content: editDrafts.get(editKey) ?? null,
     autofocus: "end",
-    placeholder: "Edit message...",
+    placeholder: "Edit message…",
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });

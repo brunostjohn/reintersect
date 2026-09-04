@@ -1,0 +1,293 @@
+<script module lang="ts">
+  import type { ChainPartItem } from "./chainGroups";
+  import type { CodingToolPart } from "./codingActivity";
+  import type { CodingShowcaseGroup, CodingShowcaseItem } from "./codingShowcaseFixtures";
+  import type { ChainPart, IndexedChainPart } from "./types";
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import AgentDiffBlock from "./AgentDiffBlock.svelte";
+  import CodingToolActivity from "./CodingToolActivity.svelte";
+  import CommandActivity from "./CommandActivity.svelte";
+  import CommandGroupActivity from "./CommandGroupActivity.svelte";
+  import { groupCodingChainParts } from "./chainGroups";
+  import { getCodingToolPart } from "./codingActivity";
+  import {
+    codingChainParts,
+    codingGroupShowcases,
+    codingShowcaseGroups,
+    commandControlsPart,
+    standaloneDiff,
+    standaloneTerminalOutput,
+  } from "./codingShowcaseFixtures";
+  import ExplorationGroupActivity from "./ExplorationGroupActivity.svelte";
+  import FileChangeGroupActivity from "./FileChangeGroupActivity.svelte";
+  import ReadGroupActivity from "./ReadGroupActivity.svelte";
+  import TerminalOutput from "./TerminalOutput.svelte";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Agents/Coding UI",
+    parameters: {
+      layout: "fullscreen",
+    },
+  });
+
+  const groupsByTitle = new Map(codingShowcaseGroups.map((group) => [group.title, group]));
+
+  const showcaseGroup = (title: string): CodingShowcaseGroup => {
+    const group = groupsByTitle.get(title);
+    if (!group) throw new Error(`Unknown showcase group: ${title}`);
+
+    return group;
+  };
+
+  const shimmers = (item: CodingShowcaseItem) =>
+    item.part.state === "input-streaming" ||
+    item.part.state === "input-available" ||
+    item.part.state === "approval-requested";
+
+  const toIndexed = (parts: ReadonlyArray<CodingToolPart>): IndexedChainPart[] =>
+    parts.map((part, partIndex) => ({ part: part as unknown as ChainPart, partIndex }));
+
+  const noop = () => undefined;
+
+  const DEMO_TICK_MS = 1400;
+</script>
+
+<script lang="ts">
+  const demoSequence = [
+    ...(codingGroupShowcases.find(({ title }) => title === "Read run")?.parts ?? []),
+    ...(codingGroupShowcases.find(({ title }) => title === "Edit run")?.parts ?? []),
+  ];
+
+  let demoCount = $state(1);
+
+  $effect(() => {
+    const timer = setInterval(() => {
+      demoCount = demoCount >= demoSequence.length ? 1 : demoCount + 1;
+    }, DEMO_TICK_MS);
+
+    return () => clearInterval(timer);
+  });
+
+  const demoParts = $derived(demoSequence.slice(0, demoCount));
+</script>
+
+{#snippet showcaseItem(item: CodingShowcaseItem)}
+  <article>
+    <div class="mb-2 flex items-center justify-between gap-3">
+      <h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        {item.label}
+      </h3>
+      {#if item.note}
+        <span class="text-[11px] text-muted-foreground">{item.note}</span>
+      {/if}
+    </div>
+    <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+      <CodingToolActivity part={item.part} isLast shimmer={shimmers(item)} />
+    </div>
+  </article>
+{/snippet}
+
+{#snippet groupCard(group: CodingShowcaseGroup)}
+  <section class="rounded-xl border border-border bg-card/40 p-5 sm:p-6">
+    <div class="border-b border-border pb-4">
+      <h2 class="text-base font-medium">{group.title}</h2>
+      <p class="mt-1 text-xs leading-5 text-muted-foreground">{group.description}</p>
+    </div>
+
+    <div class="mt-5 space-y-5">
+      {#each group.items as item (item.label)}
+        {@render showcaseItem(item)}
+      {/each}
+    </div>
+  </section>
+{/snippet}
+
+{#snippet groupPage(title: string)}
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-3xl">
+      {@render groupCard(showcaseGroup(title))}
+    </div>
+  </main>
+{/snippet}
+
+{#snippet chainPartRow(row: ChainPartItem, isLast: boolean)}
+  {@const codingPart = getCodingToolPart(row.part)}
+  {#if codingPart}
+    <CodingToolActivity
+      part={codingPart}
+      {isLast}
+      shimmer={codingPart.state === "input-streaming" || codingPart.state === "input-available"}
+    />
+  {/if}
+{/snippet}
+
+{#snippet chainItems(parts: ReadonlyArray<CodingToolPart>)}
+  {@const items = groupCodingChainParts(toIndexed(parts))}
+  {#each items as item, index (item.kind === "part" ? item.partIndex : `${item.kind}-${item.partIndex}`)}
+    {@const isLast = index === items.length - 1}
+    {#if item.kind === "reads"}
+      <ReadGroupActivity parts={item.parts} {isLast} shimmer={false} />
+    {:else if item.kind === "mutations"}
+      <FileChangeGroupActivity parts={item.parts} {isLast} shimmer={false} />
+    {:else if item.kind === "exploration"}
+      <ExplorationGroupActivity parts={item.parts} {isLast} shimmer={false} />
+    {:else if item.kind === "commands"}
+      <CommandGroupActivity parts={item.parts} {isLast} shimmer={false} />
+    {:else}
+      {@render chainPartRow(item, isLast)}
+    {/if}
+  {/each}
+{/snippet}
+
+<Story name="All parts">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
+    <div class="mx-auto max-w-7xl">
+      <header class="max-w-3xl">
+        <p class="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          Coding agent UI
+        </p>
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight">Component showcase</h1>
+        <p class="mt-3 text-sm leading-6 text-muted-foreground">
+          Every coding part rendered from the example data in codingShowcaseFixtures.ts. Expand
+          activity rows to inspect their diff, terminal, repository, commit, and pull-request
+          details, or open one of the focused stories in the sidebar.
+        </p>
+      </header>
+
+      <div class="mt-10 grid gap-6 xl:grid-cols-2">
+        {#each codingShowcaseGroups as group (group.title)}
+          {@render groupCard(group)}
+        {/each}
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Files and search"> {@render groupPage("Files and search")} </Story>
+
+<Story name="File changes"> {@render groupPage("File changes")} </Story>
+
+<Story name="Commands"> {@render groupPage("Commands")} </Story>
+
+<Story name="Repository and delivery"> {@render groupPage("Repository and delivery")} </Story>
+
+<Story name="Errors"> {@render groupPage("Errors")} </Story>
+
+<Story name="Conversation chain">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">A full run, end to end</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          Parts stacked the way a transcript renders them, grouped exactly as the chain renderer
+          groups them, with the timeline rail connecting every step until the last.
+        </p>
+      </header>
+
+      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+        {@render chainItems(codingChainParts)}
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Grouped activity">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl space-y-8">
+      <header>
+        <h1 class="text-base font-medium">Grouped runs</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          Consecutive reads and file changes collapse into single expandable rows; failures stand
+          alone and split the run.
+        </p>
+      </header>
+
+      {#each codingGroupShowcases as showcase (showcase.title)}
+        <article>
+          <div class="mb-2 flex items-center justify-between gap-3">
+            <h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              {showcase.title}
+            </h3>
+            <span class="text-[11px] text-muted-foreground">{showcase.note}</span>
+          </div>
+          <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+            {@render chainItems(showcase.parts)}
+          </div>
+        </article>
+      {/each}
+    </div>
+  </main>
+</Story>
+
+<Story name="Grouped activity replay">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">Streaming replay</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          Parts land every {DEMO_TICK_MS / 1000}s on a loop — watch the read count climb and the
+          pooled line totals pop as edits arrive.
+        </p>
+      </header>
+
+      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+        {@render chainItems(demoParts)}
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Command controls">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">Running command with controls</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          Expand the row to see the Send input and Stop controls and the live elapsed timer. Both
+          buttons are wired to no-op handlers here, so nothing leaves the page.
+        </p>
+      </header>
+
+      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+        <CommandActivity
+          part={commandControlsPart}
+          isLast
+          shimmer={false}
+          onStop={noop}
+          onSendInput={noop}
+        />
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Renderers">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
+    <div class="mx-auto max-w-7xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">Renderers in isolation</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          The underlying Pierre diff and xterm surfaces without their activity-row wrappers.
+        </p>
+      </header>
+
+      <div class="grid gap-6 xl:grid-cols-2">
+        <article>
+          <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            Unified diff
+          </h3>
+          <AgentDiffBlock patch={standaloneDiff} path="src/routes/+page.svelte" />
+        </article>
+
+        <article>
+          <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            ANSI terminal
+          </h3>
+          <div class="overflow-hidden rounded-lg border border-border">
+            <TerminalOutput output={standaloneTerminalOutput} />
+          </div>
+        </article>
+      </div>
+    </div>
+  </main>
+</Story>

@@ -9,6 +9,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { auth } from "$lib/authClient";
 import { useIsDesktop } from "$lib/hooks";
+import { posthog } from "$lib/posthog";
 import { unregisterCurrentPushSubscription } from "$lib/push";
 import { clearBadge } from "$lib/pwa/badge";
 
@@ -56,6 +57,8 @@ export const createLogoutMutation = ({
 
       await clearBadge();
       if (isDesktop.current) void app.setBadgeCount(0).catch(captureException);
+
+      posthog.reset();
 
       const target = typeof redirectTo === "function" ? redirectTo() : redirectTo;
       if (target) await goto(target).catch(captureException);

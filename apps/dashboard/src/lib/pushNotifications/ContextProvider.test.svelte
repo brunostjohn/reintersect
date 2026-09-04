@@ -17,6 +17,7 @@
   }
 
   const { authContext, queryClient, reportFirst, reportProvider, reportSecond }: Props = $props();
+
   const reactiveAuthContext: AuthContext = {
     get memberId() {
       return authContext.memberId;
@@ -41,6 +42,9 @@
     },
     get meilisearchToken() {
       return authContext.meilisearchToken;
+    },
+    get usesPublicEmailDomain() {
+      return authContext.usesPublicEmailDomain;
     },
     get activeSubscription() {
       return authContext.activeSubscription;

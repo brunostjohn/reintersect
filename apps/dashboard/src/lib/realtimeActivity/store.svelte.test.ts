@@ -459,4 +459,57 @@ describe("RealtimeActivityStore activity state resend", () => {
     store.dispose();
     cleanup();
   });
+
+  it("re-asserts a newly watched typing scope the server may not authorize yet", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+
+    const unregister = store.registerTypingScope(postScope, "member-1");
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+
+    expect(
+      sentActivityStates().map(({ watchedTypingScopes }) => watchedTypingScopes.length),
+    ).toStrictEqual([1, 1]);
+
+    vi.advanceTimersByTime(10_000);
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
+
+    unregister();
+    store.dispose();
+    cleanup();
+  });
+
+  it("does not re-assert the activity state for an already watched scope", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+
+    const unregisterFirst = store.registerTypingScope(postScope, "member-1");
+    await Promise.resolve();
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
+
+    const unregisterSecond = store.registerTypingScope(postScope, "member-1");
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(10_000);
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(3);
+
+    unregisterFirst();
+    unregisterSecond();
+    store.dispose();
+    cleanup();
+  });
 });

@@ -100,7 +100,7 @@ describe("summarizePersonMention", () => {
       expect(trace).toMatchObject({
         distinctId: "user-actor",
         event: "$ai_trace",
-        groups: { company: "org-1", team: "team-1" },
+        groups: { organization: "org-1", team: "team-1" },
         properties: {
           $ai_session_id: "post-1",
           $ai_span_name: "person_mentioned_notification",

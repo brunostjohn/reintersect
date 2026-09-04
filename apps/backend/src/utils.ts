@@ -86,24 +86,40 @@ export const uploadUserImage = Effect.fn("utils.uploadUserImage")(function* (
   return key;
 });
 
+interface UploadOrgImageBytesOptions {
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+  readonly orgId: string;
+}
+
+export const uploadOrgImageBytes = Effect.fn("utils.uploadOrgImageBytes")(function* ({
+  bytes,
+  contentType,
+  orgId,
+}: UploadOrgImageBytesOptions) {
+  const { uploadFile } = yield* S3Service;
+
+  const key = `orgProfiles/${orgId}/${createId()}.${contentType.split("/")[1]}`;
+
+  yield* uploadFile({
+    key,
+    file: bytes,
+  });
+
+  return key;
+});
+
 export const uploadOrgImage = Effect.fn("utils.uploadOrgImage")(function* (
   { path, contentType }: PersistedFile,
   orgId: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const { uploadFile } = yield* S3Service;
 
   const file = yield* fs
     .readFile(path)
     .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
-  const key = `orgProfiles/${orgId}/${createId()}.${contentType.split("/")[1]}`;
 
-  yield* uploadFile({
-    key,
-    file,
-  });
-
-  return key;
+  return yield* uploadOrgImageBytes({ bytes: file, contentType, orgId });
 });
 
 export const createIntercomHash = Effect.fn("utils.createIntercomHash")(function* (userId: string) {

@@ -6,7 +6,11 @@ import {
 } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
 import { generateNormalizedPreparedDecision } from "#decisions/extractionGeneration";
-import { captureDecisionRunTrace, withDecisionRunTraceContext } from "#decisions/observability";
+import {
+  captureDecisionRunEvent,
+  captureDecisionRunTrace,
+  withDecisionRunTraceContext,
+} from "#decisions/observability";
 import {
   advanceCurrentDecisionRun,
   failDecisionRun,
@@ -159,10 +163,20 @@ export const ExtractPostDecision = createJob({
 
     const extraction = extractionOption.value;
     if (extraction.outcome === "insufficient") {
-      return yield* captureDecisionRunTrace({
+      yield* captureDecisionRunTrace({
         decisionRunId: run.id,
         status: "insufficient",
         failureCode: "insufficient-context",
+      });
+
+      return yield* captureDecisionRunEvent({
+        run,
+        capture: (session) =>
+          session.capture("decision_insufficient", {
+            post_id: run.postId,
+            decision_run_id: run.id,
+            $insert_id: `decision-insufficient-${run.id}`,
+          }),
       });
     }
 

@@ -51,6 +51,8 @@
     teamId: null,
     slug: null,
     deactivated: false,
+    setupChecklistDismissedAt: null,
+    setupSkippedItems: [],
     createdAt: NOW,
     updatedAt: NOW,
     user: user(id, firstName, lastName),

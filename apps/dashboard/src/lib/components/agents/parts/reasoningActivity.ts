@@ -32,7 +32,7 @@ export const getReasoningDetail = (part: PartByType<"reasoning">) => {
 };
 
 const getHeadingLabel = (heading: string | undefined, streaming: boolean) => {
-  if (!heading) return "Thinking...";
+  if (!heading) return ongoingLabel("Thinking");
 
   return streaming ? ongoingLabel(heading) : settledLabel(heading);
 };
@@ -54,7 +54,7 @@ export const getReasoningActivity = (part: PartByType<"reasoning">): PartActivit
   if (streaming) {
     return {
       icon: { type: "brain" },
-      label: description ? ongoingLabel(`Thinking about ${description}`) : "Thinking...",
+      label: description ? ongoingLabel(`Thinking about ${description}`) : ongoingLabel("Thinking"),
     };
   }
 

@@ -10,6 +10,7 @@ export * from "./isBunRuntime";
 export * from "./logAndIgnoreFailure";
 export * from "./objectIf";
 export * from "./pkce";
+export * from "./redactSecrets";
 export * from "./streamTransforms";
 export * from "./systemMetadata";
 export * from "./traceContext";

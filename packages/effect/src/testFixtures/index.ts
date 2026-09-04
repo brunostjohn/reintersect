@@ -6,6 +6,7 @@ export * from "./expo";
 export * from "./loops";
 export * from "./meilisearch";
 export * from "./posthog";
+export * from "./recentActivity";
 export * from "./redis";
 export * from "./resend";
 export * from "./s3";

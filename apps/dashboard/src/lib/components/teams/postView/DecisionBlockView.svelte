@@ -34,7 +34,10 @@
   };
 
   const handleConfirmUpdate = (resolutionNote?: JSONContent) =>
-    decisions.resolve({ mode: "resolve", resolutionNote });
+    decisions.resolve(
+      { mode: "resolve", resolutionNote },
+      updateDialogIntent === "retry" ? "retry" : "update_dialog",
+    );
 
   const handleRemoveRequest = (target: DecisionRemovalTarget) => {
     removalTarget = target;

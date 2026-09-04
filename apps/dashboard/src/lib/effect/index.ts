@@ -1,3 +1,4 @@
+export * from "./agentAttachments";
 export * from "./api";
 export * from "./client";
 export * from "./rpc";

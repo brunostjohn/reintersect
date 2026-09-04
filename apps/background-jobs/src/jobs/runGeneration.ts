@@ -9,6 +9,7 @@ import {
 } from "@reintersect/effect/schema";
 import {
   AiObservability,
+  AnalyticsService,
   publishGenerationTrace,
   RedisClientService,
   UserModelCredentials,
@@ -18,16 +19,34 @@ import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
   agentTurnInput,
   agentTurnTraceInit,
+  agentTurnTrigger,
+  compileAgentPrompt,
   createTitle,
-  preparePromptsAndUserData,
+  loadAgentPromptContext,
   runAgent,
   upsertChatAndGetMessages,
   validateOptions,
 } from "#ai/index";
+import { clearCompletedTodos } from "#ai/tools/todoState";
+import {
+  consumeCodingCommandContinuation,
+  releaseCodingCommandContinuation,
+  touchCodingSandboxTurn,
+} from "#exports/services/codingRuntime";
+import {
+  consumeQueuedMessage,
+  releaseQueuedMessage,
+  settleClaimedSteers,
+  settleQueuedMessageAfterFailure,
+} from "#exports/services/messageQueue";
 import { Notifications } from "#exports/services/notifications";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
+import { loadTaskOutcome } from "#notifications/agentAttention";
 import { NotificationKeys } from "#notifications/utils";
+import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { MarketingScheduling } from "#services/marketingScheduling";
+import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 
 const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
   "AGENT_ATTENTION_NOTIFICATION_DELAY",
@@ -35,11 +54,48 @@ const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
 
 const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
 
+interface ReleaseGenerationRowOptions {
+  readonly chatId: string;
+  readonly streamId: string;
+  readonly cancelled: boolean;
+  readonly failed: boolean;
+  readonly at: number;
+  readonly respondedById?: string;
+}
+
+const releaseGenerationRow = Effect.fn("jobs.runGeneration.releaseRow")(function* ({
+  chatId,
+  streamId,
+  cancelled,
+  failed,
+  at,
+  respondedById,
+}: ReleaseGenerationRowOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.updateMany({
+    where: { id: chatId, ongoingStreamId: streamId },
+    data: {
+      ongoingStreamId: null,
+      generationRequestedAt: null,
+      queuePausedAt: cancelled || failed ? new Date(at) : null,
+      ...(failed && { hasError: true }),
+      ...(!cancelled &&
+        respondedById !== undefined && {
+          lastRespondedAt: new Date(at),
+          lastRespondedById: respondedById,
+        }),
+    },
+  });
+});
+
 export const RunGeneration = createJob({
   id: "run-generation",
   payload: Schema.Struct({
     memberId: Schema.String,
     newUiMessage: Schema.optional(ValidUIMessage<AgentUIMessage>()),
+    continuationCommandId: Schema.optional(Schema.String),
+    queuedMessageId: Schema.optional(Schema.String),
     chatId: Schema.String,
     modelProvider: ModelProviderSchema,
     modelId: Schema.String,
@@ -67,11 +123,55 @@ export const RunGeneration = createJob({
     assistantMessageId,
     clientToolResult,
     posthogSessionId,
+    continuationCommandId,
+    queuedMessageId,
   }) {
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;
     const notify = yield* Notifications;
     const observability = yield* AiObservability;
+    const analytics = yield* AnalyticsService;
+    const codingRuntimeScheduling = yield* CodingRuntimeScheduling;
+    const queuedMessageScheduling = yield* QueuedMessageScheduling;
+    const marketing = yield* MarketingScheduling;
+
+    const turnStartedAt = yield* Clock.currentTimeMillis;
+    const turnTrigger = agentTurnTrigger({
+      clientToolResult,
+      queuedMessageId,
+      continuationCommandId,
+    });
+
+    yield* Effect.addFinalizer((exit) =>
+      releaseCodingCommandContinuation(continuationCommandId!, streamId).pipe(
+        Effect.when(() => Exit.isFailure(exit)),
+        Effect.ignore,
+      ),
+    ).pipe(Effect.when(() => continuationCommandId !== undefined));
+
+    yield* Effect.addFinalizer((exit) =>
+      settleQueuedMessageAfterFailure(queuedMessageId!, streamId).pipe(
+        Effect.when(() => Exit.isFailure(exit)),
+        Effect.ignore,
+      ),
+    ).pipe(Effect.when(() => queuedMessageId !== undefined));
+
+    yield* Effect.addFinalizer((exit) =>
+      settleClaimedSteers(chatId, streamId, "consume").pipe(
+        Effect.when(() => Exit.isFailure(exit)),
+        Effect.ignore,
+      ),
+    );
+
+    const continuationCommand = yield* Effect.if(continuationCommandId !== undefined, {
+      onTrue: () =>
+        db.memberAgentConversationCodingCommand.findUnique({
+          where: { id: continuationCommandId },
+          select: { repository: { select: { githubRepositoryId: true } } },
+        }),
+      onFalse: () => Effect.succeed(null),
+    });
+    const continuationRepositoryId = continuationCommand?.repository?.githubRepositoryId;
 
     yield* Effect.annotateCurrentSpan({
       "chat.stream_id": streamId,
@@ -105,19 +205,86 @@ export const RunGeneration = createJob({
       ),
     );
 
+    const existingChat = yield* db.memberAgentConversation
+      .findUnique({ where: { id: chatId }, select: { id: true } })
+      .pipe(Effect.map(Option.fromNullable));
+    const claimed = yield* Option.match(existingChat, {
+      onNone: () => Effect.succeed({ count: 1 }),
+      onSome: () =>
+        db.memberAgentConversation.updateMany({
+          where: {
+            id: chatId,
+            OR: [{ ongoingStreamId: streamId }, { generationRequestedAt: { not: null } }],
+          },
+          data: { ongoingStreamId: streamId, generationRequestedAt: null },
+        }),
+    });
+
+    if (claimed.count === 0) {
+      yield* Effect.annotateCurrentSpan({ "chat.generation_withdrawn": true });
+      yield* Effect.logInfo("Skipped a generation whose request was withdrawn", {
+        chatId,
+        streamId,
+      });
+
+      yield* releaseQueuedMessage(queuedMessageId!, streamId).pipe(
+        Effect.ignore,
+        Effect.when(() => queuedMessageId !== undefined),
+      );
+      yield* releaseCodingCommandContinuation(continuationCommandId!, streamId).pipe(
+        Effect.ignore,
+        Effect.when(() => continuationCommandId !== undefined),
+      );
+      yield* db.memberAgentConversationEvent.deleteMany({ where: { assistantMessageId } }).pipe(
+        Effect.ignore,
+        Effect.when(() => assistantMessageId !== undefined),
+      );
+      yield* db.memberAgentConversationAssistantMessage
+        .deleteMany({ where: { id: assistantMessageId, conversationId: chatId } })
+        .pipe(
+          Effect.ignore,
+          Effect.when(() => assistantMessageId !== undefined),
+        );
+
+      return;
+    }
+
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {
         const failed = Exit.isFailure(exit) && !Cause.isInterruptedOnly(exit.cause);
 
         if (!failed) return;
 
+        const pausedAt = new Date(yield* Clock.currentTimeMillis);
+
         yield* db.memberAgentConversation.updateMany({
           where: { id: chatId, ongoingStreamId: null },
-          data: { generationRequestedAt: null, hasError: true },
+          data: { generationRequestedAt: null, hasError: true, queuePausedAt: pausedAt },
         });
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Failed to clear the pending generation marker", cause),
+        ),
+      ),
+    );
+
+    yield* Effect.addFinalizer((exit) =>
+      Effect.gen(function* () {
+        if (!Exit.isFailure(exit)) return;
+
+        const cancelled = Cause.isInterruptedOnly(exit.cause);
+        const releasedAt = yield* Clock.currentTimeMillis;
+
+        yield* releaseGenerationRow({
+          chatId,
+          streamId,
+          cancelled,
+          failed: !cancelled,
+          at: releasedAt,
+        });
+      }).pipe(
+        Effect.catchAllCause((cause) =>
+          Effect.logError("Failed to release the ongoing generation stream", cause),
         ),
       ),
     );
@@ -128,44 +295,70 @@ export const RunGeneration = createJob({
       Effect.catchAllCause((cause) =>
         Effect.logError("Failed to clear agent attention notifications", cause),
       ),
+      Effect.forkScoped,
     );
 
-    const { purpose } = yield* db.memberAgentConversation
-      .findUnique({ where: { id: chatId }, select: { purpose: true } })
-      .pipe(
-        Effect.map(Option.fromNullable),
-        Effect.map(Option.getOrElse(() => ({ purpose: "chat" as const }))),
+    const [{ purpose, initiatedFromPostId }, { organization, promptVariables, user, userData }] =
+      yield* Effect.all(
+        [
+          db.memberAgentConversation
+            .findUnique({
+              where: { id: chatId },
+              select: { purpose: true, initiatedFromPostId: true },
+            })
+            .pipe(
+              Effect.map(Option.fromNullable),
+              Effect.map(
+                Option.getOrElse(() => ({ purpose: "chat" as const, initiatedFromPostId: null })),
+              ),
+            ),
+          loadAgentPromptContext({ chatId, memberId }),
+        ],
+        { concurrency: "unbounded" },
       );
 
-    const { compiledPrompt, promptRef, userData } = yield* preparePromptsAndUserData({
-      chatId,
+    const [
+      { codingEnabled, compiledPrompt, promptRef },
+      { reasoningEffortToUse, contextWindow, cheapModel, model },
+    ] = yield* Effect.all(
+      [
+        compileAgentPrompt({ organization, promptVariables, purpose, user }).pipe(
+          Effect.tap(({ codingEnabled: enabled }) =>
+            touchCodingSandboxTurn({ conversationId: chatId }).pipe(Effect.when(() => enabled)),
+          ),
+        ),
+        validateOptions({
+          modelProvider,
+          userId: userData.userId,
+          modelId,
+          reasoningEffort,
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
+
+    const { chat, responseAlreadyPersisted, startedAt, uiMessages, modelMessages } =
+      yield* upsertChatAndGetMessages({
+        chatId,
+        streamId,
+        eventId,
+        assistantMessageId,
+        modelProvider,
+        modelId,
+        reasoningEffort,
+        newUiMessage,
+        modelDetails: model,
+        memberId,
+        organizationId: userData.orgId,
+        userId: userData.userId,
+        clientToolResult,
+      });
+
+    const session = analytics.forSubject({
       memberId,
-      purpose,
-    });
-
-    const { reasoningEffortToUse } = yield* validateOptions({
-      modelProvider,
+      orgId: userData.orgId,
       userId: userData.userId,
-      modelId,
-      reasoningEffort,
     });
-
-    const { chat, startedAt, uiMessages, modelMessages } = yield* upsertChatAndGetMessages({
-      chatId,
-      streamId,
-      eventId,
-      assistantMessageId,
-      modelProvider,
-      modelId,
-      reasoningEffort,
-      newUiMessage,
-      memberId,
-      organizationId: userData.orgId,
-      userId: userData.userId,
-      clientToolResult,
-    });
-
-    yield* publishGenerationTrace(streamId);
 
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {
@@ -173,18 +366,57 @@ export const RunGeneration = createJob({
         const failed = Exit.isFailure(exit) && !cancelled;
         const respondedAt = yield* Clock.currentTimeMillis;
 
-        yield* db.memberAgentConversation.updateMany({
-          where: { id: chatId, ongoingStreamId: streamId },
-          data: {
-            ongoingStreamId: null,
-            generationRequestedAt: null,
-            ...(failed && { hasError: true }),
-            ...(!cancelled && {
-              lastRespondedAt: new Date(respondedAt),
-              lastRespondedById: memberId,
-            }),
-          },
+        yield* releaseGenerationRow({
+          chatId,
+          streamId,
+          cancelled,
+          failed,
+          at: respondedAt,
+          respondedById: memberId,
         });
+
+        const turnProperties = {
+          conversation_id: chatId,
+          stream_id: streamId,
+          model_id: modelId,
+          model_provider: modelProvider,
+          duration_ms: respondedAt - turnStartedAt,
+          conversation_purpose: purpose,
+          turn_trigger: turnTrigger,
+        };
+
+        yield* Effect.if(cancelled || failed, {
+          onTrue: () =>
+            session.capture("agent_turn_failed", {
+              ...turnProperties,
+              outcome: cancelled ? "cancelled" : "failed",
+              $insert_id: `agent-turn-failed-${streamId}`,
+            }),
+          onFalse: () =>
+            session.capture("agent_turn_completed", {
+              ...turnProperties,
+              $insert_id: `agent-turn-completed-${streamId}`,
+              $set_once: { first_agent_run_at: new Date(respondedAt) },
+            }),
+        });
+
+        yield* marketing
+          .scheduleActivation("firstAgentRun", userData.userId)
+          .pipe(Effect.when(() => !(cancelled || failed)));
+
+        yield* codingRuntimeScheduling
+          .scheduleSandboxStop(chatId)
+          .pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.logWarning("Failed to schedule coding sandbox stop", { cause, chatId }),
+            ),
+          );
+        yield* codingRuntimeScheduling.schedulePendingContinuations(chatId).pipe(Effect.ignore);
+        yield* queuedMessageScheduling.scheduleQueueDrain(chatId).pipe(
+          Effect.ignore,
+          Effect.when(() => !(cancelled || failed)),
+        );
+        yield* clearCompletedTodos(chatId).pipe(Effect.ignore);
 
         if (cancelled) return;
 
@@ -203,6 +435,24 @@ export const RunGeneration = createJob({
           payload: { conversationId: chatId },
           idempotencyKey: streamId,
         });
+
+        yield* Effect.gen(function* () {
+          const taskOutcome = yield* loadTaskOutcome(chatId);
+
+          yield* session.capture("agent_execute_completed", {
+            conversation_id: chatId,
+            stream_id: streamId,
+            outcome: Option.match(taskOutcome, {
+              onNone: () => "no_declaration" as const,
+              onSome: ({ outcome }) => outcome.kind,
+            }),
+            post_id: initiatedFromPostId ?? undefined,
+            duration_ms: respondedAt - turnStartedAt,
+            model_id: modelId,
+            model_provider: modelProvider,
+            $insert_id: `execute-completed-${streamId}`,
+          });
+        }).pipe(Effect.when(() => purpose === "execute"));
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Error updating member agent conversation in finalizer", cause),
@@ -210,12 +460,35 @@ export const RunGeneration = createJob({
       ),
     );
 
+    yield* session.capture("agent_turn_started", {
+      conversation_id: chatId,
+      stream_id: streamId,
+      model_id: modelId,
+      model_provider: modelProvider,
+      turn_trigger: turnTrigger,
+      conversation_purpose: purpose,
+      $insert_id: `agent-turn-started-${streamId}`,
+    });
+
+    if (responseAlreadyPersisted) {
+      if (continuationCommandId !== undefined) {
+        yield* consumeCodingCommandContinuation(continuationCommandId, streamId);
+      }
+      if (queuedMessageId !== undefined) {
+        yield* consumeQueuedMessage(queuedMessageId, streamId);
+      }
+      yield* settleClaimedSteers(chatId, streamId, "release");
+      return;
+    }
+
+    yield* publishGenerationTrace(streamId);
+
     const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
 
     const turn = Effect.gen(function* () {
       const titleFiber = yield* createTitle({
         modelProvider,
-        modelId,
+        cheapModel,
         uiMessages,
         userId: userData.userId,
         chatId,
@@ -238,6 +511,7 @@ export const RunGeneration = createJob({
       );
 
       const agentFiber = yield* runAgent({
+        codingEnabled,
         modelProvider,
         modelId,
         memberId,
@@ -250,9 +524,15 @@ export const RunGeneration = createJob({
         compiledPrompt,
         promptRef,
         reasoningEffortToUse,
+        contextWindow,
+        cheapModel,
+        modelDetails: model,
         streamId,
         assistantMessageId,
         startedAt,
+        continuationRepositoryId,
+        triggeringUserMessageId: newUiMessage?.role === "user" ? newUiMessage.id : undefined,
+        attributeSenders: chat.hasMultipleParticipants,
       }).pipe(Effect.as(undefined), Effect.fork);
 
       const interrupt = redis.synchronizedFiberInterrupt(streamId);
@@ -280,8 +560,19 @@ export const RunGeneration = createJob({
           enabled: !(fixtureModels && UserModelCredentials.isFixtureModelId(modelId)),
           startedAt,
           input: agentTurnInput(newUiMessage, clientToolResult),
+          trigger: turnTrigger,
+          queuedMessageId,
+          continuationCommandId,
         }),
       ),
     );
+
+    yield* consumeCodingCommandContinuation(continuationCommandId!, streamId).pipe(
+      Effect.when(() => continuationCommandId !== undefined),
+    );
+    yield* consumeQueuedMessage(queuedMessageId!, streamId).pipe(
+      Effect.when(() => queuedMessageId !== undefined),
+    );
+    yield* settleClaimedSteers(chatId, streamId, "consume");
   }, Effect.scoped),
 });

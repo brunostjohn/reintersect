@@ -3,6 +3,7 @@ import type { PrismaService, WorkspaceIntegration } from "@reintersect/database"
 import type { Duration, Effect } from "effect";
 import type { IntegrationAdapterError } from "#errors/index";
 import type { WorkspaceSetupSession } from "#schema/integrations";
+import type { AnalyticsService } from "#services/analytics/index";
 import type { Composio } from "#services/composio/index";
 import type { IntegrationsError } from "#types/integrations";
 import type {
@@ -13,7 +14,11 @@ import type {
   WorkspaceIntegrationRow,
 } from "#types/workspaceIntegrations";
 
-export type WorkspaceAdapterContext = PrismaService | Composio | HttpClient.HttpClient;
+export type WorkspaceAdapterContext =
+  | PrismaService
+  | Composio
+  | HttpClient.HttpClient
+  | AnalyticsService;
 
 export type WorkspaceAdapterEffect<A> = Effect.Effect<
   A,

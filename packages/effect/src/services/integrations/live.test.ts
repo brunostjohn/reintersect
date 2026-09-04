@@ -4,6 +4,7 @@ import { HttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Layer, Option, Ref, Schema } from "effect";
+import { AnalyticsService } from "#services/analytics/index";
 import { Composio } from "#services/composio/index";
 import { Integrations } from "#services/integrations/context";
 import { IntegrationsLive } from "#services/integrations/live";
@@ -61,6 +62,7 @@ const unusedRefreshServices = Layer.mergeAll(
   Layer.succeed(RedisClientService, {} as unknown as RedisClientService),
   Layer.succeed(Composio, {} as unknown as Composio),
   Layer.succeed(HttpClient.HttpClient, {} as HttpClient.HttpClient),
+  Layer.succeed(AnalyticsService, {} as unknown as AnalyticsService),
 );
 
 const makeHarness = Effect.gen(function* () {

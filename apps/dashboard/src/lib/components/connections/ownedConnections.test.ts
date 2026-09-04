@@ -129,6 +129,24 @@ describe("mergeConnections", () => {
 
     expect(merged.map(({ id }) => id)).toEqual(["acc_notion", "conn_github", "acc_slack"]);
   });
+
+  it("presents the search provider without its vendor name", () => {
+    const merged = mergeConnections({
+      composio: [
+        composio({
+          id: "acc_search",
+          toolkitSlug: "composio_search",
+          toolkitName: "Composio Search",
+          statusReason: "Composio connection failed",
+        }),
+      ],
+      owned: [],
+      workspaceIntegrations: [],
+    });
+
+    expect(merged[0].toolkitName).toBe("Web search");
+    expect(merged[0].statusReason).toBe("connection failed");
+  });
 });
 
 describe("isOwnedConnection", () => {

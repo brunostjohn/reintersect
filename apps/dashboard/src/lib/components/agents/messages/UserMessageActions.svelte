@@ -47,7 +47,7 @@
 <MessageKit.Actions
   {...testIdProps("userMessageActions")}
   class={cn(
-    "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
+    "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
     reactionPickerOpen && "opacity-100",
     className,
   )}

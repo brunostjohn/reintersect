@@ -38,9 +38,24 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `POSTHOG_PERSONAL_API_KEY` | PostHog personal API key used by `PosthogService` to read the prompt registry. |
 | `POSTHOG_AI_PRIVACY_MODE` | Strips prompts, outputs, reasoning and state from LLM analytics events while keeping ids, tokens, cost and latency. Defaults to `false`. |
 | `POSTHOG_AI_SOURCE` | Tags LLM analytics events with `production`, `eval`, or `local`. Defaults to `local` under `APP_STAGE=local-dev`, otherwise `production`. |
+| `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events: the Reintersect Dev survey for `dev` and `staging`, the Reintersect survey for `prod`. Unset disables survey capture; a non-UUID value is logged and ignored. |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
 | `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
 | `R2_ENDPOINT` | S3-compatible object storage endpoint. |
+| `AGENT_ATTACHMENTS_R2_ACCESS_KEY_ID` | Dedicated bucket-scoped read/write/delete S3 access key id used by the backend and worker for attachment upload, promotion, publication, and cleanup. |
+| `AGENT_ATTACHMENTS_R2_SECRET_ACCESS_KEY` | Dedicated bucket-scoped read/write/delete S3 secret access key used only by trusted backend and worker processes. |
+| `AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID` | Dedicated bucket-scoped read-only S3 access key id injected into development sandboxes and retained only by the proxy in staging and production. |
+| `AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY` | Dedicated bucket-scoped read-only S3 secret access key injected into development sandboxes and retained only by the proxy in staging and production. |
+| `AGENT_ATTACHMENTS_R2_ENDPOINT` | Cloudflare R2 S3 endpoint used by attachment services and sandbox mounts. |
+| `AGENT_ATTACHMENTS_R2_BUCKET_NAME` | Stage-specific private attachment bucket. Final objects use message-owned prefixes; staged objects live under `unfinished/`. |
+| `CODING_CACHE_R2_ACCESS_KEY_ID` | Dedicated S3 access key id used only by the backend cache signing proxy for the shared workspace cache bucket. |
+| `CODING_CACHE_R2_SECRET_ACCESS_KEY` | Dedicated R2 API token value or derived S3 secret access key. The backend proxy derives Cloudflare's SHA-256 S3 credential in memory when needed. |
+| `CODING_CACHE_R2_ENDPOINT` | Cloudflare R2 S3 endpoint the proxy signs against and coding sandboxes mount unsigned. Required by both the worker and the backend. |
+| `CODING_CACHE_R2_BUCKET_NAME` | Shared R2 bucket containing workspace- and repository-namespaced coding caches. Required by both the worker and the backend. Development sandboxes mount it directly; staging and production use the signing proxy derived from the API origin (`<backendUrl>/coding-cache-proxy`). |
+| `VERCEL_TOKEN` | Vercel API token used to create, resume, and manage coding sandboxes. |
+| `VERCEL_TEAM_ID` | Vercel team that owns the coding sandboxes. |
+| `VERCEL_SANDBOX_PROJECT_ID` | Vercel project the coding sandboxes are created under. |
+| `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | Canonical base64 for 32 bytes; encrypts stored agent environment variable values (AES-256-GCM). Rotating or losing it makes every stored value undecryptable, so treat it as unrotatable without a re-encryption migration. |
 | `STRIPE_SECRET_KEY_V2` | Stripe secret key. |
 | `STRIPE_WEBHOOK_SECRET_V2` | Stripe webhook signing secret. |
 | `INTERCOM_API_SECRET` | Intercom API secret. |
@@ -86,8 +101,8 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `PUBLIC_AXIOM_DEV_TOKEN` | Browser-facing Axiom dev token. |
 | `PUBLIC_AXIOM_PROD_DATASET` | Browser-facing Axiom production dataset metadata. |
 | `PUBLIC_AXIOM_PROD_TOKEN` | Browser-facing Axiom production token. |
-| `PUBLIC_POSTHOG_API_TOKEN` | Production PostHog browser token. |
-| `PUBLIC_POSTHOG_DEV_API_TOKEN` | Development PostHog browser token. |
+| `PUBLIC_POSTHOG_API_TOKEN` | PostHog browser token for the Reintersect project. Used only when `APP_DEPLOYMENT_ENV` is `production`. |
+| `PUBLIC_POSTHOG_DEV_API_TOKEN` | PostHog browser token for the Reintersect Dev project. Used by staging deployments and local development, matching the backend and worker `POSTHOG_API_TOKEN` in those environments. |
 | `PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV` | Development Stripe publishable key. |
 | `PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD` | Production Stripe publishable key. |
 | `PUBLIC_INTERCOM_APP_ID` | Intercom browser app id. |

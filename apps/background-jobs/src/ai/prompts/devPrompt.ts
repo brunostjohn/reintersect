@@ -2,6 +2,7 @@ import { EXECUTE_RUNS_SECTION } from "./executeSection";
 import {
   AGENT_GLOSSARY_SECTION,
   type AgentCorePromptContext,
+  ATTACHMENTS_SECTION,
   attributionSection,
   CHAT_ROLE_LINE,
   CONNECTED_APPS_SECTION,
@@ -12,6 +13,7 @@ import {
   SEARCH_DISCIPLINE_SECTION,
   SYSTEM_METADATA_SECTION,
   sessionLabels,
+  TASK_TRACKING_SECTION,
   WEB_RESEARCH_SECTION,
 } from "./sections";
 
@@ -29,8 +31,10 @@ export const DEV_PROMPT = (context: AgentCorePromptContext) =>
     WEB_RESEARCH_SECTION,
     CONNECTED_APPS_SECTION,
     PROGRESS_UPDATES_SECTION,
+    TASK_TRACKING_SECTION,
     attributionSection(context),
     SYSTEM_METADATA_SECTION,
+    ATTACHMENTS_SECTION,
     RESPONSE_BEHAVIOR_SECTION,
   ]);
 
@@ -44,8 +48,10 @@ export const DEV_EXECUTE_PROMPT = (context: AgentCorePromptContext) =>
     WEB_RESEARCH_SECTION,
     CONNECTED_APPS_SECTION,
     PROGRESS_UPDATES_SECTION,
+    TASK_TRACKING_SECTION,
     attributionSection(context),
     SYSTEM_METADATA_SECTION,
+    ATTACHMENTS_SECTION,
     EXECUTE_RUNS_SECTION,
     RESPONSE_BEHAVIOR_SECTION,
   ]);

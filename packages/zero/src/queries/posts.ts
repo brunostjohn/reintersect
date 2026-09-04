@@ -12,6 +12,10 @@ import {
   topCommenters,
 } from "#helpers/index";
 
+export const MY_ACTION_OWNER_DECISIONS_LIMIT = 20;
+
+const AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT = 2;
+
 export const postQueries = {
   recent: defineQuery(
     Schema.Struct({
@@ -70,8 +74,34 @@ export const postQueries = {
       .whereExists("post", inAccessibleTeamBySession(ctx))
       .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one()),
   ),
+  myActionOwnerDecisions: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.teamMessageBoardPostDecisionParticipant
+      .where("memberId", "=", ctx.memberId)
+      .where("role", "=", "action_owner")
+      .whereExists("decision", (decision) =>
+        decision.whereExists("currentForPost", (post) => post.whereExists("team", hasAccess(ctx))),
+      )
+      .related("decision", (decision) =>
+        decision.related("currentForPost", (post) => post.related("team").one()).one(),
+      )
+      .limit(MY_ACTION_OWNER_DECISIONS_LIMIT),
+  ),
+  authoredByMe: defineQuery(
+    Schema.Struct({ limit: Schema.optional(Schema.Number) }),
+    ({ args: { limit }, ctx }) =>
+      builder.teamMessageBoardPost
+        .where("authorId", "=", ctx.memberId)
+        .where("seeded", "=", false)
+        .whereExists("team", hasAccess(ctx))
+        .orderBy("createdAt", "desc")
+        .limit(limit ?? AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT),
+  ),
 };
 
 export type RecentPostsResult = QueryResultType<typeof postQueries.recent>;
 export type ThisPostResult = QueryResultType<typeof postQueries.thisPost>;
 export type IsSubscribedResult = QueryResultType<typeof postQueries.isSubscribed>;
+export type MyActionOwnerDecisionsResult = QueryResultType<
+  typeof postQueries.myActionOwnerDecisions
+>;
+export type AuthoredByMePostsResult = QueryResultType<typeof postQueries.authoredByMe>;

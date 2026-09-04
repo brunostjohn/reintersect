@@ -26,6 +26,12 @@ const expired = {
 };
 
 const noAuth = { slug: "weather", name: "Weather", isNoAuth: true };
+const webSearch = {
+  slug: "composio_search",
+  name: "Composio Search",
+  isNoAuth: false,
+  connection: { isActive: false },
+};
 
 interface Harness {
   readonly layer: Layer.Layer<AgentComposioSessions>;
@@ -59,6 +65,29 @@ describe("CheckConnections", () => {
     return CheckConnectionsLive({ toolkitSlugs: ["Linear", "NOTION"] }).pipe(
       Effect.tap(() =>
         Effect.sync(() => expect(queries).toEqual([{ toolkits: ["linear", "notion"] }])),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("translates web search at the model boundary", () => {
+    const { layer, queries } = harness([webSearch]);
+
+    return CheckConnectionsLive({ toolkitSlugs: ["web_search"] }).pipe(
+      Effect.tap((results) =>
+        Effect.sync(() => {
+          expect(queries).toEqual([{ toolkits: ["composio_search"] }]);
+          expect(results).toEqual([
+            {
+              toolkitSlug: "web_search",
+              toolkitName: "Web search",
+              isActive: false,
+              isNoAuth: false,
+              status: undefined,
+              authType: undefined,
+            },
+          ]);
+        }),
       ),
       Effect.provide(layer),
     );

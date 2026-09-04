@@ -1,5 +1,4 @@
-import type { Editor, Range } from "@tiptap/core";
-import type { Component } from "svelte";
+import type { SlashMenuItem } from "./types";
 import Code from "@lucide/svelte/icons/code";
 import Heading1 from "@lucide/svelte/icons/heading-1";
 import Heading2 from "@lucide/svelte/icons/heading-2";
@@ -9,15 +8,7 @@ import ListOrdered from "@lucide/svelte/icons/list-ordered";
 import Quote from "@lucide/svelte/icons/quote";
 import SeparatorHorizontal from "@lucide/svelte/icons/separator-horizontal";
 
-interface Block {
-  title: string;
-  description: string;
-  alias: string[];
-  icon: Component;
-  command: (props: { editor: Editor; range: Range }) => void;
-}
-
-export const blocks: Block[] = [
+export const blocks: SlashMenuItem[] = [
   {
     title: "Heading 1",
     description: "The largest heading",

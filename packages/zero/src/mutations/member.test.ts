@@ -2,13 +2,22 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Equal, Exit, Option } from "effect";
+import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
-import { memberClientMutators } from "#mutations/index";
+import { memberClientMutators, type SetupItemSlug } from "#mutations/index";
+
+const BRUNO_CTX = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+const DISMISSED_AT = 1_753_996_800_000;
 
 describe("[zero.client] member.updateProfile", () => {
   it.effect(
@@ -302,6 +311,278 @@ describe("[zero.client] member.updateProfile", () => {
             ),
           ),
         ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.dismissSetupChecklist", () => {
+  it.effect(
+    "should record the dismissal on the calling member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const dismissedAt = 1_753_996_800_000;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.dismissSetupChecklist, {
+          args: { dismissedAt },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedMember.setupChecklistDismissedAt?.getTime()).toBe(dismissedAt);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when the member row belongs to somebody else",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.dismissSetupChecklist, {
+          args: { dismissedAt: 1_753_996_800_000 },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const untouchedMember = yield* db.member
+          .findFirst({
+            where: { id: FABIA_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(untouchedMember.setupChecklistDismissedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.restoreSetupChecklist", () => {
+  it.effect(
+    "should clear the dismissal on the calling member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupChecklistDismissedAt: new Date(DISMISSED_AT) },
+        });
+
+        const mutatorResult = yield* runMutator(memberClientMutators.restoreSetupChecklist, {
+          args: {},
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const restoredMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(restoredMember.setupChecklistDismissedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when the member row belongs to somebody else",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: FABIA_MEMBER_ID },
+          data: { setupChecklistDismissedAt: new Date(DISMISSED_AT) },
+        });
+
+        const mutatorResult = yield* runMutator(memberClientMutators.restoreSetupChecklist, {
+          args: {},
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const untouchedMember = yield* db.member
+          .findFirst({
+            where: { id: FABIA_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(untouchedMember.setupChecklistDismissedAt?.getTime()).toBe(DISMISSED_AT);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.skipSetupItem", () => {
+  it.effect(
+    "should append the slug to the calling member's skipped items",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.skipSetupItem, {
+          args: { slug: "invite" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const skippedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(skippedMember.setupSkippedItems).toStrictEqual(["invite"]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should keep one entry when the same slug is skipped twice",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* runMutator(memberClientMutators.skipSetupItem, {
+          args: { slug: "domain" },
+          ctx: BRUNO_CTX,
+        });
+
+        const repeatResult = yield* runMutator(memberClientMutators.skipSetupItem, {
+          args: { slug: "domain" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(repeatResult).toStrictEqual(Exit.succeed(undefined));
+
+        const skippedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(skippedMember.setupSkippedItems).toStrictEqual(["domain"]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a slug outside the setup checklist",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.skipSetupItem, {
+          args: { slug: "not-a-setup-item" as SetupItemSlug },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+
+        const untouchedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(untouchedMember.setupSkippedItems).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.unskipSetupItem", () => {
+  it.effect(
+    "should remove only the named slug",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: ["invite", "domain"] },
+        });
+
+        const mutatorResult = yield* runMutator(memberClientMutators.unskipSetupItem, {
+          args: { slug: "invite" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const unskippedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(unskippedMember.setupSkippedItems).toStrictEqual(["domain"]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should leave the skipped items alone when the slug is absent",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: ["domain"] },
+        });
+
+        const mutatorResult = yield* runMutator(memberClientMutators.unskipSetupItem, {
+          args: { slug: "invite" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const untouchedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(untouchedMember.setupSkippedItems).toStrictEqual(["domain"]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

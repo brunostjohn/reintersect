@@ -19,6 +19,9 @@ commands live in `running-tests`. Load those alongside this one.
    understood. A PR that only went green through rerolls does not merge.
 4. Pre-existing CI failures in areas a PR touches belong to that PR's author, even when
    the change did not cause them.
+5. A user-facing change must include privacy-safe product analytics at its authoritative outcome
+   boundary, or the PR body must explain why no event is appropriate. Load `product-analytics` to
+   review that decision.
 
 ## Authoring PRs
 

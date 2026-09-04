@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import type { HTMLAttributes } from "svelte/elements";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -26,11 +27,11 @@
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
   import { testIdProps } from "$lib/utils";
 
-  interface Props {
+  interface Props extends HTMLAttributes<HTMLLIElement> {
     agent: QueryResultType<typeof queries.ai.conversations>[number];
   }
 
-  const { agent }: Props = $props();
+  const { agent, class: className, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
   const auth = useAuthContext();
@@ -56,16 +57,14 @@
 </script>
 
 {#snippet agentAvatar()}
-  <AgentAvatar
-    conversationId={agent.id}
-    {isGenerating}
-    class="size-6 shrink-0 relative -left-1.5"
-  />
+  <span class="flex size-4 shrink-0 items-center justify-center">
+    <AgentAvatar conversationId={agent.id} {isGenerating} class="size-5" />
+  </span>
 {/snippet}
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area shouldOpen={() => !rename.isEditing}>
-    <Sidebar.MenuItem class="group/agent">
+    <Sidebar.MenuItem {...rest} class={cn("group/agent", className)}>
       {#if rename.isEditing}
         <Sidebar.MenuButton
           isActive={isActiveConversation}
@@ -77,7 +76,7 @@
               <input
                 type="text"
                 aria-label="Conversation title"
-                class="min-w-0 flex-1 bg-transparent focus:outline-none relative -left-2"
+                class="min-w-0 flex-1 bg-transparent focus:outline-none"
                 class:font-medium={readState.hasUnread}
                 onblur={rename.commit}
                 onkeydown={rename.handleKeyDown}
@@ -101,7 +100,7 @@
               onclick={closeMobileSidebar}
             >
               {@render agentAvatar()}
-              <p class="truncate relative -left-2" class:font-medium={readState.hasUnread}>
+              <p class="truncate" class:font-medium={readState.hasUnread}>
                 {agent.title ?? "New Chat"}
               </p>
             </a>
@@ -119,7 +118,7 @@
             {/if}
           </Sidebar.MenuBadge>
         {/if}
-        <div class="max-lg:hidden">
+        <div>
           <DropdownContextMenu.Button>
             {#snippet child({ props: dropdownProps })}
               <Sidebar.MenuAction showOnHover aria-label="Conversation actions" {...dropdownProps}>

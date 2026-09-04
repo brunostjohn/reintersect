@@ -19,6 +19,7 @@ export const aiShareServerMutators = {
     }) {
       const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
+      const schedule = yield* BackgroundJobs;
 
       yield* aiShareClientMutators.addMemberShare.effect({
         args: { id, conversationId, memberId },
@@ -32,6 +33,12 @@ export const aiShareServerMutators = {
           payload: { conversationId, memberId },
           actorId: ctx.memberId,
           idempotencyKey: id,
+        }),
+        schedule("revoke-personal-command-environments", {
+          payload: { conversationId },
+          idempotencyKey: `member-share-${id}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
         }),
         session.capture("agent_conversation_shared", {
           conversation_id: conversationId,
@@ -51,6 +58,7 @@ export const aiShareServerMutators = {
       ctx,
     }) {
       const analytics = yield* AnalyticsService;
+      const schedule = yield* BackgroundJobs;
 
       yield* aiShareClientMutators.addCircleShare.effect({
         args: { id, conversationId, teamId },
@@ -60,6 +68,12 @@ export const aiShareServerMutators = {
       const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
 
       yield* defer(
+        schedule("revoke-personal-command-environments", {
+          payload: { conversationId },
+          idempotencyKey: `circle-share-${id}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+        }),
         session.capture("agent_conversation_shared_with_circle", {
           conversation_id: conversationId,
           circle_id: teamId,

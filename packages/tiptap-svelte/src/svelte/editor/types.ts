@@ -1,5 +1,6 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
+import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 
 export type ExtensionType = TiptapContentType;
 export type TiptapFocusPosition = "start" | "end" | "all" | number | boolean;
@@ -31,4 +32,10 @@ export interface TiptapConfig {
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   onSend?: () => void;
+  /** Return true to consume Mod-Enter; false falls through to the default newline/send. */
+  onModSend?: () => boolean;
+  /** Create-time only. Return true to consume the paste; false falls through to ProseMirror. */
+  onPaste?: (event: ClipboardEvent) => boolean;
+  /** Create-time only. Surface-specific slash commands; presets that support them install the menu. */
+  slashCommands?: SlashMenuItem[];
 }

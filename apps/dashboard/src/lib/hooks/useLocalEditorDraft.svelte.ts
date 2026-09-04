@@ -1,4 +1,5 @@
 import type { TiptapController } from "@reintersect/tiptap-svelte";
+import type { JSONContent } from "@tiptap/core";
 import type { PendingDocument } from "$lib/hooks/draftDebounce";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import { Duration, Option, pipe, Schema } from "effect";
@@ -19,6 +20,11 @@ interface DraftKeyParts {
   orgId: string;
   memberId: string;
   id: string;
+}
+
+interface StashLocalEditorDraftOptions extends DraftKeyParts {
+  scope: LocalEditorDraftScope;
+  content: JSONContent;
 }
 
 const PersistedEditorDraftSchema = Schema.Struct({
@@ -133,6 +139,25 @@ const openDraft = (
 ): PersistedState<PersistedEditorDraft | null> => {
   migrateLegacyDraft(scope, parts);
   return new PersistedState(draftKey(scope, parts), null, { serializer: draftSerializer, window });
+};
+
+const documentHasText = (node: JSONContent): boolean =>
+  (node.text ?? "").trim() !== "" || (node.content ?? []).some(documentHasText);
+
+export const stashLocalEditorDraft = ({
+  scope,
+  orgId,
+  memberId,
+  id,
+  content,
+}: StashLocalEditorDraftOptions) => {
+  const key = draftKey(scope, { orgId, memberId, id });
+  const raw = localStorage.getItem(key);
+  const existing = raw === null ? null : parseDraft(raw);
+  if (existing !== null && documentHasText(existing.content)) return;
+
+  const stashed: PersistedEditorDraft = { content, updatedAt: Date.now() };
+  localStorage.setItem(key, JSON.stringify(stashed));
 };
 
 class LocalEditorDraft {

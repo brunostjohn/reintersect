@@ -1,0 +1,90 @@
+import type { MessageAttachment } from "./eventsToChatMessages";
+import type { PendingAttachmentPreview } from "./pendingAttachmentPreviews.svelte";
+import { Array, Order } from "effect";
+
+export interface MessageAttachmentView {
+  readonly fileUploadId: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly fileSize: number;
+  readonly previewUrl?: string;
+  readonly downloadable: boolean;
+}
+
+interface MessageAttachmentViewsOptions {
+  readonly attachments: readonly MessageAttachment[];
+  readonly pending: readonly PendingAttachmentPreview[];
+  readonly exclude?: ReadonlySet<string>;
+}
+
+const byPosition = Order.mapInput(
+  Order.number,
+  (attachment: MessageAttachment) => attachment.position,
+);
+
+const persistedViews = (
+  attachments: readonly MessageAttachment[],
+  previewUrlById: ReadonlyMap<string, string | undefined>,
+): MessageAttachmentView[] =>
+  Array.sort(attachments, byPosition).flatMap(({ fileUpload }) =>
+    fileUpload == null
+      ? []
+      : [
+          {
+            fileUploadId: fileUpload.id,
+            fileName: fileUpload.fileName,
+            mimeType: fileUpload.mimeType,
+            fileSize: fileUpload.fileSize,
+            previewUrl: previewUrlById.get(fileUpload.id),
+            downloadable: true,
+          },
+        ],
+  );
+
+const pendingViews = (pending: readonly PendingAttachmentPreview[]): MessageAttachmentView[] =>
+  pending.map((preview) => ({
+    fileUploadId: preview.fileUploadId,
+    fileName: preview.fileName,
+    mimeType: preview.mimeType,
+    fileSize: preview.fileSize,
+    previewUrl: preview.previewUrl,
+    downloadable: false,
+  }));
+
+export const messageAttachmentViews = ({
+  attachments,
+  pending,
+  exclude,
+}: MessageAttachmentViewsOptions) => {
+  const previewUrlById = new Map(
+    pending.map((preview) => [preview.fileUploadId, preview.previewUrl] as const),
+  );
+  const persisted = persistedViews(attachments, previewUrlById);
+  const views = persisted.length > 0 ? persisted : pendingViews(pending);
+
+  return exclude === undefined ? views : views.filter((view) => !exclude.has(view.fileUploadId));
+};
+
+export const isImageAttachmentView = (view: MessageAttachmentView) =>
+  view.mimeType.startsWith("image/");
+
+const KIB = 1024;
+const MIB = KIB * KIB;
+
+export const formatAttachmentSize = (bytes: number) => {
+  if (bytes < KIB) return `${bytes} B`;
+  if (bytes < MIB) return `${Math.round(bytes / KIB)} KB`;
+
+  return `${(bytes / MIB).toFixed(1)} MB`;
+};
+
+export const ATTACHMENT_DOWNLOAD_FAILED = "Couldn't download the file. Try again.";
+
+export const attachmentTypeLabel = (fileName: string, mimeType: string) => {
+  const dot = fileName.lastIndexOf(".");
+  const extension = dot > 0 ? fileName.slice(dot + 1) : "";
+  const subtype = mimeType.split("/").at(1) ?? "";
+  const label = extension || subtype;
+
+  return label === "" ? "FILE" : label.toUpperCase();
+};

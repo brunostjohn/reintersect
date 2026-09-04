@@ -80,6 +80,67 @@ describe("MdxBadge", () => {
   });
 });
 
+describe("MdxCite", () => {
+  const FORTUNE = "https://fortune.com/2026/06/01/anthropic-files-ipo/";
+
+  it("attributes the sentence with a hostname chip carrying a google favicon", async () => {
+    render(Harness, {
+      content: `Anthropic reached a $965B valuation. <Cite url="${FORTUNE}" />`,
+    });
+
+    const link = await screen.findByRole("link", { name: /fortune\.com/ });
+
+    expect(link.getAttribute("href")).toBe(FORTUNE);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.closest("p")?.textContent).toContain("Anthropic reached a $965B valuation.");
+    expect(link.className).toContain("notiptap");
+    expect(document.querySelector("img")?.getAttribute("src")).toBe(
+      "https://www.google.com/s2/favicons?domain=fortune.com&sz=64",
+    );
+  });
+
+  it("resolves the page title from the message's web search citations", async () => {
+    render(Harness, {
+      content: `Claim. <Cite url="${FORTUNE}" />`,
+      citations: new Map([
+        [
+          FORTUNE,
+          {
+            hostname: "fortune.com",
+            url: FORTUNE,
+            title: "Anthropic confidentially files for IPO",
+            publishedDate: "2026-06-01",
+          },
+        ],
+      ]),
+    });
+
+    const link = await screen.findByRole("link", { name: /fortune\.com/ });
+
+    await fireEvent.pointerEnter(link);
+
+    expect(await screen.findByText("Anthropic confidentially files for IPO")).not.toBeNull();
+  });
+
+  it("renders nothing for a url the link policy blocks", async () => {
+    render(Harness, { content: 'Before <Cite url="http://insecure.example.com/a" /> after.' });
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("after."));
+
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("leaves ordinary markdown links alone", async () => {
+    render(Harness, { content: "His [personal site](https://haydenbleasel.com/) links out." });
+
+    const link = await screen.findByRole("link", { name: "personal site" });
+
+    expect(link.querySelector("img")).toBeNull();
+    expect(link.className).not.toContain("notiptap");
+  });
+});
+
 describe("MdxKbd", () => {
   it("renders a kbd chip with mapped glyphs", async () => {
     render(Harness, { content: 'Press <Kbd keys="mod+K" /> to search.' });
@@ -386,7 +447,11 @@ describe("MdxSuggestions", () => {
     const composerSend = {
       send: vi.fn(),
       sendText,
+      steer: vi.fn(),
+      compact: vi.fn(),
       canSend: true,
+      canSteer: false,
+      canCompact: false,
     };
 
     render(Harness, { content: SUGGESTIONS_CONTENT, composerSend });
@@ -402,7 +467,11 @@ describe("MdxSuggestions", () => {
     const composerSend = {
       send: vi.fn(),
       sendText: vi.fn(),
+      steer: vi.fn(),
+      compact: vi.fn(),
       canSend: false,
+      canSteer: false,
+      canCompact: false,
     };
 
     render(Harness, { content: SUGGESTIONS_CONTENT, composerSend });

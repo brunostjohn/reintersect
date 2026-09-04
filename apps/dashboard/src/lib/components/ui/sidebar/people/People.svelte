@@ -1,21 +1,19 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Plus from "@lucide/svelte/icons/plus";
-  import { cn, mergeProps, Sidebar } from "@reintersect/ui";
+  import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import {
     PeopleEmptyState,
     PeopleError,
     PeopleSkeleton,
     PersonItem,
   } from "$lib/components/ui/sidebar/people";
+  import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
-  import { testIdProps } from "$lib/utils";
 
   const personQuery = useZeroQuery(() => queries.people.myPeople());
 
@@ -48,62 +46,44 @@
   const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
-<Sidebar.Group {...testIdProps("peopleSidebar")}>
-  <Sidebar.GroupLabel>
-    {#snippet child({ props })}
-      <div
-        {...mergeProps(props, {
-          class: cn(
-            props.class as string | undefined,
-            "flex w-full min-w-0 items-center justify-start gap-2 font-semibold uppercase",
-          ),
-        })}
-      >
-        <span>People</span>
-        {#if personQuery.incompleteWithData}
-          <StaggeredShow delay={300}>
-            <LoaderCircle
-              class="size-3.5 shrink-0 animate-spin text-muted-foreground"
-              aria-label="Loading people"
-            />
-          </StaggeredShow>
+<SidebarSection
+  sectionKey="people"
+  label="People"
+  loading={personQuery.incompleteWithData}
+  loadingLabel="Loading people"
+  testId="peopleSidebar"
+>
+  <Sidebar.Menu>
+    {#if personQuery.error}
+      <PeopleError onRetry={() => personQuery.refetch()} />
+    {:else if personQuery.notFound}
+      <PeopleEmptyState {isAdmin} />
+    {:else if personQuery.current?.length}
+      {#each sortedPeople as person (person.id)}
+        {#if person.user?.firstName != null && person.user?.lastName != null}
+          <PersonItem
+            id={person.id}
+            user={person.user}
+            conversation={person.fromConversations[0]}
+          />
         {/if}
-      </div>
-    {/snippet}
-  </Sidebar.GroupLabel>
-  <Sidebar.GroupContent>
-    <Sidebar.Menu>
-      {#if personQuery.error}
-        <PeopleError onRetry={() => personQuery.refetch()} />
-      {:else if personQuery.notFound}
-        <PeopleEmptyState {isAdmin} />
-      {:else if personQuery.current?.length}
-        {#each sortedPeople as person (person.id)}
-          {#if person.user?.firstName != null && person.user?.lastName != null}
-            <PersonItem
-              id={person.id}
-              user={person.user}
-              unreadCount={person.fromConversations[0]?.unreadCount ?? 0}
-            />
-          {/if}
-        {/each}
-        {#if isAdmin}
-          <Sidebar.MenuItem>
-            <Sidebar.MenuButton
-              class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-              onclick={() =>
+      {/each}
+      {#if isAdmin}
+        <Sidebar.MenuItem>
+          <Sidebar.MenuButton
+            class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+            onclick={() =>
                 goto("/settings/workspace/invites?invite=true", {
                   state: { settingsReturnMeToUrl: page.url.pathname },
                 })}
-            >
-              <Plus />
-              <span>Invite new person</span>
-            </Sidebar.MenuButton>
-          </Sidebar.MenuItem>
-        {/if}
-      {:else}
-        <PeopleSkeleton />
+          >
+            <Plus />
+            <span>Invite new person</span>
+          </Sidebar.MenuButton>
+        </Sidebar.MenuItem>
       {/if}
-    </Sidebar.Menu>
-  </Sidebar.GroupContent>
-</Sidebar.Group>
+    {:else}
+      <PeopleSkeleton />
+    {/if}
+  </Sidebar.Menu>
+</SidebarSection>

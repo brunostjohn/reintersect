@@ -1,3 +1,4 @@
+import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { AppUpdateSeverity, AppUpdateTrigger, ZeroUpdateReasonType } from "$lib/updates/types";
 
 export type AnalyticsPropertyValue =
@@ -15,6 +16,10 @@ export interface AnalyticsSpecialProperties {
   $set_once?: Record<string, AnalyticsPropertyValue>;
 }
 
+export type AgentAttachmentMediaCategory = "audio" | "document" | "image" | "other" | "video";
+
+export type AgentAttachmentSource = "picker" | "drop" | "clipboard" | "long_text" | "screenshot";
+
 export type ComposerEntrypoint =
   | "app_shortcut"
   | "keyboard_shortcut"
@@ -28,7 +33,7 @@ export type ComposerEntrypoint =
 
 export type ReactionAction = "add" | "remove";
 
-export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_menu";
+export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_menu" | "nudge";
 
 export type ReactionSource = "reaction_chip" | "reaction_picker";
 
@@ -37,13 +42,91 @@ export type SearchFilter = "everything" | "conversations" | "people" | "circles"
 export type AuthGuardRedirectReason =
   | "no_user"
   | "onboarding_incomplete"
+  | "domain_join_offer"
   | "no_member"
   | "no_organization"
   | "no_subscription";
 
-export type EmptyStateKind = "circles_sidebar" | "message_board" | "search_results";
+export type EmptyStateKind =
+  | "agents_new_conversation"
+  | "circles_sidebar"
+  | "message_board"
+  | "search_results";
+
+export type AgentSuggestionSource = "continuity" | "starter";
+
+export type AgentSuggestionReason =
+  | "running"
+  | "failed"
+  | "unreadReply"
+  | "openPullRequest"
+  | "openTodos"
+  | "recent";
+
+export type AgentStarterCategory = "discuss" | "decide" | "do" | "generic";
+
+export interface AgentSuggestionProperties {
+  source: AgentSuggestionSource;
+  position: number;
+  starter_key?: string;
+  category?: AgentStarterCategory;
+  conversation_id?: string;
+  reason?: AgentSuggestionReason;
+}
+
+export type AppSurface = "web" | "pwa" | "desktop";
+
+export type FavoriteTargetKind = "team" | "person" | "conversation";
+
+export type FavoriteMoveMethod = "drag" | "menu";
+
+export interface FavoriteEventProperties {
+  target_kind: FavoriteTargetKind;
+  target_id: string;
+  favorite_count: number;
+}
+
+export interface OnboardingStepEventProperties {
+  step: string;
+  flow: "owner" | "joiner";
+  step_index: number;
+}
+
+export interface OnboardingToolEventProperties {
+  tool: string;
+  kind: "integration" | "connector";
+  scope: "workspace" | "member";
+}
+
+export type ConversationNudgeKind = "decide" | "execute";
+
+export interface ConversationNudgeEventProperties {
+  nudge: ConversationNudgeKind;
+  post_id: string;
+  circle_id: string;
+  reply_count: number;
+  top_commenter_count: number;
+  blocked_reason?: "none" | "stale" | "missingForModel";
+}
 
 export interface FrontendAnalyticsEventProperties {
+  agent_attachment_added: {
+    conversation_id: string;
+    source: AgentAttachmentSource;
+    attachment_count: number;
+    total_bytes: number;
+    media_categories: readonly AgentAttachmentMediaCategory[];
+  };
+  agent_attachment_upload_failed: {
+    conversation_id: string;
+    source: AgentAttachmentSource;
+    media_category: AgentAttachmentMediaCategory;
+    retryable: boolean;
+    failure_category: "cancelled" | "network" | "rejected" | "storage" | "unknown";
+  };
+  app_opened: {
+    surface: AppSurface;
+  };
   auth_guard_redirected: {
     reason: AuthGuardRedirectReason;
     target_path: string;
@@ -64,7 +147,11 @@ export interface FrontendAnalyticsEventProperties {
     filter?: SearchFilter;
     is_admin?: boolean;
     query_length?: number;
+    continuity_count?: number;
+    starter_count?: number;
   };
+  agent_suggestion_clicked: AgentSuggestionProperties;
+  agent_suggestion_dismissed: AgentSuggestionProperties;
   error_boundary_shown: {
     error_message?: string;
     error_name: string;
@@ -168,7 +255,139 @@ export interface FrontendAnalyticsEventProperties {
   zero_client_rotated: {
     rotation_count: number;
   };
+  onboarding_step_viewed: OnboardingStepEventProperties;
+  onboarding_step_completed: OnboardingStepEventProperties;
+  onboarding_step_skipped: OnboardingStepEventProperties;
+  setup_checklist_item_clicked: {
+    item: string;
+  };
+  setup_checklist_dismissed: {
+    open_items: number;
+  };
+  setup_checklist_item_skipped: {
+    item: string;
+  };
+  setup_checklist_restored: {
+    source: "user_menu";
+  };
+  onboarding_back_clicked: OnboardingStepEventProperties;
+  onboarding_finish_later_clicked: OnboardingStepEventProperties;
+  onboarding_completed: {
+    flow: "owner" | "joiner";
+    skipped_steps: number;
+    total_steps: number;
+  };
+  onboarding_domain_claimed: {
+    auto_join: boolean;
+  };
+  onboarding_domain_claim_failed: {
+    reason: "public" | "claimed" | "invalid" | "unclaimed" | "unknown";
+  };
+  onboarding_invites_sent: {
+    count: number;
+    failed: number;
+  };
+  onboarding_tool_connect_clicked: OnboardingToolEventProperties;
+  onboarding_tool_connected: OnboardingToolEventProperties;
+  onboarding_tool_connect_failed: OnboardingToolEventProperties & {
+    reason: string;
+  };
+  onboarding_browse_connectors_clicked: {
+    scope: "workspace" | "member";
+  };
+  onboarding_github_repositories_shown: {
+    count: number;
+  };
+  onboarding_github_repo_setup_clicked: {
+    repository: string;
+  };
+  onboarding_plan_provider_selected: {
+    provider: string;
+  };
+  onboarding_plan_connected: {
+    provider: string;
+  };
+  setup_checklist_shown: {
+    surface: "home" | "sidebar";
+    open_items: number;
+  };
+  setup_checklist_completed: {
+    surface: "home" | "sidebar";
+  };
+  domain_join_offer_shown: {
+    workspace_id: string;
+  };
+  domain_join_offer_accepted: {
+    workspace_id: string;
+  };
+  domain_join_offer_snoozed: {
+    workspace_id: string;
+  };
+  decision_requested: {
+    post_id: string;
+    circle_id?: string;
+    source: DecisionSource;
+    mode: DecisionMode;
+    has_resolution_note: boolean;
+    is_update: boolean;
+  };
+  decision_request_blocked: {
+    post_id: string;
+    source: DecisionSource;
+  };
+  conversation_nudge_shown: ConversationNudgeEventProperties;
+  conversation_nudge_clicked: ConversationNudgeEventProperties;
+  conversation_nudge_dismissed: ConversationNudgeEventProperties;
+  decision_viewed: {
+    decision_id: string;
+    post_id: string;
+    circle_id?: string;
+    is_resolver: boolean;
+    is_participant: boolean;
+  };
+  agent_shared_conversation_opened: {
+    conversation_id: string;
+    share_kind: "member" | "circle";
+    is_owner: boolean;
+  };
+  agent_coding_pull_request_link_clicked: {
+    conversation_id: string;
+    repository_full_name: string;
+    pull_request_number: number;
+  };
+  invite_link_opened: {
+    is_signed_in: boolean;
+  };
+  notification_opened: {
+    notification_type?: string;
+    channel: "in_app";
+    conversation_id?: string;
+    post_id?: string;
+  };
+  favorite_added: FavoriteEventProperties;
+  favorite_removed: FavoriteEventProperties;
+  favorite_moved: FavoriteEventProperties & {
+    method: FavoriteMoveMethod;
+    from_index: number;
+    to_index: number;
+  };
+  sidebar_section_toggled: {
+    section: SidebarSectionKey;
+    collapsed: boolean;
+  };
 }
+
+export type DecisionSource =
+  | "resolve_dialog"
+  | "alt_click"
+  | "post_dropdown"
+  | "reply_and_resolve"
+  | "reply_menu"
+  | "update_dialog"
+  | "retry"
+  | "nudge";
+
+export type DecisionMode = "resolve" | "reply_and_resolve" | "update" | "retry";
 
 export type FrontendAnalyticsEvent = keyof FrontendAnalyticsEventProperties;
 

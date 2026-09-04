@@ -37,6 +37,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Blank-line rhythm in any source file | `whitespace-rhythm` |
 | BullMQ jobs | `background-jobs` |
 | AI eval CLI, prompts, models, judges, corpora, tool calls, system prompts, and Decisions evaluations | `ai-evals` |
+| User-observable outcomes and product analytics | `product-analytics` |
 | In-app notification creation and digests | `notifications` |
 | Web Push, browser notifications, service-worker clicks, VAPID, dismissal, or Zero wake-up | `web-push` |
 | Better Auth | `better-auth-best-practices` and the matching auth skill |
@@ -58,6 +59,16 @@ Report stale instructions; update them only when the task scope includes them.
   constraints in naming, types, structure, `docs/`, or the relevant skill.
 - Machine directives such as `biome-ignore`, `svelte-ignore`, `@ts-expect-error`, and
   `@vitest-environment` remain allowed when required.
+
+### Product analytics
+
+- Any implementation that creates or materially changes a user-observable outcome must identify
+  and add or update its product analytics events. Load `product-analytics` before choosing event
+  ownership, names, properties, or capture boundaries.
+- Capture success at the authoritative committed boundary and meaningful terminal failure only
+  when it informs a product decision. Do not duplicate one outcome across browser and server.
+- Pure refactors and invisible infrastructure changes do not require new product events. When a
+  user-facing change intentionally has no event, state why in the implementation handoff.
 
 ### TypeScript and structure
 

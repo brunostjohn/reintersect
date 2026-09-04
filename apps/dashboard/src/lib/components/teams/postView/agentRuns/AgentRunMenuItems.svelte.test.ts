@@ -1,0 +1,226 @@
+import type { ExecuteRun, RunPhase } from "./types";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import AgentRunMenuItemsTest from "./AgentRunMenuItems.test.svelte";
+
+const VIEWER = "member-me";
+const OWNER = "member-owner";
+
+interface ShareGrant {
+  memberId?: string;
+  teamId?: string;
+  permission: string;
+}
+
+const state = vi.hoisted(() => ({
+  conversation: undefined as
+    | { sharedWithMembers: ShareGrant[]; sharedWithCircles: ShareGrant[] }
+    | undefined,
+  myCircles: [] as { teamId: string }[],
+  gateBlocked: false,
+  nativeShare: true,
+}));
+
+const mutate = vi.fn();
+const executePost = vi.fn();
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
+vi.mock("svelte-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+vi.mock("$lib/sharing", () => ({
+  sharePermalink: vi.fn(),
+  supportsNativeShare: () => state.nativeShare,
+}));
+
+vi.mock("$lib/preferences", () => ({
+  useAgentNoun: () => ({ lower: "agent", title: "Agent" }),
+}));
+
+vi.mock("$lib/hooks", () => ({ useExecutePost: () => executePost }));
+
+vi.mock("$lib/components/agents/hooks", () => ({
+  useModelProviderGate: () => ({
+    get blocked() {
+      return state.gateBlocked;
+    },
+  }),
+}));
+
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate }),
+  useZeroQuery: (query: () => { name: string }) => ({
+    get current() {
+      return query().name === "conversation" ? state.conversation : state.myCircles;
+    },
+  }),
+}));
+
+vi.mock("@reintersect/zero", () => ({
+  queries: {
+    ai: { conversation: (args: { id: string }) => ({ name: "conversation", args }) },
+    circles: { myCircles: () => ({ name: "myCircles" }) },
+  },
+  mutators: {
+    ai: {
+      muteConversation: (args: unknown) => ({ mutator: "ai.muteConversation", args }),
+      unmuteConversation: (args: unknown) => ({ mutator: "ai.unmuteConversation", args }),
+    },
+  },
+}));
+
+const AUTH_CONTEXT = new Map([[AUTH_CTX_KEY, { memberId: VIEWER, orgId: "org-1", userId: "u-1" }]]);
+
+const run = (overrides: Record<string, unknown> = {}) =>
+  ({
+    id: "conversation-1",
+    memberId: OWNER,
+    modelProvider: "OpenAICodex",
+    modelId: "gpt-5.1-codex",
+    reasoningEffort: null,
+    mutes: undefined,
+    ...overrides,
+  }) as unknown as ExecuteRun;
+
+const renderMenu = (phase: RunPhase, overrides: Record<string, unknown> = {}) =>
+  render(AgentRunMenuItemsTest, {
+    props: { phase, run: run(overrides) },
+    context: AUTH_CONTEXT,
+  });
+
+const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
+
+const openShareSubmenu = async () => {
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Share…" }));
+};
+
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  state.conversation = { sharedWithMembers: [], sharedWithCircles: [] };
+  state.myCircles = [];
+  state.gateBlocked = false;
+  state.nativeShare = true;
+});
+
+describe("AgentRunMenuItems", () => {
+  it.each<RunPhase>(["queued", "running", "awaiting"])(
+    "offers Stop and withholds Run again and Delete while the run is %s",
+    async (phase) => {
+      renderMenu(phase, { memberId: VIEWER });
+
+      expect(await screen.findByRole("menuitem", { name: "Stop" })).toBeTruthy();
+      expect(menuItem("Run again")).toBeNull();
+      expect(menuItem("Delete run")).toBeNull();
+    },
+  );
+
+  it.each<RunPhase>(["settled", "failed"])(
+    "offers Run again and Delete to the owner of a %s run and withholds Stop",
+    async (phase) => {
+      renderMenu(phase, { memberId: VIEWER });
+
+      expect(await screen.findByRole("menuitem", { name: "Run again" })).toBeTruthy();
+      expect(menuItem("Delete run")).toBeTruthy();
+      expect(menuItem("Stop")).toBeNull();
+    },
+  );
+
+  it("withholds Run again while the provider gate is blocked but keeps Delete", async () => {
+    state.gateBlocked = true;
+
+    renderMenu("settled", { memberId: VIEWER });
+
+    expect(await screen.findByRole("menuitem", { name: "Delete run" })).toBeTruthy();
+    expect(menuItem("Run again")).toBeNull();
+  });
+
+  it("disables Run again on a run with no recorded model", async () => {
+    renderMenu("settled", { memberId: VIEWER, modelProvider: null });
+
+    const item = await screen.findByRole("menuitem", { name: "Run again" });
+
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("withholds Delete from somebody who does not own the run", async () => {
+    renderMenu("settled");
+
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(menuItem("Delete run")).toBeNull();
+  });
+
+  it("offers Stop to a member holding a readWrite grant", async () => {
+    state.conversation = {
+      sharedWithMembers: [{ memberId: VIEWER, permission: "readWrite" }],
+      sharedWithCircles: [],
+    };
+
+    renderMenu("running");
+
+    expect(await screen.findByRole("menuitem", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("offers Stop through a readWrite circle grant the viewer belongs to", async () => {
+    state.conversation = {
+      sharedWithMembers: [],
+      sharedWithCircles: [{ teamId: "team-1", permission: "readWrite" }],
+    };
+    state.myCircles = [{ teamId: "team-1" }];
+
+    renderMenu("running");
+
+    expect(await screen.findByRole("menuitem", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("withholds Stop from a read-only viewer", async () => {
+    state.conversation = {
+      sharedWithMembers: [{ memberId: VIEWER, permission: "read" }],
+      sharedWithCircles: [{ teamId: "team-1", permission: "read" }],
+    };
+    state.myCircles = [{ teamId: "team-1" }];
+
+    renderMenu("running");
+
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(menuItem("Stop")).toBeNull();
+  });
+
+  it("collapses sharing into one submenu", async () => {
+    renderMenu("settled", { memberId: VIEWER });
+
+    expect(menuItem("Copy link")).toBeNull();
+
+    await openShareSubmenu();
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Share via…")).toBeTruthy();
+  });
+
+  it("hides the native share entry where the browser has no share sheet", async () => {
+    state.nativeShare = false;
+
+    renderMenu("settled", { memberId: VIEWER });
+    await openShareSubmenu();
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Share via…")).toBeNull();
+  });
+
+  it("offers to mute a run nobody has muted yet", async () => {
+    renderMenu("settled", { memberId: VIEWER });
+
+    expect(await screen.findByRole("menuitem", { name: "Mute notifications" })).toBeTruthy();
+    expect(menuItem("Unmute notifications")).toBeNull();
+  });
+
+  it("offers to unmute a muted run", async () => {
+    renderMenu("settled", { memberId: VIEWER, mutes: { id: "mute-1" } });
+
+    expect(await screen.findByRole("menuitem", { name: "Unmute notifications" })).toBeTruthy();
+    expect(menuItem("Mute notifications")).toBeNull();
+  });
+});

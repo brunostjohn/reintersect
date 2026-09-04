@@ -1,14 +1,16 @@
+import type { Milestone } from "@reintersect/effect/schema";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
-import { Composio, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsService, Composio, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, TestClock } from "effect";
 import { AddJobError } from "#exports/errors/index";
 import {
   GenerationScheduler,
   type ScheduleGenerationOptions,
 } from "#services/generationScheduling";
+import { MarketingScheduling } from "#services/marketingScheduling";
 import { WatchConnection } from "./watchConnection";
 
 const CHAT_ID = "chat_1";
@@ -52,12 +54,39 @@ interface HarnessOptions {
   scheduleFails?: boolean;
 }
 
+interface ActivationRecord {
+  readonly milestone: Milestone;
+  readonly userId: string;
+}
+
+interface GenerationRequest {
+  readonly chatId: string;
+  readonly generationRequestedAt: Date | null;
+  readonly generationRequestedById: string | null;
+}
+
+interface GenerationRequestUpdate {
+  readonly where: { readonly id: string };
+  readonly data: Omit<GenerationRequest, "chatId">;
+}
+
 interface Harness {
-  readonly layer: Layer.Layer<Composio | PrismaService | RedisClientService | GenerationScheduler>;
+  readonly layer: Layer.Layer<
+    | AnalyticsService
+    | Composio
+    | PrismaService
+    | RedisClientService
+    | GenerationScheduler
+    | MarketingScheduling
+  >;
   readonly scheduled: ScheduleGenerationOptions[];
   readonly persisted: AgentUIMessage[];
   readonly unlocked: string[];
   readonly passed: string[];
+  readonly captured: string[];
+  readonly activations: ActivationRecord[];
+  readonly requests: GenerationRequest[];
+  readonly order: string[];
   readonly pollCount: () => number;
 }
 
@@ -73,6 +102,10 @@ const harness = ({
   const persisted: AgentUIMessage[] = [];
   const unlocked: string[] = [];
   const passed: string[] = [];
+  const captured: string[] = [];
+  const activations: ActivationRecord[] = [];
+  const requests: GenerationRequest[] = [];
+  const order: string[] = [];
 
   const store = { message: messageWith(partState), polls: 0 };
 
@@ -85,9 +118,20 @@ const harness = ({
 
             return { status };
           }),
+        list: () => Effect.succeed({ items: [] }),
       },
     } as unknown as Composio),
+    Layer.succeed(AnalyticsService, {
+      forSubject: () => ({
+        capture: (event: string) => Effect.sync(() => void captured.push(event)),
+        groupIdentify: () => Effect.void,
+        identify: () => Effect.void,
+      }),
+    } as unknown as AnalyticsService),
     Layer.succeed(PrismaService, {
+      member: {
+        findUnique: () => Effect.succeed({ userId: "user_1", organizationId: "org_1" }),
+      },
       memberAgentConversation: {
         findUnique: () =>
           Effect.succeed({
@@ -96,13 +140,16 @@ const harness = ({
             modelId,
             reasoningEffort: null,
           }),
+        update: ({ where, data }: GenerationRequestUpdate) =>
+          Effect.sync(() => {
+            requests.push({ chatId: where.id, ...data });
+            order.push("requested");
+
+            return { id: where.id };
+          }),
       },
       memberAgentConversationAssistantMessage: {
-        findFirst: ({
-          where,
-        }: {
-          where: { id: string; event: { conversationId: string } };
-        }) =>
+        findFirst: ({ where }: { where: { id: string; event: { conversationId: string } } }) =>
           Effect.succeed(
             messageInAnotherConversation || where.event.conversationId !== CHAT_ID
               ? null
@@ -132,11 +179,29 @@ const harness = ({
           ? Effect.fail(new AddJobError({ jobId: "run-generation", originalError: Option.none() }))
           : Effect.sync(() => {
               scheduled.push(options);
+              order.push("scheduled");
             }),
+    }),
+    Layer.succeed(MarketingScheduling, {
+      scheduleActivation: (milestone: Milestone, userId: string) =>
+        Effect.sync(() => {
+          activations.push({ milestone, userId });
+        }),
     }),
   );
 
-  return { layer, scheduled, persisted, unlocked, passed, pollCount: () => store.polls };
+  return {
+    layer,
+    scheduled,
+    persisted,
+    unlocked,
+    passed,
+    captured,
+    activations,
+    requests,
+    order,
+    pollCount: () => store.polls,
+  };
 };
 
 const resolvedPart = (message: AgentUIMessage | undefined) =>
@@ -146,11 +211,12 @@ const resolvedPart = (message: AgentUIMessage | undefined) =>
 
 describe("WatchConnection", () => {
   it.effect("answers the prompt and resumes generation once the account is active", () => {
-    const { layer, scheduled, persisted, passed } = harness();
+    const { layer, scheduled, persisted, passed, captured, activations } = harness();
 
     return WatchConnection.run(payload, Option.none()).pipe(
       Effect.andThen(
         Effect.sync(() => {
+          expect(captured).toEqual(["connection_created"]);
           expect(persisted).toHaveLength(1);
           expect(resolvedPart(persisted[0])).toMatchObject({
             state: "output-available",
@@ -165,6 +231,26 @@ describe("WatchConnection", () => {
             unlockId: passed[0],
           });
           expect(scheduled[0]?.newUiMessage).toBe(persisted[0]);
+
+          expect(activations).toEqual([{ milestone: "connectorConnected", userId: "user_1" }]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("marks the conversation as requesting a generation before scheduling it", () => {
+    const { layer, requests, order } = harness();
+
+    return WatchConnection.run(payload, Option.none()).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          expect(requests).toHaveLength(1);
+          expect(requests[0]?.chatId).toBe(CHAT_ID);
+          expect(requests[0]?.generationRequestedAt).toBeInstanceOf(Date);
+          expect(requests[0]?.generationRequestedById).toBe(payload.memberId);
+
+          expect(order).toEqual(["requested", "scheduled"]);
         }),
       ),
       Effect.provide(layer),
@@ -187,14 +273,17 @@ describe("WatchConnection", () => {
   });
 
   it.effect("reports a terminal Composio status back to the model as a failure", () => {
-    const { layer, scheduled, persisted } = harness({ status: "FAILED" });
+    const { layer, scheduled, persisted, captured, activations } = harness({ status: "FAILED" });
 
     return WatchConnection.run(payload, Option.none()).pipe(
       Effect.andThen(
         Effect.sync(() => {
+          expect(captured).toEqual(["connection_failed"]);
           expect(resolvedPart(persisted[0])?.output).toMatchObject({ outcome: "failed" });
           expect(resolvedPart(persisted[0])?.output.reason).toContain("failed");
           expect(scheduled).toHaveLength(1);
+
+          expect(activations).toEqual([]);
         }),
       ),
       Effect.provide(layer),

@@ -1,3 +1,4 @@
+import type { ModelDetails } from "@reintersect/effect/schema";
 import type { AiPromptRef } from "@reintersect/effect/services";
 import type { UIMessage } from "ai";
 import type { LayersProvidedByMainLive } from "#layers";
@@ -13,7 +14,7 @@ const TITLE_PROPERTIES = { purpose: "title" } as const;
 
 export interface CreateTitleOptions {
   modelProvider: ModelProvider;
-  modelId: string;
+  cheapModel: ModelDetails;
   userId: string;
   chatId: string;
   uiMessages: UIMessage[];
@@ -21,7 +22,7 @@ export interface CreateTitleOptions {
 
 export const createTitle = Effect.fn("ai.createTitle")(function* ({
   modelProvider,
-  modelId,
+  cheapModel,
   uiMessages,
   userId,
   chatId,
@@ -53,7 +54,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     Match.when(Match.is(ModelProvider.OpenAICodex), () =>
       createCodex(userId, {
         instructions: compiledPrompt,
-        reasoningEffort: "medium",
+        reasoningEffort: cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium",
         reasoningSummary: "auto",
       }),
     ),
@@ -73,7 +74,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     });
 
     const { text } = yield* streamText({
-      model: adapter(modelId),
+      model: adapter(cheapModel.id),
       telemetry: {
         isEnabled: true,
         functionId: "createTitle",
@@ -102,7 +103,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     withAiSpan({
       name: "create_title",
       input: { conversation_id: chatId },
-      output: (title) => ({ title }),
+      output: (generated) => ({ title: generated }),
       properties: TITLE_PROPERTIES,
     }),
   );

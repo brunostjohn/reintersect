@@ -1,6 +1,6 @@
 import { Notifications } from "@reintersect/background-jobs";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { messageClientMutators } from "@reintersect/zero/mutations";
@@ -33,6 +33,7 @@ export const messageServerMutators = {
     }) {
       const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
+      const activity = yield* RecentActivity;
 
       const session = analytics.sessionFromCtx(ctx);
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
@@ -60,6 +61,7 @@ export const messageServerMutators = {
         }),
         scheduleActivation("sentDm", ctx.userId),
       );
+      yield* defer(activity.record(ctx.memberId, { kind: "dmSent", messageId: id, toMemberId }));
     }),
   ),
 

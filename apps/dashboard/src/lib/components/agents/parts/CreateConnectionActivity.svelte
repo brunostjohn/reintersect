@@ -4,7 +4,11 @@
   import { Effect } from "effect";
   import { getConnectionActivity } from "$lib/components/agents/parts/activity";
   import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
-  import { toolkitQueryKey } from "$lib/components/connections";
+  import {
+    internalToolkitSlug,
+    presentToolkitSummary,
+    toolkitQueryKey,
+  } from "$lib/components/connections";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
 
   interface Props {
@@ -25,7 +29,9 @@
       queryFn: Effect.fnUntraced(function* () {
         const client = yield* ConnectionsRPCClient;
 
-        return yield* client.GetToolkit({ slug: toolkitSlug ?? "" });
+        return yield* client
+          .GetToolkit({ slug: internalToolkitSlug(toolkitSlug ?? "") })
+          .pipe(Effect.map(presentToolkitSummary));
       }),
     }),
   );

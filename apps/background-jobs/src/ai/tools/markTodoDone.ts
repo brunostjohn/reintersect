@@ -1,0 +1,63 @@
+import type { EffectToolFn } from "@reintersect/effect/ai";
+import { Tool } from "@effect/ai";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect, pipe, Schema } from "effect";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { EntityId, withSafeToolFailure } from "#ai/tools/lib";
+import {
+  promoteNextPending,
+  readTodos,
+  TodoToolResultSchema,
+  writeTodos,
+} from "#ai/tools/todoState";
+
+export const MarkTodoDone = Tool.make("MarkTodoDone", {
+  description:
+    "Mark one todo as completed the moment you finish it. Never wait and batch completions at the end of the turn. When nothing is left in_progress afterwards, the first pending item is promoted to in_progress automatically, so one call per finished item keeps the list current.",
+  parameters: {
+    id: EntityId.pipe(Schema.annotations({ description: "The id of the todo you just finished." })),
+  },
+  success: TodoToolResultSchema,
+  failure: Schema.Any,
+  dependencies: [PrismaService, AgentConversationContext],
+})
+  .annotate(Tool.Title, "Mark Todo Done")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const MarkTodoDoneLive = Effect.fn("ai.MarkTodoDoneLive")(function* ({
+  id,
+}: Tool.Parameters<typeof MarkTodoDone>): EffectToolFn<typeof MarkTodoDone> {
+  const db = yield* PrismaService;
+  const { conversationId, todoSemaphore } = yield* AgentConversationContext;
+
+  return yield* todoSemaphore
+    .withPermits(1)(
+      db.$transaction(
+        Effect.gen(function* () {
+          const todos = yield* readTodos(conversationId);
+
+          if (!Array.some(todos, (todo) => todo.id === id)) {
+            return { todos, note: "No todo with that id exists; the list is unchanged." };
+          }
+
+          const written = yield* writeTodos(
+            conversationId,
+            promoteNextPending(
+              pipe(
+                todos,
+                Array.map((todo) =>
+                  todo.id === id ? { ...todo, status: "completed" as const } : todo,
+                ),
+              ),
+            ),
+          );
+
+          return { todos: written };
+        }),
+      ),
+    )
+    .pipe(withSafeToolFailure);
+});

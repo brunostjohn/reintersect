@@ -5,6 +5,7 @@
 
   export interface QueueListProps extends WithoutChildren<ScrollAreaPrimitive.RootProps> {
     children?: Snippet;
+    contentClass?: string;
     orientation?: "vertical" | "horizontal" | "both" | undefined;
     scrollbarXClasses?: string | undefined;
     scrollbarYClasses?: string | undefined;
@@ -16,6 +17,7 @@
 
   let {
     class: className,
+    contentClass,
     children,
     ref = $bindable(null),
     ...restProps
@@ -23,7 +25,7 @@
 </script>
 
 <ScrollArea bind:ref class={cn("mt-2 -mb-1", className)} {...restProps}>
-  <div class="max-h-40 pr-4">
+  <div class={cn("max-h-40 pr-4", contentClass)}>
     <ul>
       {@render children?.()}
     </ul>

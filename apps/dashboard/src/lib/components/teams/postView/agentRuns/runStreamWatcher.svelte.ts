@@ -4,12 +4,14 @@ import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/sveltekit";
 import { DefaultChatTransport } from "ai";
 import { untrack } from "svelte";
-import {
-  RECONNECT_BACKOFF_STEP_MS,
-  RECONNECT_MAX_ATTEMPTS,
-  RECONNECT_SETTLE_DELAY_MS,
-} from "$lib/components/agents/conversation/conversationReconnect.svelte";
 import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
+import { selectStreamTailMessage } from "$lib/components/agents/model";
+import {
+  type ReconnectAttemptRecord,
+  StreamReconnectScheduler,
+  streamTailCache,
+  useStreamTailRecorder,
+} from "$lib/components/agents/stream";
 import { API_URL } from "$lib/constants";
 import { dev } from "$lib/utils";
 
@@ -81,9 +83,18 @@ export interface RunStreamWatchInputs {
 
 export class RunStreamWatch {
   #watcher = $state.raw<RunStreamWatcher | undefined>();
-  #attempts = $state(0);
+  #attempts = $state<ReconnectAttemptRecord>({ streamId: "", attempts: 0 });
+  readonly #inputs: RunStreamWatchInputs;
+  readonly #attemptsForStream;
 
-  constructor({ conversationId, ongoingStreamId, seed }: RunStreamWatchInputs) {
+  constructor(inputs: RunStreamWatchInputs) {
+    const { conversationId, ongoingStreamId, seed } = inputs;
+
+    this.#inputs = inputs;
+    this.#attemptsForStream = $derived(
+      this.#attempts.streamId === ongoingStreamId() ? this.#attempts.attempts : 0,
+    );
+
     $effect(() => {
       const id = conversationId();
 
@@ -92,8 +103,6 @@ export class RunStreamWatch {
       const watcher = new RunStreamWatcher({ conversationId: id, seed: untrack(seed) });
 
       this.#watcher = watcher;
-      this.#attempts = 0;
-      watcher.attach();
 
       return () => {
         watcher.dispose();
@@ -101,23 +110,23 @@ export class RunStreamWatch {
       };
     });
 
-    $effect(() => {
-      const watcher = this.#watcher;
-      const attempts = this.#attempts;
-
-      if (watcher === undefined || ongoingStreamId() === null) return;
-      if (!watcher.idle || watcher.attached || attempts >= RECONNECT_MAX_ATTEMPTS) return;
-
-      const timer = setTimeout(
-        () => {
-          this.#attempts = attempts + 1;
-          watcher.attach();
-        },
-        RECONNECT_SETTLE_DELAY_MS + attempts * RECONNECT_BACKOFF_STEP_MS,
-      );
-
-      return () => clearTimeout(timer);
+    new StreamReconnectScheduler({
+      streamId: ongoingStreamId,
+      attempts: () => this.#attemptsForStream,
+      isChatIdle: () => this.#watcher?.idle ?? false,
+      isAttached: () => this.#watcher?.attached ?? false,
+      isSuspended: () => this.#watcher === undefined,
+      recordAttempt: (record) => {
+        this.#attempts = record;
+      },
+      attach: () => this.#watcher?.attach(),
     });
+
+    useStreamTailRecorder(() => ({
+      conversationId: conversationId(),
+      streamId: ongoingStreamId(),
+      chat: this.#watcher?.chat,
+    }));
   }
 
   get chat() {
@@ -125,11 +134,14 @@ export class RunStreamWatch {
   }
 
   get message() {
-    return this.#watcher?.message;
+    return selectStreamTailMessage({
+      live: this.#watcher?.message,
+      cached: streamTailCache.read(this.#inputs.conversationId(), this.#inputs.ongoingStreamId()),
+    });
   }
 
   get attempts() {
-    return this.#attempts;
+    return this.#attemptsForStream;
   }
 }
 

@@ -3,7 +3,7 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, RateLimitError } from "@reintersect/effect/errors";
-import { S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
@@ -29,11 +29,12 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
     .handle(
       "upload",
       Effect.fn("files.upload")(function* ({ payload: { file } }) {
-        const { member, org } = yield* CurrentPaid;
+        const { member, org, user } = yield* CurrentPaid;
         const { uploadFile } = yield* S3Service;
         const db = yield* PrismaService;
         const fs = yield* FileSystem.FileSystem;
         const ratelimiter = yield* RateLimiter.RateLimiter;
+        const analytics = yield* AnalyticsService;
 
         const fileId = createId();
         const key = `${org.id}/files/${fileId}`;
@@ -108,14 +109,21 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           ),
         );
 
+        yield* analytics.sessionFromAuth({ user, member, org }).capture("file_uploaded", {
+          file_id: fileId,
+          content_type: file.contentType,
+          byte_size: fileBuffer.byteLength,
+        });
+
         return yield* Effect.succeed({ id: fileId });
       }),
     )
     .handle(
       "download",
       Effect.fn("files.download")(function* ({ path: { id } }) {
-        const { member } = yield* CurrentOrgAndMember;
+        const { member, org, user } = yield* CurrentOrgAndMember;
         const { getFile } = yield* S3Service;
+        const analytics = yield* AnalyticsService;
 
         const file = yield* prepareFileDownload({ fileId: id, memberId: member.id });
 
@@ -124,6 +132,10 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           cdn: file.bucket,
           fileName: file.fileName,
         });
+
+        yield* analytics
+          .sessionFromAuth({ user, member, org })
+          .capture("file_downloaded", { file_id: file.id });
 
         return yield* Effect.succeed({ url, fileName: file.fileName, mimeType: file.mimeType });
       }),

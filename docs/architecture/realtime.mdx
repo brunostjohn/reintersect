@@ -49,4 +49,11 @@ nothing is published, and only background jobs read them — from `messageViewin
 is already looking at the thing. Both are gated on the client's focus lease, so a backgrounded or
 idle tab counts as away.
 
+The same resolved viewing targets feed the member's recent activity stack (`RecentActivity` in
+`@reintersect/effect`, read by the agent's `GetRecentActivity` tool). `viewingRecorder.ts` records a
+post, direct message, or agent conversation the first time a connection resolves it and latches the
+id on the `ConnectionState`; a target that drops to null and comes back is not recorded again, while
+moving to a different target and back records each move. A reconnect starts with empty latches, so
+the current page is recorded once more and the read side collapses the repeat.
+
 The process-local activity broker coalesces Redis invalidations for 100 ms, but schedules a flush only after an invalidation arrives; idle organizations do not run a polling loop. Background broker work uses independent root spans so completed flush and self-heal spans are released instead of remaining attached to the request that started the org broker. These spans remain available in both Sentry and Axiom.

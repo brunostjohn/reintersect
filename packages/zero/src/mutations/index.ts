@@ -9,20 +9,43 @@ import {
   aiExecuteClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
+  areAttachmentsFinalizedFor,
   assistantPlaceholderMessage,
+  COMPACT_COMMAND_TEXT,
+  CompactConversationArgsSchema,
   CopyConversationArgsSchema,
+  compactCommandContent,
+  consumeBankedCompaction,
+  EnqueueCompactionArgsSchema,
+  EnqueueMessageArgsSchema,
   ExecutePostArgsSchema,
   ExecutePostNotFoundError,
   executeConversationTitle,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
+  guardCompactable,
+  insertCompactionRows,
+  insertSteerRows,
+  isFinalizedAttachmentFor,
   isGenerationActive,
+  lastPendingQueuedPosition,
+  MANUAL_COMPACTION_STALE_MS,
   MAX_COPY_EVENTS,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  type MessageAttachmentFile,
+  messageAttachmentAnalytics,
+  nextQueuePosition,
   PosthogSessionIdSchema,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
+  RemoveQueuedMessageArgsSchema,
+  ReorderQueuedMessageArgsSchema,
+  ResumeQueueArgsSchema,
+  SendQueuedMessageNowArgsSchema,
   StartGenerationArgsSchema,
+  SteerGenerationArgsSchema,
   settledCopiedAssistantMessage,
+  upsertParticipant,
 } from "#mutations/ai/index";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
@@ -32,6 +55,10 @@ import {
 } from "#mutations/comment.watermarks";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import {
+  conversationNudgeClientMutators,
+  DismissConversationNudgeArgsSchema,
+} from "#mutations/conversationNudges";
+import {
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
@@ -39,6 +66,14 @@ import {
   decisionClientMutators,
   RemoveDecisionArgsSchema,
 } from "#mutations/decision";
+import {
+  AddFavouriteArgsSchema,
+  type FavouriteTarget,
+  FavouriteTargetSchema,
+  favouriteClientMutators,
+  RemoveFavouriteArgsSchema,
+  ReorderFavouriteArgsSchema,
+} from "#mutations/favourite";
 import { integrationsClientMutators } from "#mutations/integrations";
 import {
   findLockedAccessiblePost,
@@ -49,8 +84,14 @@ import {
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { lockPostMentionParticipants, lockPostRow } from "#mutations/locking";
-import { memberClientMutators } from "#mutations/member";
-import { messageClientMutators } from "#mutations/message";
+import {
+  memberClientMutators,
+  SETUP_ITEM_SLUGS,
+  type SetupItemSlug,
+  SetupItemSlugSchema,
+} from "#mutations/member";
+import { messageCoreClientMutators } from "#mutations/message";
+import { messageReadStateClientMutators } from "#mutations/message.readState";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
 import {
   resolvePostNotificationPreference,
@@ -58,6 +99,11 @@ import {
 } from "#mutations/notificationPreferences";
 import { notificationsClientMutators } from "#mutations/notifications";
 import { orgClientMutators } from "#mutations/org";
+import {
+  isValidPositionKey,
+  resolveAppendPosition,
+  resolveBetweenPosition,
+} from "#mutations/position";
 import { postClientMutators } from "#mutations/post";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
@@ -83,17 +129,26 @@ import {
   workspaceIntegrationsClientMutators,
 } from "#mutations/workspaceIntegrations";
 
+export type { Schema, SessionContext } from "#index";
+
 export const commentClientMutators = {
   ...commentCoreClientMutators,
   ...commentSubscriptionClientMutators,
   ...commentWatermarkClientMutators,
 };
 
+export const messageClientMutators = {
+  ...messageCoreClientMutators,
+  ...messageReadStateClientMutators,
+};
+
 const __clientMutators = {
   ai: aiClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
+  conversationNudges: conversationNudgeClientMutators,
   decision: decisionClientMutators,
+  favourite: favouriteClientMutators,
   integrations: integrationsClientMutators,
   member: memberClientMutators,
   message: messageClientMutators,
@@ -114,6 +169,7 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 
 export {
+  AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
@@ -122,19 +178,31 @@ export {
   aiExecuteClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
+  areAttachmentsFinalizedFor,
   assistantPlaceholderMessage,
   CircleDescriptionSchema,
+  COMPACT_COMMAND_TEXT,
+  CompactConversationArgsSchema,
   CopyConversationArgsSchema,
   commentReactionClientMutators,
+  compactCommandContent,
+  consumeBankedCompaction,
+  conversationNudgeClientMutators,
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
   DecisionRemovalTargetChangedError,
   DisconnectWorkspaceIntegrationArgsSchema,
+  DismissConversationNudgeArgsSchema,
   decisionClientMutators,
+  EnqueueCompactionArgsSchema,
+  EnqueueMessageArgsSchema,
   ExecutePostArgsSchema,
   ExecutePostNotFoundError,
   executeConversationTitle,
+  type FavouriteTarget,
+  FavouriteTargetSchema,
+  favouriteClientMutators,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamById,
@@ -143,15 +211,25 @@ export {
   findLockedOwnedPostByTeamSlug,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
+  guardCompactable,
+  insertCompactionRows,
+  insertSteerRows,
   integrationsClientMutators,
+  isFinalizedAttachmentFor,
   isGenerationActive,
+  isValidPositionKey,
+  lastPendingQueuedPosition,
   lockPostMentionParticipants,
   lockPostRow,
+  MANUAL_COMPACTION_STALE_MS,
   MAX_COPY_EVENTS,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
   MarkManyAsReadSchema,
+  type MessageAttachmentFile,
   memberClientMutators,
-  messageClientMutators,
+  messageAttachmentAnalytics,
   messageReactionClientMutators,
+  nextQueuePosition,
   notificationsClientMutators,
   orgClientMutators,
   PosthogSessionIdSchema,
@@ -164,10 +242,22 @@ export {
   postReactionClientMutators,
   RejectClientToolArgsSchema,
   RemoveDecisionArgsSchema,
+  RemoveFavouriteArgsSchema,
   RemoveMessageReactionArgsSchema,
+  RemoveQueuedMessageArgsSchema,
+  ReorderFavouriteArgsSchema,
+  ReorderQueuedMessageArgsSchema,
+  ResumeQueueArgsSchema,
+  resolveAppendPosition,
+  resolveBetweenPosition,
   resolvePostNotificationPreference,
   resolveThreadNotificationMute,
+  SETUP_ITEM_SLUGS,
+  SendQueuedMessageNowArgsSchema,
+  type SetupItemSlug,
+  SetupItemSlugSchema,
   StartGenerationArgsSchema,
+  SteerGenerationArgsSchema,
   searchesClientMutators,
   settledCopiedAssistantMessage,
   TEAM_DESCRIPTION_MAX_LENGTH,
@@ -175,5 +265,6 @@ export {
   type TeamNotificationMutePreset,
   teamClientMutators,
   teamMemberClientMutators,
+  upsertParticipant,
   workspaceIntegrationsClientMutators,
 };

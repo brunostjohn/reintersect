@@ -1,6 +1,11 @@
+import type { AnalyticsSession } from "@reintersect/effect/services";
 import type { IntegrationProviderValue } from "#schema/integrations";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
-import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  Integrations,
+  WorkspaceIntegrations,
+} from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Either, Layer, Match, Option } from "effect";
 import { Api } from "#api";
@@ -35,6 +40,7 @@ const sameOriginReturnTo = (returnTo: string | null) =>
 interface CompleteAuthorizationOptions {
   readonly memberId: string;
   readonly provider: IntegrationProviderValue;
+  readonly session: AnalyticsSession;
   readonly code: Option.Option<string>;
   readonly state: Option.Option<string>;
   readonly error: Option.Option<string>;
@@ -44,6 +50,7 @@ interface CompleteAuthorizationOptions {
 const completeAuthorization = Effect.fn("integrations.callback.authorize")(function* ({
   memberId,
   provider,
+  session,
   code,
   state,
   error,
@@ -74,21 +81,42 @@ const completeAuthorization = Effect.fn("integrations.callback.authorize")(funct
       Effect.either,
     );
 
-  return Either.match(completed, {
-    onLeft: (failure) => landing({ reason: callbackReasonFor(failure), provider: slug }),
+  return yield* Either.match(completed, {
+    onLeft: (failure) => {
+      const reason = callbackReasonFor(failure);
+
+      return session
+        .capture("connection_failed", { toolkit_slug: slug, scope: "member", reason })
+        .pipe(Effect.as(landing({ reason, provider: slug })));
+    },
     onRight: ({ returnTo }) =>
-      Option.getOrElse(sameOriginReturnTo(returnTo), () => landing({ connected: slug })),
+      session
+        .capture("connection_created", { toolkit_slug: slug, scope: "member" })
+        .pipe(
+          Effect.as(
+            Option.getOrElse(sameOriginReturnTo(returnTo), () => landing({ connected: slug })),
+          ),
+        ),
   });
 });
 
+interface CompleteGithubInstallOptions {
+  readonly memberId: string;
+  readonly session: AnalyticsSession;
+  readonly setupAction: string;
+}
+
 const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(function* ({
   memberId,
+  session,
   setupAction,
-}: {
-  readonly memberId: string;
-  readonly setupAction: string;
-}) {
+}: CompleteGithubInstallOptions) {
   const integrations = yield* Integrations;
+
+  const installFailed = (reason: string) =>
+    session
+      .capture("connection_failed", { toolkit_slug: GITHUB_SLUG, scope: "workspace", reason })
+      .pipe(Effect.as(landing({ reason, provider: GITHUB_SLUG })));
 
   const reconciled = yield* integrations
     .reconcileGithubInstallation({ memberId, requested: setupAction === "request" })
@@ -100,20 +128,23 @@ const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(f
     );
 
   if (Either.isLeft(reconciled)) {
-    return landing({ reason: callbackReasonFor(reconciled.left), provider: GITHUB_SLUG });
+    return yield* installFailed(callbackReasonFor(reconciled.left));
   }
 
-  return Match.value(reconciled.right.status).pipe(
-    Match.when("installed", () => landing({ connected: GITHUB_SLUG })),
-    Match.when("requested", () =>
-      landing({ reason: "github-install-requested", provider: GITHUB_SLUG }),
+  return yield* Match.value(reconciled.right.status).pipe(
+    Match.when("installed", () =>
+      session
+        .capture("connection_created", { toolkit_slug: GITHUB_SLUG, scope: "workspace" })
+        .pipe(Effect.as(landing({ connected: GITHUB_SLUG }))),
     ),
-    Match.orElse(() => landing({ reason: "github-install-unverified", provider: GITHUB_SLUG })),
+    Match.when("requested", () => installFailed("github-install-requested")),
+    Match.orElse(() => installFailed("github-install-unverified")),
   );
 });
 
 interface CompleteWorkspaceOptions {
   readonly provider: IntegrationProviderValue;
+  readonly session: AnalyticsSession;
   readonly state: string;
   readonly installationId: Option.Option<string>;
   readonly code: Option.Option<string>;
@@ -123,6 +154,7 @@ interface CompleteWorkspaceOptions {
 
 const completeWorkspace = Effect.fn("integrations.callback.workspace")(function* ({
   provider,
+  session,
   state,
   installationId,
   code,
@@ -154,10 +186,24 @@ const completeWorkspace = Effect.fn("integrations.callback.workspace")(function*
       Effect.either,
     );
 
-  return Either.match(completed, {
-    onLeft: (failure) => workspaceLanding({ reason: callbackReasonFor(failure), provider: slug }),
+  return yield* Either.match(completed, {
+    onLeft: (failure) => {
+      const reason = callbackReasonFor(failure);
+
+      return session
+        .capture("connection_failed", { toolkit_slug: slug, scope: "workspace", reason })
+        .pipe(Effect.as(workspaceLanding({ reason, provider: slug })));
+    },
     onRight: ({ returnTo }) =>
-      Option.getOrElse(sameOriginReturnTo(returnTo), () => workspaceLanding({ connected: slug })),
+      session
+        .capture("connection_created", { toolkit_slug: slug, scope: "workspace" })
+        .pipe(
+          Effect.as(
+            Option.getOrElse(sameOriginReturnTo(returnTo), () =>
+              workspaceLanding({ connected: slug }),
+            ),
+          ),
+        ),
   });
 });
 
@@ -166,7 +212,10 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
     "integrationOAuthCallback",
     Effect.fn("integrations.oauthCallback")(
       function* ({ path: { provider: providerSlug }, urlParams }) {
-        const { member } = yield* CurrentOrgAndMember;
+        const { member, org, user } = yield* CurrentOrgAndMember;
+        const analytics = yield* AnalyticsService;
+
+        const session = analytics.sessionFromAuth({ user, member, org });
 
         const provider = providerFromSlug(providerSlug);
 
@@ -185,6 +234,7 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
         if (Option.isSome(workspaceMatch)) {
           const destination = yield* completeWorkspace({
             provider: provider.value,
+            session,
             state: workspaceMatch.value,
             installationId: urlParams.installation_id,
             code: urlParams.code,
@@ -199,10 +249,15 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
           provider.value === "Github" ? urlParams.setup_action : Option.none<string>();
 
         const destination = Option.isSome(githubSetup)
-          ? yield* completeGithubInstall({ memberId: member.id, setupAction: githubSetup.value })
+          ? yield* completeGithubInstall({
+              memberId: member.id,
+              session,
+              setupAction: githubSetup.value,
+            })
           : yield* completeAuthorization({
               memberId: member.id,
               provider: provider.value,
+              session,
               code: urlParams.code,
               state: urlParams.state,
               error: urlParams.error,

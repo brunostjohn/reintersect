@@ -105,6 +105,41 @@ describe("ZeroVirtualListTailed", () => {
     expect(document.querySelector('[data-vrow-key="streaming"]')).toBe(before);
   });
 
+  test("keeps the sizer whole when the tail departs before the run carries its key", async () => {
+    const source = sourceOf(4);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    const props = $state({ tailRows: [streaming("part")] as readonly Row[] });
+
+    render(Harness, {
+      scroller: scroller.element,
+      get tailRows() {
+        return props.tailRows;
+      },
+    });
+    await settle();
+
+    const sizer = document.querySelector("[data-virtual-sizer]") as HTMLElement;
+    const before = document.querySelector('[data-vrow-key="streaming"]');
+    const { height } = sizer.style;
+
+    props.tailRows = [];
+    await settle();
+
+    expect(document.querySelector('[data-vrow-key="streaming"]')).toBe(before);
+    expect(sizer.style.height).toBe(height);
+
+    source.rows.push({ ...streaming("persisted"), createdAt: BASE_MS + 4 * STEP_MS });
+    serveFrom(source);
+    await settle();
+
+    expect(document.querySelector('[data-vrow-key="streaming"]')).toBe(before);
+    expect(sizer.style.height).toBe(height);
+    expect(before?.querySelector("[data-testid=row-streaming]")?.getAttribute("data-kind")).toBe(
+      "persisted",
+    );
+  });
+
   test("renders a tail-only list before any run row exists", async () => {
     zeroQueryMock.autoServe = () => [];
     const scroller = createScroller(600);

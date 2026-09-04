@@ -60,6 +60,10 @@ export class ExecuteIntentState {
     return this.#blockedReason;
   }
 
+  get blockedBy() {
+    return this.#gate.blockedBy;
+  }
+
   get pending() {
     return this.#pending;
   }

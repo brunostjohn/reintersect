@@ -24,8 +24,8 @@
   <p class="text-sm text-muted-foreground">
     {#if landsOnDeadPage}
       We'll open <ProviderDisplayName {provider} textOnly /> in a new tab. Approve access, and it
-      will send you to a page that won't load — that's expected, and its address is what you'll
-      paste back here.
+      will send you to a page that won't load. That's expected, and its address is what you'll paste
+      back here.
     {:else}
       We'll open <ProviderDisplayName {provider} textOnly /> in a new tab. Approve access, and it
       will show you a code to paste back here.

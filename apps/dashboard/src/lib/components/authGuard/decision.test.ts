@@ -12,8 +12,16 @@ const fullAuthData = {
   user: { id: "user_1", firstName: "Ada", lastName: "Lovelace" },
   member: { id: "member_1" },
   session: { activeOrganizationId: "org_1" },
+  usesPublicEmailDomain: false,
   activeSubscription: { id: "sub_1", plan: "cartographer", referenceId: "org_1" },
 } satisfies AuthGuardData;
+
+const domainJoinOffer = {
+  organizationId: "org_2",
+  name: "Acme",
+  logo: null,
+  memberCount: 12,
+} satisfies NonNullable<AuthGuardData["domainJoinOffer"]>;
 
 describe("getAuthRedirectDestination", () => {
   it("uses one canonical target pool for each auth state", () => {
@@ -54,6 +62,38 @@ describe("getAuthRedirectDestination", () => {
       targetPath: "/auth/no-subscription",
     });
     expect(getAuthRedirectDestination(fullAuthData)).toEqual({ targetPath: "/" });
+  });
+
+  it("routes named users with a domain join offer to the join offer step", () => {
+    expect(
+      getAuthRedirectDestination({
+        user: fullAuthData.user,
+        session: { activeOrganizationId: null },
+        domainJoinOffer,
+      }),
+    ).toEqual({ reason: "domain_join_offer", targetPath: "/onboarding/join-offer" });
+  });
+
+  it("finishes the profile before offering a domain join", () => {
+    expect(
+      getAuthRedirectDestination({
+        user: { id: "user_1", firstName: "null", lastName: "null" },
+        domainJoinOffer,
+      }),
+    ).toEqual({ reason: "onboarding_incomplete", targetPath: "/onboarding/you" });
+  });
+
+  it("lets a pending invite win over a domain join offer", () => {
+    expect(
+      getAuthRedirectDestination({ user: fullAuthData.user, domainJoinOffer }, "invite_1"),
+    ).toEqual({ reason: "no_member", targetPath: "/onboarding/join-workspace" });
+  });
+
+  it("still offers a domain join to users who already belong to a workspace", () => {
+    expect(getAuthRedirectDestination({ ...fullAuthData, domainJoinOffer })).toEqual({
+      reason: "domain_join_offer",
+      targetPath: "/onboarding/join-offer",
+    });
   });
 });
 
@@ -146,6 +186,7 @@ describe("getAuthGuardDecision", () => {
         intercomHash: undefined,
         intercomToken: undefined,
         meilisearchToken: undefined,
+        usesPublicEmailDomain: false,
         activeSubscription: undefined,
         subscriptions: [],
       },
@@ -162,6 +203,7 @@ describe("getAuthGuardDecision", () => {
         intercomHash: undefined,
         intercomToken: undefined,
         meilisearchToken: undefined,
+        usesPublicEmailDomain: false,
         activeSubscription: fullAuthData.activeSubscription,
         subscriptions: [],
       },
@@ -311,18 +353,81 @@ describe("getOnboardingRouteDecision", () => {
     });
   });
 
-  it("redirects users with an active organization home", () => {
-    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/you")).toEqual({
+  it("moves users with an active organization off the required steps into the wizard", () => {
+    for (const path of ["/onboarding/you", "/onboarding/workspace", "/onboarding/workspace/"]) {
+      expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
+        status: "redirect",
+        inviteId: undefined,
+        targetPath: "/onboarding/domain",
+      });
+    }
+  });
+
+  it("moves public email owners from required steps directly to team", () => {
+    const publicEmailOwner = { ...fullAuthData, usesPublicEmailDomain: true };
+
+    for (const path of ["/onboarding/you", "/onboarding/workspace"]) {
+      expect(getOnboardingRouteDecision(publicEmailOwner, path)).toEqual({
+        status: "redirect",
+        inviteId: undefined,
+        targetPath: "/onboarding/team",
+      });
+    }
+  });
+
+  it("redirects public email owners away from the domain route", () => {
+    expect(
+      getOnboardingRouteDecision(
+        { ...fullAuthData, usesPublicEmailDomain: true },
+        "/onboarding/domain",
+      ),
+    ).toEqual({
       status: "redirect",
       inviteId: undefined,
-      targetPath: "/",
+      targetPath: "/onboarding/team",
     });
   });
 
-  it("keeps fully onboarded users on the invite-team onboarding step", () => {
-    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/invite-team")).toEqual({
+  it("keeps fully onboarded users on the team onboarding step", () => {
+    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/team")).toEqual({
       status: "ready",
       inviteId: undefined,
+    });
+  });
+
+  it("keeps fully onboarded users on optional steps but not required ones", () => {
+    for (const path of ["/onboarding/domain", "/onboarding/plan", "/onboarding/tools"]) {
+      expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
+        status: "ready",
+        inviteId: undefined,
+      });
+    }
+
+    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/you")).toEqual({
+      status: "redirect",
+      inviteId: undefined,
+      targetPath: "/onboarding/domain",
+    });
+  });
+
+  it("ignores a trailing slash on an optional onboarding step", () => {
+    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/domain/")).toEqual({
+      status: "ready",
+      inviteId: undefined,
+    });
+  });
+
+  it("keeps users with a domain join offer on the join offer step", () => {
+    expect(
+      getOnboardingRouteDecision({ ...fullAuthData, domainJoinOffer }, "/onboarding/join-offer"),
+    ).toEqual({ status: "ready", inviteId: undefined });
+  });
+
+  it("redirects users without a domain join offer away from the join offer step", () => {
+    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/join-offer")).toEqual({
+      status: "redirect",
+      inviteId: undefined,
+      targetPath: "/",
     });
   });
 

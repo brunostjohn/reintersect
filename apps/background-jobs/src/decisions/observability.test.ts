@@ -28,13 +28,13 @@ const testLayer = (findUniqueOrThrow: () => Effect.Effect<unknown, unknown>) =>
   );
 
 describe("decisionRunTraceInit", () => {
-  it("identifies the requesting member and groups by company and team", () => {
+  it("identifies the requesting member and groups by organization and team", () => {
     expect(decisionRunTraceInit(run)).toEqual({
       name: "decision_run",
       traceId: "run-1",
       sessionId: "post-1",
       distinctId: "user-1",
-      groups: { company: "org-1", team: "team-1" },
+      groups: { organization: "org-1", team: "team-1" },
       startedAt: 0,
       properties: {
         feature: "decisions",
@@ -72,7 +72,7 @@ describe("captureDecisionRunTrace", () => {
       expect(events[0]).toMatchObject({
         distinctId: "user-1",
         event: "$ai_trace",
-        groups: { company: "org-1", team: "team-1" },
+        groups: { organization: "org-1", team: "team-1" },
         timestamp: new Date(0),
         properties: {
           $ai_trace_id: "run-1",

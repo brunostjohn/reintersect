@@ -23,7 +23,7 @@ export const testAiTraceInit = (overrides: Partial<AiTraceInit> = {}): AiTraceIn
   name: "test_trace",
   traceId: "trace-test",
   distinctId: "user-test",
-  groups: { company: "org-test" },
+  groups: { organization: "org-test" },
   sessionId: "session-test",
   ...overrides,
 });

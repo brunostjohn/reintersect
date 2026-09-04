@@ -115,7 +115,11 @@ export const LinearWorkspaceAdapter = {
 
     const fresh = yield* refreshLinearToken(specifics).pipe(
       Effect.catchIf(isRejectedGrant, (error) =>
-        recordWorkspaceRefreshFailure({ orgId, provider: "Linear" }).pipe(
+        recordWorkspaceRefreshFailure({
+          orgId,
+          provider: "Linear",
+          reason: error.cause._tag,
+        }).pipe(
           logAndIgnoreFailure({ label: "workspaceIntegrations.refresh.recordRefreshFailure" }),
           Effect.andThen(Effect.fail(refreshRejected(error))),
         ),

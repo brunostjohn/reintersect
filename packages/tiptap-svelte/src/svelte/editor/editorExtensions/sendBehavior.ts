@@ -12,6 +12,7 @@ interface SendBehaviorOptions {
   contexts: Contexts;
   surface: SendSurface;
   onSend?: () => void;
+  onModSend?: () => boolean;
 }
 
 const suggestionIsOpen = (editor: Editor) =>
@@ -33,6 +34,7 @@ export const sendBehavior = Extension.create<SendBehaviorOptions>({
       contexts: new Map(),
       surface: "messages",
       onSend: undefined,
+      onModSend: undefined,
     };
   },
   addKeyboardShortcuts() {
@@ -44,10 +46,12 @@ export const sendBehavior = Extension.create<SendBehaviorOptions>({
     };
 
     const handleModEnter = ({ editor }: { editor: Editor }) => {
-      const { onSend } = this.options;
-      if (!onSend) return false;
+      const { onSend, onModSend } = this.options;
+      if (!(onSend || onModSend)) return false;
       if (suggestionIsOpen(editor)) return true;
+      if (onModSend?.()) return true;
       if (sendsOnEnter()) return insertNewline(editor);
+      if (!onSend) return false;
 
       onSend();
       return true;

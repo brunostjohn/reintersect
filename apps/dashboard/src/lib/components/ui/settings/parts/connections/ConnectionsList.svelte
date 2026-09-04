@@ -50,7 +50,7 @@
 
   const isWorkspace = $derived(connectionScope === "workspace");
   const browseHref = $derived(
-    isWorkspace ? "/settings/workspace/connectors/add" : "/settings/agents/connectors/add",
+    isWorkspace ? "/settings/workspace/agents/connectors/add" : "/settings/agents/connectors/add",
   );
 
   let search = $state("");

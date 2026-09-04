@@ -1,13 +1,20 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
+  import type { AuthContext } from "$lib/components/authGuard/types";
+  import { onMount, setContext } from "svelte";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
-  import { getOnboardingRouteDecision } from "$lib/components/authGuard/decision";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    getAuthGuardContext,
+    getOnboardingRouteDecision,
+  } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
+  import { provideOnboardingFlow } from "$lib/components/onboarding";
   import { useTitleOverride } from "$lib/hooks";
+  import { UserPreferencesProvider } from "$lib/preferences";
 
   interface Props {
     children: Snippet;
@@ -16,6 +23,73 @@
   const { children }: Props = $props();
 
   const authQuery = createAuthQuery();
+
+  let latchedData = $state.raw<typeof authQuery.data>(undefined);
+
+  const liveData = $derived(
+    authQuery.data === undefined || authQuery.data._tag === "Nothing" ? undefined : authQuery.data,
+  );
+  const liveMemberId = $derived(getAuthGuardContext(liveData).memberId);
+  const latchedMemberId = $derived(getAuthGuardContext(latchedData).memberId);
+  const guardData = $derived(
+    liveMemberId !== "" && liveMemberId !== latchedMemberId ? liveData : latchedData,
+  );
+
+  const guardContext = $derived(getAuthGuardContext(guardData));
+
+  const latchGuardData = (data: typeof authQuery.data) => {
+    if (data === undefined || data._tag === "Nothing") return;
+
+    latchedData = data;
+  };
+
+  beforeNavigate(() => {
+    latchGuardData(authQuery.data);
+  });
+  afterNavigate(() => {
+    latchGuardData(authQuery.data);
+  });
+
+  const authContext: AuthContext = {
+    get memberId() {
+      return guardContext.memberId;
+    },
+    get orgId() {
+      return guardContext.orgId;
+    },
+    get userId() {
+      return guardContext.userId;
+    },
+    get featurebaseHash() {
+      return guardContext.featurebaseHash;
+    },
+    get featurebaseToken() {
+      return guardContext.featurebaseToken;
+    },
+    get intercomHash() {
+      return guardContext.intercomHash;
+    },
+    get intercomToken() {
+      return guardContext.intercomToken;
+    },
+    get meilisearchToken() {
+      return guardContext.meilisearchToken;
+    },
+    get usesPublicEmailDomain() {
+      return guardContext.usesPublicEmailDomain;
+    },
+    get activeSubscription() {
+      return guardContext.activeSubscription;
+    },
+    get subscriptions() {
+      return guardContext.subscriptions;
+    },
+  };
+
+  setContext(AUTH_CTX_KEY, authContext);
+
+  provideOnboardingFlow();
+
   let redirectChecked = $state(false);
 
   const getPendingInviteId = () => {
@@ -27,6 +101,7 @@
   const checkRedirect = async () => {
     try {
       const result = await authQuery.refetch();
+      latchGuardData(result.data);
       const decision = getOnboardingRouteDecision(
         result.data,
         page.url.pathname,
@@ -57,7 +132,11 @@
 <svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
 {#if redirectChecked}
-  {@render children()}
+  <UserPreferencesProvider>
+    <div class="flex h-dvh w-full flex-col overflow-y-auto overscroll-contain">
+      {@render children()}
+    </div>
+  </UserPreferencesProvider>
 {:else}
   <AuthCheckLoading class="min-h-svh" />
 {/if}

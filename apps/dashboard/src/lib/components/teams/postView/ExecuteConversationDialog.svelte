@@ -90,11 +90,11 @@
       </Dialog.Title>
       <Dialog.Description class="text-sm">
         {#if focusReplyId === undefined}
-          An {agentNoun.lower} reads the conversation, works out what needs doing and does it,
-          asking first if it's unclear.
+          Reintersect hands this to {agentNoun.indefinite}, which reads the conversation, works out
+          what needs doing and does it, asking first if it's unclear.
         {:else}
-          An {agentNoun.lower} reads the conversation for context, then does what that reply asks,
-          asking first if it's unclear.
+          Reintersect hands this to {agentNoun.indefinite}, which reads the conversation for
+          context, then does what that reply asks, asking first if it's unclear.
         {/if}
         {#if circle}
           Everyone in {circle.emoji ?? ""} {circle.name} can follow along and reply.

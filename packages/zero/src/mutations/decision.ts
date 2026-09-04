@@ -118,6 +118,8 @@ export const decisionClientMutators = {
         id: postId,
         latestDecisionRunId: decisionRunId,
       });
+
+      return { teamId: post.teamId };
     }),
   ),
   remove: defineEffectMutator(
@@ -132,7 +134,7 @@ export const decisionClientMutators = {
       );
 
       if (post.currentDecisionId === null && post.latestDecisionRunId === null) {
-        return { didRemove: false, removedDecisionId: null };
+        return { didRemove: false, removedDecisionId: null, teamId: post.teamId };
       }
 
       const currentDecision = yield* Option.fromNullable(post.currentDecisionId).pipe(
@@ -153,7 +155,7 @@ export const decisionClientMutators = {
       const expectedRunMatches = post.latestDecisionRunId === expectedDecisionRunId;
 
       if (!(expectedDecisionMatches && expectedRunMatches)) {
-        return { didRemove: false, removedDecisionId: null };
+        return { didRemove: false, removedDecisionId: null, teamId: post.teamId };
       }
 
       const latestRun = yield* Option.fromNullable(post.latestDecisionRunId).pipe(
@@ -193,6 +195,7 @@ export const decisionClientMutators = {
           onNone: () => null,
           onSome: ({ id }) => id,
         }),
+        teamId: post.teamId,
       };
     }),
   ),

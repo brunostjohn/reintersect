@@ -16,4 +16,20 @@ export interface AgentNounForms {
   lowerPlural: string;
   title: string;
   titlePlural: string;
+  readonly indefinite: string;
 }
+
+export const SIDEBAR_SECTION_KEYS = ["favourites", "circles", "agents", "people"] as const;
+
+export type SidebarSectionKey = (typeof SIDEBAR_SECTION_KEYS)[number];
+
+export const SidebarSectionsSchema = Schema.partial(
+  Schema.Struct({
+    favourites: Schema.Boolean,
+    circles: Schema.Boolean,
+    agents: Schema.Boolean,
+    people: Schema.Boolean,
+  }),
+);
+
+export type SidebarSectionsState = typeof SidebarSectionsSchema.Type;

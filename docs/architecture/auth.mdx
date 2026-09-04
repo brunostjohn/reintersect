@@ -82,7 +82,7 @@ Zero queries and mutators should rely on shared helpers from `apps/backend/src/z
 
 ## Waitlist and invitations
 
-New users that do not yet exist must either be accepted on the waitlist or hold a non-expired invitation before email OTP sign-in succeeds. Existing users are unaffected.
+New users that do not yet exist need one of three things before email OTP sign-in succeeds: an accepted waitlist row, a non-expired invitation, or an email domain that a billable workspace has claimed and opened for joining. Existing users are unaffected.
 
 Set `DISABLE_WAITLIST=true` to open sign-ups to anyone with a valid OTP. When enabled:
 
@@ -90,6 +90,53 @@ Set `DISABLE_WAITLIST=true` to open sign-ups to anyone with a valid OTP. When en
 - Email OTP sign-in skips the waitlist and pending-invitation lookups for new users.
 
 Use this flag for local development, internal staging stages, or any environment that should not gate access. Keep it unset (or `false`) in production so the waitlist and invitation flows stay enforced. See [Environment variables](/reference/env-vars) for the variable reference.
+
+### Claimed-domain bypass
+
+`findAutoJoinWorkspaceForEmail` (`apps/backend/src/auth/waitlist.ts`) resolves the workspace a new address may walk straight into. It normalizes the email domain, drops public domains, then looks for one organization where `emailDomain` matches, `letUsersJoinByDomain` is `true`, and a subscription is either in `BILLABLE_SUBSCRIPTION_STATUSES` or still `trialing` with a future `trialEnd`. A workspace with no slug is ignored. The result carries `id`, `name`, `slug`, `logo`, and a count of members that are not deactivated.
+
+Two callers use it:
+
+| Caller | Behavior |
+| --- | --- |
+| `POST /auth/waitlist/add` | Returns the match as `domainWorkspace` on every branch of the response, next to `allowedAccess`, `invitationExists`, and `alreadyOnWaitlist`. It stays `null` for an address that already has a user, so the login form previews a workspace only for a genuinely new account. |
+| `sendVerificationOTP` (`apps/backend/src/auth/better-auth.ts`) | For an address with no user, the OTP is sent only when the waitlist row is accepted, a pending invitation exists, or this lookup returns a workspace. Anything else throws `FORBIDDEN`. |
+
+The lookup exists twice on purpose. Better Auth plugin code runs on Drizzle outside the Effect runtime, so `waitlist.ts` keeps a Promise-based copy, while the Effect paths use the sibling `findAutoJoinWorkspaceForEmail` in `apps/backend/src/workspaceDomains/claims.ts`. The Effect copy does not filter on billing; its callers assert the subscription separately through `assertCurrentBillableSubscriptionRow`.
+
+### Auto-join on profile completion
+
+Passing the OTP gate does not create a membership. The join happens in `autoJoinByEmail` (`apps/backend/src/workspaceDomains/autoJoin.ts`), called from the `onboardingYou` handler in `apps/backend/src/routes/onboarding.ts` once the user's name and image are saved. It joins nothing when a pending, non-expired invitation exists for the address (the invite flow stays in charge), when no claimed workspace matches, or when the matched workspace has no current billable subscription.
+
+Otherwise it adds the user with role `member`, runs `completeMemberJoin` (public-circle membership, Meilisearch token invalidation, seat sync, member search sync, invite-accepted marketing, and waitlist acceptance), sets the workspace active, writes the `lastOrg` Redis key, clears the `orgForUser` cache entry, and captures `workspace_member_auto_joined` with `join_kind: "signup"`. The onboarding handler then reports the marketing source as `autoJoined`. See [Marketing and lifecycle emails](/architecture/marketing).
+
+### Join offer for existing accounts
+
+An account that already exists never passes through the signup bypass, so the same workspace is offered later instead. `findDomainJoinOffer` (`apps/backend/src/workspaceDomains/joinOffer.ts`) runs on `GET /user/auth-data`, and its result rides along as `domainJoinOffer` on both `PartialAuthData` and `FullAuthData` (`apps/backend/src/api.ts`). The offer is withheld when the user is already a member that is not deactivated, when a `WorkspaceDomainJoinDismissal` row exists for the pair, or when the workspace is not billable. A failed lookup logs a warning and degrades to `null` instead of breaking the session response.
+
+`DomainJoinRPC` (`/rpc/domain-join`, `AuthRpcMiddleware`) acts on it:
+
+| Procedure | Behavior |
+| --- | --- |
+| `AcceptDomainJoinOffer` | Re-resolves the offer and fails `DomainJoinUnavailable` when it no longer matches the requested workspace. On success it runs the same join path as auto-join and captures `workspace_member_auto_joined` with `join_kind: "prompt"`. |
+| `DismissDomainJoinOffer` | Upserts the `WorkspaceDomainJoinDismissal` row (unique on `userId` plus `organizationId`) and captures `domain_join_offer_dismissed`. |
+
+The dashboard routes to `/onboarding/join-offer` while `domainJoinOffer` is set. See [Dashboard](/apps/dashboard).
+
+### Owner-only domain claim
+
+`WorkspaceDomainRPC` (`/rpc/workspace-domain`, `OrgRpcMiddleware`) owns the claim. Every handler starts with `requireOwner(member)` (`apps/backend/src/workspaceDomains/access.ts`), which fails `NotWorkspaceOwner` for anyone below owner, so admins read the claimed state in settings but cannot change it.
+
+| Procedure | Behavior |
+| --- | --- |
+| `PreviewWorkspaceDomain` | Returns `claimable` plus a `reason` of `invalid`, `public`, `mismatch`, `claimed`, or `null`. Read-only, so the settings and onboarding inputs can validate while the owner types. |
+| `ClaimWorkspaceDomain` | Writes `emailDomain`, `letUsersJoinByDomain`, and `emailDomainClaimedAt`, captures `workspace_domain_claimed`, and forks `applyDomainLogo` to fetch a logo for the domain. |
+| `ReleaseWorkspaceDomain` | Clears all three columns and returns the domain that was released, or `null` when none was claimed. |
+| `SetWorkspaceDomainAutoJoin` | Flips `letUsersJoinByDomain` on its own, and fails `DomainNotClaimable` with reason `unclaimed` when the workspace has no domain. |
+
+Validation lives in `apps/backend/src/workspaceDomains/domain.ts`. `normalizeEmailDomain` trims, lowercases, takes the segment after the last `@`, and requires a dotted string of at most 253 characters with no whitespace, no `/`, `:`, or `@`, and no leading or trailing `.` or `-`. `PUBLIC_EMAIL_DOMAINS` is built from the catalog-pinned `@visulima/free-email-domains` JSON dataset, which is embedded in the backend build and updated only through reviewed dependency changes; validation performs no DNS or runtime network lookup. A listed domain is never claimable and never resolves an auto-join workspace. `getAuthData` exposes the same classification as `usesPublicEmailDomain` so onboarding can omit the claim step without shipping the dataset to the browser. A claim must also match the owner's own email domain, or it fails `DomainMismatch`.
+
+`Organization.emailDomain` is `@unique` in Prisma, so a domain belongs to exactly one workspace. The handler checks for an existing holder first and fails `DomainAlreadyClaimed`; a race that slips past that check surfaces as `PrismaUniqueConstraintError` on the update and maps to the same error, so both paths give the owner the same message.
 
 ## Local login
 

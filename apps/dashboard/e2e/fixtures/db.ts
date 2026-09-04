@@ -1,4 +1,4 @@
-import type { Member, TeamVisibility } from "@reintersect/database";
+import type { Member, TeamVisibility, WorkspaceIntegration } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 import { type APIRequestContext, type Browser, expect, type Page } from "@playwright/test";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -127,6 +127,14 @@ const deleteTestCircleMembership = Effect.fn("deleteTestCircleMembership")(funct
   const db = yield* PrismaService;
 
   yield* db.teamMember.deleteMany({ where: { id } }).pipe(retryOnDeadlock);
+});
+
+const deleteTestWorkspaceIntegration = Effect.fn("deleteTestWorkspaceIntegration")(function* (
+  id: string,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.workspaceIntegration.deleteMany({ where: { id } }).pipe(retryOnDeadlock);
 });
 
 interface CreateTestUserOptions {
@@ -621,6 +629,116 @@ export const createCommentThread = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+interface CreateTestTopCommentersOptions {
+  memberIds: readonly string[];
+  post: Pick<TestPost, "id">;
+}
+
+/**
+ * Writes the top-commenter ranking the recompute job normally denormalizes after replies land.
+ * Use it when a surface reads the ranking but the test does not need the job itself.
+ */
+export const createTestTopCommenters = async ({
+  memberIds,
+  post,
+}: CreateTestTopCommentersOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.teamMessageBoardPostTopCommenter.createMany({
+      data: memberIds.map((memberId, rank) => ({
+        id: createId(),
+        memberId,
+        postId: post.id,
+        rank,
+      })),
+    });
+
+    return { memberIds };
+  }).pipe(TestRuntime.runPromise);
+
+interface CreateTestPostDecisionOptions {
+  post: Pick<TestPost, "id">;
+  resolvedByMemberId: string;
+  summaryText?: string;
+  titleText?: string;
+}
+
+/**
+ * Publishes a decision on a post the way the decision pipeline leaves it: a completed run, the
+ * published decision, and the post pointers the decision block and nudges read.
+ */
+export const createTestPostDecision = async ({
+  post,
+  resolvedByMemberId,
+  summaryText = `E2E decision summary ${shortId()}`,
+  titleText = `E2E Decision ${shortId()}`,
+}: CreateTestPostDecisionOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const decisionId = createId();
+    const runId = createId();
+
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        const postRow = yield* db.teamMessageBoardPost
+          .findUnique({ where: { id: post.id }, select: { commentCount: true } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            commentCountAtResolve: postRow.commentCount,
+            completedAt: new Date(),
+            id: runId,
+            postId: post.id,
+            requestedByMemberId: resolvedByMemberId,
+            status: "published",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            document: textDocument(summaryText),
+            id: decisionId,
+            postId: post.id,
+            resolvedById: resolvedByMemberId,
+            sourceRunId: runId,
+            summaryText,
+            titleText,
+          },
+        });
+        yield* db.teamMessageBoardPostDecisionRun.update({
+          where: { id: runId },
+          data: { resultDecisionId: decisionId },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: post.id },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+        });
+      }),
+    );
+
+    return { decisionId, runId, titleText };
+  }).pipe(TestRuntime.runPromise);
+
+interface SetTestMemberCreatedAtOptions {
+  daysAgo: number;
+  memberId: string;
+}
+
+/** Backdates a member so age-gated surfaces treat them as an established teammate. */
+export const setTestMemberCreatedAt = async ({
+  daysAgo,
+  memberId,
+}: SetTestMemberCreatedAtOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const createdAt = new Date(Date.now() - Duration.toMillis(Duration.days(daysAgo)));
+
+    yield* db.member.update({ where: { id: memberId }, data: { createdAt } });
+
+    return { createdAt, memberId };
+  }).pipe(TestRuntime.runPromise);
+
 interface TestUserInfo {
   email?: string;
   firstName?: string;
@@ -853,6 +971,62 @@ export const countTestWorkspacesByName = async (name: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     return yield* db.organization.count({ where: { name } });
+  }).pipe(TestRuntime.runPromise);
+
+interface ClaimTestWorkspaceDomainInfo {
+  domain: string;
+  orgId: string;
+}
+
+/**
+ * Claims an email domain for a workspace with auto-join enabled, writing the same
+ * columns the domain onboarding step writes.
+ */
+export const claimTestWorkspaceDomain = async ({ domain, orgId }: ClaimTestWorkspaceDomainInfo) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const emailDomain = domain.trim().toLowerCase();
+    const emailDomainClaimedAt = new Date();
+
+    yield* db.organization.update({
+      where: { id: orgId },
+      data: { emailDomain, letUsersJoinByDomain: true, emailDomainClaimedAt },
+    });
+
+    return { domain: emailDomain, emailDomainClaimedAt, orgId };
+  }).pipe(TestRuntime.runPromise);
+
+interface CreateTestWorkspaceIntegrationRowInfo {
+  installedByMemberId?: string;
+  organizationId: string;
+  provider?: WorkspaceIntegration["provider"];
+  status?: WorkspaceIntegration["status"];
+}
+
+/**
+ * Creates a workspace integration row directly via Prisma. The row carries no provider
+ * credentials, so use it only for surfaces that read integration presence or status.
+ */
+export const createTestWorkspaceIntegrationRow = async ({
+  installedByMemberId,
+  organizationId,
+  provider = "Github",
+  status = "Active",
+}: CreateTestWorkspaceIntegrationRowInfo) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const integration = yield* db.workspaceIntegration.create({
+      data: { id: createId(), installedByMemberId, organizationId, provider, status },
+    });
+
+    return {
+      deleteIntegration: () =>
+        deleteTestWorkspaceIntegration(integration.id).pipe(TestRuntime.runPromise),
+      id: integration.id,
+      organizationId,
+      provider: integration.provider,
+      status: integration.status,
+    };
   }).pipe(TestRuntime.runPromise);
 
 interface CreateTestInviteInfo {

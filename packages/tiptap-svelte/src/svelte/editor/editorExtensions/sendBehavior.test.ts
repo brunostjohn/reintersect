@@ -15,6 +15,7 @@ interface MakeEditorOptions {
   sendsOnEnter?: boolean;
   withContext?: boolean;
   onSend?: (() => void) | undefined;
+  onModSend?: (() => boolean) | undefined;
 }
 
 const makeEditor = ({
@@ -22,6 +23,7 @@ const makeEditor = ({
   sendsOnEnter = false,
   withContext = true,
   onSend,
+  onModSend,
 }: MakeEditorOptions = {}) => {
   const contexts = withContext
     ? new Map([[SEND_BEHAVIOR_CONTEXT_KEY, { sendsOnEnter: () => sendsOnEnter }]])
@@ -33,7 +35,7 @@ const makeEditor = ({
     extensions: [
       StarterKit,
       EditorIdExtension.configure({ editorId: EDITOR_ID }),
-      sendBehavior.configure({ contexts, surface: "messages", onSend }),
+      sendBehavior.configure({ contexts, surface: "messages", onSend, onModSend }),
     ],
   });
 };
@@ -189,5 +191,54 @@ describe("without onSend", () => {
 
     pressEnter(editor, "ctrlKey");
     expect(hardBreakCount(editor)).toBe(1);
+  });
+});
+
+describe("onModSend", () => {
+  it("consumes Mod-Enter when the handler accepts it", () => {
+    const onSend = vi.fn();
+    const onModSend = vi.fn(() => true);
+    const editor = track(makeEditor({ sendsOnEnter: true, onSend, onModSend }));
+
+    pressEnter(editor, "ctrlKey");
+
+    expect(onModSend).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(paragraphCount(editor)).toBe(1);
+    expect(hardBreakCount(editor)).toBe(0);
+  });
+
+  it("falls through to the newline when the handler declines", () => {
+    const onSend = vi.fn();
+    const onModSend = vi.fn(() => false);
+    const editor = track(makeEditor({ sendsOnEnter: true, onSend, onModSend }));
+
+    pressEnter(editor, "ctrlKey");
+
+    expect(onModSend).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(paragraphCount(editor)).toBe(2);
+  });
+
+  it("still sends on Mod-Enter for surfaces that send with it", () => {
+    const onSend = vi.fn();
+    const onModSend = vi.fn(() => false);
+    const editor = track(makeEditor({ sendsOnEnter: false, onSend, onModSend }));
+
+    pressEnter(editor, "ctrlKey");
+
+    expect(onModSend).toHaveBeenCalledOnce();
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
+  it("leaves plain Enter alone", () => {
+    const onSend = vi.fn();
+    const onModSend = vi.fn(() => true);
+    const editor = track(makeEditor({ sendsOnEnter: true, onSend, onModSend }));
+
+    pressEnter(editor);
+
+    expect(onModSend).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledOnce();
   });
 });

@@ -3,7 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button } from "@reintersect/ui";
-  import { ToolkitLogo } from "$lib/components/connections";
+  import { ToolkitPresentationIcon } from "$lib/components/connections";
 
   interface Props {
     toolkit: ToolkitSummary;
@@ -17,7 +17,7 @@
 </script>
 
 <div class="flex items-center gap-3.5 border-b border-border/60 px-4 py-3.5 sm:px-5">
-  <ToolkitLogo slug={toolkit.slug} />
+  <ToolkitPresentationIcon slug={toolkit.slug} name={toolkit.name} />
 
   <span class="min-w-0 flex-1">
     <span class="block truncate text-sm font-medium">{toolkit.name}</span>

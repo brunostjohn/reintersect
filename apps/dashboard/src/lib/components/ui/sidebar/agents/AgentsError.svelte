@@ -18,8 +18,6 @@
   {...testIdProps("agentsQueryError")}
 >
   <CircleAlert class="size-6 shrink-0 text-red-500" />
-  <p class="text-center text-xs">
-    There was an error loading {agentNoun.lowerPlural}. Please try again.
-  </p>
+  <p class="text-center text-xs">Couldn't load {agentNoun.lowerPlural}. Try again.</p>
   <Button class="h-fit w-fit px-4 py-2" variant="secondary" onclick={onRetry}>Try again</Button>
 </div>

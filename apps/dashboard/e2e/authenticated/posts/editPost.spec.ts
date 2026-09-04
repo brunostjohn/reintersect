@@ -160,8 +160,10 @@ test.describe("Editing posts", () => {
 
     await userPage.locator("svelte=PostActionsDropdown").click();
 
-    await expect(userPage.getByRole("menuitem", { name: "Copy conversation link" })).toBeVisible();
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
+
+    await userPage.getByRole("menuitem", { name: "Share…" }).click();
+    await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
 
     await userPage.keyboard.press("Escape");
     await post.deletePost();

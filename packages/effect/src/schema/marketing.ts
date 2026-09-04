@@ -12,5 +12,8 @@ export const MilestoneSchema = Schema.Literal(
   "dmReaction",
   "inviteAccepted",
   "joinedCircle",
+  "providerConnected",
+  "connectorConnected",
+  "firstAgentRun",
 );
 export type Milestone = Schema.Schema.Type<typeof MilestoneSchema>;

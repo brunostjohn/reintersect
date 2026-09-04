@@ -57,6 +57,53 @@ export const StartGenerationArgsSchema = Schema.Struct({
     id: Cuid2Schema,
     content: Schema.Any,
   }),
+  attachmentIds: Schema.optional(Schema.Array(Cuid2Schema)),
+});
+
+export const EnqueueMessageArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  id: Cuid2Schema,
+  content: Schema.Any,
+  position: Schema.String,
+  participantId: Schema.optional(Cuid2Schema),
+  attachmentIds: Schema.optional(Schema.Array(Cuid2Schema)),
+});
+
+export const RemoveQueuedMessageArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  id: Cuid2Schema,
+});
+
+export const ResumeQueueArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+});
+
+export const ReorderQueuedMessageArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  id: Cuid2Schema,
+  position: Schema.String,
+  beforeId: Schema.NullOr(Cuid2Schema),
+  afterId: Schema.NullOr(Cuid2Schema),
+});
+
+export const SteerGenerationArgsSchema = Schema.Struct({
+  ...StartGenerationArgsSchema.fields,
+  queueRowId: Cuid2Schema,
+});
+
+export const SendQueuedMessageNowArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  queuedMessageId: Cuid2Schema,
+  userMessageId: Cuid2Schema,
+  streamId: Cuid2Schema,
+  eventId: UlidSchema,
+  assistantMessageId: Cuid2Schema,
+  assistantEventId: UlidSchema,
+  participantId: Schema.optional(Cuid2Schema),
+  startedAt: Schema.Int,
+  modelProvider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.optional(ReasoningEffort),
 });
 
 export const ExecutePostArgsSchema = Schema.Struct({
@@ -76,4 +123,22 @@ export const ExecutePostArgsSchema = Schema.Struct({
   posthogSessionId: Schema.optional(PosthogSessionIdSchema),
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Any),
+});
+
+export const CompactConversationArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  systemEventId: Cuid2Schema,
+  eventId: UlidSchema,
+  participantId: Schema.optional(Cuid2Schema),
+  modelProvider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.optional(ReasoningEffort),
+  queuedMessageId: Schema.optional(Cuid2Schema),
+});
+
+export const EnqueueCompactionArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  id: Cuid2Schema,
+  position: Schema.String,
+  participantId: Schema.optional(Cuid2Schema),
 });

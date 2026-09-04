@@ -7,6 +7,7 @@ import {
   fillEditor,
   isolatedTest,
   shortId,
+  waitForCircleSidebar,
 } from "$e2e/fixtures";
 
 const test = isolatedTest;
@@ -14,6 +15,8 @@ const test = isolatedTest;
 const MOD_ENTER_LABEL = /(?:⌘|Ctrl) Enter/;
 
 type SendKeyControl = "Send messages with" | "Send replies with";
+
+type AgentNounLabel = "Agents" | "Clankers";
 
 const openPreferences = async (page: Page) => {
   await page.goto("/settings/preferences", { waitUntil: "load" });
@@ -27,6 +30,24 @@ const setSendKey = async (page: Page, control: SendKeyControl, option: string | 
   await expect(page.getByRole("button", { name: control })).toContainText(
     typeof option === "string" ? option : MOD_ENTER_LABEL,
   );
+};
+
+const agentNounTrigger = (page: Page) =>
+  page.getByRole("button", { name: "Assistant terminology" });
+
+const agentsSectionLabel = (page: Page) =>
+  page.getByTestId("agentsSidebar").locator('[data-sidebar="group-label"] span').first();
+
+const setAgentNoun = async (page: Page, label: AgentNounLabel) => {
+  await openPreferences(page);
+  await agentNounTrigger(page).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+  await expect(agentNounTrigger(page)).toContainText(label);
+};
+
+const openAppWithSidebar = async (page: Page) => {
+  await page.goto("/", { waitUntil: "load" });
+  await waitForCircleSidebar(page);
 };
 
 test.describe("Preferences settings page", () => {
@@ -70,6 +91,41 @@ test.describe("Preferences settings page", () => {
     await adminHomePage.keyboard.press("ControlOrMeta+Comma");
 
     await expect(adminHomePage).toHaveURL("/settings");
+  });
+});
+
+test.describe("assistant terminology", () => {
+  test("choosing Clankers renames the agents section across the app", async ({ adminPage }) => {
+    try {
+      await setAgentNoun(adminPage, "Clankers");
+
+      await openAppWithSidebar(adminPage);
+      await expect(agentsSectionLabel(adminPage)).toHaveText("Clankers");
+
+      await adminPage.reload({ waitUntil: "load" });
+      await waitForCircleSidebar(adminPage);
+      await expect(agentsSectionLabel(adminPage)).toHaveText("Clankers");
+
+      await adminPage.goto("/settings/agents", { waitUntil: "load" });
+      await expect(adminPage.getByRole("heading", { name: "Clankers", exact: true })).toBeVisible();
+      await expect(
+        adminPage.getByRole("navigation", { name: "Clankers settings" }).first(),
+      ).toBeVisible();
+    } finally {
+      await setAgentNoun(adminPage, "Agents");
+    }
+  });
+
+  test("switching back to Agents restores the default wording", async ({ adminPage }) => {
+    await setAgentNoun(adminPage, "Clankers");
+
+    await openAppWithSidebar(adminPage);
+    await expect(agentsSectionLabel(adminPage)).toHaveText("Clankers");
+
+    await setAgentNoun(adminPage, "Agents");
+
+    await openAppWithSidebar(adminPage);
+    await expect(agentsSectionLabel(adminPage)).toHaveText("Agents");
   });
 });
 

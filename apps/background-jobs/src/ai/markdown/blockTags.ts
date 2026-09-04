@@ -13,7 +13,7 @@ export const BUTTON_META = {
   description: "A styled link button for the single clearest next action.",
   example: '<Button href="https://linear.app/reintersect/issue/REI-42" label="Open REI-42" />',
   whenToUse:
-    "When one obvious action follows from your answer — open a document, review a PR, visit a page. One or two per response at most; for a plain reference inside a sentence use a markdown link instead.",
+    "When one obvious action follows from your answer — open a document, review a PR, visit a page. One or two per response at most; for a source use Cite and for Reintersect content use Mention instead of a bare link.",
   propDescriptions: {
     href: "Absolute https URL the button opens. Anything else renders the label as plain text.",
     label: "The action phrase on the button, verb first.",

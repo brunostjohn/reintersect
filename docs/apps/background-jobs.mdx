@@ -52,6 +52,8 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
 - `RunGeneration`
+- `StopCodingSandbox`
+- `WatchCodingCommand`
 - `WatchConnection`
 - `SendVerificationOTP`
 - `SendOrgInviteEmail`
@@ -98,6 +100,98 @@ failure releases the lock instead of wedging the conversation until the lease ex
 narrow `GenerationScheduler` service — the same escape hatch `SearchSyncScheduler` uses. Adding a
 job that schedules work means depending on such a narrow scheduler service, not reaching for
 `BackgroundJobs` directly.
+
+## Coding sandbox runtime
+
+Every enabled agent turn receives the coding tools. The worker binds one persistent Vercel Sandbox
+name to each conversation, stores repositories under `/vercel/sandbox/repositories`, and launches
+every user-visible process through the detached Reintersect command runner. The runner records one
+ordered stdout/stderr stream, exposes a private Unix socket for input, and owns the complete child
+process group. `WatchCodingCommand` copies new framed output into bounded database chunks for the
+authorized SSE route and schedules at most one ordinary completion continuation.
+
+`RunGeneration` advances the sandbox lifecycle revision at turn start and schedules
+`StopCodingSandbox` when the generation finishes. The revision-fenced stop runs 30 minutes later,
+disables continuations for remaining commands, marks them timed out, and stops the persistent
+sandbox so Vercel snapshots it. A newer generation makes the older stop job inert. Provider
+lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
+commits, and draft pull requests remain visible in chat.
+
+`SubmitDraftPullRequest` upserts the draft: its result carries `status: "created" | "updated"`,
+and when the repository already stores a pull request the tool streams one preliminary `updated`
+chunk from stored state before the final result. Publication replays every unpublished local commit
+(`publishedSourceHeadSha`, or the clone base, up to `HEAD`) as its own GitHub Git Data commit with
+the local message and the commit-to-commit tree delta, then moves the branch ref once, without
+force. A commit whose tree matches the previous one is skipped.
+
+The coding toolkit (`apps/background-jobs/src/ai/tools/coding`) exposes one tool per operation and
+mirrors its names in `exports/ai/codingToolNames.ts`, which the dashboard imports so a new tool
+can never be silently dropped from the chat chain. Every failure is a `CodingActionableError` with
+a stable code plus recovery data: `PATH_NOT_FOUND` carries `similarPaths`, `PATH_OUTSIDE_REPOSITORY`
+carries the `acceptedForms` for a command `cwd` (`.`, a repository-relative path, or the exact
+`workDir` from `OpenRepository`), `SETUP_FAILED` carries the failing setup command and its output
+tail as `context`, and edit failures carry the offending `editIndex`. `EditFile` applies a list of
+replacements atomically against one `expectedHash`; `ListFiles` prunes VCS, dependency, build, and
+cache directories by default and accepts `include`, `exclude`, and `maxEntries`; `GitDiff` reads the
+working tree, the index, or the whole branch against its base; command results fold repeated lines
+and surface `keyLines`; `CheckPullRequest` reads checks, reviews, and mergeability for the draft
+pull request; and `GetWorkStatus` returns one snapshot of repositories, active commands, and todos.
+
+Repositories may define a versioned `reintersect.toml` for clone-time toolchain preparation,
+workspace initialization, Docker image pulls, and local cache paths. Setup commands use the same
+process-scoped agent environment as ordinary coding commands and appear as one expandable setup
+activity. Declared caches remain local while commands run, then stream as compressed archives to a
+dedicated R2 bucket mounted through FUSE. Cache transport is best effort; invalid configuration or
+failed required setup blocks repository opening.
+
+The canonical contract uses repository-native version pins and repository-relative cache paths:
+
+```toml
+version = 1
+
+[toolchain]
+tools = ["node", "pnpm"]
+
+[workspace]
+init = ["pnpm install --frozen-lockfile"]
+timeout_seconds = 900
+
+[[cache]]
+name = "pnpm-virtual-store"
+paths = ["node_modules/.pnpm"]
+key_files = ["pnpm-lock.yaml"]
+
+[[cache]]
+name = "turbo"
+paths = [".turbo"]
+```
+
+The workspace-configuration pull-request tool accepts this contract as a typed object rather than
+raw TOML. The worker validates it and serializes stable TOML with a trailing newline before hashing,
+diffing, committing, or publishing. Global package-manager stores are unsupported because every
+cache path must remain inside the repository checkout.
+
+The cache bucket is shared and namespaced by workspace and GitHub repository. R2 credentials never
+enter the sandbox: the mount runs `mount-s3` with `--no-sign-request`, the sandbox network policy
+forwards the R2 endpoint host to the backend signing proxy (derived from the API origin and
+served at `/coding-cache-proxy/*`; coding caches only activate when `APP_ENV` is `production`),
+and the proxy verifies the Vercel sandbox OIDC token, resolves the
+sandbox to its workspace, rejects any request outside that workspace's `v1/<digest>` prefix, and
+signs allowed requests with SigV4 before forwarding them to R2. The workspace namespace is
+therefore enforced server-side. Use dedicated, bucket-scoped `CODING_CACHE_R2_*` credentials that
+cannot access the product file buckets. Provision the bucket with a 30-day object-expiration rule;
+the signing credentials intentionally cannot administer bucket configuration.
+
+When the first task draft pull request is created for a repository whose default branch lacks
+`reintersect.toml`, the agent offers to create a separate configuration draft. An affirmative
+follow-up uses an isolated default-branch worktree and the guarded GitHub App publication path; it
+never adds the configuration file to the task branch implicitly.
+
+An explicit user request to create `reintersect.toml` or configure a repository workspace is
+independent authorization for a standalone configuration draft. The worker binds that authorization
+to the exact authenticated message and conversation, so this path needs neither an opened task
+checkout nor an unrelated task pull request. Vague discussion, stale messages, another member's
+message, and negative replies do not authorize publication.
 
 ## Decision processing switch
 
@@ -168,9 +262,11 @@ entrypoints the dashboard imports at runtime:
 - `@reintersect/background-jobs/test`
 - `@reintersect/background-jobs/ai`
 - `@reintersect/background-jobs/ai/clientTools`
-- `@reintersect/background-jobs/ai/markdown` — the agent MDX tag vocabulary and generated
-  `## Rich responses` prompt section; Svelte-free by rule so both the worker and the dashboard
-  import it.
+- `@reintersect/background-jobs/ai/markdown` — the agent MDX tag vocabulary, the generated
+  `## Rich responses` component index, and the `describeComponents` lookup behind
+  `GetComponentDetails`; Svelte-free by rule so both the worker and the dashboard import it.
+- `@reintersect/background-jobs/ai/codingToolNames` — the coding tool-name tuple the dashboard
+  renders, asserted against the toolkit so a new tool cannot be silently hidden.
 
 ## Deployment
 

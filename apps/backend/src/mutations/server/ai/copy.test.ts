@@ -13,7 +13,13 @@ import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createServerTestLayer, runMutator } from "#__test__/index";
-import { aiCopyServerMutators } from "#mutations/server/ai/copy";
+import {
+  aiCopyServerMutators,
+  MAX_COPY_ATTACHMENT_BYTES,
+  MAX_COPY_ATTACHMENTS,
+} from "#mutations/server/ai/copy";
+
+const ATTACHMENT_FILE_NAME = "brief.pdf";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -39,6 +45,8 @@ interface SeedSourceOptions {
   readonly ongoingStreamId?: string;
   readonly trailingPlaceholder?: boolean;
   readonly pendingConnection?: boolean;
+  readonly attachmentCount?: number;
+  readonly attachmentBytes?: number;
 }
 
 const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function* ({
@@ -46,6 +54,8 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
   ongoingStreamId,
   trailingPlaceholder = false,
   pendingConnection = false,
+  attachmentCount = 0,
+  attachmentBytes = 1024,
 }: SeedSourceOptions = {}) {
   const db = yield* PrismaService;
   const conversationId = createId();
@@ -83,6 +93,33 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
   yield* db.memberAgentConversationEvent.create({
     data: { id: eventIds[0]!, conversationId, sortPath: eventIds[0]!, userMessageId },
   });
+
+  const attachmentFileIds = Array.from({ length: attachmentCount }, () => createId());
+
+  if (attachmentFileIds.length > 0) {
+    yield* db.fileUpload.createMany({
+      data: attachmentFileIds.map((fileUploadId) => ({
+        id: fileUploadId,
+        fileName: ATTACHMENT_FILE_NAME,
+        mimeType: "application/pdf",
+        fileSize: attachmentBytes,
+        memberId: BRUNO_MEMBER_ID,
+        locationId: userMessageId,
+        bucket: "agent-attachments-test",
+        objectUrl: `${REINTERSECT_ORG_ID}/${conversationId}/${userMessageId}/${fileUploadId}-${ATTACHMENT_FILE_NAME}`,
+        status: "Uploaded" as const,
+        agentAttachmentSource: "Picker" as const,
+      })),
+    });
+    yield* db.memberAgentConversationAttachment.createMany({
+      data: attachmentFileIds.map((fileUploadId, position) => ({
+        id: createId(),
+        fileUploadId,
+        userMessageId,
+        position,
+      })),
+    });
+  }
 
   yield* db.memberAgentConversationAssistantMessage.create({
     data: {
@@ -201,7 +238,12 @@ const readCopy = Effect.fn("test.readCopy")(function* (newConversationId: string
         events: {
           orderBy: { sortPath: "asc" },
           include: {
-            userMessage: { include: { reactions: true } },
+            userMessage: {
+              include: {
+                reactions: true,
+                attachments: { orderBy: { position: "asc" }, include: { fileUpload: true } },
+              },
+            },
             assistantMessage: true,
             systemEvent: true,
           },
@@ -353,6 +395,99 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(result).toStrictEqual(
           Exit.fail(new NotAllowedException({ message: "This conversation is too large to copy" })),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keys copied attachments by the new file upload id",
+    Effect.fn(
+      function* () {
+        const source = yield* seedSourceConversation({ attachmentCount: 2 });
+        const args = copyArgs(source.conversationId);
+
+        yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: brunoContext });
+
+        const copy = yield* readCopy(args.newConversationId);
+        const copiedUserMessage = copy.events[0]?.userMessage;
+        const attachments = copiedUserMessage?.attachments ?? [];
+
+        expect(attachments).toHaveLength(2);
+        expect(attachments.map((attachment) => attachment.fileUpload.objectUrl)).toStrictEqual(
+          attachments.map(
+            (attachment) =>
+              `${REINTERSECT_ORG_ID}/${args.newConversationId}/${copiedUserMessage?.id}/${attachment.fileUploadId}-${ATTACHMENT_FILE_NAME}`,
+          ),
+        );
+        expect(attachments[0]?.fileUpload.objectUrl).not.toBe(attachments[1]?.fileUpload.objectUrl);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a conversation above the attachment count cap",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* seedSourceConversation({
+          attachmentCount: MAX_COPY_ATTACHMENTS + 1,
+        });
+        const args = copyArgs(source.conversationId);
+
+        const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "This conversation has too many attachments to copy",
+            }),
+          ),
+        );
+
+        const copied = yield* db.fileUpload.count({
+          where: { objectUrl: { startsWith: `${REINTERSECT_ORG_ID}/${args.newConversationId}/` } },
+        });
+
+        expect(copied).toBe(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a conversation above the attachment size cap",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* seedSourceConversation({
+          attachmentCount: 2,
+          attachmentBytes: MAX_COPY_ATTACHMENT_BYTES,
+        });
+        const args = copyArgs(source.conversationId);
+
+        const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "This conversation's attachments are too large to copy",
+            }),
+          ),
+        );
+
+        const copied = yield* db.fileUpload.count({
+          where: { objectUrl: { startsWith: `${REINTERSECT_ORG_ID}/${args.newConversationId}/` } },
+        });
+
+        expect(copied).toBe(0);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

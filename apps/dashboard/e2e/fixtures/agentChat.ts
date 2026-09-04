@@ -134,6 +134,41 @@ export const connectFixtureModelAuth = async ({
     update: { refreshFailedAt: refreshFailedAt ?? null },
   });
 
+interface CreateUnfinishedAgentConversationOptions {
+  memberId: string;
+  organizationId: string;
+  title?: string;
+  hasError?: boolean;
+}
+
+export const createUnfinishedAgentConversation = async ({
+  memberId,
+  organizationId,
+  title = "Unfinished e2e conversation",
+  hasError = true,
+}: CreateUnfinishedAgentConversationOptions) => {
+  const now = new Date();
+  const conversation = await prisma.memberAgentConversation.create({
+    data: {
+      id: createId(),
+      memberId,
+      organizationId,
+      title,
+      hasError,
+      lastMessageAt: now,
+      participants: { create: { memberId, lastParticipatedAt: now } },
+    },
+    select: { id: true },
+  });
+
+  return {
+    id: conversation.id,
+    cleanup: async () => {
+      await prisma.memberAgentConversation.deleteMany({ where: { id: conversation.id } });
+    },
+  };
+};
+
 export const setOngoingStreamId = async (conversationId: string, streamId: string | null) =>
   prisma.memberAgentConversation.update({
     where: { id: conversationId },

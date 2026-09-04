@@ -23,6 +23,7 @@
   const isLastMessage = $derived(message.id === core.tail.lastRenderedMessage?.id);
   const isLastAssistantMessage = $derived(message.id === core.tail.lastAssistantMessageId);
   const turnSettled = $derived(core.turnSettled);
+  const latestTurnCompacted = $derived(core.latestTurnCompacted);
   const feedbackApi = $derived(core.feedbackApi);
   const onRegenerate = $derived(core.turnRewrite.regenerate);
   const conversationId = $derived(core.conversationId);
@@ -45,7 +46,9 @@
   );
   const isAwaitingUser = $derived(message.parts.some(isPendingClientToolPart));
 
-  const canRegenerate = $derived(isLastAssistantMessage && turnSettled && !isAwaitingUser);
+  const canRegenerate = $derived(
+    isLastAssistantMessage && turnSettled && !isAwaitingUser && !latestTurnCompacted,
+  );
 
   const copyText = () => getMessageText(message);
 </script>
@@ -53,13 +56,13 @@
 <MessageKit.Actions
   {...testIdProps("assistantMessageActions")}
   class={cn(
-    "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
+    "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
     (reactionPickerOpen || (isLastMessage && turnSettled)) && "opacity-100",
     (message.parts.length === 0 ||
       isPlaceholder ||
       isAwaitingUser ||
       (isLastMessage && !turnSettled)) &&
-      "pointer-events-none opacity-0 group-hover:opacity-0",
+      "pointer-events-none opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0",
   )}
 >
   <MessageCopyButton text={copyText} tooltipEnabled={interactive} />

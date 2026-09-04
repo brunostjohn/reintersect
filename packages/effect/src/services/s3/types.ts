@@ -8,6 +8,30 @@ export interface UploadFileOptions {
   readonly key: string;
 }
 
+export interface AgentAttachmentObjectOptions {
+  readonly key: string;
+}
+
+export interface CreateAgentAttachmentUploadOptions extends AgentAttachmentObjectOptions {
+  readonly contentLength: number;
+  readonly contentType: string;
+}
+
+export interface CopyAgentAttachmentOptions {
+  readonly destinationKey: string;
+  readonly sourceKey: string;
+}
+
+export interface UploadAgentAttachmentOptions extends CreateAgentAttachmentUploadOptions {
+  readonly file: UploadFileOptions["file"];
+}
+
+export interface AgentAttachmentObjectMetadata {
+  readonly contentLength: number;
+  readonly contentType: string;
+  readonly etag: string;
+}
+
 export interface CreatePutObjectCommandOptions {
   readonly bucket: string;
   readonly contentLength?: number;

@@ -149,6 +149,13 @@ skips a recipient who is currently viewing that conversation. Leaving, hiding, b
 the route clears that connection's entry; stale crash state expires. No separate presence transport
 or polling loop is used.
 
+A recipient can mute a sender from the sidebar row menu. The mute is stored as
+`notificationsMutedAt` on the recipient's inbound `MemberChatConversation` row, beside the
+`markedUnreadAt` flag that the same menu's mark-as-unread action sets and that `readMessages`
+clears. Immediately before ephemeral fanout, and ahead of the presence lookup, the worker skips a
+recipient whose inbound row is muted. Because the alert is ephemeral, a muted recipient receives
+nothing; unread counts and badges are unaffected by the mute.
+
 Ephemeral envelopes carry a stable domain ID and an internal `data.ephemeral` marker. The marker
 prevents nonexistent-row read mutations and app-badge updates. A Service Worker notification is
 still closed by focus reconciliation because its ID has no durable active row.

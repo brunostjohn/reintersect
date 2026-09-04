@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import type { HTMLAttributes } from "svelte/elements";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Lock from "@lucide/svelte/icons/lock";
   import { circlePath } from "@reintersect/effect/schema";
@@ -19,7 +20,7 @@
   type SidebarMembership = NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number];
   type SidebarCircle = NonNullable<SidebarMembership["team"]>;
 
-  interface Props {
+  interface Props extends HTMLAttributes<HTMLLIElement> {
     lastSeenActivityId: string | null;
     notificationCount: number;
     notificationMode: SidebarMembership["notificationMode"];
@@ -35,6 +36,7 @@
     notificationsMutedAt,
     notificationsMutedUntil,
     team,
+    ...rest
   }: Props = $props();
 
   const href = $derived(circlePath({ teamSlug: team.slug }));
@@ -75,7 +77,7 @@
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
+    <Sidebar.MenuItem {...rest} onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         {isActive}
@@ -83,7 +85,7 @@
       >
         {#snippet child({ props })}
           <a {href} {...props} data-sveltekit-preload-code="viewport" onclick={closeMobileSidebar}>
-            <p>{team.emoji}</p>
+            <span class="flex size-4 shrink-0 items-center justify-center">{team.emoji}</span>
             <span class:font-medium={isNotify} class:text-muted-foreground={circleMute.isMuted}>
               {team.name}
             </span>
@@ -108,7 +110,7 @@
           <span class="size-2 rounded-full bg-brand-500"></span>
         </Sidebar.MenuBadge>
       {/if}
-      <div class="max-lg:hidden">
+      <div>
         <DropdownContextMenu.Button>
           {#snippet child({ props: dropdownProps })}
             <Sidebar.MenuAction showOnHover {...dropdownProps}> <Ellipsis /> </Sidebar.MenuAction>

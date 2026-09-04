@@ -2,6 +2,26 @@ import type { AgentMdxTagMeta } from "./types";
 
 export type GalleryAttrs = Record<string, never>;
 
+export interface FileDownloadAttrs {
+  attachmentId: string;
+  label?: string;
+}
+
+export const FILE_DOWNLOAD_META = {
+  name: "FileDownload",
+  placement: "block",
+  selfClosing: true,
+  description:
+    "A download card for a file published into this conversation; a published image renders as an inline tile that zooms on click.",
+  example: '<FileDownload attachmentId="clx123" label="Download the report" />',
+  whenToUse:
+    "For every file returned by PublishFiles, images included; it is the only way to show a published file, and Image or Gallery cannot reference one.",
+  propDescriptions: {
+    attachmentId: "The exact attachmentId returned by PublishFiles.",
+    label: "A short user-facing action label. Never put a path or URL here.",
+  },
+} as const satisfies AgentMdxTagMeta<FileDownloadAttrs>;
+
 export const GALLERY_META = {
   name: "Gallery",
   placement: "block",

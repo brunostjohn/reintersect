@@ -2,8 +2,36 @@ import type { ModelDetails } from "#schema/index";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
+import { RedisError, RedisGenericCause } from "#errors/index";
+import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { validateModelSelection } from "#services/userModelCredentials/validateModelSelection";
+
+const CREDENTIALS_ID = "mca_01JQZX9K2M4N6P8R";
+
+const modelListKey = (provider: ModelProvider) =>
+  `reintersect::{models}::${provider}::${CREDENTIALS_ID}`;
+
+const CODEX_CACHE_KEY = modelListKey(ModelProvider.OpenAICodex);
+
+const REDIS_DOWN = new RedisError({
+  cause: new RedisGenericCause({ message: "Redis unavailable" }),
+});
+
+const redisStub = (store: Map<string, string>) =>
+  Layer.succeed(RedisClientService, {
+    get: (key: string) => Effect.succeed(store.get(key) ?? null),
+    set: (key: string, value: object) =>
+      Effect.sync(() => {
+        store.set(key, JSON.stringify(value));
+        return true;
+      }),
+  } as never);
+
+const UnavailableRedisStub = Layer.succeed(RedisClientService, {
+  get: () => Effect.fail(REDIS_DOWN),
+  set: () => Effect.fail(REDIS_DOWN),
+} as never);
 
 const CODEX_MODEL: ModelDetails = {
   provider: "OpenAICodex",
@@ -19,16 +47,61 @@ const CLAUDE_MODEL: ModelDetails = {
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
 };
 
+const CLAUDE_HAIKU: ModelDetails = {
+  provider: "AnthropicClaudeCode",
+  id: "claude-haiku-4-5",
+  displayName: "Claude Haiku 4.5",
+  contextWindow: 200_000,
+  createdAt: "2025-10-01T00:00:00Z",
+  reasoningEfforts: ["low", "medium", "high"],
+};
+
+const CLAUDE_WITH_WINDOW: ModelDetails = {
+  ...CLAUDE_MODEL,
+  contextWindow: 500_000,
+};
+
+const SiblingedProviderStub = Layer.succeed(UserModelCredentialsProvider, {
+  getCredentials: () =>
+    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+  listModels: () => Effect.succeed([CLAUDE_WITH_WINDOW, CLAUDE_HAIKU]),
+} as unknown as typeof UserModelCredentialsProvider.Service).pipe(
+  Layer.merge(redisStub(new Map())),
+);
+
 const ProviderStub = Layer.succeed(UserModelCredentialsProvider, {
-  getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1" })),
+  getCredentials: () =>
+    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
   listModels: (provider: ModelProvider) =>
     Effect.succeed(provider === ModelProvider.OpenAICodex ? [CODEX_MODEL] : [CLAUDE_MODEL]),
-} as unknown as typeof UserModelCredentialsProvider.Service);
+} as unknown as typeof UserModelCredentialsProvider.Service).pipe(
+  Layer.merge(redisStub(new Map())),
+);
 
 const CredentiallessStub = Layer.succeed(UserModelCredentialsProvider, {
   getCredentials: () => Effect.succeed(Option.none()),
   listModels: () => Effect.succeed([]),
-} as unknown as typeof UserModelCredentialsProvider.Service);
+} as unknown as typeof UserModelCredentialsProvider.Service).pipe(
+  Layer.merge(redisStub(new Map())),
+);
+
+const countingProviderStub = (calls: string[], models: readonly ModelDetails[]) =>
+  Layer.succeed(UserModelCredentialsProvider, {
+    getCredentials: () =>
+      Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+    listModels: (provider: ModelProvider) =>
+      Effect.sync(() => {
+        calls.push(provider);
+        return models;
+      }),
+  } as unknown as typeof UserModelCredentialsProvider.Service);
+
+const validateCodex = validateModelSelection({
+  modelProvider: ModelProvider.OpenAICodex,
+  userId: "usr_1",
+  modelId: CODEX_MODEL.id,
+  reasoningEffort: "high",
+});
 
 const withFixtureConfig = (entries: Record<string, string>) =>
   Effect.withConfigProvider(ConfigProvider.fromMap(new Map(Object.entries(entries))));
@@ -91,6 +164,34 @@ describe("validateModelSelection", () => {
     }).pipe(Effect.provide(ProviderStub)),
   );
 
+  it.effect("returns the selected model's context window and its cheap sibling", () =>
+    Effect.gen(function* () {
+      const { contextWindow, cheapModel } = yield* validateModelSelection({
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        userId: "usr_1",
+        modelId: CLAUDE_MODEL.id,
+        reasoningEffort: "high",
+      });
+
+      expect(contextWindow).toBe(500_000);
+      expect(cheapModel.id).toBe(CLAUDE_HAIKU.id);
+    }).pipe(Effect.provide(SiblingedProviderStub)),
+  );
+
+  it.effect("falls back to the selected model when no cheaper sibling exists", () =>
+    Effect.gen(function* () {
+      const { contextWindow, cheapModel } = yield* validateModelSelection({
+        modelProvider: ModelProvider.OpenAICodex,
+        userId: "usr_1",
+        modelId: CODEX_MODEL.id,
+        reasoningEffort: "high",
+      });
+
+      expect(contextWindow).toBeUndefined();
+      expect(cheapModel.id).toBe(CODEX_MODEL.id);
+    }).pipe(Effect.provide(ProviderStub)),
+  );
+
   it.effect("passes fixture models without credentials when the flag is on locally", () =>
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
@@ -131,10 +232,7 @@ describe("validateModelSelection", () => {
       }).pipe(Effect.flip);
 
       expect(error._tag).toBe("ModelCredentialsMissingError");
-    }).pipe(
-      withFixtureConfig({ APP_STAGE: "local-dev" }),
-      Effect.provide(CredentiallessStub),
-    ),
+    }).pipe(withFixtureConfig({ APP_STAGE: "local-dev" }), Effect.provide(CredentiallessStub)),
   );
 
   it.effect("fails closed outside local development even with the flag on", () =>
@@ -151,4 +249,61 @@ describe("validateModelSelection", () => {
       Effect.provide(CredentiallessStub),
     ),
   );
+
+  it.effect("validates against the cached list without asking the provider again", () => {
+    const calls: string[] = [];
+    const store = new Map([[CODEX_CACHE_KEY, JSON.stringify([CODEX_MODEL])]]);
+
+    return Effect.gen(function* () {
+      const { cheapModel } = yield* validateCodex;
+
+      expect(cheapModel.id).toBe(CODEX_MODEL.id);
+      expect(calls).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.merge(countingProviderStub(calls, []), redisStub(store))));
+  });
+
+  it.effect("fetches once on a miss and stores the list for the next turn", () => {
+    const calls: string[] = [];
+    const store = new Map<string, string>();
+
+    return Effect.gen(function* () {
+      yield* validateCodex;
+      yield* validateCodex;
+
+      expect(calls).toStrictEqual([ModelProvider.OpenAICodex]);
+      expect(JSON.parse(store.get(CODEX_CACHE_KEY) ?? "null")).toStrictEqual([CODEX_MODEL]);
+    }).pipe(
+      Effect.provide(Layer.merge(countingProviderStub(calls, [CODEX_MODEL]), redisStub(store))),
+    );
+  });
+
+  it.effect("refetches and overwrites a corrupt cache entry", () => {
+    const calls: string[] = [];
+    const store = new Map([[CODEX_CACHE_KEY, JSON.stringify([{ id: 12 }])]]);
+
+    return Effect.gen(function* () {
+      const { cheapModel } = yield* validateCodex;
+
+      expect(cheapModel.id).toBe(CODEX_MODEL.id);
+      expect(calls).toStrictEqual([ModelProvider.OpenAICodex]);
+      expect(JSON.parse(store.get(CODEX_CACHE_KEY) ?? "null")).toStrictEqual([CODEX_MODEL]);
+    }).pipe(
+      Effect.provide(Layer.merge(countingProviderStub(calls, [CODEX_MODEL]), redisStub(store))),
+    );
+  });
+
+  it.effect("keeps validating when Redis is unavailable", () => {
+    const calls: string[] = [];
+
+    return Effect.gen(function* () {
+      const { cheapModel } = yield* validateCodex;
+
+      yield* validateCodex;
+
+      expect(cheapModel.id).toBe(CODEX_MODEL.id);
+      expect(calls).toStrictEqual([ModelProvider.OpenAICodex, ModelProvider.OpenAICodex]);
+    }).pipe(
+      Effect.provide(Layer.merge(countingProviderStub(calls, [CODEX_MODEL]), UnavailableRedisStub)),
+    );
+  });
 });

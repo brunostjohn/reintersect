@@ -5,6 +5,7 @@ import { Clock, Effect, Match, Option, Schema } from "effect";
 import { GithubInstallationEventSchema } from "#schema/integrations";
 import { Composio } from "#services/composio/index";
 import { dbFailure } from "#services/integrations/failures";
+import { reconcileMergedPullRequest } from "#services/workspaceIntegrations/adapters/github/pullRequestMerged";
 import { workspaceSpecificsPatch } from "#services/workspaceIntegrations/specificsWrite";
 import {
   NOTHING_RECONCILED,
@@ -112,6 +113,8 @@ export interface GithubWebhookOptions {
 
 export const reconcileGithubWebhook = Effect.fn("workspaceIntegrations.github.reconcileWebhook")(
   function* ({ event, payload }: GithubWebhookOptions) {
+    if (event === "pull_request") return yield* reconcileMergedPullRequest(payload);
+
     if (event !== "installation") return NOTHING_RECONCILED;
 
     return yield* Option.match(decodeInstallationEvent(payload), {

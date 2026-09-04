@@ -35,7 +35,7 @@ export const MutexTransitionResultSchema = Schema.Struct({
 export type MutexTransitionResult = Schema.Schema.Type<typeof MutexTransitionResultSchema>;
 
 export interface MutexTransitionOptions {
-  readonly action: "acquire" | "renew" | "pass" | "release" | "probe";
+  readonly action: "acquire" | "break" | "renew" | "pass" | "release" | "probe";
   readonly acquisitionId?: string;
   readonly nextUnlockId?: string;
 }

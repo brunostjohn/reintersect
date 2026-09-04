@@ -40,6 +40,9 @@ export const createAuthQuery = () =>
         if (authData._tag === "Partial") {
           return {
             _tag: "Partial" as const,
+            domainJoinOffer: authData.domainJoinOffer,
+            dismissedDomainJoinOffer: authData.dismissedDomainJoinOffer,
+            usesPublicEmailDomain: authData.usesPublicEmailDomain,
             hasOrganizations: authData.hasOrganizations,
             session: authData.session,
             user: authData.user,
@@ -49,6 +52,9 @@ export const createAuthQuery = () =>
         if (authData._tag === "Full") {
           return {
             _tag: "Full" as const,
+            domainJoinOffer: authData.domainJoinOffer,
+            dismissedDomainJoinOffer: authData.dismissedDomainJoinOffer,
+            usesPublicEmailDomain: authData.usesPublicEmailDomain,
             session: authData.session,
             user: authData.user,
             member: authData.member,

@@ -7,6 +7,7 @@ import { Api, FullAuthData, PartialAuthData } from "#api";
 import { UnauthorizedError } from "#errors/index";
 import {
   CurrentOrgAndMember,
+  makeOrgAndMemberResolver,
   type OrgAndMember,
   OrgMiddlewareImpl,
   SessionAndUser,
@@ -18,6 +19,8 @@ import {
   selectUsableSubscription,
 } from "#schema/index";
 import { BetterAuth } from "#services/index";
+import { usesPublicEmailDomain } from "#workspaceDomains/domain";
+import { findDismissedDomainJoinOffer, findDomainJoinOffer } from "#workspaceDomains/joinOffer";
 
 const SubsCachedSchema = Schema.Struct({
   subscriptions: Schema.Array(SubscriptionSchema),
@@ -66,9 +69,37 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             (e) => new GenericError({ message: "Failed to decode session", cause: e }),
           ),
         );
+        const publicEmailDomain = usesPublicEmailDomain(sessionUser.user.email);
 
-        const orgMemberSessionUser = yield* OrgMiddlewareImpl(db, redis, kv, () =>
-          Effect.succeed(sessionUser),
+        const joinOfferEffect = findDomainJoinOffer({
+          userId: sessionUser.user.id,
+          email: sessionUser.user.email,
+        }).pipe(
+          Effect.map(Option.getOrNull),
+          Effect.tapError((e) =>
+            Effect.logWarning("Failed to look up the domain join offer", { cause: e }),
+          ),
+          Effect.orElseSucceed(() => null),
+        );
+        const dismissedJoinOfferEffect = findDismissedDomainJoinOffer({
+          userId: sessionUser.user.id,
+          email: sessionUser.user.email,
+        }).pipe(
+          Effect.map(Option.getOrNull),
+          Effect.tapError((e) =>
+            Effect.logWarning("Failed to look up the dismissed domain join offer", { cause: e }),
+          ),
+          Effect.orElseSucceed(() => null),
+        );
+
+        const [domainJoinOffer, dismissedDomainJoinOffer] = yield* Effect.all(
+          [joinOfferEffect, dismissedJoinOfferEffect],
+          { concurrency: "unbounded" },
+        );
+
+        const orgMemberSessionUser = yield* OrgMiddlewareImpl(
+          () => Effect.succeed(sessionUser),
+          makeOrgAndMemberResolver({ db, kv, redis }),
         )().pipe(
           Effect.map(Option.some),
           Effect.orElseSucceed(() => Option.none<OrgAndMember>()),
@@ -88,6 +119,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           return yield* HttpServerResponse.schemaJson(PartialAuthData)(
             PartialAuthData.make({
               hasOrganizations,
+              domainJoinOffer,
+              dismissedDomainJoinOffer,
+              usesPublicEmailDomain: publicEmailDomain,
               session: sessionUser.session,
               user: sessionUser.user,
             }),
@@ -191,6 +225,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             user,
             org,
             member,
+            domainJoinOffer,
+            dismissedDomainJoinOffer,
+            usesPublicEmailDomain: publicEmailDomain,
             featurebase,
             intercom,
             meilisearch,

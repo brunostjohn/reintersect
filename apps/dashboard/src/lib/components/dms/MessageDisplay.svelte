@@ -205,7 +205,7 @@
         <div class="flex h-[400px] flex-col items-center justify-center gap-2">
           <CircleAlert class="size-10 text-muted-foreground" />
           <p class="max-w-sm text-center text-muted-foreground">
-            There was an error loading messages.
+            Couldn't load messages. Try again.
           </p>
         </div>
       {/snippet}

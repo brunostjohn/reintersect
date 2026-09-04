@@ -12,7 +12,7 @@ import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validator
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { decisionSummaryText } from "#decisions/decisionText";
-import { withDecisionRunTraceContext } from "#decisions/observability";
+import { captureDecisionRunEvent, withDecisionRunTraceContext } from "#decisions/observability";
 import { deliverPublishedDecision, publishCurrentDecisionRun } from "#decisions/publication";
 import { failDecisionRun, loadActiveDecisionRun } from "#decisions/runState";
 import { createJob } from "#lib/jobs/index";
@@ -92,6 +92,16 @@ export const ComposePostDecision = createJob({
       role: relatedMember.role,
       rank: index + 1,
     }));
+    const captureSuperseded = captureDecisionRunEvent({
+      run,
+      capture: (session) =>
+        session.capture("decision_superseded", {
+          post_id: run.postId,
+          decision_run_id: run.id,
+          reason: "publish_fence",
+          $insert_id: `decision-superseded-${run.id}`,
+        }),
+    });
     const published = yield* db.$transaction(
       Effect.gen(function* () {
         const currentPost = yield* db.teamMessageBoardPost.findUniqueOrThrow({
@@ -105,6 +115,7 @@ export const ComposePostDecision = createJob({
             where: { id: run.id },
             data: { status: "superseded", completedAt: new Date(now) },
           });
+          yield* captureSuperseded;
           return Option.none();
         }
 
@@ -140,6 +151,7 @@ export const ComposePostDecision = createJob({
             where: { id: run.id },
             data: { status: "superseded", completedAt: new Date(now) },
           });
+          yield* captureSuperseded;
           return Option.none();
         }
 

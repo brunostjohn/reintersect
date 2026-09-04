@@ -42,6 +42,18 @@ export interface ConversationUserMessageRow {
   authorId?: string;
   author?: MessageAuthorRow | null;
   reactions?: readonly MessageReaction[];
+  attachments?: readonly MessageAttachment[];
+}
+
+export interface MessageAttachment {
+  id: string;
+  position: number;
+  fileUpload?: {
+    id: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+  } | null;
 }
 
 export interface ConversationEventRow {
@@ -54,8 +66,15 @@ export interface ConversationEventRow {
     createdAt: number;
     feedback?: readonly MessageFeedback[];
     reactions?: readonly MessageReaction[];
+    attachments?: readonly MessageAttachment[];
   } | null;
-  systemEvent?: { id: string } | null;
+  systemEvent?: {
+    id: string;
+    kind: string;
+    actorId: string | null;
+    data: unknown;
+    createdAt: number;
+  } | null;
 }
 
 export interface ConversationMessageMeta {
@@ -65,6 +84,7 @@ export interface ConversationMessageMeta {
   sortPath: string;
   author?: MessageAuthor;
   reactions?: readonly MessageReaction[];
+  attachments?: readonly MessageAttachment[];
 }
 
 export const authorDisplayName = (author: MessageAuthor) =>
@@ -99,6 +119,7 @@ const toMessageMeta = (event: ConversationEventRow): [string, ConversationMessag
         feedback: event.assistantMessage?.feedback?.[0],
         sortPath: event.sortPath,
         reactions: message.reactions,
+        attachments: message.attachments,
         ...(event.userMessage && { author: toMessageAuthor(event.userMessage) }),
       },
     ],

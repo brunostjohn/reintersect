@@ -48,8 +48,17 @@ export const NewDirectMessageNotification = createNotification({
     _payload,
     { actorId },
   ) {
+    const db = yield* PrismaService;
+
     const [recipientId] = memberIds;
     if (!(actorId && recipientId)) return [];
+
+    const conversation = yield* db.memberChatConversation.findUnique({
+      where: { fromMemberId_toMemberId: { fromMemberId: actorId, toMemberId: recipientId } },
+      select: { notificationsMutedAt: true },
+    });
+    if (conversation?.notificationsMutedAt) return [];
+
     const isViewing = yield* isRecipientViewingConversation(actorId, recipientId).pipe(
       Effect.catchAll((cause) =>
         Effect.logWarning("Failed to check direct-message viewing presence", {

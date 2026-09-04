@@ -21,9 +21,11 @@
     agentEventStartRow,
     chatOverridesByMessageId,
     toAgentRow,
+    toCompactionRow,
   } from "$lib/components/agents/model";
   import { ZeroVirtualListTailed } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
+  import ContextCompactionRow from "./ContextCompactionRow.svelte";
 
   const AGENT_MESSAGE_ITEM_SIZE = 480;
   const MOUNT_OVERSCAN = 1;
@@ -93,29 +95,35 @@
   overscan={listOverscan}
 >
   {#snippet children(event: AgentEventRow)}
-    {@const row = toAgentRow(event, chatOverrides)}
+    {@const compaction = toCompactionRow(event)}
 
-    {#if row !== null}
-      {@const isAssistant = row.message.role === "assistant"}
+    {#if compaction !== null}
+      <ContextCompactionRow row={compaction} working={core.turnPhase === "working"} />
+    {:else}
+      {@const row = toAgentRow(event, chatOverrides)}
 
-      <MessageKit.Root
-        data-permalink-ring=""
-        class={cn(
-          "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 pb-12 md:px-6",
-          isAssistant ? "items-start" : "items-end",
-        )}
-      >
-        {#if isAssistant}
-          <AssistantMessage
-            {core}
-            message={row.message}
-            renderedFrom={row.source}
-            meta={row.meta}
-          />
-        {:else}
-          <UserMessage {core} message={row.message} meta={row.meta} />
-        {/if}
-      </MessageKit.Root>
+      {#if row !== null}
+        {@const isAssistant = row.message.role === "assistant"}
+
+        <MessageKit.Root
+          data-permalink-ring=""
+          class={cn(
+            "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 pb-12 md:px-6",
+            isAssistant ? "items-start" : "items-end",
+          )}
+        >
+          {#if isAssistant}
+            <AssistantMessage
+              {core}
+              message={row.message}
+              renderedFrom={row.source}
+              meta={row.meta}
+            />
+          {:else}
+            <UserMessage {core} message={row.message} meta={row.meta} />
+          {/if}
+        </MessageKit.Root>
+      {/if}
     {/if}
   {/snippet}
 

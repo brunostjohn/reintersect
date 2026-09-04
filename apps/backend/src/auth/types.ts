@@ -24,9 +24,6 @@ interface CustomSessionPlugin {
   id: "custom-session";
   $Infer: {
     Session: {
-      session: {
-        activeMemberId?: string;
-      };
       user: Record<string, unknown>;
     };
   };

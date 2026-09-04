@@ -107,6 +107,20 @@ const frequentCrons = [
     schedule: everyMinutes({ minutes: 30, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "refresh-integration-tokens-half-hourly",
   },
+  {
+    jobId: "sweep-stale-queued-messages",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-stale-queued-messages-frequent",
+  },
+  {
+    jobId: "sweep-stale-generations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-stale-generations-frequent",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
@@ -125,11 +139,25 @@ export const nightlyCrons = [
     schedulerId: "delete-expired-notifications-nightly",
   },
   {
+    jobId: "sweep-expired-coding-sandboxes",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 20, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-expired-coding-sandboxes-nightly",
+  },
+  {
     jobId: "reindex-posts-in-meilisearch",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
     schedule: dailyAt({ hour: 21, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-posts-in-meilisearch-nightly",
+  },
+  {
+    jobId: "force-release-stuck-generations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 21, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "force-release-stuck-generations-nightly",
   },
   {
     jobId: "reindex-comments-in-meilisearch",
@@ -161,7 +189,29 @@ export const nightlyCrons = [
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
-export const localDevelopmentCrons = [] as const satisfies ReadonlyArray<CronJobEntry>;
+export const localDevelopmentCrons = [
+  {
+    jobId: "sweep-stale-queued-messages",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-stale-queued-messages-frequent",
+  },
+  {
+    jobId: "sweep-stale-generations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-stale-generations-frequent",
+  },
+  {
+    jobId: "force-release-stuck-generations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 21, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "force-release-stuck-generations-nightly",
+  },
+] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const scheduledCrons = [
   ...frequentCrons,

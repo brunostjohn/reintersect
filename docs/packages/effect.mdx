@@ -89,7 +89,22 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
-PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
+PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe, Vercel Sandbox, WaitTokens, and Web Push.
+
+### Vercel Sandbox service
+
+`VercelSandbox` is the Effect-native adapter around `@vercel/sandbox`. It requires
+`VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_SANDBOX_PROJECT_ID`, creates persistent named
+sandboxes in `iad1` with 8 vCPUs, and retains only the newest snapshot for 30 days. Callers acquire
+scoped `VercelSandboxInstance` wrappers; Effect interruption reaches supported SDK abort signals,
+foreground detached commands stop with their scope, and commands transferred to background
+ownership survive the originating turn scope. `listFiles` runs a single `find` command per call
+instead of one SDK filesystem request per entry; directory names passed as `prune` are reported
+but not descended, `include` and `exclude` are `find -path` globs relative to the listed directory,
+and `limit` caps the records and reports `truncated`.
+
+Agent environment variables belong on individual command invocations. Do not set sandbox-global
+environment variables or expose provider lifecycle and repository setup as chat activity.
 
 `src/types/meilisearch.ts` owns the five stored-document contracts, hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated registry so foreign keys, index settings, and embedder templates have one source of truth.
 
@@ -588,6 +603,16 @@ Differences from the member tier that are not obvious from the code:
   `accountExternalId`. Unmatched payloads reconcile nothing (GitHub logs unhandled installation
   actions). Because `WorkspaceIntegration` is Zero-synced, a webhook flip reaches the dashboard
   with no polling.
+- **The GitHub adapter also closes the coding loop on merges.** A `pull_request` delivery whose
+  action is `closed` with `merged: true` is matched by `githubRepositoryId` plus
+  `pullRequestNumber` against `MemberAgentConversationCodingRepository`, then the configuration
+  flavour, walked to the owning conversation's member for an `AnalyticsSubject`, and flipped to
+  `pullRequestState: "merged"` through an `updateMany` guarded on `{ not: "merged" }`. Only a
+  non-zero count emits `agent_coding_pull_request_merged`, so GitHub redeliveries cost nothing;
+  `$insert_id` is a second defence. Attribution is why `WorkspaceIntegrationsLive` provides
+  `AnalyticsService` into its internal adapter layer instead of widening the public tag. The
+  handler is inert until the GitHub App subscribes to pull request events, and an unmatched
+  payload, the common case on a public endpoint, silently reconciles nothing.
 - **The satellites are off Zero** (`WorkspaceGithubIntegrationAuth`,
   `WorkspaceLinearIntegrationAuth` in `excludeTables`) for the same no-column-projection reason as
   the member tier.
@@ -610,6 +635,27 @@ throwing. Do not write to the transport from a typed layer without framing.
 The library is pub/sub only: a dropped Redis subscription loses messages silently, and a worker
 restart orphans the backlog while the conversation row still carries `ongoingStreamId`. Treat a
 resumed stream as best-effort recovery, not durable storage.
+
+### Recent activity
+
+`src/services/recentActivity/` keeps a per-member stack of the last 150 things a member did in the
+app, for the agent's `GetRecentActivity` tool. The key is
+`reintersect::recent-activity::{memberId}`, a Redis list with the newest entry at index 0; every
+write runs `LPUSH`, `LTRIM 0 149`, and `EXPIRE` (30 days) in one `MULTI`, so an inactive member's
+key disappears on its own. Entries are the closed `RecentActivityEntry` union in `schema.ts`
+(post created, edited, viewed; reply created, edited; reaction given on a post, reply, or DM message;
+DM sent, DM viewed; agent conversation viewed), each stamped with `at` in epoch milliseconds when it
+is recorded, and read back with `Schema.parseJson`, so a malformed or foreign entry is dropped
+rather than failing the read. `PUBLIC_RECENT_ACTIVITY_KINDS` is the subset a tool may return.
+
+`record(memberId, event)` never blocks and never fails: it offers to a sliding in-process queue
+(`batch.ts`) that a drain fiber empties with `Stream.groupedWithin` (200 entries or one second),
+grouping a batch by member into one `MULTI` each. A Redis failure logs a warning and drops that
+batch; a full queue drops its oldest entries; closing the service scope flushes what is queued
+within a short grace period and abandons the rest. The data is deliberately not durable. The
+backend runs two of these services because mutator bodies execute in `ReintersectRuntime` while
+HTTP handlers and deferred effects run in the HTTP layer; each has its own queue and both write to
+the same keys. `list(memberId)` returns the decoded entries newest first.
 
 ## Client services
 
@@ -656,11 +702,13 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 
 ## Test layer
 
-`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
+`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Recent activity, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
 
 `LoopsTestServiceLayer` provides the complete Loops service with no network access and is used by the backend and worker during Playwright runs. `LoopsTestLayer` adds the `LoopsTest` fixture, which records contact updates and events for unit-test assertions.
 
 `PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures; `getCapturedAiEvents` holds the `$ai_generation` lane separately from `getCapturedEvents`. `AnalyticsTestLayer` and `AiObservabilityTestLayer` are backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service; `provideTestAiTrace(overrides)` supplies an ambient AI trace for a test effect.
+
+`RecentActivityTestLayer` replaces the Redis-backed recent activity service with an in-memory one and adds the `RecentActivityTest` fixture, whose `getRecorded` returns every `{ memberId, entry }` recorded so far, so backend mutator and presence tests assert on recorded activity without Redis timing.
 
 Note that `RedisTestLayer` installs a `ConfigProvider` holding only `REDIS_URL`, and that provider leaks into sibling layer construction in the same build. Any layer composed alongside it that reads `Config` sees only that map, so tests must pin the values they depend on (for example `APP_STAGE`) explicitly instead of relying on the ambient environment.
 

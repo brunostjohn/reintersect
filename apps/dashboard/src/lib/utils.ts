@@ -45,7 +45,7 @@ export const standardErrorHandler = (
   captureException(e, hint);
   if (dev) console.error(e);
   toast.error(msg, {
-    description: dev ? JSON.stringify(e) : "Please try again later.",
+    description: dev ? JSON.stringify(e) : "Try again.",
   });
 };
 

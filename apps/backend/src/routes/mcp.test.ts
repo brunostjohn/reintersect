@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { CurrentSessionAndUser, SessionAndUser } from "#middleware/auth/definition";
 import { McpRPCLive } from "#routes/mcp";
@@ -135,6 +136,7 @@ const infraStub = (world: World) => {
     prismaStub(world),
     redis,
     RedisKeyValueStoreLayer.pipe(Layer.provide(redis)),
+    AnalyticsTestLayer,
   );
 };
 

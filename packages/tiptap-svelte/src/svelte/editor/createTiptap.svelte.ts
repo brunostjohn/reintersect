@@ -37,6 +37,7 @@ export class TiptapController {
     const scrollMargin = config.scrollMargin?.();
     const scrollThreshold = config.scrollThreshold?.();
     const editorAttributes = config.editorClass ? { class: config.editorClass } : undefined;
+    const { onPaste } = config;
 
     editorSequence += 1;
 
@@ -54,6 +55,7 @@ export class TiptapController {
         attributes: editorAttributes,
         scrollMargin: scrollMargin ?? DEFAULT_SCROLL_MARGIN,
         scrollThreshold: scrollThreshold ?? DEFAULT_SCROLL_THRESHOLD,
+        handlePaste: (_view, event) => onPaste?.(event) ?? false,
       },
       extensions: [
         ...getSvelteExtensions({
@@ -67,8 +69,10 @@ export class TiptapController {
             onEscapeStart: config.onEscapeStart,
             onEscapeEnd: config.onEscapeEnd,
             onSend: config.onSend,
+            onModSend: config.onModSend,
             disableDefaultExtensions: config.disableDefaultExtensions ?? false,
             allowUploads: config.allowUploads ?? true,
+            slashCommands: config.slashCommands,
           },
         }),
       ],

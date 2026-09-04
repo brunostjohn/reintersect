@@ -25,11 +25,20 @@ vi.mock("$lib/components/agents/parts/useToolProviders.svelte", () => ({
     get providers() {
       return slugs().length > 0 ? [{ toolkitSlug: "linear", name: "Linear" }] : [];
     },
+    get entries() {
+      return slugs().map((toolSlug) => ({
+        toolSlug,
+        metadata: { toolkitSlug: "linear", name: "Linear" },
+      }));
+    },
   }),
 }));
 vi.mock("$lib/components/agents/parts/useToolkitNames.svelte", () => ({
   useToolkitNames: (slugs: () => string[]) => ({
     get names() {
+      return slugs().flatMap((slug) => (slug === "linear" ? ["Linear"] : []));
+    },
+    get connectedNames() {
       return slugs().flatMap((slug) => (slug === "linear" ? ["Linear"] : []));
     },
     nameFor: (slug: string) => (slug === "linear" ? "Linear" : undefined),

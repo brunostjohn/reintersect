@@ -67,7 +67,7 @@ export const standardProperties = (subject: AnalyticsSubject): AnalyticsProperti
 
 export const normalizeGroups = (subject: AnalyticsSubject): Record<string, string> => {
   const groups: Record<string, string> = {};
-  if (subject.orgId) groups.company = subject.orgId;
+  if (subject.orgId) groups.organization = subject.orgId;
   if (subject.circleId) groups.team = subject.circleId;
   return groups;
 };

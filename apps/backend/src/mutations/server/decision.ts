@@ -1,5 +1,6 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
@@ -21,6 +22,7 @@ export const decisionServerMutators = {
     }) {
       const schedule = yield* BackgroundJobs;
       const db = yield* PrismaService;
+      const analytics = yield* AnalyticsService;
 
       const validatedResolutionNote = yield* Option.fromNullable(resolutionNote).pipe(
         Option.map((document) => validateTiptapDocument({ type: "comments", document })),
@@ -28,7 +30,7 @@ export const decisionServerMutators = {
         Effect.map(Option.getOrNull),
       );
 
-      yield* decisionClientMutators.decide.effect({
+      const { teamId } = yield* decisionClientMutators.decide.effect({
         args: {
           postId,
           decisionRunId,
@@ -38,6 +40,8 @@ export const decisionServerMutators = {
         },
         ctx,
       });
+
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
 
       const scheduleGathering = schedule("gather-post-decision", {
         payload: { decisionRunId, anchorReplyId },
@@ -78,7 +82,18 @@ export const decisionServerMutators = {
         ),
       );
 
-      yield* defer(scheduleGathering);
+      yield* defer(
+        scheduleGathering.pipe(
+          Effect.andThen(() =>
+            session.capture("decision_created", {
+              post_id: postId,
+              decision_run_id: decisionRunId,
+              has_resolution_note: validatedResolutionNote !== null,
+              has_anchor_reply: anchorReplyId !== null,
+            }),
+          ),
+        ),
+      );
     }),
   ),
   remove: defineServerEffectMutator(
@@ -88,11 +103,14 @@ export const decisionServerMutators = {
       ctx,
     }) {
       const schedule = yield* BackgroundJobs;
+      const analytics = yield* AnalyticsService;
 
-      const { didRemove, removedDecisionId } = yield* decisionClientMutators.remove.effect({
+      const { didRemove, removedDecisionId, teamId } = yield* decisionClientMutators.remove.effect({
         args: { postId, expectedDecisionId, expectedDecisionRunId },
         ctx,
       });
+
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
 
       yield* Effect.fail(new DecisionRemovalTargetChangedError({ postId })).pipe(
         Effect.when(() => !didRemove),
@@ -110,7 +128,14 @@ export const decisionServerMutators = {
         Effect.transposeOption,
         Effect.asVoid,
       );
-      yield* defer(schedulePostSync(postId), schedulePostDecisionSync(postId));
+      yield* defer(
+        schedulePostSync(postId),
+        schedulePostDecisionSync(postId),
+        Effect.if(expectedDecisionId === null, {
+          onTrue: () => session.capture("decision_run_cancelled", { post_id: postId }),
+          onFalse: () => session.capture("decision_removed", { post_id: postId }),
+        }),
+      );
     }),
   ),
 };

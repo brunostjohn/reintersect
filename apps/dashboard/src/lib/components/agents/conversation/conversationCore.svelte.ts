@@ -7,6 +7,7 @@ import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import {
   createComposerSend,
+  useConversationQueue,
   useGenerationControl,
   useMessageFeedback,
   useTurnRewrite,
@@ -14,12 +15,19 @@ import {
 import {
   conversationMessageMeta,
   getTurnPhase,
+  hasUncompactedHistory,
+  isCompactionInFlight,
+  isCompactionPending,
   isConversationPendingGeneration,
+  isLatestTurnCompacted,
   isRunTriggeredByMe,
   type MessageAuthor,
   toAgentRows,
+  toCompactionRow,
+  todosFromConversationRow,
 } from "$lib/components/agents/model";
 import { conversationHasShares } from "$lib/components/agents/rows";
+import { useStreamTailRecorder } from "$lib/components/agents/stream";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useAgentNoun } from "$lib/preferences";
 import { dev } from "$lib/utils";
@@ -28,7 +36,11 @@ import { resolveConversationId } from "./conversationIdentity";
 import { ConversationReconnect } from "./conversationReconnect.svelte";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 import { ConversationTail } from "./conversationTail.svelte";
-import { resolveLostConnectionError, resolveTransportError } from "./transportError";
+import {
+  resolveLostConnectionError,
+  resolveTransportError,
+  resolveVisibleChatError,
+} from "./transportError";
 
 interface ConversationCoreInputs {
   id: () => string | undefined;
@@ -47,6 +59,7 @@ export class ConversationCore {
     modelReasoningEffort: () => this.#modelReasoningEffort,
     analyticsSessionId: currentAnalyticsSessionId,
     resumeSeed: () => this.#zeroSeed(),
+    ongoingStreamId: () => this.#ongoingStreamId,
   };
   #session: ConversationSession;
   readonly #conversationId;
@@ -65,6 +78,9 @@ export class ConversationCore {
   readonly #ongoingStreamId;
   readonly #generationRequestedAt;
   readonly #isPendingGeneration;
+  readonly #isCompacting;
+  readonly #isCompactionPending;
+  readonly #latestTurnCompacted;
   readonly #hasMultipleParticipants;
   readonly #generationRequestedById;
   readonly #runTriggeredByMe;
@@ -88,6 +104,10 @@ export class ConversationCore {
   readonly #reconnect;
   readonly #generation;
   readonly #composerSend;
+  readonly #queue;
+  readonly #todos;
+  readonly #queuePausedAt;
+  readonly #hasError;
   readonly #feedbackApi;
   readonly #lostConnectionError;
   readonly #devSimulatedError;
@@ -96,6 +116,7 @@ export class ConversationCore {
   readonly #turnPhase;
   readonly #turnSettled;
   readonly #turnRewrite;
+  #composerFiller: ((text: string) => void) | null = null;
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: reactive declaration sequence, not control flow
   constructor(inputs: ConversationCoreInputs) {
@@ -132,9 +153,13 @@ export class ConversationCore {
     this.#conversationMissing = $derived(
       this.#inputs.id() !== undefined && this.#convo.notFound && !this.#convo.stale,
     );
-    this.#conversationReady = $derived(this.#convo.current !== undefined);
+    this.#conversationReady = $derived(
+      this.#convo.current !== undefined && this.#convo.current.id === this.#conversationId,
+    );
     this.#conversationConfirmed = $derived(
-      this.#convo.complete && this.#convo.current !== undefined,
+      this.#convo.complete &&
+        this.#convo.current !== undefined &&
+        this.#convo.current.id === this.#conversationId,
     );
 
     untrack(() => {
@@ -178,7 +203,12 @@ export class ConversationCore {
         : (this.#convo.current?.reasoningEffort ?? undefined),
     );
 
-    this.#ongoingStreamId = $derived(this.#convo.current?.ongoingStreamId ?? null);
+    this.#ongoingStreamId = $derived.by(() => {
+      const conversation = this.#convo.current;
+      return conversation !== undefined && conversation.id === this.#conversationId
+        ? (conversation.ongoingStreamId ?? null)
+        : null;
+    });
     this.#generationRequestedAt = $derived(this.#convo.current?.generationRequestedAt ?? null);
     this.#isPendingGeneration = $derived(
       isConversationPendingGeneration({
@@ -186,6 +216,11 @@ export class ConversationCore {
         generationRequestedAt: this.#generationRequestedAt,
       }),
     );
+
+    this.#isCompacting = $derived(
+      this.#newestEvents.some((event) => isCompactionInFlight(toCompactionRow(event))),
+    );
+    this.#latestTurnCompacted = $derived(isLatestTurnCompacted(this.#newestEvents));
 
     this.#hasMultipleParticipants = $derived(this.#convo.current?.hasMultipleParticipants ?? false);
     this.#generationRequestedById = $derived(this.#convo.current?.generationRequestedById ?? null);
@@ -218,15 +253,30 @@ export class ConversationCore {
       isPendingGeneration: this.#isPendingGeneration,
     }));
 
-    this.#composerSend = createComposerSend(() => ({
-      chat: this.#session.chat,
-      chatId: this.#conversationId,
+    this.#queue = useConversationQueue(() => ({
+      conversationId: this.#conversationId,
       generation: this.#generation,
       modelId: this.#modelId,
       modelVendor: this.#modelVendor,
       modelReasoningEffort: this.#modelReasoningEffort,
-      runTriggeredByMe: this.#runTriggeredByMe,
+    }));
+    this.#todos = $derived(todosFromConversationRow(this.#convo.current));
+    this.#queuePausedAt = $derived(this.#convo.current?.queuePausedAt ?? null);
+    this.#hasError = $derived(this.#convo.current?.hasError ?? false);
+
+    this.#composerSend = createComposerSend(() => ({
+      chat: this.#session.chat,
+      chatId: this.#conversationId,
+      generation: this.#generation,
+      isCompacting: this.#isCompacting,
+      turnPhase: this.#turnPhase,
+      hasHistory: hasUncompactedHistory(this.#newestEvents),
+      modelId: this.#modelId,
+      modelVendor: this.#modelVendor,
+      modelReasoningEffort: this.#modelReasoningEffort,
+      lastQueuedPosition: this.#queue.lastPosition,
       onConversationCreated: this.#session.handleConversationCreated,
+      onConversationCreateFailed: this.#session.handleConversationCreateFailed,
       onGenerationQueued: this.#session.handleGenerationQueued,
       onGenerationRejected: this.#session.handleGenerationRejected,
       onScrollToEnd: this.#inputs.onScrollToEnd,
@@ -250,14 +300,26 @@ export class ConversationCore {
         devSimulatedError: this.#devSimulatedError,
         sendRejection: this.#session.sendRejection,
         lostConnectionError: this.#lostConnectionError,
-        chatError: this.#session.chat.error,
+        chatError: resolveVisibleChatError({
+          chatError: this.#session.chat.error,
+          ongoingStreamId: this.#ongoingStreamId,
+          hasExhaustedReconnects: this.#reconnect.hasExhaustedReconnects,
+        }),
         agentNoun: this.#agentNoun.lower,
       }),
     );
 
+    useStreamTailRecorder(() => ({
+      conversationId: this.#conversationId,
+      streamId: this.#conversationReady ? this.#ongoingStreamId : undefined,
+      chat: this.#session.chat,
+    }));
+
     this.#tail = new ConversationTail({
       session: () => this.#session,
       uiMessages: () => this.#uiMessages,
+      conversationId: () => this.#conversationId,
+      ongoingStreamId: () => this.#ongoingStreamId,
     });
 
     this.#turnPhase = $derived(
@@ -268,13 +330,19 @@ export class ConversationCore {
         hasExhaustedReconnects: this.#reconnect.hasExhaustedReconnects,
         isStopping: this.#generation.isStopping,
         isAwaitingUser: this.#tail.isAwaitingUser,
+        isCompacting: this.#isCompacting,
       }),
     );
     this.#turnSettled = $derived(this.#turnPhase === "settled");
+    this.#isCompactionPending = $derived(
+      this.#turnPhase === "working" &&
+        this.#newestEvents.some((event) => isCompactionPending(toCompactionRow(event))),
+    );
 
     this.#turnRewrite = useTurnRewrite(() => ({
       chat: this.#session.chat,
       conversationId: this.#conversationId,
+      latestTurnCompacted: this.#latestTurnCompacted,
       messageMeta: this.#messageMeta,
       turnSettled: this.#turnSettled,
       uiMessages: this.#uiMessages,
@@ -296,6 +364,18 @@ export class ConversationCore {
       seedMessages,
       deps: this.#sessionDeps,
     });
+  }
+
+  registerComposerFiller(filler: (text: string) => void) {
+    this.#composerFiller = filler;
+
+    return () => {
+      if (this.#composerFiller === filler) this.#composerFiller = null;
+    };
+  }
+
+  fillComposer(text: string) {
+    this.#composerFiller?.(text);
   }
 
   get session() {
@@ -338,6 +418,18 @@ export class ConversationCore {
     return this.#ongoingStreamId;
   }
 
+  get isCompacting() {
+    return this.#isCompacting;
+  }
+
+  get isCompactionPending() {
+    return this.#isCompactionPending;
+  }
+
+  get latestTurnCompacted() {
+    return this.#latestTurnCompacted;
+  }
+
   get hasMultipleParticipants() {
     return this.#hasMultipleParticipants;
   }
@@ -368,6 +460,22 @@ export class ConversationCore {
 
   get composerSend() {
     return this.#composerSend;
+  }
+
+  get queue() {
+    return this.#queue;
+  }
+
+  get todos() {
+    return this.#todos;
+  }
+
+  get queuePausedAt() {
+    return this.#queuePausedAt;
+  }
+
+  get hasError() {
+    return this.#hasError;
   }
 
   get feedbackApi() {

@@ -14,6 +14,7 @@
   import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { LastAgentModelStore } from "$lib/preferences/agentModel.svelte";
+  import { modelMenuGroups } from "./modelMenuGroups";
   import { availableModelsQueryOptions } from "./modelQueries";
   import ReasoningEffortSelector from "./ReasoningEffortSelector.svelte";
 
@@ -52,6 +53,7 @@
   const lastAgentModel = new LastAgentModelStore(ctx.userId);
 
   const availableModelQuery = createQuery(() => availableModelsQueryOptions(ctx.userId));
+  const groups = $derived(modelMenuGroups(availableModelQuery.data?.models ?? []));
 
   const applySelection = (selection: AgentModelSelection) => {
     modelIdOverride = selection.modelId;
@@ -162,7 +164,7 @@
 
         {#if availableModelQuery.isLoading}
           <LoaderCircleIcon class="size-4 animate-spin" />
-          Loading models...
+          Loading models…
         {:else if availableModelQuery.data?.models.length === 0}
           No models available
         {/if}
@@ -170,27 +172,35 @@
     {/snippet}
   </Dropdown.Trigger>
   {#if modelMenuOpen}
-    <Dropdown.Content class="min-w-48">
+    <Dropdown.Content
+      class="min-w-48 max-h-[var(--bits-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain"
+    >
       {#if availableModelQuery.data}
-        <Dropdown.Group>
-          <Dropdown.GroupHeading>Models</Dropdown.GroupHeading>
-          <Dropdown.Separator />
-          {#each availableModelQuery.data.models as model (model.id)}
-            <Dropdown.CheckboxItem
-              class="gap-2"
-              checked={model.id === modelId}
-              onCheckedChange={(checked: boolean) => handleModelChange(checked, model)}
-            >
-              {#if model.provider === "OpenAICodex"}
-                <OpenAIIcon />
+        <Dropdown.RadioGroup value={modelId ?? ""}>
+          {#each groups as group (group.key)}
+            <Dropdown.Group>
+              {#if groups.length > 1}
+                <Dropdown.GroupHeading>{group.label}</Dropdown.GroupHeading>
               {/if}
-              {#if model.provider === "AnthropicClaudeCode"}
-                <ClaudeIcon />
-              {/if}
-              {model.displayName}
-            </Dropdown.CheckboxItem>
+              {#each group.models as model (model.id)}
+                <Dropdown.RadioItem
+                  class="gap-2"
+                  value={model.id}
+                  textValue={model.displayName}
+                  onSelect={() => void handleModelChange(true, model)}
+                >
+                  {#if model.provider === "OpenAICodex"}
+                    <OpenAIIcon />
+                  {/if}
+                  {#if model.provider === "AnthropicClaudeCode"}
+                    <ClaudeIcon />
+                  {/if}
+                  {model.displayName}
+                </Dropdown.RadioItem>
+              {/each}
+            </Dropdown.Group>
           {/each}
-        </Dropdown.Group>
+        </Dropdown.RadioGroup>
       {/if}
     </Dropdown.Content>
   {/if}

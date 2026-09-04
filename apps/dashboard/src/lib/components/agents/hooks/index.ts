@@ -1,10 +1,12 @@
 export type { ClientToolsState, PendingClientToolPart } from "./useClientTools.svelte";
 export type { ComposerSend } from "./useComposerSend.svelte";
+export type { QueuedMessageItem } from "./useConversationQueue.svelte";
 export type { MessageFeedbackApi } from "./useMessageFeedback.svelte";
 export { isPendingClientToolPart, useClientTools } from "./useClientTools.svelte";
 export { createComposerSend } from "./useComposerSend.svelte";
 export { useConversationAttention } from "./useConversationAttention.svelte";
 export { useConversationMuteState } from "./useConversationMuteState.svelte";
+export { useConversationQueue } from "./useConversationQueue.svelte";
 export { useConversationReadState } from "./useConversationReadState.svelte";
 export { useConversationRowDialogs } from "./useConversationRowDialogs.svelte";
 export { useCopyConversation } from "./useCopyConversation.svelte";

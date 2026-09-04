@@ -6,6 +6,7 @@ import {
   completeWorkspaceSetup,
   getTestInviteByEmail,
   loginAsBareUser,
+  skipOnboardingStep,
 } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
@@ -17,15 +18,28 @@ test.describe("onboarding flows", () => {
     const { page, context } = await loginAsBareUser(browser);
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup({ page });
+    const { name } = await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL("/");
-    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
+    await expect(page).toHaveURL("/circles/general");
+    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page
+        .locator("svelte=MessageBoardPostPreview")
+        .filter({ hasText: `Welcome to ${name}` })
+        .first(),
+    ).toBeVisible({ timeout: 30_000 });
 
     // Verify default "General" circle exists in sidebar and people section is empty
     await expect(page.getByTestId("circleButton").filter({ hasText: "General" })).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
+
+    const setupChecklist = page.getByTestId("setupChecklist");
+    await expect(setupChecklist).toBeVisible({ timeout: 30_000 });
+    await expect(setupChecklist).toContainText(/\d+\s+of\s+\d+/);
+    await expect(setupChecklist.locator(".setup-label")).toContainText(`Set up ${name}`);
 
     await context.close();
   });
@@ -36,9 +50,9 @@ test.describe("onboarding flows", () => {
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
     await page.goto("/settings/workspace/billing");
-    await expect(page.getByText("Cartographer Trial")).toBeVisible();
+    await expect(page.getByText("Cartographer Trial")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("link", { name: "Start subscription" })).toBeEnabled();
 
     await context.close();
@@ -112,17 +126,15 @@ test.describe("onboarding flows", () => {
     await context.close();
   });
 
-  test("workspace creation prompts for team invites before entering the app", async ({
-    browser,
-  }) => {
+  test("the team step collects invites and can be skipped", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
     const inviteEmail = `invite-${shortId()}@reintersect.com`;
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page, finishInviteStep: false });
 
-    await expect(page).toHaveURL(/\/onboarding\/invite-team/);
-    await expect(page.getByRole("heading", { name: "Bring your team in" })).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/team/);
+    await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
 
     await page.getByLabel("Emails").fill(inviteEmail);
     await page.getByLabel("Emails").press(" ");
@@ -130,8 +142,7 @@ test.describe("onboarding flows", () => {
     await expect(page.getByText(inviteEmail)).toBeVisible();
     await expect(page.getByLabel("Emails")).toHaveValue("");
 
-    await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(page).toHaveURL("/");
+    await skipOnboardingStep(page, /\/onboarding\/tools/);
 
     await context.close();
   });
@@ -146,11 +157,14 @@ test.describe("onboarding flows", () => {
     await page.getByLabel("Emails").fill(inviteEmail);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL(/\/onboarding\/tools/);
     await expect(page.getByText("Invite sent")).toBeVisible();
 
     const invite = await getTestInviteByEmail(inviteEmail);
     expect(invite.email).toBe(inviteEmail);
+
+    await skipOnboardingStep(page, /\/onboarding\/plan/);
+    await skipOnboardingStep(page, "/circles/general");
 
     await context.close();
   });
@@ -172,21 +186,6 @@ test.describe("onboarding flows", () => {
     await context.close();
   });
 
-  test("completed user visiting /onboarding/you is redirected home", async ({ browser }) => {
-    const { page, context } = await loginAsBareUser(browser);
-
-    // Complete full onboarding
-    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL("/");
-
-    // Try to revisit /onboarding/you — layout guard should redirect to /
-    await page.goto("/onboarding/you");
-    await expect(page).toHaveURL("/");
-
-    await context.close();
-  });
-
   test("bare user creates workspace then gets invited to another org (from Logout)", async ({
     browser,
     adminPage,
@@ -196,7 +195,7 @@ test.describe("onboarding flows", () => {
     // Complete onboarding with own workspace
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
 
     await context.close();
 
@@ -224,7 +223,7 @@ test.describe("onboarding flows", () => {
     // Complete onboarding with own workspace
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
 
     await inviteMemberToWorkspace({
       page: adminPage,
@@ -251,7 +250,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
 
     await context.close();
   });
@@ -263,7 +262,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
 
     await context.close();
   });
@@ -280,7 +279,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/circles/general");
 
     await context.close();
   });

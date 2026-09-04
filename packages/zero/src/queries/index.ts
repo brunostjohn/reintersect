@@ -1,10 +1,14 @@
 import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
 import { defineQueries } from "@reintersect/database/zero";
+import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
+import { conversationNudgeQueries } from "#queries/conversationNudges";
+import { decisionQueries } from "#queries/decisions";
 import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
+import { favouriteQueries } from "#queries/favourites";
 import { integrationQueries } from "#queries/integrations";
 import { mySearches } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
@@ -15,9 +19,12 @@ import { postQueries } from "#queries/posts";
 import { repliesQueries } from "#queries/replies";
 
 export const queries = defineQueries({
+  agentEnvironmentVariables: agentEnvironmentVariableQueries,
   ai: aiQueries,
   citations: citationQueries,
   circles: circleQueries,
+  conversationNudges: conversationNudgeQueries,
+  decisions: decisionQueries,
   orgs: orgQueries,
   people: personQueries,
   postDrafts: postDraftQueries,
@@ -26,6 +33,7 @@ export const queries = defineQueries({
   notifications: notificationQueries,
   replies: repliesQueries,
   events: eventQueries,
+  favourites: favouriteQueries,
   developer: developerQueries,
   integrations: integrationQueries,
 });

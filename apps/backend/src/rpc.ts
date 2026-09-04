@@ -13,6 +13,14 @@ import {
 import {
   ActivityStateSchema,
   ActivityStreamEventSchema,
+  AgentEnvironmentAuthenticationError,
+  AgentEnvironmentDecryptionError,
+  AgentEnvironmentEncryptionConfigurationError,
+  AgentEnvironmentEncryptionError,
+  AgentEnvironmentVariableDuplicateError,
+  AgentEnvironmentVariableLimitError,
+  AgentEnvironmentVariableNotFoundError,
+  AgentEnvironmentVariableStoreError,
   CompletedOauthSchema,
   DeviceAuthProgressSchema,
   ModelDetails,
@@ -22,6 +30,7 @@ import {
   SetupFlowSchema,
   TypingScopeSchema,
 } from "@reintersect/effect/schema";
+import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
 import { Layer, Schema } from "effect";
 import {
   BetterAuthError,
@@ -39,6 +48,7 @@ import {
   BeginConnectionPayloadSchema,
   BeginIntegrationPayloadSchema,
   BegunIntegrationSchema,
+  CodingRepositorySummarySchema,
   ConnectionSchema,
   ConnectionStatusSchema,
   IntegrationProviderSchema,
@@ -49,6 +59,13 @@ import {
   ToolkitSummarySchema,
   ToolMetaSchema,
 } from "#schema/index";
+import {
+  DomainAlreadyClaimed,
+  DomainJoinUnavailable,
+  DomainMismatch,
+  DomainNotClaimable,
+  NotWorkspaceOwner,
+} from "#workspaceDomains/errors";
 
 export class McpRPC extends RpcGroup.make(
   Rpc.make("SetMcpWorkspaceSelection", {
@@ -124,6 +141,7 @@ export class InviteRPC extends RpcGroup.make(
         organizationId: Schema.String,
         id: Schema.String,
       }),
+      landingPath: Schema.NullOr(Schema.String),
     }),
   }),
 ) {}
@@ -178,6 +196,8 @@ export class MemberRPC extends RpcGroup.make(
     payload: {
       email: Schema.String,
       role: Schema.Union(Schema.Literal("admin"), Schema.Literal("member")),
+      landingPath: Schema.optional(Schema.String),
+      teamId: Schema.optional(Schema.String),
     },
     success: Schema.Struct({
       inviterId: Schema.String,
@@ -202,6 +222,8 @@ export class MemberRPC extends RpcGroup.make(
   Rpc.make("BulkInviteMembers", {
     payload: {
       emails: Schema.Array(Schema.String).pipe(Schema.maxItems(50)),
+      landingPath: Schema.optional(Schema.String),
+      teamId: Schema.optional(Schema.String),
     },
     success: Schema.Struct({
       failures: Schema.Array(
@@ -457,13 +479,186 @@ export class ConnectionsRPC extends RpcGroup.make(
   }),
 ).middleware(PaidRpcMiddleware) {}
 
+export class AgentsRPC extends RpcGroup.make(
+  Rpc.make("ListRecentActivity", {
+    success: Schema.Struct({
+      now: Schema.Number,
+      entries: Schema.Array(RecentActivityEntry),
+    }),
+    error: RedisError,
+  }),
+  Rpc.make("ListCodingRepositories", {
+    success: Schema.Struct({
+      enabled: Schema.Boolean,
+      connected: Schema.Boolean,
+      repositories: Schema.Array(CodingRepositorySummarySchema),
+    }),
+    error: GenericError,
+  }),
+).middleware(PaidRpcMiddleware) {}
+
 export class IntegrationsRPC extends RpcGroup.make(
   Rpc.make("BeginWorkspaceIntegration", {
     payload: BeginIntegrationPayloadSchema,
     success: BegunIntegrationSchema,
     error: Schema.Union(IntegrationError, UnauthorizedError),
   }),
+  Rpc.make("ListWorkspaceGithubRepositories", {
+    success: Schema.Struct({
+      repositories: Schema.Array(
+        Schema.Struct({
+          id: Schema.Number,
+          fullName: Schema.String,
+          defaultBranch: Schema.String,
+          private: Schema.Boolean,
+        }),
+      ),
+    }),
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }),
 ).middleware(PaidRpcMiddleware) {}
+
+const AgentEnvironmentVariableKeySchema = Schema.String.pipe(
+  Schema.maxLength(128),
+  Schema.pattern(/^[A-Za-z_][A-Za-z0-9_]*$/),
+);
+const AgentEnvironmentVariableValueSchema = Schema.String.pipe(
+  Schema.minLength(1),
+  Schema.maxLength(32 * 1024),
+  Schema.filter((value) => !value.includes("\0"), {
+    message: () => "Environment variable values cannot contain NUL bytes.",
+  }),
+);
+const AgentEnvironmentVariableScopeSchema = Schema.Union(
+  Schema.Literal("personal"),
+  Schema.Literal("workspace"),
+);
+const AgentEnvironmentVariableSuccessSchema = Schema.Struct({
+  id: Schema.String,
+  key: Schema.String,
+  memberId: Schema.NullOr(Schema.String),
+  organizationId: Schema.NullOr(Schema.String),
+});
+const AgentEnvironmentVariableErrorSchema = Schema.Union(
+  AgentEnvironmentAuthenticationError,
+  AgentEnvironmentDecryptionError,
+  AgentEnvironmentEncryptionError,
+  AgentEnvironmentEncryptionConfigurationError,
+  AgentEnvironmentVariableDuplicateError,
+  AgentEnvironmentVariableLimitError,
+  AgentEnvironmentVariableNotFoundError,
+  AgentEnvironmentVariableStoreError,
+  UnauthorizedError,
+);
+
+export class AgentEnvironmentVariablesRPC extends RpcGroup.make(
+  Rpc.make("CreateAgentEnvironmentVariable", {
+    payload: {
+      scope: AgentEnvironmentVariableScopeSchema,
+      key: AgentEnvironmentVariableKeySchema,
+      value: AgentEnvironmentVariableValueSchema,
+    },
+    success: AgentEnvironmentVariableSuccessSchema,
+    error: AgentEnvironmentVariableErrorSchema,
+  }),
+  Rpc.make("UpdateAgentEnvironmentVariable", {
+    payload: {
+      id: Schema.String,
+      key: AgentEnvironmentVariableKeySchema,
+      replacementValue: Schema.optional(AgentEnvironmentVariableValueSchema),
+    },
+    success: AgentEnvironmentVariableSuccessSchema,
+    error: AgentEnvironmentVariableErrorSchema,
+  }),
+  Rpc.make("DeleteAgentEnvironmentVariable", {
+    payload: { id: Schema.String },
+    success: Schema.Void,
+    error: AgentEnvironmentVariableErrorSchema,
+  }),
+).middleware(OrgRpcMiddleware) {}
+
+export class WorkspaceDomainRPC extends RpcGroup.make(
+  Rpc.make("PreviewWorkspaceDomain", {
+    payload: {
+      domain: Schema.String,
+    },
+    success: Schema.Struct({
+      domain: Schema.String,
+      claimable: Schema.Boolean,
+      reason: Schema.NullOr(Schema.Literal("invalid", "public", "mismatch", "claimed")),
+    }),
+    error: Schema.Union(NotWorkspaceOwner, DbError),
+  }),
+  Rpc.make("ClaimWorkspaceDomain", {
+    payload: {
+      domain: Schema.String,
+      autoJoin: Schema.Boolean,
+    },
+    success: Schema.Struct({
+      domain: Schema.String,
+    }),
+    error: Schema.Union(
+      DomainNotClaimable,
+      DomainMismatch,
+      DomainAlreadyClaimed,
+      NotWorkspaceOwner,
+      DbError,
+    ),
+  }),
+  Rpc.make("ReleaseWorkspaceDomain", {
+    success: Schema.Struct({
+      domain: Schema.NullOr(Schema.String),
+    }),
+    error: Schema.Union(NotWorkspaceOwner, DbError),
+  }),
+  Rpc.make("SetWorkspaceDomainAutoJoin", {
+    payload: {
+      enabled: Schema.Boolean,
+    },
+    success: Schema.Struct({
+      domain: Schema.String,
+      enabled: Schema.Boolean,
+    }),
+    error: Schema.Union(DomainNotClaimable, NotWorkspaceOwner, DbError),
+  }),
+).middleware(OrgRpcMiddleware) {}
+
+export class DomainJoinRPC extends RpcGroup.make(
+  Rpc.make("AcceptDomainJoinOffer", {
+    payload: {
+      organizationId: Schema.String,
+    },
+    success: Schema.Struct({
+      organizationId: Schema.String,
+      memberId: Schema.String,
+    }),
+    error: Schema.Union(
+      DomainJoinUnavailable,
+      UnauthorizedError,
+      BetterAuthError,
+      DbError,
+      InviteError,
+    ),
+  }),
+  Rpc.make("DismissDomainJoinOffer", {
+    payload: {
+      organizationId: Schema.String,
+    },
+    success: Schema.Struct({
+      dismissed: Schema.Literal(true),
+    }),
+    error: Schema.Union(UnauthorizedError, DbError),
+  }),
+  Rpc.make("RestoreDomainJoinOffer", {
+    payload: {
+      organizationId: Schema.String,
+    },
+    success: Schema.Struct({
+      restored: Schema.Literal(true),
+    }),
+    error: Schema.Union(UnauthorizedError, DbError),
+  }),
+).middleware(AuthRpcMiddleware) {}
 
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
@@ -523,9 +718,33 @@ const ConnectionsHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const AgentsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/agents",
+  group: AgentsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 const IntegrationsHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/integrations",
   group: IntegrationsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AgentEnvironmentVariablesHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/agent-environment-variables",
+  group: AgentEnvironmentVariablesRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const WorkspaceDomainHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/workspace-domain",
+  group: WorkspaceDomainRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const DomainJoinHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/domain-join",
+  group: DomainJoinRPC,
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
@@ -545,6 +764,10 @@ export const AllRPCs = Layer.mergeAll(
   PushHttpProtocol,
   ModelHttpProtocol,
   ConnectionsHttpProtocol,
+  AgentsHttpProtocol,
   IntegrationsHttpProtocol,
+  AgentEnvironmentVariablesHttpProtocol,
+  WorkspaceDomainHttpProtocol,
+  DomainJoinHttpProtocol,
   McpHttpProtocol,
 );

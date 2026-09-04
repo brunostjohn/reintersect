@@ -35,8 +35,7 @@ export const failureMessage = (failure: ConnectFailure) =>
   Match.value(failure).pipe(
     Match.tag(
       "InvalidGrant",
-      () =>
-        "We couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
+      () => "Couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
     ),
     Match.tag(
       "GrantRejected",

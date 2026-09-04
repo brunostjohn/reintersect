@@ -1,6 +1,8 @@
 <script lang="ts">
   import PlusCircle from "@lucide/svelte/icons/plus-circle";
   import { Dialog, Drawer, Dropdown, IsPhone } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { OrganisationForm } from "$lib/components/onboarding";
 
   interface Props {
@@ -53,9 +55,11 @@
 {#snippet form()}
   <OrganisationForm
     renderInCard={false}
-    onDone={() => {
+    onCreated={() => {
       open = false;
       onDone();
+
+      return goto(resolve("/"));
     }}
   />
 {/snippet}

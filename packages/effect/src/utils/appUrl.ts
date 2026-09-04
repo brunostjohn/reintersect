@@ -23,3 +23,7 @@ export const appUrl = dev
 export const backendUrl = dev
   ? resolveDevUrl("BACKEND_URL", { development: "3000", playwright: "3007" })
   : resolveRootSubdomain("api");
+
+export const CODING_CACHE_PROXY_PATH = "/coding-cache-proxy";
+
+export const codingCacheProxyUrl = `${backendUrl}${CODING_CACHE_PROXY_PATH}`;

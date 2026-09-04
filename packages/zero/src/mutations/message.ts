@@ -14,7 +14,7 @@ import {
   touchSenderConversation,
 } from "#mutations/message.utils";
 
-export const messageClientMutators = {
+export const messageCoreClientMutators = {
   create: defineEffectMutator(
     Schema.Struct({
       content: Schema.Any,
@@ -143,25 +143,28 @@ export const messageClientMutators = {
         toMemberId: candidate.toMemberId,
       });
 
-      const conversation = yield* tx.run(conversationQuery);
+      const conversation = yield* tx.run(conversationQuery).pipe(Effect.map(Option.fromNullable));
+      const newestMessage = yield* tx
+        .run(
+          builder.memberChatMessage
+            .where("fromMemberId", "=", fromMemberId)
+            .where("toMemberId", "=", ctx.memberId)
+            .orderBy("createdAt", "desc")
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
 
-      const newestMessage = yield* tx.run(
-        builder.memberChatMessage
-          .where("fromMemberId", "=", fromMemberId)
-          .where("toMemberId", "=", ctx.memberId)
-          .orderBy("createdAt", "desc")
-          .one(),
+      yield* Effect.transposeMapOption(conversation, ({ id }) =>
+        tx.mutate.memberChatConversation.update({
+          id,
+          unreadCount: 0,
+          markedUnreadAt: null,
+          ...Option.match(newestMessage, {
+            onNone: () => ({}),
+            onSome: ({ id: lastReadMessageId }) => ({ lastReadMessageId }),
+          }),
+        }),
       );
-
-      if (!(conversation && newestMessage)) {
-        return;
-      }
-
-      yield* tx.mutate.memberChatConversation.update({
-        id: conversation.id,
-        lastReadMessageId: newestMessage.id,
-        unreadCount: 0,
-      });
     }),
   ),
 

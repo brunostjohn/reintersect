@@ -34,6 +34,15 @@ export const MILESTONES = {
   dmReaction: { property: "firstDmReactionAt", event: "userMadeFirstDmReaction" },
   inviteAccepted: { property: "firstInviteAcceptedAt", event: "userHadFirstInviteAccepted" },
   joinedCircle: { property: "firstCircleJoinedAt", event: "userJoinedFirstCircle" },
+  providerConnected: {
+    property: "firstProviderConnectedAt",
+    event: "userConnectedFirstProvider",
+  },
+  connectorConnected: {
+    property: "firstConnectorConnectedAt",
+    event: "userConnectedFirstConnector",
+  },
+  firstAgentRun: { property: "firstAgentRunAt", event: "userRanFirstAgent" },
 } as const satisfies Record<Milestone, { event: Event; property: keyof UserProperties }>;
 
 export const USER_PROPERTY_KEYS = [
@@ -50,6 +59,9 @@ export const USER_PROPERTY_KEYS = [
   "firstDmReactionAt",
   "firstInviteAcceptedAt",
   "firstCircleJoinedAt",
+  "firstProviderConnectedAt",
+  "firstConnectorConnectedAt",
+  "firstAgentRunAt",
   "trialEndsAt",
   "convertedAt",
   "churnedAt",

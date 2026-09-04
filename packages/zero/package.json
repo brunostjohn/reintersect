@@ -65,7 +65,8 @@
     "@reintersect/effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@tiptap/core": "catalog:",
-    "effect": "catalog:effect"
+    "effect": "catalog:effect",
+    "jittered-fractional-indexing": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:effect",

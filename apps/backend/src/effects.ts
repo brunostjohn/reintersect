@@ -15,6 +15,7 @@ import {
   MarketingService,
   MeilisearchService,
   PosthogService,
+  RecentActivity,
   RedisClientService,
   RedisKeyValueStoreLayer,
   Resend,
@@ -36,6 +37,7 @@ import { LoggerLayer } from "#log";
 import { effectOpenTelemetry, SentryLayer } from "#sentry";
 import { RateLimiterRedisLayer } from "#services/rateLimiter";
 
+const AnalyticsLayer = AnalyticsService.Default.pipe(Layer.provide(PosthogService.Default));
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
@@ -57,6 +59,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+  RecentActivity.Default.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
@@ -77,6 +80,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
         PrismaLayer,
         FetchHttpClient.layer,
         Composio.Default,
+        AnalyticsLayer,
       ),
     ),
   ),
@@ -87,6 +91,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
         PrismaLayer,
         FetchHttpClient.layer,
         Composio.Default,
+        AnalyticsLayer,
       ),
     ),
   ),

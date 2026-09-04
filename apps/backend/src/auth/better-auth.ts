@@ -29,16 +29,25 @@ import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/ut
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
 import { Cause, Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
+import {
+  captureApiKeyCreated,
+  captureApiKeyRevoked,
+  captureSubscriptionCreated,
+  captureSubscriptionUpdated,
+  captureUserLoggedIn,
+  captureUserSignedUp,
+  captureWorkspaceDeleted,
+} from "#analytics/authHooks";
 import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
 import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { secondaryStorage } from "#auth/redisStorage";
-import { waitlistPlugin } from "#auth/waitlist";
+import { findAutoJoinWorkspaceForEmail, waitlistPlugin } from "#auth/waitlist";
 import { bunRedis, drizzle, prisma } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
@@ -70,13 +79,6 @@ const STATIC_CODE_USERS = [
 const preparedMember = drizzle.query.Member.findFirst({
   where: {
     userId: sql.placeholder("userId"),
-  },
-}).prepare();
-
-const preparedMemberWithOrg = drizzle.query.Member.findFirst({
-  where: {
-    userId: sql.placeholder("userId"),
-    organizationId: sql.placeholder("organizationId"),
   },
 }).prepare();
 
@@ -172,66 +174,16 @@ export const auth = betterAuth({
       },
     }),
     waitlistPlugin(),
-    customSession(async ({ user, session }) => {
-      const orgId =
-        session && "activeOrganizationId" in session
-          ? (session.activeOrganizationId as string)
-          : undefined;
+    customSession(({ user, session }) => {
+      const firstName =
+        "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
+      const lastName =
+        "lastName" in user && typeof user.lastName === "string" ? user.lastName : null;
 
-      if (!orgId) {
-        return {
-          session,
-          user,
-        };
-      }
-
-      try {
-        const cachedMember = await bunRedis.get(
-          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
-        );
-        const cachedMemberParsed = cachedMember ? parse<{ id: string }>(cachedMember) : null;
-
-        if (cachedMemberParsed) {
-          return {
-            session: { ...session, activeMemberId: cachedMemberParsed.id },
-            user,
-          };
-        }
-        const member = await preparedMemberWithOrg.execute({
-          userId: user.id,
-          organizationId: orgId,
-        });
-
-        await bunRedis.set(
-          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
-          stringify({ id: member?.id }),
-          "EX",
-          Duration.days(7).pipe(Duration.toSeconds),
-        );
-
-        const firstName =
-          "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
-        const lastName =
-          "lastName" in user && typeof user.lastName === "string" ? user.lastName : null;
-
-        return {
-          session: { ...session, activeMemberId: member?.id },
-          user: { ...user, firstName, lastName },
-        };
-      } catch (error) {
-        captureException(error);
-        log.error("Failed to get member in customSession", { orgId, userId: user.id });
-
-        const firstName =
-          "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
-        const lastName =
-          "lastName" in user && typeof user.lastName === "string" ? user.lastName : null;
-
-        return {
-          session,
-          user: { ...user, firstName, lastName },
-        };
-      }
+      return Promise.resolve({
+        session,
+        user: { ...user, firstName, lastName },
+      });
     }),
     organization({
       ac,
@@ -327,12 +279,11 @@ export const auth = betterAuth({
             });
           }),
         beforeDeleteOrganization: async ({ organization }) =>
-          // biome-ignore lint/suspicious/useAwait: better auth demands this
           startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
             span.setAttribute("organization.name", organization.name);
 
-            // handle delete
+            await captureWorkspaceDeleted(organization.id);
           }),
       },
       sendInvitationEmail: async ({ id, email, organization, inviter: { user } }) =>
@@ -510,7 +461,12 @@ export const auth = betterAuth({
               where: { email, status: "pending", expiresAt: { gt: now } },
             });
 
-            if (!(waitlist?.accepted || invite)) {
+            const allowed =
+              waitlist?.accepted ||
+              !!invite ||
+              (await findAutoJoinWorkspaceForEmail(email)) !== null;
+
+            if (!allowed) {
               log.debug(
                 "Rejecting user who doesn't already exist, and is not accepted or invited",
                 { type },
@@ -622,6 +578,7 @@ export const auth = betterAuth({
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
             span.setAttribute("user.id", user.id);
 
+            await captureUserSignedUp(user);
             await scheduleSignupMarketing(user);
           }),
       },
@@ -638,6 +595,8 @@ export const auth = betterAuth({
             );
 
             if (lastOrg) {
+              await captureUserLoggedIn({ orgId: lastOrg, userId: session.userId });
+
               return {
                 data: {
                   ...session,
@@ -652,6 +611,11 @@ export const auth = betterAuth({
 
             span.setAttribute("organization.id", member?.organizationId);
 
+            await captureUserLoggedIn({
+              orgId: member?.organizationId,
+              userId: session.userId,
+            });
+
             return {
               data: {
                 ...session,
@@ -665,6 +629,7 @@ export const auth = betterAuth({
       create: {
         after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
+          await captureSubscriptionCreated(subscription);
           await scheduleSubscriptionMarketing(subscription);
           return { data: subscription };
         },
@@ -672,6 +637,7 @@ export const auth = betterAuth({
       update: {
         after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
+          await captureSubscriptionUpdated(subscription);
           await scheduleSubscriptionMarketing(subscription);
           return { data: subscription };
         },
@@ -718,6 +684,34 @@ export const auth = betterAuth({
             });
             return ctx.context.returned;
           }
+        }
+
+        if (ctx.path === "/api-key/create" || ctx.path === "/api-key/update") {
+          const isRevocation = !!ctx.body && "enabled" in ctx.body && ctx.body.enabled === false;
+
+          if (
+            isAPIError(ctx.context.returned) ||
+            (ctx.path === "/api-key/update" && !isRevocation)
+          ) {
+            return ctx.context.returned;
+          }
+
+          try {
+            const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
+
+            if (user?.id) {
+              await (ctx.path === "/api-key/create"
+                ? captureApiKeyCreated({ body: ctx.body, userId: user.id })
+                : captureApiKeyRevoked({ userId: user.id }));
+            }
+          } catch (error) {
+            captureException(error);
+            log.error("Failed to capture API key analytics in middleware hook", {
+              path: ctx.path,
+            });
+          }
+
+          return ctx.context.returned;
         }
 
         if (ctx.path !== "/get-session") {

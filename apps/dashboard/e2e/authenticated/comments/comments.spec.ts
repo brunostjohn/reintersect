@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import {
   createCircle,
   createPost,
+  createTestPostDecision,
   fillEditor,
   shortId,
   type TestCircle,
@@ -177,10 +178,50 @@ test.describe
       await expect(ellipsis).toBeVisible();
       await ellipsis.click();
 
-      await expect(userPage.getByRole("menuitem", { name: "Copy reply link" })).toBeVisible();
+      await userPage.getByRole("menuitem", { name: "Share…" }).click();
+      await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
       await expect(userPage.getByRole("menuitem", { name: "Delete reply" })).not.toBeVisible();
 
       await userPage.keyboard.press("Escape");
+
+      await post.deletePost();
+    });
+
+    test("reply menu on a decided conversation offers a decision update", async ({ adminPage }) => {
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
+      });
+
+      await createTestPostDecision({ post, resolvedByMemberId: ownerMemberId });
+
+      await post.navigateTo({ page: adminPage });
+      await expect(adminPage.getByTestId("decisionBlock")).toBeVisible({ timeout: 30_000 });
+
+      const { content } = await makeComment({ page: adminPage });
+
+      const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
+      await expect(reply).toBeVisible();
+      await reply.hover();
+
+      const ellipsis = reply.getByTestId("replyMoreOptions");
+      await expect(ellipsis).toBeVisible();
+      await ellipsis.click();
+
+      await expect(
+        adminPage.getByRole("menuitem", { name: "Update decision using this reply" }),
+      ).toBeVisible();
+      await expect(
+        adminPage.getByRole("menuitem", { name: "Resolve using this reply" }),
+      ).toHaveCount(0);
+      await expect(adminPage.getByRole("menuitem", { name: "Mute notifications" })).toBeVisible();
+      await expect(
+        adminPage.getByRole("menuitem", { name: "Mute replies in this thread" }),
+      ).toHaveCount(0);
+
+      await adminPage.keyboard.press("Escape");
 
       await post.deletePost();
     });

@@ -5,6 +5,7 @@ import { page } from "$app/state";
 import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
 import {
   conversationsQuery,
+  favouritesState,
   makeConversations,
   offListConversationQuery,
   resetConversationsQuery,
@@ -77,6 +78,35 @@ vi.mock("$lib/components/zero", async () => {
         },
       };
     },
+  };
+});
+
+vi.mock("$lib/components/favourites", async (importOriginal) => {
+  const testState = await import(
+    "$lib/components/ui/sidebar/agents/conversations.test-state.svelte"
+  );
+
+  return {
+    ...(await importOriginal<typeof import("$lib/components/favourites")>()),
+    useFavourites: () => ({
+      isFavourited: ({ conversationId }: { conversationId: string }) =>
+        testState.favouritesState.conversationIds.includes(conversationId),
+    }),
+  };
+});
+
+vi.mock("$lib/preferences", async (importOriginal) => {
+  const testState = await import(
+    "$lib/components/ui/sidebar/agents/conversations.test-state.svelte"
+  );
+
+  return {
+    ...(await importOriginal<typeof import("$lib/preferences")>()),
+    useSidebarSections: () => ({
+      isCollapsed: (section: string) =>
+        section === "favourites" && testState.favouritesState.favouritesCollapsed,
+      setCollapsed: vi.fn(),
+    }),
   };
 });
 
@@ -202,6 +232,43 @@ describe("Agents sidebar", () => {
     expect(rows).toHaveLength(10);
     expect(rows[3]?.dataset.active).toBe("true");
     expect(conversationQuery).not.toHaveBeenCalled();
+  });
+
+  it("does not pin a conversation the Favorites section already lists", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    favouritesState.conversationIds = ["conversation-15"];
+    offListConversationQuery.current = {
+      id: "conversation-15",
+      title: "Conversation 15",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-15");
+
+    render(Agents);
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
+    expect(screen.queryByText("Conversation 15")).toBeNull();
+    expect(conversationQuery).not.toHaveBeenCalled();
+  });
+
+  it("pins a favorited conversation while the Favorites section is collapsed", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    favouritesState.conversationIds = ["conversation-15"];
+    favouritesState.favouritesCollapsed = true;
+    offListConversationQuery.current = {
+      id: "conversation-15",
+      title: "Conversation 15",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-15");
+
+    render(Agents);
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(11);
+    expect(rows[0]?.textContent).toContain("Conversation 15");
+    expect(rows[0]?.dataset.active).toBe("true");
   });
 
   it("marks See more active only on the full conversation list", () => {

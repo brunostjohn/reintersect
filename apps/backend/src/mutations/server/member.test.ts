@@ -10,6 +10,9 @@ import { Effect } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { memberServerMutators } from "#mutations/server/member";
 
+const PAST_DISMISSED_AT = 1_753_996_800_000;
+const ONE_DAY_MS = 86_400_000;
+
 describe("[zero.server] member.updateProfile", () => {
   it.effect(
     "sets missing names and schedules all user memberships for reindexing",
@@ -54,6 +57,67 @@ describe("[zero.server] member.updateProfile", () => {
             },
           },
         });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("[zero.server] member.dismissSetupChecklist", () => {
+  it.effect(
+    "records the dismissal on the calling member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* runMutator(memberServerMutators.dismissSetupChecklist, {
+          args: { dismissedAt: PAST_DISMISSED_AT },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { setupChecklistDismissedAt: true },
+          }),
+        ).toEqual({ setupChecklistDismissedAt: new Date(PAST_DISMISSED_AT) });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "clamps a future dismissal to the server clock",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const beforeMutation = Date.now();
+
+        yield* runMutator(memberServerMutators.dismissSetupChecklist, {
+          args: { dismissedAt: beforeMutation + ONE_DAY_MS },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const member = yield* db.member.findUnique({
+          where: { id: BRUNO_MEMBER_ID },
+          select: { setupChecklistDismissedAt: true },
+        });
+
+        expect(member?.setupChecklistDismissedAt?.getTime()).toBeGreaterThanOrEqual(beforeMutation);
+        expect(member?.setupChecklistDismissedAt?.getTime()).toBeLessThanOrEqual(Date.now());
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

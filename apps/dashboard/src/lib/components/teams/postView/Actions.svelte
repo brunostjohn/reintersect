@@ -41,7 +41,7 @@
   let resolveDialogOpen = $state(false);
   const handleDecide = (event: MouseEvent) => {
     if (event.altKey) {
-      void decisions.resolve({ mode: "resolve" });
+      void decisions.resolve({ mode: "resolve" }, "alt_click");
       return;
     }
 
@@ -133,5 +133,10 @@
 </div>
 
 {#if decisions.enabled}
-  <ResolveConversationDialog bind:open={resolveDialogOpen} postId={post.id} />
+  <ResolveConversationDialog
+    bind:open={resolveDialogOpen}
+    postId={post.id}
+    teamId={post.teamId}
+    isUpdate={decisions.decided}
+  />
 {/if}

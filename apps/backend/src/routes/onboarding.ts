@@ -11,12 +11,15 @@ import { scheduleUserMembersSync } from "#meilisearchSync";
 import { UserSchema } from "#middleware/index";
 import { BetterAuth } from "#services/index";
 import { uploadUserImage } from "#utils";
+import { autoJoinByEmail } from "#workspaceDomains/autoJoin";
+
+const JOIN_FAILURE_MESSAGE = "Failed to join the workspace for this email domain";
 
 export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handlers) =>
   handlers.handle(
     "onboardingYou",
     Effect.fn("onboarding.onboardingYou")(
-      function* ({ payload: { firstName, lastName, image } }) {
+      function* ({ payload: { firstName, lastName, image }, request }) {
         const analytics = yield* AnalyticsService;
         const db = yield* PrismaService;
         const auth = yield* BetterAuth;
@@ -27,8 +30,6 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         if (!(user && session)) {
           return yield* new UnauthorizedError({ message: "Unauthorized" });
         }
-
-        const analyticsSession = analytics.forSubject({ userId: user.id });
 
         const { firstName: userFirstName, lastName: userLastName } = user as {
           firstName?: string | null;
@@ -89,6 +90,28 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           );
         }
 
+        const joined = yield* autoJoinByEmail({
+          email: updatedUser.email,
+          headers: request.headers,
+          userId: updatedUser.id,
+        }).pipe(
+          Effect.catchTags({
+            DbError: () => Effect.fail(new GenericError({ message: JOIN_FAILURE_MESSAGE })),
+            InviteError: () => Effect.fail(new GenericError({ message: JOIN_FAILURE_MESSAGE })),
+          }),
+        );
+
+        const analyticsSession = analytics.forSubject(
+          Option.match(joined, {
+            onNone: () => ({ userId: user.id }),
+            onSome: ({ memberId, organizationId }) => ({
+              memberId,
+              orgId: organizationId,
+              userId: user.id,
+            }),
+          }),
+        );
+
         if (resolvedImage !== undefined) {
           yield* analyticsSession.capture("user_profile_image_updated", {
             onboarding: true,
@@ -114,7 +137,14 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
             Effect.map(Option.fromNullable),
             Effect.mapError(() => new GenericError({ message: "Failed to check pending invites" })),
           );
-        const source = Option.isSome(pendingInvite) ? "invited" : "selfOnboarded";
+        const source = Option.match(joined, {
+          onSome: () => "autoJoined" as const,
+          onNone: () =>
+            Option.match(pendingInvite, {
+              onSome: () => "invited" as const,
+              onNone: () => "selfOnboarded" as const,
+            }),
+        });
 
         yield* scheduleOnboardingMarketing(updatedUser.id, source);
 

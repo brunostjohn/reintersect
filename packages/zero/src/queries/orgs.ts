@@ -73,6 +73,7 @@ export const orgQueries = {
       const query = builder.invitation
         .where("organizationId", "=", ctx.orgId)
         .where("status", "=", "pending")
+        .where("expiresAt", ">", Date.now())
         .whereExists(
           "organization",
           (q) =>

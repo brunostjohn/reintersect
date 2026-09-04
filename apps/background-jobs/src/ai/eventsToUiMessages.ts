@@ -8,14 +8,20 @@ import {
 } from "@reintersect/effect/utils";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { promptContextValue } from "#ai/prompts/index";
+import { AGENT_ATTACHMENTS_MOUNT_PATH } from "#services/codingWorkspaceAttachments";
 
 const BLOCK_SEPARATOR = "\n\n";
 const UNNAMED_SENDER = "Teammate";
+const ATTACHMENT_KEY_PREFIX_SEGMENTS = 2;
 
 export interface AgentConversationUserMessageRow {
   id: string;
   content: JSONContent;
   author: { user: { firstName: string | null; lastName: string | null } };
+  attachments?: ReadonlyArray<{
+    readonly position: number;
+    readonly fileUpload: { readonly objectUrl: string };
+  }>;
 }
 
 export interface AgentConversationSystemEventRow {
@@ -34,13 +40,23 @@ export interface AgentConversationEventRow {
 
 export interface EventsToUiMessagesOptions {
   readonly attributeSenders: boolean;
+  readonly codingEnabled?: boolean;
+}
+
+export interface UserMessageMarkdownOptions {
+  readonly row: AgentConversationUserMessageRow;
+  readonly attributeSenders: boolean;
+  readonly codingEnabled?: boolean;
 }
 
 type Entry =
   | { readonly role: "user"; readonly id: string; readonly text: string }
   | { readonly role: "assistant"; readonly message: AgentUIMessage };
 
-const systemEventToMarkdown = ({ kind, body }: AgentConversationSystemEventRow) =>
+export const systemEventToMarkdown = ({
+  kind,
+  body,
+}: Pick<AgentConversationSystemEventRow, "kind" | "body">) =>
   `<${SYSTEM_MESSAGE_TAG} kind="${kind}">\n${body}\n</${SYSTEM_MESSAGE_TAG}>`;
 
 const senderBlock = ({ author }: AgentConversationUserMessageRow) => {
@@ -49,24 +65,61 @@ const senderBlock = ({ author }: AgentConversationUserMessageRow) => {
   return `${SYSTEM_METADATA_OPEN_TAG}\nsender: ${sender}\n${SYSTEM_METADATA_CLOSE_TAG}`;
 };
 
-const userMessageToMarkdown = (row: AgentConversationUserMessageRow, attributeSenders: boolean) => {
-  const body = agentDocToMarkdown(row.content);
+const attachmentMountPath = (objectUrl: string) => {
+  const segments = objectUrl.split("/");
+  if (segments.length <= ATTACHMENT_KEY_PREFIX_SEGMENTS) return undefined;
 
-  if (body.length === 0 || !attributeSenders) return body;
-
-  return `${senderBlock(row)}${BLOCK_SEPARATOR}${body}`;
+  return `${AGENT_ATTACHMENTS_MOUNT_PATH}/${segments.slice(ATTACHMENT_KEY_PREFIX_SEGMENTS).join("/")}`;
 };
 
-const toEntry = (event: AgentConversationEventRow, attributeSenders: boolean): Entry | null => {
+const mountedAttachmentBlock = (row: AgentConversationUserMessageRow) => {
+  const paths = [...(row.attachments ?? [])]
+    .sort((left, right) => left.position - right.position)
+    .flatMap(({ fileUpload }) => {
+      const path = attachmentMountPath(fileUpload.objectUrl);
+
+      return path === undefined ? [] : [path];
+    });
+  if (paths.length === 0) return "";
+
+  return [
+    SYSTEM_METADATA_OPEN_TAG,
+    "Attachments were included with this message. They are available inside a coding sandbox at:",
+    ...paths,
+    SYSTEM_METADATA_CLOSE_TAG,
+  ].join("\n");
+};
+
+export const userMessageToMarkdown = ({
+  row,
+  attributeSenders,
+  codingEnabled = false,
+}: UserMessageMarkdownOptions) => {
+  const body = agentDocToMarkdown(row.content);
+  const attachments = codingEnabled ? mountedAttachmentBlock(row) : "";
+
+  if (body.length === 0) return attachments;
+
+  return [...(attributeSenders ? [senderBlock(row)] : []), attachments, body]
+    .filter(Boolean)
+    .join(BLOCK_SEPARATOR);
+};
+
+const toEntry = (
+  event: AgentConversationEventRow,
+  { attributeSenders, codingEnabled }: EventsToUiMessagesOptions,
+): Entry | null => {
   if (event.userMessage !== null) {
     return {
       role: "user",
       id: event.userMessage.id,
-      text: userMessageToMarkdown(event.userMessage, attributeSenders),
+      text: userMessageToMarkdown({ row: event.userMessage, attributeSenders, codingEnabled }),
     };
   }
 
   if (event.systemEvent !== null) {
+    if (event.systemEvent.body.length === 0) return null;
+
     return {
       role: "user",
       id: event.systemEvent.id,
@@ -93,11 +146,11 @@ const mergedText = (message: AgentUIMessage, addition: string) => {
 
 export const eventsToUiMessages = (
   events: readonly AgentConversationEventRow[],
-  { attributeSenders }: EventsToUiMessagesOptions,
+  options: EventsToUiMessagesOptions,
 ): AgentUIMessage[] =>
   events
     .flatMap((event) => {
-      const entry = toEntry(event, attributeSenders);
+      const entry = toEntry(event, options);
 
       return entry === null || (entry.role === "user" && entry.text.length === 0) ? [] : [entry];
     })

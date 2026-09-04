@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Layer, Option } from "effect";
 import { DbError } from "#errors/index";
 import { McpWorkspace } from "#mcp/services/index";
@@ -11,13 +12,37 @@ export const McpRPCLive = McpRPC.toLayer(
   Effect.gen(function* () {
     yield* Effect.logTrace("Initializing McpRPC");
 
+    const analytics = yield* AnalyticsService;
+
     return {
       SetMcpWorkspaceSelection: Effect.fn("mcp.setWorkspaceSelection")(
         function* ({ clientId, organizationId }) {
+          const db = yield* PrismaService;
           const workspace = yield* McpWorkspace;
           const { user } = yield* CurrentSessionAndUser;
 
+          const existing = yield* db.mcpWorkspaceSelection
+            .findUnique({
+              where: { userId_clientId: { userId: user.id, clientId } },
+              select: { id: true },
+            })
+            .pipe(
+              Effect.mapError(
+                (originalError) =>
+                  new DbError({ message: "Failed to look up the MCP connection", originalError }),
+              ),
+              Effect.map(Option.fromNullable),
+            );
+
           const binding = yield* workspace.set({ userId: user.id, clientId, organizationId });
+
+          yield* analytics
+            .forSubject({ userId: user.id, memberId: binding.memberId, orgId: binding.orgId })
+            .capture("mcp_client_connected", {
+              mcp_client_id: clientId,
+              workspace_id: organizationId,
+              is_rebind: Option.isSome(existing),
+            });
 
           return { organizationId: binding.orgId };
         },
@@ -141,6 +166,10 @@ export const McpRPCLive = McpRPC.toLayer(
             );
 
           yield* workspace.clear({ userId: user.id, clientId });
+
+          yield* analytics
+            .forSubject({ userId: user.id })
+            .capture("mcp_client_disconnected", { mcp_client_id: clientId });
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle mcp.disconnectClient", { cause: e }),

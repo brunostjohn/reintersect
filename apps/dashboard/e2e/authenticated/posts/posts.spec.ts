@@ -126,10 +126,32 @@ test.describe("Creating & deleting posts", () => {
 
     await userPage.locator("svelte=PostActionsDropdown").click();
 
-    await expect(userPage.getByRole("menuitem", { name: "Copy conversation link" })).toBeVisible();
-    await expect(userPage.getByRole("menuitem", { name: "Delete post" })).not.toBeVisible();
+    await expect(userPage.getByRole("menuitem", { name: "Delete conversation" })).not.toBeVisible();
+
+    await userPage.getByRole("menuitem", { name: "Share…" }).click();
+    await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
 
     await userPage.keyboard.press("Escape");
+
+    await deletePost();
+  });
+
+  test("the Share submenu offers a link and an invite to an admin", async ({ adminPage }) => {
+    const { deletePost } = await makePostThroughUI({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+    });
+
+    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage.getByRole("menuitem", { name: "Share…" }).click();
+
+    await expect(adminPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    await expect(adminPage.getByRole("menuitem", { name: "Invite people…" })).toBeVisible();
+    await expect(adminPage.getByText("Links don't grant access")).toBeVisible();
+
+    await adminPage.keyboard.press("Escape");
 
     await deletePost();
   });

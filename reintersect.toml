@@ -1,7 +1,7 @@
 version = 1
 
 [toolchain]
-tools = [ "node", "pnpm", "bun" ]
+tools = ["node", "pnpm", "bun"]
 system_packages = []
 setup = []
 
@@ -15,18 +15,30 @@ python = "3.14.3"
 uv = "0.10.4"
 
 [docker]
-images = [ "postgres:16", "redis/redis-stack:latest", "getmeili/meilisearch:latest", "ghcr.io/rocicorp/zero:1.8.0", "ghcr.io/shopify/toxiproxy:latest" ]
+images = [
+    "postgres:16",
+    "redis/redis-stack:latest",
+    "getmeili/meilisearch:latest",
+    "ghcr.io/rocicorp/zero:1.8.0",
+    "ghcr.io/shopify/toxiproxy:latest",
+]
 
 [workspace]
-init = [ "pnpm install --frozen-lockfile", "pnpm --filter @reintersect/database run db:generate" ]
+init = [
+    "pnpm install --frozen-lockfile",
+    "pnpm --filter @reintersect/database run db:generate",
+    "pnpm --filter @reintersect/database run db:generate",
+    "pnpm --filter @reintersect/ui build",
+    "pnpm --filter @reintersect/sdk build",
+]
 timeout_seconds = 1800
 
 [[cache]]
 name = "pnpm-virtual-store"
-paths = [ "node_modules/.pnpm" ]
-key_files = [ "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json" ]
+paths = ["node_modules/.pnpm"]
+key_files = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"]
 
 [[cache]]
 name = "turborepo"
-paths = [ ".turbo" ]
-key_files = [ "pnpm-lock.yaml", "turbo.json" ]
+paths = [".turbo"]
+key_files = ["pnpm-lock.yaml", "turbo.json"]

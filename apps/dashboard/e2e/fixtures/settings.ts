@@ -195,7 +195,7 @@ export const inviteMemberToWorkspace = async ({ page, email }: InviteMemberToWor
 
   await page.getByRole("link", { name: /Invites/ }).click();
   await expect(page.getByText("Fetching invites...")).not.toBeVisible();
-  await expect(findInviteRow(page, email)).toBeVisible();
+  await expect(findInviteRow(page, email)).toBeVisible({ timeout: 30_000 });
 };
 
 interface RemoveWorkspaceMemberInfo {

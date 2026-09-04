@@ -7,6 +7,7 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { RecentActivityTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -33,6 +34,41 @@ const contentMentioning = (memberId: string) => ({
 });
 
 describe("[zero.server] message.create", () => {
+  it.effect(
+    "records the sent message in the sender's recent activity",
+    Effect.fn(
+      function* () {
+        const recentActivity = yield* RecentActivityTest;
+        const id = createId();
+
+        yield* runMutator(messageServerMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* recentActivity.getRecorded).toMatchObject([
+          {
+            memberId: BRUNO_MEMBER_ID,
+            entry: { kind: "dmSent", messageId: id, toMemberId: FABIA_MEMBER_ID },
+          },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "schedules exactly one direct-message notification when the recipient is mentioned",
     Effect.fn(

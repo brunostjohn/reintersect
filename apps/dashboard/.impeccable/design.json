@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-09-01T15:20:00.000Z",
+  "title": "Design System: Reintersect Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "violet-600": {
+        "role": "primary",
+        "displayName": "Reintersect Violet",
+        "canonical": "#773aed",
+        "tonalRamp": [
+          "#2c1065",
+          "#491d95",
+          "#6828d9",
+          "#773aed",
+          "#9068f7",
+          "#a48bfa",
+          "#c2b5fd",
+          "#ece9fe"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "hsl(240 10% 3.9%)",
+        "tonalRamp": [
+          "hsl(240 10% 3.9%)",
+          "hsl(240 5.9% 10%)",
+          "hsl(240 3.7% 15.9%)",
+          "hsl(240 5% 26%)",
+          "hsl(240 3.8% 46.1%)",
+          "hsl(240 5% 64.9%)",
+          "hsl(240 5% 88%)",
+          "hsl(0 0% 98%)"
+        ]
+      },
+      "zinc-muted": {
+        "role": "neutral",
+        "displayName": "Zinc Muted",
+        "canonical": "hsl(240 5% 88%)",
+        "tonalRamp": [
+          "hsl(240 3.7% 15.9%)",
+          "hsl(240 5% 26%)",
+          "hsl(240 4% 40%)",
+          "hsl(240 3.8% 46.1%)",
+          "hsl(240 5% 64.9%)",
+          "hsl(240 5% 80%)",
+          "hsl(240 5% 88%)",
+          "hsl(240 4.8% 95.9%)"
+        ]
+      },
+      "destructive": {
+        "role": "tertiary",
+        "displayName": "Destructive Red",
+        "canonical": "hsl(0 72.2% 50.6%)",
+        "tonalRamp": [
+          "hsl(0 72% 15%)",
+          "hsl(0 72% 25%)",
+          "hsl(0 72% 35%)",
+          "hsl(0 72.2% 50.6%)",
+          "hsl(0 72% 62%)",
+          "hsl(0 72% 74%)",
+          "hsl(0 72% 86%)",
+          "hsl(0 72% 95%)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Card titles and page-level headings; rare."
+      },
+      "title": { "displayName": "Title", "purpose": "Dialog and sheet titles." },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default interface size (text-sm): buttons, inputs, rows."
+      },
+      "body-compact": {
+        "displayName": "Body Compact",
+        "purpose": "13px working size for dense surfaces: menus, metadata, activity rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Menu items, badges, group headings, sidebar labels."
+      },
+      "micro": { "displayName": "Micro", "purpose": "Timestamps, counters, fine print." }
+    },
+    "shadows": [
+      {
+        "name": "resting-lift",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "Card and Frame panels only — a hint, not a float."
+      },
+      {
+        "name": "floating-reference",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
+        "purpose": "Tooltips, popovers, selects."
+      },
+      {
+        "name": "floating-heavy",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Dialogs, sheets, and the compact menu panel."
+      }
+    ],
+    "motion": [
+      {
+        "name": "interaction",
+        "value": "color/background transitions, 150ms",
+        "purpose": "The house interaction transition (transition-colors)."
+      },
+      {
+        "name": "collapse",
+        "value": "200ms ease-out",
+        "purpose": "Collapsible and accordion height animation."
+      },
+      {
+        "name": "message-reveal",
+        "value": "200ms ease-out, fade + 8px rise",
+        "purpose": "Streamed content entering the transcript."
+      },
+      {
+        "name": "chain-step-reveal",
+        "value": "500ms ease-out fade",
+        "purpose": "Agent chain steps appearing."
+      },
+      {
+        "name": "shimmer",
+        "value": "2s linear infinite, phase-synced",
+        "purpose": "Universal in-progress signal; all instances sweep together; flattens under reduced motion."
+      },
+      {
+        "name": "pop-in",
+        "value": "cubic-bezier(0.34, 1.45, 0.64, 1), 360ms, 24ms/char stagger",
+        "purpose": "Per-character text reveal for hero moments only."
+      },
+      {
+        "name": "sheet",
+        "value": "open 500ms / close 300ms ease-in-out",
+        "purpose": "Sheet slide asymmetry."
+      },
+      {
+        "name": "permalink-pulse",
+        "value": "5s inset ring pulse",
+        "purpose": "Locates permalinked content, then dissolves."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1400px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "CTA Button",
+      "kind": "button",
+      "refersTo": "button-cta",
+      "description": "The one violet signal per surface — a neutral button carrying the canonical brand override.",
+      "html": "<button class=\"ds-btn-cta\">Create workspace</button>",
+      "css": ".ds-btn-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 6px; background: #773aed; color: #ffffff; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms; } .ds-btn-cta:hover { background: #6828d9; } .ds-btn-cta:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px hsl(240 10% 3.9%); } .ds-btn-cta:disabled { pointer-events: none; background: rgb(119 58 237 / 0.6); color: rgb(255 255 255 / 0.8); }"
+    },
+    {
+      "name": "Neutral Button",
+      "kind": "button",
+      "refersTo": "button-neutral",
+      "description": "The default variant: inverted zinc, never violet.",
+      "html": "<button class=\"ds-btn-neutral\">Save changes</button>",
+      "css": ".ds-btn-neutral { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 6px; background: hsl(240 5.9% 10%); color: hsl(0 0% 98%); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms; } .ds-btn-neutral:hover { background: hsl(240 5.9% 10% / 0.9); } .ds-btn-neutral:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px hsl(240 10% 3.9%); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Bordered paper button; hover is a tone shift to the accent wash.",
+      "html": "<button class=\"ds-btn-outline\">Cancel</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: 1px solid hsl(240 5.9% 90%); border-radius: 6px; background: hsl(0 0% 100%); color: hsl(240 10% 3.9%); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-btn-outline:hover { background: hsl(240 4.8% 95.9%); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px hsl(240 10% 3.9%); }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Bordered 40px field; focus is the neutral ring, never violet.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Search or ask a question…\" />",
+      "css": ".ds-input { display: flex; width: 100%; max-width: 280px; height: 40px; padding: 8px 12px; border: 1px solid hsl(240 5.9% 90%); border-radius: 6px; background: hsl(0 0% 100%); color: hsl(240 10% 3.9%); font-size: 14px; } .ds-input::placeholder { color: hsl(240 3.8% 46.1%); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px hsl(240 10% 3.9%); }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Full-round zinc pill; 12px semibold.",
+      "html": "<span class=\"ds-badge\">Owner</span> <span class=\"ds-badge ds-badge-secondary\">Draft</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid transparent; border-radius: 9999px; background: hsl(240 5.9% 10%); color: hsl(0 0% 98%); font-size: 12px; font-weight: 600; transition: background-color 150ms; } .ds-badge-secondary { background: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%); }"
+    },
+    {
+      "name": "Compact Menu",
+      "kind": "nav",
+      "refersTo": "menu-panel",
+      "description": "The signature translucent inverted panel: rounded-xl, blurred, 12px items highlighting via muted wash.",
+      "html": "<div class=\"ds-menu\"><div class=\"ds-menu-item\">Rename circle</div><div class=\"ds-menu-item ds-menu-item-active\">Share conversation</div><div class=\"ds-menu-separator\"></div><div class=\"ds-menu-item ds-menu-item-destructive\">Delete post</div></div>",
+      "css": ".ds-menu { min-width: 160px; width: max-content; padding: 4px; border: 1px solid hsl(240 10% 3.9% / 0.15); border-radius: 12px; background: hsl(0 0% 98% / 0.92); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); } .ds-menu-item { display: flex; align-items: center; padding: 6px 8px; border-radius: 8px; color: hsl(240 5.9% 10%); font-size: 12px; line-height: 20px; cursor: default; transition: background-color 150ms; } .ds-menu-item:hover, .ds-menu-item-active { background: hsl(240 5% 88% / 0.5); } .ds-menu-item-destructive { color: hsl(0 72.2% 50.6%); } .ds-menu-item-destructive:hover { background: hsl(0 72.2% 50.6% / 0.1); } .ds-menu-separator { height: 1px; margin: 6px 4px; background: hsl(240 10% 3.9% / 0.1); }"
+    },
+    {
+      "name": "Sidebar Row",
+      "kind": "nav",
+      "refersTo": "menu-panel",
+      "description": "32px navigation row; hover and active are the same zinc wash, active adds weight.",
+      "html": "<div class=\"ds-sidebar\"><button class=\"ds-sidebar-row ds-sidebar-row-active\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg><span>Home</span><span class=\"ds-sidebar-badge\">3</span></button><button class=\"ds-sidebar-row\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 8v8M8 12h8\"/></svg><span>Circles</span></button></div>",
+      "css": ".ds-sidebar { display: flex; flex-direction: column; gap: 4px; width: 224px; padding: 8px; background: hsl(0 0% 100%); } .ds-sidebar-row { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 8px; border: none; border-radius: 6px; background: transparent; color: hsl(240 5.3% 26.1%); font-size: 14px; text-align: left; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-sidebar-row:hover, .ds-sidebar-row-active { background: hsl(240 5% 84% / 0.4); color: hsl(240 5.9% 10%); } .ds-sidebar-row-active { font-weight: 500; } .ds-sidebar-row svg { flex-shrink: 0; } .ds-sidebar-badge { position: absolute; right: 4px; display: flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: hsl(240 5.3% 26.1%); }"
+    },
+    {
+      "name": "Frame Panel",
+      "kind": "card",
+      "refersTo": "menu-panel",
+      "description": "Signature container: a muted rounded-2xl tray holding a bordered rounded-xl panel with a hairline inner highlight.",
+      "html": "<div class=\"ds-frame\"><div class=\"ds-frame-panel\"><div class=\"ds-frame-title\">Workspace profile</div><div class=\"ds-frame-body\">Update the name and avatar your team sees.</div></div></div>",
+      "css": ".ds-frame { padding: 4px; border-radius: 16px; background: hsl(240 5% 88% / 0.72); max-width: 320px; } .ds-frame-panel { position: relative; padding: 20px; border: 1px solid hsl(240 5.9% 90%); border-radius: 12px; background: hsl(0 0% 100%); background-clip: padding-box; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); } .ds-frame-panel::before { content: \"\"; position: absolute; inset: 0; border-radius: 11px; box-shadow: 0 1px rgb(0 0 0 / 0.04); pointer-events: none; } .ds-frame-title { font-size: 14px; font-weight: 600; color: hsl(240 10% 3.9%); } .ds-frame-body { margin-top: 4px; font-size: 13px; color: hsl(240 3.8% 46.1%); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Signal Room",
+    "overview": "Everything in the dashboard is deliberately neutral so that the few things that matter read as signals against silence: the one Reintersect Violet action on a surface, the team's own words, a live status dot, a shimmer that means work is happening. The chassis is zinc — near-black ink on white in light mode, near-white on near-black in dark mode (the shipped default) — and the interface holds its tongue so content and state can speak.\n\nCharacter: quiet precision. Components are compact, bordered, and restrained; states shift by tone (muted washes like bg-muted/50, data-[highlighted]:bg-muted/50) rather than by ornament. Density is real — 13px body text in menus and metadata, 32px-tall sidebar rows — but softened by generous full-round pills and avatars. Motion is calm and purpose-bound: content reveals fade upward, shimmer means \"in progress\", and every shimmering element on screen sweeps in phase.\n\nThis system refuses two worlds: gradient SaaS glitz (no hero gradients, glassy glows, or decorative violet washes — violet is a signal, not a theme) and chat-app urgency theatre (no badges-everywhere, no unread-red alarm, no gamified accents; calm outranks stimulation).",
+    "keyCharacteristics": [
+      "Zinc-neutral chassis, dark-first (.dark ships as the SSR default; mode follows the system)",
+      "One violet action per surface; focus rings and default controls stay neutral",
+      "Flat surfaces separated by hairline borders and muted insets, not shadows",
+      "Compact, bordered, tone-shifted components; rounded-full warmth against rounded-md precision",
+      "Phase-synced shimmer as the universal \"working\" signal"
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "Reintersect Violet marks at most one primary action per surface, applied as an explicit override (bg-brand-600 text-white hover:bg-brand-700) on top of neutral components. It is never a theme color, a background wash, or a decoration; its rarity is the point.",
+        "section": "colors"
+      },
+      {
+        "name": "The Neutral Ring Rule",
+        "body": "Focus rings are always ring-ring (neutral zinc). ring-brand-* does not exist in the codebase and must not be introduced.",
+        "section": "colors"
+      },
+      {
+        "name": "The Small-Type Rule",
+        "body": "Interface chrome tops out at text-sm; larger sizes belong to content headings and dialogs. When a surface needs an in-between voice, it uses 13px — not a new scale step.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Surfaces are flat at rest; borders and bg-muted insets do the separating. A shadow asserts that an element floats above the page — nothing else earns one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reserve Reintersect Violet for the single primary action per surface, using the canonical string bg-brand-600 text-white hover:bg-brand-700 (The One Signal Rule).",
+      "Do separate resting surfaces with borders (border-border, often /70) and bg-muted alpha washes; save shadows for floating layers (The Flat-By-Default Rule).",
+      "Do express interaction as tone shifts — hover:bg-accent, data-[highlighted]:bg-muted/50 — with transition-colors (~150ms).",
+      "Do use rounded-md for controls, rounded-xl for panels, rounded-full for anything identity- or pill-shaped.",
+      "Do use shimmer (phase-synced) for in-progress states and tabular-nums for counters and timers.",
+      "Do design dark-first; the app ships dark and follows the system.",
+      "Do respect prefers-reduced-motion — every signature animation already degrades; new ones must too."
+    ],
+    "donts": [
+      "Don't put violet on focus rings, backgrounds, gradients, or decoration — no ring-brand-*, no violet washes (The Neutral Ring Rule).",
+      "Don't add shadows to resting surfaces or invent new elevation steps.",
+      "Don't introduce new fonts or use Instrument Serif inside the dashboard; it belongs to marketing.",
+      "Don't raise chrome type above text-sm; dense surfaces use 13px, not a new size.",
+      "Don't manufacture urgency — no red unread badges, no attention animations outside the shimmer/reveal family.",
+      "Don't theme by hand: colors go through the semantic tokens (bg-background, text-muted-foreground, …) so light/dark stay free; raw zinc hexes never appear in components."
+    ]
+  }
+}

@@ -145,6 +145,11 @@ describe("annotateSearchResult", () => {
           has_active_connection: false,
           status_message: "Not connected.",
         },
+        {
+          toolkit: "composio_search",
+          has_active_connection: false,
+          status_message: "Ready.",
+        },
       ],
       next_steps_guidance: [],
     },
@@ -156,8 +161,8 @@ describe("annotateSearchResult", () => {
   it("marks workspace-only toolkits connected and explains the auth arg", () => {
     const annotated = decodeSearchResult(annotateSearchResult(searchResult, AUTH_TYPES));
 
-    const [github, posthog, slack] = annotated.data.toolkit_connection_statuses.map((entry) =>
-      decodeStatusEntry(entry),
+    const [github, posthog, slack, webSearch] = annotated.data.toolkit_connection_statuses.map(
+      (entry) => decodeStatusEntry(entry),
     );
 
     expect(github?.auth_type).toBe("both");
@@ -165,6 +170,18 @@ describe("annotateSearchResult", () => {
     expect(posthog?.auth_type).toBe("workspace");
     expect(posthog?.has_active_connection).toBe(true);
     expect(slack?.auth_type).toBeUndefined();
+    expect(webSearch?.toolkit).toBe("web_search");
+    expect(webSearch?.auth_type).toBeUndefined();
+  });
+
+  it("uses the public web-search slug in connected status guidance", () => {
+    const authTypes = new Map([["composio_search", "workspace" as const]]);
+    const annotated = decodeSearchResult(annotateSearchResult(searchResult, authTypes));
+    const webSearch = decodeStatusEntry(annotated.data.toolkit_connection_statuses[3]);
+
+    expect(webSearch?.toolkit).toBe("web_search");
+    expect(webSearch?.status_message).toContain('"web_search"');
+    expect(webSearch?.status_message).not.toMatch(/composio/iu);
   });
 
   it("returns non-search shapes untouched", () => {
