@@ -1,3 +1,15 @@
+diff --git a/dist/Elements/Mermaid.svelte b/dist/Elements/Mermaid.svelte
+--- a/dist/Elements/Mermaid.svelte
++++ b/dist/Elements/Mermaid.svelte
+@@ -266,7 +266,7 @@
+ </div>
+ 
+ <style>
+-	:global([data-expanded='true']) {
++	:global([data-streamdown-mermaid] > [data-expanded='true']) {
+ 		position: fixed;
+ 		top: 16px;
+ 		left: 16px;
 diff --git a/dist/utils/parse-incomplete-markdown.js b/dist/utils/parse-incomplete-markdown.js
 index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e398bd6899 100644
 --- a/dist/utils/parse-incomplete-markdown.js

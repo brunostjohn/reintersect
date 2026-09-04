@@ -413,6 +413,12 @@ ride the library tokenizer. Tokens route to components through `AGENT_MDX_ENTRIE
 mailto, and renders unknown paired tags as their markdown children through an explicit `mdx`
 fallback snippet.
 
+The `svelte-streamdown` dependency patch scopes Mermaid's fullscreen styles to
+`[data-streamdown-mermaid] > [data-expanded='true']`. Keep that scope when updating the dependency:
+Sonner also sets `data-expanded='true'` on hovered toasts, so an unscoped selector moves update
+prompts into Mermaid's fullscreen position. Diagram expansion must only style the expandable
+child of its own Mermaid container, regardless of stylesheet load order.
+
 The rendered markdown sits in a `tiptapEditor`-classed container, so component chrome that would
 fight that cascade (a Button's link, the Steps and Walkthrough lists, Stat and CTA text) carries
 the `notiptap` class instead of `!important` overrides — `tiptap.css` guards its bare-element
