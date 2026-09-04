@@ -11,6 +11,67 @@ import {
 import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding wizard", () => {
+  for (const scenario of [
+    { name: "owner desktop", domain: `${shortId()}.test`, firstStep: "domain", width: 1280 },
+    { name: "public email owner mobile", domain: "gmail.com", firstStep: "team", width: 390 },
+  ]) {
+    test(`${scenario.name} cannot return to completed setup forms`, async ({
+      browser,
+    }, testInfo) => {
+      const { page, context } = await loginAsBareUser(
+        browser,
+        `owner-${shortId()}@${scenario.domain}`,
+      );
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.setViewportSize({ width: scenario.width, height: 844 });
+
+      await completeProfileSetup({ page, firstName: "Back", lastName: "Boundary" });
+      await expect(page).toHaveURL("/onboarding/workspace");
+      await expect(page.getByRole("button", { name: "Back", exact: true })).toBeHidden();
+
+      await page.goBack();
+      await expect(page).toHaveURL("/onboarding/workspace");
+      await expect(page.getByLabel("Your first name")).toBeHidden();
+      await page.getByLabel("Your workspace's name").fill(`E2E Workspace ${shortId()}`);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+
+      const firstPath = `/onboarding/${scenario.firstStep}`;
+      await expect(page).toHaveURL(firstPath);
+      await expectOnboardingStep(page, 3, scenario.firstStep === "domain" ? 6 : 5);
+      await expect(page.getByRole("button", { name: "Back", exact: true })).toBeHidden();
+      await page.screenshot({ path: testInfo.outputPath("onboarding-boundary.png") });
+
+      await page.goBack();
+      await expect(page).toHaveURL(firstPath);
+      await expect(page.getByLabel("Your workspace's name")).toBeHidden();
+      await page.goForward();
+      await expect(page).toHaveURL(firstPath);
+
+      const nextPath = scenario.firstStep === "domain" ? "/onboarding/team" : "/onboarding/tools";
+      await skipOnboardingStep(page, nextPath);
+      await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(firstPath);
+      await page.goForward();
+      await expect(page).toHaveURL(nextPath);
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(page).toHaveURL(firstPath);
+
+      for (const path of ["/onboarding/you", "/onboarding/workspace"]) {
+        await page.goto(path);
+        await expect(page).toHaveURL(firstPath);
+        await page.reload();
+        await expect(page).toHaveURL(firstPath);
+        await expect(page.getByLabel("Your first name")).toBeHidden();
+        await expect(page.getByLabel("Your workspace's name")).toBeHidden();
+      }
+
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+
   test("an owner with a public email domain never sees the domain step", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser, `e2e-${shortId()}@gmail.com`);
     const visitedPaths: string[] = [];

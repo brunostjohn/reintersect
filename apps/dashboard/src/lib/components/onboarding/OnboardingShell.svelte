@@ -31,7 +31,7 @@
   $effect(() => {
     Option.match(flow.redirectTarget, {
       onNone: () => undefined,
-      onSome: (target) => void goto(target),
+      onSome: (target) => void goto(target, { replaceState: true }),
     });
   });
 </script>
@@ -40,7 +40,7 @@
   <div class={cn("mx-auto flex w-full max-w-md flex-col", className)}>
     <div class="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-3">
       <div class="flex justify-start">
-        {#if !flow.isFirst}
+        {#if flow.canGoBack}
           <button
             type="button"
             class="-ml-2 inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

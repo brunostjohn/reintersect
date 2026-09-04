@@ -6,10 +6,12 @@ import {
   completeProfileSetup,
   completeWorkspaceSetup,
   createTestWorkspace,
+  expectOnboardingStep,
   getCurrentWorkspaceName,
   loginAsBareUser,
   requestOTPForNewEmail,
   shortId,
+  skipOnboardingStep,
 } from "$e2e/fixtures";
 import { test } from "$e2e/fixtures/users";
 
@@ -30,6 +32,15 @@ test.describe("joining a workspace by email domain", () => {
     await completeOTP(joiner.page);
 
     await completeProfileSetup({ page: joiner.page, firstName: "Domain", lastName: "Joiner" });
+    await expectOnboardingStep(joiner.page, 2, 3);
+    await expect(joiner.page.getByRole("button", { name: "Back", exact: true })).toBeHidden();
+    await joiner.page.goBack();
+    await expect(joiner.page).toHaveURL("/onboarding/plan");
+    await expectOnboardingStep(joiner.page, 2, 3);
+    await expect(joiner.page.getByLabel("Your first name")).toBeHidden();
+    await skipOnboardingStep(joiner.page, "/onboarding/tools");
+    await joiner.page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(joiner.page).toHaveURL("/onboarding/plan");
     await completeJoinerOnboarding(joiner.page);
 
     await expect(joiner.page).toHaveURL("/circles/general");

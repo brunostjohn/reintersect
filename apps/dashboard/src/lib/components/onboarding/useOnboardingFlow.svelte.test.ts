@@ -129,20 +129,36 @@ describe("OnboardingFlowState", () => {
     cleanup();
   });
 
-  it("moves a public email owner back from team to workspace", () => {
-    const { cleanup, state } = createState({
-      pathname: "/onboarding/team",
-      usesPublicEmailDomain: true,
-    });
+  it.each([
+    { pathname: "/onboarding/you" },
+    { pathname: "/onboarding/workspace", memberId: "" },
+    { pathname: "/onboarding/domain" },
+    { pathname: "/onboarding/team", usesPublicEmailDomain: true },
+    { pathname: "/onboarding/plan", role: "member" },
+    { pathname: "/onboarding/plan", sync: false },
+    { pathname: "/onboarding/join-offer" },
+  ])("blocks Back at an unavailable boundary: %j", (options) => {
+    const { cleanup, state } = createState(options);
 
+    expect(state.canGoBack).toBe(false);
     state.back();
 
-    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_back_clicked", {
-      step: "team",
-      flow: "owner",
-      step_index: 2,
-    });
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/workspace");
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.goto).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it.each([
+    { pathname: "/onboarding/team", previous: "/onboarding/domain" },
+    { pathname: "/onboarding/tools", usesPublicEmailDomain: true, previous: "/onboarding/team" },
+    { pathname: "/onboarding/tools", role: "member", previous: "/onboarding/plan" },
+  ])("allows Back between optional steps: %j", ({ previous, ...options }) => {
+    const { cleanup, state } = createState(options);
+
+    expect(state.canGoBack).toBe(true);
+    state.back();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(previous);
     cleanup();
   });
 
@@ -267,16 +283,16 @@ describe("OnboardingFlowState", () => {
   });
 
   it("reports the step someone steps back from", () => {
-    const { cleanup, state } = createState({ pathname: "/onboarding/domain" });
+    const { cleanup, state } = createState({ pathname: "/onboarding/team" });
 
     state.back();
 
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_back_clicked", {
-      step: "domain",
+      step: "team",
       flow: "owner",
-      step_index: 2,
+      step_index: 3,
     });
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/workspace");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/domain");
     cleanup();
   });
 

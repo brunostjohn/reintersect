@@ -78,6 +78,13 @@ export class OnboardingFlowState {
   );
   readonly #awaitingRole = $derived(!(this.#roleKnown || this.#roleFreeStep));
   readonly #canAdvance = $derived(!this.#awaitingRole && Option.isSome(this.#current));
+  readonly #backStep = $derived(
+    this.#current.pipe(
+      Option.filter(() => this.#roleKnown),
+      Option.flatMap((step) => previousStep(this.#steps, step.slug)),
+      Option.filter((step) => !step.required),
+    ),
+  );
   readonly #redirectTarget = $derived.by(() => {
     if (!this.#roleKnown) return Option.none<string>();
 
@@ -134,6 +141,10 @@ export class OnboardingFlowState {
     return this.#canAdvance;
   }
 
+  get canGoBack() {
+    return Option.isSome(this.#backStep);
+  }
+
   get canFinishLater() {
     return this.#hasMember;
   }
@@ -171,7 +182,7 @@ export class OnboardingFlowState {
     const step = Option.getOrUndefined(this.#current);
     if (!step) return;
 
-    const previous = previousStep(this.#steps, step.slug);
+    const previous = this.#backStep;
     if (Option.isNone(previous)) return;
 
     this.#capture("onboarding_back_clicked", step.slug, step.index);

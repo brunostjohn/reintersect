@@ -23,6 +23,8 @@ Owner success: a workspace with a claimed domain, teammates on the way, GitHub c
 
 Every step is skippable except You and Workspace. No wizard progress is persisted: the URL is the source of truth and every completion signal is derived from real data, so a checklist item can never drift from the state it claims. The checklist stays visible on every route until it is complete or dismissed. Steps that already hold their data render the connected state inline, so revisiting is idempotent.
 
+You and Workspace are one-time setup forms. Back is absent when the preceding step is required or the member role is unresolved; it remains available between optional steps. Browser history and direct links to completed required steps redirect to an available step before rendering the form, replacing the invalid history entry. Saved profile and workspace details are edited in Settings.
+
 Refused: gamification (no confetti, points, or streaks), red badges, modal-first steps, feature-tour carousels, invented customer claims, em dashes in copy, a hard-coded agent noun, and "organization" or "team" as tenant nouns.
 
 States each step must carry: team (0 to 50 emails with per-chip rejection reasons), integrations (not connected, waiting with the tab open, connected with an account label, failed with retry, connected by someone else), connectors (suggestion, connecting, connected, failed), provider (none, connecting, connected, stale), domain (claimable, public domain disabled with a reason, claimed elsewhere without naming the other workspace, owner email mismatch), checklist (1 to 7 items, all done, dismissed).

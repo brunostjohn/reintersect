@@ -55,7 +55,6 @@
 
   const { slug, size = "md", class: className }: Props = $props();
 
-  let image = $state<HTMLImageElement>();
   let loaded = $state<LoadedLogo | undefined>();
   let corsBlockedSlug = $state<string | undefined>();
   let failedSlug = $state<string | undefined>();
@@ -127,9 +126,11 @@
       decoding="async"
       class={cn("absolute object-contain transition-opacity duration-150", masked && "opacity-0")}
       {style}
-      bind:this={image}
-      onload={() => {
-        if (slug === undefined || image === undefined) return;
+      onload={(event) => {
+        if (slug === undefined) return;
+
+        const image = event.currentTarget;
+        if (!(image instanceof HTMLImageElement)) return;
 
         const measured = profileToolkitLogo(slug, image);
 

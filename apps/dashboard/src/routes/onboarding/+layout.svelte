@@ -2,9 +2,9 @@
   import type { Snippet } from "svelte";
   import type { AuthContext } from "$lib/components/authGuard/types";
   import { onMount, setContext } from "svelte";
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { page } from "$app/state";
+  import { navigating, page } from "$app/state";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import {
@@ -43,9 +43,6 @@
     latchedData = data;
   };
 
-  beforeNavigate(() => {
-    latchGuardData(authQuery.data);
-  });
   afterNavigate(() => {
     latchGuardData(authQuery.data);
   });
@@ -98,6 +95,16 @@
     return inviteId ?? (typeof stateInviteId === "string" ? stateInviteId : undefined);
   };
 
+  const routeDecision = $derived(
+    getOnboardingRouteDecision(latchedData, page.url.pathname, getPendingInviteId()),
+  );
+
+  $effect(() => {
+    if (!redirectChecked || navigating.to || routeDecision.status === "ready") return;
+
+    void goto(resolve(routeDecision.targetPath), { replaceState: true });
+  });
+
   const checkRedirect = async () => {
     try {
       const result = await authQuery.refetch();
@@ -115,7 +122,7 @@
         return;
       }
 
-      await goto(resolve(decision.targetPath));
+      await goto(resolve(decision.targetPath), { replaceState: true });
       if (decision.targetPath.startsWith("/onboarding/")) redirectChecked = true;
     } catch {
       await goto(resolve("/auth"));
@@ -131,7 +138,7 @@
 
 <svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
-{#if redirectChecked}
+{#if redirectChecked && routeDecision.status === "ready"}
   <UserPreferencesProvider>
     <div class="flex h-dvh w-full flex-col overflow-y-auto overscroll-contain">
       {@render children()}
