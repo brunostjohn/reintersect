@@ -29,7 +29,7 @@
   const reactMutate = (emoji: string) => {
     analytics.capture("post_reaction_selected", {
       action: "add",
-      circle_id: post.teamId,
+      target_circle_id: post.teamId,
       emoji,
       post_id: post.id,
       source: "reaction_chip",
@@ -47,7 +47,7 @@
   const unreactMutate = (emoji: string) => {
     analytics.capture("post_reaction_selected", {
       action: "remove",
-      circle_id: post.teamId,
+      target_circle_id: post.teamId,
       emoji,
       post_id: post.id,
       source: "reaction_chip",

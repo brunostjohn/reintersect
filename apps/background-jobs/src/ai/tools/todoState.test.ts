@@ -1,7 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
-import { clearCompletedTodos, promoteNextPending, type TodoList } from "./todoState";
+import {
+  captureCompletedTodos,
+  clearCompletedTodos,
+  promoteNextPending,
+  type TodoList,
+  writeTodos,
+} from "./todoState";
 
 const todo = (id: string, status: "pending" | "in_progress" | "completed") => ({
   id,
@@ -61,7 +68,10 @@ describe("clearCompletedTodos", () => {
       yield* clearCompletedTodos("conversation-1");
 
       expect(fixture.writes).toStrictEqual([
-        { where: { id: "conversation-1" }, data: { todos: [] } },
+        {
+          where: { id: "conversation-1" },
+          data: { todos: [], todoListVersion: expect.any(String), todoListCompletedAt: null },
+        },
       ]);
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -85,4 +95,83 @@ describe("clearCompletedTodos", () => {
       expect(fixture.writes).toHaveLength(0);
     }).pipe(Effect.provide(fixture.layer));
   });
+});
+
+describe("completed todo analytics", () => {
+  it.effect(
+    "claims each persisted list version once across completion, reordering and text edits",
+    () => {
+      const rows = new Map<
+        string,
+        { todos: TodoList; todoListVersion: string | null; todoListCompletedAt: Date | null }
+      >([["conversation", { todos: [], todoListVersion: null, todoListCompletedAt: null }]]);
+      const captures: Array<{ properties: Record<string, unknown>; options: { timestamp: Date } }> =
+        [];
+      const layer = Layer.mergeAll(
+        Layer.succeed(CurrentUser, { memberId: "member", orgId: "workspace", userId: "user" }),
+        Layer.succeed(PrismaService, {
+          memberAgentConversation: {
+            findUnique: () => Effect.sync(() => rows.get("conversation")),
+            update: ({ data }: { data: Record<string, unknown> }) =>
+              Effect.sync(() => {
+                const current = rows.get("conversation");
+                if (!current) throw new Error("Fixture row missing");
+                Object.assign(current, data);
+                return rows.get("conversation");
+              }),
+            updateMany: ({
+              where,
+              data,
+            }: {
+              where: { todoListVersion: string };
+              data: { todoListCompletedAt: Date };
+            }) =>
+              Effect.sync(() => {
+                const row = rows.get("conversation");
+                if (!row) throw new Error("Fixture row missing");
+                if (row.todoListCompletedAt || row.todoListVersion !== where.todoListVersion)
+                  return { count: 0 };
+                Object.assign(row, data);
+                return { count: 1 };
+              }),
+          },
+        } as unknown as PrismaService),
+        Layer.succeed(AnalyticsService, {
+          forSubject: () => ({
+            capture: (
+              _event: string,
+              properties: Record<string, unknown>,
+              options: { timestamp: Date },
+            ) => Effect.sync(() => captures.push({ properties, options })),
+          }),
+        } as unknown as AnalyticsService),
+      );
+
+      return Effect.gen(function* () {
+        yield* writeTodos("conversation", [todo("a", "pending"), todo("b", "pending")]);
+        yield* captureCompletedTodos("conversation", [todo("a", "pending")]);
+        expect(captures).toHaveLength(0);
+
+        const completed = [todo("a", "completed"), todo("b", "completed")];
+        yield* writeTodos("conversation", completed);
+        yield* captureCompletedTodos("conversation", completed);
+        const timestamp = rows.get("conversation")?.todoListCompletedAt;
+        yield* writeTodos("conversation", [
+          todo("b", "completed"),
+          { ...todo("a", "completed"), title: "Edited" },
+        ]);
+        yield* captureCompletedTodos("conversation", completed);
+        yield* writeTodos("conversation", [todo("a", "pending"), todo("b", "completed")]);
+        yield* writeTodos("conversation", completed);
+        yield* captureCompletedTodos("conversation", completed);
+        expect(captures).toHaveLength(1);
+        expect(captures[0]?.options.timestamp).toEqual(timestamp);
+
+        yield* writeTodos("conversation", [todo("c", "completed")]);
+        yield* captureCompletedTodos("conversation", [todo("c", "completed")]);
+        expect(captures).toHaveLength(2);
+        expect(captures[0]?.properties.$insert_id).not.toEqual(captures[1]?.properties.$insert_id);
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });

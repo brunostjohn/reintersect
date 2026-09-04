@@ -54,7 +54,10 @@ export const recordRefreshFailure = Effect.fn("integrations.recordRefreshFailure
         .capture("connection_refresh_failed", {
           toolkit_slug: integrationToolkitSlug(provider),
           scope: "member",
-          reason,
+          reason:
+            reason === "IntegrationProviderRejectedGrantCause"
+              ? "reauthentication_required"
+              : "provider_unavailable",
         }),
   });
 });

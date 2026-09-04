@@ -1,3 +1,5 @@
+import { currentOnboardingFlowId } from "$lib/analytics/onboardingFlow";
+import { productHeaders } from "$lib/product";
 /// <reference types="@better-auth/core" />
 /// <reference types="@better-fetch/fetch" />
 /// <reference types="better-call" />
@@ -42,6 +44,13 @@ export const auth = createAuthClient({
     inferAdditionalFields<Auth>(),
   ],
   fetchOptions: {
+    headers: productHeaders(),
+    onRequest: (request) => {
+      const onboardingFlowId = currentOnboardingFlowId();
+      if (onboardingFlowId)
+        request.headers.set("x-reintersect-onboarding-flow-id", onboardingFlowId);
+      return request;
+    },
     onError: ({ error, request, response }) => {
       if (error.status === 0) return;
 

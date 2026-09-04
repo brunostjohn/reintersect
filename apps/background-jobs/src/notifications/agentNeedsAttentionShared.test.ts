@@ -4,7 +4,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { agentConversationViewingRedisKey } from "@reintersect/effect/schema";
 import { Composio, RedisClientService as RedisClient } from "@reintersect/effect/services";
-import { RedisTestLayer, S3TestLayer, WebPushTestLayer } from "@reintersect/effect/test";
+import {
+  AnalyticsTestLayer,
+  RedisTestLayer,
+  S3TestLayer,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
 import { Clock, Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { AgentNeedsAttentionSharedNotification } from "#notifications/agentNeedsAttentionShared";
@@ -145,6 +150,7 @@ const NotificationTestLayer = (
   composioLayer: Layer.Layer<Composio> = makeComposioLayer(),
 ) =>
   Layer.mergeAll(
+    AnalyticsTestLayer,
     prismaLayer,
     composioLayer,
     KeyValueStore.layerMemory,

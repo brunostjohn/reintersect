@@ -1,13 +1,26 @@
 import type { SessionSchema, UserSchema } from "#middleware/auth/definition";
 import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
 import { sql } from "@reintersect/database/drizzle";
+import { CurrentProduct, normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import {
   Drizzle,
   type DrizzleService,
   makeRedisKeyValueStoreKey,
   RedisClientService,
 } from "@reintersect/effect/services";
-import { Cache, Data, Duration, Effect, Equal, Exit, Hash, Layer, Option, Schema } from "effect";
+import {
+  Cache,
+  Data,
+  Duration,
+  Effect,
+  Equal,
+  Exit,
+  FiberRef,
+  Hash,
+  Layer,
+  Option,
+  Schema,
+} from "effect";
 import { DbError, UnauthorizedError } from "#errors/index";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
 import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "#middleware/org/definition";
@@ -153,7 +166,12 @@ export const OrgMiddlewareImpl = (
       yield* Effect.annotateCurrentSpan("member.id", found.member.id);
       yield* Effect.annotateCurrentSpan("member.role", found.member.role);
 
-      return found;
+      const product = headers
+        ? normalizeProduct(headers[PRODUCT_HEADER])
+        : yield* FiberRef.get(CurrentProduct);
+      yield* FiberRef.set(CurrentProduct, product);
+
+      return new OrgAndMember({ ...found, product });
     },
     Effect.onError((error) => Effect.logDebug("Error in OrgMiddleware", { cause: error })),
   );

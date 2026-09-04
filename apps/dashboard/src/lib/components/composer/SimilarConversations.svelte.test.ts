@@ -74,17 +74,16 @@ describe("SimilarConversations", () => {
 
     expect(mocks.capture).toHaveBeenCalledTimes(2);
     expect(mocks.capture).toHaveBeenNthCalledWith(1, "similar_conversations_shown", {
-      circle_id: "circle-1",
+      target_circle_id: "circle-1",
       result_count: 2,
-      results: [
-        { post_id: "first", post_circle_id: "circle-1", rank: 0, ranking_score: 0.9 },
-        { post_id: "second", post_circle_id: "circle-1", rank: 1, ranking_score: 0.8 },
-      ],
+      newly_shown_count: 2,
+      best_ranking_score: 0.9,
     });
     expect(mocks.capture).toHaveBeenNthCalledWith(2, "similar_conversations_shown", {
-      circle_id: "circle-1",
+      target_circle_id: "circle-1",
       result_count: 2,
-      results: [{ post_id: "third", post_circle_id: "circle-1", rank: 1, ranking_score: 0.7 }],
+      newly_shown_count: 1,
+      best_ranking_score: 0.7,
     });
   });
 });

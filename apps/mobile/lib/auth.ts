@@ -10,7 +10,6 @@ import { stripeClient } from "@better-auth/stripe/client";
 import { API_URL } from "@lib/constants";
 import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
-import { captureException, withScope } from "@sentry/react-native";
 import {
   customSessionClient,
   emailOTPClient,
@@ -19,6 +18,7 @@ import {
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import * as SecureStore from "expo-secure-store";
+import { AUTH_FETCH_OPTIONS } from "./authFetchOptions";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
@@ -44,27 +44,5 @@ export const auth = createAuthClient({
     inferAdditionalFields<Auth>(),
     customSessionClient<Auth>(),
   ],
-  fetchOptions: {
-    onError: ({ error, request, response }) => {
-      if (error.status === 0) return;
-
-      withScope((scope) => {
-        scope.setContext("authRequest", {
-          requestUrl: request.url,
-        });
-
-        scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
-
-        const msg = error.statusText ?? error.message ?? "Unknown error";
-
-        if (!msg.includes("No error message"))
-          captureException(new Error(msg, { cause: error }), {
-            extra: {
-              request,
-              response,
-            },
-          });
-      });
-    },
-  },
+  fetchOptions: AUTH_FETCH_OPTIONS,
 });

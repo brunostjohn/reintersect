@@ -5,10 +5,12 @@ import NotificationNavigationMessageListener from "$lib/components/notifications
 
 const mocks = vi.hoisted(() => ({
   goto: vi.fn(),
+  capture: vi.fn(),
   refetchQueries: vi.fn(),
   setActive: vi.fn(),
 }));
 
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$lib/authClient", () => ({
   auth: { organization: { setActive: mocks.setActive } },
@@ -50,6 +52,9 @@ describe("NotificationNavigationMessageListener", () => {
       new MessageEvent("message", {
         data: {
           type: "openNotification",
+          notificationId: "notification-1",
+          notificationType: "new-direct-message",
+          channel: "web_push",
           organizationId: "organization-2",
           targetPath: "/people/member-2",
         },
@@ -58,6 +63,11 @@ describe("NotificationNavigationMessageListener", () => {
 
     await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledOnce());
 
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("notification_opened", {
+      notification_id: "notification-1",
+      notification_type: "new-direct-message",
+      channel: "web_push",
+    });
     expect(mocks.setActive).toHaveBeenCalledExactlyOnceWith({
       organizationId: "organization-2",
       fetchOptions: { throw: true },

@@ -87,9 +87,9 @@ describe("useExecutePost", () => {
       posthogSessionId: "posthog-session-1",
       note,
     });
-    expect(mocks.capture).toHaveBeenCalledWith("post_execute_started", {
+    expect(mocks.capture).toHaveBeenCalledWith("post_execute_submitted", {
       post_id: "post-id",
-      circle_id: "team-id",
+      target_circle_id: "team-id",
       conversation_id: "conversation-id",
       model_id: "gpt-5.5",
       model_provider: "OpenAICodex",

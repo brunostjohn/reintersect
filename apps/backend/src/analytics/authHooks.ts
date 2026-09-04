@@ -1,11 +1,14 @@
 import type { Subscription as StripeSubscription } from "@better-auth/stripe";
+import type { AnalyticsProduct } from "@reintersect/effect/product";
 import type { AnalyticsSubject, BackendAnalyticsEvent } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { runAndIgnoreFailure } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
-import { Cause, Duration, Effect, Option, Schema } from "effect";
+import { Cause, Effect, Option } from "effect";
 import { ReintersectRuntime } from "#effects";
+import { recordApiKeyLifecycle } from "./apiKeyLifecycle";
+import { recordUserSignup } from "./userLifecycle";
 
 const runAnalytics = (effect: Effect.Effect<void, unknown, AnalyticsService | PrismaService>) =>
   runAndIgnoreFailure(
@@ -30,43 +33,22 @@ const capture = <E extends BackendAnalyticsEvent>(
     }),
   );
 
-const emailDomain = (email: string | undefined) => email?.split("@")[1] ?? "unknown";
+export const captureUserSignedUp = (user: Parameters<typeof recordUserSignup>[0]) =>
+  runAnalytics(recordUserSignup(user));
 
-export const captureUserSignedUp = (user: { id: string; email?: string }) =>
-  capture({ userId: user.id }, "user_signed_up", {
-    signup_method: "email_otp",
-    email_domain: emailDomain(user.email),
-    $set_once: { first_signed_up_at: new Date() },
-  });
-
-export const captureUserLoggedIn = (options: { userId: string; orgId?: string }) =>
-  capture({ orgId: options.orgId, userId: options.userId }, "user_logged_in", {});
-
-const ApiKeyCreateShapeSchema = Schema.Struct({
-  expiresIn: Schema.NullOr(Schema.Number),
-  metadata: Schema.Struct({ access: Schema.String }),
-});
-
-const decodeApiKeyCreateShape = Schema.decodeUnknownOption(ApiKeyCreateShapeSchema);
-
-const apiKeyExpiresIn = (expiresIn: number | null) =>
-  expiresIn === null ? "never" : `${Duration.toDays(Duration.seconds(expiresIn))}d`;
-
-export const captureApiKeyCreated = (options: { body: unknown; userId: string }) =>
+export const captureUserLoggedIn = (options: {
+  userId: string;
+  orgId?: string;
+  product?: AnalyticsProduct;
+}) =>
   capture(
-    { userId: options.userId },
-    "api_key_created",
-    Option.match(decodeApiKeyCreateShape(options.body), {
-      onNone: () => ({}),
-      onSome: (shape) => ({
-        access: shape.metadata.access,
-        expires_in: apiKeyExpiresIn(shape.expiresIn),
-      }),
-    }),
+    { orgId: options.orgId, userId: options.userId, product: options.product },
+    "user_logged_in",
+    {},
   );
 
-export const captureApiKeyRevoked = (options: { userId: string }) =>
-  capture({ userId: options.userId }, "api_key_revoked", {});
+export const captureApiKeyLifecycle = (options: Parameters<typeof recordApiKeyLifecycle>[0]) =>
+  runAnalytics(recordApiKeyLifecycle(options));
 
 const captureForWorkspace = <E extends BackendAnalyticsEvent>(
   organizationId: string,
@@ -98,7 +80,7 @@ const captureForWorkspace = <E extends BackendAnalyticsEvent>(
 
 export const captureWorkspaceDeleted = (organizationId: string) =>
   captureForWorkspace(organizationId, "workspace_deleted", {
-    workspace_id: organizationId,
+    target_workspace_id: organizationId,
     $insert_id: `workspace-deleted-${organizationId}`,
   });
 
@@ -113,7 +95,7 @@ export const captureSubscriptionCreated = (subscription: StripeSubscription) => 
     isTrial ? "trial_started" : "subscription_created",
     {
       plan: subscription.plan,
-      workspace_id: subscription.referenceId,
+      target_workspace_id: subscription.referenceId,
       billing_interval: subscription.billingInterval,
       seats: subscription.seats,
       $insert_id: `${isTrial ? "trial" : "subscription"}-created-${subscription.id}`,
@@ -126,7 +108,7 @@ export const captureSubscriptionUpdated = (subscription: StripeSubscription) => 
   if (subscription.status === "canceled" || subscription.cancelAtPeriodEnd) {
     return captureForWorkspace(subscription.referenceId, "subscription_cancelled", {
       plan: subscription.plan,
-      workspace_id: subscription.referenceId,
+      target_workspace_id: subscription.referenceId,
       cancel_at_period_end: !!subscription.cancelAtPeriodEnd,
       $insert_id: `subscription-cancelled-${subscription.id}-${subscription.status}`,
     });
@@ -135,7 +117,7 @@ export const captureSubscriptionUpdated = (subscription: StripeSubscription) => 
   if (isConverted(subscription)) {
     return captureForWorkspace(subscription.referenceId, "subscription_converted", {
       plan: subscription.plan,
-      workspace_id: subscription.referenceId,
+      target_workspace_id: subscription.referenceId,
       billing_interval: subscription.billingInterval,
       seats: subscription.seats,
       $insert_id: `subscription-converted-${subscription.referenceId}`,

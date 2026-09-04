@@ -20,7 +20,10 @@ const WorkspaceRPCProtocol = RpcClient.layerProtocolHttp({
       HttpClient.mapRequest((request) => {
         const cookie = auth.getCookie();
 
-        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+        return request.pipe(
+          HttpClientRequest.setHeader("cookie", cookie),
+          HttpClientRequest.setHeader("x-reintersect-product", "mobile"),
+        );
       }),
     ),
 }).pipe(
@@ -47,7 +50,10 @@ const InviteRPCProtocol = RpcClient.layerProtocolHttp({
       HttpClient.mapRequest((request) => {
         const cookie = auth.getCookie();
 
-        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+        return request.pipe(
+          HttpClientRequest.setHeader("cookie", cookie),
+          HttpClientRequest.setHeader("x-reintersect-product", "mobile"),
+        );
       }),
     ),
 }).pipe(
@@ -74,7 +80,10 @@ const MemberRPCProtocol = RpcClient.layerProtocolHttp({
       HttpClient.mapRequest((request) => {
         const cookie = auth.getCookie();
 
-        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+        return request.pipe(
+          HttpClientRequest.setHeader("cookie", cookie),
+          HttpClientRequest.setHeader("x-reintersect-product", "mobile"),
+        );
       }),
     ),
 }).pipe(
@@ -101,7 +110,10 @@ const OrganisationRPCProtocol = RpcClient.layerProtocolHttp({
       HttpClient.mapRequest((request) => {
         const cookie = auth.getCookie();
 
-        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+        return request.pipe(
+          HttpClientRequest.setHeader("cookie", cookie),
+          HttpClientRequest.setHeader("x-reintersect-product", "mobile"),
+        );
       }),
     ),
 }).pipe(

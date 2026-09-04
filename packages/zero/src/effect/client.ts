@@ -13,7 +13,9 @@ import type {
   MutatorDefinitionTypes,
 } from "@reintersect/database/zero/internals";
 import type { schema } from "#schema";
+import type { ServerZeroMutatorRuntime } from "#server/types";
 import { createTransactionLayer } from "@reintersect/effect/clientServices";
+import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
 import { Effect, Schema as EffectSchema } from "effect";
 
 type LiveSchema = typeof schema;
@@ -56,9 +58,19 @@ export const defineEffectMutator = <
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>
-  > = async (options: RunMutatorOptions<TOutput, TContext, TSchema, TWrappedTransaction>) => {
+  > = async (
+    options: RunMutatorOptions<TOutput, TContext, TSchema, TWrappedTransaction>,
+    runtime?: ServerZeroMutatorRuntime<unknown>,
+  ) => {
     const args = decode(options.args);
-    const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
+    const runnable = mutator({
+      args,
+      ctx: {
+        ...(options.ctx as DefaultContext),
+        product: runtime?.product ?? mutationProduct(options.args),
+      },
+    }).pipe(
+      Effect.locally(CurrentProduct, runtime?.product ?? mutationProduct(options.args)),
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       Effect.scoped,
       Effect.catchIf(
@@ -101,7 +113,7 @@ export const defineEffectMutator = <
     effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
   } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
-    validator: EffectSchema.standardSchemaV1(validator),
+    validator: EffectSchema.standardSchemaV1(validator, { onExcessProperty: "preserve" }),
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
       TInput,
       TOutput,

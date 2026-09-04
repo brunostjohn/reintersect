@@ -79,7 +79,7 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
         yield* scheduleCircleSync(teamUpdated.id);
 
         yield* session.capture("circle_banner_updated", {
-          circle_id: teamUpdated.id,
+          target_circle_id: teamUpdated.id,
           $set_once: { first_circle_banner_updated_at: new Date() },
         });
       },

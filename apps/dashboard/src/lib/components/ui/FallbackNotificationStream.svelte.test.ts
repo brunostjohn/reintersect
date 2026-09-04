@@ -332,7 +332,7 @@ describe("FallbackNotificationStream", () => {
       "notification-1",
     ]);
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
-      "/open-notification?notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
+      "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=browser&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
     );
   });
 });

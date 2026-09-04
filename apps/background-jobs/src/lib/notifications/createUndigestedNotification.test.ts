@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { Cause, Effect, Exit, Layer, Schema } from "effect";
 import { vi } from "vitest";
 import { createUndigestedNotification } from "./createUndigestedNotification";
@@ -61,7 +62,10 @@ describe("createUndigestedNotification", () => {
     );
     const prismaLayer = Layer.succeed(PrismaService, {
       member: {
-        findMany: () => Effect.succeed([{ id: "muted-member", organizationId: "organization-id" }]),
+        findMany: () =>
+          Effect.succeed([
+            { id: "muted-member", userId: "muted-user", organizationId: "organization-id" },
+          ]),
       },
       notification: { createManyAndReturn },
     } as never);
@@ -89,6 +93,6 @@ describe("createUndigestedNotification", () => {
       expect(createManyAndReturn).toHaveBeenCalledWith({
         data: [expect.objectContaining({ memberId: "muted-member" })],
       });
-    }).pipe(Effect.provide(prismaLayer));
+    }).pipe(Effect.provide(Layer.merge(prismaLayer, AnalyticsTestLayer)));
   });
 });

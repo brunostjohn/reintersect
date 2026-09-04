@@ -9,7 +9,12 @@ export class APIClient extends Effect.Service<APIClient>()(
   {
     dependencies: [
       FetchHttpClient.layer.pipe(
-        Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
+        Layer.provide(
+          Layer.succeed(FetchHttpClient.RequestInit, {
+            credentials: "include",
+            headers: { "x-reintersect-product": "mobile" },
+          }),
+        ),
       ),
     ],
     effect: HttpApiClient.make(Api, {

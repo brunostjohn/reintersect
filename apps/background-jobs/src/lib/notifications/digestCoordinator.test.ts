@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
+  AnalyticsTestLayer,
   observeRedisPublications,
   RedisTestLayer,
   runRedisCommand,
@@ -144,7 +145,15 @@ describe("coordinateDigestEvent", () => {
       expect(scheduledJobs[0]?.opts.delay).toBe(300_000);
       expect(prisma.notifications.size).toBe(1);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          queueLayer,
+          prisma.layer,
+        ),
+      ),
     );
   });
 
@@ -172,7 +181,15 @@ describe("coordinateDigestEvent", () => {
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          queueLayer,
+          prisma.layer,
+        ),
+      ),
     );
   });
 
@@ -197,7 +214,15 @@ describe("coordinateDigestEvent", () => {
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          queueLayer,
+          prisma.layer,
+        ),
+      ),
     );
   });
 
@@ -232,7 +257,15 @@ describe("coordinateDigestEvent", () => {
       expect(schedulingAttempts).toBe(2);
       expect(prisma.notifications.size).toBe(2);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          queueLayer,
+          prisma.layer,
+        ),
+      ),
     );
   });
 
@@ -273,7 +306,15 @@ describe("coordinateDigestEvent", () => {
         digestRecipientScopeId(makeDigestScope("new-post-subreply", "post-1"), "member-1"),
       );
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          queueLayer,
+          prisma.layer,
+        ),
+      ),
     );
   });
 });

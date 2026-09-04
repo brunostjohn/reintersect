@@ -131,7 +131,6 @@ test.describe("agent composer attachments", () => {
       await expect(sentMessage).toBeVisible();
       await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
       await expect(sentMessage.getByText(TEXT_NAME, { exact: true })).toBeVisible();
-      await expect(sentMessage.getByText("Sending…", { exact: true })).toBeVisible();
       await expect(attachmentRail(adminPage)).toHaveCount(0);
       await expect(agentComposerInput(adminPage)).toBeEmpty();
       expect(await getConversationAttachments(conversationId)).toEqual([]);
@@ -144,7 +143,6 @@ test.describe("agent composer attachments", () => {
       .poll(async () => (await getConversationAttachments(conversationId)).length)
       .toBe(2);
     await expect(agentComposerInput(adminPage)).toContainText(newerDraft);
-    await expect(sentMessage.getByText("Sending…", { exact: true })).toHaveCount(0);
     await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
   });
 

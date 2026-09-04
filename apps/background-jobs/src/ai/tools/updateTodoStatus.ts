@@ -1,10 +1,12 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, pipe, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { EntityId, withSafeToolFailure } from "#ai/tools/lib";
 import {
+  captureCompletedTodos,
   promoteNextPending,
   readTodos,
   TodoToolResultSchema,
@@ -24,7 +26,7 @@ export const UpdateTodoStatus = Tool.make("UpdateTodoStatus", {
   },
   success: TodoToolResultSchema,
   failure: Schema.Any,
-  dependencies: [PrismaService, AgentConversationContext],
+  dependencies: [PrismaService, AgentConversationContext, AnalyticsService, CurrentUser],
 })
   .annotate(Tool.Title, "Update Todo Status")
   .annotate(Tool.Readonly, false)
@@ -41,34 +43,36 @@ export const UpdateTodoStatusLive = Effect.fn("ai.UpdateTodoStatusLive")(functio
 
   return yield* todoSemaphore
     .withPermits(1)(
-      db.$transaction(
-        Effect.gen(function* () {
-          const todos = yield* readTodos(conversationId);
+      db
+        .$transaction(
+          Effect.gen(function* () {
+            const todos = yield* readTodos(conversationId);
 
-          if (!Array.some(todos, (todo) => todo.id === id)) {
-            return { todos, note: "No todo with that id exists; the list is unchanged." };
-          }
+            if (!Array.some(todos, (todo) => todo.id === id)) {
+              return { todos, note: "No todo with that id exists; the list is unchanged." };
+            }
 
-          const written = yield* writeTodos(
-            conversationId,
-            promoteNextPending(
-              pipe(
-                todos,
-                Array.map((todo) => {
-                  if (todo.id === id) return { ...todo, status };
-                  if (status === "in_progress" && todo.status === "in_progress") {
-                    return { ...todo, status: "pending" as const };
-                  }
+            const written = yield* writeTodos(
+              conversationId,
+              promoteNextPending(
+                pipe(
+                  todos,
+                  Array.map((todo) => {
+                    if (todo.id === id) return { ...todo, status };
+                    if (status === "in_progress" && todo.status === "in_progress") {
+                      return { ...todo, status: "pending" as const };
+                    }
 
-                  return todo;
-                }),
+                    return todo;
+                  }),
+                ),
               ),
-            ),
-          );
+            );
 
-          return { todos: written };
-        }),
-      ),
+            return { todos: written };
+          }),
+        )
+        .pipe(Effect.tap(({ todos }) => captureCompletedTodos(conversationId, todos))),
     )
     .pipe(withSafeToolFailure);
 });

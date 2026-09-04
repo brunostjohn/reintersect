@@ -1,4 +1,7 @@
-import type { AnalyticsSession } from "@reintersect/effect/services";
+import type {
+  AnalyticsSession,
+  BackendAnalyticsEventProperties,
+} from "@reintersect/effect/services";
 import type { IntegrationProviderValue } from "#schema/integrations";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import {
@@ -113,7 +116,7 @@ const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(f
 }: CompleteGithubInstallOptions) {
   const integrations = yield* Integrations;
 
-  const installFailed = (reason: string) =>
+  const installFailed = (reason: BackendAnalyticsEventProperties["connection_failed"]["reason"]) =>
     session
       .capture("connection_failed", { toolkit_slug: GITHUB_SLUG, scope: "workspace", reason })
       .pipe(Effect.as(landing({ reason, provider: GITHUB_SLUG })));

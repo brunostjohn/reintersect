@@ -62,9 +62,9 @@ describe("useStartPostDecision", () => {
       anchorReplyId: "reply-id",
       resolutionNote: null,
     });
-    expect(mocks.capture).toHaveBeenCalledWith("decision_requested", {
+    expect(mocks.capture).toHaveBeenCalledWith("decision_request_submitted", {
       post_id: "post-id",
-      circle_id: "team-id",
+      target_circle_id: "team-id",
       source: "reply_menu",
       mode: "reply_and_resolve",
       has_resolution_note: false,
@@ -89,9 +89,9 @@ describe("useStartPostDecision", () => {
       resolutionNote: { type: "doc" },
     });
 
-    expect(mocks.capture).toHaveBeenCalledWith("decision_requested", {
+    expect(mocks.capture).toHaveBeenCalledWith("decision_request_submitted", {
       post_id: "post-id",
-      circle_id: "team-id",
+      target_circle_id: "team-id",
       source: "retry",
       mode: "retry",
       has_resolution_note: true,

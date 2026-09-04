@@ -236,3 +236,36 @@ remove legacy markers older than that window before deploying the new worker.
   the initial page; filtered and paged queries remain demand-driven.
 - Add tests for recipient selection and visibility.
 - Update `/recipes/add-notification` when the workflow changes.
+
+
+## Product analytics
+
+`notification_created` is captured after each durable recipient row commits, including muted
+recipients and initial episode rows. The recipient owns the event. `notification_sent` records
+Web Push provider acceptance, never realtime publication or local display. Both carry the durable
+`notification_id`, a closed `notification_type`, and stable PostHog event UUIDs and timestamps. Creation uses the committed row creation time.
+The first accepted Web Push timestamp is persisted in `Notification.deliveredAt[0]` using a
+conditional write that leaves the episode content revision unchanged. Repeated accepted sends
+reuse that time. Transport-only ephemeral alerts also emit provider-accepted `notification_sent` with
+`ephemeral: true`, the current acceptance timestamp, and no logical insertion key. Each actual
+accepted attempt is a separate send; they never emit `notification_created`. Durable notifications
+use `ephemeral: false`, and durable creation-to-send conversion filters on that value. Multiple accepted
+subscriptions for one notification collapse to one Web Push send event for conversion reporting.
+Analytics failures cannot fail persistence or delivery.
+
+Notification navigation carries ID, type and originating channel through a validated intent.
+The shared dashboard navigation function captures `notification_opened` after successful navigation.
+Notification center, toast, browser, desktop and Web Push use distinct channels; focused-client
+service-worker messages preserve `web_push` just like newly opened windows. Missing correlation
+or invalid channels do not produce an open event. Notification content and target URLs are excluded
+from analytics.
+
+Notification queue envelopes persist the initiating `product`. The processor restores it in a
+request-local Effect FiberRef, and digest enqueue captures it again. Concurrent jobs cannot share
+product attribution; jobs without product metadata use `unknown`.
+
+The dashboard notification transport owns compatibility for already displayed OS notifications:
+older persisted browser payloads contain ID, organization and redirect URL but no type. Decode
+those payloads with type `unknown` so focused-client clicks still navigate. This default may be
+removed once pre-remediation OS notifications have expired or been dismissed; canonical typed
+payloads and the stored untyped payload both have focused navigation coverage.

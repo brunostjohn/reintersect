@@ -1,7 +1,7 @@
-import type { AppSurface } from "$lib/analytics/types";
 import { browser, building } from "$app/environment";
 import { analytics } from "$lib/analytics";
 import { posthog } from "$lib/posthog";
+import { getProduct } from "$lib/product";
 
 const SESSION_MARKER_KEY = "reintersect::analytics::appOpenedSession";
 
@@ -21,18 +21,12 @@ const writeMarker = (sessionId: string) => {
   }
 };
 
-const resolveSurface = (isDesktop: boolean): AppSurface => {
-  if (isDesktop) return "desktop";
-  if (window.matchMedia?.("(display-mode: standalone)").matches) return "pwa";
-  return "web";
-};
-
-export const captureAppOpened = (isDesktop: boolean) => {
+export const captureAppOpened = (_isDesktop: boolean) => {
   if (!(browser && !building)) return;
 
   const sessionId = posthog.get_session_id();
   if (!sessionId || readMarker() === sessionId) return;
 
   writeMarker(sessionId);
-  analytics.capture("app_opened", { surface: resolveSurface(isDesktop) });
+  analytics.capture("app_opened", { app_surface: getProduct() });
 };

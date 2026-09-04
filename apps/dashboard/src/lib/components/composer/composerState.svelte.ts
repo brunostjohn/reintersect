@@ -32,7 +32,7 @@ const createComposerState = () => {
         entrypoint === "app_shortcut" || entrypoint === "keyboard_shortcut";
 
       analytics.capture("composer_opened", {
-        circle_id: circleId,
+        target_circle_id: circleId,
         entrypoint,
         ...(openedFromShortcut ? { $set_once: { used_any_shortcut: new Date() } } : {}),
       });

@@ -226,6 +226,7 @@ export const OnboardingApi = HttpApiGroup.make("Onboarding").add(
         Schema.Struct({
           firstName: Schema.String,
           lastName: Schema.String,
+          onboardingFlowId: Schema.optional(Schema.UUID),
           image: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
         }),
       ),

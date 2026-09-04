@@ -18,6 +18,7 @@ import {
   createTransactionLayer,
   type TransactionService,
 } from "@reintersect/effect/clientServices";
+import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
 import { Effect, Schema as EffectSchema, Layer } from "effect";
 import { type LayersProvidedByMainLive, ReintersectRuntime } from "#effects";
 
@@ -82,7 +83,15 @@ export const defineServerEffectMutator = <
   ) => {
     const altRunnable = runtime?.context
       ? decode(options.args).pipe(
-          Effect.flatMap((args) => mutator({ args, ctx: options.ctx as DefaultContext })),
+          Effect.flatMap((args) =>
+            mutator({
+              args,
+              ctx: {
+                ...(options.ctx as DefaultContext),
+                product: runtime?.product ?? mutationProduct(options.args),
+              },
+            }),
+          ),
           Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
           Effect.provide(runtime.context),
           Effect.scoped,
@@ -108,7 +117,15 @@ export const defineServerEffectMutator = <
         )
       : undefined;
     const runnable = decode(options.args).pipe(
-      Effect.flatMap((args) => mutator({ args, ctx: options.ctx as DefaultContext })),
+      Effect.flatMap((args) =>
+        mutator({
+          args,
+          ctx: {
+            ...(options.ctx as DefaultContext),
+            product: runtime?.product ?? mutationProduct(options.args),
+          },
+        }),
+      ),
       Effect.provide(
         Layer.mergeAll(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       ),
@@ -141,7 +158,9 @@ export const defineServerEffectMutator = <
         yield* Effect.logDebug(
           `running server mutator ${mutator.name} with caller runtime ${altRunnable ? "true" : "false"}`,
         );
-        return yield* finalRunnable;
+        return yield* finalRunnable.pipe(
+          Effect.locally(CurrentProduct, runtime?.product ?? mutationProduct(options.args)),
+        );
       }).pipe(
         runtime
           ? (effect) => Effect.withConfigProvider(effect, runtime.configProvider)
@@ -165,7 +184,7 @@ export const defineServerEffectMutator = <
     >;
   } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
-    validator: EffectSchema.standardSchemaV1(validator),
+    validator: EffectSchema.standardSchemaV1(validator, { onExcessProperty: "preserve" }),
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
       TInput,
       TOutput,

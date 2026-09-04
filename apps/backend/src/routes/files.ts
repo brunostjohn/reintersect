@@ -135,7 +135,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
 
         yield* analytics
           .sessionFromAuth({ user, member, org })
-          .capture("file_downloaded", { file_id: file.id });
+          .capture("file_download_url_issued", { file_id: file.id });
 
         return yield* Effect.succeed({ url, fileName: file.fileName, mimeType: file.mimeType });
       }),
@@ -163,6 +163,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
       Effect.fn("files.resolveDownloadLink.handler")(function* ({ path: { shareId } }) {
         const { user } = yield* CurrentSessionAndUser;
         const { getFile } = yield* S3Service;
+
         const file = yield* resolveDownloadLink({ shareId, userId: user.id });
 
         const url = yield* getFile({

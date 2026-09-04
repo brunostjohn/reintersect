@@ -7,7 +7,9 @@ import type {
   NormalizedAnalyticsValue,
 } from "$lib/analytics/types";
 import { browser, building } from "$app/environment";
+import { getOnboardingFlowId } from "$lib/analytics/onboardingFlow";
 import { posthog } from "$lib/posthog";
+import { getProduct } from "$lib/product";
 
 export * from "$lib/analytics/types";
 
@@ -61,6 +63,7 @@ const standardProperties = (): Record<string, AnalyticsPropertyValue> => ({
   environment: analyticsEnvironment,
   member_id: context.memberId,
   surface: "frontend",
+  product: getProduct(),
   user_id: context.userId,
   workspace_id: context.workspaceId,
 });
@@ -76,13 +79,18 @@ export const clearAnalyticsContext = () => {
 const capture = <E extends FrontendAnalyticsEvent>(event: E, ...[properties]: CaptureArgs<E>) => {
   if (!(browser && !building && isDeployed)) return;
 
-  posthog.capture(
-    event,
-    normalizeProperties({
-      ...(properties as FrontendAnalyticsProperties<E> | undefined),
-      ...standardProperties(),
-    }),
-  );
+  try {
+    posthog.capture(
+      event,
+      normalizeProperties({
+        ...(properties as FrontendAnalyticsProperties<E> | undefined),
+        ...standardProperties(),
+        ...(event.startsWith("onboarding_") ? { onboarding_flow_id: getOnboardingFlowId() } : {}),
+      }),
+    );
+  } catch {
+    return;
+  }
 };
 
 export const analytics = {

@@ -49,7 +49,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const session = analytics.forSubject({ userId: user.id, orgId: org.id });
 
           yield* session.capture("workspace_created", {
-            workspace_id: org.id,
+            target_workspace_id: org.id,
             workspace_slug: org.slug,
             $set_once: { first_workspace_created_at: new Date() },
           });
@@ -91,6 +91,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const auth = yield* BetterAuth;
           const { org, member } = yield* CurrentPaid;
           const analytics = yield* AnalyticsService;
+
           const session = analytics.forSubject({
             memberId: member.id,
             orgId: org.id,
@@ -143,6 +144,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const { org, member } = yield* CurrentPaid;
           const db = yield* PrismaService;
           const analytics = yield* AnalyticsService;
+
           const session = analytics.forSubject({
             memberId: member.id,
             orgId: org.id,

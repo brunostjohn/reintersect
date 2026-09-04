@@ -8,6 +8,8 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import {
+  AnalyticsTestLayer,
+  PosthogTest,
   RedisTestLayer,
   runRedisCommand,
   WebPushTest,
@@ -95,6 +97,10 @@ describe("web push delivery", () => {
     ];
     const deleteMany = vi.fn(() => Effect.succeed({ count: 1 }));
     const prismaLayer = Layer.succeed(PrismaService, {
+      $executeRaw: () => Effect.succeed(1),
+      notification: {
+        findUnique: () => Effect.succeed({ deliveredAt: [new Date("2026-09-04T10:00:00Z")] }),
+      },
       member: {
         findMany: () =>
           Effect.succeed([
@@ -111,6 +117,7 @@ describe("web push delivery", () => {
 
     return Effect.gen(function* () {
       const webPush = yield* WebPushTest;
+      const posthog = yield* PosthogTest;
 
       yield* webPush.failEndpoint(subscriptions[1].endpoint, 410);
       yield* webPush.failEndpoint(subscriptions[2].endpoint, 500);
@@ -125,6 +132,17 @@ describe("web push delivery", () => {
         Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(payload))),
       );
 
+      expect(yield* posthog.getCapturedEvents).toMatchObject([
+        {
+          event: "notification_sent",
+          distinctId: "user-id",
+          properties: {
+            notification_id: delivery.id,
+            channel: "web_push",
+            $insert_id: `notification_sent:${delivery.id}:web_push`,
+          },
+        },
+      ]);
       expect(sent).toHaveLength(3);
       expect(sent.map(({ subscription }) => subscription.endpoint)).toEqual(
         subscriptions.map(({ endpoint }) => endpoint),
@@ -142,7 +160,11 @@ describe("web push delivery", () => {
         ["dismissed-notification-1", "dismissed-notification-2"],
         ["dismissed-notification-1", "dismissed-notification-2"],
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("does not consume pending dismissals when the user has no subscriptions", () => {
@@ -167,7 +189,11 @@ describe("web push delivery", () => {
           redis.smembers("reintersect::push-notification-dismissals::{user-id}"),
         ),
       ).toStrictEqual(["dismissed-notification"]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("reports an envelope whose metadata cannot fit without failing delivery", () => {
@@ -200,7 +226,11 @@ describe("web push delivery", () => {
 
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
       expect(sentryMock.captureException).toHaveBeenCalledOnce();
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("skips a focused member without consuming pending dismissals", () => {
@@ -233,7 +263,11 @@ describe("web push delivery", () => {
           redis.smembers("reintersect::push-notification-dismissals::{user-id}"),
         ),
       ).toStrictEqual(["dismissed-notification"]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("gates focused presence per member rather than per user", () => {
@@ -278,7 +312,11 @@ describe("web push delivery", () => {
         Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(sent[0]?.payload))).data
           .memberId,
       ).toBe(otherNotification.memberId);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("prunes stale focused presence and sends the notification", () => {
@@ -313,7 +351,11 @@ describe("web push delivery", () => {
           redis.zcard(memberFocusedRedisKey(notification.memberId)),
         ),
       ).toBe(0);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
   });
 
   it.effect("fails open to push when focused-presence Redis is unavailable", () => {
@@ -345,7 +387,9 @@ describe("web push delivery", () => {
       yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, redisLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(AnalyticsTestLayer, prismaLayer, redisLayer, WebPushTestLayer)),
+    );
   });
 
   it.effect("still sends the visible notification when dismissal collection fails", () => {
@@ -382,7 +426,9 @@ describe("web push delivery", () => {
       expect(
         Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(sent[0]?.payload))),
       ).toEqual(expect.objectContaining({ type: "newNotification" }));
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, redisLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(AnalyticsTestLayer, prismaLayer, redisLayer, WebPushTestLayer)),
+    );
   });
 
   it.effect("queues exact deleted notification ids for each affected user", () => {
@@ -416,7 +462,7 @@ describe("web push delivery", () => {
       expect(yield* takePendingPushNotificationDismissals("user-2")).toStrictEqual([
         "notification-3",
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer)));
   });
 
   it.effect("scopes delete-key cleanup to one member after access loss", () => {
@@ -451,6 +497,73 @@ describe("web push delivery", () => {
           },
         }),
       );
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer)));
   });
 });
+
+it.effect("captures one accepted channel event across multiple successful subscriptions", () => {
+  const prisma = Layer.succeed(PrismaService, {
+    member: {
+      findMany: () =>
+        Effect.succeed([
+          {
+            id: delivery.memberId,
+            user: {
+              id: "recipient",
+              userWebPushSubscriptions: [makeSubscription("one"), makeSubscription("two")],
+            },
+          },
+        ]),
+    },
+    $executeRaw: () => Effect.succeed(1),
+    notification: {
+      findUnique: () => Effect.succeed({ deliveredAt: [new Date("2026-09-04T10:00:00Z")] }),
+    },
+  } as never);
+  return Effect.gen(function* () {
+    const posthog = yield* PosthogTest;
+    const push = yield* WebPushTest;
+
+    yield* sendNewNotificationPushes([delivery]);
+    expect(yield* push.getSentNotifications).toHaveLength(2);
+    expect(yield* posthog.getCapturedEvents).toMatchObject([
+      { event: "notification_sent", timestamp: new Date("2026-09-04T10:00:00Z") },
+    ]);
+  }).pipe(
+    Effect.provide(Layer.mergeAll(prisma, AnalyticsTestLayer, RedisTestLayer, WebPushTestLayer)),
+  );
+});
+
+it.effect(
+  "captures one ephemeral accepted attempt without a notification row across mixed subscriptions",
+  () => {
+    const failed = makeSubscription("failed");
+    const subscriptions = [makeSubscription("one"), makeSubscription("two"), failed];
+    const prisma = Layer.succeed(PrismaService, {
+      member: {
+        findMany: () =>
+          Effect.succeed([
+            {
+              id: delivery.memberId,
+              user: { id: "recipient", userWebPushSubscriptions: subscriptions },
+            },
+          ]),
+      },
+    } as never);
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const push = yield* WebPushTest;
+
+      yield* push.failEndpoint(failed.endpoint, 500);
+      yield* sendNewNotificationPushes([{ ...delivery, data: { ephemeral: true } }]);
+      expect(yield* push.getSentNotifications).toHaveLength(3);
+      const events = yield* posthog.getCapturedEvents;
+      expect(events).toMatchObject([
+        { event: "notification_sent", timestamp: new Date(0), properties: { ephemeral: true } },
+      ]);
+      expect(events[0]?.properties).not.toHaveProperty("$insert_id");
+    }).pipe(
+      Effect.provide(Layer.mergeAll(prisma, AnalyticsTestLayer, RedisTestLayer, WebPushTestLayer)),
+    );
+  },
+);

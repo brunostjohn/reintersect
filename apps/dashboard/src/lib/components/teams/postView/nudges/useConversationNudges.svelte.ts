@@ -124,7 +124,7 @@ export class ConversationNudgesState {
     return {
       nudge,
       post_id: this.#post().id,
-      circle_id: this.#post().teamId,
+      target_circle_id: this.#post().teamId,
       reply_count: this.#post().commentCount,
       top_commenter_count: this.#post().topCommenters.length,
       ...(blockedBy === undefined ? {} : { blocked_reason: blockedBy }),

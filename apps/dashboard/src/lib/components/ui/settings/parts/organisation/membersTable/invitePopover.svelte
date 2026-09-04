@@ -55,7 +55,7 @@
         {/if}
       </Drawer.Header>
       <div class="min-h-0 overflow-y-auto px-4 pb-6 pt-1">
-        <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />
+        {@render inviteForm()}
       </div>
     </Drawer.Content>
   </Drawer.Root>
@@ -81,7 +81,7 @@
         {/if}
       </Dialog.Header>
       <div class="pt-1">
-        <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />
+        {@render inviteForm()}
       </div>
     </Dialog.Content>
   </Dialog.Root>
@@ -96,4 +96,14 @@
     {disabled}
     >Invite</Button
   >
+{/snippet}
+
+{#snippet inviteForm()}
+  {#if circleId && !targetCircle}
+    <p role="status" class="text-sm text-muted-foreground">
+      {circleQuery.details?.type === "complete" ? "This circle is unavailable." : "Loading circle..."}
+    </p>
+  {:else}
+    <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />
+  {/if}
 {/snippet}

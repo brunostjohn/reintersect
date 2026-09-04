@@ -85,8 +85,8 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain("using the exact mounted path and no `repositoryId`");
     expect(CODING_AGENT_PROMPT).toContain("images and PDFs reach you natively when the");
     expect(CODING_AGENT_PROMPT).toContain("`content` field is empty by design");
-    expect(CODING_AGENT_PROMPT).toContain(
-      "Do not expose\nsandbox paths, object keys, signed URLs, or credentials to the user",
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "Do not expose sandbox paths, object keys, signed URLs, or credentials to the user",
     );
     expect(CODING_AGENT_PROMPT).not.toContain("Read those paths directly");
   });

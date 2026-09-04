@@ -1,3 +1,5 @@
+import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
+import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { AppUpdateSeverity, AppUpdateTrigger, ZeroUpdateReasonType } from "$lib/updates/types";
 
@@ -12,6 +14,7 @@ export type AnalyticsPropertyValue =
   | undefined;
 
 export interface AnalyticsSpecialProperties {
+  onboarding_flow_id?: string;
   $set?: Record<string, AnalyticsPropertyValue>;
   $set_once?: Record<string, AnalyticsPropertyValue>;
 }
@@ -103,7 +106,7 @@ export type ConversationNudgeKind = "decide" | "execute";
 export interface ConversationNudgeEventProperties {
   nudge: ConversationNudgeKind;
   post_id: string;
-  circle_id: string;
+  target_circle_id: string;
   reply_count: number;
   top_commenter_count: number;
   blocked_reason?: "none" | "stale" | "missingForModel";
@@ -132,22 +135,21 @@ export interface FrontendAnalyticsEventProperties {
     failure_category: "cancelled" | "network" | "rejected" | "storage" | "unknown";
   };
   app_opened: {
-    surface: AppSurface;
+    app_surface: AppSurface;
   };
   auth_guard_redirected: {
     reason: AuthGuardRedirectReason;
-    target_path: string;
-    source_path?: string;
+    target_route: AuthGuardRedirectTarget;
   };
   composer_opened: {
     entrypoint: ComposerEntrypoint;
-    circle_id?: string;
+    target_circle_id?: string;
   };
   composer_abandoned: {
-    circle_id?: string;
+    target_circle_id?: string;
   };
   post_create_failed: {
-    circle_id?: string;
+    target_circle_id?: string;
   };
   empty_state_shown: {
     kind: EmptyStateKind;
@@ -160,9 +162,7 @@ export interface FrontendAnalyticsEventProperties {
   agent_suggestion_clicked: AgentSuggestionProperties;
   agent_suggestion_dismissed: AgentSuggestionProperties;
   error_boundary_shown: {
-    error_message?: string;
-    error_name: string;
-    route?: string;
+    failure_category: "render";
   };
   past_due_banner_shown: {
     is_admin_or_owner: boolean;
@@ -170,14 +170,14 @@ export interface FrontendAnalyticsEventProperties {
   };
   post_reaction_selected: {
     post_id: string;
-    circle_id?: string;
+    target_circle_id?: string;
     emoji: string;
     action: ReactionAction;
     source: ReactionSource;
   };
-  post_execute_started: {
+  post_execute_submitted: {
     post_id: string;
-    circle_id: string;
+    target_circle_id: string;
     conversation_id: string;
     model_id: string;
     model_provider: string;
@@ -187,7 +187,7 @@ export interface FrontendAnalyticsEventProperties {
   comment_reaction_selected: {
     comment_id: string;
     post_id?: string;
-    circle_id?: string;
+    target_circle_id?: string;
     emoji: string;
     action: ReactionAction;
     source: ReactionSource;
@@ -205,27 +205,20 @@ export interface FrontendAnalyticsEventProperties {
     result_count: number;
   };
   similar_conversations_shown: {
-    circle_id?: string;
+    target_circle_id?: string;
     result_count: number;
-    results: readonly {
-      post_id: string;
-      post_circle_id: string;
-      rank: number;
-      ranking_score: number;
-      weighted_ranking_score?: number;
-    }[];
+    newly_shown_count: number;
+    best_ranking_score: number;
   };
   similar_conversations_search_outcome: {
-    circle_id?: string;
+    target_circle_id?: string;
     outcome: "failed" | "no_results" | "not_run" | "pending" | "results";
     post_id: string;
     query_count: number;
     result_count: number;
   };
   similar_conversation_opened: {
-    circle_id?: string;
-    post_id: string;
-    post_circle_id: string;
+    target_circle_id?: string;
     rank: number;
     ranking_score: number;
     result_count: number;
@@ -233,15 +226,12 @@ export interface FrontendAnalyticsEventProperties {
   };
   zero_closed_shown: {
     connection_state: "closed";
-    reason?: string;
   };
   zero_error_shown: {
     connection_state: "error" | "needs-auth";
-    reason?: string;
   };
   zero_offline_shown: {
     connection_state: "disconnected";
-    reason?: string;
   };
   app_update_prompted: {
     severity: AppUpdateSeverity;
@@ -297,7 +287,7 @@ export interface FrontendAnalyticsEventProperties {
   onboarding_tool_connect_clicked: OnboardingToolEventProperties;
   onboarding_tool_connected: OnboardingToolEventProperties;
   onboarding_tool_connect_failed: OnboardingToolEventProperties & {
-    reason: string;
+    reason: "begin" | "failed" | "timeout";
   };
   onboarding_browse_connectors_clicked: {
     scope: "workspace" | "member";
@@ -306,7 +296,7 @@ export interface FrontendAnalyticsEventProperties {
     count: number;
   };
   onboarding_github_repo_setup_clicked: {
-    repository: string;
+    repository_id: string;
   };
   onboarding_plan_provider_selected: {
     provider: string;
@@ -315,24 +305,24 @@ export interface FrontendAnalyticsEventProperties {
     provider: string;
   };
   setup_checklist_shown: {
-    surface: "home" | "sidebar";
+    checklist_surface: "home" | "sidebar";
     open_items: number;
   };
   setup_checklist_completed: {
-    surface: "home" | "sidebar";
+    checklist_surface: "home" | "sidebar";
   };
   domain_join_offer_shown: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
   domain_join_offer_accepted: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
   domain_join_offer_snoozed: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
-  decision_requested: {
+  decision_request_submitted: {
     post_id: string;
-    circle_id?: string;
+    target_circle_id?: string;
     source: DecisionSource;
     mode: DecisionMode;
     has_resolution_note: boolean;
@@ -348,7 +338,7 @@ export interface FrontendAnalyticsEventProperties {
   decision_viewed: {
     decision_id: string;
     post_id: string;
-    circle_id?: string;
+    target_circle_id?: string;
     is_resolver: boolean;
     is_participant: boolean;
   };
@@ -359,24 +349,17 @@ export interface FrontendAnalyticsEventProperties {
   };
   agent_coding_pull_request_link_clicked: {
     conversation_id: string;
-    repository_full_name: string;
     pull_request_number: number;
   };
   invite_link_opened: {
     is_signed_in: boolean;
   };
   notification_opened: {
-    notification_type?: string;
-    channel: "in_app";
+    notification_id: string;
+    notification_type: NotificationAnalyticsType;
+    channel: NotificationChannel;
     conversation_id?: string;
     post_id?: string;
-  };
-  favorite_added: FavoriteEventProperties;
-  favorite_removed: FavoriteEventProperties;
-  favorite_moved: FavoriteEventProperties & {
-    method: FavoriteMoveMethod;
-    from_index: number;
-    to_index: number;
   };
   sidebar_section_toggled: {
     section: SidebarSectionKey;

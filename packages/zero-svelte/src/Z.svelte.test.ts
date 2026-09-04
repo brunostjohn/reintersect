@@ -112,6 +112,7 @@ const makeZ = () => {
 };
 
 interface TestContext {
+  readonly product?: "web" | "pwa";
   readonly memberId: string;
   readonly orgId: string;
   readonly userId: string;
@@ -142,6 +143,26 @@ describe("Z server mutation settlement", () => {
   beforeEach(() => {
     zeroMocks.close.mockClear();
     zeroMocks.mutate.mockReset();
+  });
+
+  it("stores the initiating product on each mutation without changing the caller request", async () => {
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: Promise.resolve(successfulMutation),
+    });
+    const { z, cleanup } = createZ(() =>
+      testOptions("user-1", {
+        context: { memberId: "member-1", orgId: "org-1", userId: "user-1", product: "pwa" },
+      }),
+    );
+    z.mutate(request);
+    expect(zeroMocks.mutate).toHaveBeenCalledWith({
+      args: { __reintersectProduct: "pwa" },
+      mutator: { mutatorName: "test.mutation" },
+    });
+    expect(request).toEqual({ args: {}, mutator: { mutatorName: "test.mutation" } });
+    await z.waitForServerMutations();
+    cleanup();
   });
 
   it("latches mutations active when the barrier starts", async () => {

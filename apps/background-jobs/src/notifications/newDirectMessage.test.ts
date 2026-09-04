@@ -11,6 +11,7 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisClientService as RedisClient } from "@reintersect/effect/services";
 import {
+  AnalyticsTestLayer,
   observeRedisPublications,
   RedisTestLayer,
   runRedisCommand,
@@ -102,7 +103,7 @@ const makePrismaLayer = ({
   } as never);
 
 const NotificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
-  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
+  Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
 
 const addViewingPresence = Effect.fn("test.addViewingPresence")(function* (
   memberId: string,
@@ -321,7 +322,11 @@ describe("NewDirectMessageNotification transient delivery", () => {
 
       expect(published).toHaveLength(1);
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, redisLayer, S3TestLayer, WebPushTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, redisLayer, S3TestLayer, WebPushTestLayer),
+      ),
+    );
   });
 });
 

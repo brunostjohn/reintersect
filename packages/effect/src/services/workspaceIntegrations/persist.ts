@@ -156,7 +156,10 @@ export const recordWorkspaceRefreshFailure = Effect.fn(
         .capture("connection_refresh_failed", {
           toolkit_slug: integrationToolkitSlug(provider),
           scope: "workspace",
-          reason,
+          reason:
+            reason === "IntegrationRefreshRejectedCause"
+              ? "reauthentication_required"
+              : "provider_unavailable",
         }),
   });
 });

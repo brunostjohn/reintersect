@@ -2,7 +2,13 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService, S3Service, validateModelSelection } from "@reintersect/effect/services";
+import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
+import {
+  AnalyticsService,
+  captureFirstForeignTurn,
+  S3Service,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
@@ -314,6 +320,15 @@ export const aiQueueServerMutators = {
               ctx,
             });
 
+            yield* defer(
+              captureFirstForeignTurn({
+                conversationId,
+                ownerMemberId: conversation.memberId,
+                organizationId: ctx.orgId,
+                userMessageId: userMessage.id,
+              }),
+            );
+
             yield* deferQueueDrainSafetyNet(conversationId, `steer-${queueRowId}`);
           }),
         onFalse: () =>
@@ -441,6 +456,15 @@ export const aiQueueServerMutators = {
                 lastMessageAt: now,
                 updatedAt: now,
               });
+
+              yield* defer(
+                captureFirstForeignTurn({
+                  conversationId,
+                  ownerMemberId: conversation.memberId,
+                  organizationId: orgId,
+                  userMessageId,
+                }),
+              );
 
               yield* deferQueueDrainSafetyNet(conversationId, `sendnow-${queuedMessageId}`);
             }),
@@ -589,7 +613,14 @@ export const aiQueueServerMutators = {
                 ),
               );
             }),
-        }),
+        }).pipe(
+          Effect.locally(
+            CurrentProduct,
+            Schema.decodeUnknownOption(AnalyticsProductSchema)(queued.product).pipe(
+              Option.getOrElse(() => "unknown" as const),
+            ),
+          ),
+        ),
       );
     }),
   ),

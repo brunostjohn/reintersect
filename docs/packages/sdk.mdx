@@ -25,6 +25,13 @@ The document JSX implementation is bundled into the SDK and is not published as 
 customer package. Configure the automatic JSX transform with `jsxImportSource` set to
 `@reintersect/sdk`.
 
+## Product attribution
+
+The SDK sends `x-reintersect-product: sdk` on requests to its configured Reintersect API.
+The header is telemetry metadata and grants no permissions. The API accepts `web`, `mobile`,
+`pwa`, `desktop`, and `sdk`; absent or invalid values become `unknown`. MCP calls are attributed
+to `mcp` by the server. Signed storage uploads and third-party requests do not receive this header.
+
 ## Async client
 
 The default entrypoint exposes `createReintersectClient`. The returned client owns one managed

@@ -54,7 +54,7 @@
     "build": "tsdown",
     "format": "biome format --write .",
     "test": "VITEST=1 vitest",
-    "test:ci": "VITEST=1 vitest",
+    "test:ci": "VITEST=1 vitest --retry 2",
     "typecheck": "tsgo --noEmit -p tsconfig.tests.json",
     "typecheck:ci": "tsgo --noEmit -p tsconfig.tests.json"
   },

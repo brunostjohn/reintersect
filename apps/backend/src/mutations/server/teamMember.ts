@@ -64,7 +64,7 @@ export const teamMemberServerMutators = {
             idempotencyKey: id,
           }),
           session.capture("circle_member_added", {
-            circle_id: teamData.id,
+            target_circle_id: teamData.id,
             role: "member",
             target_member_id: memberId,
           }),
@@ -130,7 +130,7 @@ export const teamMemberServerMutators = {
               idempotencyKey: `${teamData.id}-${entry.memberId}`,
             }),
             session.capture("circle_member_added", {
-              circle_id: teamData.id,
+              target_circle_id: teamData.id,
               role: entry.role,
               target_member_id: entry.memberId,
             }),
@@ -204,7 +204,7 @@ export const teamMemberServerMutators = {
         yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId });
         yield* defer(
           session.capture("circle_member_removed", {
-            circle_id: teamData.id,
+            target_circle_id: teamData.id,
             target_member_id: memberId,
           }),
         );
@@ -255,7 +255,7 @@ export const teamMemberServerMutators = {
           yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });
           yield* defer(
             session.capture("circle_member_left", {
-              circle_id: teamData.id,
+              target_circle_id: teamData.id,
             }),
           );
         }
@@ -295,7 +295,7 @@ export const teamMemberServerMutators = {
 
         yield* defer(
           session.capture("circle_member_role_updated", {
-            circle_id: teamData.id,
+            target_circle_id: teamData.id,
             role,
             target_member_id: memberId,
           }),

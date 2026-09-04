@@ -1,3 +1,4 @@
+import type { AnalyticsProduct } from "@reintersect/effect/product";
 import type { TraceContext } from "@reintersect/effect/utils";
 import type { Job, WorkerOptions } from "bullmq";
 import type { Cause, Effect, Option, Runtime, Schema } from "effect";
@@ -21,6 +22,7 @@ export interface MakeOptions<
 }
 
 export interface WorkerData<Fields extends Schema.Struct.Fields> {
+  product?: AnalyticsProduct;
   payload: Schema.Schema.Type<Schema.Struct<Fields>>;
   id: string;
   timestamp: number;

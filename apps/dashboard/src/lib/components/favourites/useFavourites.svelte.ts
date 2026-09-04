@@ -4,16 +4,12 @@ import type { ReorderIntent } from "$lib/dnd/sortable";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators, queries } from "@reintersect/zero";
 import { generateKeyBetween } from "jittered-fractional-indexing";
-import { analytics } from "$lib/analytics";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import {
-  favouriteTargetId,
   favouriteTargetKey,
-  favouriteTargetOf,
   hasResolvedTarget,
   type MoveDirection,
   moveIntent,
-  reorderIndexes,
   rowMatchesTarget,
 } from "./favouriteTarget";
 
@@ -38,14 +34,6 @@ export class FavouritesState {
 
   get rows() {
     return this.#rows;
-  }
-
-  #eventProperties(target: FavouriteTarget, countDelta: number) {
-    return {
-      target_kind: target._tag,
-      target_id: favouriteTargetId(target),
-      favorite_count: this.#rows.length + countDelta,
-    };
   }
 
   get incompleteWithData() {
@@ -73,7 +61,6 @@ export class FavouritesState {
   toggle(target: FavouriteTarget) {
     if (this.isFavourited(target)) {
       void this.#remove.mutate({ target });
-      analytics.capture("favorite_removed", this.#eventProperties(target, -1));
       return;
     }
 
@@ -82,27 +69,10 @@ export class FavouritesState {
       target,
       position: generateKeyBetween(this.#rows.at(-1)?.position ?? null, null),
     });
-    analytics.capture("favorite_added", this.#eventProperties(target, 1));
   }
 
   reorder(intent: ReorderIntent, method: FavoriteMoveMethod) {
-    const row = this.#rows.find(({ id }) => id === intent.id);
-
-    void this.#reorder.mutate(intent);
-
-    if (row === undefined) return;
-
-    const { fromIndex, toIndex } = reorderIndexes(this.#rows, intent);
-    const target = favouriteTargetOf(row);
-
-    if (target !== null) {
-      analytics.capture("favorite_moved", {
-        ...this.#eventProperties(target, 0),
-        method,
-        from_index: fromIndex,
-        to_index: toIndex,
-      });
-    }
+    void this.#reorder.mutate({ ...intent, method });
   }
 
   canMove(target: FavouriteTarget, direction: MoveDirection) {

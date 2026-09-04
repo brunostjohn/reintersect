@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { WebPushTestLayer } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { parse } from "superjson";
 import { afterEach, vi } from "vitest";
@@ -92,7 +92,7 @@ const makeCreateNotificationsLayer = () => {
 
   return {
     createManyAndReturn,
-    layer: Layer.mergeAll(prismaLayer, redisLayer, WebPushTestLayer),
+    layer: Layer.mergeAll(AnalyticsTestLayer, prismaLayer, redisLayer, WebPushTestLayer),
     publish,
   };
 };

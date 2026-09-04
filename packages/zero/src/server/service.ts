@@ -11,8 +11,17 @@ import type {
 } from "./types";
 import { PrismaClientService } from "@reintersect/database";
 import { zeroPrisma } from "@reintersect/database/zero/server";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
-import { Cause, Effect, type Context as EffectContext, Fiber, FiberSet, Option } from "effect";
+import {
+  Cause,
+  Effect,
+  type Context as EffectContext,
+  Fiber,
+  FiberRef,
+  FiberSet,
+  Option,
+} from "effect";
 import { schema } from "#schema";
 import { mutationDefect, mutationFailure } from "./failure";
 
@@ -122,7 +131,9 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Effect.configProviderWith(Effect.succeed),
       ]);
 
+      const product = yield* FiberRef.get(CurrentProduct);
       const [result, deferredFiber] = yield* executeMutator(mutator, options, {
+        product,
         configProvider,
         context: context as EffectContext.Context<Requirements>,
       });
@@ -157,7 +168,12 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Effect.configProviderWith(Effect.succeed),
       ]);
 
-      const [result] = yield* executeMutator(mutator, options, { configProvider, context });
+      const product = yield* FiberRef.get(CurrentProduct);
+      const [result] = yield* executeMutator(mutator, options, {
+        configProvider,
+        context,
+        product,
+      });
 
       return result;
     });

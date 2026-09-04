@@ -53,7 +53,7 @@
     reactionPickerOpen = false;
     analytics.capture("post_reaction_selected", {
       action: "add",
-      circle_id: post.teamId,
+      target_circle_id: post.teamId,
       emoji,
       post_id: post.id,
       source: "reaction_picker",

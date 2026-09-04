@@ -2,9 +2,10 @@ import type { Queue } from "bullmq";
 import type { ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect, FiberRef, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { encodeJobPayload } from "#jobRegistry";
 import { jobs } from "#jobsList";
@@ -48,6 +49,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
 
         const tx = yield* Effect.serviceOption(TransactionService);
         const traceContext = yield* currentTraceContext;
+        const product = yield* FiberRef.get(CurrentProduct);
         const timestamp = yield* Clock.currentTimeMillis;
 
         yield* Effect.annotateCurrentSpan({
@@ -65,6 +67,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
                 `${jobId}-${idempotencyKey}`,
                 {
                   payload: encodedPayload,
+                  product,
                   timestamp,
                   id: createId(),
                   jobId,

@@ -231,10 +231,7 @@ const capturePullRequestPublication = Effect.fn("codingWorkspace.capturePullRequ
     const shared = {
       conversation_id: options.conversationId,
       repository_id: options.repositoryId,
-      repository_full_name: options.repositoryFullName,
       pull_request_number: options.pullRequestNumber,
-      pull_request_url: options.pullRequestUrl,
-      branch_name: options.branchName,
       commits_published: options.commits.length,
       ...commitAttributionProperties(options.commits),
       salvage: options.salvage,

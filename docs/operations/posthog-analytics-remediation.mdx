@@ -1,0 +1,274 @@
+---
+title: "PostHog analytics remediation"
+description: "Telemetry contract repairs required to make the production PostHog dashboards trustworthy."
+---
+
+This page is the implementation handoff for telemetry gaps found while rebuilding production
+PostHog project `51157` after release commit `4237aaab2`. It defines the next instrumentation
+change; it does not change runtime capture by itself.
+
+<Warning>
+  The release events have not been observed in production yet. The deployment cutoff is **pending
+  first-seen verification**. By explicit cutover direction, Product Health is already primary and
+  the fixed legacy dashboard and insight allowlists have already been deleted. Treat release-gated
+  tiles as unavailable or zero until first seen; do not guess a cutoff or backdate those series.
+</Warning>
+
+## Current trust boundary
+
+The rebuilt dashboards use the following derivations. Product-event rows are trustworthy only from
+their verified production first-seen timestamp; existing AI spans may use earlier production data
+after their environment and audience filters are verified.
+
+| Behavior | Current source | Safe interpretation |
+| --- | --- | --- |
+| App activity | `app_opened` | Count activity, but do not break it down by client surface. |
+| Queued agent work | `agent_turn_started` where `turn_trigger = queued_message` | A queued turn started. Dedupe by `stream_id`; queue wait is unavailable. |
+| Steering | `$ai_span` named `steer_injected` or `steer_segment` | A steer was claimed or a response segment was split. |
+| Compaction | `$ai_span` named `compact_context` | Technical compaction work ran; this does not prove a committed product outcome. |
+| Agent terminal state | `agent_turn_completed` and `agent_turn_failed` | The turn completed, failed, or was cancelled. |
+| AI usage and cost | `$ai_trace`, `$ai_generation`, and `$ai_span` | Respect each event's distinct grain and `$ai_billable`; do not equate non-billable with no product usage. |
+
+Metrics in the blocked-tile table below remain unavailable or must stay aggregate-only until the
+listed contract change is deployed and verified.
+
+## Standard property collisions
+
+Frontend and backend capture currently merge event properties before standard properties. A
+standard property can therefore replace a correctly supplied event value with a different value or
+with `undefined`.
+
+Treat these keys as context-owned: `app_version`, `environment`, `surface`, `user_id`, `member_id`,
+`workspace_id`, and `circle_id`. Event schemas may use one only through a documented identity
+allowlist whose value is asserted to equal the analytics subject. A target that differs from the
+current subject must use a `target_*` name.
+
+| Existing event | Exact defect | Required contract |
+| --- | --- | --- |
+| `app_opened` | Event `surface` (`web`, `pwa`, or `desktop`) is replaced by standard `surface = frontend`. | Rename the event dimension to `app_surface`; retain standard `surface` for the capture layer. |
+| `setup_checklist_shown` and `setup_checklist_completed` | Checklist placement (`home` or `sidebar`) is replaced by `frontend`. | Rename the event dimension to `checklist_surface`. |
+| `domain_join_offer_shown`, `domain_join_offer_accepted`, and `domain_join_offer_snoozed` | The offered workspace ID is replaced by the active workspace ID, or removed when context is unset. | Rename it to `target_workspace_id`. Keep `workspace_id` for the actor's active workspace only. |
+| `search_result_opened` | A selected circle's `circle_id` is replaced because the analytics session has no circle context. | Use `target_post_id`, `target_circle_id`, or `target_member_id` for the selected result. Keep subject IDs separate. |
+
+Add one registry-level test that enumerates frontend and backend event property keys and fails on a
+reserved collision outside the audited identity allowlist. Add payload tests for the four cases
+above so neither merge order nor normalization can silently reintroduce the defect.
+
+## Dormant and duplicate events
+
+An event name in the typed registry is not evidence that the event is emitted. Give every retained
+event one authoritative owner and one committed boundary.
+
+| Registry event | Disposition | Authoritative boundary |
+| --- | --- | --- |
+| `agent_client_tool_resolved` | Add an emitter. | After the accepted or rejected client-tool result is durably attached to the conversation message. Include the stable message and tool-call IDs. |
+| `agent_conversation_foreign_turn` | Add an emitter. | Once, after the first non-owner turn is committed for the conversation. Use an idempotent insert key; do not include names or email addresses. |
+| `agent_conversation_compacted` | Add a product-outcome emitter while retaining `$ai_span` for technical timing. | After the manual compaction system event reaches `compacted`, `abandoned`, or `already_settled`. Dedupe by the system event ID. |
+| `agent_todo_list_completed` | Add an emitter. | When a persisted todo-list version first transitions to all completed. Include a stable list/version ID or insert key so later edits do not double count it. |
+| `agent_queued_message_delivered` | Remove from the registry. | Derive the count from `agent_turn_started` with `turn_trigger = queued_message`; add `queue_wait_ms` to that event for latency. |
+| `agent_steer_delivered` | Remove from the registry. | Derive steering from `steer_injected` and `steer_segment` `$ai_span` events. |
+| Backend `agent_shared_conversation_opened` | Remove the duplicate backend contract. | The frontend shared-conversation route owns the user-observed open. |
+| Backend `notification_opened` | Remove the duplicate backend contract. | A shared frontend notification-navigation boundary owns opens from every UI and push path. |
+| `notification_delivered` | Replace it with `notification_created` and `notification_sent`. | `created` follows the durable recipient row commit; `sent` follows provider acceptance for each external channel. Do not call durable creation or local display “delivered.” |
+
+The emitter-ownership test must require either a concrete capture site or an explicit derived-event
+allowlist entry for every typed registry event. The allowlist records its replacement source and
+removal condition.
+
+## Notification contract
+
+Notification opens are not currently comparable:
+
+- `notification_opened.notification_type` is optional and the navigation intent does not carry it.
+- The `/open-notification` route labels every open `in_app`, including browser and web-push clicks.
+- Service-worker message navigation bypasses the capture call.
+- Notification-center/sidebar links navigate directly and bypass the capture call.
+- `notification_delivered` has no emitter and combines durable creation with channel delivery.
+
+Define the replacement events as follows:
+
+| Event | Required properties | Capture point |
+| --- | --- | --- |
+| `notification_created` | `notification_id`, closed `notification_type` | Once per durable recipient notification row, after commit and attributed to the recipient. |
+| `notification_sent` | `notification_id`, `notification_type`, closed `channel` | After the push, email, or other external provider accepts the delivery. Capture terminal provider failure separately only when it informs a product decision. |
+| `notification_opened` | `notification_id`, `notification_type`, closed `channel`, optional correlation IDs | In one shared navigation function used by notification center, toast, browser notification, web push, desktop, and service-worker message paths. |
+
+Carry the ID, type, and originating channel through the validated notification intent. Add tests for
+each navigation path and assert that every successful open emits once with the correct channel. An
+in-app notification impression is not a send; do not manufacture delivery CTR for it.
+
+## Missing correlations and properties
+
+| Journey or metric | Missing contract | Required change |
+| --- | --- | --- |
+| Onboarding identity and abandonment | Steps cannot be safely joined across anonymous and identified phases. | Generate one `onboarding_flow_id` per attempt, attach it to every step/intent/outcome, and preserve it through identify and the backend completion boundary. |
+| Invitation conversion and latency | Invite and acceptance lack a common invitation key; `time_to_accept_ms` is declared but not populated. | Add `invitation_id` to invite and acceptance events and compute `time_to_accept_ms` from the persisted invitation timestamp at acceptance. |
+| Decision request to run | Frontend `decision_requested` has no run ID and represents an optimistic client success. | Rename the client signal to `decision_request_submitted`; capture backend `decision_requested` after run creation with `decision_run_id`. |
+| Decision cancellation | `decision_run_cancelled` carries only `post_id`. | Add the cancelled `decision_run_id` from the persisted run transition. |
+| Decision breadth | `participant_count` and `action_owner_count` are declared but not emitted on publication. | Calculate both from the final persisted decision and send them on `decision_published`, or remove the declarations if the product definition is not stable. |
+| Notification creation, send, and open | No stable notification join key exists in analytics. | Carry `notification_id` across all three replacement events. |
+| API-key lifecycle | Create and revoke cannot be paired. | Add the stable internal `api_key_id` to `api_key_created` and `api_key_revoked`; never display it in a result table. |
+| Queue latency | Queued starts identify the trigger but not the wait. | Add `queue_wait_ms` to `agent_turn_started` only when `turn_trigger = queued_message`, calculated from persisted queue creation to turn start. |
+
+Do not introduce compatibility aliases for this unshipped data. Change the registry, emitters, tests,
+and dashboards together after the production cutoff is known.
+
+## Truthful event names
+
+Names must describe the boundary that has actually occurred.
+
+| Existing signal | What it proves | Required name or boundary |
+| --- | --- | --- |
+| `file_downloaded` | The backend issued a signed download URL; it does not prove the object was fetched. | Rename it to `file_download_url_issued`. Add `file_download_completed` only if the storage/CDN boundary can prove completion. |
+| `agent_execute_completed` | A non-cancelled execute turn reached finalization and its task outcome was loaded, which may be `no_declaration`. | Rename it to `agent_task_outcome_recorded`. Use `agent_turn_completed` and `agent_turn_failed` for execution terminal status. |
+| Frontend `decision_requested` | The optimistic mutation was accepted locally. | Use `decision_request_submitted`; reserve `decision_requested` for the backend committed run. |
+| `post_execute_started` | The optimistic execute mutation was accepted locally. | Use `post_execute_submitted`; keep backend `agent_execute_started` as the schedule-accepted boundary. |
+| `favorite_added`, `favorite_removed`, and `favorite_moved` | The UI launched optimistic mutations. | Move outcome capture to the committed mutator, or rename the browser events to `favorite_*_intent` if intent itself is needed. |
+
+The frontend intent and backend outcome may both exist only when they answer different product
+questions. Never combine them in one success-rate numerator.
+
+## Privacy and cardinality
+
+Keep opaque IDs only where they are required for joins or deduplication. Never expose them as table
+dimensions, dashboard variables, or person labels.
+
+| Property class | Action |
+| --- | --- |
+| `repository_full_name`, `branch_name`, and `pull_request_url` | Stop capturing them for product analytics. Use `repository_id`, pull-request number, and closed PR kind/status fields for correlation. |
+| `error_message`, arbitrary `reason`, and provider text | Replace with closed failure categories. Keep raw diagnostics in Sentry or Axiom. |
+| `source_path`, `target_path`, and redirect URLs | Replace with closed route templates or feature entrypoints; paths can contain private IDs or user input. |
+| Similar-conversation result arrays and raw post/circle/member IDs | Retain only the aggregate count and bounded ranking statistics unless an opaque ID is required for shown-to-open correlation. Never display the IDs. |
+| Feedback prose, notification copy, prompts, outputs, and document content | Do not add them to product dashboards. Follow the existing LLM privacy controls for the dedicated PostHog AI lane. |
+| Email addresses and domains | Never display email addresses. Use the internal/demo cohorts for audience filtering; do not create company-domain leaderboard tiles. |
+
+## Blocked dashboard tiles
+
+Keep these tiles absent or visibly marked unavailable until the listed release is observed in
+production.
+
+| Dashboard tile | Current blocker | Unlocking change |
+| --- | --- | --- |
+| Product Health: app activity by client | `app_opened.surface` is overwritten. | Deploy `app_surface` and start the series at its first-seen timestamp. |
+| Activation & Growth: checklist placement | Checklist `surface` is overwritten. | Deploy `checklist_surface` on shown/completed events. |
+| Activation & Growth: domain-offer conversion by target workspace | `workspace_id` identifies the wrong workspace. | Deploy `target_workspace_id` on offer events. |
+| Activation & Growth: onboarding abandonment from signup | Identity changes can split one flow across people. | Deploy `onboarding_flow_id` across every step and committed completion. |
+| Activation & Growth: invitation latency and exact invite funnel | Invite and acceptance have no common key; latency is empty. | Deploy `invitation_id` and populated `time_to_accept_ms`. |
+| Engagement & Collaboration: search opens by selected circle | Selected `circle_id` is overwritten. | Deploy target-prefixed result IDs. |
+| Decisions: exact request-to-created conversion | Client request has no run ID and is optimistic. | Add committed backend `decision_requested.decision_run_id`. |
+| Decisions: cancellation rate by run | Cancellation has no run ID. | Add `decision_run_id` to `decision_run_cancelled`. |
+| Decisions: participant and action-owner breadth | Declared counts are never populated. | Populate both counts from the finalized persisted decision. |
+| Agent Outcomes: client-tool resolution | Registry-only event. | Add the post-commit `agent_client_tool_resolved` emitter. |
+| Agent Outcomes: first foreign turn | Registry-only event. | Add the idempotent committed `agent_conversation_foreign_turn` emitter. |
+| Agent Outcomes: committed manual compaction | Only technical AI spans exist. | Add the terminal `agent_conversation_compacted` product event and continue using spans for duration. |
+| Agent Outcomes: todo completion | Registry-only event. | Add the first all-complete transition emitter. |
+| Agent Outcomes: queue wait | Existing queued-turn source has no latency. | Add `queue_wait_ms` to queued `agent_turn_started`. |
+| Reliability & UX: notification creation/send/open conversion | Delivery is ambiguous; opens miss type, channel, and paths. | Deploy `notification_created`, `notification_sent`, and centralized `notification_opened` with `notification_id`. |
+| Integrations & MCP: API-key lifecycle | Create and revoke cannot be paired. | Add `api_key_id` to both events. |
+| Engagement & Collaboration: completed downloads | Current event proves only signed-link issuance. | Rename the existing event and add completion only at a boundary that proves the fetch. |
+| Agent/Coding: execute success rate | `agent_execute_completed` is a task-declaration event, not a full terminal event. | Use turn terminal events and rename the task-outcome event. |
+| Engagement & Collaboration: committed favourite adoption | Current capture follows optimistic UI intent. | Move capture to committed server mutations or label the browser signals as intent. |
+
+## Required tests
+
+The telemetry repair is incomplete until all of these checks pass:
+
+- Frontend and backend reserved-property registry tests.
+- Frontend payload tests for `app_surface`, `checklist_surface`, and
+  `target_workspace_id` alongside unchanged standard properties.
+- Backend payload tests for target-prefixed search properties and subject context.
+- Notification tests covering notification center, toast, browser notification, web push,
+  desktop, and service-worker navigation, with exactly one open and the correct channel.
+- Post-commit emitter tests for client-tool resolution, first foreign turn, compaction, todo
+  completion, decision request/cancel, invitation acceptance, notification creation/send, and
+  API-key lifecycle.
+- Emitter-ownership coverage for every typed analytics event, including the explicit derived-event
+  allowlist.
+- Typed failure/category tests that reject unknown high-cardinality diagnostic strings at the
+  analytics boundary.
+- PostHog dev-project smoke queries proving expected properties, insert-key deduplication, and
+  start-to-terminal reconciliation before production deployment.
+
+## Post-fix dashboard migration
+
+<Steps>
+  <Step title="Deploy the repaired contracts to development">
+    Exercise every changed journey against the PostHog development project. Verify event names,
+    property types, standard context, correlation IDs, deduplication keys, and audience identity.
+  </Step>
+  <Step title="Deploy to production and observe first seen">
+    Query production project `51157` for the repaired events. Record the earliest trustworthy
+    timestamp per repaired contract. Do not backdate a series across corrupt data.
+  </Step>
+  <Step title="Clear Instrumentation QA">
+    Confirm no reserved-key collisions, missing required properties, duplicate terminal events,
+    development leakage, or unexpected categorical values. Reconcile workflow starts and
+    terminals by their stable IDs.
+  </Step>
+  <Step title="Unlock affected tiles">
+    Create each blocked insight fresh, start it at the contract's verified timestamp, and execute
+    it before adding it to the canonical dashboard. Preserve production, external-audience, and
+    test-account filters in HogQL as well as dashboard controls.
+  </Step>
+  <Step title="Complete the production cutover">
+    The primary-dashboard switch and fixed legacy-allowlist deletion are already complete. After
+    repaired tiles pass acceptance, migrate them in place without repeating the deletion. Retain
+    the timestamped rollback manifest as the authoritative pre-rebuild record.
+  </Step>
+</Steps>
+
+Update this page whenever an analytics event changes owner, grain, correlation key, or committed
+boundary. See [Observability](/operations/observability) for the broader Sentry, Axiom, PostHog,
+and privacy architecture.
+
+### Onboarding correlation implementation
+
+The dashboard retains one UUID in session storage from the authentication entry through onboarding.
+Every `onboarding_*` event receives this context-owned `onboarding_flow_id`, including connector
+and plan intents. Identity changes do not reset it. The profile form includes the same UUID in
+`onboardingFlowId`; `user_onboarded` captures it immediately after the user update commits, before
+follow-up sync or session-refresh work. Successful final navigation clears the attempt; finishing
+later preserves it. Storage-unavailable clients continue onboarding without analytics correlation.
+
+## Implementation evidence (development, 2026-09-04)
+
+The remediation is implemented in the `codex/posthog-analytics-remediation` worktree. Production
+project `51157` has not been changed or deployed; all production cutoffs above remain pending.
+
+`x-reintersect-product` accepts `web`, `mobile`, `pwa`, `desktop`, and `sdk`. Invalid or absent
+values become `unknown`. The MCP execution boundary forces `mcp`. The context-owned `product`
+is independent of capture-layer `surface` and runtime `app_surface`; it never authorizes a request.
+Dashboard detection prefers desktop, then standalone PWA, then web. First-party clients attach
+the header only to their Reintersect transports, excluding external providers and signed storage.
+Zero queues preserve the originating product per mutation; deferred effects and durable jobs retain
+it instead of reading a later connection or global user property. Autonomous work uses `unknown`.
+
+Retryable event UUIDs derive from event, person, and insertion key, and emitters reuse persisted
+outcome timestamps. Notification creation uses row creation time; accepted sends reuse the first
+provider acceptance time. Todo completion claims one timestamp per persisted item-ID-set version;
+text edits, reordering, and reopening the same version do not count again. Settled generation
+replays do not emit new starts or terminal outcomes. Manual compaction emits after its terminal
+result but uses the original system-event creation time for stable attempt cohorting; that timestamp
+is not the wall-clock completion time.
+
+Focused tests cover context isolation, client headers, Zero replay, deferred captures, job metadata,
+reserved properties, emitter ownership, notification navigation, committed outcomes, failure
+isolation, and privacy. Development PostHog project `87231` received synthetic run
+`analytics-remediation-smoke-1788552305867`: six starts, six terminals, and six search events, with
+one of each per product including MCP. Duplicate starts merged to one UUID/row per product.
+All events retained `environment=development`, `surface=backend`, and search target identifiers.
+This proves transport ingestion and reconciliation; it does not prove every real product journey.
+
+The managed worktree stack was synchronized and the dashboard reached sign-in with no browser
+errors. Authenticated end-to-end journeys, physical mobile/desktop and installed-PWA behavior,
+and real external notification-provider delivery were not exercised. Generation replay terminal
+suppression was reviewed but lacks a full successful-model replay fixture. These remain explicit
+integration acceptance limits before production rollout.
+
+Backend, background-jobs, dashboard, Effect, SDK, mobile, desktop, and zero-svelte typechecks
+passed. The Zero package test-helper signature was widened to accept both intended error fixtures; its
+typecheck and four focused mutation tests now pass. Dashboard checking reports one existing reactive
+test-fixture warning. Changed-file Biome checking has no errors; existing lint/plugin warnings
+remain. Whitespace and diff checks are clean, and changed Svelte components have no autofixer
+issues. Independent cross-module reviews found and resolved replay, legacy notification-intent,
+notification acceptance, and native header directive findings.

@@ -45,8 +45,11 @@ export const aiClientToolMutators = {
         tx.mutate.memberAgentConversationAssistantMessage.update({
           id: messageId,
           message: resolved,
+          updatedAt: now,
         }),
       );
+
+      return Option.isSome(rejected) ? now : undefined;
     }),
   ),
 };

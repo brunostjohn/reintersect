@@ -1,3 +1,4 @@
+import type { AnalyticsProduct } from "@reintersect/effect/product";
 import type { clientMutators } from "#mutations/index";
 import { definePermissions } from "@reintersect/database/zero";
 import { schema } from "#schema";
@@ -5,6 +6,7 @@ import { schema } from "#schema";
 export { schema };
 
 export type SessionContext = {
+  product?: AnalyticsProduct;
   memberId: string;
   orgId: string;
   userId: string;

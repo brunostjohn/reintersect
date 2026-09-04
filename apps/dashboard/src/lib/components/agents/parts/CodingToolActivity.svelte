@@ -99,7 +99,6 @@
     analytics.capture("agent_coding_pull_request_link_clicked", {
       conversation_id: conversationId,
       pull_request_number: output.number,
-      repository_full_name: output.repository,
     });
   };
 </script>

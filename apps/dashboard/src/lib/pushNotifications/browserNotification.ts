@@ -1,10 +1,12 @@
 import type { NotificationDelivery } from "@reintersect/effect/schema";
+import { normalizeNotificationType } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
 export const BrowserNotificationDataSchema = Schema.Struct({
   browserRenotify: Schema.optional(Schema.Boolean),
   browserTag: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),
+  notificationType: Schema.optionalWith(Schema.String, { default: () => "unknown" }),
   organizationId: Schema.optional(Schema.String),
   postTitle: Schema.optional(Schema.String),
   replyAuthors: Schema.optional(
@@ -90,6 +92,7 @@ export const toBrowserNotificationArgs = (delivery: NotificationDelivery) => {
     body: copy.body,
     data: {
       id: delivery.id,
+      notificationType: normalizeNotificationType(delivery.notificationType),
       organizationId: delivery.organizationId,
       redirectUrl: delivery.redirectUrl,
       ...(browserData?.ephemeral === true ? { ephemeral: true } : {}),

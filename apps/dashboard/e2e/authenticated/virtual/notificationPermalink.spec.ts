@@ -8,7 +8,7 @@ import {
 } from "$e2e/fixtures/virtualLists";
 
 const REPLY_NOTIFICATION_LINK =
-  'a[href*="/conversation/loadtest-thread-post#reply-"]:not([href*="-subreply-"])';
+  'a[href^="/open-notification?"][href*="loadtest-thread-post%23reply-"]:not([href*="-subreply-"])';
 
 test("clicking a permalink notification lands on the highlighted reply", async ({
   virtualPage,
@@ -17,7 +17,9 @@ test("clicking a permalink notification lands on the highlighted reply", async (
   await settleSurface(virtualPage);
 
   const href = await onscreenLinkHref(virtualPage, REPLY_NOTIFICATION_LINK);
-  const replyId = href?.split("#reply-")[1];
+  const replyId = new URL(href ?? "", virtualPage.url()).searchParams
+    .get("notificationTarget")
+    ?.split("#reply-")[1];
   expect(replyId).toBeTruthy();
   if (!replyId) return;
 
@@ -45,7 +47,9 @@ test("clicking a permalink notification lands on the highlighted reply", async (
   await settleSurface(virtualPage);
 
   const returnHref = await onscreenLinkHref(virtualPage, REPLY_NOTIFICATION_LINK);
-  const returnReplyId = returnHref?.split("#reply-")[1];
+  const returnReplyId = new URL(returnHref ?? "", virtualPage.url()).searchParams
+    .get("notificationTarget")
+    ?.split("#reply-")[1];
   expect(returnReplyId).toBeTruthy();
   if (!returnReplyId) return;
 

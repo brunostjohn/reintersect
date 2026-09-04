@@ -216,7 +216,8 @@ describe("[zero.server] ai.setMessageFeedback", () => {
       const events = yield* posthog.getCapturedEvents;
       const feedback = eventNamed(events, "agent_message_feedback");
 
-      expect(feedback).toBeDefined();
+      expect(feedback?.properties).toMatchObject({ has_reason: true });
+      expect(feedback?.properties).not.toHaveProperty("reason");
       expect(feedback?.properties).not.toHaveProperty("$ai_trace_id");
       expect(eventNamed(events, "survey sent")).toBeUndefined();
     }).pipe(withServerDeps(surveyConfigProvider(SURVEY_ID))),

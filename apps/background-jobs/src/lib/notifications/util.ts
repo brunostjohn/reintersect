@@ -11,6 +11,7 @@ import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
+import { captureCreatedNotifications } from "./notificationAnalytics";
 import { tryPipeline } from "./redis";
 import { sendNewNotificationPushes } from "./webPush";
 
@@ -176,6 +177,8 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
       })),
     ),
   });
+  yield* captureCreatedNotifications(notifications);
+
   const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
   const alertNotifications = pipe(
     notifications,

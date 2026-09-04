@@ -107,6 +107,9 @@
     <a
       class="contents"
       href={toNotificationOpenPath({
+          notificationId: notification.id,
+          notificationType: notification.notificationType,
+          channel: "toast",
         organizationId,
         origin: DASHBOARD_URL,
         redirectUrl: notification.redirectUrl,

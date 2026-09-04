@@ -61,7 +61,7 @@ class PostPublisher {
       if (hasReportedFailure) return;
 
       hasReportedFailure = true;
-      analytics.capture("post_create_failed", { circle_id: circle.id });
+      analytics.capture("post_create_failed", { target_circle_id: circle.id });
       // biome-ignore lint/suspicious/noConsole: publish failures need to be visible in development
       if (dev) console.error(error);
       toast.error("This conversation couldn’t be posted.", {

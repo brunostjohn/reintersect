@@ -9,7 +9,7 @@ import {
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
-import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { type Context, Duration, Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
@@ -243,5 +243,27 @@ describe("MemberRPC bulk invite circles", () => {
       expect(stub.invitationCreates).toEqual([]);
       expect(stub.invitationUpdates).toEqual([]);
     }),
+  );
+});
+
+describe("invitation creation analytics", () => {
+  it.effect("uses the authoritative created invitation ID", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const handler = yield* MemberRPC.accessHandler("BulkInviteMembers");
+
+      const response = yield* handler({ emails: ["invitee@example.com"] }, {
+        headers: Headers.empty,
+      } as unknown as Headers.Headers);
+      const [event] = yield* posthog.getCapturedEvents;
+      expect(event).toMatchObject({
+        event: "workspace_member_invited",
+        properties: { invitation_id: response.invitations[0]?.id, invite_kind: "new_member" },
+      });
+      expect(event?.properties?.invitation_id).toBe("inv_invitee@example.com");
+    }).pipe(
+      Effect.provide(MemberRPCLive.pipe(Layer.provideMerge(infraStub(createInviteStub())))),
+      Effect.provideService(CurrentPaid, paidOwner),
+    ),
   );
 });

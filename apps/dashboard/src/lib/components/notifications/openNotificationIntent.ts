@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { NotificationNavigationIntent } from "$lib/components/ui/notificationNavigation";
 import { goto } from "$app/navigation";
+import { analytics } from "$lib/analytics";
 import { auth } from "$lib/authClient";
 
 interface OpenNotificationIntentOptions {
@@ -23,4 +24,9 @@ export const openNotificationIntent = async ({
   }
 
   await goto(intent.targetPath, { replaceState: true });
+  analytics.capture("notification_opened", {
+    notification_id: intent.notificationId,
+    notification_type: intent.notificationType,
+    channel: intent.channel,
+  });
 };

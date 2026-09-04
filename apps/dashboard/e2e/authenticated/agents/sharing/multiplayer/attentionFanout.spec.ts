@@ -71,7 +71,8 @@ test.describe("attention fan-out", () => {
     });
     await waitForGenerationSettled(conversationId);
 
-    await userPage.goto("/", { waitUntil: "load" });
+    await userPage.getByRole("link", { name: "Home" }).click();
+    await expect(userPage).toHaveURL("/");
     await expect
       .poll(() => getLiveAgentViewingMemberIds(conversationId), { timeout: 15_000 })
       .not.toContain(workspaceActors.user.memberId);

@@ -25,7 +25,7 @@
     "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },

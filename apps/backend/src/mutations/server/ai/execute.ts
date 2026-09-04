@@ -112,7 +112,7 @@ export const aiExecuteServerMutators = {
         session.capture("agent_execute_started", {
           conversation_id: args.conversationId,
           post_id: args.postId,
-          circle_id: share.teamId,
+          target_circle_id: share.teamId,
         }),
       );
     }),

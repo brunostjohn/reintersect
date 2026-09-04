@@ -268,11 +268,8 @@ const captureConfigurationPullRequest = Effect.fn(
       .forSubject({ memberId, orgId, userId })
       .capture("agent_coding_configuration_pull_request_opened", {
         ...commitAttributionProperties(options.commits),
-        branch_name: options.branchName,
         conversation_id: options.conversationId,
         pull_request_number: options.pullRequestNumber,
-        pull_request_url: options.pullRequestUrl,
-        repository_full_name: options.repositoryFullName,
         repository_id: options.repositoryId,
         $insert_id: `config-pr-${options.repositoryId}-${options.pullRequestNumber}`,
       });

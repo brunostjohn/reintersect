@@ -27,13 +27,14 @@ export const ZeroProvider = ({ children }: { children: React.ReactNode }) => {
         memberData.id && memberData.organizationId && sessionData.user.id ? mutators : undefined
       }
       context={{
+        product: "mobile",
         memberId: memberData.id,
         orgId: memberData.organizationId,
         userId: sessionData.user.id,
       }}
       cacheURL={ZERO_URL}
-      mutateHeaders={{ Cookie: cookie }}
-      queryHeaders={{ Cookie: cookie }}
+      mutateHeaders={{ Cookie: cookie, "x-reintersect-product": "mobile" }}
+      queryHeaders={{ Cookie: cookie, "x-reintersect-product": "mobile" }}
     >
       {children}
     </RawZeroProvider>

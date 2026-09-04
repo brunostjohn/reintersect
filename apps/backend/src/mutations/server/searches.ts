@@ -33,8 +33,8 @@ export const searchesServerMutators = {
       const { circleId, memberId, postId, query, type } = restSearchArgs;
 
       const selectedTarget = Match.value(type).pipe(
-        Match.when("post", () => ({ post_id: postId })),
-        Match.when("circle", () => ({ circle_id: circleId })),
+        Match.when("post", () => ({ target_post_id: postId })),
+        Match.when("circle", () => ({ target_circle_id: circleId })),
         Match.when("member", () => ({ target_member_id: memberId })),
         Match.orElse(() => ({})),
       );

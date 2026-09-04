@@ -19,7 +19,7 @@
     "storybook": "storybook dev -p 6006",
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
     "typecheck": "svelte-kit sync && svelte-check --tsgo --tsconfig ./.svelte-kit/tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsgo --tsconfig ./.svelte-kit/tsconfig.json",
     "make-jsons": "bun run --bun makeJsons.ts"

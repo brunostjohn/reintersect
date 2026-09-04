@@ -1,6 +1,7 @@
 import type { ReadonlyJSONValue } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Clock, Effect, Option } from "effect";
+import { CurrentProduct } from "@reintersect/effect/product";
+import { Clock, Effect, FiberRef, Option } from "effect";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -148,6 +149,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
   const firstPosition = yield* firstPendingQueuedPosition(conversationId);
 
   yield* tx.mutate.memberAgentConversationQueuedMessage.insert({
+    product: yield* FiberRef.get(CurrentProduct),
     id: queueRowId,
     conversationId,
     authorId: memberId,
@@ -194,6 +196,7 @@ export const aiQueueClientMutators = {
       const lastPosition = yield* lastPendingQueuedPosition(conversationId);
 
       yield* tx.mutate.memberAgentConversationQueuedMessage.insert({
+        product: yield* FiberRef.get(CurrentProduct),
         id,
         conversationId,
         authorId: memberId,

@@ -90,7 +90,7 @@ export const teamServerMutators = {
       yield* defer(
         scheduleCircleSync(createdTeam.id),
         session.capture("circle_created", {
-          circle_id: createdTeam.id,
+          target_circle_id: createdTeam.id,
           circle_visibility: visibility,
           $set_once: { first_circle_created_at: new Date() },
         }),

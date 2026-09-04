@@ -1,4 +1,5 @@
 import { HttpLayerRouter, HttpMiddleware, HttpServerRequest } from "@effect/platform";
+import { CurrentProduct, normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import { dev } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 
@@ -34,7 +35,7 @@ const internalCors = HttpMiddleware.cors({
 const publicCors = HttpMiddleware.cors({
   allowedOrigins: ["*"],
   allowedMethods: ["GET", "POST", "PATCH", "OPTIONS"],
-  allowedHeaders: ["authorization", "content-type"],
+  allowedHeaders: [PRODUCT_HEADER, "authorization", "content-type"],
   credentials: false,
   maxAge: CORS_MAX_AGE_SECONDS,
 });
@@ -43,6 +44,7 @@ const mcpCors = HttpMiddleware.cors({
   allowedOrigins: ["*"],
   allowedMethods: ["GET", "POST", "DELETE", "OPTIONS"],
   allowedHeaders: [
+    PRODUCT_HEADER,
     "authorization",
     "content-type",
     "mcp-protocol-version",
@@ -59,7 +61,7 @@ const mcpCors = HttpMiddleware.cors({
 const mcpAuthCors = HttpMiddleware.cors({
   allowedOrigins: ["*"],
   allowedMethods: ["GET", "POST", "OPTIONS"],
-  allowedHeaders: ["authorization", "content-type", "mcp-session-id"],
+  allowedHeaders: [PRODUCT_HEADER, "authorization", "content-type", "mcp-session-id"],
   credentials: false,
   maxAge: CORS_MAX_AGE_SECONDS,
 });
@@ -83,7 +85,16 @@ const corsForUrl = (url: string) => {
 export const CorsMiddleware = HttpLayerRouter.middleware(
   (httpEffect) =>
     HttpServerRequest.HttpServerRequest.pipe(
-      Effect.flatMap((request) => corsForUrl(request.url)(httpEffect)),
+      Effect.flatMap((request) =>
+        corsForUrl(request.url)(httpEffect).pipe(
+          Effect.locally(
+            CurrentProduct,
+            isMcpPath(request.url) || isMcpAuthPath(request.url)
+              ? "mcp"
+              : normalizeProduct(request.headers[PRODUCT_HEADER]),
+          ),
+        ),
+      ),
     ),
   { global: true },
 );

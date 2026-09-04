@@ -3,6 +3,7 @@ import type { ToolDescriptor } from "#mcp/types";
 import { type Tool as AiTool, McpServer } from "@effect/ai";
 import { CallToolResult, Tool as McpTool } from "@effect/ai/McpSchema";
 import { getMoreToolsResult } from "@posthog/mcp";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { Clock, Context, Effect, FiberRef, Layer, Option, pipe } from "effect";
 import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
 import { currentMcpPrincipal } from "#mcp/principal";
@@ -37,6 +38,8 @@ export const McpToolRegistration = Layer.effectDiscard(
       tool: AiTool.Any,
       payload: Record<string, unknown>,
     ) {
+      yield* FiberRef.set(CurrentProduct, "mcp");
+
       const principalOption = yield* FiberRef.get(currentMcpPrincipal);
 
       if (Option.isNone(principalOption)) {
@@ -102,6 +105,8 @@ export const McpToolRegistration = Layer.effectDiscard(
     const handleMissingCapability = Effect.fn("mcp.handleMissingCapability")(function* (
       payload: Record<string, unknown>,
     ) {
+      yield* FiberRef.set(CurrentProduct, "mcp");
+
       const principalOption = yield* FiberRef.get(currentMcpPrincipal);
       const prepared = yield* posthog.prepareToolCall(MISSING_CAPABILITY_TOOL_NAME, payload);
 

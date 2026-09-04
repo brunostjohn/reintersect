@@ -54,7 +54,7 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
 
   yield* defer(
     session.capture("circle_deleted", {
-      circle_id: teamId,
+      target_circle_id: teamId,
     }),
   );
 });

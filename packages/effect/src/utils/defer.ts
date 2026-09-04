@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Array, Duration, Effect, FiberSet, Option, Tracer } from "effect";
+import { Array, Duration, Effect, FiberRef, FiberSet, Option, Tracer } from "effect";
+import { CurrentProduct } from "#product";
 
 export const DEFERRED_SHUTDOWN_GRACE_PERIOD = Duration.seconds(10);
 
@@ -11,6 +12,7 @@ export const defer = <R>(
 ): Effect.Effect<void, unknown, R> =>
   Effect.gen(function* () {
     const store = deferredJobStore.getStore();
+    const product = yield* FiberRef.get(CurrentProduct);
     if (store) {
       const linkedSpan = yield* Effect.option(Effect.currentSpan).pipe(
         Effect.map(
@@ -20,8 +22,11 @@ export const defer = <R>(
         ),
       );
       const deferredEffects = Option.match(linkedSpan, {
-        onNone: () => effects,
-        onSome: (span) => Array.map(effects, (effect) => Effect.linkSpans(effect, span)),
+        onNone: () => Array.map(effects, Effect.locally(CurrentProduct, product)),
+        onSome: (span) =>
+          Array.map(effects, (effect) =>
+            Effect.linkSpans(effect, span).pipe(Effect.locally(CurrentProduct, product)),
+          ),
       });
 
       // biome-ignore lint/suspicious/noExplicitAny: type erasure for storage

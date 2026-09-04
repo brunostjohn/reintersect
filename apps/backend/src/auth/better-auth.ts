@@ -24,6 +24,7 @@ import {
   TeamMember,
   Waitlist,
 } from "@reintersect/database/drizzle";
+import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
@@ -34,8 +35,7 @@ import { customSession, emailOTP, mcp, organization } from "better-auth/plugins"
 import { Cause, Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import {
-  captureApiKeyCreated,
-  captureApiKeyRevoked,
+  captureApiKeyLifecycle,
   captureSubscriptionCreated,
   captureSubscriptionUpdated,
   captureUserLoggedIn,
@@ -574,18 +574,22 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async (user) =>
+        after: async (user, ctx) =>
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
             span.setAttribute("user.id", user.id);
 
-            await captureUserSignedUp(user);
+            await captureUserSignedUp({
+              ...user,
+              product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
+              onboardingFlowId: ctx?.headers?.get("x-reintersect-onboarding-flow-id"),
+            });
             await scheduleSignupMarketing(user);
           }),
       },
     },
     session: {
       create: {
-        before: async (session) =>
+        before: async (session, ctx) =>
           startSpan({ op: "auth.hooks.session", name: "create" }, async (span) => {
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
@@ -595,7 +599,11 @@ export const auth = betterAuth({
             );
 
             if (lastOrg) {
-              await captureUserLoggedIn({ orgId: lastOrg, userId: session.userId });
+              await captureUserLoggedIn({
+                orgId: lastOrg,
+                userId: session.userId,
+                product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
+              });
 
               return {
                 data: {
@@ -614,6 +622,7 @@ export const auth = betterAuth({
             await captureUserLoggedIn({
               orgId: member?.organizationId,
               userId: session.userId,
+              product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
             });
 
             return {
@@ -700,9 +709,13 @@ export const auth = betterAuth({
             const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
 
             if (user?.id) {
-              await (ctx.path === "/api-key/create"
-                ? captureApiKeyCreated({ body: ctx.body, userId: user.id })
-                : captureApiKeyRevoked({ userId: user.id }));
+              await captureApiKeyLifecycle({
+                action: ctx.path === "/api-key/create" ? "created" : "revoked",
+                response: ctx.context.returned,
+                body: ctx.body,
+                userId: user.id,
+                product: normalizeProduct(ctx.headers?.get(PRODUCT_HEADER)),
+              });
             }
           } catch (error) {
             captureException(error);

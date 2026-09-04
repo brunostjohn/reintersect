@@ -1,5 +1,10 @@
 import type { TraceContext } from "@reintersect/effect/utils";
 import type { Job } from "bullmq";
+import {
+  type AnalyticsProduct,
+  AnalyticsProductSchema,
+  CurrentProduct,
+} from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
@@ -18,6 +23,7 @@ export interface NotificationQueueData {
   notificationId: string;
   timestamp: number;
   actorId?: string;
+  product?: AnalyticsProduct;
   traceContext?: TraceContext;
 }
 
@@ -47,6 +53,12 @@ export const createNotificationProcessor =
           });
 
           yield* processJob(job).pipe(
+            Effect.locally(
+              CurrentProduct,
+              Schema.decodeUnknownOption(AnalyticsProductSchema)(job.data.product).pipe(
+                Option.getOrElse(() => "unknown" as const),
+              ),
+            ),
             Effect.catchAllCause((cause) =>
               Effect.gen(function* () {
                 yield* reportNotificationJobFailure(job, cause);

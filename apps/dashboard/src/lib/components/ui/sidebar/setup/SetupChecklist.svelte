@@ -46,7 +46,7 @@
 
       shownCaptured = true;
       analytics.capture("setup_checklist_shown", {
-        surface: "sidebar",
+        checklist_surface: "sidebar",
         open_items: checklist.openItems.length,
       });
     },
@@ -56,7 +56,7 @@
     () => checklist.openItems.length,
     (open, previous) => {
       if (open === 0 && (previous ?? 0) > 0 && !onHome) {
-        analytics.capture("setup_checklist_completed", { surface: "sidebar" });
+        analytics.capture("setup_checklist_completed", { checklist_surface: "sidebar" });
       }
     },
   );

@@ -192,8 +192,9 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
       headers,
     )
     .pipe(
-      Effect.tap(() =>
+      Effect.tap((invitation) =>
         session.capture("workspace_member_invited", {
+          invitation_id: invitation.id,
           invite_kind: "new_member",
           role,
           $set_once: { first_workspace_invite_sent_at: new Date() },
@@ -246,6 +247,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
 
             yield* session.capture("workspace_member_invited", {
               invite_kind: "recreated_invite",
+              invitation_id: invitationNew.id,
               role,
               $set_once: { first_workspace_invite_sent_at: new Date() },
             });
@@ -327,6 +329,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
 
             yield* session.capture("workspace_member_invited", {
               invite_kind: "reactivation",
+              invitation_id: newInviteCode,
               role,
               target_member_id: existingMember.id,
               $set_once: { first_workspace_invite_sent_at: new Date() },

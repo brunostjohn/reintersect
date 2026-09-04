@@ -39,11 +39,13 @@ export const makeReintersectService = Effect.fn("ReintersectClient.makeService")
 ) {
   const httpClient = yield* HttpClient.HttpClient;
   const responseStatus = yield* FiberRef.make(Option.none<number>());
+
   const client = yield* HttpApiClient.make(ReintersectApi, {
     baseUrl: options.baseUrl,
     transformClient: (baseClient) =>
       baseClient.pipe(
         HttpClient.mapRequest(HttpClientRequest.bearerToken(options.apiKey)),
+        HttpClient.mapRequest(HttpClientRequest.setHeader("x-reintersect-product", "sdk")),
         HttpClient.tap((response) => FiberRef.set(responseStatus, Option.some(response.status))),
       ),
     transformResponse: (response) =>

@@ -11,6 +11,7 @@ describe("createReintersectClient", () => {
     const fetchImplementation = vi.fn<typeof fetch>((input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       expect(request.headers.get("authorization")).toBe("Bearer rei_test");
+      expect(request.headers.get("x-reintersect-product")).toBe("sdk");
       return Promise.resolve(
         new Response(
           JSON.stringify({

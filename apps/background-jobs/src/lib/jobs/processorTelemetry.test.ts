@@ -1,7 +1,8 @@
 import type { QueuedJob } from "./types";
 import { NodeSdk } from "@effect/opentelemetry";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
-import { Effect, Schema } from "effect";
+import { CurrentProduct } from "@reintersect/effect/product";
+import { Effect, FiberRef, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import { createJobProcessor } from "./processor";
 
@@ -30,6 +31,30 @@ const queuedJob = {
 } as QueuedJob<TestPayloadFields>;
 
 describe("job processor telemetry", () => {
+  test("restores persisted origin for each job instead of inheriting the worker product", async () => {
+    const products: string[] = [];
+    await Effect.gen(function* () {
+      const runtime = yield* Effect.runtime<never>();
+      const processor = createJobProcessor({
+        definitionId: "test-job",
+        processJob: () =>
+          FiberRef.get(CurrentProduct).pipe(
+            Effect.tap((product) => Effect.sync(() => products.push(product))),
+            Effect.asVoid,
+          ),
+        runtime,
+      });
+      yield* Effect.promise(() =>
+        processor({
+          ...queuedJob,
+          data: { ...queuedJob.data, product: "mobile" },
+        } as QueuedJob<TestPayloadFields>),
+      );
+      yield* Effect.promise(() => processor(queuedJob));
+    }).pipe(Effect.locally(CurrentProduct, "web"), Effect.runPromise);
+    expect(products).toEqual(["mobile", "unknown"]);
+  });
+
   test("exports an Effect span link to the enqueue span", async () => {
     const axiomExporter = new InMemorySpanExporter();
     const sentryExporter = new InMemorySpanExporter();

@@ -68,8 +68,7 @@
     lastRedirectKey = redirectKey;
     analytics.capture("auth_guard_redirected", {
       reason: decision.reason,
-      source_path: sourcePath,
-      target_path: decision.targetPath,
+      target_route: decision.targetPath,
     });
 
     void goto(resolve(decision.targetPath));

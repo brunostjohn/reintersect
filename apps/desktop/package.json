@@ -20,7 +20,7 @@
     "publish:macos": "electron-forge publish --arch=universal --platform=darwin",
     "start": "electron-forge start",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

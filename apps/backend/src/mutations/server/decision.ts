@@ -83,6 +83,11 @@ export const decisionServerMutators = {
       );
 
       yield* defer(
+        session.capture("decision_requested", {
+          post_id: postId,
+          decision_run_id: decisionRunId,
+          $insert_id: `decision-requested-${decisionRunId}`,
+        }),
         scheduleGathering.pipe(
           Effect.andThen(() =>
             session.capture("decision_created", {
@@ -105,10 +110,11 @@ export const decisionServerMutators = {
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
-      const { didRemove, removedDecisionId, teamId } = yield* decisionClientMutators.remove.effect({
-        args: { postId, expectedDecisionId, expectedDecisionRunId },
-        ctx,
-      });
+      const { didRemove, removedDecisionId, cancelledRunId, teamId } =
+        yield* decisionClientMutators.remove.effect({
+          args: { postId, expectedDecisionId, expectedDecisionRunId },
+          ctx,
+        });
 
       const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
 
@@ -131,10 +137,18 @@ export const decisionServerMutators = {
       yield* defer(
         schedulePostSync(postId),
         schedulePostDecisionSync(postId),
-        Effect.if(expectedDecisionId === null, {
-          onTrue: () => session.capture("decision_run_cancelled", { post_id: postId }),
-          onFalse: () => session.capture("decision_removed", { post_id: postId }),
+        Option.match(Option.fromNullable(cancelledRunId), {
+          onSome: (decisionRunId) =>
+            session.capture("decision_run_cancelled", {
+              post_id: postId,
+              decision_run_id: decisionRunId,
+              $insert_id: `decision-cancelled-${decisionRunId}`,
+            }),
+          onNone: () => Effect.void,
         }),
+        session
+          .capture("decision_removed", { post_id: postId })
+          .pipe(Effect.when(() => removedDecisionId !== null)),
       );
     }),
   ),

@@ -179,3 +179,16 @@ server for the other three.
 - `typecheck` and `typecheck:ci` both run `tsc --noEmit -p tsconfig.tests.json` so test files and `src/__test__/` are checked without becoming part of the production composite build.
 - `tsconfig.json` and `tsconfig.build.json` exclude `src/__test__/**` and `*.test.ts`; the `./test` exports intentionally point at source files because they are private workspace test utilities, not browser bundle entrypoints.
 - Client mutator and ZQL helper behavior tests live in this package next to the implementations. Backend-only server mutator and file-upload helper tests stay in `apps/backend` but consume the shared `@reintersect/zero/test` harness. Svelte client tests live in `packages/zero-svelte`.
+
+## Product attribution during replay
+
+Dashboard Zero options carry `x-reintersect-product` through `mutateHeaders` and `queryHeaders`.
+The Svelte mutation adapter also persists `__reintersectProduct` in each object-shaped mutation's
+arguments. The standard-schema validators preserve that metadata; domain decoders still consume
+only their declared fields. The server normalizes the stored value and scopes `CurrentProduct`
+around the mutation. This keeps a PWA mutation attributed to PWA even if another browser context
+later replays it. Metadata is never used for identity, workspace scoping, or authorization.
+
+Server-originated Zero calls carry the current product through `ServerZeroMutatorRuntime`, which
+also preserves MCP attribution across the independent mutator runtime. Post-commit effects retain
+the mutation product through `defer`.

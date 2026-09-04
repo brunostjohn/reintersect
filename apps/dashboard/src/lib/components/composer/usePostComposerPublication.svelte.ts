@@ -48,7 +48,7 @@ export const usePostComposerPublication = (options: PostComposerPublicationOptio
       if (published) {
         attempt.settleServer({ outcome: "accepted" });
         analytics.capture("similar_conversations_search_outcome", {
-          circle_id: circle.id,
+          target_circle_id: circle.id,
           outcome: searchOutcome.outcome,
           post_id: publication.postId,
           query_count: searchOutcome.queryCount,

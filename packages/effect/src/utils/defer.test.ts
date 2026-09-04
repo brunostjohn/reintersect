@@ -3,6 +3,7 @@ import {
   Duration,
   Effect,
   Fiber,
+  FiberRef,
   FiberSet,
   Option,
   Ref,
@@ -11,6 +12,7 @@ import {
   type Tracer,
 } from "effect";
 import { describe, expect, test } from "vitest";
+import { CurrentProduct } from "#product";
 import {
   DEFERRED_SHUTDOWN_GRACE_PERIOD,
   defer,
@@ -19,6 +21,22 @@ import {
 } from "./defer";
 
 describe("defer", () => {
+  test("retains the registering mutation product after its fiber ends", async () => {
+    const deferred: Effect.Effect<unknown, unknown, never>[] = [];
+    const captured: string[] = [];
+    await deferredJobStore.run(deferred, () =>
+      Effect.runPromise(
+        defer(
+          FiberRef.get(CurrentProduct).pipe(
+            Effect.tap((value) => Effect.sync(() => captured.push(value))),
+          ),
+        ).pipe(Effect.locally(CurrentProduct, "pwa")),
+      ),
+    );
+    await Effect.runPromise(Effect.all(deferred).pipe(Effect.locally(CurrentProduct, "web")));
+    expect(captured).toEqual(["pwa"]);
+  });
+
   test("links post-commit spans to the span that registered them", async () => {
     const deferred: Effect.Effect<void, unknown, never>[] = [];
 

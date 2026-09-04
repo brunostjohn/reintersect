@@ -28,13 +28,6 @@
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
-  const zeroReason = $derived.by(() => {
-    const { connection } = z;
-    if (!connection || connection.name === "connected") return undefined;
-    if (typeof connection.reason === "string") return connection.reason;
-    return JSON.stringify(connection.reason);
-  });
-
   const visibleWarning = $derived.by(() => {
     if (z.closed) return "zero_closed";
     if (z.errored) return "zero_error";
@@ -58,7 +51,6 @@
     if (visibleWarning === "zero_closed") {
       analytics.capture("zero_closed_shown", {
         connection_state: "closed",
-        reason: zeroReason,
       });
       return;
     }
@@ -66,7 +58,6 @@
     if (visibleWarning === "zero_error") {
       analytics.capture("zero_error_shown", {
         connection_state: z.connection?.name === "needs-auth" ? "needs-auth" : "error",
-        reason: zeroReason,
       });
       return;
     }
@@ -74,7 +65,6 @@
     if (visibleWarning === "zero_offline") {
       analytics.capture("zero_offline_shown", {
         connection_state: "disconnected",
-        reason: zeroReason,
       });
       return;
     }

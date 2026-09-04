@@ -346,6 +346,7 @@ export const RunGeneration = createJob({
       attributionMemberId,
     } = yield* upsertChatAndGetMessages({
       chatId,
+      queuedMessageId,
       streamId,
       eventId,
       assistantMessageId,
@@ -404,7 +405,7 @@ export const RunGeneration = createJob({
               $insert_id: `agent-turn-completed-${streamId}`,
               $set_once: { first_agent_run_at: new Date(respondedAt) },
             }),
-        });
+        }).pipe(Effect.when(() => !responseAlreadyPersisted));
 
         yield* marketing
           .scheduleActivation("firstAgentRun", userData.userId)
@@ -445,7 +446,7 @@ export const RunGeneration = createJob({
         yield* Effect.gen(function* () {
           const taskOutcome = yield* loadTaskOutcome(chatId);
 
-          yield* session.capture("agent_execute_completed", {
+          yield* session.capture("agent_task_outcome_recorded", {
             conversation_id: chatId,
             stream_id: streamId,
             outcome: Option.match(taskOutcome, {
@@ -456,9 +457,9 @@ export const RunGeneration = createJob({
             duration_ms: respondedAt - turnStartedAt,
             model_id: modelId,
             model_provider: modelProvider,
-            $insert_id: `execute-completed-${streamId}`,
+            $insert_id: `task-outcome-recorded-${streamId}`,
           });
-        }).pipe(Effect.when(() => purpose === "execute"));
+        }).pipe(Effect.when(() => purpose === "execute" && !responseAlreadyPersisted));
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Error updating member agent conversation in finalizer", cause),
@@ -466,15 +467,28 @@ export const RunGeneration = createJob({
       ),
     );
 
-    yield* session.capture("agent_turn_started", {
-      conversation_id: chatId,
-      stream_id: streamId,
-      model_id: modelId,
-      model_provider: modelProvider,
-      turn_trigger: turnTrigger,
-      conversation_purpose: purpose,
-      $insert_id: `agent-turn-started-${streamId}`,
-    });
+    const queuedMessage =
+      queuedMessageId === undefined
+        ? undefined
+        : yield* db.memberAgentConversationQueuedMessage.findUnique({
+            where: { id: queuedMessageId },
+            select: { createdAt: true },
+          });
+
+    yield* session
+      .capture("agent_turn_started", {
+        conversation_id: chatId,
+        stream_id: streamId,
+        model_id: modelId,
+        model_provider: modelProvider,
+        turn_trigger: turnTrigger,
+        conversation_purpose: purpose,
+        queue_wait_ms: queuedMessage
+          ? Math.max(0, turnStartedAt - queuedMessage.createdAt.getTime())
+          : undefined,
+        $insert_id: `agent-turn-started-${streamId}`,
+      })
+      .pipe(Effect.when(() => !responseAlreadyPersisted));
 
     if (responseAlreadyPersisted) {
       if (continuationCommandId !== undefined) {

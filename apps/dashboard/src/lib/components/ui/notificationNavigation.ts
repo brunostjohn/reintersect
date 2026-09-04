@@ -1,3 +1,9 @@
+import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
+import {
+  NotificationAnalyticsTypeSchema,
+  NotificationChannelSchema,
+  normalizeNotificationType,
+} from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
 export const toAppPath = (url: string | null | undefined, origin: string) => {
@@ -14,9 +20,15 @@ export const toAppPath = (url: string | null | undefined, origin: string) => {
 export interface NotificationNavigationIntent {
   organizationId: string;
   targetPath: string;
+  notificationId: string;
+  notificationType: NotificationAnalyticsType;
+  channel: NotificationChannel;
 }
 
 interface NotificationOpenPathOptions {
+  notificationId: string | null | undefined;
+  notificationType: string;
+  channel: NotificationChannel;
   organizationId: string | null | undefined;
   origin: string;
   redirectUrl: string | null | undefined;
@@ -29,6 +41,9 @@ const NotificationNavigationMessageSchema = Schema.Struct({
   type: Schema.Literal("openNotification"),
   organizationId: Schema.String,
   targetPath: Schema.String,
+  notificationId: Schema.NonEmptyString,
+  notificationType: NotificationAnalyticsTypeSchema,
+  channel: NotificationChannelSchema,
 });
 
 const isSafeTargetPath = (targetPath: string) =>
@@ -38,10 +53,16 @@ export const toNotificationOpenPath = ({
   organizationId,
   origin,
   redirectUrl,
+  notificationId,
+  notificationType,
+  channel,
 }: NotificationOpenPathOptions) => {
-  if (!organizationId) return toAppPath(redirectUrl, origin);
+  if (!(organizationId && notificationId)) return toAppPath(redirectUrl, origin);
 
   const params = new URLSearchParams({
+    notificationId,
+    notificationType: normalizeNotificationType(notificationType),
+    notificationChannel: channel,
     [NOTIFICATION_ORGANIZATION_PARAM]: organizationId,
     [NOTIFICATION_TARGET_PARAM]: toAppPath(redirectUrl, origin),
   });
@@ -57,7 +78,14 @@ export const getNotificationNavigationIntent = (
 
   if (!(organizationId && targetPath && isSafeTargetPath(targetPath))) return;
 
-  return { organizationId, targetPath };
+  return getNotificationNavigationMessage({
+    type: "openNotification",
+    organizationId,
+    targetPath,
+    notificationId: url.searchParams.get("notificationId"),
+    notificationType: url.searchParams.get("notificationType"),
+    channel: url.searchParams.get("notificationChannel"),
+  });
 };
 
 export const getNotificationNavigationMessage = (
@@ -68,5 +96,6 @@ export const getNotificationNavigationMessage = (
   );
   if (!(message && isSafeTargetPath(message.targetPath))) return;
 
-  return { organizationId: message.organizationId, targetPath: message.targetPath };
+  const { type: _, ...intent } = message;
+  return intent;
 };

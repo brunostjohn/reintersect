@@ -10,7 +10,7 @@ import {
 import { Prisma } from "@reintersect/database/generatedClient";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, captureFirstForeignTurn, S3Service } from "@reintersect/effect/services";
 import {
   containsSystemMetadataSentinel,
   neutralizeSystemMetadataSentinel,
@@ -60,6 +60,7 @@ export interface UpsertChatAndGetMessagesOptions {
   chatId: string;
   streamId: string;
   eventId?: string;
+  queuedMessageId?: string;
   assistantMessageId?: string;
   modelProvider: ModelProvider;
   modelId: string;
@@ -133,6 +134,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   modelId,
   reasoningEffort,
   newUiMessage,
+  queuedMessageId,
   memberId,
   organizationId,
   userId,
@@ -203,7 +205,12 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
 
   yield* Option.match(Option.fromNullable(clientToolResult), {
     onNone: () => Effect.void,
-    onSome: (result) => resolveClientToolCall({ chatId, ...result }),
+    onSome: (result) =>
+      resolveClientToolCall({
+        chatId,
+        ...result,
+        subject: { memberId, orgId: organizationId, userId },
+      }),
   });
 
   yield* Effect.transposeMapOption(
@@ -272,6 +279,16 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
         );
       }),
   );
+
+  if (Option.isSome(userTurn) || queuedMessageId !== undefined) {
+    yield* captureFirstForeignTurn({
+      conversationId: chat.id,
+      ownerMemberId: chat.memberId,
+      organizationId,
+      userMessageId: Option.getOrUndefined(Option.map(userTurn, ({ id }) => id)),
+      queuedMessageId,
+    });
+  }
 
   yield* deleteStalePendingCompactions(chat.id);
 

@@ -1,10 +1,11 @@
 import type { NotificationIds, NotificationPayloads } from "#notificationsList";
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { createId } from "@paralleldrive/cuid2";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
-import { Effect, Option, type Schema } from "effect";
+import { Effect, FiberRef, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
 import { enqueueWithResilience } from "#lib/jobs/enqueueWithResilience";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
@@ -36,6 +37,7 @@ export class Notifications extends Effect.Service<Notifications>()(
       ) {
         const { actorId, idempotencyKey, payload, ...jobOptions } = options;
         const traceContext = yield* currentTraceContext;
+        const product = yield* FiberRef.get(CurrentProduct);
 
         yield* Effect.annotateCurrentSpan({
           "messaging.destination.name": queue.name,
@@ -52,6 +54,7 @@ export class Notifications extends Effect.Service<Notifications>()(
                 `${id}-${idempotencyKey}`,
                 {
                   payload,
+                  product,
                   notificationId: id,
                   timestamp: Date.now(),
                   id: createId(),

@@ -6,6 +6,7 @@ import {
 } from "@effect/platform";
 import { Effect, Layer, Schema } from "effect";
 import { API_URL } from "$lib/constants";
+import { productHeaders } from "$lib/product";
 
 const AttachmentSchema = Schema.Struct({
   id: Schema.String,
@@ -45,7 +46,12 @@ interface FinalizePayload {
 }
 
 const FetchLayer = FetchHttpClient.layer.pipe(
-  Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
+  Layer.provide(
+    Layer.succeed(FetchHttpClient.RequestInit, {
+      credentials: "include",
+      headers: productHeaders(),
+    }),
+  ),
 );
 
 const requestJson = <A, I, R>(

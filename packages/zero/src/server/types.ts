@@ -5,6 +5,7 @@ import type {
   MutatorDefinition,
   ReadonlyJSONValue,
 } from "@reintersect/database/zero";
+import type { AnalyticsProduct } from "@reintersect/effect/product";
 import type { MutatorDefinitionEffect } from "@reintersect/zero/effect/client";
 import type { ConfigProvider, Context } from "effect";
 
@@ -32,6 +33,7 @@ export interface ServerZeroMutatorExecutionOptions<Output, Context> {
 }
 
 export interface ServerZeroMutatorRuntime<Requirements> {
+  readonly product?: AnalyticsProduct;
   readonly configProvider: ConfigProvider.ConfigProvider;
   readonly context?: Context.Context<Requirements>;
 }

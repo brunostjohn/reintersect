@@ -19,7 +19,7 @@ describe("composerState", () => {
     composerState.openFrom({ entrypoint: "app_shortcut" });
 
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("composer_opened", {
-      circle_id: undefined,
+      target_circle_id: undefined,
       entrypoint: "app_shortcut",
       $set_once: { used_any_shortcut: expect.any(Date) },
     });

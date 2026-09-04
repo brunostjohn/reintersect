@@ -1,4 +1,5 @@
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
+import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
 import { logAndIgnoreFailure, traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { UnrecoverableError } from "bullmq";
@@ -152,7 +153,15 @@ export const createJobProcessor =
             "job.queue": `background-jobs::job-{${definitionId}}`,
           });
 
-          yield* processJob(job).pipe(Effect.withSpan(`worker.${definitionId}.run`));
+          yield* processJob(job).pipe(
+            Effect.locally(
+              CurrentProduct,
+              Schema.decodeUnknownOption(AnalyticsProductSchema)(job.data.product).pipe(
+                Option.getOrElse(() => "unknown" as const),
+              ),
+            ),
+            Effect.withSpan(`worker.${definitionId}.run`),
+          );
         }).pipe(
           Effect.withSpan(`worker.${definitionId}.process`, {
             attributes: { "sentry.op": "queue.process" },

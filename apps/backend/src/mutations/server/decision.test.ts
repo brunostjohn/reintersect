@@ -10,6 +10,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { PosthogTest } from "@reintersect/effect/test";
 import {
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
@@ -37,6 +38,7 @@ describe("[zero.server] decision.decide", () => {
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
+        const posthog = yield* PosthogTest;
 
         const decisionRunId = createId();
         const resultDecisionId = createId();
@@ -59,6 +61,17 @@ describe("[zero.server] decision.decide", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(post.latestDecisionRunId).toBe(decisionRunId);
+        expect(yield* posthog.getCapturedEvents).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              event: "decision_requested",
+              properties: expect.objectContaining({
+                decision_run_id: decisionRunId,
+                post_id: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              }),
+            }),
+          ]),
+        );
 
         expect(
           yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({

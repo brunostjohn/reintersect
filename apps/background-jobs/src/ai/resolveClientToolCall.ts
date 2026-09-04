@@ -1,6 +1,7 @@
 import type { ClientToolName, ClientTools } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Effect, Option, pipe } from "effect";
 
 interface ResolveClientToolCallOptions<Name extends ClientToolName> {
@@ -8,6 +9,7 @@ interface ResolveClientToolCallOptions<Name extends ClientToolName> {
   readonly messageId: string;
   readonly toolCallId: string;
   readonly toolName: Name;
+  readonly subject: { memberId: string; orgId: string; userId: string };
   readonly output: ClientTools[Name]["output"];
 }
 
@@ -22,8 +24,16 @@ const isPendingCall = (part: AgentUIMessagePart, toolCallId: string, toolName: C
 
 export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(function* <
   Name extends ClientToolName,
->({ chatId, messageId, toolCallId, toolName, output }: ResolveClientToolCallOptions<Name>) {
+>({
+  chatId,
+  messageId,
+  toolCallId,
+  toolName,
+  output,
+  subject,
+}: ResolveClientToolCallOptions<Name>) {
   const db = yield* PrismaService;
+  const analytics = yield* AnalyticsService;
 
   const row = yield* db.memberAgentConversationAssistantMessage
     .findFirst({ where: { id: messageId, event: { conversationId: chatId } } })
@@ -56,10 +66,26 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
           ),
         } as AgentUIMessage;
 
-        yield* db.memberAgentConversationAssistantMessage.update({
+        const persisted = yield* db.memberAgentConversationAssistantMessage.update({
           where: { id: messageId },
           data: { message: resolved },
         });
+
+        yield* analytics
+          .forSubject(subject)
+          .capture(
+            "agent_client_tool_resolved",
+            {
+              conversation_id: chatId,
+              message_id: messageId,
+              tool_call_id: toolCallId,
+              tool_name: toolName,
+              resolution: "answered",
+              $insert_id: `agent-client-tool-${messageId}-${toolCallId}`,
+            },
+            { timestamp: persisted.updatedAt },
+          )
+          .pipe(Effect.catchAllCause(() => Effect.void));
 
         return Option.some(resolved);
       }),

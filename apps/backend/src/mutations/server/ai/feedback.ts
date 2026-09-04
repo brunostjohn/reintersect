@@ -116,7 +116,7 @@ export const aiFeedbackServerMutators = {
           conversation_id: conversationId,
           message_id: assistantMessageId,
           rating,
-          ...(reason === null ? {} : { reason }),
+          has_reason: reason !== null,
           ...traceProperties(traceId),
         }),
       );

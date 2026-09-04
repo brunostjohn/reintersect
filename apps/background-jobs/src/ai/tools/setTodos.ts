@@ -1,10 +1,11 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { EntityId, SentenceText, withSafeToolFailure } from "#ai/tools/lib";
-import { TodoToolResultSchema, writeTodos } from "#ai/tools/todoState";
+import { captureCompletedTodos, TodoToolResultSchema, writeTodos } from "#ai/tools/todoState";
 
 const TodoItem = Schema.Struct({
   id: EntityId.pipe(
@@ -38,7 +39,7 @@ export const SetTodos = Tool.make("SetTodos", {
   },
   success: TodoToolResultSchema,
   failure: Schema.Any,
-  dependencies: [PrismaService, AgentConversationContext],
+  dependencies: [PrismaService, AgentConversationContext, AnalyticsService, CurrentUser],
 })
   .annotate(Tool.Title, "Set Todos")
   .annotate(Tool.Readonly, false)
@@ -53,7 +54,11 @@ export const SetTodosLive = Effect.fn("ai.SetTodosLive")(function* ({
   const { conversationId, todoSemaphore } = yield* AgentConversationContext;
 
   const written = yield* todoSemaphore
-    .withPermits(1)(db.$transaction(writeTodos(conversationId, todos)))
+    .withPermits(1)(
+      db
+        .$transaction(writeTodos(conversationId, todos))
+        .pipe(Effect.tap((persisted) => captureCompletedTodos(conversationId, persisted))),
+    )
     .pipe(withSafeToolFailure);
 
   return { todos: written };

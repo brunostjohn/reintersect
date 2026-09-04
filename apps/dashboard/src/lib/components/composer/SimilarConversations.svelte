@@ -36,23 +36,16 @@
     if (newlyShown.length === 0) return;
 
     analytics.capture("similar_conversations_shown", {
-      circle_id: teamId,
+      target_circle_id: teamId,
       result_count: hits.length,
-      results: newlyShown.map(({ hit, rank }) => ({
-        post_id: hit.id,
-        post_circle_id: hit.circle.id,
-        rank,
-        ranking_score: hit._rankingScore,
-        weighted_ranking_score: hit._federation?.weightedRankingScore,
-      })),
+      newly_shown_count: newlyShown.length,
+      best_ranking_score: Math.max(...newlyShown.map(({ hit }) => hit._rankingScore)),
     });
   });
 
   const handleOpen = (event: MouseEvent, hit: SimilarConversationHit, rank: number) => {
     analytics.capture("similar_conversation_opened", {
-      circle_id: teamId,
-      post_id: hit.id,
-      post_circle_id: hit.circle.id,
+      target_circle_id: teamId,
       rank,
       ranking_score: hit._rankingScore,
       result_count: hits.length,

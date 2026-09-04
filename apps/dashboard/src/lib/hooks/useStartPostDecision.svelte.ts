@@ -50,9 +50,9 @@ export const useStartPostDecision = () => {
       return false;
     }
 
-    analytics.capture("decision_requested", {
+    analytics.capture("decision_request_submitted", {
       post_id: options.postId,
-      circle_id: options.teamId,
+      target_circle_id: options.teamId,
       source: options.source,
       mode: toDecisionMode(options),
       has_resolution_note: resolution.resolutionNote !== null,

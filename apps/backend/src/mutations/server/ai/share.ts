@@ -76,7 +76,7 @@ export const aiShareServerMutators = {
         }),
         session.capture("agent_conversation_shared_with_circle", {
           conversation_id: conversationId,
-          circle_id: teamId,
+          target_circle_id: teamId,
         }),
       );
     }),
@@ -132,7 +132,7 @@ export const aiShareServerMutators = {
       yield* defer(
         session.capture("agent_conversation_unshared_from_circle", {
           conversation_id: conversationId,
-          circle_id: teamId,
+          target_circle_id: teamId,
         }),
       );
     }),

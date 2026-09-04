@@ -40,7 +40,7 @@ export const McpRPCLive = McpRPC.toLayer(
             .forSubject({ userId: user.id, memberId: binding.memberId, orgId: binding.orgId })
             .capture("mcp_client_connected", {
               mcp_client_id: clientId,
-              workspace_id: organizationId,
+              target_workspace_id: organizationId,
               is_rebind: Option.isSome(existing),
             });
 

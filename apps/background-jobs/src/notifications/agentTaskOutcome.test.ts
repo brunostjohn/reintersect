@@ -4,7 +4,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
 import { RedisClientService as RedisClient } from "@reintersect/effect/services";
-import { RedisTestLayer, S3TestLayer, WebPushTestLayer } from "@reintersect/effect/test";
+import {
+  AnalyticsTestLayer,
+  RedisTestLayer,
+  S3TestLayer,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Effect, Layer } from "effect";
 import { vi } from "vitest";
@@ -98,6 +103,7 @@ const makePrismaLayer = ({
 
 const NotificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
   Layer.mergeAll(
+    AnalyticsTestLayer,
     prismaLayer,
     KeyValueStore.layerMemory,
     RedisTestLayer,

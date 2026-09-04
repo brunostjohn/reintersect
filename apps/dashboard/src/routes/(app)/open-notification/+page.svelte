@@ -6,13 +6,9 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { openNotificationIntent } from "$lib/components/notifications/openNotificationIntent";
   import { getNotificationNavigationIntent } from "$lib/components/ui/notificationNavigation";
-
-  const AGENT_CONVERSATION_TARGET = /^\/agents\/([^/?#]+)/;
-  const CIRCLE_POST_TARGET = /^\/circles\/[^/?#]+\/conversation\/([^/?#]+)/;
 
   const authContext = useAuthContext();
   const queryClient = useQueryClient();
@@ -23,12 +19,6 @@
       await goto("/", { replaceState: true });
       return;
     }
-
-    analytics.capture("notification_opened", {
-      channel: "in_app",
-      conversation_id: AGENT_CONVERSATION_TARGET.exec(intent.targetPath)?.[1],
-      post_id: CIRCLE_POST_TARGET.exec(intent.targetPath)?.[1],
-    });
 
     try {
       await openNotificationIntent({

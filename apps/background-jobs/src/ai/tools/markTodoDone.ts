@@ -1,10 +1,12 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, pipe, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { EntityId, withSafeToolFailure } from "#ai/tools/lib";
 import {
+  captureCompletedTodos,
   promoteNextPending,
   readTodos,
   TodoToolResultSchema,
@@ -19,7 +21,7 @@ export const MarkTodoDone = Tool.make("MarkTodoDone", {
   },
   success: TodoToolResultSchema,
   failure: Schema.Any,
-  dependencies: [PrismaService, AgentConversationContext],
+  dependencies: [PrismaService, AgentConversationContext, AnalyticsService, CurrentUser],
 })
   .annotate(Tool.Title, "Mark Todo Done")
   .annotate(Tool.Readonly, false)
@@ -35,29 +37,31 @@ export const MarkTodoDoneLive = Effect.fn("ai.MarkTodoDoneLive")(function* ({
 
   return yield* todoSemaphore
     .withPermits(1)(
-      db.$transaction(
-        Effect.gen(function* () {
-          const todos = yield* readTodos(conversationId);
+      db
+        .$transaction(
+          Effect.gen(function* () {
+            const todos = yield* readTodos(conversationId);
 
-          if (!Array.some(todos, (todo) => todo.id === id)) {
-            return { todos, note: "No todo with that id exists; the list is unchanged." };
-          }
+            if (!Array.some(todos, (todo) => todo.id === id)) {
+              return { todos, note: "No todo with that id exists; the list is unchanged." };
+            }
 
-          const written = yield* writeTodos(
-            conversationId,
-            promoteNextPending(
-              pipe(
-                todos,
-                Array.map((todo) =>
-                  todo.id === id ? { ...todo, status: "completed" as const } : todo,
+            const written = yield* writeTodos(
+              conversationId,
+              promoteNextPending(
+                pipe(
+                  todos,
+                  Array.map((todo) =>
+                    todo.id === id ? { ...todo, status: "completed" as const } : todo,
+                  ),
                 ),
               ),
-            ),
-          );
+            );
 
-          return { todos: written };
-        }),
-      ),
+            return { todos: written };
+          }),
+        )
+        .pipe(Effect.tap(({ todos }) => captureCompletedTodos(conversationId, todos))),
     )
     .pipe(withSafeToolFailure);
 });

@@ -126,8 +126,6 @@ const captureRepositoryOpened = Effect.fn("codingWorkspace.captureRepositoryOpen
       .capture("agent_coding_repository_opened", {
         conversation_id: options.conversationId,
         repository_id: options.repositoryId,
-        repository_full_name: options.repositoryFullName,
-        branch_name: options.branchName,
         setup_duration_ms: options.setupDurationMilliseconds,
         setup_warning_count: options.setupWarningCount,
       });

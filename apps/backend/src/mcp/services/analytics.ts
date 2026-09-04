@@ -31,11 +31,32 @@ export class McpAnalytics extends Effect.Service<McpAnalytics>()(
 
       return {
         captureToolCall: (data: ToolCallCaptureData) =>
-          guarded(() => posthog.captureToolCall(data), undefined),
+          guarded(
+            () =>
+              posthog.captureToolCall({
+                ...data,
+                properties: { ...data.properties, product: "mcp" },
+              }),
+            undefined,
+          ),
         captureInitialize: (data: InitializeCaptureData) =>
-          guarded(() => posthog.captureInitialize(data), undefined),
+          guarded(
+            () =>
+              posthog.captureInitialize({
+                ...data,
+                properties: { ...data.properties, product: "mcp" },
+              }),
+            undefined,
+          ),
         captureToolsList: (data: ToolsListCaptureData) =>
-          guarded(() => posthog.captureToolsList(data), undefined),
+          guarded(
+            () =>
+              posthog.captureToolsList({
+                ...data,
+                properties: { ...data.properties, product: "mcp" },
+              }),
+            undefined,
+          ),
         prepareToolList: <TTool extends ContextInjectableTool>(
           tools: TTool[],
           options: PrepareToolListOptions = {},
@@ -46,7 +67,14 @@ export class McpAnalytics extends Effect.Service<McpAnalytics>()(
             isMissingCapability: false,
           }),
         captureMissingCapability: (data: MissingCapabilityCaptureData) =>
-          guarded(() => posthog.captureMissingCapability(data), undefined),
+          guarded(
+            () =>
+              posthog.captureMissingCapability({
+                ...data,
+                properties: { ...data.properties, product: "mcp" },
+              }),
+            undefined,
+          ),
       };
     }),
   },

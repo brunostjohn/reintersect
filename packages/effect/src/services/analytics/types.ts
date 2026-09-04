@@ -1,4 +1,7 @@
 import type { Effect } from "effect";
+import type { ModelOauthError } from "#errors/index";
+import type { AnalyticsProduct } from "#product";
+import type { NotificationAnalyticsType } from "#schema/notification";
 
 export type AnalyticsPropertyValue =
   | string
@@ -92,7 +95,7 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     message_id: string;
     rating: "Up" | "Down";
-    reason?: string;
+    has_reason: boolean;
     $ai_trace_id?: string;
   };
   agent_message_feedback_cleared: {
@@ -106,12 +109,12 @@ export interface BackendAnalyticsEventProperties {
   };
   agent_conversation_shared_with_circle: {
     conversation_id: string;
-    circle_id: string;
+    target_circle_id: string;
   };
   agent_execute_started: {
     conversation_id: string;
     post_id: string;
-    circle_id: string;
+    target_circle_id: string;
   };
   agent_conversation_unshared: {
     conversation_id: string;
@@ -119,7 +122,7 @@ export interface BackendAnalyticsEventProperties {
   };
   agent_conversation_unshared_from_circle: {
     conversation_id: string;
-    circle_id: string;
+    target_circle_id: string;
   };
   agent_conversation_left: {
     conversation_id: string;
@@ -133,37 +136,38 @@ export interface BackendAnalyticsEventProperties {
     emoji: string;
   };
   workspace_created: {
-    workspace_id: string;
+    target_workspace_id: string;
     workspace_slug: string;
   };
   workspace_image_updated: Record<never, never>;
   user_onboarded: {
+    onboarding_flow_id?: string;
     has_profile_image: boolean;
   };
   circle_created: {
-    circle_id: string;
+    target_circle_id: string;
     circle_visibility: string;
   };
   circle_banner_updated: {
-    circle_id: string;
+    target_circle_id: string;
   };
   circle_deleted: {
-    circle_id: string;
+    target_circle_id: string;
   };
   circle_member_added: {
-    circle_id: string;
+    target_circle_id: string;
     role: string;
     target_member_id: string;
   };
   circle_member_removed: {
-    circle_id: string;
+    target_circle_id: string;
     target_member_id: string;
   };
   circle_member_left: {
-    circle_id: string;
+    target_circle_id: string;
   };
   circle_member_role_updated: {
-    circle_id: string;
+    target_circle_id: string;
     role: string;
     target_member_id: string;
   };
@@ -192,11 +196,13 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
   };
   workspace_member_invited: {
+    invitation_id: string;
     invite_kind: "new_member" | "reactivation" | "recreated_invite";
     role: string;
     target_member_id?: string;
   };
   workspace_member_accepted: {
+    invitation_id: string;
     target_member_id: string;
     time_to_accept_ms?: number;
   };
@@ -215,12 +221,13 @@ export interface BackendAnalyticsEventProperties {
     onboarding: boolean;
   };
   user_signed_up: {
+    onboarding_flow_id?: string;
     signup_method: string;
     email_domain: string;
   };
   user_logged_in: Record<never, never>;
   workspace_deleted: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
   agent_turn_started: {
     conversation_id: string;
@@ -228,6 +235,7 @@ export interface BackendAnalyticsEventProperties {
     model_id: string;
     model_provider: string;
     turn_trigger: AgentTurnTrigger;
+    queue_wait_ms?: number;
     conversation_purpose: AgentConversationPurpose;
   };
   agent_turn_completed: {
@@ -256,11 +264,23 @@ export interface BackendAnalyticsEventProperties {
   connection_failed: {
     toolkit_slug: string;
     scope: ConnectionScope;
-    reason: string;
+    reason:
+      | "unknown-integration"
+      | "integration-not-configured"
+      | "integration-rejected"
+      | "integration-state-mismatch"
+      | "integration-session-expired"
+      | "integration-unavailable"
+      | "github-install-requested"
+      | "github-install-unverified";
   };
   connection_removed: {
     toolkit_slug: string;
     scope: ConnectionScope;
+  };
+  decision_requested: {
+    post_id: string;
+    decision_run_id: string;
   };
   decision_created: {
     post_id: string;
@@ -273,25 +293,25 @@ export interface BackendAnalyticsEventProperties {
   };
   trial_started: {
     plan: string;
-    workspace_id: string;
+    target_workspace_id: string;
     billing_interval?: string | null;
     seats?: number | null;
   };
   subscription_created: {
     plan: string;
-    workspace_id: string;
+    target_workspace_id: string;
     billing_interval?: string | null;
     seats?: number | null;
   };
   subscription_converted: {
     plan: string;
-    workspace_id: string;
+    target_workspace_id: string;
     billing_interval?: string | null;
     seats?: number | null;
   };
   subscription_cancelled: {
     plan: string;
-    workspace_id: string;
+    target_workspace_id: string;
     cancel_at_period_end: boolean;
   };
   workspace_domain_claimed: {
@@ -313,10 +333,10 @@ export interface BackendAnalyticsEventProperties {
     };
   };
   domain_join_offer_dismissed: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
   domain_join_offer_dismissal_cleared: {
-    workspace_id: string;
+    target_workspace_id: string;
   };
   agent_coding_pull_request_opened: CodingPullRequestProperties &
     CodingCommitAttributionProperties & {
@@ -345,8 +365,6 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_repository_opened: {
     conversation_id: string;
     repository_id: string;
-    repository_full_name: string;
-    branch_name: string;
     setup_duration_ms?: number;
     setup_warning_count?: number;
   };
@@ -355,7 +373,7 @@ export interface BackendAnalyticsEventProperties {
     repository_id: string;
     failing_stage: AgentCodingSetupStage;
   };
-  agent_execute_completed: {
+  agent_task_outcome_recorded: {
     conversation_id: string;
     stream_id: string;
     outcome: AgentTaskOutcome;
@@ -373,21 +391,11 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     message_id: string;
     tool_call_id: string;
-    tool_name: string;
+    tool_name: "createConnection" | "multiChoice";
     resolution: "answered" | "rejected";
-  };
-  agent_queued_message_delivered: {
-    conversation_id: string;
-    queued_message_id: string;
-    wait_ms?: number;
   };
   agent_queue_resumed: {
     conversation_id: string;
-  };
-  agent_steer_delivered: {
-    conversation_id: string;
-    stream_id: string;
-    steer_count: number;
   };
   agent_conversation_compacted: {
     conversation_id: string;
@@ -398,13 +406,8 @@ export interface BackendAnalyticsEventProperties {
   };
   agent_todo_list_completed: {
     conversation_id: string;
+    todo_list_version: string;
     todo_count: number;
-  };
-  agent_shared_conversation_opened: {
-    conversation_id: string;
-    share_kind: "member" | "circle";
-    owner_member_id: string;
-    circle_id?: string;
   };
   decision_published: {
     post_id: string;
@@ -412,14 +415,30 @@ export interface BackendAnalyticsEventProperties {
     decision_id?: string;
     latency_ms: number;
     delivery_incomplete: boolean;
-    participant_count?: number;
-    action_owner_count?: number;
+    participant_count: number;
+    action_owner_count: number;
   };
   decision_failed: {
     post_id: string;
     decision_run_id: string;
-    failure_code: string;
-    stage?: string;
+    failure_code:
+      | "gathering-failed"
+      | "conversation-too-large"
+      | "pipeline-version-mismatch"
+      | "extraction-failed"
+      | "insufficient-context"
+      | "composition-failed"
+      | "publication-delivery-incomplete";
+    stage?:
+      | "queued"
+      | "gathering"
+      | "extracting"
+      | "composing"
+      | "publishing"
+      | "published"
+      | "insufficient"
+      | "failed"
+      | "superseded";
   };
   decision_insufficient: {
     post_id: string;
@@ -431,6 +450,7 @@ export interface BackendAnalyticsEventProperties {
     reason: "restarted" | "stale_pointer" | "publish_fence";
   };
   decision_run_cancelled: {
+    decision_run_id: string;
     post_id: string;
   };
   connection_started: {
@@ -440,7 +460,7 @@ export interface BackendAnalyticsEventProperties {
   connection_refresh_failed: {
     toolkit_slug: string;
     scope: ConnectionScope;
-    reason: string;
+    reason: "reauthentication_required" | "provider_unavailable";
   };
   model_provider_connect_started: {
     model_provider: string;
@@ -457,60 +477,67 @@ export interface BackendAnalyticsEventProperties {
   model_provider_connect_failed: {
     model_provider: string;
     flow_kind: string;
-    reason: string;
+    reason: ModelOauthError["_tag"];
   };
   model_provider_disconnected: {
     model_provider: string;
   };
   mcp_client_connected: {
     mcp_client_id: string;
-    workspace_id: string;
+    target_workspace_id: string;
     is_rebind: boolean;
   };
   mcp_client_disconnected: {
     mcp_client_id: string;
   };
   api_key_created: {
+    api_key_id: string;
     expires_in?: string;
     access?: string;
   };
-  api_key_revoked: Record<never, never>;
-  notification_delivered: {
-    notification_type: string;
-    recipient_count: number;
-    conversation_id?: string;
-    post_id?: string;
+  api_key_revoked: { api_key_id: string };
+  notification_created: {
+    notification_id: string;
+    notification_type: NotificationAnalyticsType;
   };
-  notification_opened: {
-    notification_type: string;
-    channel: "web_push" | "in_app";
-    conversation_id?: string;
-    post_id?: string;
+  notification_sent: {
+    notification_id: string;
+    notification_type: NotificationAnalyticsType;
+    ephemeral: boolean;
+    channel: "web_push";
   };
   search_result_opened: {
     query_length: number;
     result_type: string;
-    post_id?: string;
-    circle_id?: string;
+    target_post_id?: string;
+    target_circle_id?: string;
     target_member_id?: string;
   };
   post_draft_saved: {
     draft_id: string;
-    circle_id?: string;
+    target_circle_id?: string;
   };
   post_draft_discarded: {
     draft_id: string;
-    circle_id?: string;
+    target_circle_id?: string;
+  };
+  favorite_added: FavoriteEventProperties;
+  favorite_removed: FavoriteEventProperties;
+  favorite_moved: FavoriteEventProperties & {
+    method?: "drag" | "menu";
+    from_index: number;
+    to_index: number;
   };
   file_uploaded: {
     file_id: string;
     content_type?: string;
     byte_size?: number;
   };
-  file_downloaded: {
+  file_download_url_issued: {
     file_id: string;
   };
   invite_accepted_for_inviter: {
+    invitation_id: string;
     target_member_id: string;
   };
 }
@@ -518,10 +545,7 @@ export interface BackendAnalyticsEventProperties {
 interface CodingPullRequestProperties {
   conversation_id: string;
   repository_id: string;
-  repository_full_name: string;
   pull_request_number: number;
-  pull_request_url: string;
-  branch_name?: string;
 }
 
 export type CodingCommandOutcome =
@@ -567,6 +591,7 @@ export type CaptureArgs<E extends BackendAnalyticsEvent> =
     : [properties: AnalyticsEventProperties<E>, options?: CaptureOptions];
 
 export interface AnalyticsSubject {
+  product?: AnalyticsProduct;
   userId: string;
   orgId?: string;
   memberId?: string;
@@ -578,12 +603,14 @@ export interface AnalyticsSubjectExtras {
 }
 
 export interface ZeroMutationCtxLike {
+  product?: AnalyticsProduct;
   userId: string;
   orgId: string;
   memberId: string;
 }
 
 export interface CurrentAuthLike {
+  product?: AnalyticsProduct;
   user: {
     id: string;
   };
@@ -651,4 +678,10 @@ interface CodingCommitAttributionProperties {
   account_author_commit_count: number;
   agent_author_commit_count: number;
   co_author_count: number;
+}
+
+interface FavoriteEventProperties {
+  target_kind: "team" | "person" | "conversation";
+  target_id: string;
+  favorite_count: number;
 }

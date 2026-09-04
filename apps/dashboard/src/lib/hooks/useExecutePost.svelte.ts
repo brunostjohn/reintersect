@@ -71,9 +71,9 @@ export const useExecutePost = () => {
       return false;
     }
 
-    analytics.capture("post_execute_started", {
+    analytics.capture("post_execute_submitted", {
       post_id: postId,
-      circle_id: teamId,
+      target_circle_id: teamId,
       conversation_id: conversationId,
       model_id: model.modelId,
       model_provider: model.provider,

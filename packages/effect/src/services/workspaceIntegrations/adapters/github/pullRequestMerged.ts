@@ -160,10 +160,7 @@ export const reconcileMergedPullRequest = Effect.fn(
   yield* analytics.forSubject(target.value.subject).capture("agent_coding_pull_request_merged", {
     conversation_id: target.value.conversationId,
     repository_id: merged.repositoryId,
-    repository_full_name: merged.repositoryFullName,
     pull_request_number: merged.pullRequestNumber,
-    pull_request_url: merged.pullRequestUrl,
-    branch_name: merged.branchName,
     $insert_id: `pr-merged-${merged.repositoryId}-${merged.pullRequestNumber}`,
   });
 

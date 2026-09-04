@@ -17,6 +17,7 @@ import {
   type ZeroSchema,
 } from "@reintersect/database/zero";
 import { asQueryInternals } from "@reintersect/database/zero/internals";
+import { normalizeProduct } from "@reintersect/effect/product";
 import { DEV as dev } from "esm-env";
 import fjsh from "fast-json-stable-hash";
 import { Hashery } from "hashery";
@@ -283,6 +284,23 @@ export class Z<
     });
   }
 
+  #withProduct<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
+    request: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
+  ) {
+    if (
+      request.args === undefined ||
+      request.args === null ||
+      typeof request.args !== "object" ||
+      Array.isArray(request.args)
+    )
+      return request;
+
+    const product = normalizeProduct((this.#context as { product?: unknown } | undefined)?.product);
+    if (product === "unknown") return request;
+
+    return { ...request, args: { ...request.args, __reintersectProduct: product } };
+  }
+
   #mutateWithZero<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
     zero: Zero<TSchema, MD, C>,
     mr: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
@@ -328,7 +346,7 @@ export class Z<
       this.#mutationMap.set(mutateLogEntry.hash, mutateLogEntry);
 
       const timeNow = performance.now();
-      const { client, server } = zero.mutate(mr);
+      const { client, server } = zero.mutate(this.#withProduct(mr));
 
       const newClient = client.then((data) => {
         mutateLogEntry.clientResult = data;
@@ -348,7 +366,7 @@ export class Z<
       return { server: newServer, client: newClient };
     }
 
-    const result = zero.mutate(mr);
+    const result = zero.mutate(this.#withProduct(mr));
     this.#pendingServerMutations.track(result.server);
     return result;
   }

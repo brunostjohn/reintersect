@@ -45,6 +45,7 @@ describe("toBrowserNotificationArgs", () => {
         body: "A useful body",
         data: {
           id: "notification-1",
+          notificationType: "unknown",
           organizationId: "organization-1",
           redirectUrl: "/circles/general/conversation/post-1",
         },
@@ -62,6 +63,7 @@ describe("toBrowserNotificationArgs", () => {
       })[1].data,
     ).toEqual({
       ephemeral: true,
+      notificationType: "unknown",
       id: "notification-1",
       organizationId: "organization-1",
       redirectUrl: "/circles/general/conversation/post-1",

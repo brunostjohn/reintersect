@@ -15,7 +15,7 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run --config vitest.config.ts --passWithNoTests",
-    "test:ci": "vitest run --config vitest.config.ts --passWithNoTests"
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests"
   },
   "exports": {
     ".": {

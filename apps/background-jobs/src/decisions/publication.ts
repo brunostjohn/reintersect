@@ -60,6 +60,7 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
         postId: true,
         createdAt: true,
         resultDecisionId: true,
+        decision: { select: { participants: { select: { role: true } } } },
         post: { select: { teamId: true } },
         requestedByMember: DECISION_RUN_REQUESTER_SELECT,
       },
@@ -74,6 +75,9 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
           decision_id: run.resultDecisionId ?? undefined,
           latency_ms: now - run.createdAt.getTime(),
           delivery_incomplete: failureCode !== null,
+          participant_count: run.decision?.participants.length ?? 0,
+          action_owner_count:
+            run.decision?.participants.filter(({ role }) => role === "action_owner").length ?? 0,
           $insert_id: `decision-published-${decisionRunId}`,
         }),
     });

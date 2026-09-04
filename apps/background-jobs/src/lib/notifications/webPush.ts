@@ -4,6 +4,7 @@ import { memberFocusedRedisKey, REALTIME_ACTIVITY_FOCUS_TTL } from "@reintersect
 import { WebPush } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Cause, Effect, Option, pipe } from "effect";
+import { captureSentNotification } from "./notificationSent";
 import { takePendingPushNotificationDismissals } from "./pushDismissals";
 import { readLivePresenceInstances } from "./redis";
 import { serializeWebPushPayload } from "./webPushPayload";
@@ -16,6 +17,8 @@ interface StoredWebPushSubscription {
 }
 
 interface WebPushDelivery {
+  delivery: NotificationDeliveryEncoded;
+  userId: string;
   payload: string;
   subscription: StoredWebPushSubscription;
 }
@@ -39,7 +42,7 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
   const db = yield* PrismaService;
   const push = yield* WebPush;
 
-  yield* push
+  return yield* push
     .sendNotification(
       {
         endpoint: subscription.endpoint,
@@ -51,7 +54,7 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
       payload,
     )
     .pipe(
-      Effect.asVoid,
+      Effect.as(true),
       Effect.catchTag("WebPushSendError", (error) => {
         const { statusCode } = error;
         if (statusCode === 404 || statusCode === 410) {
@@ -62,7 +65,7 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
                 subscriptionId: subscription.id,
               }),
             ),
-            Effect.asVoid,
+            Effect.as(false),
           );
         }
 
@@ -73,14 +76,14 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
             statusCode: statusCode ?? "unknown",
             subscriptionId: subscription.id,
           },
-        });
+        }).pipe(Effect.as(false));
       }),
       Effect.catchAllCause((cause) =>
         reportWebPushError({
           error: Cause.squash(cause),
           message: "Web push delivery failed unexpectedly",
           context: { subscriptionId: subscription.id },
-        }),
+        }).pipe(Effect.as(false)),
       ),
     );
 });
@@ -181,6 +184,8 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
                         pipe(
                           member.user.userWebPushSubscriptions,
                           Array.map((subscription) => ({
+                            delivery,
+                            userId: member.user.id,
                             payload: serializedPayload,
                             subscription,
                           })),
@@ -201,7 +206,26 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
         { concurrency: 10 },
       ).pipe(Effect.map(Array.flatten));
 
-      yield* Effect.forEach(webPushDeliveries, deliverWebPush, { concurrency: 10, discard: true });
+      const accepted = yield* Effect.forEach(
+        webPushDeliveries,
+        (candidate) =>
+          deliverWebPush(candidate).pipe(
+            Effect.map((sent) => (sent ? Option.some(candidate) : Option.none())),
+          ),
+        { concurrency: 10 },
+      );
+      const acceptedNotifications = pipe(
+        accepted,
+        Array.getSomes,
+        Array.dedupeWith(
+          (left, right) => left.delivery.id === right.delivery.id && left.userId === right.userId,
+        ),
+      );
+      yield* Effect.forEach(
+        acceptedNotifications,
+        ({ delivery, userId }) => captureSentNotification({ delivery, userId }),
+        { discard: true },
+      );
     }).pipe(
       Effect.catchAllCause((cause) =>
         reportWebPushError({

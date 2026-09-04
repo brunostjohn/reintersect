@@ -19,7 +19,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
   handlers.handle(
     "onboardingYou",
     Effect.fn("onboarding.onboardingYou")(
-      function* ({ payload: { firstName, lastName, image }, request }) {
+      function* ({ payload: { firstName, lastName, image, onboardingFlowId }, request }) {
         const analytics = yield* AnalyticsService;
         const db = yield* PrismaService;
         const auth = yield* BetterAuth;
@@ -64,6 +64,17 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
             },
           })
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
+
+        yield* analytics.capture({
+          event: "user_onboarded",
+          subject: { userId: user.id },
+          properties: {
+            onboarding_flow_id: onboardingFlowId,
+            $insert_id: `user_onboarded:${user.id}`,
+            has_profile_image: resolvedImage !== undefined,
+            $set_once: { first_onboarded_at: new Date() },
+          },
+        });
 
         yield* scheduleUserMembersSync(updatedUser.id);
 
@@ -118,11 +129,6 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
             $set_once: { first_user_profile_image_updated_at: new Date() },
           });
         }
-
-        yield* analyticsSession.capture("user_onboarded", {
-          has_profile_image: resolvedImage !== undefined,
-          $set_once: { first_onboarded_at: new Date() },
-        });
 
         const pendingInvite = yield* db.invitation
           .findFirst({

@@ -4,6 +4,7 @@
   import DownloadIcon from "@lucide/svelte/icons/download";
   import { untrack } from "svelte";
   import { API_URL } from "$lib/constants";
+  import { productHeaders } from "$lib/product";
   import ChainStep from "./ChainStep.svelte";
   import CommandStatusLine from "./CommandStatusLine.svelte";
   import {
@@ -41,7 +42,7 @@
   }) => {
     const response = await fetch(
       `${API_URL}/chat/${encodeURIComponent(options.conversationId)}/commands/${encodeURIComponent(options.commandId)}/output?afterCursor=${options.cursor}`,
-      { credentials: "include" },
+      { credentials: "include", headers: productHeaders() },
     );
 
     return response.ok ? ((await response.json()) as OutputPage) : undefined;
@@ -194,7 +195,7 @@
     try {
       const response = await fetch(
         `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/stop`,
-        { method: "POST", credentials: "include" },
+        { method: "POST", credentials: "include", headers: productHeaders() },
       );
       controlError = response.ok ? undefined : "Couldn't stop the command. Try again.";
     } catch {
@@ -219,7 +220,7 @@
         {
           method: "POST",
           credentials: "include",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...productHeaders() },
           body: JSON.stringify({ input }),
         },
       );

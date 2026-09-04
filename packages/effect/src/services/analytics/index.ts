@@ -12,9 +12,11 @@ import type {
   IdentifyCall,
   ZeroMutationCtxLike,
 } from "./types";
-import { Effect } from "effect";
+import { Effect, FiberRef } from "effect";
+import { CurrentProduct } from "#product";
 import { PosthogService } from "#services/posthog/index";
 import { logAndIgnoreFailure } from "#utils/index";
+import { analyticsEventUuid } from "./eventIdentity";
 import {
   logAnalyticsFailure,
   normalizeGroups,
@@ -40,6 +42,7 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
         options: CaptureOptions | undefined,
       ) {
         const { timestamp } = options ?? {};
+        const product = subject.product ?? (yield* FiberRef.get(CurrentProduct));
 
         const payload: EventMessage = {
           distinctId: subject.userId,
@@ -48,8 +51,17 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
           properties: normalizeProperties({
             ...(properties ?? {}),
             ...standardProperties(subject),
+            product,
           }),
           timestamp: normalizeTimestamp(timestamp),
+          uuid:
+            properties?.$insert_id === undefined
+              ? undefined
+              : analyticsEventUuid({
+                  event,
+                  userId: subject.userId,
+                  insertId: properties.$insert_id,
+                }),
         };
 
         return yield* posthog.capture(payload).pipe(
@@ -141,6 +153,7 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
             memberId: current.member.id,
             orgId: current.org.id,
             userId: current.user.id,
+            product: current.product,
           }),
         sessionFromCtx: (ctx: ZeroMutationCtxLike, extras?: AnalyticsSubjectExtras) =>
           forSubject({
@@ -148,6 +161,7 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
             memberId: ctx.memberId,
             orgId: ctx.orgId,
             userId: ctx.userId,
+            product: ctx.product,
           }),
       };
     }),

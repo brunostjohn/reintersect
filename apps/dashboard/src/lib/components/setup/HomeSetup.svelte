@@ -18,7 +18,7 @@
     (open) => {
       if (open > 0) sawOpenItems = true;
       if (open === 0 && sawOpenItems)
-        analytics.capture("setup_checklist_completed", { surface: "home" });
+        analytics.capture("setup_checklist_completed", { checklist_surface: "home" });
     },
   );
 
@@ -29,7 +29,7 @@
 
       shownCaptured = true;
       analytics.capture("setup_checklist_shown", {
-        surface: "home",
+        checklist_surface: "home",
         open_items: checklist.openItems.length,
       });
     },

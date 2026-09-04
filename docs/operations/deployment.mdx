@@ -9,6 +9,10 @@ Deployment is mostly driven by GitHub Actions on `main` and `dev`.
 
 `.github/workflows/pr.yml` runs lint/build/test/typecheck/E2E checks. It uses Graphite CI skip optimization, warns when PRs target `main`, checks Prisma migrations when schema or migrations changed, runs Biome through reviewdog, builds desktop on Windows/macOS/Linux, runs unit tests with Infisical, runs sharded Playwright E2E, merges Playwright reports, and typechecks Svelte/TypeScript projects.
 
+The CI unit-test command runs at most three package test tasks concurrently. Vitest CI scripts
+retry a failed test up to two times (three attempts total); default local test scripts keep retries
+disabled. Persistent failures still fail the job.
+
 ## Push workflow
 
 `.github/workflows/push.yml` deploys on pushes to `main` and `dev`.

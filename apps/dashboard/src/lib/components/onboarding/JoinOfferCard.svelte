@@ -69,7 +69,9 @@
       }),
       onSuccess: async () => {
         await refreshAuthContext();
-        analytics.capture("domain_join_offer_accepted", { workspace_id: offer.organizationId });
+        analytics.capture("domain_join_offer_accepted", {
+          target_workspace_id: offer.organizationId,
+        });
 
         await goto(resolve("/onboarding/plan"));
       },
@@ -104,13 +106,13 @@
 
   const notNow = async () => {
     snoozeJoinOffer(offer.organizationId);
-    analytics.capture("domain_join_offer_snoozed", { workspace_id: offer.organizationId });
+    analytics.capture("domain_join_offer_snoozed", { target_workspace_id: offer.organizationId });
 
     await goto(resolve("/"));
   };
 
   onMount(() => {
-    analytics.capture("domain_join_offer_shown", { workspace_id: offer.organizationId });
+    analytics.capture("domain_join_offer_shown", { target_workspace_id: offer.organizationId });
   });
 </script>
 

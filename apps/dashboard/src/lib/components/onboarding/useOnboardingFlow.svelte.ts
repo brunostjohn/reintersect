@@ -5,6 +5,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
 import { analytics } from "$lib/analytics";
+import { completeOnboardingFlow } from "$lib/analytics/onboardingFlow";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { HOME_LANDING_PATH } from "$lib/hooks";
 import {
@@ -220,7 +221,7 @@ export class OnboardingFlowState {
         skipped_steps: this.#skipped.length,
         total_steps: this.#steps.length,
       });
-      return goto(this.finishPath);
+      return goto(this.finishPath).then(() => completeOnboardingFlow());
     }
 
     return goto(resolve(next.value.path));

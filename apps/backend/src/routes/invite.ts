@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { userDisplayName } from "@reintersect/effect/utils";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { Api } from "#api";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
 import { DbError, InviteError, UnauthorizedError } from "#errors/index";
@@ -48,7 +48,11 @@ const recordInviterAcceptance = Effect.fn("invite.recordInviterAcceptance")(func
 
     yield* analytics
       .forSubject({ userId: inviteRow.inviterId, orgId: invite.organizationId })
-      .capture("invite_accepted_for_inviter", { target_member_id: acceptedMemberId });
+      .capture("invite_accepted_for_inviter", {
+        invitation_id: invite.id,
+        target_member_id: acceptedMemberId,
+        $insert_id: `invite-accepted-for-inviter-${invite.id}`,
+      });
   }
 });
 
@@ -206,6 +210,9 @@ export const InviteRPCLive = InviteRPC.toLayer(
                 return reactivated;
               })
             : yield* Effect.gen(function* () {
+                const invitation = yield* db.invitation
+                  .findUniqueOrThrow({ where: { id: invite.id }, select: { createdAt: true } })
+                  .pipe(Effect.option);
                 const { member: acceptedMember } = yield* auth.invitation
                   .accept({ invitationId: invite.id }, headers)
                   .pipe(
@@ -228,7 +235,15 @@ export const InviteRPCLive = InviteRPC.toLayer(
                   userId: memberWithUser.user.id,
                 });
 
+                const acceptedAt = yield* Clock.currentTimeMillis;
+
                 yield* analyticsSession.capture("workspace_member_accepted", {
+                  invitation_id: invite.id,
+                  time_to_accept_ms: invitation.pipe(
+                    Option.map(({ createdAt }) => Math.max(0, acceptedAt - createdAt.getTime())),
+                    Option.getOrUndefined,
+                  ),
+                  $insert_id: `workspace-member-accepted-${invite.id}`,
                   target_member_id: memberWithUser.id,
                   $set_once: { first_workspace_member_created_at: new Date() },
                 });

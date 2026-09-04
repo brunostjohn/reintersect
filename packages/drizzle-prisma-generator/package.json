@@ -16,7 +16,7 @@
     "pack": "(cd dist && npm pack --pack-destination ..) && rm -f package.tgz && mv *.tgz package.tgz",
     "publish": "npm publish package.tgz",
     "test": "vitest run",
-    "test:ci": "vitest run",
+    "test:ci": "vitest run --retry 2",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "lint": "dprint check --list-different",

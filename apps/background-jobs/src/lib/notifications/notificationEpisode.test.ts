@@ -2,6 +2,7 @@ import type { RedisClientService, WebPush } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import {
+  AnalyticsTestLayer,
   observeRedisPublications,
   RedisTestLayer,
   WebPushTestLayer,
@@ -139,7 +140,13 @@ const parseDigestJob = (definition: EpisodeDefinition, job: ScheduledJob) =>
   definition.digested.parsePayload(job.data.payload);
 
 const TestServices = (queueLayer: Layer.Layer<NotificationsOnWorker>) =>
-  Layer.mergeAll(createAllDbsLayer({ seed: true }), RedisTestLayer, WebPushTestLayer, queueLayer);
+  Layer.mergeAll(
+    AnalyticsTestLayer,
+    createAllDbsLayer({ seed: true }),
+    RedisTestLayer,
+    WebPushTestLayer,
+    queueLayer,
+  );
 
 describe("notification episodes", () => {
   it.effect(

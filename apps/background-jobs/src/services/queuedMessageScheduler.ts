@@ -6,8 +6,9 @@ import type {
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
+import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Layer, Option } from "effect";
+import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { claimQueuedMessage, releaseQueuedMessage } from "#exports/services/messageQueue";
@@ -344,7 +345,14 @@ export const QueuedMessageSchedulerLive = Layer.effect(
               deferQueueDrain(conversationId, rowId, drainAttempts),
           }),
         onFalse: () => dispatchDrainRun({ conversationId, row: head, conversation }),
-      });
+      }).pipe(
+        Effect.locally(
+          CurrentProduct,
+          Schema.decodeUnknownOption(AnalyticsProductSchema)(head.product).pipe(
+            Option.getOrElse(() => "unknown" as const),
+          ),
+        ),
+      );
     });
 
     return { scheduleQueueDrain };

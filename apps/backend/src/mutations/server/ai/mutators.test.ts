@@ -11,12 +11,17 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { GenericS3ErrorCause, S3Error } from "@reintersect/effect/errors";
+import { CurrentProduct } from "@reintersect/effect/product";
 import {
   RedisClientService,
   RedisKeyValueStoreLayer,
   S3Service,
 } from "@reintersect/effect/services";
-import { makeUserModelCredentialsTestLayer, RedisTestLayer } from "@reintersect/effect/test";
+import {
+  makeUserModelCredentialsTestLayer,
+  PosthogTest,
+  RedisTestLayer,
+} from "@reintersect/effect/test";
 import { SYSTEM_METADATA_OPEN_TAG, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import {
   GenerationInProgressException,
@@ -1052,6 +1057,105 @@ describe("[zero.server] ai.startGeneration", () => {
 });
 
 describe("[zero.server] ai.steerGeneration attachments", () => {
+  it.effect(
+    "attributes a queued send-now steer to its original product and author",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const conversationId = yield* seedConversation();
+        const queuedMessageId = createId();
+        yield* db.memberAgentConversationQueuedMessage.create({
+          data: {
+            id: queuedMessageId,
+            conversationId,
+            authorId: FABIA_MEMBER_ID,
+            kind: "Queued",
+            status: "Pending",
+            content: validParagraphContent,
+            position: nextQueuePosition(null),
+            product: "mobile",
+          },
+        });
+        yield* markConversationStreaming(conversationId);
+        const args = {
+          ...startGenerationArgs(conversationId),
+          queuedMessageId,
+          userMessageId: createId(),
+          participantId: createId(),
+        };
+        yield* runMutator(aiServerMutators.sendQueuedMessageNow, { args, ctx: brunoContext }).pipe(
+          Effect.locally(CurrentProduct, "web"),
+        );
+
+        const events = yield* posthog.getCapturedEvents;
+        const foreign = events.filter(({ event }) => event === "agent_conversation_foreign_turn");
+        expect(foreign).toHaveLength(1);
+        expect(foreign[0]?.properties).toMatchObject({
+          member_id: FABIA_MEMBER_ID,
+          product: "mobile",
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures the first foreign steer after commit and skips later turns and replay",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const conversationId = yield* seedConversation(FABIA_MEMBER_ID);
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            memberId: BRUNO_MEMBER_ID,
+            conversationId,
+            permission: "readWrite",
+            grantedById: FABIA_MEMBER_ID,
+          },
+        });
+        yield* markConversationStreaming(conversationId);
+
+        const args = {
+          ...steerGenerationArgs(conversationId, createId(), []),
+          participantId: createId(),
+        };
+        yield* runMutator(aiServerMutators.steerGeneration, { args, ctx: brunoContext });
+        yield* runMutator(aiServerMutators.steerGeneration, { args, ctx: brunoContext });
+        yield* runMutator(aiServerMutators.steerGeneration, {
+          args: {
+            ...steerGenerationArgs(conversationId, createId(), []),
+            participantId: createId(),
+          },
+          ctx: brunoContext,
+        });
+
+        const message = yield* db.memberAgentConversationUserMessage.findUniqueOrThrow({
+          where: { id: args.userMessage.id },
+        });
+        const events = yield* posthog.getCapturedEvents;
+        const foreign = events.filter(({ event }) => event === "agent_conversation_foreign_turn");
+
+        expect(foreign).toHaveLength(1);
+        expect(foreign[0]).toMatchObject({
+          distinctId: BRUNO_USER_ID,
+          timestamp: message.createdAt,
+          properties: {
+            conversation_id: conversationId,
+            owner_member_id: FABIA_MEMBER_ID,
+          },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "commits attachment rows in order beside the steered message",
     Effect.fn(

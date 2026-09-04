@@ -282,6 +282,21 @@ yield* defer(
 
 The service adds standard backend properties, maps `orgId` to `workspace_id`, maps `circleId` to `circle_id`, and attaches PostHog groups with `company` (workspace) and `team` (circle) IDs. Capture, identify, and `groupIdentify` are best-effort: failures are logged and never fail product mutations or endpoints, so always run `session.capture` through `defer` (or otherwise after the unit of work commits).
 
+Product attribution is available from `@reintersect/effect/product`. `PRODUCT_HEADER` is
+`x-reintersect-product`; its accepted values are `web`, `mobile`, `pwa`, `desktop`, and `sdk`.
+Missing or invalid values resolve to `unknown` without affecting authorization. MCP execution
+sets `mcp` at the server boundary and does not accept it as a client header value.
+
+The `CurrentProduct` FiberRef is request-local. `AnalyticsService` captures a context-owned
+`product` property from an explicit subject product or the current fiber; event properties
+cannot override it. `surface` remains the capture layer. Auth callbacks pass product explicitly
+across their Promise runtime boundary. Never persist product on a person or workspace.
+
+`defer` snapshots product when an effect is registered and restores it after commit. Background
+job envelopes persist it and processors restore it per job, including retries. Queue rows retain
+the initiating product so a later queue drain does not inherit another user's request product.
+Autonomous jobs without an initiating product use `unknown`.
+
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
 ### AI observability service
@@ -725,3 +740,19 @@ Note that `RedisTestLayer` installs a `ConfigProvider` holding only `REDIS_URL`,
 - Do not return raw promises from service methods. Return `Effect` values.
 - Keep errors serializable and tagged.
 - Use `Effect.Service` for service definitions and `Layer` composition for runtime wiring.
+
+## Retryable analytics outcomes
+
+`AnalyticsService` derives a deterministic PostHog event UUID from the event name, person ID,
+and `$insert_id`. Retryable emitters must also supply the original persisted outcome timestamp;
+the same insertion key with a fresh timestamp is not a duplicate in PostHog. Preserve the initiating
+product in durable work metadata and supply it when capturing the terminal outcome.
+
+`captureFirstForeignTurn` is shared by committed backend steers and worker message persistence.
+It resolves queued steers through their persisted event-to-message link, attributes the outcome to
+the stored message author, and uses the first foreign message timestamp with a conversation-scoped
+insertion key. Callers preserve the initiating product, including when a queued message is sent
+from another client. Capture failures leave the committed conversation unchanged.
+
+Product feedback records only `has_reason`; feedback prose remains in the separately controlled
+survey lane. Product repository correlation uses opaque repository IDs.

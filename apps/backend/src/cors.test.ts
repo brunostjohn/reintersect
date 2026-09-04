@@ -1,12 +1,18 @@
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
-import { afterEach, describe, expect, it, vi } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
+import { CurrentProduct } from "@reintersect/effect/product";
+import { Effect, FiberRef, Layer } from "effect";
 import { CorsMiddleware, isMcpAuthPath, isMcpPath, isPublicApiPath } from "#cors";
 
-const TestRoutes = HttpLayerRouter.add("*", "*", Effect.succeed(HttpServerResponse.empty())).pipe(
-  Layer.provide(CorsMiddleware),
-);
+const TestRoutes = HttpLayerRouter.add(
+  "*",
+  "*",
+  FiberRef.get(CurrentProduct).pipe(
+    Effect.map((product) => HttpServerResponse.empty({ headers: { "test-product": product } })),
+  ),
+).pipe(Layer.provide(CorsMiddleware));
 
+beforeEach(() => vi.stubEnv("STACK_DASHBOARD_URL", "http://localhost:5173"));
 afterEach(() => vi.unstubAllEnvs());
 
 const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
@@ -18,6 +24,30 @@ const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
 });
 
 describe("CORS middleware", () => {
+  it.effect("resolves products per request and gives MCP server attribution precedence", () =>
+    Effect.gen(function* () {
+      const products = yield* Effect.forEach(
+        [
+          { path: "/v0/posts", product: "sdk", expected: "sdk" },
+          { path: "/auth/get-session", product: "pwa", expected: "pwa" },
+          { path: "/v0/posts", product: "mcp", expected: "unknown" },
+          { path: "/mcp", product: "web", expected: "mcp" },
+          { path: "/auth/mcp/token", product: "sdk", expected: "mcp" },
+        ],
+        ({ path, product, expected }) =>
+          runRequest(
+            new Request(`http://localhost${path}`, {
+              headers: { "x-reintersect-product": product },
+            }),
+          ).pipe(
+            Effect.map((response) => ({ actual: response.headers.get("test-product"), expected })),
+          ),
+        { concurrency: "unbounded" },
+      );
+      for (const { actual, expected } of products) expect(actual).toBe(expected);
+    }),
+  );
+
   it("classifies only the exact public API namespace", () => {
     expect(isPublicApiPath("/v0/replies")).toBe(true);
     expect(isPublicApiPath("/v0?health=true")).toBe(true);
@@ -62,7 +92,7 @@ describe("CORS middleware", () => {
       expect(response.headers.get("access-control-allow-credentials")).toBeNull();
       expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST, OPTIONS");
       expect(response.headers.get("access-control-allow-headers")).toBe(
-        "authorization,content-type,mcp-session-id",
+        "x-reintersect-product,authorization,content-type,mcp-session-id",
       );
       expect(response.headers.get("access-control-max-age")).toBe("7200");
     }),
@@ -117,7 +147,7 @@ describe("CORS middleware", () => {
         "GET, POST, DELETE, OPTIONS",
       );
       expect(response.headers.get("access-control-allow-headers")).toBe(
-        "authorization,content-type,mcp-protocol-version,mcp-session-id,mcp-method,last-event-id,x-anthropic-client",
+        "x-reintersect-product,authorization,content-type,mcp-protocol-version,mcp-session-id,mcp-method,last-event-id,x-anthropic-client",
       );
       expect(response.headers.get("access-control-expose-headers")).toBe(
         "WWW-Authenticate,mcp-session-id",
@@ -145,7 +175,7 @@ describe("CORS middleware", () => {
         "GET, POST, PATCH, OPTIONS",
       );
       expect(response.headers.get("access-control-allow-headers")).toBe(
-        "authorization,content-type",
+        "x-reintersect-product,authorization,content-type",
       );
       expect(response.headers.get("access-control-max-age")).toBe("7200");
     }),

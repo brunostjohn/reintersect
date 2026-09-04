@@ -13,7 +13,6 @@ import { ssoClient } from "@better-auth/sso/client";
 import { stripeClient } from "@better-auth/stripe/client";
 import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
-import { captureException, withScope } from "@sentry/electron";
 import { createAuthClient } from "better-auth/client";
 import {
   adminClient,
@@ -25,6 +24,7 @@ import {
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { API_URL, APP_URL } from "@/constants";
+import { AUTH_FETCH_OPTIONS } from "./authFetchOptions";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
@@ -58,27 +58,5 @@ export const auth = createAuthClient({
       storage: storage(),
     }),
   ],
-  fetchOptions: {
-    onError: ({ error, request, response }) => {
-      if (error.status === 0) return;
-
-      withScope((scope) => {
-        scope.setContext("authRequest", {
-          requestUrl: request.url,
-        });
-
-        scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
-
-        const msg = error.statusText ?? error.message ?? "Unknown error";
-
-        if (!msg.includes("No error message"))
-          captureException(new Error(msg, { cause: error }), {
-            extra: {
-              request,
-              response,
-            },
-          });
-      });
-    },
-  },
+  fetchOptions: AUTH_FETCH_OPTIONS,
 });

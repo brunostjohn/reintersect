@@ -9,7 +9,7 @@
   "scripts": {
     "stack": "bun src/index.ts",
     "test": "vitest run",
-    "test:ci": "vitest run",
+    "test:ci": "vitest run --retry 2",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

@@ -6,6 +6,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
+  import { getProduct, productHeaders } from "$lib/product";
   import { zeroTraceparent } from "$lib/traceparent";
   import { useAppUpdate } from "$lib/updates";
   import { dev } from "$lib/utils";
@@ -31,13 +32,15 @@
   const zeroOpts: ZeroOptions = $derived({
     ...rest,
     cacheURL: ZERO_URL,
+    mutateHeaders: { ...rest.mutateHeaders, ...productHeaders() },
+    queryHeaders: { ...rest.queryHeaders, ...productHeaders() },
     schema,
     getTraceparent: zeroTraceparent,
     logLevel: dev ? "debug" : "error",
     userID: userId,
     kvStore: kvStore ?? "idb",
     mutators: memberId && orgId && userId ? mutators : undefined,
-    context: { memberId, orgId, userId },
+    context: { memberId, orgId, userId, product: getProduct() },
     onUpdateNeeded: (reason) => appUpdate.zeroUpdateNeeded(reason),
   });
   const zeroE2eMutationControl = import.meta.env.VITE_PLAYWRIGHT

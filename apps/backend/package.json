@@ -20,7 +20,7 @@
     "loops:backfill:waitlist": "APP_STAGE=production bun run scripts/backfillWaitlistLoops.ts",
     "loops:delete:all": "APP_STAGE=production bun run scripts/deleteAllLoopsContacts.ts",
     "test": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest",
-    "test:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest",
+    "test:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest --retry 2",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

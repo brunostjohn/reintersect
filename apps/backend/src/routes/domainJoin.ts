@@ -46,7 +46,7 @@ export const DomainJoinRPCLive = DomainJoinRPC.toLayer(
 
           yield* analytics
             .forSubject({ userId: user.id, orgId: organizationId })
-            .capture("domain_join_offer_dismissed", { workspace_id: organizationId });
+            .capture("domain_join_offer_dismissed", { target_workspace_id: organizationId });
 
           return { dismissed: true as const };
         },
@@ -62,7 +62,9 @@ export const DomainJoinRPCLive = DomainJoinRPC.toLayer(
 
           yield* analytics
             .forSubject({ userId: user.id, orgId: organizationId })
-            .capture("domain_join_offer_dismissal_cleared", { workspace_id: organizationId });
+            .capture("domain_join_offer_dismissal_cleared", {
+              target_workspace_id: organizationId,
+            });
 
           return { restored: true as const };
         },

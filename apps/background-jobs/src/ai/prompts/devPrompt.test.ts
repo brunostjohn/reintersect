@@ -20,7 +20,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "1a30c38c52adce78db18d6d3bd66bc324c016b444f92eeb7b041768ed49faded";
+  "dab01020e9edf5716f929a16e6c7d0499bf28361b87044103d5536feab837b36";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -41,7 +41,7 @@ const SHARED_SECTIONS = [
 ];
 
 describe("DEV_PROMPT", () => {
-  it("locks the reintersect-agent revision prepared for PostHog publication", () => {
+  it("locks the checked-in reintersect-agent prompt revision", () => {
     expect(sha256(DEV_PROMPT(context))).toBe(REINTERSECT_AGENT_PROMPT_SHA256);
   });
 

@@ -78,7 +78,14 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
   }
 
   yield* Effect.gen(function* () {
+    const member = yield* db.member
+      .findUnique({
+        where: { id: memberId },
+        select: { userId: true, organizationId: true },
+      })
+      .pipe(Effect.andThen(Option.fromNullable));
     const resolved = yield* resolveClientToolCall({
+      subject: { memberId, orgId: member.organizationId, userId: member.userId },
       chatId,
       messageId,
       toolCallId,
@@ -170,8 +177,12 @@ const captureOutcome = Effect.fn("jobs.watchConnection.captureOutcome")(
       Match.when({ outcome: "connected" }, () =>
         session.capture("connection_created", { toolkit_slug: toolkitSlug, scope }),
       ),
-      Match.when({ outcome: "failed" }, ({ reason }) =>
-        session.capture("connection_failed", { toolkit_slug: toolkitSlug, scope, reason }),
+      Match.when({ outcome: "failed" }, () =>
+        session.capture("connection_failed", {
+          toolkit_slug: toolkitSlug,
+          scope,
+          reason: "integration-rejected",
+        }),
       ),
       Match.exhaustive,
     );

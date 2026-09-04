@@ -65,6 +65,9 @@
       if (isDesktop.current) void app.focus({ steal: true });
       void goto(
         toNotificationOpenPath({
+          notificationId: delivery.id,
+          notificationType: delivery.notificationType,
+          channel: isDesktop.current ? "desktop" : "browser",
           organizationId: delivery.organizationId,
           origin: window.location.origin,
           redirectUrl: delivery.redirectUrl,

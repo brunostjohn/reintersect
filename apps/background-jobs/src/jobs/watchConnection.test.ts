@@ -159,7 +159,7 @@ const harness = ({
           store.message = data.message;
           persisted.push(data.message);
 
-          return Effect.succeed({ id: MESSAGE_ID });
+          return Effect.succeed({ id: MESSAGE_ID, updatedAt: new Date(1_700_000_000_000) });
         },
       },
     } as unknown as PrismaService),
@@ -216,7 +216,7 @@ describe("WatchConnection", () => {
     return WatchConnection.run(payload, Option.none()).pipe(
       Effect.andThen(
         Effect.sync(() => {
-          expect(captured).toEqual(["connection_created"]);
+          expect(captured).toEqual(["agent_client_tool_resolved", "connection_created"]);
           expect(persisted).toHaveLength(1);
           expect(resolvedPart(persisted[0])).toMatchObject({
             state: "output-available",
@@ -278,7 +278,7 @@ describe("WatchConnection", () => {
     return WatchConnection.run(payload, Option.none()).pipe(
       Effect.andThen(
         Effect.sync(() => {
-          expect(captured).toEqual(["connection_failed"]);
+          expect(captured).toEqual(["agent_client_tool_resolved", "connection_failed"]);
           expect(resolvedPart(persisted[0])?.output).toMatchObject({ outcome: "failed" });
           expect(resolvedPart(persisted[0])?.output.reason).toContain("failed");
           expect(scheduled).toHaveLength(1);

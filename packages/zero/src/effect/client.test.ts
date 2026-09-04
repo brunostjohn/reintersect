@@ -13,7 +13,10 @@ const inaccessibleRowMutator = defineEffectMutator(Schema.Struct({}), () =>
   Effect.fail(new InaccessibleRow()),
 );
 
-const run = (mutator: typeof missingRowMutator, reason: TransactionReason) =>
+const run = (
+  mutator: typeof missingRowMutator | typeof inaccessibleRowMutator,
+  reason: TransactionReason,
+) =>
   mutator.fn({
     args: {},
     ctx: { memberId: "member", orgId: "org", userId: "user" } as never,

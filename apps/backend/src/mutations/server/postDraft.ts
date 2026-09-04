@@ -72,7 +72,7 @@ export const postDraftServerMutators = {
       yield* defer(
         analytics
           .sessionFromCtx(ctx, { circleId: teamId ?? undefined })
-          .capture("post_draft_saved", { draft_id: id, circle_id: teamId ?? undefined }),
+          .capture("post_draft_saved", { draft_id: id, target_circle_id: teamId ?? undefined }),
       );
     }),
   ),
@@ -124,7 +124,7 @@ export const postDraftServerMutators = {
       yield* defer(
         analytics
           .sessionFromCtx(ctx, { circleId: discardedCircleId })
-          .capture("post_draft_discarded", { draft_id: id, circle_id: discardedCircleId }),
+          .capture("post_draft_discarded", { draft_id: id, target_circle_id: discardedCircleId }),
       );
     }),
   ),

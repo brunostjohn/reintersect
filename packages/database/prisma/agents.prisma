@@ -12,6 +12,8 @@ model MemberAgentConversation {
   modelProvider           ModelProvider?
   modelId                 String?
   harnessState            Json?
+  todoListVersion         String?
+  todoListCompletedAt     DateTime?
   /// [AgentConversationTodos]
   todos                   Json?
   reasoningEffort         ReasoningEffort?
@@ -484,6 +486,7 @@ enum AgentQueuedMessageStatus {
 }
 
 model MemberAgentConversationQueuedMessage {
+  product        String                        @default("unknown")
   id             String                        @id @default(cuid())
   conversationId String
   conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)

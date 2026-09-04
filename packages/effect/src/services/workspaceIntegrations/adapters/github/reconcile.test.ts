@@ -149,10 +149,7 @@ describe("reconcileGithubWebhook pull_request", () => {
           properties: {
             conversation_id: "conv_merge",
             repository_id: "843211",
-            repository_full_name: "reintersect/app",
             pull_request_number: 42,
-            pull_request_url: "https://github.com/reintersect/app/pull/42",
-            branch_name: "reintersect/agent-9f3c",
             $insert_id: "pr-merged-843211-42",
           },
         },

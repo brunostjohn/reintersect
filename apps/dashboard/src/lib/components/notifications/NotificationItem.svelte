@@ -30,12 +30,14 @@
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { untrack } from "svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
+  import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { useRowInteractive } from "$lib/hooks";
@@ -50,6 +52,8 @@
   }
 
   const { notification, previousNotification, nextNotification, onStatusChange }: Props = $props();
+
+  const authContext = useAuthContext();
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
@@ -227,7 +231,11 @@
 {/snippet}
 
 {#if notification.redirectUrl}
-  <a class="contents" href={notification.redirectUrl.replace(DASHBOARD_URL, "")} onclick={markRead}>
+  <a
+    class="contents"
+    href={toNotificationOpenPath({ organizationId: authContext.orgId, origin: DASHBOARD_URL, redirectUrl: notification.redirectUrl, notificationId: notification.id, notificationType: notification.notificationType, channel: "notification_center" })}
+    onclick={markRead}
+  >
     {@render contents()}
   </a>
 {:else}

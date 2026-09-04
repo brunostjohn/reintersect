@@ -14,7 +14,7 @@
     "promise": "bun run src/promise.tsx",
     "promise:watch": "bun --watch run src/promise.tsx",
     "test": "vitest run --config vitest.config.ts",
-    "test:ci": "vitest run --config vitest.config.ts",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

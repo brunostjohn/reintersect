@@ -28,7 +28,7 @@
     analytics.capture("decision_viewed", {
       decision_id: decision.id,
       post_id: decision.postId,
-      circle_id: teamId,
+      target_circle_id: teamId,
       is_resolver: decision.resolvedById === auth.memberId,
       is_participant: decision.participants.some(
         (participant) => participant.memberId === auth.memberId,

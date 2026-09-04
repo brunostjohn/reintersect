@@ -11,6 +11,7 @@
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { getOnboardingFlowId } from "$lib/analytics/onboardingFlow";
   import { auth } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
@@ -41,6 +42,8 @@
         const client = yield* APIClient;
 
         const payload = new FormData();
+        const onboardingFlowId = getOnboardingFlowId();
+        if (onboardingFlowId) payload.append("onboardingFlowId", onboardingFlowId);
 
         if (data.firstName) payload.append("firstName", data.firstName);
         if (data.lastName) payload.append("lastName", data.lastName);

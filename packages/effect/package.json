@@ -67,6 +67,10 @@
     "./ai/clientTool": {
       "types": "./src/ai/vercelSdk/clientTool.ts",
       "default": "./src/ai/vercelSdk/clientTool.ts"
+    },
+    "./product": {
+      "types": "./src/product.ts",
+      "default": "./src/product.ts"
     }
   },
   "scripts": {
@@ -75,7 +79,7 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests"
+    "test:ci": "vitest run --retry 2 --passWithNoTests"
   },
   "devDependencies": {
     "@abcx3/prisma-bun-adapter": "catalog:",

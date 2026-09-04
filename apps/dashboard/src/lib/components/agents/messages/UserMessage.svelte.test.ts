@@ -78,6 +78,7 @@ const core = {
   hasMultipleParticipants: true,
   selfAuthor: undefined,
   turnRewrite: { resendEditedMessage: vi.fn() },
+  composerSend: { pendingMessage: () => undefined },
   conversationId: "convo-1",
   reactionsEnabled: true,
 };

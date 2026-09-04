@@ -49,10 +49,10 @@
     },
   );
 
-  const setUp = (fullName: string) => {
+  const setUp = (fullName: string, repositoryId: string) => {
     const prompt = encodeURIComponent(`Set up reintersect.toml for ${fullName}`);
 
-    analytics.capture("onboarding_github_repo_setup_clicked", { repository: fullName });
+    analytics.capture("onboarding_github_repo_setup_clicked", { repository_id: repositoryId });
 
     void goto(`/agents?prompt=${prompt}`);
   };
@@ -98,7 +98,7 @@
             size="sm"
             class="h-8 shrink-0 px-3 text-[13px]"
             aria-label={`Set up ${repository.fullName} for ${agentNoun.lowerPlural}`}
-            onclick={() => setUp(repository.fullName)}
+            onclick={() => setUp(repository.fullName, String(repository.id))}
           >
             Set up for {agentNoun.lowerPlural}
           </Button>

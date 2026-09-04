@@ -2,6 +2,38 @@ import { Schema } from "effect";
 import { TraceContextSchema } from "#utils/traceContext";
 import { NotificationKeySchema } from "./notificationKeys";
 
+export const NotificationAnalyticsTypeSchema = Schema.Literal(
+  "added-to-circle",
+  "agent-conversation-shared",
+  "agent-needs-attention",
+  "agent-needs-attention-shared",
+  "agent-task-outcome",
+  "new-direct-message",
+  "new-circle-post",
+  "person-mentioned-in-post",
+  "person-mentioned-in-comment",
+  "new-post-activity",
+  "post-decided",
+  "new-post-reply",
+  "new-post-subreply",
+  "unknown",
+);
+
+export type NotificationAnalyticsType = typeof NotificationAnalyticsTypeSchema.Type;
+
+export const normalizeNotificationType = (value: unknown): NotificationAnalyticsType =>
+  Schema.is(NotificationAnalyticsTypeSchema)(value) ? value : "unknown";
+
+export const NotificationChannelSchema = Schema.Literal(
+  "notification_center",
+  "toast",
+  "browser",
+  "web_push",
+  "desktop",
+);
+
+export type NotificationChannel = typeof NotificationChannelSchema.Type;
+
 const NotificationDate = Schema.Union(Schema.Date, Schema.DateFromSelf);
 
 export const NotificationSchema = Schema.Struct({

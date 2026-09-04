@@ -27,6 +27,7 @@ export const RemoveFavouriteArgsSchema = Schema.Struct({
 });
 
 export const ReorderFavouriteArgsSchema = Schema.Struct({
+  method: Schema.optional(Schema.Literal("drag", "menu")),
   id: Cuid2Schema,
   position: Schema.String,
   beforeId: Schema.NullOr(Cuid2Schema),

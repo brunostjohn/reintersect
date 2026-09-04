@@ -53,7 +53,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
       !(exitState.suppressAbandonment || publication.pending)
     ) {
       analytics.capture("composer_abandoned", {
-        circle_id: options.selectedCircle()?.id,
+        target_circle_id: options.selectedCircle()?.id,
       });
     }
   });

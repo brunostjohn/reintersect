@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference types="@sveltejs/kit" />
 
-import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { normalizeNotificationType, WebPushPayloadSchema } from "@reintersect/effect/schema";
 import { captureException, flush, init } from "@sentry/browser";
 import { Schema } from "effect";
 import { parse } from "superjson";
@@ -129,10 +129,18 @@ self.addEventListener("push", (event) => {
  * @param {string | undefined} organizationId
  * @param {string | null | undefined} redirectUrl
  */
-const focusOrOpenNotificationTarget = async (organizationId, redirectUrl) => {
+const focusOrOpenNotificationTarget = async (
+  organizationId,
+  redirectUrl,
+  notificationId,
+  notificationType,
+) => {
   const targetPath = toAppPath(redirectUrl, self.location.origin);
   const appPath = toNotificationOpenPath({
     organizationId,
+    notificationId,
+    notificationType,
+    channel: "web_push",
     origin: self.location.origin,
     redirectUrl,
   });
@@ -149,8 +157,15 @@ const focusOrOpenNotificationTarget = async (organizationId, redirectUrl) => {
   if (appClient) {
     const focusedClient = await appClient.focus().catch(() => undefined);
     if (focusedClient) {
-      if (organizationId) {
-        focusedClient.postMessage({ type: "openNotification", organizationId, targetPath });
+      if (organizationId && notificationId) {
+        focusedClient.postMessage({
+          type: "openNotification",
+          organizationId,
+          targetPath,
+          notificationId,
+          notificationType: normalizeNotificationType(notificationType),
+          channel: "web_push",
+        });
       } else {
         await focusedClient.navigate(targetUrl);
       }
@@ -178,6 +193,8 @@ self.addEventListener("notificationclick", (event) => {
       focusOrOpenNotificationTarget(
         notificationData?.organizationId,
         notificationData?.redirectUrl,
+        notificationData?.id,
+        notificationData?.notificationType,
       ),
       markRead,
     ]),

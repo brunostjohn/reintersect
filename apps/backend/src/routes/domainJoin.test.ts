@@ -94,7 +94,7 @@ describe("DomainJoinRPC", () => {
           event: "domain_join_offer_dismissed",
           distinctId: BRUNO_USER_ID,
           groups: { organization: REINTERSECT_ORG_ID },
-          properties: { workspace_id: REINTERSECT_ORG_ID },
+          properties: { target_workspace_id: REINTERSECT_ORG_ID },
         },
       ]);
     }, run),
@@ -126,7 +126,7 @@ describe("DomainJoinRPC", () => {
           event: "domain_join_offer_dismissal_cleared",
           distinctId: BRUNO_USER_ID,
           groups: { organization: REINTERSECT_ORG_ID },
-          properties: { workspace_id: REINTERSECT_ORG_ID },
+          properties: { target_workspace_id: REINTERSECT_ORG_ID },
         },
       ]);
     }, run),

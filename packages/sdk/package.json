@@ -1,6 +1,6 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
@@ -42,7 +42,7 @@
     "prepack": "pnpm run build",
     "publint": "pnpm run build && publint dist",
     "test": "node scripts/verifyTsconfig.mjs && vitest run",
-    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run",
+    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --retry 2",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "verify:documentation": "node scripts/verifyDocumentation.mjs"

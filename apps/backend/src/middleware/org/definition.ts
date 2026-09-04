@@ -1,6 +1,7 @@
 import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
 import { RedisError } from "@reintersect/effect/errors";
+import { AnalyticsProductSchema } from "@reintersect/effect/product";
 import { Context, Schema } from "effect";
 import { BetterAuthError, DbError, UnauthorizedError } from "#errors/index";
 import { SessionSchema, UserSchema } from "#middleware/auth/definition";
@@ -24,6 +25,7 @@ export const MemberSchema = Schema.Struct({
 });
 
 export class OrgAndMember extends Schema.Class<OrgAndMember>("OrgAndMember")({
+  product: Schema.optional(AnalyticsProductSchema),
   org: OrgSchema,
   member: MemberSchema,
   session: SessionSchema,

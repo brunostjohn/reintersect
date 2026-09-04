@@ -1,7 +1,8 @@
-import type { Notification } from "./types";
 import type { NotificationEpisodeReceipt } from "./notificationEpisodeReceipt";
+import type { Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe, Schedule, Schema } from "effect";
+import { captureCreatedNotifications } from "./notificationAnalytics";
 import { readNotificationEpisodeReceipts } from "./notificationEpisodeReceipt";
 
 export const NotificationEpisodeDataSchema = Schema.Struct({
@@ -264,6 +265,8 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
             });
           }),
         );
+    yield* captureCreatedNotifications(created);
+
     const episodes = yield* Effect.gen(function* () {
       const receipts = yield* readNotificationEpisodeReceipts({
         groupId,

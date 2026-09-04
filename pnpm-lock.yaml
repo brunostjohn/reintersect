@@ -5915,6 +5915,9 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
       esm-env:
         specifier: 'catalog:'
         version: 1.2.2

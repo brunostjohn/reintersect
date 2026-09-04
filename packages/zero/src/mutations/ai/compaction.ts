@@ -4,8 +4,9 @@ import {
   MANUAL_COMPACTION_STALE_MS,
 } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, FiberRef, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
@@ -215,6 +216,7 @@ export const aiCompactionClientMutators = {
       const lastPosition = yield* lastPendingQueuedPosition(conversationId);
 
       yield* tx.mutate.memberAgentConversationQueuedMessage.insert({
+        product: yield* FiberRef.get(CurrentProduct),
         id,
         conversationId,
         authorId: memberId,

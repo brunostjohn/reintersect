@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import {
+  AnalyticsTestLayer,
   observeRedisPublications,
   RedisTestLayer,
   S3TestLayer,
@@ -26,7 +27,7 @@ interface RunnablePostDecidedNotification {
 const notification = PostDecidedNotification as unknown as RunnablePostDecidedNotification;
 
 const notificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
-  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
+  Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
 
 describe("PostDecidedNotification", () => {
   it.effect("uses the resolver's first name and profile image", () => {

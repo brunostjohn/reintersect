@@ -100,8 +100,9 @@
     "security:socket": "pnpm dlx @socketsecurity/cli@latest ci",
     "socket": "pnpm dlx @socketsecurity/cli@latest",
     "stack": "bun packages/dev-stack/src/index.ts",
-    "test": "turbo run test --continue=dependencies-successful",
-    "test:ci": "turbo run test:ci --continue=dependencies-successful",
+    "test": "pnpm test:analytics-contracts && turbo run test --continue=dependencies-successful",
+    "test:analytics-contracts": "node --experimental-strip-types --test scripts/analytics-contracts.test.ts",
+    "test:ci": "pnpm test:analytics-contracts && turbo run test:ci --concurrency=3 --continue=dependencies-successful",
     "checkly:login": "checkly login",
     "checkly:deploy": "checkly deploy",
     "checkly:test": "checkly test"

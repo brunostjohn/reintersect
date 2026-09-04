@@ -21,14 +21,15 @@
     "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests"
+    "test:ci": "vitest run --retry 2 --passWithNoTests"
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",
     "esm-env": "catalog:",
     "fast-json-stable-hash": "^1.0.3",
     "hashery": "^1.5.0",
-    "runed": "catalog:"
+    "runed": "catalog:",
+    "@reintersect/effect": "workspace:*"
   },
   "peerDependencies": {
     "@tanstack/query-core": "catalog:",

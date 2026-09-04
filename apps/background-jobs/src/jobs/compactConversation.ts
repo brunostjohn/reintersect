@@ -2,6 +2,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import { PrismaService } from "@reintersect/database";
 import { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import {
+  AnalyticsService,
   CurrentUser,
   RedisClientService,
   UserModelCredentials,
@@ -39,9 +40,17 @@ export const CompactConversation = createJob({
     unlockId,
   }) {
     const db = yield* PrismaService;
+    const analytics = yield* AnalyticsService;
     const redis = yield* RedisClientService;
     const queuedMessageScheduling = yield* QueuedMessageScheduling;
     const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
+
+    const systemEvent = yield* db.memberAgentConversationSystemEvent
+      .findUnique({
+        where: { id: systemEventId, conversationId: chatId },
+        select: { createdAt: true },
+      })
+      .pipe(Effect.orElseSucceed(() => null));
 
     yield* Effect.annotateCurrentSpan({
       "gen_ai.conversation.id": chatId,
@@ -56,6 +65,30 @@ export const CompactConversation = createJob({
 
     yield* Effect.addFinalizer((exit) =>
       abandonCompactionEvent({ conversationId: chatId, systemEventId }).pipe(
+        Effect.tap(() =>
+          Effect.gen(function* () {
+            const member = yield* db.member.findUnique({
+              where: { id: memberId },
+              select: { userId: true, organizationId: true },
+            });
+
+            if (!(member && systemEvent)) return;
+
+            yield* analytics
+              .forSubject({ memberId, orgId: member.organizationId, userId: member.userId })
+              .capture(
+                "agent_conversation_compacted",
+                {
+                  conversation_id: chatId,
+                  system_event_id: systemEventId,
+                  outcome: "abandoned",
+                  trigger: "manual",
+                  $insert_id: `agent-compaction-${systemEventId}`,
+                },
+                { timestamp: systemEvent.createdAt },
+              );
+          }),
+        ),
         Effect.when(() => Exit.isFailure(exit)),
         Effect.ignore,
       ),
@@ -85,7 +118,7 @@ export const CompactConversation = createJob({
     );
     const sensitiveValues = yield* resolveSensitiveValues({ personalAvailable, user });
 
-    yield* compactConversation({
+    const outcome = yield* compactConversation({
       chatId,
       systemEventId,
       user,
@@ -96,5 +129,21 @@ export const CompactConversation = createJob({
       summarize: (messages) =>
         summarizeCompaction({ modelProvider, cheapModel, userId: user.userId, messages, runtime }),
     });
+
+    if (!systemEvent) return;
+
+    yield* analytics.forSubject(user).capture(
+      "agent_conversation_compacted",
+      {
+        conversation_id: chatId,
+        system_event_id: systemEventId,
+        outcome: yield* Schema.decodeUnknown(
+          Schema.Literal("compacted", "abandoned", "already_settled"),
+        )(outcome.replace("-", "_")),
+        trigger: "manual",
+        $insert_id: `agent-compaction-${systemEventId}`,
+      },
+      { timestamp: systemEvent.createdAt },
+    );
   }, Effect.scoped),
 });

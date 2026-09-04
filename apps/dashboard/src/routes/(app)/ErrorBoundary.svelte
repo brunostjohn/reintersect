@@ -20,9 +20,7 @@
     const route = location.pathname;
 
     analytics.capture("error_boundary_shown", {
-      error_message: errorMessage,
-      error_name: errorName,
-      route,
+      failure_category: "render",
     });
 
     captureException(error, {

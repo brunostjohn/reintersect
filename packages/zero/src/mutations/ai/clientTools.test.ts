@@ -11,7 +11,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
 import { aiClientToolMutators } from "#mutations/ai/clientTools";
 import { rejectedClientToolMessage } from "#mutations/ai/messageParts";
 
@@ -207,17 +207,26 @@ describe("[zero.client] ai.rejectClientTool", () => {
           assistantMessageId,
         });
 
-        const result = yield* runMutator(aiClientToolMutators.rejectClientTool, {
+        const options = {
           args: {
             conversationId,
             messageId: assistantMessageId,
             toolCallId: "call-1",
-            toolName: "createConnection",
+            toolName: "createConnection" as const,
           },
           ctx: brunoContext,
-        }).pipe(Effect.exit);
+        };
+        const result = yield* runTransaction(aiClientToolMutators.rejectClientTool.effect(options));
+        const db = yield* PrismaService;
+        const persisted = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+          where: { id: assistantMessageId },
+        });
 
-        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(result).toBeTypeOf("number");
+        expect(result).toBe(persisted.updatedAt.getTime());
+        expect(
+          yield* runTransaction(aiClientToolMutators.rejectClientTool.effect(options)),
+        ).toBeUndefined();
 
         const message = yield* readMessage(assistantMessageId);
 

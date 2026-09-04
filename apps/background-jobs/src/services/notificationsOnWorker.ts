@@ -1,8 +1,9 @@
 import type { NotificationQueueData } from "#services/notificationWorker";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, FiberRef, Option, Schema } from "effect";
 import { CreateQueueError } from "#exports/errors/index";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
@@ -37,6 +38,7 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
           addBulkOptions: AddBulkJobOptions[],
         ) {
           const traceContext = yield* currentTraceContext;
+          const product = yield* FiberRef.get(CurrentProduct);
 
           return yield* Effect.tryPromise({
             try: () =>
@@ -45,6 +47,7 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
                   ...job,
                   data: {
                     ...job.data,
+                    product,
                     ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
                   },
                   opts: { ...job.opts, telemetry: { omitContext: true } },

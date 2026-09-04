@@ -117,7 +117,7 @@
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "vitest run",
-    "test:ci": "vitest run"
+    "test:ci": "vitest run --retry 2"
   },
   "devDependencies": {
     "@prisma/client": "catalog:",

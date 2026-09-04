@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
@@ -46,9 +47,10 @@ describe("NotificationsOnWorker", () => {
       expect(queueMocks.addBulk).toHaveBeenCalledWith([
         expect.objectContaining({
           opts: { delay: 300_000, telemetry: { omitContext: true } },
+          data: expect.objectContaining({ product: "pwa" }),
         }),
       ]);
-    }).pipe(Effect.provide(NOTIFICATIONS_TEST_LAYER)),
+    }).pipe(Effect.locally(CurrentProduct, "pwa"), Effect.provide(NOTIFICATIONS_TEST_LAYER)),
   );
 
   it.effect("records the enqueue span on every bulk notification", () =>

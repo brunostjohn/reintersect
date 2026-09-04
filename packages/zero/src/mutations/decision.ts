@@ -134,7 +134,12 @@ export const decisionClientMutators = {
       );
 
       if (post.currentDecisionId === null && post.latestDecisionRunId === null) {
-        return { didRemove: false, removedDecisionId: null, teamId: post.teamId };
+        return {
+          didRemove: false,
+          removedDecisionId: null,
+          cancelledRunId: null,
+          teamId: post.teamId,
+        };
       }
 
       const currentDecision = yield* Option.fromNullable(post.currentDecisionId).pipe(
@@ -155,7 +160,12 @@ export const decisionClientMutators = {
       const expectedRunMatches = post.latestDecisionRunId === expectedDecisionRunId;
 
       if (!(expectedDecisionMatches && expectedRunMatches)) {
-        return { didRemove: false, removedDecisionId: null, teamId: post.teamId };
+        return {
+          didRemove: false,
+          removedDecisionId: null,
+          cancelledRunId: null,
+          teamId: post.teamId,
+        };
       }
 
       const latestRun = yield* Option.fromNullable(post.latestDecisionRunId).pipe(
@@ -191,6 +201,7 @@ export const decisionClientMutators = {
 
       return {
         didRemove: true,
+        cancelledRunId: Option.match(activeRun, { onNone: () => null, onSome: (run) => run.id }),
         removedDecisionId: Option.match(currentDecision, {
           onNone: () => null,
           onSome: ({ id }) => id,

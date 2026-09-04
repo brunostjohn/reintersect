@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { getOnboardingFlowId } from "$lib/analytics/onboardingFlow";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { getAuthRouteDecision } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
@@ -31,6 +32,7 @@
   };
 
   onMount(() => {
+    getOnboardingFlowId();
     void checkRedirect();
   });
 

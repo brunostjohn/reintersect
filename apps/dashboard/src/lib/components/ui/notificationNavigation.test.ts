@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { decodeBrowserNotificationData } from "$lib/pushNotifications/browserNotification";
 import {
   getNotificationNavigationIntent,
   getNotificationNavigationMessage,
@@ -23,12 +24,18 @@ describe("notification workspace navigation", () => {
   it("encodes the organization and local target path", () => {
     const path = toNotificationOpenPath({
       organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "new-direct-message",
+      channel: "web_push",
       origin: ORIGIN,
       redirectUrl: "https://app.reintersect.com/circles/general?tab=all",
     });
 
     expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toEqual({
       organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "new-direct-message",
+      channel: "web_push",
       targetPath: "/circles/general?tab=all",
     });
   });
@@ -37,6 +44,9 @@ describe("notification workspace navigation", () => {
     expect(
       toNotificationOpenPath({
         organizationId: undefined,
+        notificationId: "notification-1",
+        notificationType: "new-direct-message",
+        channel: "web_push",
         origin: ORIGIN,
         redirectUrl: "/circles/general",
       }),
@@ -54,6 +64,9 @@ describe("notification workspace navigation", () => {
       getNotificationNavigationMessage({
         type: "openNotification",
         organizationId: "organization-1",
+        notificationId: "notification-1",
+        notificationType: "new-direct-message",
+        channel: "web_push",
         targetPath: "//evil.example",
       }),
     ).toBeUndefined();
@@ -64,11 +77,97 @@ describe("notification workspace navigation", () => {
       getNotificationNavigationMessage({
         type: "openNotification",
         organizationId: "organization-1",
+        notificationId: "notification-1",
+        notificationType: "new-direct-message",
+        channel: "web_push",
         targetPath: "/people/member-1",
       }),
     ).toEqual({
       organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "new-direct-message",
+      channel: "web_push",
       targetPath: "/people/member-1",
     });
   });
 });
+
+describe("notification attribution", () => {
+  it.each(["notification_center", "toast", "browser", "web_push", "desktop"] as const)(
+    "preserves %s through URL navigation",
+    (channel) => {
+      const path = toNotificationOpenPath({
+        organizationId: "org",
+        notificationId: "id",
+        notificationType: "new-direct-message",
+        channel,
+        origin: ORIGIN,
+        redirectUrl: "/notifications",
+      });
+      expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toMatchObject({
+        notificationId: "id",
+        notificationType: "new-direct-message",
+        channel,
+      });
+    },
+  );
+
+  it("rejects missing correlation and unrecognized channels", () => {
+    expect(
+      getNotificationNavigationMessage({
+        type: "openNotification",
+        organizationId: "org",
+        targetPath: "/notifications",
+      }),
+    ).toBeUndefined();
+    expect(
+      getNotificationNavigationMessage({
+        type: "openNotification",
+        organizationId: "org",
+        targetPath: "/notifications",
+        notificationId: "id",
+        notificationType: "new-direct-message",
+        channel: "arbitrary",
+      }),
+    ).toBeUndefined();
+  });
+});
+
+it("navigates stored browser notifications that predate type metadata", () => {
+  const stored = decodeBrowserNotificationData({
+    id: "notification-1",
+    organizationId: "org",
+    redirectUrl: "/notifications",
+  });
+  expect(
+    getNotificationNavigationMessage({
+      type: "openNotification",
+      organizationId: stored?.organizationId,
+      targetPath: stored?.redirectUrl,
+      notificationId: stored?.id,
+      notificationType: stored?.notificationType,
+      channel: "web_push",
+    }),
+  ).toMatchObject({
+    notificationId: "notification-1",
+    notificationType: "unknown",
+    targetPath: "/notifications",
+    channel: "web_push",
+  });
+});
+
+it.each([undefined, null, ""])(
+  "does not serialize a missing notification ID (%s) into an analytics intent",
+  (notificationId) => {
+    const path = toNotificationOpenPath({
+      organizationId: "org",
+      notificationId,
+      notificationType: "new-direct-message",
+      channel: "web_push",
+      origin: ORIGIN,
+      redirectUrl: "/notifications",
+    });
+    expect(path).toBe("/notifications");
+    expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toBeUndefined();
+  },
+);

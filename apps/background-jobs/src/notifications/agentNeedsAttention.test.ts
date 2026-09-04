@@ -5,7 +5,12 @@ import { PrismaService } from "@reintersect/database";
 import { ComposioError, ComposioToolkitsCause } from "@reintersect/effect/errors";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
 import { Composio, RedisClientService as RedisClient } from "@reintersect/effect/services";
-import { RedisTestLayer, S3TestLayer, WebPushTestLayer } from "@reintersect/effect/test";
+import {
+  AnalyticsTestLayer,
+  RedisTestLayer,
+  S3TestLayer,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
@@ -120,6 +125,7 @@ const NotificationTestLayer = (
   ),
 ) =>
   Layer.mergeAll(
+    AnalyticsTestLayer,
     prismaLayer,
     composioLayer,
     KeyValueStore.layerMemory,

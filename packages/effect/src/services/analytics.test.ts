@@ -9,6 +9,7 @@ describe("AnalyticsService", () => {
     Effect.fn(function* () {
       const analytics = yield* AnalyticsService;
       const posthog = yield* PosthogTest;
+
       const occurredAt = new Date("2026-05-22T10:00:00.000Z");
 
       yield* analytics
@@ -91,7 +92,7 @@ describe("AnalyticsService", () => {
           },
           { circleId: "circle_2" },
         )
-        .capture("circle_created", { circle_id: "circle_2", circle_visibility: "private" });
+        .capture("circle_created", { target_circle_id: "circle_2", circle_visibility: "private" });
 
       const [event] = yield* posthog.getCapturedEvents;
 
@@ -116,6 +117,7 @@ describe("AnalyticsService", () => {
     Effect.fn(function* () {
       const analytics = yield* AnalyticsService;
       const posthog = yield* PosthogTest;
+
       const session = analytics.forSubject({
         memberId: "member_1",
         orgId: "workspace_1",
@@ -159,6 +161,7 @@ describe("AnalyticsService", () => {
     Effect.fn(function* () {
       const analytics = yield* AnalyticsService;
       const posthog = yield* PosthogTest;
+
       const session = analytics.forSubject({ orgId: "workspace_1", userId: "user_1" });
 
       yield* posthog.failCaptures;
@@ -166,7 +169,7 @@ describe("AnalyticsService", () => {
       yield* posthog.failGroupIdentifies;
 
       yield* session.capture("workspace_created", {
-        workspace_id: "workspace_1",
+        target_workspace_id: "workspace_1",
         workspace_slug: "workspace-1",
       });
       yield* session.identify({ email: "user@example.com" });
@@ -193,6 +196,71 @@ describe("AnalyticsService", () => {
       expect(yield* posthog.getCapturedEvents).toHaveLength(0);
       expect(yield* posthog.getIdentifies).toHaveLength(0);
       expect(yield* posthog.getGroupIdentifies).toHaveLength(0);
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+});
+
+describe("analytics target correlations", () => {
+  it.effect(
+    "keeps search targets distinct from the acting subject",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+
+      yield* analytics
+        .sessionFromCtx(
+          { memberId: "actor", orgId: "workspace", userId: "user" },
+          { circleId: "actor-circle" },
+        )
+        .capture("search_result_opened", {
+          query_length: 4,
+          result_type: "circle",
+          target_circle_id: "selected-circle",
+        });
+      const [event] = yield* posthog.getCapturedEvents;
+      expect(event?.properties).toMatchObject({
+        member_id: "actor",
+        workspace_id: "workspace",
+        target_circle_id: "selected-circle",
+        circle_id: "actor-circle",
+        surface: "backend",
+      });
+      expect(event?.groups).toHaveProperty("team", "actor-circle");
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+});
+
+describe("analytics event identity", () => {
+  it.effect(
+    "reuses a valid UUID and occurrence time for identical insert keys",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+
+      const session = analytics.forSubject({ userId: "user-1" });
+      const timestamp = new Date("2026-09-04T12:00:00Z");
+      yield* session.capture(
+        "file_download_url_issued",
+        { file_id: "file-1", $insert_id: "request-1" },
+        { timestamp },
+      );
+      yield* session.capture(
+        "file_download_url_issued",
+        { file_id: "file-1", $insert_id: "request-1" },
+        { timestamp },
+      );
+      yield* session.capture(
+        "file_download_url_issued",
+        { file_id: "file-1", $insert_id: "request-2" },
+        { timestamp },
+      );
+      const [first, repeated, distinct] = yield* posthog.getCapturedEvents;
+      expect(first?.uuid).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      expect(repeated?.uuid).toBe(first?.uuid);
+      expect(repeated?.timestamp).toEqual(first?.timestamp);
+      expect(distinct?.uuid).not.toBe(first?.uuid);
     }, Effect.provide(AnalyticsTestLayer)),
   );
 });

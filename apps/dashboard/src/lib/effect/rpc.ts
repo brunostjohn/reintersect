@@ -1,3 +1,4 @@
+import { Headers } from "@effect/platform";
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
@@ -22,10 +23,12 @@ import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
 import { httpProtocol } from "$lib/effect/httpProtocol";
 import { BrowserTracerLayer } from "$lib/effect/tracer";
+import { productHeaders } from "$lib/product";
 
 /** NDJSON-over-WebSocket protocol, for streaming RPC groups. */
 const socketProtocol = (path: string) =>
   Layer.mergeAll(
+    Layer.locallyScoped(RpcClient.currentHeaders, Headers.fromInput(productHeaders())),
     RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
       Layer.provide([
         BrowserSocket.layerWebSocket(`${API_URL}${path}`),
