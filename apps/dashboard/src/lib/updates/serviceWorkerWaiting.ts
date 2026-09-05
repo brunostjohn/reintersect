@@ -1,4 +1,4 @@
-import type { ActivationOutcome } from "./types";
+import type { ActivationOutcome, InstallOutcome } from "./types";
 
 export const INSTALL_SETTLE_TIMEOUT_MS = 2000;
 export const ACTIVATION_TIMEOUT_MS = 4000;
@@ -38,28 +38,47 @@ export const watchWaitingWorker = (
 };
 
 export const awaitInstallSettled = (registration: ServiceWorkerRegistration) =>
-  new Promise<void>((resolve) => {
-    const { installing } = registration;
-    if (!installing) {
-      resolve();
+  new Promise<InstallOutcome>((resolve) => {
+    if (!registration.installing) {
+      resolve("ready");
       return;
     }
 
-    const finish = () => {
+    const watched = new Set<ServiceWorker>();
+    const finish = (outcome: InstallOutcome) => {
       clearTimeout(timer);
-      installing.removeEventListener("statechange", handleStateChange);
-      resolve();
+      registration.removeEventListener("updatefound", check);
+      for (const worker of watched) worker.removeEventListener("statechange", check);
+      resolve(outcome);
     };
-    const handleStateChange = () => {
-      if (installing.state !== "installing") finish();
+    const check = () => {
+      const { installing } = registration;
+      if (installing?.state === "redundant") {
+        finish("install-failed");
+        return;
+      }
+      if (!installing) {
+        finish([...watched].at(-1)?.state === "redundant" ? "install-failed" : "ready");
+        return;
+      }
+      if (!watched.has(installing)) {
+        watched.add(installing);
+        installing.addEventListener("statechange", check);
+      }
     };
-    const timer = setTimeout(finish, INSTALL_SETTLE_TIMEOUT_MS);
+    const timer = setTimeout(() => finish("installing"), INSTALL_SETTLE_TIMEOUT_MS);
 
-    installing.addEventListener("statechange", handleStateChange);
+    registration.addEventListener("updatefound", check);
+    check();
   });
 
 export const activateWaitingWorker = (registration: ServiceWorkerRegistration) =>
   new Promise<ActivationOutcome>((resolve) => {
+    if (registration.installing) {
+      resolve("installing");
+      return;
+    }
+
     const { waiting } = registration;
     if (!waiting) {
       resolve("no-waiting-worker");
@@ -70,11 +89,16 @@ export const activateWaitingWorker = (registration: ServiceWorkerRegistration) =
     const finish = (outcome: ActivationOutcome) => {
       clearTimeout(timer);
       container.removeEventListener("controllerchange", handleControllerChange);
+      container.removeEventListener("message", handleMessage);
       resolve(outcome);
     };
     const handleControllerChange = () => finish("controller-changed");
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source === waiting && event.data?.type === "UPDATE_DEFERRED") finish("installing");
+    };
     const timer = setTimeout(() => finish("timeout"), ACTIVATION_TIMEOUT_MS);
 
     container.addEventListener("controllerchange", handleControllerChange);
+    container.addEventListener("message", handleMessage);
     waiting.postMessage({ type: "SKIP_WAITING" });
   });

@@ -28,6 +28,7 @@
 
   beforeNavigate((navigation) => {
     if (!appUpdate.updateReady || navigation.willUnload || !navigation.to?.url) return;
+    navigation.cancel();
     void appUpdate.applyUpdate("navigation", navigation.to.url.href);
   });
 

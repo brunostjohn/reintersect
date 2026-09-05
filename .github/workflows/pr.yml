@@ -819,6 +819,7 @@ jobs:
           filters: |
             pwa:
               - 'apps/dashboard/src/lib/updates/**'
+              - 'apps/dashboard/src/lib/pwa/**'
               - 'apps/dashboard/src/service-worker.js'
               - 'apps/dashboard/src/lib/components/UpdatePlease.svelte'
               - 'apps/dashboard/src/routes/+layout.svelte'

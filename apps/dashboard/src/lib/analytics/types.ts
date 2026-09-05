@@ -1,7 +1,11 @@
 import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
-import type { AppUpdateSeverity, AppUpdateTrigger, ZeroUpdateReasonType } from "$lib/updates/types";
+import type {
+  AppUpdateProperties,
+  AppUpdateSeverity,
+  ZeroUpdateReasonType,
+} from "$lib/updates/types";
 
 export type AnalyticsPropertyValue =
   | string
@@ -239,12 +243,9 @@ export interface FrontendAnalyticsEventProperties {
     kit_updated: boolean;
     zero_reason?: ZeroUpdateReasonType;
   };
-  app_update_applied: {
-    trigger: AppUpdateTrigger;
-    severity: AppUpdateSeverity;
-    sw_waiting: boolean;
-    kit_updated: boolean;
-    zero_reason?: ZeroUpdateReasonType;
+  app_update_applied: AppUpdateProperties;
+  app_update_failed: {
+    reason: "install-failed" | "timeout";
   };
   zero_update_needed: {
     reason: ZeroUpdateReasonType;

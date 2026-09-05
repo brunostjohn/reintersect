@@ -44,15 +44,36 @@ observe a deployment change), and Zero's `onUpdateNeeded` callback (`VersionNotS
 `SchemaVersionNotSupported` make the toast blocking and non-dismissable; `NewClientGroup` stays
 soft because that tab still syncs).
 
-Navigations are served from the active worker's precache, and a reload never releases a client, so
-a bare `location.reload()` while a new worker waits always re-serves the old build. Every path onto
-a new build therefore goes through `applyUpdate`: a best-effort `registration.update()`, a re-read
-of `registration.waiting` at action time, `SKIP_WAITING`, then one full navigation on
-`controllerchange` with a bounded timeout fallback. The store also applies a ready update on the
-next SvelteKit navigation (a root-layout `beforeNavigate` navigates to the destination on the new
-build), auto-applies in hidden tabs, and reloads a controlled tab when another tab activates the
-new worker. Nothing else may reload the page to pick up an update — route through
-`useAppUpdate().applyUpdate`, as `ZeroClosed.svelte` does.
+Document navigations, including `/` and deep links, try the network with the HTTP cache bypassed.
+The navigation route is registered before Workbox's precache route so an exact `/` request cannot
+be intercepted by the revisioned shell first. A network failure falls back to the active worker's
+precached `/`; successful network HTML is never written into that worker's older revision key.
+Hashed JavaScript, styles, and other static assets retain their existing precache behavior. This
+allows an ordinary online refresh to escape stale HTML whose imported chunks have disappeared
+from a later deployment, while preserving the offline shell. This recovery behavior starts when the patched worker activates;
+an already-poisoned legacy worker cannot acquire it merely because a new worker is waiting.
+
+Workbox generations share a precache. Activating an older waiting worker while a newer worker
+installs can delete a hashed chunk that the installer has already reused. The update controller
+therefore waits for the current installer and re-reads the registration before activation. A
+bounded install wait produces a deferred result; it never permits activation while an installer
+remains. The worker independently rejects `SKIP_WAITING` during an install. Failed installs and
+activation timeouts leave the current page intact with a retryable toast. Background update checks
+are suppressed during an apply attempt.
+
+A ready update still intercepts the next SvelteKit navigation: `beforeNavigate` cancels the SPA
+transition and preserves its destination for the eventual full load. Hidden tabs can apply ready
+updates, but an outgoing document stops starting updates on `pagehide`: its hidden event must not
+race a reload with worker activation. `pageshow` enables updates again for a restored document.
+Controlled tabs reload when another tab activates a worker. Use
+`useAppUpdate().applyUpdate` for explicit update actions, as `ZeroClosed.svelte` does.
+
+`app_update_applied` is captured after the next root-layout mount confirms a different build. A
+short-lived, tab-local session-storage marker carries only the attempt context and local build
+comparison; no build identifier or destination is emitted as an event property. A same-build
+reload, including one requested by Zero, does not claim a build update. `app_update_failed` records
+closed install-failure or activation-timeout categories; a download still in progress is a deferred
+attempt, not a terminal failure. Storage and analytics failures cannot prevent navigation or boot.
 
 The service worker precaches only the application shell and static assets. It does not runtime-cache
 backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own
@@ -149,30 +170,27 @@ There are two local PWA workflows:
   during ordinary agent work or stop the global Portless proxy to make it work. Surface this
   limitation when a production-mode PWA preview is required.
 
-`e2e/pwa/update.pwa.ts` exercises the `$lib/updates` flow end to end and provisions itself rather
-than attaching to `preview:pwa`. Its `beforeAll` runs two `PWA_PREVIEW=true` builds with distinct
-`KIT_VERSION_NAME` values — `svelte.config.js` maps that variable onto the SvelteKit version, so it
-becomes both `$service-worker.version` and `_app/version.json` — stashes each `.svelte-kit/output`,
-serves build A on a `vite preview` it owns on `127.0.0.1:5173`, and simulates a deploy by swapping
-build B into place and restarting the preview. The restart is load-bearing: `vite preview` serves
-the client directory through a `sirv` instance that indexes files once at startup, so build B's new
-content-hashed precache assets would 404 on a preview booted on build A and its service worker would
-never finish installing. The two version names are the same length so `service-worker.js` and
-`version.json` keep the byte length `sirv` froze at startup. The suite asserts the flow's four
-invariants: a single update-toast click runs the skip-waiting handshake and lands on the new build,
-a client-side navigation beside a waiting worker becomes a full-page load of the destination on the
-new build, a backgrounded tab auto-applies the waiting update (driven by CDP
-`Emulation.setVisibilityState`, because the store re-reads `document.visibilityState` rather than
-trusting the event), and a reload while the old worker still controls never loops. Because it drives
-its own `127.0.0.1:5173` preview — a secure context where service workers register — it needs no
-Portless proxy or alias, only sole ownership of port 5173. Run it on its own, with no `preview:pwa`
-running: `pnpm --filter @reintersect/dashboard e2e:pwa`.
+`e2e/pwa/update.pwa.ts` exercises the real `$lib/updates` flow with two `PWA_PREVIEW=true` builds
+and distinct `KIT_VERSION_NAME` values. It stashes each `.svelte-kit/output`, swaps the deployed
+build, and restarts its owned Vite preview so the static-file index includes the new hashed assets.
+The suite checks refresh actions, intercepted navigation, hidden-tab activation, dismissal, and
+rendered login controls and the loaded entry module after boot. The auth-data endpoint returns a
+fixture unauthenticated response, so this suite verifies the built app without requiring a backend.
 
-CI runs it on PRs that touch the update surface — a `dorny/paths-filter` gate over `src/lib/updates`,
-`src/service-worker.js`, `UpdatePlease.svelte`, the root layout, and the PWA test and config.
-`run-pwa-update` installs bundled Chromium (`PWA_CHANNEL=chromium` maps to an omitted Playwright
-channel; unset locally it stays the real Chrome channel) and gates the PR on the four invariants;
-`report-pwa-update` then posts the sticky `pwa-update` PR comment with the pass/fail summary.
+`e2e/pwa/cache.update.pwa.ts` bundles the production app-shell and activation helpers into a small
+four-build fixture. It holds C's install while A is active and B waits, verifies both activation
+guards preserve the chunk C reuses from A, then checks that D boots after older assets disappear.
+It also verifies root and deep refresh recovery with a missing cached module, a second tab, and
+root/deep offline boot. The fixture controls deployment timing without relying on transfer speed.
+
+Both suites use `STACK_E2E_DASHBOARD_PORT` allocated by the worktree controller, and isolated Chrome
+profiles. Run `pnpm --filter @reintersect/dashboard e2e:pwa`, which enters `pnpm stack e2e`, or run
+`pnpm stack e2e --config playwright.pwa.config.ts cache.update.pwa.ts` for the cache regressions.
+The manual `offline.pwa.ts` preview test is excluded from these commands.
+
+CI runs these suites for changes to the update controller, PWA helpers, worker, toast, root layout,
+and PWA configuration. The ready-for-review PR gate installs bundled Chromium through
+`PWA_CHANNEL=chromium` and publishes its report through the existing `pwa-update` PR check.
 
 In Chrome DevTools, open **Application → Service workers** and confirm there is exactly one
 root-scoped registration. Reload once so the page is controlled before testing offline navigation.

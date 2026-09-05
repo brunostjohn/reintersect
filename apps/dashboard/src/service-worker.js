@@ -9,12 +9,7 @@ import { Schema } from "effect";
 import { parse } from "superjson";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 import { ExpirationPlugin } from "workbox-expiration";
-import {
-  cleanupOutdatedCaches,
-  createHandlerBoundToURL,
-  precacheAndRoute,
-} from "workbox-precaching";
-import { NavigationRoute, registerRoute } from "workbox-routing";
+import { registerRoute } from "workbox-routing";
 import { CacheFirst, StaleWhileRevalidate, Strategy } from "workbox-strategies";
 import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
 import {
@@ -24,6 +19,7 @@ import {
   toBrowserNotificationArgs,
 } from "$lib/pushNotifications/browserNotification";
 import { markPushNotificationRead } from "$lib/pushNotifications/markPushNotificationRead";
+import { registerAppShell } from "$lib/pwa/appShell";
 import { setBadge } from "$lib/pwa/badge";
 import {
   APOLLO_IMAGE_CACHE_NAME,
@@ -37,6 +33,7 @@ import {
   toAssetPresignUrl,
   toolkitLogoResponsePlugin,
 } from "$lib/pwa/runtimeImageCache";
+import { requestWorkerActivation } from "$lib/pwa/workerActivation";
 import { PUBLIC_SENTRY_DSN } from "$env/static/public";
 import { build, files, prerendered, version } from "$service-worker";
 
@@ -57,7 +54,16 @@ if (!import.meta.env.DEV) {
 }
 
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type !== "SKIP_WAITING") return;
+
+  event.waitUntil(
+    requestWorkerActivation({
+      registration: self.registration,
+      skipWaiting: () => self.skipWaiting(),
+    }).then((outcome) => {
+      if (outcome === "installing") event.source?.postMessage({ type: "UPDATE_DEFERRED" });
+    }),
+  );
 });
 
 /**
@@ -285,7 +291,5 @@ if (!import.meta.env.DEV) {
     }),
   );
 
-  precacheAndRoute(precacheManifest);
-  cleanupOutdatedCaches();
-  registerRoute(new NavigationRoute(createHandlerBoundToURL("/")));
+  registerAppShell(precacheManifest);
 }

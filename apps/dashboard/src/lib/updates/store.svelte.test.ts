@@ -1,6 +1,14 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTIVATION_TIMEOUT_MS, INSTALL_SETTLE_TIMEOUT_MS } from "./serviceWorkerWaiting";
 import { AppUpdateStore } from "./store.svelte";
+
+const updateAnalyticsMock = vi.hoisted(() => ({
+  captureCompletedUpdate: vi.fn(),
+  rememberPendingUpdate: vi.fn(),
+}));
+
+vi.mock("./updateAnalytics", () => updateAnalyticsMock);
 
 const appState = vi.hoisted(() => ({
   kitUpdated: false,
@@ -41,6 +49,19 @@ class FakeRegistration extends EventTarget {
   waiting: FakeWorker | null = null;
   active: FakeWorker | null = null;
   update = vi.fn(async () => {});
+
+  startInstall() {
+    const worker = new FakeWorker();
+    this.installing = worker;
+    this.dispatchEvent(new Event("updatefound"));
+    return worker;
+  }
+
+  finishInstall(worker: FakeWorker) {
+    this.installing = null;
+    this.waiting = worker;
+    worker.setState("installed");
+  }
 }
 
 const asRegistration = (registration: FakeRegistration) =>
@@ -89,6 +110,8 @@ const setVisibility = (state: DocumentVisibilityState) => {
 beforeEach(() => {
   appState.kitUpdated = false;
   appState.navigatingTo = null;
+  updateAnalyticsMock.captureCompletedUpdate.mockClear();
+  updateAnalyticsMock.rememberPendingUpdate.mockClear();
 });
 
 afterEach(() => {
@@ -179,7 +202,7 @@ describe("AppUpdateStore applyUpdate", () => {
     expect(navigateMock.hardNavigate).toHaveBeenCalledExactlyOnceWith(
       "https://app.test/circles/general",
     );
-    expect(registration.update).toHaveBeenCalled();
+    expect(registration.update).not.toHaveBeenCalled();
     cleanup();
   });
 
@@ -192,10 +215,54 @@ describe("AppUpdateStore applyUpdate", () => {
     await store.applyUpdate("click");
 
     expect(navigateMock.hardNavigate).toHaveBeenCalledExactlyOnceWith(location.href);
+    expect(updateAnalyticsMock.rememberPendingUpdate).toHaveBeenCalledOnce();
     cleanup();
   });
 
-  it("navigates after the activation timeout when the controller never changes", async () => {
+  it("defers when a waiting worker is followed by an installing worker", async () => {
+    vi.useFakeTimers();
+    installServiceWorkerContainer();
+    const { store, cleanup } = createStore();
+    const registration = new FakeRegistration();
+    const waiting = new FakeWorker();
+    const installing = new FakeWorker();
+    registration.waiting = waiting;
+    registration.installing = installing;
+    store.adoptRegistration(asRegistration(registration));
+
+    const applied = store.applyUpdate("navigation", "https://app.test/circles/general");
+    await vi.advanceTimersByTimeAsync(INSTALL_SETTLE_TIMEOUT_MS);
+    await applied;
+
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(navigateMock.hardNavigate).not.toHaveBeenCalled();
+    expect(updateAnalyticsMock.rememberPendingUpdate).not.toHaveBeenCalled();
+    expect(store.problem).toBe("installing");
+    cleanup();
+  });
+
+  it("reports a failed install without activating the old waiting worker", async () => {
+    installServiceWorkerContainer();
+    const { store, cleanup } = createStore();
+    const registration = new FakeRegistration();
+    const waiting = new FakeWorker();
+    const installing = new FakeWorker();
+    registration.waiting = waiting;
+    registration.installing = installing;
+    store.adoptRegistration(asRegistration(registration));
+
+    const applied = store.applyUpdate("navigation", "https://app.test/circles/general");
+    installing.setState("redundant");
+    await applied;
+
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(navigateMock.hardNavigate).not.toHaveBeenCalled();
+    expect(updateAnalyticsMock.rememberPendingUpdate).not.toHaveBeenCalled();
+    expect(store.problem).toBe("install-failed");
+    cleanup();
+  });
+
+  it("stays on the current page after an activation timeout and permits retry", async () => {
     vi.useFakeTimers();
     installServiceWorkerContainer();
     const { store, cleanup } = createStore();
@@ -203,11 +270,40 @@ describe("AppUpdateStore applyUpdate", () => {
     registration.waiting = new FakeWorker();
     store.adoptRegistration(asRegistration(registration));
 
-    const applied = store.applyUpdate("click");
-    await vi.advanceTimersByTimeAsync(10_000);
+    const applied = store.applyUpdate("navigation", "https://app.test/circles/general");
+    await vi.advanceTimersByTimeAsync(ACTIVATION_TIMEOUT_MS);
     await applied;
 
-    expect(navigateMock.hardNavigate).toHaveBeenCalledOnce();
+    expect(navigateMock.hardNavigate).not.toHaveBeenCalled();
+    expect(updateAnalyticsMock.rememberPendingUpdate).not.toHaveBeenCalled();
+    expect(store.problem).toBe("timeout");
+    registration.waiting = null;
+    await store.applyUpdate("click");
+    expect(navigateMock.hardNavigate).toHaveBeenCalledExactlyOnceWith(
+      "https://app.test/circles/general",
+    );
+    expect(updateAnalyticsMock.rememberPendingUpdate).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("suppresses update checks while an update is applying", async () => {
+    const container = installServiceWorkerContainer();
+    const { store, cleanup } = createStore();
+    const registration = new FakeRegistration();
+    registration.waiting = new FakeWorker();
+    store.adoptRegistration(asRegistration(registration));
+
+    const applied = store.applyUpdate("navigation", "https://app.test/circles/general");
+    await vi.waitFor(() =>
+      expect(registration.waiting?.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" }),
+    );
+
+    appState.kitUpdated = true;
+    flushSync();
+
+    expect(registration.update).not.toHaveBeenCalled();
+    container.dispatchEvent(new Event("controllerchange"));
+    await applied;
     cleanup();
   });
 
@@ -253,6 +349,36 @@ describe("AppUpdateStore controllerchange safety net", () => {
 describe("AppUpdateStore hidden-tab auto-apply", () => {
   beforeEach(() => {
     navigateMock.hardNavigate.mockClear();
+  });
+
+  it("does not activate from an outgoing document and resumes after page restoration", async () => {
+    vi.useFakeTimers();
+    const container = installServiceWorkerContainer();
+    const { store, cleanup } = createStore();
+    const registration = new FakeRegistration();
+    const waiting = new FakeWorker();
+    registration.waiting = waiting;
+    store.adoptRegistration(asRegistration(registration));
+    flushSync();
+
+    window.dispatchEvent(new Event("pagehide"));
+    setVisibility("hidden");
+    flushSync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(navigateMock.hardNavigate).not.toHaveBeenCalled();
+
+    setVisibility("visible");
+    window.dispatchEvent(new Event("pageshow"));
+    flushSync();
+    setVisibility("hidden");
+    flushSync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(waiting.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "SKIP_WAITING" });
+    container.dispatchEvent(new Event("controllerchange"));
+    cleanup();
   });
 
   it("applies a ready update as soon as the tab is hidden", async () => {

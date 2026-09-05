@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { AppUpdateSeverity } from "$lib/updates";
   import { useRegisterSW } from "virtual:pwa-register/svelte";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
@@ -8,7 +7,12 @@
 
   const appUpdate = useAppUpdate();
 
-  let lastPromptedSeverity: AppUpdateSeverity | null = null;
+  const prompt = { key: "" };
+  const problemDescriptions = {
+    installing: "The update is still downloading. Please try again in a moment.",
+    "install-failed": "The update could not finish downloading. Please try again.",
+    timeout: "The update did not finish. Please try again.",
+  };
 
   useRegisterSW({
     immediate: true,
@@ -34,21 +38,23 @@
 
   $effect(() => {
     if (!appUpdate.updateAvailable) {
-      lastPromptedSeverity = null;
+      prompt.key = "";
       toast.dismiss("update-please");
       return;
     }
 
-    const { severity } = appUpdate;
-    if (lastPromptedSeverity === severity) return;
+    const { severity, problem } = appUpdate;
+    const promptKey = `${severity}:${problem ?? "ready"}`;
+    if (prompt.key === promptKey) return;
 
     const blocking = severity === "blocking";
+    const description = blocking
+      ? "Syncing is paused until the app updates. Update now to reconnect."
+      : "To access the latest features and improvements, please refresh the page.";
 
     toast(blocking ? "Reintersect must update to keep syncing." : "Reintersect is out of date.", {
       id: "update-please",
-      description: blocking
-        ? "Syncing is paused until the app updates. Update now to reconnect."
-        : "To access the latest features and improvements, please refresh the page.",
+      description: problem ? problemDescriptions[problem] : description,
       position: "top-right",
       dismissable: !blocking,
       classes: {
@@ -71,7 +77,7 @@
       },
     });
 
-    lastPromptedSeverity = severity;
+    prompt.key = promptKey;
     analytics.capture("app_update_prompted", {
       severity,
       sw_waiting: appUpdate.swWaiting,

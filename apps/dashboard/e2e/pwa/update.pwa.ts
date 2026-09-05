@@ -1,16 +1,23 @@
 import type { ChildProcess } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
+import { createAuthFixture } from "./authFixture";
 
-const PREVIEW_ORIGIN = "http://127.0.0.1:5173";
+const PREVIEW_PORT = process.env.STACK_E2E_DASHBOARD_PORT;
+if (!PREVIEW_PORT) throw new Error("Run PWA tests through pnpm stack e2e");
+const PREVIEW_ORIGIN = `http://127.0.0.1:${PREVIEW_PORT}`;
 const VERSION_A = "e2e-update-a";
 const VERSION_B = "e2e-update-b";
 
+const buildEntries = { a: "", b: "" };
+
 const paths = { dashboard: "", output: "", stash: "" };
+const authFixture = { close: async () => {} };
+
 const preview: { process: ChildProcess | null; build: "a" | "b" | null } = {
   process: null,
   build: null,
@@ -33,7 +40,7 @@ const waitForPreview = async (reachable: boolean) => {
 const startPreview = async () => {
   preview.process = spawn(
     "pnpm",
-    ["exec", "vite", "preview", "--host", "127.0.0.1", "--port", "5173", "--strictPort"],
+    ["exec", "vite", "preview", "--host", "127.0.0.1", "--port", PREVIEW_PORT, "--strictPort"],
     { cwd: paths.dashboard, detached: true, stdio: "ignore" },
   );
   await waitForPreview(true);
@@ -53,7 +60,7 @@ const buildInto = (version: string, stash: string) => {
   execFileSync("pnpm", ["run", "build"], {
     cwd: paths.dashboard,
     env: { ...process.env, PWA_PREVIEW: "true", KIT_VERSION_NAME: version },
-    stdio: "ignore",
+    stdio: "pipe",
   });
   rmSync(stash, { recursive: true, force: true });
   cpSync(paths.output, stash, { recursive: true });
@@ -105,6 +112,23 @@ const trackServiceWorkerErrors = (page: Page) => {
   return errors;
 };
 
+const expectLoginBuild = async (page: Page, build: "a" | "b") => {
+  await expect
+    .poll(() =>
+      page
+        .evaluate(
+          (entry) =>
+            performance
+              .getEntriesByType("resource")
+              .some((resource) => new URL(resource.name).pathname.endsWith(`/entry/${entry}`)),
+          buildEntries[build],
+        )
+        .catch(() => false),
+    )
+    .toBe(true);
+  await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+};
+
 const installAndControl = async (page: Page) => {
   await page.goto(`${PREVIEW_ORIGIN}/auth`);
   await page.evaluate(async () => {
@@ -113,6 +137,7 @@ const installAndControl = async (page: Page) => {
   if (!(await isControlled(page))) await page.reload();
   await expect.poll(() => isControlled(page), { timeout: 20_000 }).toBe(true);
   await expect.poll(() => precacheRevision(page), { timeout: 20_000 }).toBe(VERSION_A);
+  await expectLoginBuild(page, "a");
 };
 
 const deployAndAwaitWaiting = async (page: Page) => {
@@ -133,15 +158,27 @@ test.beforeAll(async () => {
   paths.stash = join(paths.dashboard, ".svelte-kit", "pwa-update-e2e");
 
   if (await isPreviewReachable())
-    throw new Error("127.0.0.1:5173 is already serving; stop any running preview before this test");
+    throw new Error(
+      `${PREVIEW_ORIGIN} is already serving; the stack must own the PWA preview port`,
+    );
 
   mkdirSync(paths.stash, { recursive: true });
   buildInto(VERSION_A, join(paths.stash, "a"));
   buildInto(VERSION_B, join(paths.stash, "b"));
+  for (const build of ["a", "b"] as const) {
+    const entry = readdirSync(
+      join(paths.stash, build, "client", "_app", "immutable", "entry"),
+    ).find((name) => name.startsWith("app.") && name.endsWith(".js"));
+    if (!entry) throw new Error(`Missing app entry for build ${build}`);
+    buildEntries[build] = entry;
+  }
+  expect(buildEntries.a).not.toBe(buildEntries.b);
+  authFixture.close = await createAuthFixture(PREVIEW_ORIGIN);
   await serveBuild("a");
 });
 
 test.afterAll(async () => {
+  await authFixture.close();
   await stopPreview();
   if (paths.stash) rmSync(paths.stash, { recursive: true, force: true });
 });
@@ -162,6 +199,7 @@ test("reloading beside the waiting worker never loops, and one toast click lands
   const originBeforeReload = await documentOrigin(page);
   await page.reload();
   await expect.poll(() => isControlled(page), { timeout: 20_000 }).toBe(true);
+  await expectLoginBuild(page, "b");
   const originAfterReload = await documentOrigin(page);
   expect(originAfterReload).not.toBe(originBeforeReload);
   expect(await precacheRevision(page)).toBe(VERSION_A);
@@ -173,12 +211,14 @@ test("reloading beside the waiting worker never loops, and one toast click lands
   const refresh = page.getByRole("button", { name: "Refresh" });
   await expect(refresh).toBeVisible();
   const originBeforeClick = await documentOrigin(page);
+
   await refresh.click();
 
   await expect.poll(() => precacheRevision(page), { timeout: 20_000 }).toBe(VERSION_B);
   expect(await documentOrigin(page)).not.toBe(originBeforeClick);
   expect(new URL(page.url()).pathname).toBe("/auth");
   await expect(page.getByRole("button", { name: "Refresh" })).toBeHidden();
+  await expectLoginBuild(page, "b");
   expect(serviceWorkerErrors).toEqual([]);
 });
 
@@ -225,4 +265,38 @@ test("a hidden tab auto-applies the waiting update onto the new build", async ({
   expect(new URL(page.url()).pathname).toBe("/auth");
   expect(await isControlled(page)).toBe(true);
   expect(serviceWorkerErrors).toEqual([]);
+});
+
+test("dismissing the update keeps the app usable and a refresh boots the deployed build", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = trackServiceWorkerErrors(page);
+  await installAndControl(page);
+  await deployAndAwaitWaiting(page);
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Refresh" })).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+  await page.reload();
+  await expectLoginBuild(page, "b");
+  expect(errors).toEqual([]);
+});
+
+test("activating in one app tab reloads both tabs onto the new build", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await installAndControl(page);
+  const second = await context.newPage();
+  await second.goto(`${PREVIEW_ORIGIN}/auth`);
+  await expectLoginBuild(second, "a");
+  const firstOrigin = await documentOrigin(page);
+  const secondOrigin = await documentOrigin(second);
+  await deployAndAwaitWaiting(page);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expectLoginBuild(page, "b");
+  await expectLoginBuild(second, "b");
+  expect(await documentOrigin(page)).not.toBe(firstOrigin);
+  expect(await documentOrigin(second)).not.toBe(secondOrigin);
 });

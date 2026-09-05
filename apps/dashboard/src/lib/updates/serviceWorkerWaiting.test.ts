@@ -107,7 +107,7 @@ describe("awaitInstallSettled", () => {
   it("resolves immediately without an installing worker", async () => {
     const registration = new FakeRegistration();
 
-    await expect(awaitInstallSettled(asRegistration(registration))).resolves.toBeUndefined();
+    await expect(awaitInstallSettled(asRegistration(registration))).resolves.toBe("ready");
   });
 
   it("resolves when the installing worker leaves the installing state", async () => {
@@ -117,10 +117,32 @@ describe("awaitInstallSettled", () => {
     const settled = awaitInstallSettled(asRegistration(registration));
     registration.finishInstall(worker);
 
-    await expect(settled).resolves.toBeUndefined();
+    await expect(settled).resolves.toBe("ready");
   });
 
-  it("resolves after the bounded timeout when the install hangs", async () => {
+  it("reports a failed install when the installing worker becomes redundant", async () => {
+    const registration = new FakeRegistration();
+    const worker = registration.startInstall();
+
+    const settled = awaitInstallSettled(asRegistration(registration));
+    worker.setState("redundant");
+
+    await expect(settled).resolves.toBe("install-failed");
+  });
+
+  it("re-reads a replacement installer before settling", async () => {
+    const registration = new FakeRegistration();
+    const first = registration.startInstall();
+    const settled = awaitInstallSettled(asRegistration(registration));
+
+    const replacement = registration.startInstall();
+    first.setState("redundant");
+    registration.finishInstall(replacement);
+
+    await expect(settled).resolves.toBe("ready");
+  });
+
+  it("defers after the bounded timeout when the install hangs", async () => {
     vi.useFakeTimers();
     const registration = new FakeRegistration();
     registration.startInstall();
@@ -128,7 +150,7 @@ describe("awaitInstallSettled", () => {
     const settled = awaitInstallSettled(asRegistration(registration));
     await vi.advanceTimersByTimeAsync(INSTALL_SETTLE_TIMEOUT_MS);
 
-    await expect(settled).resolves.toBeUndefined();
+    await expect(settled).resolves.toBe("installing");
   });
 });
 
@@ -153,6 +175,24 @@ describe("activateWaitingWorker", () => {
 
     container.dispatchEvent(new Event("controllerchange"));
     await expect(activation).resolves.toBe("controller-changed");
+  });
+
+  it("defers when the waiting worker reports an installing replacement", async () => {
+    const container = new EventTarget();
+    vi.stubGlobal("navigator", { serviceWorker: container });
+    const registration = new FakeRegistration();
+    const worker = new FakeWorker();
+    registration.waiting = worker;
+
+    const activation = activateWaitingWorker(asRegistration(registration));
+    const message = new Event("message") as MessageEvent;
+    Object.defineProperties(message, {
+      data: { value: { type: "UPDATE_DEFERRED" } },
+      source: { value: worker },
+    });
+    container.dispatchEvent(message);
+
+    await expect(activation).resolves.toBe("installing");
   });
 
   it("resolves timeout when the controller never changes", async () => {
