@@ -5,6 +5,9 @@ description: "Reference for apps/backend: API, auth, routes, Zero, RPC, runtime,
 
 `apps/backend` is the main Bun service. It owns the public HTTP API, Better Auth, organization and paid middleware, Zero query/mutation endpoints, RPC endpoints, file/asset routes, and browser telemetry proxies.
 
+Coding cache archives and sandbox attachment reads transfer directly through R2. The worker owns
+signed cache URLs and scoped attachment credentials; the backend has no sandbox storage proxy.
+
 ## Key files
 
 | Path | Purpose |

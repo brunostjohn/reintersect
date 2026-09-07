@@ -363,6 +363,8 @@ export const OpenRepositoryStreamLive = Effect.fn("ai.OpenRepositoryStreamLive")
           defaultBranch: selected.defaultBranch,
           branch: input.branchName,
           workDir: "",
+          cacheBypassed: input.bypassCache ?? false,
+          cache: [],
           setup,
         },
       }).pipe(Effect.asVoid),

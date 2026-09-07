@@ -76,8 +76,8 @@ interface MountS3Options {
   readonly environment?: Readonly<Record<string, string>>;
   readonly mountPath: string;
   readonly prefix: string;
+  readonly profile: string;
   readonly sandbox: VercelSandboxInstance;
-  readonly unsigned: boolean;
 }
 
 export const mountS3 = Effect.fn("codingWorkspace.mountS3")(function* (options: MountS3Options) {
@@ -122,7 +122,54 @@ export const mountS3 = Effect.fn("codingWorkspace.mountS3")(function* (options: 
   const mounted = yield* options.sandbox
     .runCommand({ args: ["-q", "--", options.mountPath], command: "mountpoint" })
     .pipe(Effect.mapError((error) => new CodingWorkspaceMountS3Error({ output: error.message })));
-  if (mounted.exitCode === 0) return;
+  if (mounted.exitCode === 0) {
+    const existing = yield* options.sandbox
+      .runCommand({
+        command: "python3",
+        args: [
+          "-c",
+          `import os, sys
+mount_path, bucket, prefix, endpoint, profile = sys.argv[1:]
+for pid in os.listdir("/proc"):
+    if not pid.isdigit():
+        continue
+    try:
+        with open("/proc/" + pid + "/cmdline", "rb") as command:
+            args = command.read().decode().strip("\\x00").split("\\x00")
+    except (FileNotFoundError, PermissionError, ProcessLookupError):
+        continue
+    if not args or os.path.basename(args[0]) != "mount-s3" or args[1:3] != [bucket, mount_path]:
+        continue
+    def option(name):
+        return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+    if option("--prefix") != prefix or option("--endpoint-url") != endpoint:
+        sys.exit(20)
+    if option("--profile") == profile and "--no-sign-request" not in args:
+        sys.exit(0)
+    sys.exit(20)
+sys.exit(20)
+`,
+          options.mountPath,
+          options.bucket,
+          options.prefix,
+          options.endpoint,
+          options.profile,
+        ],
+        sudo: true,
+      })
+      .pipe(
+        Effect.mapError(
+          () =>
+            new CodingWorkspaceMountS3Error({
+              output: "Unable to identify existing attachment mount.",
+            }),
+        ),
+      );
+    if (existing.exitCode === 0) return;
+    return yield* new CodingWorkspaceMountS3Error({
+      output: "Existing attachment mount does not match the scoped credential profile.",
+    });
+  }
 
   yield* Effect.gen(function* () {
     const command = yield* options.sandbox
@@ -138,7 +185,8 @@ export const mountS3 = Effect.fn("codingWorkspace.mountS3")(function* (options: 
           "auto",
           "--allow-other",
           "--force-path-style",
-          ...(options.unsigned ? ["--no-sign-request"] : []),
+          "--profile",
+          options.profile,
           ...options.args,
           "--foreground",
         ],

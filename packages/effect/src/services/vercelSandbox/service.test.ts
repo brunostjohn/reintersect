@@ -19,10 +19,10 @@ const CONFIG = ConfigProvider.fromMap(
   ]),
 );
 
-const PROXIED_POLICY: NetworkPolicy = {
+const CUSTOM_POLICY: NetworkPolicy = {
   allow: {
-    "example.r2.cloudflarestorage.com": [{ forwardURL: "https://api.example.com/proxy" }],
-    "*": [],
+    "example.r2.cloudflarestorage.com": [],
+    "registry.npmjs.org": [],
   },
 };
 
@@ -57,7 +57,7 @@ describe("VercelSandbox", () => {
       const service = yield* VercelSandbox;
       const sandbox = yield* service.createSandbox({
         name: "reintersect-conversation-1",
-        networkPolicy: PROXIED_POLICY,
+        networkPolicy: CUSTOM_POLICY,
       });
       yield* sandbox.commitLease;
 
@@ -71,7 +71,7 @@ describe("VercelSandbox", () => {
             expiration: 30 * 24 * 60 * 60 * 1000,
           },
           name: "reintersect-conversation-1",
-          networkPolicy: PROXIED_POLICY,
+          networkPolicy: CUSTOM_POLICY,
           persistent: true,
           projectId: "project-1",
           resources: { vcpus: 8 },
@@ -111,10 +111,10 @@ describe("VercelSandbox", () => {
 
       yield* service.createSandbox({
         name: "reintersect-conversation-1",
-        networkPolicy: PROXIED_POLICY,
+        networkPolicy: CUSTOM_POLICY,
       });
 
-      expect(received.policy).toEqual({ networkPolicy: PROXIED_POLICY });
+      expect(received.policy).toEqual({ networkPolicy: CUSTOM_POLICY });
       expect(received.signal).toBeInstanceOf(AbortSignal);
     }).pipe(
       Effect.provide(VercelSandbox.Default),

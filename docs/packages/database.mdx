@@ -32,6 +32,13 @@ Package exports include:
 
 Update this page when those exports change.
 
+## Coding cache preference
+
+`MemberAgentConversationCodingRepository.cacheBypassed` persists the model-selected cache bypass for
+one conversation/repository. The additive migration defaults existing rows to `false`; apply it
+before the direct-storage worker rollout. Reopening can update the setting, and background saves
+read it from the database.
+
 ## Prisma schema layout
 
 The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.

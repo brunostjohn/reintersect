@@ -40,3 +40,14 @@ describe("CodingToolkit", () => {
     expect(Schema.is(CodingToolkit.tools.GitStatus.parametersSchema)({})).toBe(false);
   });
 });
+
+describe("OpenRepository cache contract", () => {
+  it("accepts explicit bypass and omission while rejecting non-booleans", () => {
+    const input = { repositoryId: "123", branchName: "reintersect/fix-command-streaming" };
+    const schema = CodingToolkit.tools.OpenRepository.parametersSchema;
+    expect(Schema.is(schema)(input)).toBe(true);
+    expect(Schema.is(schema)({ ...input, bypassCache: true })).toBe(true);
+    expect(Schema.is(schema)({ ...input, bypassCache: false })).toBe(true);
+    expect(Schema.is(schema)({ ...input, bypassCache: "true" })).toBe(false);
+  });
+});

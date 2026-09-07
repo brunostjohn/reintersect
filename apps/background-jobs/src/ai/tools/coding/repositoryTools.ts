@@ -26,6 +26,14 @@ export const OpenRepository = Tool.make("OpenRepository", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...RepositoryInput,
+    bypassCache: Schema.optional(
+      Schema.Boolean.pipe(
+        Schema.annotations({
+          description:
+            "Skip cache restore and future saves for this repository in this conversation when caches are too large or slow. Setup still runs. Omission preserves the current setting; false re-enables future cache operations without restoring over an active checkout.",
+        }),
+      ),
+    ),
     branchName: Schema.String.pipe(
       Schema.pattern(/^reintersect\/[a-z0-9]+(?:-[a-z0-9]+){2,6}$/),
       Schema.annotations({

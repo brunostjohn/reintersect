@@ -30,6 +30,10 @@ co-author trailer count. The worker captures these after publication and durable
 identities and commit messages stay out of analytics. See the
 [worker attribution rules](/apps/background-jobs#commit-and-pull-request-attribution).
 
+The typed `agent_coding_cache_bypass_changed` event records committed conversation/repository
+cache preference changes with `cache_bypassed`. It contains no file names, object keys, or transfer
+credentials. Cache transfers themselves use operational spans rather than product events.
+
 ## Schemas
 
 `@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.

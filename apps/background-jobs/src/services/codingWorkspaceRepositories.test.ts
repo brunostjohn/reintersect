@@ -14,6 +14,7 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { CodingWorkspace } from "./codingWorkspace";
 import { diff, openRepository } from "./codingWorkspaceRepositories";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
 
@@ -41,20 +42,36 @@ const repositoryRow = {
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
+  cacheBypassed: false,
 };
 
 interface FixtureOptions {
   readonly accessCache?: Ref.Ref<ReadonlyMap<string, ReadonlySet<string>>>;
   readonly accessRevoked?: boolean;
+  readonly cacheBypassed?: boolean;
+  readonly analyticsFails?: boolean;
+  readonly initiallyOpen?: boolean;
 }
 
 const openFixture = (options: FixtureOptions = {}) => {
   const accessed: Array<string> = [];
   const commands: Array<string> = [];
   const clones: Array<string> = [];
+  const events: Array<{ event: string; properties: unknown }> = [];
+  const updates: Array<boolean> = [];
+  const saves: Array<string> = [];
+  const prepared: Array<boolean | undefined> = [];
+  const exists = Ref.unsafeMake(options.initiallyOpen ?? true);
+  const persisted = Ref.unsafeMake({
+    ...repositoryRow,
+    cacheBypassed: options.cacheBypassed ?? false,
+  });
   const sandbox = {
     id: "vercel-sandbox-1",
     start: Effect.void,
+    stop: Effect.void,
+    deleteFile: () => Effect.void,
+    readFile: () => Effect.succeed('version = 1\n[[cache]]\nname = "build"\npaths = ["build"]\n'),
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
@@ -115,13 +132,33 @@ const openFixture = (options: FixtureOptions = {}) => {
       : Layer.succeed(CodingRepositoryAccessCache, options.accessCache);
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => effect,
+      $queryRawUnsafe: () => Effect.succeed([]),
       memberAgentConversationCodingSandbox: {
         upsert: () => Effect.succeed(sandboxRow),
+        findFirst: () => Effect.succeed(sandboxRow),
         findUnique: () => Effect.succeed(sandboxRow),
         findUniqueOrThrow: () => Effect.succeed(sandboxRow),
       },
       memberAgentConversationCodingRepository: {
-        findUnique: () => Effect.succeed(repositoryRow),
+        findUnique: () =>
+          Ref.get(exists).pipe(
+            Effect.flatMap((open) => (open ? Ref.get(persisted) : Effect.succeed(null))),
+          ),
+        findMany: () => Effect.succeed([]),
+        create: ({ data }: { readonly data: { readonly cacheBypassed: boolean } }) =>
+          Ref.updateAndGet(persisted, (row) => ({ ...row, ...data })).pipe(
+            Effect.tap(() => Ref.set(exists, true)),
+          ),
+        updateMany: ({ data }: { readonly data: { readonly cacheBypassed: boolean } }) =>
+          Effect.gen(function* () {
+            const current = yield* Ref.get(persisted);
+            if (current.cacheBypassed === data.cacheBypassed) return { count: 0 };
+
+            updates.push(data.cacheBypassed);
+            yield* Ref.set(persisted, { ...current, ...data });
+            return { count: 1 };
+          }),
       },
     } as unknown as PrismaService),
     Layer.succeed(VercelSandbox, {
@@ -130,9 +167,24 @@ const openFixture = (options: FixtureOptions = {}) => {
     Layer.succeed(CodingEnvironmentVariables, {
       personalAvailable: () => Effect.succeed(true),
     } as unknown as CodingEnvironmentVariables),
-    Layer.succeed(CodingWorkspaceSetup, {} as unknown as CodingWorkspaceSetup),
+    Layer.succeed(CodingWorkspaceSetup, {
+      prepare: ({ bypassCache }: { readonly bypassCache?: boolean }) =>
+        Effect.sync(() => {
+          prepared.push(bypassCache);
+          return {
+            cache: [{ cacheName: "build", state: "skipped", reason: "model_bypass" }],
+            steps: [],
+            warnings: [],
+          };
+        }),
+    } as unknown as CodingWorkspaceSetup),
     Layer.succeed(CodingWorkspaceCache, {
       networkPolicy: "allow-all",
+      save: ({ repositoryId }: { readonly repositoryId: string }) =>
+        Effect.sync(() => {
+          saves.push(repositoryId);
+          return [];
+        }),
     } as unknown as CodingWorkspaceCache),
     Layer.succeed(GithubCoding, github),
     accessCacheLayer,
@@ -141,14 +193,18 @@ const openFixture = (options: FixtureOptions = {}) => {
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
     Layer.succeed(AnalyticsService, {
       forSubject: () => ({
-        capture: () => Effect.void,
+        capture: (event: string, properties: unknown) =>
+          Effect.gen(function* () {
+            events.push({ event, properties });
+            if (options.analyticsFails) return yield* Effect.die("analytics unavailable");
+          }),
         groupIdentify: () => Effect.void,
         identify: () => Effect.void,
       }),
     } as unknown as AnalyticsService),
   );
 
-  return { accessed, clones, commands, layer };
+  return { accessed, clones, commands, events, updates, saves, prepared, persisted, layer };
 };
 
 describe("diff", () => {
@@ -237,9 +293,113 @@ describe("openRepository", () => {
         branch: "reintersect/fix-command-streaming",
         workDir: "/reintersect/sandbox/repositories/acme-widget",
         alreadyOpen: true,
+        cacheBypassed: false,
+        cache: [],
       });
       expect(fixture.clones).toHaveLength(0);
       expect(fixture.accessed).toStrictEqual(["123"]);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+});
+
+describe("repository cache bypass", () => {
+  it.effect("persists bypass on initial open and returns setup cache outcomes", () => {
+    const fixture = openFixture({ initiallyOpen: false });
+
+    return Effect.gen(function* () {
+      const opened = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+        bypassCache: true,
+      });
+      expect(opened.cacheBypassed).toBe(true);
+      expect(opened.cache).toEqual([
+        { cacheName: "build", state: "skipped", reason: "model_bypass" },
+      ]);
+      expect(fixture.prepared).toEqual([true]);
+      expect((yield* Ref.get(fixture.persisted)).cacheBypassed).toBe(true);
+      expect(fixture.events.map(({ event }) => event)).toEqual([
+        "agent_coding_cache_bypass_changed",
+        "agent_coding_repository_opened",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect(
+    "preserves omitted settings and changes explicit settings once after authorization",
+    () => {
+      const fixture = openFixture({ cacheBypassed: true });
+      const input = { repositoryId: "123", branchName: "reintersect/fix-command-streaming" };
+
+      return Effect.gen(function* () {
+        const unchanged = yield* openRepository(input);
+        expect(unchanged.cacheBypassed).toBe(true);
+        expect(fixture.updates).toEqual([]);
+
+        const enabled = yield* openRepository({ ...input, bypassCache: false });
+        yield* openRepository({ ...input, bypassCache: false });
+        expect(enabled.cacheBypassed).toBe(false);
+        expect(fixture.updates).toEqual([false]);
+        expect(fixture.events).toEqual([
+          {
+            event: "agent_coding_cache_bypass_changed",
+            properties: {
+              conversation_id: "conversation-1",
+              repository_id: "123",
+              cache_bypassed: false,
+            },
+          },
+        ]);
+        expect(fixture.clones).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+    },
+  );
+
+  it.effect("does not update a revoked repository", () => {
+    const fixture = openFixture({ accessRevoked: true });
+
+    return Effect.gen(function* () {
+      const result = yield* Effect.exit(
+        openRepository({
+          repositoryId: "123",
+          branchName: "reintersect/fix-command-streaming",
+          bypassCache: true,
+        }),
+      );
+      expect(Exit.isFailure(result)).toBe(true);
+      expect(fixture.updates).toEqual([]);
+      expect(fixture.events).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the committed bypass change when analytics fails", () => {
+    const fixture = openFixture({ analyticsFails: true });
+
+    return Effect.gen(function* () {
+      const result = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+        bypassCache: true,
+      });
+      expect(result.cacheBypassed).toBe(true);
+      expect((yield* Ref.get(fixture.persisted)).cacheBypassed).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("background saves read the persisted setting at execution time", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const workspace = yield* CodingWorkspace;
+      yield* workspace.saveRepositoryCaches("123");
+      yield* Ref.update(fixture.persisted, (row) => ({ ...row, cacheBypassed: true }));
+      yield* workspace.saveRepositoryCaches("123");
+      yield* Ref.update(fixture.persisted, (row) => ({ ...row, cacheBypassed: false }));
+      yield* workspace.saveRepositoryCaches("123");
+      expect(fixture.saves).toEqual(["123", "123"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(CodingWorkspace.Default.pipe(Layer.provideMerge(fixture.layer))),
+    );
   });
 });

@@ -58,7 +58,6 @@ import {
   AuthOAuthAuthorizationServer,
   BetterAuth,
   ChatApiLive,
-  CodingCacheProxy,
   ConnectionsRPCLive,
   DevPostsApiLive,
   DevQueuesApiLive,
@@ -171,7 +170,6 @@ const DevRoutes =
 const AdditionalRoutes = HttpLayerRouter.addAll([
   ...AgentAttachmentRoutes,
   BetterAuth,
-  CodingCacheProxy,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
   Rivet,

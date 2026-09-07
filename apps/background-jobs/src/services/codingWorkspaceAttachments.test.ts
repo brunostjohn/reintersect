@@ -1,15 +1,29 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect } from "effect";
+import { ConfigProvider, Effect, TestClock } from "effect";
+import {
+  ATTACHMENT_CREDENTIAL_PATH,
+  ATTACHMENT_PROFILE_PATH,
+} from "./codingWorkspaceAttachmentCredentials";
 import { CodingWorkspaceAttachments } from "./codingWorkspaceAttachments";
 
+interface RecordedCommand {
+  readonly args?: ReadonlyArray<string>;
+  readonly command: string;
+  readonly environment?: Readonly<Record<string, string>>;
+  readonly sudo?: boolean;
+}
+
+interface RecordedFile {
+  readonly path: string;
+  readonly content: string;
+  readonly mode?: number;
+}
+
 const sandboxRecorder = () => {
-  const calls: Array<{
-    readonly args?: ReadonlyArray<string>;
-    readonly command: string;
-    readonly environment?: Readonly<Record<string, string>>;
-    readonly sudo?: boolean;
-  }> = [];
+  const calls: RecordedCommand[] = [];
+  const files: RecordedFile[] = [];
+  const deleted: string[] = [];
   const result = (exitCode: number) =>
     Effect.succeed({
       commandId: `command-${calls.length}`,
@@ -26,177 +40,188 @@ const sandboxRecorder = () => {
     transferToBackground: Effect.void,
   };
   const sandbox = {
-    executeCommand: (options: (typeof calls)[number]) => {
+    executeCommand: (options: RecordedCommand) => {
       calls.push(options);
       return result(0);
     },
-    runCommand: (options: (typeof calls)[number]) => {
+    writeFiles: (written: RecordedFile[]) =>
+      Effect.sync(() => {
+        files.push(...written);
+      }),
+    deleteFile: ({ path }: { readonly path: string }) =>
+      Effect.sync(() => {
+        deleted.push(path);
+      }),
+    runCommand: (options: RecordedCommand) => {
       calls.push(options);
       if (options.command !== "mountpoint") return result(0);
 
-      const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
-      return result(mountpointChecks === 1 ? 1 : 0);
+      return result(calls.filter(({ command }) => command === "mountpoint").length === 1 ? 1 : 0);
     },
-    startCommand: (options: (typeof calls)[number]) => {
+    startCommand: (options: RecordedCommand) => {
       calls.push(options);
       return Effect.succeed(mountCommand);
     },
     getCommand: () => Effect.succeed(mountCommand),
   } as unknown as VercelSandboxInstance;
-  return { calls, sandbox };
+  return { calls, deleted, files, sandbox };
 };
 
+const provider = (appEnv: string, appStage: string, secret = "read-secret") =>
+  ConfigProvider.fromMap(
+    new Map([
+      ["APP_ENV", appEnv],
+      ["APP_STAGE", appStage],
+      ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
+      ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments"],
+      ["AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID", "read-access"],
+      ["AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY", secret],
+    ]),
+  );
+
+const scope = { conversationId: "conversation-1", organizationId: "org-1" };
+
 describe("coding workspace attachment mount", () => {
-  it.effect("mounts the conversation read-only with direct development credentials", () => {
-    const { calls, sandbox } = sandboxRecorder();
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "development"],
-        ["APP_STAGE", "dev"],
-        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments-dev"],
-        ["AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID", "read-access"],
-        ["AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY", "read-secret"],
-      ]),
-    );
+  it.effect("mounts read-only with a scoped credential process in development and production", () =>
+    Effect.forEach(
+      [
+        ["development", "local-dev"],
+        ["production", "staging"],
+      ] as const,
+      ([appEnv, appStage]) => {
+        const { calls, deleted, files, sandbox } = sandboxRecorder();
+        return Effect.gen(function* () {
+          const attachments = yield* CodingWorkspaceAttachments;
+          yield* attachments.mount({ ...scope, sandbox });
+          const mount = calls.find(({ command }) => command === "mount-s3");
+          const credential = files.find(({ path }) =>
+            path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
+          );
 
+          expect(mount?.args).toEqual(
+            expect.arrayContaining([
+              "org-1/conversation-1/",
+              "--read-only",
+              "--profile",
+              "reintersect-attachments",
+            ]),
+          );
+          expect(mount?.args).not.toContain("--no-sign-request");
+          expect(mount?.environment).toEqual({
+            AWS_CONFIG_FILE: ATTACHMENT_PROFILE_PATH,
+            AWS_PROFILE: "reintersect-attachments",
+          });
+          expect(credential?.mode).toBe(0o600);
+          expect(credential?.content).not.toContain("read-secret");
+          expect(JSON.stringify(calls)).not.toContain("read-secret");
+          expect(JSON.stringify(calls)).not.toContain("SessionToken");
+          expect(
+            files.find(({ path }) => path.startsWith(`${ATTACHMENT_PROFILE_PATH}.`))?.content,
+          ).toContain(`credential_process = /bin/cat ${ATTACHMENT_CREDENTIAL_PATH}`);
+          expect(calls.find(({ command }) => command === "mv")?.args).toEqual([
+            "-f",
+            "--",
+            credential?.path,
+            ATTACHMENT_CREDENTIAL_PATH,
+          ]);
+          expect(deleted).toEqual(files.map(({ path }) => path));
+        }).pipe(
+          Effect.provide(CodingWorkspaceAttachments.Default),
+          Effect.withConfigProvider(provider(appEnv, appStage)),
+        );
+      },
+    ),
+  );
+
+  it.effect("atomically refreshes credentials on an existing mount without remounting", () => {
+    const { calls, files, sandbox } = sandboxRecorder();
     return Effect.gen(function* () {
       const attachments = yield* CodingWorkspaceAttachments;
-      yield* attachments.mount({
-        conversationId: "conversation-1",
-        organizationId: "org-1",
-        sandbox,
-      });
+      yield* attachments.mount({ ...scope, sandbox });
+      yield* TestClock.adjust("35 minutes");
+      yield* attachments.mount({ ...scope, sandbox });
+      const credentials = files.filter(({ path }) =>
+        path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
+      );
 
-      const mount = calls.find(({ command }) => command === "mount-s3");
-
-      expect(mount?.args).toContain("org-1/conversation-1/");
-      expect(mount?.args).toContain("--read-only");
-      expect(mount?.args).toContain("--allow-other");
-      expect(mount?.args).not.toContain("--no-sign-request");
-      expect(mount?.sudo).toBe(true);
-      expect(mount?.environment).toEqual({
-        AWS_ACCESS_KEY_ID: "read-access",
-        AWS_REGION: "auto",
-        AWS_SECRET_ACCESS_KEY: "read-secret",
-      });
+      expect(credentials).toHaveLength(2);
+      expect(credentials[0]?.content).not.toBe(credentials[1]?.content);
+      expect(credentials[0]?.path).not.toBe(credentials[1]?.path);
+      expect(calls.filter(({ command }) => command === "mv")).toHaveLength(4);
+      expect(calls.filter(({ command }) => command === "mount-s3")).toHaveLength(1);
+      expect(calls.filter(({ command }) => command === "umount")).toHaveLength(0);
     }).pipe(
       Effect.provide(CodingWorkspaceAttachments.Default),
-      Effect.withConfigProvider(provider),
+      Effect.withConfigProvider(provider("production", "dev")),
     );
   });
 
-  it.effect("uses unsigned proxy authentication without exposing credentials in staging", () => {
+  it.effect("fails closed when worker credentials are missing", () => {
     const { calls, sandbox } = sandboxRecorder();
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "production"],
-        ["APP_STAGE", "dev"],
-        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments-staging"],
-      ]),
-    );
-
     return Effect.gen(function* () {
       const attachments = yield* CodingWorkspaceAttachments;
-      yield* attachments.mount({
-        conversationId: "conversation-1",
-        organizationId: "org-1",
-        sandbox,
-      });
+      const error = yield* attachments.mount({ ...scope, sandbox }).pipe(Effect.flip);
 
-      const mount = calls.find(({ command }) => command === "mount-s3");
-
-      expect(mount?.args).toContain("--no-sign-request");
-      expect(mount?.args).toContain("--force-path-style");
-      expect(mount?.environment).toBeUndefined();
-      expect(mount?.sudo).toBe(true);
+      expect(error.message).toContain("worker's read-only R2 credentials");
+      expect(calls).toHaveLength(0);
     }).pipe(
       Effect.provide(CodingWorkspaceAttachments.Default),
-      Effect.withConfigProvider(provider),
+      Effect.withConfigProvider(provider("production", "dev", "")),
     );
   });
 
-  it.effect("uses unsigned proxy authentication through a local tunnel", () => {
-    const { calls, sandbox } = sandboxRecorder();
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "development"],
-        ["APP_STAGE", "local-dev"],
-        ["CODING_SANDBOX_STORAGE_PROXY_URL", "https://example.ngrok.app/coding-cache-proxy"],
-        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments-dev"],
-      ]),
-    );
-
-    return Effect.gen(function* () {
-      const attachments = yield* CodingWorkspaceAttachments;
-      yield* attachments.mount({
-        conversationId: "conversation-1",
-        organizationId: "org-1",
-        sandbox,
-      });
-
-      const mount = calls.find(({ command }) => command === "mount-s3");
-
-      expect(mount?.args).toContain("--no-sign-request");
-      expect(mount?.environment).toBeUndefined();
-    }).pipe(
-      Effect.provide(CodingWorkspaceAttachments.Default),
-      Effect.withConfigProvider(provider),
-    );
-  });
-
-  it.effect("returns a bounded redacted mount diagnostic", () => {
-    const mountCommand = {
-      id: "mount-s3",
-      status: "finished",
-      getLogs: Effect.succeed({
-        output: `mount failed ${"x".repeat(5000)} secret=read-secret`,
-        stderr: `mount failed ${"x".repeat(5000)} secret=read-secret`,
-        stdout: "",
-      }),
-      stop: Effect.void,
-      transferToBackground: Effect.void,
-    };
-    const sandbox = {
-      executeCommand: () =>
-        Effect.succeed({ commandId: "installed", exitCode: 0, output: "", stderr: "", stdout: "" }),
-      runCommand: ({ command }: { readonly command: string }) =>
-        Effect.succeed({
-          commandId: command,
-          exitCode: command === "mountpoint" ? 1 : 0,
-          output: "",
-          stderr: "",
-          stdout: "",
-        }),
-      startCommand: () => Effect.succeed(mountCommand),
-      getCommand: () => Effect.succeed(mountCommand),
+  it.effect("sanitizes credential upload failures and cleans up the temporary file", () => {
+    const { sandbox, deleted } = sandboxRecorder();
+    const failedSandbox = {
+      ...sandbox,
+      writeFiles: () => Effect.fail({ message: "read-secret SessionToken=private" }),
     } as unknown as VercelSandboxInstance;
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "development"],
-        ["APP_STAGE", "dev"],
-        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments-dev"],
-        ["AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID", "read-access"],
-        ["AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY", "read-secret"],
-      ]),
-    );
-
     return Effect.gen(function* () {
       const attachments = yield* CodingWorkspaceAttachments;
       const error = yield* attachments
-        .mount({ conversationId: "conversation-1", organizationId: "org-1", sandbox })
+        .mount({ ...scope, sandbox: failedSandbox })
         .pipe(Effect.flip);
 
-      expect(error.message).toContain("Attachment storage could not be mounted:");
+      expect(error.message).toBe("Attachment storage credentials could not be refreshed.");
+      expect(deleted).toHaveLength(2);
+    }).pipe(
+      Effect.provide(CodingWorkspaceAttachments.Default),
+      Effect.withConfigProvider(provider("production", "dev")),
+    );
+  });
+  it.effect("redacts temporary and parent secrets from bounded mount diagnostics", () => {
+    const { sandbox, files } = sandboxRecorder();
+    const failedSandbox = {
+      ...sandbox,
+      executeCommand: () =>
+        Effect.suspend(() => {
+          const credential = files.find(({ path }) =>
+            path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
+          );
+          const temporary = JSON.parse(credential?.content ?? "{}");
+          return Effect.fail({
+            message: `${"x".repeat(5000)} read-secret ${temporary.SecretAccessKey} ${temporary.SessionToken}`,
+          });
+        }),
+    } as unknown as VercelSandboxInstance;
+    return Effect.gen(function* () {
+      const attachments = yield* CodingWorkspaceAttachments;
+      const error = yield* attachments
+        .mount({ ...scope, sandbox: failedSandbox })
+        .pipe(Effect.flip);
+      const credential = files.find(({ path }) =>
+        path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
+      );
+      const temporary = JSON.parse(credential?.content ?? "{}");
+
       expect(error.message).toContain("[Redacted]");
       expect(error.message).not.toContain("read-secret");
+      expect(error.message).not.toContain(temporary.SecretAccessKey);
+      expect(error.message).not.toContain(temporary.SessionToken);
       expect(error.message.length).toBeLessThanOrEqual(4050);
     }).pipe(
       Effect.provide(CodingWorkspaceAttachments.Default),
-      Effect.withConfigProvider(provider),
+      Effect.withConfigProvider(provider("production", "dev")),
     );
   });
 });

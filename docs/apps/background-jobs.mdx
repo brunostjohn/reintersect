@@ -188,9 +188,20 @@ pull request; and `GetWorkStatus` returns one snapshot of repositories, active c
 Repositories may define a versioned `reintersect.toml` for clone-time toolchain preparation,
 workspace initialization, Docker image pulls, and local cache paths. Setup commands use the same
 process-scoped agent environment as ordinary coding commands and appear as one expandable setup
-activity. Declared caches remain local while commands run, then stream as compressed archives to a
-dedicated R2 bucket mounted through FUSE. Cache transport is best effort; invalid configuration or
-failed required setup blocks repository opening.
+activity. Declared caches remain local while commands run. Compressed archives transfer directly
+between sandbox disk and a dedicated R2 bucket over signed HTTPS URLs. Cache transport is best
+effort; invalid configuration or failed required setup blocks repository opening.
+
+Setup runs through a dependency DAG with up to four active steps. Independent native-pin reads
+overlap environment lookup. Node and package-manager provisioning share an ordered lane (Node,
+then npm, then other managers); uv precedes Python in a separate lane. System package installation
+waits for provisioning, and user-written toolchain setup commands retain their declared order.
+After toolchain setup, cache restore overlaps Docker preparation. Image pulls run concurrently
+after the daemon is ready. Workspace initialization waits for both branches and runs in declared
+order; independent version checks then run concurrently. A ready step starts immediately without
+waiting for unrelated branches. Failures interrupt sibling commands and prevent dependent steps
+from starting; the existing overall setup deadline still applies. Progress retains each command's
+place while its state moves from running to completed or failed.
 
 The canonical contract uses repository-native version pins and repository-relative cache paths:
 
@@ -219,16 +230,67 @@ raw TOML. The worker validates it and serializes stable TOML with a trailing new
 diffing, committing, or publishing. Global package-manager stores are unsupported because every
 cache path must remain inside the repository checkout.
 
-The cache bucket is shared and namespaced by workspace and GitHub repository. R2 credentials never
-enter the sandbox: the mount runs `mount-s3` with `--no-sign-request`, the sandbox network policy
-forwards the R2 endpoint host to the backend signing proxy (derived from the API origin and
-served at `/coding-cache-proxy/*`; coding caches only activate when `APP_ENV` is `production`),
-and the proxy verifies the Vercel sandbox OIDC token, resolves the
-sandbox to its workspace, rejects any request outside that workspace's `v1/<digest>` prefix, and
-signs allowed requests with SigV4 before forwarding them to R2. The workspace namespace is
-therefore enforced server-side. Use dedicated, bucket-scoped `CODING_CACHE_R2_*` credentials that
-cannot access the product file buckets. Provision the bucket with a 30-day object-expiration rule;
-the signing credentials intentionally cannot administer bucket configuration.
+### Direct cache and attachment storage
+
+The worker derives cache object keys under the existing `v1/<workspace digest>/<repository digest>`
+namespace and signs exact-object requests for 15 minutes. The sandbox downloads an archive once,
+validates the complete gzip/tar locally, and extracts only configured paths. Absolute paths,
+traversal, `.git`, symbolic links, hard links, special files, and destination symlinks are rejected.
+Archive contents and member listings never pass through the worker or backend.
+
+Saves create a temporary local archive. Files below 128 MiB use one signed PUT; larger files use
+64 MiB parts with four concurrent direct uploads. The worker initiates and completes multipart
+uploads using metadata only. Failed or interrupted multipart work is aborted; temporary files are
+removed on every exit. The previous complete object remains readable until replacement completes.
+An ambiguous initiation failure can leave an upload without a returned ID; bucket lifecycle cleanup
+must cover this case. No transfer failure falls back to the backend proxy.
+
+Each cache is limited to 10 GiB compressed and 20 GiB source/expanded content. Source scans,
+streaming writes, archive expansion, and available disk are checked, including old archives without
+size metadata. Cache work shares a five-minute budget per repository operation and remains bounded
+by the enclosing setup deadline. SDK metadata requests have a 10-second connection limit and a
+30-second request limit; cleanup has a separate bounded grace period. Results distinguish cold,
+disabled, restored, saved, warning, and skipped caches, with bytes and duration when known.
+
+`OpenRepository` accepts optional `bypassCache`. Setting it to `true` skips restores and later saves
+without skipping required setup. The choice persists on the conversation's repository row, so
+background command watchers honor it. An explicit value on an already-open repository updates the
+setting after access validation; omission preserves it. Re-enabling does not restore over a live
+checkout. Results expose `cacheBypassed` and compact per-cache outcomes with `model_bypass`,
+`size_limit`, `insufficient_disk`, or `time_budget` skip reasons. The model can bypass known large
+caches; automatic limits always apply.
+
+Attachments retain lazy read-only access at `/mnt/reintersect-attachments`. The worker locally
+signs one-hour R2 session credentials restricted to that conversation's exact object prefix using
+the dedicated read-only parent key. Mountpoint uses a dedicated `credential_process` profile whose
+JSON credential file is replaced atomically before each sandbox session extension and on reopen.
+The current session window is 35 minutes; changing it requires revisiting the credential TTL.
+Mountpoint must be at least 1.9.0 for profile credential-process support. Normal renewal preserves
+the mount. Parent secrets never enter the sandbox, and both storage hosts use direct network access.
+Local development and deployed known stages use the same scoped authentication.
+
+Each cache has an operational span and a `Coding cache transfer outcome` log record. The record's
+operation, state, skip reason, byte count, and duration support count, volume, and latency metrics
+in Axiom without paths, signed URLs, or credentials. Only
+committed bypass setting changes produce the `agent_coding_cache_bypass_changed` product event;
+individual cache IO and mount operations do not represent separate product outcomes.
+Volume metrics must filter to `saved` or `restored`: bytes represents archive size, including known
+sizes for skipped objects, and does not measure partial traffic from failed transfers.
+
+### Storage deployment
+
+1. Apply the additive `cacheBypassed` migration before deploying the worker. Existing rows default
+   to `false`. Ensure the worker has dedicated cache read/write and attachment read-only S3 keys.
+2. Deploy the worker and backend with direct R2 transfers. Sandbox reopening refreshes network
+   policies without R2 forwarding. Attachment mounts require the scoped credential profile;
+   mismatched mounts fail safely. The backend has no storage signing proxy or fallback route.
+3. Verify direct multi-GB cache save/restore, attachment range reads, credential renewal and sandbox
+   reopening. Compare timings, backend memory, request counts, and bytes; cache and attachment
+   transfers must send zero payload bytes through backend or worker.
+
+The cache bucket remains private with its existing 30-day object expiration. The development,
+staging, and production cache buckets also abort abandoned multipart uploads after seven days
+(verified September 5, 2026). Transport credentials cannot administer lifecycle configuration.
 
 When the first task draft pull request is created for a repository whose default branch lacks
 `reintersect.toml`, the agent offers to create a separate configuration draft. An affirmative

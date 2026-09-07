@@ -139,6 +139,7 @@ model MemberAgentConversationCodingRepository {
   pullRequestNumber      Int?
   pullRequestUrl         String?
   pullRequestState       String?
+  cacheBypassed          Boolean                                @default(false)
   configurationOfferedAt DateTime?
   commands               MemberAgentConversationCodingCommand[]
   createdAt              DateTime                               @default(now())

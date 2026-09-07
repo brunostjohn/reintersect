@@ -17,6 +17,7 @@ import {
   type WorkspaceSetupStep,
 } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { captureCacheBypassChanged } from "./codingWorkspaceCacheAnalytics";
 import {
   environmentFailure,
   fileChangeSet,
@@ -241,7 +242,7 @@ export const listRepositories = Effect.fn("codingWorkspace.listRepositories")(fu
 });
 
 export const openRepository = Effect.fn("codingWorkspace.openRepository")(function* (
-  { repositoryId, branchName }: OpenRepositoryOptions,
+  { repositoryId, branchName, bypassCache }: OpenRepositoryOptions,
   onSetupProgress?: (setup: NonNullable<OpenedRepository["setup"]>) => Effect.Effect<void>,
 ) {
   const db = yield* PrismaService;
@@ -263,6 +264,17 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   if (existing !== null) {
     yield* assertRepositoryAccess(repositoryId);
 
+    const cacheBypassed = bypassCache ?? existing.cacheBypassed;
+    if (bypassCache !== undefined) {
+      const updated = yield* db.memberAgentConversationCodingRepository.updateMany({
+        where: { id: existing.id, cacheBypassed: { not: bypassCache } },
+        data: { cacheBypassed: bypassCache },
+      });
+      if (updated.count > 0) {
+        yield* captureCacheBypassChanged({ conversationId, repositoryId, cacheBypassed });
+      }
+    }
+
     return {
       repositoryId,
       fullName: `${existing.owner}/${existing.name}`,
@@ -270,6 +282,8 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       branch: existing.branchName ?? branchName,
       workDir: visibleRuntimeText(existing.localPath),
       alreadyOpen: true,
+      cacheBypassed,
+      cache: [],
     } satisfies OpenedRepository;
   }
 
@@ -313,6 +327,7 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   }
   const setupResult = yield* setup
     .prepare({
+      bypassCache: bypassCache ?? false,
       repositoryId,
       repositoryPath: localPath,
       sandbox: wrapper,
@@ -421,6 +436,7 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       return yield* db.memberAgentConversationCodingRepository.create({
         data: {
           sandboxId: row.id,
+          cacheBypassed: bypassCache ?? false,
           githubInstallationId: access.installationId,
           githubRepositoryId: repositoryId,
           owner: access.repository.owner,
@@ -434,6 +450,10 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
     }),
   );
   const branch = created.branchName ?? branchName;
+
+  yield* captureCacheBypassChanged({ conversationId, repositoryId, cacheBypassed: true }).pipe(
+    Effect.when(() => created.cacheBypassed),
+  );
 
   yield* captureRepositoryOpened({
     conversationId,
@@ -450,6 +470,8 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
     defaultBranch: created.defaultBranch,
     branch,
     workDir: visibleRuntimeText(localPath),
+    cacheBypassed: created.cacheBypassed,
+    cache: setupResult.cache,
     setup: {
       durationMilliseconds: setupFinishedAt - setupStartedAt,
       steps: setupResult.steps.map(settledSetupStep),

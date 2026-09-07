@@ -183,6 +183,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "ioredis": "catalog:",

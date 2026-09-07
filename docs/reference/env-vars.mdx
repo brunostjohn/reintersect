@@ -44,14 +44,14 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `R2_ENDPOINT` | S3-compatible object storage endpoint. |
 | `AGENT_ATTACHMENTS_R2_ACCESS_KEY_ID` | Dedicated bucket-scoped read/write/delete S3 access key id used by the backend and worker for attachment upload, promotion, publication, and cleanup. |
 | `AGENT_ATTACHMENTS_R2_SECRET_ACCESS_KEY` | Dedicated bucket-scoped read/write/delete S3 secret access key used only by trusted backend and worker processes. |
-| `AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID` | Dedicated bucket-scoped read-only S3 access key id injected into development sandboxes and retained only by the proxy in staging and production. |
-| `AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY` | Dedicated bucket-scoped read-only S3 secret access key injected into development sandboxes and retained only by the proxy in staging and production. |
+| `AGENT_ATTACHMENTS_R2_READ_ACCESS_KEY_ID` | Dedicated bucket-scoped read-only parent S3 key id used by the worker to mint conversation-scoped temporary credentials. |
+| `AGENT_ATTACHMENTS_R2_READ_SECRET_ACCESS_KEY` | Dedicated bucket-scoped read-only parent S3 secret; stays in the worker and never enters sandboxes. The worker derives expiring session credentials locally. |
 | `AGENT_ATTACHMENTS_R2_ENDPOINT` | Cloudflare R2 S3 endpoint used by attachment services and sandbox mounts. |
 | `AGENT_ATTACHMENTS_R2_BUCKET_NAME` | Stage-specific private attachment bucket. Final objects use message-owned prefixes; staged objects live under `unfinished/`. |
-| `CODING_CACHE_R2_ACCESS_KEY_ID` | Dedicated S3 access key id used only by the backend cache signing proxy for the shared workspace cache bucket. |
-| `CODING_CACHE_R2_SECRET_ACCESS_KEY` | Dedicated R2 API token value or derived S3 secret access key. The backend proxy derives Cloudflare's SHA-256 S3 credential in memory when needed. |
-| `CODING_CACHE_R2_ENDPOINT` | Cloudflare R2 S3 endpoint the proxy signs against and coding sandboxes mount unsigned. Required by both the worker and the backend. |
-| `CODING_CACHE_R2_BUCKET_NAME` | Shared R2 bucket containing workspace- and repository-namespaced coding caches. Required by both the worker and the backend. Development sandboxes mount it directly; staging and production use the signing proxy derived from the API origin (`<backendUrl>/coding-cache-proxy`). |
+| `CODING_CACHE_R2_ACCESS_KEY_ID` | Dedicated bucket-scoped S3 key id required by the worker to sign direct cache transfers and coordinate multipart uploads. |
+| `CODING_CACHE_R2_SECRET_ACCESS_KEY` | Dedicated S3 secret access key required by the worker for signed URLs and multipart metadata requests. Supply the derived S3 secret, not the raw Cloudflare API token. |
+| `CODING_CACHE_R2_ENDPOINT` | Cloudflare R2 S3 endpoint for direct sandbox cache transfers. Required by the worker. |
+| `CODING_CACHE_R2_BUCKET_NAME` | Private shared cache bucket namespaced by workspace and repository; configured on the worker. Preserve the 30-day object expiration and abandoned multipart cleanup. |
 | `VERCEL_TOKEN` | Vercel API token used to create, resume, and manage coding sandboxes. |
 | `VERCEL_TEAM_ID` | Vercel team that owns the coding sandboxes. |
 | `VERCEL_SANDBOX_PROJECT_ID` | Vercel project the coding sandboxes are created under. |

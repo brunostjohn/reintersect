@@ -9,7 +9,11 @@ import { Effect, Layer } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingWorkspaceCache, type CodingWorkspaceCacheResult } from "./codingWorkspaceCache";
-import { CodingWorkspaceSetup, type WorkspaceSetupStep } from "./codingWorkspaceSetup";
+import {
+  CodingWorkspaceSetup,
+  type WorkspaceSetupStep,
+  type WorkspaceSetupTarget,
+} from "./codingWorkspaceSetup";
 
 interface RecordedCommand {
   readonly command: string;
@@ -140,7 +144,10 @@ const makeSandbox = (
   return { commands, sandbox };
 };
 
-const setupLayer = (cacheResults: ReadonlyArray<CodingWorkspaceCacheResult> = []) =>
+const setupLayer = (
+  cacheResults: ReadonlyArray<CodingWorkspaceCacheResult> = [],
+  restored: WorkspaceSetupTarget[] = [],
+) =>
   CodingWorkspaceSetup.Default.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -150,7 +157,11 @@ const setupLayer = (cacheResults: ReadonlyArray<CodingWorkspaceCacheResult> = []
           userId: "user-1",
         }),
         Layer.succeed(CodingWorkspaceCache, {
-          restore: () => Effect.succeed(cacheResults),
+          restore: (target: WorkspaceSetupTarget) =>
+            Effect.sync(() => {
+              restored.push(target);
+              return cacheResults;
+            }),
           save: () => Effect.succeed([]),
         } as unknown as CodingWorkspaceCache),
         Layer.succeed(CodingEnvironmentVariables, {
@@ -172,6 +183,8 @@ const runWithSandbox = (
   files: Readonly<Record<string, string>>,
   options: SandboxOptions & {
     readonly cacheResults?: ReadonlyArray<CodingWorkspaceCacheResult>;
+    readonly bypassCache?: boolean;
+    readonly restored?: WorkspaceSetupTarget[];
     readonly onProgress?: (steps: ReadonlyArray<WorkspaceSetupStep>) => Effect.Effect<void>;
   } = {},
 ) => {
@@ -184,10 +197,11 @@ const runWithSandbox = (
       sandbox: fixture.sandbox,
       workspaceId: "workspace-1",
       onProgress: options.onProgress,
+      bypassCache: options.bypassCache,
     });
   }).pipe(
     Effect.scoped,
-    Effect.provide(setupLayer(options.cacheResults)),
+    Effect.provide(setupLayer(options.cacheResults, options.restored)),
     Effect.provideService(CodingConversationContext, { conversationId: "conversation-1" }),
     Effect.provideService(CurrentUser, {
       memberId: "member-1",
@@ -501,6 +515,53 @@ paths = [".turbo"]`,
       expect(result.warnings).toEqual([
         "The build cache couldn't be opened, so setup ran without it.",
       ]);
+    }),
+  );
+});
+
+describe("cache setup outcomes", () => {
+  it.effect("passes bypass to restore while still running initialization", () =>
+    Effect.gen(function* () {
+      const restored: WorkspaceSetupTarget[] = [];
+      const cacheResults: CodingWorkspaceCacheResult[] = [
+        { cacheName: "build", state: "skipped", reason: "model_bypass" },
+      ];
+      const { effect, fixture } = runWithSandbox(
+        {
+          [`${repositoryPath}/reintersect.toml`]:
+            'version = 1\n[workspace]\ninit = ["echo initialize"]\n[[cache]]\nname = "build"\npaths = ["build"]',
+        },
+        { bypassCache: true, restored, cacheResults },
+      );
+      const result = yield* effect;
+
+      expect(restored[0]?.bypassCache).toBe(true);
+      expect(fixture.commands.some(({ command }) => command.includes("echo initialize"))).toBe(
+        true,
+      );
+      expect(result.cache).toEqual(cacheResults);
+    }),
+  );
+
+  it.effect("preserves structured size-limit outcomes without failing setup", () =>
+    Effect.gen(function* () {
+      const cacheResults: CodingWorkspaceCacheResult[] = [
+        {
+          cacheName: "build",
+          state: "skipped",
+          reason: "size_limit",
+          bytes: 12_000_000_000,
+          durationMilliseconds: 50,
+        },
+      ];
+      const { effect } = runWithSandbox(
+        {
+          [`${repositoryPath}/reintersect.toml`]:
+            'version = 1\n[[cache]]\nname = "build"\npaths = ["build"]',
+        },
+        { cacheResults },
+      );
+      expect((yield* effect).cache).toEqual(cacheResults);
     }),
   );
 });

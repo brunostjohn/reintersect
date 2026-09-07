@@ -26,6 +26,7 @@ export interface RepositoryOptions {
 }
 
 export interface OpenRepositoryOptions extends RepositoryOptions {
+  readonly bypassCache?: boolean;
   readonly branchName: string;
 }
 

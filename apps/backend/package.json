@@ -25,13 +25,10 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
-    "@aws-crypto/sha256-js": "5.2.0",
     "@better-auth/core": "catalog:",
     "@better-fetch/fetch": "catalog:",
     "@reintersect/api": "workspace:*",
     "@reintersect/zero": "workspace:*",
-    "@smithy/signature-v4": "5.7.3",
-    "@vercel/sandbox": "2.8.0",
     "better-auth": "catalog:",
     "better-call": "catalog:",
     "fast-json-stable-hash": "^1.0.3",

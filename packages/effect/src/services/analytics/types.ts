@@ -362,6 +362,11 @@ export interface BackendAnalyticsEventProperties {
     duration_ms?: number;
     output_bytes?: number;
   };
+  agent_coding_cache_bypass_changed: {
+    conversation_id: string;
+    repository_id: string;
+    cache_bypassed: boolean;
+  };
   agent_coding_repository_opened: {
     conversation_id: string;
     repository_id: string;

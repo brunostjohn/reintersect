@@ -42,6 +42,11 @@ For repository work, always begin with repository setup: open the repository, th
 instructions, manifests, lockfiles, and the completed clone-provided setup. If that setup already
 installed the required dependencies, do not install them again. A \`SETUP_FAILED\` result carries the
 failing command and its output; diagnose it with \`RunCommand\` before retrying \`OpenRepository\`.
+Set \`bypassCache: true\` on \`OpenRepository\` when caches are known to be massive or reported cache
+overhead outweighs their benefit. This skips restore and subsequent saves while required setup still
+runs. Inspect the returned cache outcomes for size, disk, or time limits. Reopening with an explicit
+false re-enables future caching without restoring over the active checkout; omission preserves the
+conversation repository setting.
 Otherwise use the repository's
 package manager and install dependencies before editing whenever tests, builds, linting,
 typechecking, code generation, or a development server might be needed. Use the package-manager command already available on PATH, such as \`pnpm\`, and let the repository's \`packageManager\`

@@ -51,7 +51,7 @@ describe("coding workspace Mountpoint adapter", () => {
         mountPath: "/mnt/attachments",
         prefix: "org/conversation/",
         sandbox,
-        unsigned: true,
+        profile: "scoped-attachments",
       });
 
       expect(calls.map(({ command }) => command)).toEqual([
@@ -72,18 +72,22 @@ describe("coding workspace Mountpoint adapter", () => {
         args: expect.arrayContaining([
           "--allow-other",
           "--foreground",
-          "--no-sign-request",
+          "--profile",
+          "scoped-attachments",
           "--region",
           "--read-only",
         ]),
         environment: undefined,
         sudo: true,
       });
+      expect(calls.find(({ command }) => command === "mount-s3")?.args).not.toContain(
+        "--no-sign-request",
+      );
       expect(transferToBackground).toHaveBeenCalledOnce();
     });
   });
 
-  it.effect("leaves an existing mount alone", () => {
+  it.effect("reuses an existing mount after checking its scoped profile", () => {
     const calls: RecordedCommand[] = [];
     const sandbox = {
       executeCommand: (options: RecordedCommand) => {
@@ -103,10 +107,11 @@ describe("coding workspace Mountpoint adapter", () => {
       mountPath: "/mnt/attachments",
       prefix: "org/conversation/",
       sandbox,
-      unsigned: true,
+      profile: "scoped-attachments",
     }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
+          expect(calls.some(({ command }) => command === "python3")).toBe(true);
           expect(calls.some(({ command }) => command === "mount-s3")).toBe(false);
           expect(calls.some(({ command }) => command === "curl")).toBe(false);
         }),
@@ -127,7 +132,7 @@ describe("coding workspace Mountpoint adapter", () => {
         mountPath: "/mnt/attachments",
         prefix: "org/conversation/",
         sandbox,
-        unsigned: true,
+        profile: "scoped-attachments",
       }).pipe(Effect.flip);
 
       expect(error.output).toBe("The sandbox operation timed out");
@@ -163,7 +168,7 @@ describe("coding workspace Mountpoint adapter", () => {
         mountPath: "/mnt/attachments",
         prefix: "org/conversation/",
         sandbox,
-        unsigned: true,
+        profile: "scoped-attachments",
       }).pipe(Effect.flip);
 
       expect(error.output).toBe("mountpoint rejected the endpoint");
@@ -196,7 +201,7 @@ describe("coding workspace Mountpoint adapter", () => {
         mountPath: "/mnt/attachments",
         prefix: "org/conversation/",
         sandbox,
-        unsigned: true,
+        profile: "scoped-attachments",
       }).pipe(Effect.flip, Effect.fork);
       yield* TestClock.adjust("121 seconds");
       const error = yield* Fiber.join(fiber);
@@ -205,4 +210,50 @@ describe("coding workspace Mountpoint adapter", () => {
       expect(stop).toHaveBeenCalledOnce();
     });
   });
+  it.effect("keeps only the matching scoped mount and rejects mismatches without remounting", () =>
+    Effect.forEach(
+      [
+        { identityCode: 0, resultTag: "Right" },
+        { identityCode: 20, resultTag: "Left" },
+      ],
+      ({ identityCode, resultTag }) => {
+        const calls: RecordedCommand[] = [];
+        const sandbox = {
+          executeCommand: () => successfulResult("installed"),
+          runCommand: (options: RecordedCommand) => {
+            calls.push(options);
+            return successfulResult(
+              options.command,
+              options.command === "python3" ? identityCode : 0,
+            );
+          },
+          startCommand: (options: RecordedCommand) => {
+            calls.push(options);
+            return Effect.succeed({
+              id: "mount-s3",
+              status: "running",
+              getLogs: Effect.succeed({ output: "", stderr: "", stdout: "" }),
+              stop: Effect.void,
+              transferToBackground: Effect.void,
+            });
+          },
+        } as unknown as VercelSandboxInstance;
+        return Effect.gen(function* () {
+          const result = yield* mountS3({
+            args: ["--read-only"],
+            bucket: "attachments",
+            endpoint: "https://example.r2.cloudflarestorage.com",
+            mountPath: "/mnt/attachments",
+            prefix: "org/conversation/",
+            profile: "scoped-attachments",
+            sandbox,
+          }).pipe(Effect.either);
+
+          expect(result._tag).toBe(resultTag);
+          expect(calls.filter(({ command }) => command === "umount")).toHaveLength(0);
+          expect(calls.filter(({ command }) => command === "mount-s3")).toHaveLength(0);
+        });
+      },
+    ),
+  );
 });

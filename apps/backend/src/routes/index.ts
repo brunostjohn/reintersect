@@ -4,7 +4,6 @@ export * from "./agentEnvironmentVariables";
 export * from "./agents";
 export * from "./asset";
 export * from "./chat";
-export * from "./codingCacheProxy";
 export * from "./connections";
 export * from "./devPosts";
 export * from "./devQueues";

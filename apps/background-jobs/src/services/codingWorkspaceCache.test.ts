@@ -1,255 +1,463 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
-import { codingCacheProxyUrl } from "@reintersect/effect/utils";
-import { ConfigProvider, Effect } from "effect";
-import { CodingWorkspaceCache, safeArchiveListing } from "./codingWorkspaceCache";
+import { Deferred, Effect, Fiber, Layer, Option, Ref, TestClock } from "effect";
+import { CodingCacheStorage } from "./codingCacheStorage";
+import {
+  CODING_CACHE_MAX_COMPRESSED_BYTES,
+  CODING_CACHE_PART_BYTES,
+  type CodingCacheManifest,
+  type CodingCacheRuntimeResult,
+} from "./codingCacheTypes";
+import { CodingWorkspaceCache } from "./codingWorkspaceCache";
 
-const cacheConfigurationProvider = ConfigProvider.fromMap(
-  new Map([
-    ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-    ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
-    ["APP_ENV", "production"],
-    ["APP_STAGE", "dev"],
-  ]),
-);
+interface RuntimeManifest extends CodingCacheManifest {
+  readonly timeoutSeconds: number;
+}
 
-const sandboxRecorder = () => {
-  const calls: Array<{
-    readonly args?: ReadonlyArray<string>;
-    readonly command: string;
-    readonly environment?: Readonly<Record<string, string>>;
-    readonly sudo?: boolean;
-  }> = [];
-  const result = (exitCode: number) =>
-    Effect.succeed({
-      commandId: `command-${calls.length}`,
-      exitCode,
-      output: "",
-      stderr: "",
-      stdout: "",
+interface RecordedCall {
+  readonly operation: string;
+  readonly key: string;
+  readonly uploadId?: string;
+  readonly partNumber?: number;
+  readonly parts?: ReadonlyArray<{ readonly PartNumber: number; readonly ETag: string }>;
+}
+
+interface FixtureOptions {
+  readonly enabled?: boolean;
+  readonly begin?: Effect.Effect<string>;
+  readonly bytes?: number;
+  readonly head?: Option.Option<{
+    readonly bytes: number | undefined;
+    readonly etag: string | undefined;
+  }>;
+  readonly runtime?: (
+    manifest: RuntimeManifest,
+  ) => Effect.Effect<typeof CodingCacheRuntimeResult.Type>;
+  readonly output?: string;
+  readonly exitCode?: number;
+}
+
+const CONFIGURATION = { name: "dependencies", paths: ["node_modules"] };
+const STABLE_KEY =
+  "v1/7042acede1f7b372d6cae97558ce0f01/43d4d341895979ce02c3e88e9ef29979/9f6d5c194b7e8b2dc21a4343779bf4b8/current.tar.gz";
+
+const fixture = (options: FixtureOptions = {}) => {
+  const calls: RecordedCall[] = [];
+  const commands: Array<{ readonly command: string; readonly args?: ReadonlyArray<string> }> = [];
+  const files: Array<{ readonly path: string; readonly content: string; readonly mode?: number }> =
+    [];
+  const deleted: string[] = [];
+  const stopped: string[] = [];
+  const manifests: RuntimeManifest[] = [];
+  const result = (stdout = "") => ({
+    commandId: "command",
+    exitCode: options.exitCode ?? 0,
+    stdout,
+    stderr: "",
+    output: stdout,
+  });
+  const record = (operation: string, key: string) =>
+    Effect.sync(() => {
+      calls.push({ operation, key });
     });
-  const mountCommand = {
-    id: "mount-s3",
-    status: "running",
-    getLogs: Effect.succeed({ output: "", stderr: "", stdout: "" }),
-    stop: Effect.void,
-    transferToBackground: Effect.void,
-  };
+  const storage = CodingCacheStorage.make({
+    enabled: options.enabled ?? true,
+    head: (key) =>
+      record("head", key).pipe(
+        Effect.as(options.head ?? Option.some({ bytes: 100, etag: '"version"' })),
+      ),
+    downloadUrl: (key) =>
+      record("downloadUrl", key).pipe(Effect.as("https://r2.example/object?secret=download")),
+    uploadUrl: (key) =>
+      record("uploadUrl", key).pipe(Effect.as("https://r2.example/object?secret=upload")),
+    begin: (key) =>
+      record("begin", key).pipe(Effect.zipRight(options.begin ?? Effect.succeed("upload-id"))),
+    partUrl: (part) =>
+      Effect.sync(() => {
+        calls.push({ operation: "partUrl", ...part });
+        return `https://r2.example/object?part=${part.partNumber}&secret=part`;
+      }),
+    complete: (completion) =>
+      Effect.sync(() => {
+        calls.push({ operation: "complete", ...completion });
+      }),
+    abort: (key, uploadId) =>
+      Effect.sync(() => {
+        calls.push({ operation: "abort", key, uploadId });
+      }),
+  });
+  const runtime: NonNullable<FixtureOptions["runtime"]> =
+    options.runtime ??
+    ((manifest: RuntimeManifest) =>
+      Effect.succeed({
+        state: manifest.operation === "prepare" ? "prepared" : "uploaded",
+        bytes: options.bytes ?? 100,
+        etag: '"etag"',
+      } as const));
   const sandbox = {
-    executeCommand: (options: (typeof calls)[number]) => {
-      calls.push(options);
-      return result(0);
-    },
-    runCommand: (options: (typeof calls)[number]) => {
-      calls.push(options);
-      if (options.command !== "mountpoint") return result(0);
+    runCommand: (command: (typeof commands)[number]) =>
+      Effect.sync(() => {
+        commands.push(command);
+        return { ...result(), exitCode: 0 };
+      }),
+    executeCommand: (command: (typeof commands)[number]) =>
+      Effect.sync(() => {
+        commands.push(command);
+        return result(`${"a".repeat(64)}  -`);
+      }),
+    writeFile: (file: (typeof files)[number]) =>
+      Effect.sync(() => {
+        files.push(file);
+      }),
+    deleteFile: ({ path }: { readonly path: string }) =>
+      Effect.sync(() => {
+        deleted.push(path);
+      }),
+    startCommand: (command: (typeof commands)[number]) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          commands.push(command);
+          const file = files.find(({ path }) => path === command.args?.[1]);
+          const manifest = JSON.parse(file?.content ?? "{}") as RuntimeManifest;
+          manifests.push(manifest);
 
-      const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
-      return result(mountpointChecks === 1 ? 1 : 0);
-    },
-    startCommand: (options: (typeof calls)[number]) => {
-      calls.push(options);
-      return Effect.succeed(mountCommand);
-    },
-    getCommand: () => Effect.succeed(mountCommand),
+          return {
+            id: command.args?.[1] ?? "command",
+            wait: runtime(manifest).pipe(
+              Effect.map((outcome) => result(options.output ?? JSON.stringify(outcome))),
+            ),
+          };
+        }),
+        (completed) =>
+          Effect.sync(() => {
+            stopped.push(completed.id);
+          }),
+      ),
   } as unknown as VercelSandboxInstance;
+  const layer = CodingWorkspaceCache.DefaultWithoutDependencies.pipe(
+    Layer.provide(Layer.succeed(CodingCacheStorage, storage)),
+  );
+  const target = {
+    repositoryId: "repository-1",
+    repositoryPath: "/repositories/example",
+    workspaceId: "workspace-1",
+    sandbox,
+  };
 
-  return { calls, sandbox };
+  return { calls, commands, files, deleted, stopped, manifests, layer, target };
 };
 
-describe("coding workspace cache archives", () => {
-  it.effect("mounts the workspace namespace unsigned through the proxied endpoint", () => {
-    const { calls, sandbox } = sandboxRecorder();
+describe("direct coding cache orchestration", () => {
+  it.effect("bypass performs no fingerprint, storage, or sandbox IO", () => {
+    const recorded = fixture();
 
     return Effect.gen(function* () {
       const cache = yield* CodingWorkspaceCache;
-      yield* cache.restore(
+      const target = { ...recorded.target, bypassCache: true };
+      const configuration = { ...CONFIGURATION, key_files: ["lockfile"] };
+      expect(yield* cache.restore(target, [configuration])).toEqual([
         {
-          repositoryId: "repository-1",
-          repositoryPath: "/vercel/sandbox/repositories/example",
-          sandbox,
-          workspaceId: "workspace-1",
+          cacheName: "dependencies",
+          state: "skipped",
+          reason: "model_bypass",
+          durationMilliseconds: 0,
         },
-        [{ name: "pnpm", paths: ["node_modules/.pnpm"] }],
-      );
-
-      const mount = calls.find(({ command }) => command === "mount-s3");
-
-      expect(mount?.args?.find((argument) => /^v1\/[a-f0-9]{32}\/$/.test(argument))).toBeDefined();
-      expect(mount?.args).toContain("--no-sign-request");
-      expect(mount?.args).toContain("--force-path-style");
-      expect(mount?.args).toContain("https://example.r2.cloudflarestorage.com");
-      expect(mount?.args).toContain("--allow-overwrite");
-      expect(mount?.args).toContain("--allow-delete");
-      expect(mount?.args).toContain("--allow-other");
-      expect(mount?.environment).toBeUndefined();
-      expect(mount?.sudo).toBe(true);
-    }).pipe(
-      Effect.provide(CodingWorkspaceCache.Default),
-      Effect.scoped,
-      Effect.withConfigProvider(cacheConfigurationProvider),
-    );
+      ]);
+      expect(yield* cache.save(target, [configuration])).toEqual([
+        {
+          cacheName: "dependencies",
+          state: "skipped",
+          reason: "model_bypass",
+          durationMilliseconds: 0,
+        },
+      ]);
+      expect(recorded.calls).toEqual([]);
+      expect(recorded.commands).toEqual([]);
+    }).pipe(Effect.provide(recorded.layer));
   });
 
-  it.effect("routes the cache endpoint through the signing proxy in the network policy", () =>
+  it.effect("preserves the stable namespace and restores with version-matched direct URL", () => {
+    const recorded = fixture({ runtime: () => Effect.succeed({ state: "restored", bytes: 100 }) });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.restore(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "restored", bytes: 100 },
+      ]);
+      expect(recorded.calls).toEqual([
+        { operation: "head", key: STABLE_KEY },
+        { operation: "downloadUrl", key: STABLE_KEY },
+      ]);
+      expect(recorded.manifests[0]).toMatchObject({
+        operation: "restore",
+        expectedBytes: 100,
+        headers: { "If-Match": '"version"' },
+        url: "https://r2.example/object?secret=download",
+      });
+      expect(recorded.deleted).toHaveLength(1);
+      expect(JSON.stringify(recorded.commands)).not.toContain("secret");
+    }).pipe(Effect.provide(recorded.layer));
+  });
+
+  it.effect("returns cold without creating runtime files for absent objects", () => {
+    const recorded = fixture({ head: Option.none() });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.restore(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "cold" },
+      ]);
+      expect(recorded.calls.map(({ operation }) => operation)).toEqual(["head"]);
+      expect(recorded.commands).toEqual([]);
+    }).pipe(Effect.provide(recorded.layer));
+  });
+
+  it.effect("skips HEAD-declared oversized objects before signing or downloading", () => {
+    const recorded = fixture({
+      head: Option.some({ bytes: CODING_CACHE_MAX_COMPRESSED_BYTES + 1, etag: undefined }),
+    });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.restore(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "skipped", reason: "size_limit" },
+      ]);
+      expect(recorded.calls.map(({ operation }) => operation)).toEqual(["head"]);
+      expect(recorded.commands).toEqual([]);
+    }).pipe(Effect.provide(recorded.layer));
+  });
+
+  it.effect("propagates preparation skips and still cleans remote temporary files", () => {
+    const recorded = fixture({
+      runtime: () => Effect.succeed({ state: "skipped", reason: "insufficient_disk" }),
+    });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.save(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "skipped", reason: "insufficient_disk" },
+      ]);
+      expect(recorded.calls).toEqual([]);
+      expect(recorded.deleted).toHaveLength(1);
+    }).pipe(Effect.provide(recorded.layer));
+  });
+
+  it.effect("uploads small archives with a private manifest and metadata-only worker calls", () => {
+    const recorded = fixture();
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.save(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "saved", bytes: 100 },
+      ]);
+      expect(recorded.calls).toEqual([{ operation: "uploadUrl", key: STABLE_KEY }]);
+      expect(recorded.manifests.map(({ operation }) => operation)).toEqual(["prepare", "upload"]);
+      expect(recorded.manifests[1]?.url).toBe("https://r2.example/object?secret=upload");
+      expect(recorded.files.every(({ mode }) => mode === 0o600)).toBe(true);
+      expect(JSON.stringify(recorded.commands)).not.toContain("secret");
+      expect(recorded.deleted).toHaveLength(1);
+    }).pipe(Effect.provide(recorded.layer));
+  });
+
+  it.effect("uploads 64 MiB parts with at most four in flight and completes in part order", () =>
     Effect.gen(function* () {
-      const cache = yield* CodingWorkspaceCache;
+      const active = yield* Ref.make(0);
+      const maximum = yield* Ref.make(0);
 
-      expect(cache.networkPolicy).toEqual({
-        allow: {
-          "example.r2.cloudflarestorage.com": [{ forwardURL: codingCacheProxyUrl }],
-          "*": [],
-        },
+      const finished: number[] = [];
+      const bytes = CODING_CACHE_PART_BYTES * 6 + 7;
+      const recorded = fixture({
+        runtime: (manifest) =>
+          manifest.operation === "prepare"
+            ? Effect.succeed({ state: "prepared", bytes })
+            : Effect.gen(function* () {
+                const current = yield* Ref.updateAndGet(active, (count) => count + 1);
+                yield* Ref.update(maximum, (count) => Math.max(count, current));
+                const part = Math.floor((manifest.offset ?? 0) / CODING_CACHE_PART_BYTES) + 1;
+                yield* Effect.sleep(`${5 - (part % 4)} millis`);
+                yield* Ref.update(active, (count) => count - 1);
+                finished.push(part);
+                return { state: "uploaded", etag: `"part-${part}"` } as const;
+              }),
       });
-    }).pipe(
-      Effect.provide(CodingWorkspaceCache.Default),
-      Effect.scoped,
-      Effect.withConfigProvider(cacheConfigurationProvider),
-    ),
-  );
-
-  it.effect("routes local development storage through an explicit tunnel", () => {
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "development"],
-        ["APP_STAGE", "local-dev"],
-        ["CODING_SANDBOX_STORAGE_PROXY_URL", "https://example.ngrok.app/coding-cache-proxy"],
-        ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-        ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
-      ]),
-    );
-
-    return Effect.gen(function* () {
-      const cache = yield* CodingWorkspaceCache;
-
-      expect(cache.networkPolicy).toEqual({
-        allow: {
-          "example.r2.cloudflarestorage.com": [
-            { forwardURL: "https://example.ngrok.app/coding-cache-proxy" },
-          ],
-          "*": [],
-        },
-      });
-    }).pipe(
-      Effect.provide(CodingWorkspaceCache.Default),
-      Effect.scoped,
-      Effect.withConfigProvider(provider),
-    );
-  });
-
-  it.effect("routes attachment storage through the proxy without a coding cache", () => {
-    const provider = ConfigProvider.fromMap(
-      new Map([
-        ["APP_ENV", "production"],
-        ["APP_STAGE", "dev"],
-        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://attachments.r2.cloudflarestorage.com"],
-        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachment-bucket"],
-      ]),
-    );
-
-    return Effect.gen(function* () {
-      const cache = yield* CodingWorkspaceCache;
-
-      expect(cache.networkPolicy).toEqual({
-        allow: {
-          "attachments.r2.cloudflarestorage.com": [{ forwardURL: codingCacheProxyUrl }],
-          "*": [],
-        },
-      });
-    }).pipe(
-      Effect.provide(CodingWorkspaceCache.Default),
-      Effect.scoped,
-      Effect.withConfigProvider(provider),
-    );
-  });
-
-  it.effect(
-    "injects direct credentials only through the sandbox environment in development",
-    () => {
-      const { calls, sandbox } = sandboxRecorder();
-      const provider = ConfigProvider.fromMap(
-        new Map([
-          ["APP_ENV", "development"],
-          ["APP_STAGE", "local-dev"],
-          ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
-          ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
-          ["CODING_CACHE_R2_ACCESS_KEY_ID", "direct-access"],
-          ["CODING_CACHE_R2_SECRET_ACCESS_KEY", "direct-secret"],
-        ]),
-      );
-
-      return Effect.gen(function* () {
+      const pending = yield* Effect.gen(function* () {
         const cache = yield* CodingWorkspaceCache;
-        yield* cache.restore(
-          {
-            repositoryId: "repository-1",
-            repositoryPath: "/vercel/sandbox/repositories/example",
-            sandbox,
-            workspaceId: "workspace-1",
-          },
-          [{ name: "pnpm", paths: ["node_modules/.pnpm"] }],
-        );
+        return yield* cache.save(recorded.target, [CONFIGURATION]);
+      }).pipe(Effect.provide(recorded.layer), Effect.fork);
+      yield* TestClock.adjust("1 second");
 
-        const mount = calls.find(({ command }) => command === "mount-s3");
-
-        expect(mount?.args).not.toContain("direct-access");
-        expect(mount?.args).not.toContain("direct-secret");
-        expect(mount?.args).not.toContain("--no-sign-request");
-        expect(mount?.environment).toEqual({
-          AWS_ACCESS_KEY_ID: "direct-access",
-          AWS_REGION: "auto",
-          AWS_SECRET_ACCESS_KEY: "direct-secret",
-        });
-      }).pipe(
-        Effect.provide(CodingWorkspaceCache.Default),
-        Effect.scoped,
-        Effect.withConfigProvider(provider),
+      expect(yield* Fiber.join(pending)).toMatchObject([{ state: "saved", bytes }]);
+      expect(yield* Ref.get(maximum)).toBe(4);
+      expect(finished).toHaveLength(7);
+      expect(
+        recorded.manifests
+          .filter(({ operation }) => operation === "upload")
+          .map(({ offset, length }) => ({ offset, length })),
+      ).toEqual(
+        Array.from({ length: 7 }, (_, index) => ({
+          offset: index * CODING_CACHE_PART_BYTES,
+          length: index === 6 ? 7 : CODING_CACHE_PART_BYTES,
+        })),
       );
-    },
+      expect(recorded.calls.find(({ operation }) => operation === "complete")?.parts).toEqual(
+        Array.from({ length: 7 }, (_, index) => ({
+          PartNumber: index + 1,
+          ETag: `"part-${index + 1}"`,
+        })),
+      );
+      expect(recorded.calls.some(({ operation }) => operation === "abort")).toBe(false);
+      expect(recorded.deleted).toHaveLength(1);
+    }),
   );
 
-  it.effect("keeps unrestricted egress when the cache is not configured", () =>
-    Effect.gen(function* () {
+  it.effect("aborts multipart upload after a part fails and never completes", () => {
+    const recorded = fixture({
+      runtime: (manifest) =>
+        Effect.succeed(
+          manifest.operation === "prepare"
+            ? { state: "prepared", bytes: CODING_CACHE_PART_BYTES * 3 }
+            : { state: "warning" },
+        ),
+    });
+
+    return Effect.gen(function* () {
       const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.save(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "warning" },
+      ]);
+      expect(recorded.calls.filter(({ operation }) => operation === "abort")).toEqual([
+        { operation: "abort", key: STABLE_KEY, uploadId: "upload-id" },
+      ]);
+      expect(recorded.calls.some(({ operation }) => operation === "complete")).toBe(false);
+      expect(recorded.deleted).toHaveLength(1);
+    }).pipe(Effect.provide(recorded.layer));
+  });
 
-      expect(cache.networkPolicy).toBe("allow-all");
-    }).pipe(
-      Effect.provide(CodingWorkspaceCache.Default),
-      Effect.scoped,
-      Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
-    ),
+  it.effect("aborts multipart work and removes temporary files on interruption", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const recorded = fixture({
+        runtime: (manifest) =>
+          manifest.operation === "prepare"
+            ? Effect.succeed({ state: "prepared", bytes: CODING_CACHE_PART_BYTES * 3 })
+            : Deferred.succeed(started, undefined).pipe(Effect.zipRight(Effect.never)),
+      });
+      const pending = yield* Effect.gen(function* () {
+        const cache = yield* CodingWorkspaceCache;
+        return yield* cache.save(recorded.target, [CONFIGURATION]);
+      }).pipe(Effect.provide(recorded.layer), Effect.fork);
+      yield* Deferred.await(started);
+      yield* Fiber.interrupt(pending);
+
+      expect(recorded.calls.filter(({ operation }) => operation === "abort")).toHaveLength(1);
+      expect(recorded.calls.some(({ operation }) => operation === "complete")).toBe(false);
+      expect(recorded.deleted).toHaveLength(1);
+      expect(recorded.stopped.length).toBeGreaterThan(1);
+    }),
   );
 
-  it("accepts regular repository-relative members", () => {
-    expect(
-      safeArchiveListing(
-        "-rw-r--r-- user/group 10 2026-08-29 12:00 package-lock.json\ndrwxr-xr-x user/group 0 2026-08-29 12:00 node_modules",
-      ),
-    ).toBe(true);
-  });
+  it.effect("shares one aggregate five-minute budget across cache entries", () =>
+    Effect.gen(function* () {
+      const recorded = fixture({
+        runtime: (manifest) =>
+          manifest.operation === "prepare"
+            ? Effect.sleep("200 seconds").pipe(
+                Effect.as({ state: "prepared", bytes: 100 } as const),
+              )
+            : Effect.succeed({ state: "uploaded", bytes: 100 }),
+      });
+      const pending = yield* Effect.gen(function* () {
+        const cache = yield* CodingWorkspaceCache;
+        return yield* cache.save(recorded.target, [
+          CONFIGURATION,
+          { ...CONFIGURATION, name: "second" },
+          { ...CONFIGURATION, name: "third" },
+        ]);
+      }).pipe(Effect.provide(recorded.layer), Effect.fork);
+      yield* TestClock.adjust("300 seconds");
 
-  it("rejects traversal, git metadata, and link members", () => {
-    expect(safeArchiveListing("-rw-r--r-- user/group 10 2026-08-29 12:00 ../outside")).toBe(false);
-    expect(safeArchiveListing("-rw-r--r-- user/group 10 2026-08-29 12:00 .git/config")).toBe(false);
-    expect(
-      safeArchiveListing("lrwxrwxrwx user/group 0 2026-08-29 12:00 node_modules -> /tmp"),
-    ).toBe(false);
-    expect(safeArchiveListing("hrw-r--r-- user/group 0 2026-08-29 12:00 node_modules/link")).toBe(
-      false,
-    );
-  });
+      expect(yield* Fiber.join(pending)).toMatchObject([
+        { state: "saved" },
+        { state: "skipped", reason: "time_budget" },
+        { state: "skipped", reason: "time_budget" },
+      ]);
+      expect(
+        recorded.manifests
+          .filter(({ operation }) => operation === "prepare")
+          .map(({ timeoutSeconds }) => timeoutSeconds),
+      ).toEqual([300, 100]);
+      expect(recorded.deleted).toHaveLength(2);
+    }),
+  );
 
-  it("rejects members outside the configured cache paths", () => {
-    expect(
-      safeArchiveListing(
-        "-rw-r--r-- user/group 10 2026-08-29 12:00 node_modules/.pnpm/index.json",
-        ["node_modules/.pnpm"],
-      ),
-    ).toBe(true);
-    expect(
-      safeArchiveListing("-rw-r--r-- user/group 10 2026-08-29 12:00 reintersect.toml", [
-        "node_modules/.pnpm",
-      ]),
-    ).toBe(false);
+  it.effect("aborts multipart uploads when the shared budget expires", () =>
+    Effect.gen(function* () {
+      const recorded = fixture({
+        runtime: (manifest) =>
+          manifest.operation === "prepare"
+            ? Effect.succeed({ state: "prepared", bytes: CODING_CACHE_PART_BYTES * 3 })
+            : Effect.never,
+      });
+      const pending = yield* Effect.gen(function* () {
+        const cache = yield* CodingWorkspaceCache;
+        return yield* cache.save(recorded.target, [CONFIGURATION]);
+      }).pipe(Effect.provide(recorded.layer), Effect.fork);
+      yield* TestClock.adjust("300 seconds");
+
+      expect(yield* Fiber.join(pending)).toMatchObject([
+        { state: "skipped", reason: "time_budget" },
+      ]);
+      expect(recorded.calls.filter(({ operation }) => operation === "abort")).toHaveLength(1);
+      expect(recorded.deleted).toHaveLength(1);
+    }),
+  );
+
+  it.effect("cleans remote files and sanitizes malformed runtime output", () => {
+    const recorded = fixture({ output: "secret upload data is not JSON" });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      const results = yield* cache.save(recorded.target, [CONFIGURATION]);
+      expect(results).toMatchObject([{ state: "warning" }]);
+      expect(JSON.stringify(results)).not.toContain("secret");
+      expect(recorded.deleted).toHaveLength(1);
+      expect(recorded.calls).toEqual([]);
+    }).pipe(Effect.provide(recorded.layer));
   });
+  it.effect("preserves a multipart runtime time-budget skip while aborting the upload", () => {
+    const recorded = fixture({
+      runtime: (manifest) =>
+        Effect.succeed(
+          manifest.operation === "prepare"
+            ? { state: "prepared", bytes: CODING_CACHE_PART_BYTES * 3 }
+            : { state: "skipped", reason: "time_budget" },
+        ),
+    });
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+      expect(yield* cache.save(recorded.target, [CONFIGURATION])).toMatchObject([
+        { state: "skipped", reason: "time_budget" },
+      ]);
+      expect(recorded.calls.filter(({ operation }) => operation === "abort")).toHaveLength(1);
+      expect(recorded.calls.some(({ operation }) => operation === "complete")).toBe(false);
+      expect(recorded.deleted).toHaveLength(1);
+    }).pipe(Effect.provide(recorded.layer));
+  });
+  it.effect("bounds multipart initiation that never returns while acquiring its upload", () =>
+    Effect.gen(function* () {
+      const recorded = fixture({ bytes: CODING_CACHE_PART_BYTES * 3, begin: Effect.never });
+      const pending = yield* Effect.gen(function* () {
+        const cache = yield* CodingWorkspaceCache;
+        return yield* cache.save(recorded.target, [CONFIGURATION]);
+      }).pipe(Effect.provide(recorded.layer), Effect.fork);
+      yield* TestClock.adjust("31 seconds");
+
+      expect(yield* Fiber.join(pending)).toMatchObject([
+        { state: "skipped", reason: "time_budget" },
+      ]);
+      expect(recorded.calls.map(({ operation }) => operation)).toEqual(["begin"]);
+      expect(recorded.deleted).toHaveLength(1);
+    }),
+  );
 });

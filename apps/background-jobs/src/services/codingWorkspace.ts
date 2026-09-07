@@ -115,6 +115,8 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         const currentUser = yield* CurrentUser;
         const opened = yield* repository({ repositoryId }, false);
         yield* Effect.gen(function* () {
+          if (opened.repo.cacheBypassed) return;
+
           const configuration = yield* opened.sandbox
             .readFile({ path: `${opened.repo.localPath}/reintersect.toml` })
             .pipe(
@@ -131,6 +133,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
           yield* cache
             .save(
               {
+                bypassCache: opened.repo.cacheBypassed,
                 repositoryId,
                 repositoryPath: opened.repo.localPath,
                 sandbox: opened.sandbox,

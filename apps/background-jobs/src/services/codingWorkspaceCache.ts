@@ -1,359 +1,313 @@
-import type {
-  VercelSandboxInstance,
-  VercelSandboxNetworkPolicy,
-} from "@reintersect/effect/services";
 import type { WorkspaceCacheConfiguration } from "./codingWorkspaceConfiguration";
 import { createHash } from "node:crypto";
-import { codingCacheProxyUrl } from "@reintersect/effect/utils";
-import { Config, Effect, Schema } from "effect";
-import { shellQuote, visibleText } from "./codingWorkspaceHelpers";
-import { mountS3 } from "./codingWorkspaceMountS3";
-import { type SandboxStorageStageError, sandboxStorageAuthMode } from "./sandboxStorageAuth";
+import { createId } from "@paralleldrive/cuid2";
+import { Array, Clock, Effect, Option, Ref } from "effect";
+import { CODING_CACHE_RUNTIME_SOURCE } from "./codingCacheRuntime";
+import { CodingCacheStorage } from "./codingCacheStorage";
+import { type CodingCacheTransferTarget, runCacheRuntime } from "./codingCacheTransfer";
+import {
+  CODING_CACHE_BUDGET_MS,
+  CODING_CACHE_MAX_COMPRESSED_BYTES,
+  CODING_CACHE_MULTIPART_THRESHOLD,
+  CODING_CACHE_PART_BYTES,
+  CodingCacheSkipped,
+  CodingWorkspaceCacheError,
+  type CodingWorkspaceCacheResult,
+  type CodingWorkspaceCacheTarget,
+} from "./codingCacheTypes";
+import { shellQuote } from "./codingWorkspaceHelpers";
 
-export const CODING_CACHE_MOUNT_PATH = "/mnt/reintersect-cache";
+export type { CodingWorkspaceCacheResult, CodingWorkspaceCacheTarget } from "./codingCacheTypes";
+
 export const CODING_CACHE_NAMESPACE_VERSION = "v1";
-
-export class CodingWorkspaceCacheConfigurationError extends Schema.TaggedError<CodingWorkspaceCacheConfigurationError>()(
-  "CodingWorkspaceCacheConfigurationError",
-  { message: Schema.String },
-) {}
-
-export class CodingWorkspaceCacheError extends Schema.TaggedError<CodingWorkspaceCacheError>()(
-  "CodingWorkspaceCacheError",
-  { message: Schema.String },
-) {}
-
-export interface CodingWorkspaceCacheTarget {
-  readonly repositoryId: string;
-  readonly repositoryPath: string;
-  readonly sandbox: VercelSandboxInstance;
-  readonly workspaceId: string;
-}
-
-export interface CodingWorkspaceCacheResult {
-  readonly cacheName: string;
-  readonly state: "disabled" | "cold" | "restored" | "saved" | "warning";
-  readonly warning?: string;
-}
 
 const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
 
-const cacheObjectPath = (
-  target: CodingWorkspaceCacheTarget,
-  configuration: WorkspaceCacheConfiguration,
-  keyFilesHash: string | undefined,
-) =>
-  `${[
-    digest(target.repositoryId),
-    digest({
+interface CacheObjectOptions {
+  readonly target: CodingWorkspaceCacheTarget;
+  readonly configuration: WorkspaceCacheConfiguration;
+}
+
+const cacheObjectKey = Effect.fn("codingCache.objectKey")(function* ({
+  target,
+  configuration,
+}: CacheObjectOptions) {
+  const fingerprint = yield* configuration.key_files === undefined ||
+  configuration.key_files.length === 0
+    ? Effect.succeed("current")
+    : target.sandbox
+        .executeCommand({
+          cwd: target.repositoryPath,
+          command: `set -o pipefail; sha256sum -- ${configuration.key_files.map(shellQuote).join(" ")} | sha256sum`,
+        })
+        .pipe(
+          Effect.flatMap((result) =>
+            result.exitCode === 0 && /^[a-f0-9]{64}\s/.test(result.stdout)
+              ? Effect.succeed(result.stdout.trim().split(/\s+/)[0])
+              : Effect.fail(
+                  new CodingWorkspaceCacheError({ message: "Cache fingerprint failed." }),
+                ),
+          ),
+        );
+
+  return `${CODING_CACHE_NAMESPACE_VERSION}/${digest(target.workspaceId)}/${digest(target.repositoryId)}/${digest(
+    {
       name: configuration.name,
       paths: configuration.paths,
       keyFiles: configuration.key_files ?? [],
-    }),
-    keyFilesHash ?? "current",
-  ].join("/")}.tar.gz`;
+    },
+  )}/${fingerprint}.tar.gz`;
+});
 
-const commandFailure = (operation: string, output = "") =>
-  new CodingWorkspaceCacheError({
-    message:
-      output === ""
-        ? `Coding cache ${operation} failed.`
-        : `Coding cache ${operation} failed: ${output}`,
-  });
-
-const safeArchiveMember = (member: string) => {
-  const normalized = member.replace(/^\.\//, "");
-  const segments = normalized.split("/");
-
-  return (
-    normalized !== "" &&
-    !normalized.startsWith("/") &&
-    !normalized.includes("\\") &&
-    !segments.includes("..") &&
-    !segments.includes(".git")
-  );
-};
-
-export const safeArchiveListing = (listing: string, allowedPaths?: ReadonlyArray<string>) =>
-  listing
-    .split("\n")
-    .filter(Boolean)
-    .every((line) => {
-      const [type] = line;
-      if (type === "l" || type === "h") return false;
-      const fields = line.trim().split(/\s+/);
-      const member = fields.slice(5).join(" ").replace(/\/$/, "");
-
-      return (
-        safeArchiveMember(member) &&
-        (allowedPaths === undefined ||
-          allowedPaths.some((path) => member === path || member.startsWith(`${path}/`)))
-      );
-    });
+interface UploadCacheOptions extends CodingCacheTransferTarget {
+  readonly key: string;
+  readonly bytes: number;
+}
 
 export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()(
   "@reintersect/background-jobs/CodingWorkspaceCache",
   {
-    scoped: Effect.gen(function* () {
-      const config = yield* Config.all({
-        endpoint: Config.string("CODING_CACHE_R2_ENDPOINT").pipe(Config.withDefault("")),
-        bucket: Config.string("CODING_CACHE_R2_BUCKET_NAME").pipe(Config.withDefault("")),
-        appEnv: Config.string("APP_ENV").pipe(Config.withDefault("development")),
-        appStage: Config.string("APP_STAGE").pipe(Config.withDefault("unknown")),
-        accessKeyId: Config.string("CODING_CACHE_R2_ACCESS_KEY_ID").pipe(Config.withDefault("")),
-        secretAccessKey: Config.string("CODING_CACHE_R2_SECRET_ACCESS_KEY").pipe(
-          Config.withDefault(""),
-        ),
-        attachmentEndpoint: Config.string("AGENT_ATTACHMENTS_R2_ENDPOINT").pipe(
-          Config.withDefault(""),
-        ),
-        attachmentBucket: Config.string("AGENT_ATTACHMENTS_R2_BUCKET_NAME").pipe(
-          Config.withDefault(""),
-        ),
-        proxyUrl: Config.string("CODING_SANDBOX_STORAGE_PROXY_URL").pipe(Config.withDefault("")),
-      });
-      const authMode = yield* Effect.try({
-        try: () => sandboxStorageAuthMode(config.appStage, config.appEnv, config.proxyUrl),
-        catch: (error) => error as SandboxStorageStageError,
-      });
-      const enabled =
-        authMode !== "disabled" &&
-        config.endpoint !== "" &&
-        config.bucket !== "" &&
-        (authMode === "proxy" || (config.accessKeyId !== "" && config.secretAccessKey !== ""));
-      const attachmentsEnabled =
-        authMode !== "disabled" &&
-        config.attachmentEndpoint !== "" &&
-        config.attachmentBucket !== "";
-      const endpointHost = yield* enabled
-        ? Effect.try({
-            try: () => new URL(config.endpoint).host,
-            catch: () =>
-              new CodingWorkspaceCacheConfigurationError({
-                message: "CODING_CACHE_R2_ENDPOINT must be a valid URL.",
-              }),
-          })
-        : Effect.succeed("");
-      const attachmentEndpointHost = yield* !attachmentsEnabled
-        ? Effect.succeed("")
-        : Effect.try({
-            try: () => new URL(config.attachmentEndpoint).host,
-            catch: () =>
-              new CodingWorkspaceCacheConfigurationError({
-                message: "AGENT_ATTACHMENTS_R2_ENDPOINT must be a valid URL.",
-              }),
-          });
-      const networkPolicy: VercelSandboxNetworkPolicy =
-        (enabled || attachmentsEnabled) && authMode === "proxy"
-          ? {
-              allow: {
-                ...Object.fromEntries(
-                  [endpointHost, attachmentEndpointHost].filter(Boolean).map((host) => [
-                    host,
-                    [
-                      {
-                        forwardURL: config.proxyUrl === "" ? codingCacheProxyUrl : config.proxyUrl,
-                      },
-                    ],
-                  ]),
-                ),
-                "*": [],
-              },
-            }
-          : "allow-all";
-      const unavailable = (configurations: ReadonlyArray<WorkspaceCacheConfiguration>) =>
-        configurations.map(
-          ({ name }) =>
-            ({
-              cacheName: name,
-              state: "warning",
-              warning: "The build cache isn't configured, so setup ran without it.",
-            }) satisfies CodingWorkspaceCacheResult,
-        );
+    dependencies: [CodingCacheStorage.Default],
+    effect: Effect.gen(function* () {
+      const storage = yield* CodingCacheStorage;
 
-      const mount = Effect.fn("codingWorkspaceCache.mount")(function* (
-        target: CodingWorkspaceCacheTarget,
+      const uploadCacheArchive = Effect.fn("codingCache.uploadArchive")(function* (
+        options: UploadCacheOptions,
       ) {
-        if (!enabled) return;
+        if (options.bytes < CODING_CACHE_MULTIPART_THRESHOLD) {
+          const url = yield* storage.uploadUrl(options.key);
 
-        const prefix = `${CODING_CACHE_NAMESPACE_VERSION}/${digest(target.workspaceId)}/`;
-        yield* mountS3({
-          args: ["--allow-overwrite", "--allow-delete"],
-          bucket: config.bucket,
-          endpoint: config.endpoint,
-          environment:
-            authMode === "direct"
-              ? {
-                  AWS_ACCESS_KEY_ID: config.accessKeyId,
-                  AWS_SECRET_ACCESS_KEY: config.secretAccessKey,
-                  AWS_REGION: "auto",
+          return yield* runCacheRuntime({ ...options, manifest: { operation: "upload", url } });
+        }
+
+        return yield* Effect.gen(function* () {
+          const completed = yield* Ref.make(false);
+
+          const uploadId = yield* Effect.acquireRelease(
+            storage.begin(options.key).pipe(
+              Effect.interruptible,
+              Effect.timeoutFail({
+                duration: "30 seconds",
+                onTimeout: () => new CodingCacheSkipped({ reason: "time_budget" }),
+              }),
+            ),
+            (id) =>
+              Ref.get(completed).pipe(
+                Effect.flatMap((done) => (done ? Effect.void : storage.abort(options.key, id))),
+                Effect.timeout("10 seconds"),
+                Effect.catchAll(() => Effect.logWarning("Coding cache multipart cleanup failed")),
+              ),
+          );
+          const parts = yield* Effect.forEach(
+            Array.range(1, Math.ceil(options.bytes / CODING_CACHE_PART_BYTES)),
+            (partNumber) =>
+              Effect.gen(function* () {
+                const url = yield* storage.partUrl({ key: options.key, uploadId, partNumber });
+                const offset = (partNumber - 1) * CODING_CACHE_PART_BYTES;
+                const result = yield* runCacheRuntime({
+                  ...options,
+                  manifest: {
+                    operation: "upload",
+                    url,
+                    offset,
+                    length: Math.min(CODING_CACHE_PART_BYTES, options.bytes - offset),
+                  },
+                });
+
+                if (result.state === "skipped" && result.reason !== undefined) {
+                  return yield* new CodingCacheSkipped({ reason: result.reason });
                 }
-              : undefined,
-          mountPath: CODING_CACHE_MOUNT_PATH,
-          prefix,
-          sandbox: target.sandbox,
-          unsigned: authMode === "proxy",
-        }).pipe(
-          Effect.mapError((error) =>
-            commandFailure(
-              "mount",
-              visibleText(error.output, [config.accessKeyId, config.secretAccessKey]).slice(-4000),
-            ),
-          ),
-        );
-      });
 
-      const keyFilesHash = Effect.fn("codingWorkspaceCache.keyFilesHash")(function* (
-        target: CodingWorkspaceCacheTarget,
-        configuration: WorkspaceCacheConfiguration,
-      ) {
-        if (configuration.key_files === undefined || configuration.key_files.length === 0)
-          return undefined;
+                if (
+                  result.state !== "uploaded" ||
+                  !("etag" in result) ||
+                  result.etag === undefined
+                ) {
+                  return yield* new CodingWorkspaceCacheError({
+                    message: "A cache upload part did not finish.",
+                  });
+                }
 
-        const result = yield* target.sandbox
-          .executeCommand({
-            cwd: target.repositoryPath,
-            command: `sha256sum -- ${configuration.key_files.map(shellQuote).join(" ")} | sha256sum`,
-          })
-          .pipe(Effect.mapError(() => commandFailure("fingerprint")));
-        if (result.exitCode !== 0) return yield* commandFailure("fingerprint");
-
-        return result.stdout.trim().split(/\s+/)[0];
-      });
-
-      const restore = Effect.fn("codingWorkspaceCache.restore")(function* (
-        target: CodingWorkspaceCacheTarget,
-        configurations: ReadonlyArray<WorkspaceCacheConfiguration>,
-      ) {
-        if (configurations.length === 0)
-          return [] satisfies ReadonlyArray<CodingWorkspaceCacheResult>;
-        if (!enabled) return unavailable(configurations);
-
-        const mounted = yield* mount(target).pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        );
-        if (!mounted)
-          return configurations.map(
-            ({ name }) =>
-              ({
-                cacheName: name,
-                state: "warning",
-                warning: "The build cache couldn't be opened, so setup ran without it.",
-              }) satisfies CodingWorkspaceCacheResult,
+                return { PartNumber: partNumber, ETag: result.etag };
+              }),
+            { concurrency: 4 },
           );
+          yield* storage.complete({ key: options.key, uploadId, parts });
+          yield* Ref.set(completed, true);
+
+          return { state: "uploaded", bytes: options.bytes } as const;
+        }).pipe(Effect.scoped);
+      });
+
+      const transfer = Effect.fn("codingWorkspaceCache.transfer")(function* (options: {
+        readonly target: CodingWorkspaceCacheTarget;
+        readonly configurations: ReadonlyArray<WorkspaceCacheConfiguration>;
+        readonly operation: "restore" | "save";
+      }) {
+        const { target, configurations, operation } = options;
+        const startedAt = yield* Clock.currentTimeMillis;
+        const deadline = startedAt + CODING_CACHE_BUDGET_MS;
 
         return yield* Effect.forEach(configurations, (configuration) =>
           Effect.gen(function* () {
-            const fingerprint = yield* keyFilesHash(target, configuration);
-            const object = `${CODING_CACHE_MOUNT_PATH}/${cacheObjectPath(target, configuration, fingerprint)}`;
-            const listing = yield* target.sandbox
-              .executeCommand({
-                cwd: target.repositoryPath,
-                command: `if test -f ${shellQuote(object)}; then tar --list --verbose --file ${shellQuote(object)}; else exit 3; fi`,
-                timeoutMs: 5 * 60 * 1000,
-              })
-              .pipe(Effect.mapError(() => commandFailure("restore")));
+            const started = yield* Clock.currentTimeMillis;
+            const base = { cacheName: configuration.name, durationMilliseconds: 0 };
 
-            if (listing.exitCode === 3) {
+            if (target.bypassCache)
               return {
-                cacheName: configuration.name,
-                state: "cold",
+                ...base,
+                state: "skipped",
+                reason: "model_bypass",
               } satisfies CodingWorkspaceCacheResult;
-            }
-            if (
-              listing.exitCode !== 0 ||
-              !safeArchiveListing(listing.stdout, configuration.paths)
-            ) {
+            if (!storage.enabled)
               return {
-                cacheName: configuration.name,
-                state: "warning",
-                warning: "The saved cache couldn't be used, so setup ran without it.",
+                ...base,
+                state: "disabled",
+                warning: "The build cache isn't configured, so setup ran without it.",
               } satisfies CodingWorkspaceCacheResult;
-            }
-            const result = yield* target.sandbox
-              .executeCommand({
-                cwd: target.repositoryPath,
-                command: `tar --extract --gzip --file ${shellQuote(object)} --directory ${shellQuote(target.repositoryPath)} --no-same-owner --no-same-permissions`,
-                timeoutMs: 5 * 60 * 1000,
-              })
-              .pipe(Effect.mapError(() => commandFailure("restore")));
+            if (started >= deadline)
+              return {
+                ...base,
+                state: "skipped",
+                reason: "time_budget",
+              } satisfies CodingWorkspaceCacheResult;
 
-            return {
-              cacheName: configuration.name,
-              state: result.exitCode === 0 ? "restored" : "cold",
-            } satisfies CodingWorkspaceCacheResult;
-          }).pipe(
-            Effect.orElseSucceed(
-              () =>
-                ({
-                  cacheName: configuration.name,
-                  state: "warning",
-                  warning: "The saved cache couldn't be restored, so setup ran without it.",
-                }) satisfies CodingWorkspaceCacheResult,
-            ),
-          ),
-        );
-      });
+            const outcome = yield* Effect.gen(function* () {
+              const key = yield* cacheObjectKey({ target, configuration });
+              const object = yield* operation === "restore"
+                ? storage.head(key)
+                : Effect.succeed(Option.none());
 
-      const save = Effect.fn("codingWorkspaceCache.save")(function* (
-        target: CodingWorkspaceCacheTarget,
-        configurations: ReadonlyArray<WorkspaceCacheConfiguration>,
-      ) {
-        if (configurations.length === 0)
-          return [] satisfies ReadonlyArray<CodingWorkspaceCacheResult>;
-        if (!enabled) return unavailable(configurations);
+              if (operation === "restore" && Option.isNone(object))
+                return { state: "cold" } as const;
+              if (
+                Option.isSome(object) &&
+                (object.value.bytes ?? 0) > CODING_CACHE_MAX_COMPRESSED_BYTES
+              ) {
+                return {
+                  state: "skipped",
+                  reason: "size_limit",
+                  bytes: object.value.bytes,
+                } as const;
+              }
 
-        const mounted = yield* mount(target).pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        );
-        if (!mounted)
-          return configurations.map(
-            ({ name }) =>
-              ({
-                cacheName: name,
-                state: "warning",
-                warning: "The build cache couldn't be opened, so setup ran without it.",
-              }) satisfies CodingWorkspaceCacheResult,
-          );
+              const directory = `/tmp/reintersect-cache-${createId()}`;
+              yield* Effect.acquireRelease(
+                target.sandbox
+                  .runCommand({ command: "mkdir", args: ["-m", "700", "--", directory] })
+                  .pipe(
+                    Effect.flatMap((result) =>
+                      result.exitCode === 0
+                        ? Effect.void
+                        : Effect.fail(
+                            new CodingWorkspaceCacheError({
+                              message: "Cache temporary directory unavailable.",
+                            }),
+                          ),
+                    ),
+                  ),
+                () =>
+                  target.sandbox.deleteFile({ path: directory, recursive: true }).pipe(
+                    Effect.timeout("10 seconds"),
+                    Effect.catchAll(() =>
+                      Effect.logWarning("Coding cache temporary directory cleanup failed"),
+                    ),
+                  ),
+              );
+              yield* target.sandbox.writeFile({
+                path: `${directory}/runtime.py`,
+                content: CODING_CACHE_RUNTIME_SOURCE,
+                mode: 0o600,
+              });
+              const context = { target, configuration, directory, deadline };
 
-        return yield* Effect.forEach(configurations, (configuration) =>
-          Effect.gen(function* () {
-            const fingerprint = yield* keyFilesHash(target, configuration);
-            const object = `${CODING_CACHE_MOUNT_PATH}/${cacheObjectPath(target, configuration, fingerprint)}`;
-            const paths = configuration.paths.map(shellQuote).join(" ");
-            const result = yield* target.sandbox
-              .executeCommand({
-                cwd: target.repositoryPath,
-                command: `mkdir -p -- ${shellQuote(object.slice(0, object.lastIndexOf("/")))} && tar --create --gzip --file ${shellQuote(object)} --directory ${shellQuote(target.repositoryPath)} -- ${paths}`,
-                timeoutMs: 5 * 60 * 1000,
-              })
-              .pipe(Effect.mapError(() => commandFailure("save")));
+              if (operation === "restore") {
+                const url = yield* storage.downloadUrl(key);
+                const metadata = Option.getOrUndefined(object);
 
-            return {
-              cacheName: configuration.name,
-              state: result.exitCode === 0 ? "saved" : "warning",
+                return yield* runCacheRuntime({
+                  ...context,
+                  manifest: {
+                    operation: "restore",
+                    url,
+                    expectedBytes: metadata?.bytes,
+                    headers:
+                      metadata?.etag === undefined ? undefined : { "If-Match": metadata.etag },
+                  },
+                });
+              }
+
+              const prepared = yield* runCacheRuntime({
+                ...context,
+                manifest: { operation: "prepare" },
+              });
+
+              if (prepared.state !== "prepared") return prepared;
+              if (!("bytes" in prepared) || prepared.bytes === undefined)
+                return yield* new CodingWorkspaceCacheError({
+                  message: "Cache archive size unavailable.",
+                });
+
+              return yield* uploadCacheArchive({ ...context, key, bytes: prepared.bytes });
+            }).pipe(
+              Effect.scoped,
+              Effect.timeoutOption(Math.max(1, deadline - started)),
+              Effect.map(
+                Option.getOrElse(() => ({ state: "skipped", reason: "time_budget" }) as const),
+              ),
+              Effect.catchTag("CodingCacheSkipped", ({ reason }) =>
+                Effect.succeed({ state: "skipped", reason } as const),
+              ),
+              Effect.orElseSucceed(() => ({ state: "warning" }) as const),
+            );
+            const finished = yield* Clock.currentTimeMillis;
+            const state = outcome.state === "uploaded" ? "saved" : outcome.state;
+            const result: CodingWorkspaceCacheResult = {
+              ...base,
+              state: state === "prepared" ? "warning" : state,
+              bytes: "bytes" in outcome ? outcome.bytes : undefined,
+              reason: "reason" in outcome ? outcome.reason : undefined,
+              durationMilliseconds: finished - started,
               warning:
-                result.exitCode === 0
-                  ? undefined
-                  : "The build cache couldn't be saved, so the next run starts cold.",
-            } satisfies CodingWorkspaceCacheResult;
+                state === "warning"
+                  ? `The build cache couldn't be ${operation === "save" ? "saved" : "restored"}.`
+                  : undefined,
+            };
+            yield* Effect.annotateCurrentSpan({
+              cacheOperation: operation,
+              cacheState: result.state,
+              cacheBytes: result.bytes ?? 0,
+              cacheDurationMs: result.durationMilliseconds ?? 0,
+            });
+
+            return result;
           }).pipe(
-            Effect.orElseSucceed(
-              () =>
-                ({
-                  cacheName: configuration.name,
-                  state: "warning",
-                  warning: "The build cache couldn't be saved, so the next run starts cold.",
-                }) satisfies CodingWorkspaceCacheResult,
+            Effect.tap((result) =>
+              Effect.logInfo("Coding cache transfer outcome", {
+                operation,
+                state: result.state,
+                reason: "reason" in result ? result.reason : undefined,
+                bytes: "bytes" in result ? result.bytes : undefined,
+                durationMilliseconds:
+                  "durationMilliseconds" in result ? result.durationMilliseconds : 0,
+              }),
             ),
+            Effect.withSpan("codingWorkspaceCache.entry"),
           ),
         );
       });
 
-      return { networkPolicy, restore, save };
+      return {
+        restore: (
+          target: CodingWorkspaceCacheTarget,
+          configurations: ReadonlyArray<WorkspaceCacheConfiguration>,
+        ) => transfer({ target, configurations, operation: "restore" }),
+        save: (
+          target: CodingWorkspaceCacheTarget,
+          configurations: ReadonlyArray<WorkspaceCacheConfiguration>,
+        ) => transfer({ target, configurations, operation: "save" }),
+      };
     }),
   },
 ) {}

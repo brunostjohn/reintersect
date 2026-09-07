@@ -1,11 +1,12 @@
 <script lang="ts">
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Collapsible } from "@reintersect/ui";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
   import TerminalOutput from "./TerminalOutput.svelte";
 
   interface Props {
-    step: { command: string; output: string; state?: "completed" | "failed" };
+    step: { command: string; output: string; state?: "running" | "completed" | "failed" };
     onOpenChange?: (open: boolean) => void;
   }
 
@@ -31,7 +32,15 @@
     <code class="text-foreground min-w-0 flex-1 truncate font-mono text-xs" title={step.command}>
       {step.command}
     </code>
-    {#if step.state === "failed"}
+    {#if step.state === "running"}
+      <span
+        data-setup-step-running
+        class="text-muted-foreground flex shrink-0 items-center gap-1 text-[10px] leading-4 font-semibold"
+      >
+        <LoaderCircle class="size-3 motion-safe:animate-spin" aria-hidden="true" />
+        Running
+      </span>
+    {:else if step.state === "failed"}
       <span
         data-setup-step-failed
         class="bg-destructive/10 text-destructive shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold"

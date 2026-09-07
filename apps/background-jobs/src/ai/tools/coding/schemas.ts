@@ -100,6 +100,19 @@ export const OpenedRepository = Schema.Struct({
   branch: Schema.String,
   workDir: Schema.String,
   alreadyOpen: Schema.optional(Schema.Boolean),
+  cacheBypassed: Schema.Boolean,
+  cache: Schema.Array(
+    Schema.Struct({
+      cacheName: Schema.String,
+      state: Schema.Literal("disabled", "cold", "restored", "saved", "warning", "skipped"),
+      reason: Schema.optional(
+        Schema.Literal("model_bypass", "size_limit", "insufficient_disk", "time_budget"),
+      ),
+      bytes: Schema.optional(Schema.NonNegativeInt),
+      durationMilliseconds: Schema.optional(Schema.NonNegativeInt),
+      warning: Schema.optional(Schema.String),
+    }),
+  ),
   setup: Schema.optional(
     Schema.Struct({
       durationMilliseconds: Schema.NonNegativeInt,
@@ -107,7 +120,7 @@ export const OpenedRepository = Schema.Struct({
         Schema.Struct({
           command: Schema.String,
           output: Schema.String,
-          state: Schema.Literal("completed", "failed"),
+          state: Schema.Literal("running", "completed", "failed"),
         }),
       ),
       warnings: Schema.Array(Schema.String),

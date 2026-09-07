@@ -24,7 +24,6 @@ import {
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
-import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
@@ -148,7 +147,6 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const vercel = yield* VercelSandbox;
   const environmentVariables = yield* CodingEnvironmentVariables;
   const setup = yield* CodingWorkspaceSetup;
-  const cache = yield* CodingWorkspaceCache;
   const attachments = yield* Effect.serviceOption(CodingWorkspaceAttachments);
   const { conversationId } = yield* CodingConversationContext;
   const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
@@ -185,7 +183,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
     });
   }
   const wrapper = yield* vercel
-    .createSandbox({ name: row.vercelSandboxName, networkPolicy: cache.networkPolicy })
+    .createSandbox({ name: row.vercelSandboxName, networkPolicy: "allow-all" })
     .pipe(environmentFailure("reopen"));
   yield* wrapper.start.pipe(environmentFailure("start up"));
   if (options.touchTurn === false) {
@@ -202,9 +200,6 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       });
     }
   }
-  yield* wrapper
-    .extendTimeout(Duration.toMillis(CODING_SANDBOX_SESSION_TIMEOUT))
-    .pipe(environmentFailure("extend its session"));
   const { orgId } = yield* CurrentUser;
   yield* Option.match(attachments, {
     onNone: () => Effect.void,
@@ -213,6 +208,10 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
         .mount({ conversationId, organizationId: orgId, sandbox: wrapper })
         .pipe(environmentFailure("open the attached files")),
   });
+
+  yield* wrapper
+    .extendTimeout(Duration.toMillis(CODING_SANDBOX_SESSION_TIMEOUT))
+    .pipe(environmentFailure("extend its session"));
 
   const runnerBundleHash = hash(`${COMMAND_RUNNER_SOURCE}${COMMAND_INPUT_SOURCE}`).slice(0, 32);
   const probe = yield* wrapper

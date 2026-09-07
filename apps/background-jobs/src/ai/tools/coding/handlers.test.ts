@@ -1,11 +1,16 @@
-import type { PullRequestResult } from "./schemas";
+import type { OpenedRepository, PullRequestResult } from "./schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Chunk, Effect, Layer, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
 import { CodingCommitRejectedError } from "./errors";
-import { EditFileLive, ReadFileLive, SubmitDraftPullRequestStreamLive } from "./handlers";
+import {
+  EditFileLive,
+  OpenRepositoryStreamLive,
+  ReadFileLive,
+  SubmitDraftPullRequestStreamLive,
+} from "./handlers";
 
 const input = {
   repositoryId: "123",
@@ -315,5 +320,55 @@ describe("ReadFileLive on a mounted attachment", () => {
 
       expect(result).toMatchObject({ path: "src/a.ts", content: "ignored" });
     }).pipe(Effect.scoped, Effect.provide(attachmentWorkspaceLayer("ignored"))),
+  );
+});
+
+describe("OpenRepositoryStreamLive", () => {
+  it.effect(
+    "forwards explicit bypass and preserves compact cache results in the final event",
+    () => {
+      const inputs: Array<unknown> = [];
+      const opened: OpenedRepository = {
+        repositoryId: "123",
+        fullName: "acme/widget",
+        defaultBranch: "main",
+        branch: "reintersect/fix-command-streaming",
+        workDir: "/reintersect/sandbox/repositories/acme-widget",
+        cacheBypassed: true,
+        cache: [{ cacheName: "build", state: "skipped", reason: "model_bypass" }],
+      };
+      const layer = Layer.mergeAll(
+        Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
+        Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
+        Layer.succeed(CodingWorkspace, {
+          listRepositories: () =>
+            Effect.succeed([
+              { repositoryId: "123", fullName: "acme/widget", defaultBranch: "main" },
+            ]),
+          openRepository: (
+            openOptions: unknown,
+            progress: (setup: NonNullable<OpenedRepository["setup"]>) => Effect.Effect<void>,
+          ) =>
+            Effect.gen(function* () {
+              inputs.push(openOptions);
+              yield* progress({ durationMilliseconds: 1, steps: [], warnings: [] });
+              return opened;
+            }),
+        } as unknown as CodingWorkspace),
+      );
+      const options = {
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+        bypassCache: true,
+      };
+
+      return Effect.gen(function* () {
+        const stream = yield* OpenRepositoryStreamLive(options);
+        const events = Chunk.toReadonlyArray(yield* Stream.runCollect(stream));
+        expect(inputs).toEqual([options]);
+        expect(events.at(-1)).toEqual(opened);
+        expect(events[0]?.cacheBypassed).toBe(true);
+      }).pipe(Effect.scoped, Effect.provide(layer));
+    },
   );
 });
