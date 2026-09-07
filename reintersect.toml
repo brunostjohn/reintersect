@@ -3,7 +3,7 @@ version = 1
 [toolchain]
 tools = ["node", "pnpm", "bun"]
 system_packages = []
-setup = []
+setup = ["pnpm config set --location=global store-dir .pnpm-store"]
 
 [toolchain.versions]
 node = "24.18.0"
@@ -35,8 +35,8 @@ init = [
 timeout_seconds = 1800
 
 [[cache]]
-name = "pnpm-virtual-store"
-paths = ["node_modules/.pnpm"]
+name = "pnpm-store"
+paths = [".pnpm-store"]
 key_files = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"]
 
 [[cache]]
