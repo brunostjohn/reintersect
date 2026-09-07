@@ -56,16 +56,14 @@ describe("coding workspace Mountpoint adapter", () => {
 
       expect(calls.map(({ command }) => command)).toEqual([
         "command -v mount-s3 >/dev/null 2>&1",
-        "curl",
-        "apt-get",
-        "apt-get",
+        "sh",
         "mkdir",
         "mountpoint",
         "mount-s3",
         "mountpoint",
       ]);
-      expect(calls.filter(({ command }) => command === "apt-get").every(({ sudo }) => sudo)).toBe(
-        true,
+      expect(calls.find(({ command }) => command === "sh")?.args?.[1]).toContain(
+        "sudo flock --close --exclusive /run/lock/reintersect-apt.lock",
       );
       expect(calls.find(({ command }) => command === "mkdir")?.sudo).toBe(true);
       expect(calls.find(({ command }) => command === "mount-s3")).toMatchObject({

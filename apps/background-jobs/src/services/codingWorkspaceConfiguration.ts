@@ -1,6 +1,16 @@
 import { Buffer } from "node:buffer";
 import { Effect, ParseResult, Schema } from "effect";
 import { parse, stringify } from "smol-toml";
+import {
+  MAX_WORKSPACE_DOCKER_IMAGES,
+  normalizeWorkspaceScripts,
+  WORKSPACE_TOOL_NAMES,
+  WorkspaceDockerImageSchema,
+  WorkspaceScriptsSchema,
+  WorkspaceToolNameSchema,
+  workspaceScriptDependencyIssue,
+  workspaceScriptResources,
+} from "./codingWorkspaceScriptConfiguration";
 
 export const WORKSPACE_CONFIGURATION_FILENAME = "reintersect.toml";
 export const MAX_WORKSPACE_CONFIGURATION_BYTES = 64 * 1024;
@@ -9,18 +19,6 @@ export const MAX_WORKSPACE_CONFIGURATION_CACHES = 20;
 export const DEFAULT_WORKSPACE_SETUP_TIMEOUT_SECONDS = 15 * 60;
 export const MAX_WORKSPACE_SETUP_TIMEOUT_SECONDS = 30 * 60;
 
-const TOOL_NAMES = ["node", "npm", "pnpm", "yarn", "bun", "python", "uv"] as const;
-const ToolNameSchema = Schema.Literal(...TOOL_NAMES).pipe(
-  Schema.annotations({
-    description:
-      "Tool required by the workspace. Versions come from repository-native pins unless versions supplies the same pinned value.",
-  }),
-);
-const ShellCommandSchema = Schema.String.pipe(
-  Schema.minLength(1),
-  Schema.maxLength(8192),
-  Schema.annotations({ description: "Shell command run from the repository root." }),
-);
 const RepositoryPathSchema = Schema.String.pipe(
   Schema.minLength(1),
   Schema.maxLength(1024),
@@ -53,8 +51,8 @@ const ToolVersionsSchema = Schema.Struct({
 
 const ToolchainSchema = Schema.Struct({
   tools: Schema.optional(
-    Schema.Array(ToolNameSchema).pipe(
-      Schema.maxItems(TOOL_NAMES.length),
+    Schema.Array(WorkspaceToolNameSchema).pipe(
+      Schema.maxItems(WORKSPACE_TOOL_NAMES.length),
       Schema.annotations({ description: "Tools to provision before workspace initialization." }),
     ),
   ),
@@ -66,9 +64,11 @@ const ToolchainSchema = Schema.Struct({
     ),
   ),
   setup: Schema.optional(
-    Schema.Array(ShellCommandSchema).pipe(
-      Schema.maxItems(32),
-      Schema.annotations({ description: "Ordered toolchain setup commands." }),
+    WorkspaceScriptsSchema.pipe(
+      Schema.annotations({
+        description:
+          "Toolchain commands: ordered strings, parallel groups, or objects with optional IDs and explicit dependencies.",
+      }),
     ),
   ),
 }).pipe(
@@ -79,8 +79,8 @@ const ToolchainSchema = Schema.Struct({
 
 const DockerSchema = Schema.Struct({
   images: Schema.optional(
-    Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256))).pipe(
-      Schema.maxItems(16),
+    Schema.Array(WorkspaceDockerImageSchema).pipe(
+      Schema.maxItems(MAX_WORKSPACE_DOCKER_IMAGES),
       Schema.annotations({ description: "Docker images to pre-pull during workspace setup." }),
     ),
   ),
@@ -88,10 +88,10 @@ const DockerSchema = Schema.Struct({
 
 const WorkspaceSchema = Schema.Struct({
   init: Schema.optional(
-    Schema.Array(ShellCommandSchema).pipe(
-      Schema.maxItems(32),
+    WorkspaceScriptsSchema.pipe(
       Schema.annotations({
-        description: "Ordered initialization commands, such as pnpm install --frozen-lockfile.",
+        description:
+          "Initialization commands: ordered strings, parallel groups, or objects with optional IDs and explicit dependencies.",
       }),
     ),
   ),
@@ -259,10 +259,10 @@ const validatePaths = (configuration: WorkspaceConfiguration) => {
 };
 
 const validateCounts = (configuration: WorkspaceConfiguration) => {
-  const commands = [
+  const commands = normalizeWorkspaceScripts([
     ...(configuration.toolchain?.setup ?? []),
     ...(configuration.workspace?.init ?? []),
-  ];
+  ]).flatMap((script) => script.commands);
   const systemPackages = configuration.toolchain?.system_packages ?? [];
 
   return commands.length + systemPackages.length <= MAX_WORKSPACE_CONFIGURATION_COMMANDS
@@ -272,13 +272,37 @@ const validateCounts = (configuration: WorkspaceConfiguration) => {
       );
 };
 
+const validateScripts = (configuration: WorkspaceConfiguration) => {
+  const phases = [
+    { name: "toolchain.setup", entries: configuration.toolchain?.setup ?? [] },
+    { name: "workspace.init", entries: configuration.workspace?.init ?? [] },
+  ];
+  const issue = phases
+    .map(({ name, entries }) => ({ name, issue: workspaceScriptDependencyIssue(entries) }))
+    .find((phase) => phase.issue !== undefined);
+
+  if (issue !== undefined) return Effect.fail(invalid(`${issue.name}: ${issue.issue}`));
+  if (workspaceScriptResources(configuration).images.length > MAX_WORKSPACE_DOCKER_IMAGES) {
+    return Effect.fail(
+      invalid(
+        `Workspace setup is limited to ${MAX_WORKSPACE_DOCKER_IMAGES} distinct Docker images.`,
+      ),
+    );
+  }
+
+  return Effect.succeed(configuration);
+};
+
 export const validateWorkspaceConfiguration = Effect.fn("codingWorkspace.validateConfiguration")(
   function* (value: unknown) {
     const configuration = yield* Schema.decodeUnknown(WorkspaceConfigurationSchema, {
       onExcessProperty: "error",
     })(value).pipe(Effect.mapError(invalidSchema));
 
-    return yield* validateCounts(configuration).pipe(Effect.flatMap(validatePaths));
+    return yield* validateCounts(configuration).pipe(
+      Effect.flatMap(validateScripts),
+      Effect.flatMap(validatePaths),
+    );
   },
 );
 

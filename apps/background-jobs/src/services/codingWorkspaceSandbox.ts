@@ -24,6 +24,7 @@ import {
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
+import { installSystemPackagesCommand } from "#services/codingWorkspaceProvisioning";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
@@ -228,14 +229,21 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const runnerCurrent = /(?:^|\n)current=0(?:\n|$)/.test(probe.stdout);
   const searchToolPresent = /(?:^|\n)rg=0(?:\n|$)/.test(probe.stdout);
   const rebuilt = row.leaseCommittedAt !== null && !runnerPresent;
-  yield* Effect.all([
-    wrapper.writeFile({ path: COMMAND_RUNNER_PATH, content: COMMAND_RUNNER_SOURCE }),
-    wrapper.writeFile({ path: COMMAND_INPUT_PATH, content: COMMAND_INPUT_SOURCE }),
-    wrapper.writeFile({ path: COMMAND_RUNNER_HASH_PATH, content: runnerBundleHash }),
-  ]).pipe(Effect.unless(() => runnerCurrent));
+  yield* Effect.all(
+    [
+      wrapper.writeFile({ path: COMMAND_RUNNER_PATH, content: COMMAND_RUNNER_SOURCE }),
+      wrapper.writeFile({ path: COMMAND_INPUT_PATH, content: COMMAND_INPUT_SOURCE }),
+    ],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.zipRight(
+      wrapper.writeFile({ path: COMMAND_RUNNER_HASH_PATH, content: runnerBundleHash }),
+    ),
+    Effect.unless(() => runnerCurrent),
+  );
   yield* wrapper
     .executeCommand({
-      command: "sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep",
+      command: installSystemPackagesCommand(["ripgrep"]),
       timeoutMs: 120_000,
     })
     .pipe(

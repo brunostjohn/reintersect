@@ -1,50 +1,20 @@
 import type { SetupDagNode } from "./codingSetupDag";
 import type { WorkspaceConfiguration } from "./codingWorkspaceConfiguration";
-import { Effect } from "effect";
+import { Effect, HashMap } from "effect";
 import { repositoryToolchainRoot, shellQuote } from "./codingWorkspaceHelpers";
+import {
+  installSystemPackagesCommand,
+  provisionToolCommand,
+  START_DOCKER_COMMAND,
+  setupVersionMatches,
+} from "./codingWorkspaceProvisioning";
+import {
+  normalizeWorkspaceScripts,
+  workspaceScriptResources,
+} from "./codingWorkspaceScriptConfiguration";
 import { CodingWorkspaceSetupError } from "./codingWorkspaceSetupTypes";
 
-export const setupVersionMatches = (actual: string, expected: string) => {
-  const normalize = (version: string) =>
-    version
-      .trim()
-      .replace(/^(?:Python\s+|v)/i, "")
-      .split(/\s+/)[0];
-  const normalizedActual = normalize(actual);
-  const normalizedExpected = normalize(expected);
-
-  return (
-    normalizedActual === normalizedExpected ||
-    normalizedActual.startsWith(`${normalizedExpected}.`) ||
-    normalizedExpected.startsWith(`${normalizedActual}.`)
-  );
-};
-
-interface ProvisionCommandOptions {
-  readonly root: string;
-  readonly tool: string;
-  readonly version: string;
-}
-
-const provisionCommand = ({ root, tool, version }: ProvisionCommandOptions) => {
-  const manager = shellQuote(tool);
-  const expected = shellQuote(version);
-  const alreadyAvailable = `command -v ${manager} >/dev/null 2>&1 && ${manager} --version 2>/dev/null | sed 's/^v//' | grep -Fxq ${expected}`;
-  const installations: Readonly<Record<string, string>> = {
-    bun: `npm install --global --prefix ${shellQuote(root)} ${shellQuote(`bun@${version}`)}`,
-    node: `npm install --global --prefix ${shellQuote(root)} ${shellQuote(`node@${version}`)}`,
-    npm: `npm install --global --prefix ${shellQuote(root)} ${shellQuote(`npm@${version}`)}`,
-    pnpm: `npm install --global --prefix ${shellQuote(root)} ${shellQuote(`pnpm@${version}`)}`,
-    python: `uv python install --default --force --install-dir ${shellQuote(`${root}/python`)} ${shellQuote(version)}`,
-    uv: `curl -LsSf ${shellQuote(`https://astral.sh/uv/${version}/install.sh`)} | env UV_INSTALL_DIR=${shellQuote(`${root}/bin`)} sh`,
-    yarn: `npm install --global --prefix ${shellQuote(root)} ${shellQuote(`@yarnpkg/cli-dist@${version}`)}`,
-  };
-  const installation = installations[tool];
-
-  return installation === undefined
-    ? undefined
-    : `if ${alreadyAvailable}; then exit 0; fi; mkdir -p -- ${shellQuote(`${root}/bin`)}; ${installation}`;
-};
+export { setupVersionMatches } from "./codingWorkspaceProvisioning";
 
 interface BuildWorkspaceSetupDagOptions<E, R> {
   readonly configuration: WorkspaceConfiguration;
@@ -69,89 +39,136 @@ export const buildWorkspaceSetupDag = <E, R>({
   const root = repositoryToolchainRoot(repositoryId);
   const explicitVersions: Readonly<Record<string, string>> =
     configuration.toolchain?.versions ?? {};
-  const provisionLanes = [
-    ["node", "npm", "bun", "pnpm", "yarn"],
-    ["uv", "python"],
-  ];
-  const provisions = provisionLanes.flatMap((tools) => {
-    const commands = tools.flatMap((tool) => {
-      const version = requestedVersions.get(tool);
-      const command = version === undefined ? undefined : provisionCommand({ root, tool, version });
-
-      return command === undefined ? [] : [{ tool, command }];
+  const tools = ["node", "npm", "bun", "pnpm", "yarn", "uv", "python"];
+  const provisionIds = new Map(
+    tools.filter((tool) => requestedVersions.has(tool)).map((tool) => [tool, `provision:${tool}`]),
+  );
+  const provisionDependencies: Readonly<Record<string, ReadonlyArray<string>>> = {
+    node: [],
+    npm: ["node"],
+    bun: ["node", "npm"],
+    pnpm: ["node", "npm"],
+    yarn: ["node", "npm"],
+    uv: [],
+    python: ["uv"],
+  };
+  const toolReadyIds = (tool: string) =>
+    [tool, ...(provisionDependencies[tool] ?? [])].flatMap((dependency) => {
+      const id = provisionIds.get(dependency);
+      return id === undefined ? [] : [id];
     });
+  const provisions = tools.flatMap((tool) => {
+    const version = requestedVersions.get(tool);
+    const command =
+      version === undefined ? undefined : provisionToolCommand({ root, tool, version });
 
-    return commands.map(({ tool, command }, index) => ({
-      id: `provision:${tool}`,
-      dependencies: index === 0 ? [] : [`provision:${commands[index - 1].tool}`],
-      run: Effect.asVoid(run("provision tool", command)),
-    }));
+    return command === undefined
+      ? []
+      : [
+          {
+            id: `provision:${tool}`,
+            dependencies: provisionDependencies[tool].flatMap((dependency) => {
+              const id = provisionIds.get(dependency);
+              return id === undefined ? [] : [id];
+            }),
+            run: Effect.asVoid(run("provision tool", command)),
+          },
+        ];
   });
+  const { images } = workspaceScriptResources(configuration);
   const packages = configuration.toolchain?.system_packages ?? [];
   const systemPackages = {
     id: "system-packages",
-    dependencies: provisions.map(({ id }) => id),
+    dependencies: [],
     run:
       packages.length === 0
         ? Effect.void
-        : Effect.asVoid(
-            run(
-              "install system packages",
-              `sudo apt-get update && sudo apt-get install -y --no-install-recommends ${packages.map(shellQuote).join(" ")}`,
-            ),
-          ),
+        : Effect.asVoid(run("install system packages", installSystemPackagesCommand(packages))),
   };
-  const setup = (configuration.toolchain?.setup ?? []).map((command, index) => ({
-    id: `toolchain-setup:${index}`,
-    dependencies: index === 0 ? [systemPackages.id] : [`toolchain-setup:${index - 1}`],
-    run: Effect.asVoid(run("run toolchain setup", command)),
-  }));
-  const prepared = [setup.at(-1)?.id ?? systemPackages.id];
-  const images = configuration.docker?.images ?? [];
   const docker = {
     id: "docker-daemon",
-    dependencies: prepared,
+    dependencies: [],
     run:
-      images.length === 0
-        ? Effect.void
-        : Effect.asVoid(
-            run(
-              "start Docker",
-              [
-                "if ! command -v docker >/dev/null 2>&1; then",
-                "sudo apt-get update",
-                "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io",
-                "fi",
-                "if ! sudo docker info >/dev/null 2>&1; then",
-                "sudo sh -c 'nohup dockerd >/tmp/reintersect-dockerd.log 2>&1 &'",
-                "for attempt in $(seq 1 30); do",
-                "sudo docker info >/dev/null 2>&1 && break",
-                "sleep 1",
-                "done",
-                "fi",
-                "sudo docker info >/dev/null",
-              ].join("\n"),
-            ),
-          ),
+      images.length === 0 ? Effect.void : Effect.asVoid(run("start Docker", START_DOCKER_COMMAND)),
   };
   const pulls = images.map((image, index) => ({
     id: `docker-pull:${index}`,
     dependencies: [docker.id],
+    resource: "docker-pull" as const,
     run: Effect.asVoid(run("pull Docker image", `sudo docker pull -- ${shellQuote(image)}`)),
   }));
-  const restored = ["cache-restore", ...pulls.map(({ id }) => id), docker.id];
-  const initialize = (configuration.workspace?.init ?? []).map((command, index) => ({
-    id: `workspace-init:${index}`,
-    dependencies: index === 0 ? restored : [`workspace-init:${index - 1}`],
-    run: Effect.asVoid(run("initialize workspace", command)),
-  }));
-  const initialized =
-    initialize.length === 0 ? restored : [`workspace-init:${initialize.length - 1}`];
+  const imageIds = HashMap.fromIterable(
+    images.map((image, index) => [image, pulls[index].id] as const),
+  );
+  const scriptPhase = (phase: "toolchain" | "workspace", prerequisites: ReadonlyArray<string>) => {
+    const entries = normalizeWorkspaceScripts(
+      phase === "toolchain"
+        ? (configuration.toolchain?.setup ?? [])
+        : (configuration.workspace?.init ?? []),
+    );
+    const entryId = (index: number) => `script:${phase}:${index}`;
+    const named = HashMap.fromIterable(
+      entries.flatMap((entry, index) =>
+        entry.id === undefined ? [] : [[entry.id, entryId(index)] as const],
+      ),
+    );
+    const nodes = entries.flatMap((entry, index) => {
+      const ordered =
+        entry.after === undefined
+          ? entries.slice(0, index).map((_, previous) => entryId(previous))
+          : entry.after.map((id) => HashMap.unsafeGet(named, id));
+      const requiredTools =
+        entry.requires === undefined ? requestedTools : (entry.requires.tools ?? []);
+      const defaultImages = phase === "workspace" ? images : [];
+      const requiredImages =
+        entry.requires === undefined ? defaultImages : (entry.requires.images ?? []);
+      const dependencies = [
+        ...new Set([
+          ...prerequisites,
+          ...ordered,
+          ...requiredTools.flatMap(toolReadyIds),
+          ...requiredImages.map((image) => HashMap.unsafeGet(imageIds, image)),
+        ]),
+      ];
+      const commands = entry.commands.map((command, member) => ({
+        id: `${entryId(index)}:${member}`,
+        dependencies,
+        run: Effect.asVoid(
+          run(phase === "toolchain" ? "run toolchain setup" : "initialize workspace", command),
+        ),
+      }));
+      return [
+        ...commands,
+        { id: entryId(index), dependencies: commands.map(({ id }) => id), run: Effect.void },
+      ];
+    });
+    return { nodes, completions: entries.map((_, index) => entryId(index)) };
+  };
+  const setup = scriptPhase("toolchain", [systemPackages.id]);
+  const restored = {
+    id: "cache-restore",
+    dependencies: setup.completions,
+    run: restoreCache,
+  };
+  const initialize = scriptPhase("workspace", [
+    systemPackages.id,
+    ...setup.completions,
+    restored.id,
+  ]);
+  const initialized = [
+    ...provisions.map(({ id }) => id),
+    systemPackages.id,
+    ...setup.completions,
+    restored.id,
+    docker.id,
+    ...pulls.map(({ id }) => id),
+    ...initialize.completions,
+  ];
   const validate = requestedTools.map((tool) => ({
     id: `validate:${tool}`,
     dependencies: initialized,
     run: Effect.gen(function* () {
-      if (!provisionLanes.some((tools) => tools.includes(tool))) {
+      if (!tools.includes(tool)) {
         return yield* new CodingWorkspaceSetupError({
           operation: "validate tools",
           message: `This coding environment doesn't provide the tool ${tool}.`,
@@ -175,11 +192,11 @@ export const buildWorkspaceSetupDag = <E, R>({
   return [
     ...provisions,
     systemPackages,
-    ...setup,
-    { id: "cache-restore", dependencies: prepared, run: restoreCache },
     docker,
+    ...setup.nodes,
     ...pulls,
-    ...initialize,
+    restored,
+    ...initialize.nodes,
     ...validate,
   ] satisfies ReadonlyArray<SetupDagNode<E | CodingWorkspaceSetupError, R>>;
 };

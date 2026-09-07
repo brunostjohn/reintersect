@@ -223,3 +223,35 @@ describe("coding setup dependency DAG", () => {
     ),
   );
 });
+
+it.effect("queued image pulls leave execution capacity for scripts", () =>
+  Effect.gen(function* () {
+    const scriptStarted = yield* Deferred.make<void>();
+    const active = yield* Ref.make(0);
+    const maximum = yield* Ref.make(0);
+
+    const images = Array.from({ length: 8 }, (_, index) => ({
+      id: `image:${index}`,
+      dependencies: [],
+      resource: "docker-pull" as const,
+      run: Effect.acquireUseRelease(
+        Ref.updateAndGet(active, (value) => value + 1).pipe(
+          Effect.tap((value) => Ref.update(maximum, (previous) => Math.max(previous, value))),
+        ),
+        () => Deferred.await(scriptStarted),
+        () => Ref.update(active, (value) => value - 1),
+      ),
+    }));
+
+    yield* executeSetupDag([
+      ...images,
+      {
+        id: "script",
+        dependencies: [],
+        run: Deferred.succeed(scriptStarted, undefined).pipe(Effect.asVoid),
+      },
+    ]);
+    expect(yield* Ref.get(maximum)).toBeLessThanOrEqual(2);
+    expect(yield* Ref.get(active)).toBe(0);
+  }),
+);

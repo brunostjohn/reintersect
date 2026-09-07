@@ -25,11 +25,12 @@ images = [
 
 [workspace]
 init = [
-    "pnpm install --frozen-lockfile",
-    "pnpm --filter @reintersect/database run db:generate",
-    "pnpm --filter @reintersect/database run db:generate",
-    "pnpm --filter @reintersect/ui build",
-    "pnpm --filter @reintersect/sdk build",
+    { command = "pnpm install --frozen-lockfile", requires = { tools = ["node", "pnpm", "bun"] } },
+    { parallel = [
+        "pnpm --filter @reintersect/database run db:generate",
+        "pnpm --filter @reintersect/ui build",
+        "pnpm --filter @reintersect/sdk build",
+    ], requires = { tools = ["node", "pnpm", "bun"] } },
 ]
 timeout_seconds = 1800
 

@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Exit, Layer, Ref } from "effect";
+import { Deferred, Effect, Exit, Layer, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -51,6 +51,10 @@ interface FixtureOptions {
   readonly cacheBypassed?: boolean;
   readonly analyticsFails?: boolean;
   readonly initiallyOpen?: boolean;
+  readonly beforeClone?: Effect.Effect<void>;
+  readonly beforeIdentity?: Effect.Effect<void>;
+  readonly probe?: string;
+  readonly writeFile?: (path: string) => Effect.Effect<void>;
 }
 
 const openFixture = (options: FixtureOptions = {}) => {
@@ -74,17 +78,21 @@ const openFixture = (options: FixtureOptions = {}) => {
     readFile: () => Effect.succeed('version = 1\n[[cache]]\nname = "build"\npaths = ["build"]\n'),
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
-    writeFile: () => Effect.void,
+    writeFile: ({ path }: { readonly path: string }) => options.writeFile?.(path) ?? Effect.void,
     writeFiles: () => Effect.void,
     gitClone: ({ url }: { readonly url: string }) =>
-      Effect.sync(() => {
-        clones.push(url);
+      (options.beforeClone ?? Effect.void).pipe(
+        Effect.zipRight(
+          Effect.sync(() => {
+            clones.push(url);
 
-        return { commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" };
-      }),
+            return { commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" };
+          }),
+        ),
+      ),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
-      const stdout = command.includes("runner=$?") ? PROBE_STDOUT : "";
+      const stdout = command.includes("runner=$?") ? (options.probe ?? PROBE_STDOUT) : "";
 
       return Effect.succeed({
         commandId: `command-${commands.length}`,
@@ -97,10 +105,12 @@ const openFixture = (options: FixtureOptions = {}) => {
   } as unknown as VercelSandboxInstance;
   const github = {
     agentIdentity: () =>
-      Effect.succeed({
-        name: "Reintersect Agent",
-        email: "123+reintersect-dev[bot]@users.noreply.github.com",
-      }),
+      (options.beforeIdentity ?? Effect.void).pipe(
+        Effect.as({
+          name: "Reintersect Agent",
+          email: "123+reintersect-dev[bot]@users.noreply.github.com",
+        }),
+      ),
     accessRepository: ({ repositoryId }: { readonly repositoryId: string }) =>
       Effect.suspend(() => {
         accessed.push(repositoryId);
@@ -403,3 +413,75 @@ describe("repository cache bypass", () => {
     );
   });
 });
+
+it.effect("resolves Git author identity while cloning", () =>
+  Effect.gen(function* () {
+    const clone = yield* Deferred.make<void>();
+    const identity = yield* Deferred.make<void>();
+
+    const fixture = openFixture({
+      initiallyOpen: false,
+      beforeClone: Deferred.succeed(clone, undefined).pipe(
+        Effect.zipRight(Deferred.await(identity)),
+      ),
+      beforeIdentity: Deferred.succeed(identity, undefined).pipe(
+        Effect.zipRight(Deferred.await(clone)),
+      ),
+    });
+
+    yield* openRepository({ repositoryId: "123", branchName: "reintersect/parallel" }).pipe(
+      Effect.scoped,
+      Effect.provide(fixture.layer),
+    );
+    expect(fixture.clones).toHaveLength(1);
+    expect(fixture.commands.some((command) => command.includes("git config user.name"))).toBe(true);
+  }),
+);
+
+it.effect("publishes the runner hash only after both concurrent file writes finish", () =>
+  Effect.gen(function* () {
+    const runner = yield* Deferred.make<void>();
+    const input = yield* Deferred.make<void>();
+    const written = yield* Ref.make<ReadonlyArray<string>>([]);
+
+    const fixture = openFixture({
+      probe: "runner=0\ncurrent=1\nrg=0\n",
+      writeFile: (path) =>
+        Effect.gen(function* () {
+          if (path.endsWith("command-runner.mjs")) {
+            yield* Deferred.succeed(runner, undefined);
+            yield* Deferred.await(input);
+          }
+          if (path.endsWith("command-input.mjs")) {
+            yield* Deferred.succeed(input, undefined);
+            yield* Deferred.await(runner);
+          }
+          if (path.endsWith(".hash")) expect(yield* Ref.get(written)).toHaveLength(2);
+          yield* Ref.update(written, (paths) => [...paths, path]);
+        }),
+    });
+
+    yield* openRepository({ repositoryId: "123", branchName: "reintersect/parallel" }).pipe(
+      Effect.scoped,
+      Effect.provide(fixture.layer),
+    );
+    expect((yield* Ref.get(written)).at(-1)).toContain("command-runner.hash");
+  }),
+);
+
+it.effect("does not publish a runner hash after an interrupted file write", () =>
+  Effect.gen(function* () {
+    const hashWritten = yield* Ref.make(false);
+    const fixture = openFixture({
+      probe: "runner=0\ncurrent=1\nrg=0\n",
+      writeFile: (path) => (path.endsWith(".hash") ? Ref.set(hashWritten, true) : Effect.interrupt),
+    });
+
+    const result = yield* openRepository({
+      repositoryId: "123",
+      branchName: "reintersect/parallel",
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer), Effect.exit);
+    expect(Exit.isFailure(result)).toBe(true);
+    expect(yield* Ref.get(hashWritten)).toBe(false);
+  }),
+);

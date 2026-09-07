@@ -8,6 +8,7 @@ import {
   DEFAULT_WORKSPACE_SETUP_TIMEOUT_SECONDS,
   decodeWorkspaceConfiguration,
 } from "./codingWorkspaceConfiguration";
+import { workspaceScriptResources } from "./codingWorkspaceScriptConfiguration";
 import { makeSetupCommandRunner } from "./codingWorkspaceSetupCommand";
 import { buildWorkspaceSetupDag, setupVersionMatches } from "./codingWorkspaceSetupPlan";
 import {
@@ -157,9 +158,11 @@ export class CodingWorkspaceSetup extends Effect.Service<CodingWorkspaceSetup>()
           });
           const cacheResults = yield* Ref.make<ReadonlyArray<CodingWorkspaceCacheResult>>([]);
 
-          const { toolchain } = configuration;
           const requestedTools = [
-            ...new Set([...(toolchain?.tools ?? []), ...pins.map(({ tool }) => tool)]),
+            ...new Set([
+              ...workspaceScriptResources(configuration).tools,
+              ...pins.map(({ tool }) => tool),
+            ]),
           ];
           const requestedVersions = new Map(
             [

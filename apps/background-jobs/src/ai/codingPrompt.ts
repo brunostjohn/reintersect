@@ -150,6 +150,14 @@ be repository-relative: use \`node_modules/.pnpm\` for pnpm's virtual store and 
 Turborepo, never a global package-manager store. The service validates the object and serializes
 canonical TOML. If validation fails, correct only the reported field paths and do not retry the
 same invalid configuration repeatedly.
+Use ordered strings for dependent setup commands, or \`{ parallel: ["command-a", "command-b"] }\`
+for independent commands. Command objects accept \`command\`, optional \`id\`, \`after\`, and
+\`requires: { tools, images }\`. Supply an ID only when another command references it. Omitted
+\`after\` waits for preceding entries; \`after: []\` starts independently within the phase.
+Explicit dependencies refer to IDs in the same phase. Declare every tool and image a command uses
+when supplying \`requires\`; missing arrays mean none. This lets unrelated image pulls and tool
+installs run alongside scripts. Do not parallelize commands that modify the same files or depend
+on each other's output. Workspace initialization always follows toolchain scripts and cache restore.
 
 Background commands continue after the current response. Use their command ID to wait, check, send
 input, or stop them. If a background command completes after the turn, the system may continue the

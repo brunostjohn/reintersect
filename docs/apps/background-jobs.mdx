@@ -192,16 +192,53 @@ activity. Declared caches remain local while commands run. Compressed archives t
 between sandbox disk and a dedicated R2 bucket over signed HTTPS URLs. Cache transport is best
 effort; invalid configuration or failed required setup blocks repository opening.
 
-Setup runs through a dependency DAG with up to four active steps. Independent native-pin reads
-overlap environment lookup. Node and package-manager provisioning share an ordered lane (Node,
-then npm, then other managers); uv precedes Python in a separate lane. System package installation
-waits for provisioning, and user-written toolchain setup commands retain their declared order.
-After toolchain setup, cache restore overlaps Docker preparation. Image pulls run concurrently
-after the daemon is ready. Workspace initialization waits for both branches and runs in declared
-order; independent version checks then run concurrently. A ready step starts immediately without
-waiting for unrelated branches. Failures interrupt sibling commands and prevent dependent steps
-from starting; the existing overall setup deadline still applies. Progress retains each command's
-place while its state moves from running to completed or failed.
+Setup runs through a dependency DAG with up to four active operations, including at most two
+Docker image pulls. Node precedes npm; Bun, pnpm, and Yarn then provision concurrently into
+separate repository-local installation prefixes. uv precedes Python independently. System
+packages and Docker preparation overlap tool provisioning; sandbox-wide locks serialize APT
+operations and Docker daemon startup across repositories. Image pulls start when Docker is ready.
+
+Both `toolchain.setup` and `workspace.init` accept ordered command strings, parallel groups, and
+command objects. IDs are optional and only needed when another command refers to them:
+
+```toml
+[workspace]
+init = [
+  { command = "pnpm install --frozen-lockfile", id = "dependencies", after = [], requires = { tools = ["node", "pnpm"] } },
+  { command = "python scripts/prepare.py", after = [], requires = { tools = ["python"] } },
+  { command = "pnpm db:migrate", after = ["dependencies"], requires = { tools = ["pnpm"], images = ["postgres:17"] } },
+  { parallel = ["pnpm lint", "pnpm typecheck"], requires = { tools = ["pnpm"] } },
+  "pnpm build",
+]
+```
+
+Strings and entries without `after` wait for every preceding entry in their phase. A parallel
+group starts its strings together and joins all of them before following ordered entries run.
+Explicit `after` replaces that ordering; `after = []` starts independently within the phase.
+References must name explicit IDs in the same phase. Duplicate IDs, unknown references, and cycles
+are rejected before execution. Individual commands inside groups count toward the command limit.
+
+Omitting `requires` retains the phase's default prerequisites: all requested tools, plus all images
+for workspace initialization. Supplying it waits only for named tools and images; omitted arrays
+mean none. Required resources are deduplicated and added to the workspace's requested tools and
+images. Declaring an image requirement pulls the image; scripts still own starting containers.
+Scripts must declare every resource they use when overriding defaults. Parallel scripts must
+write independent files or coordinate their own shared state; setup does not inspect shell code.
+
+System packages remain prerequisites for user scripts. Workspace initialization also waits for
+all toolchain scripts and cache restoration. Without toolchain scripts, cache restoration overlaps
+provisioning. Cache entries remain serialized because their destination paths may overlap. Setup
+joins every resource and script before final tool validation and completion. Failures interrupt
+siblings and prevent dependents from starting; the overall deadline still applies. Progress keeps
+commands in place as they move from running to completed or failed. Operational spans record
+dependency wait, capacity wait, and execution duration without adding per-step product events.
+
+A September 7, 2026 comparison against `55e17456b` used three fresh eight-vCPU Vercel sandboxes
+per implementation, with pinned Node/npm/Bun/pnpm/Yarn/Python, an npm install and build, and
+Postgres/Redis image pulls. The replacement annotated the npm script's required tools. Median
+DAG execution fell from 37.229 seconds to 18.827 seconds (49.4%); script/image-pull overlap was
+2.8–3.7 seconds versus none. Sandbox creation, fixture writes, and cache transfers were excluded.
+These are measurements of that mixed workload, not an end-to-end production latency guarantee.
 
 The canonical contract uses repository-native version pins and repository-relative cache paths:
 

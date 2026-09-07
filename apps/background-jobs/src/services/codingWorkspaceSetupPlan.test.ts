@@ -47,14 +47,14 @@ describe("workspace setup plan behavior", () => {
       const requirements: Readonly<Record<string, ReadonlyArray<string>>> = {
         "provision:npm": ["provision:node"],
         "provision:bun": ["provision:npm"],
-        "provision:pnpm": ["provision:bun"],
-        "provision:yarn": ["provision:pnpm"],
+        "provision:pnpm": ["provision:npm"],
+        "provision:yarn": ["provision:npm"],
         "provision:python": ["provision:uv"],
-        system: TOOLS.map((tool) => `provision:${tool}`),
-        "setup-one": ["system"],
+        system: [],
+        "setup-one": ["system", ...TOOLS.map((tool) => `provision:${tool}`)],
         "setup-two": ["setup-one"],
         cache: ["setup-two"],
-        docker: ["setup-two"],
+        docker: [],
         "pull:redis": ["docker"],
         "pull:postgres": ["docker"],
         "init-one": ["cache", "pull:redis", "pull:postgres"],
@@ -63,7 +63,7 @@ describe("workspace setup plan behavior", () => {
       const gates: Readonly<Record<string, Effect.Effect<void>>> = {
         "provision:node": rendezvous(nodeStarted, [uvStarted]),
         "provision:uv": rendezvous(uvStarted, [nodeStarted]),
-        docker: rendezvous(dockerStarted, [cacheStarted]),
+        docker: Deferred.succeed(dockerStarted, undefined).pipe(Effect.asVoid),
         cache: rendezvous(cacheStarted, [dockerStarted, redisStarted, postgresStarted]),
         "pull:redis": rendezvous(redisStarted, [postgresStarted]),
         "pull:postgres": rendezvous(postgresStarted, [redisStarted]),
@@ -177,7 +177,6 @@ describe("workspace setup plan behavior", () => {
           expect(ran).not.toContain("validate tools");
           if (failingStage === "install system packages")
             expect(ran).not.toContain("run toolchain setup");
-          if (failingStage === "run toolchain setup") expect(ran).not.toContain("start Docker");
         }),
     ),
   );

@@ -85,4 +85,55 @@ describe("SubmitWorkspaceConfigurationPullRequest", () => {
     expect(decode(input)).toEqual(input);
     expect(() => decode({ ...input, configuration: "version = 1" })).toThrow();
   });
+
+  it("exposes optional script IDs and accepts anonymous commands with dependencies", () => {
+    const schema = JSONSchema.make(SubmitWorkspaceConfigurationPullRequest.parametersSchema);
+    const input = {
+      repositoryId: "repository-id",
+      configuration: {
+        version: 1,
+        toolchain: { setup: [{ command: "echo prepare", after: [], requires: {} }] },
+        workspace: {
+          init: [
+            { command: "pnpm install", id: "install", requires: { tools: ["pnpm"] } },
+            { parallel: ["echo a", "echo b"], requires: { images: ["redis:7"] } },
+            { command: "pnpm build", after: ["install"] },
+          ],
+        },
+      },
+      title: "Configure concurrent setup",
+      description: "Prepare independent resources concurrently.",
+    };
+
+    expect(
+      Schema.decodeUnknownSync(SubmitWorkspaceConfigurationPullRequest.parametersSchema)(input),
+    ).toEqual(input);
+    expect(schema).toMatchObject({
+      properties: {
+        configuration: {
+          properties: {
+            workspace: {
+              properties: {
+                init: {
+                  items: {
+                    anyOf: expect.arrayContaining([
+                      expect.objectContaining({
+                        type: "object",
+                        required: ["command"],
+                        properties: expect.objectContaining({
+                          id: expect.objectContaining({ type: "string" }),
+                          after: expect.objectContaining({ type: "array" }),
+                          requires: expect.objectContaining({ type: "object" }),
+                        }),
+                      }),
+                    ]),
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
 });

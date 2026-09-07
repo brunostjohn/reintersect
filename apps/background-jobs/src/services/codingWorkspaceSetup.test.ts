@@ -279,9 +279,9 @@ images = ["postgres:17-alpine"]`,
       const commands = fixture.commands.map(({ command }) => command);
 
       expect(commands).toHaveLength(2);
-      expect(commands[0]).toContain("apt-get install -y docker.io");
+      expect(commands[0]).toContain("apt-get install -y --no-install-recommends docker.io");
       expect(commands[0]).toContain("nohup dockerd");
-      expect(commands[0]).toContain("sudo docker info >/dev/null");
+      expect(commands[0]).toContain("docker info >/dev/null");
       expect(commands[0]).not.toMatch(/dnf|systemctl|service/);
       expect(commands[1]).toContain("sudo docker pull -- 'postgres:17-alpine'");
     }),

@@ -4,6 +4,8 @@ import type {
   VercelSandboxInstance,
 } from "@reintersect/effect/services";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
+import { shellQuote } from "./codingWorkspaceHelpers";
+import { withSystemPackageLock } from "./codingWorkspaceProvisioning";
 
 const MOUNT_S3_PACKAGE_URL =
   "https://s3.amazonaws.com/mountpoint-s3-release/latest/x86_64/mount-s3.deb";
@@ -88,24 +90,18 @@ export const mountS3 = Effect.fn("codingWorkspace.mountS3")(function* (options: 
   if (installed.exitCode !== 0) {
     yield* commandResult(
       options.sandbox.runCommand({
-        args: ["--fail", "--location", "--output", MOUNT_S3_PACKAGE_PATH, MOUNT_S3_PACKAGE_URL],
-        command: "curl",
-        timeoutMs: MOUNT_TIMEOUT_MS,
-      }),
-    );
-    yield* commandResult(
-      options.sandbox.runCommand({
-        args: ["update"],
-        command: "apt-get",
-        sudo: true,
-        timeoutMs: MOUNT_TIMEOUT_MS,
-      }),
-    );
-    yield* commandResult(
-      options.sandbox.runCommand({
-        args: ["install", "-y", MOUNT_S3_PACKAGE_PATH],
-        command: "apt-get",
-        sudo: true,
+        args: [
+          "-ec",
+          withSystemPackageLock(
+            [
+              "if command -v mount-s3 >/dev/null 2>&1; then exit 0; fi",
+              `curl --fail --location --output ${shellQuote(MOUNT_S3_PACKAGE_PATH)} ${shellQuote(MOUNT_S3_PACKAGE_URL)}`,
+              "apt-get update",
+              `env DEBIAN_FRONTEND=noninteractive apt-get install -y -- ${shellQuote(MOUNT_S3_PACKAGE_PATH)}`,
+            ].join("\n"),
+          ),
+        ],
+        command: "sh",
         timeoutMs: MOUNT_TIMEOUT_MS,
       }),
     );

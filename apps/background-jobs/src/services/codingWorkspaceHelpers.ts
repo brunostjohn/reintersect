@@ -10,10 +10,23 @@ export const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'"
 export const hash = (content: string) => createHash("sha256").update(content).digest("hex");
 export const repositoryToolchainRoot = (repositoryId: string) =>
   `/vercel/sandbox/.reintersect/toolchains/${hash(repositoryId).slice(0, 32)}`;
+export const REPOSITORY_PROVISIONED_TOOLS = [
+  "node",
+  "npm",
+  "bun",
+  "pnpm",
+  "yarn",
+  "uv",
+  "python",
+] as const;
 export const withRepositoryToolchain = (repositoryId: string, command: string) => {
   const root = repositoryToolchainRoot(repositoryId);
+  const paths = [
+    ...REPOSITORY_PROVISIONED_TOOLS.map((tool) => `${root}/${tool}/bin`),
+    `${root}/bin`,
+  ];
 
-  return `export PATH=${shellQuote(`${root}/bin`)}:$PATH UV_PYTHON_INSTALL_DIR=${shellQuote(`${root}/python`)} UV_PYTHON_BIN_DIR=${shellQuote(`${root}/bin`)}; ${command}`;
+  return `export PATH=${shellQuote(paths.join(":"))}:$PATH UV_PYTHON_INSTALL_DIR=${shellQuote(`${root}/python`)} UV_PYTHON_BIN_DIR=${shellQuote(`${root}/python/bin`)}; ${command}`;
 };
 export const visibleText = redactSecrets;
 export const runtimeSandboxText = (text: string) =>

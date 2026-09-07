@@ -1,9 +1,10 @@
-import { Array, Deferred, Effect, HashMap, HashSet } from "effect";
+import { Array, Clock, Deferred, Effect, HashMap, HashSet } from "effect";
 
 export interface SetupDagNode<E = never, R = never> {
   readonly id: string;
   readonly dependencies: ReadonlyArray<string>;
   readonly run: Effect.Effect<void, E, R>;
+  readonly resource?: "docker-pull";
 }
 
 const hasCycle = <E, R>(pending: ReadonlyArray<SetupDagNode<E, R>>): boolean => {
@@ -35,6 +36,7 @@ export const executeSetupDag = Effect.fn("codingSetupDag.execute")(function* <E 
   }
 
   const semaphore = yield* Effect.makeSemaphore(4);
+  const imageSemaphore = yield* Effect.makeSemaphore(2);
 
   const completions = yield* Effect.forEach(nodes, ({ id }) =>
     Deferred.make<void>().pipe(Effect.map((completion) => [id, completion] as const)),
@@ -44,15 +46,34 @@ export const executeSetupDag = Effect.fn("codingSetupDag.execute")(function* <E 
     nodes,
     (node) =>
       Effect.gen(function* () {
+        const waitingAt = yield* Clock.currentTimeMillis;
         yield* Effect.forEach(
           node.dependencies,
           (id) => Deferred.await(HashMap.unsafeGet(completions, id)),
           { discard: true },
         );
-        yield* node.run.pipe(
+        const readyAt = yield* Clock.currentTimeMillis;
+        const execute = Effect.gen(function* () {
+          const startedAt = yield* Clock.currentTimeMillis;
+          yield* Effect.annotateCurrentSpan({
+            dependencyWaitMilliseconds: readyAt - waitingAt,
+            capacityWaitMilliseconds: startedAt - readyAt,
+          });
+          yield* node.run.pipe(
+            Effect.ensuring(
+              Clock.currentTimeMillis.pipe(
+                Effect.flatMap((finishedAt) =>
+                  Effect.annotateCurrentSpan("executionMilliseconds", finishedAt - startedAt),
+                ),
+              ),
+            ),
+          );
+        }).pipe(
           Effect.withSpan("codingSetupDag.node", { attributes: { setupNode: node.id } }),
           semaphore.withPermits(1),
         );
+
+        yield* node.resource === "docker-pull" ? imageSemaphore.withPermits(1)(execute) : execute;
         yield* Deferred.succeed(HashMap.unsafeGet(completions, node.id), undefined);
       }),
     { concurrency: "unbounded", discard: true },

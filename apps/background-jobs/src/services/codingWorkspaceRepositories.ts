@@ -298,22 +298,27 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
     Effect.catchTag("VercelSandboxFileNotFoundError", () => Effect.void),
     environmentFailure("clear an incomplete repository clone"),
   );
-  const cloned = yield* wrapper
-    .gitClone({
-      url: `https://github.com/${access.repository.fullName}.git`,
-      path: localPath,
-      branch: access.repository.defaultBranch,
-      depth: 1,
-      username: "x-access-token",
-      password: access.accessToken,
-    })
-    .pipe(environmentFailure("clone the repository"));
+  const { cloned, agentIdentity } = yield* Effect.all(
+    {
+      agentIdentity: github.agentIdentity(currentUser.orgId),
+      cloned: wrapper
+        .gitClone({
+          url: `https://github.com/${access.repository.fullName}.git`,
+          path: localPath,
+          branch: access.repository.defaultBranch,
+          depth: 1,
+          username: "x-access-token",
+          password: access.accessToken,
+        })
+        .pipe(environmentFailure("clone the repository")),
+    },
+    { concurrency: 2 },
+  );
   if (cloned.exitCode !== 0) {
     return yield* new CodingEnvironmentUnavailableError({
       message: "The coding environment couldn't clone the repository.",
     });
   }
-  const agentIdentity = yield* github.agentIdentity(currentUser.orgId);
   const identity = yield* wrapper
     .executeCommand({
       cwd: localPath,
