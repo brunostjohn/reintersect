@@ -35,6 +35,13 @@ type PhaseOutcome =
   | { readonly type: "failure"; readonly failure: ZeroMutationFailure };
 
 const UNKNOWN_MUTATOR_NAME = "unknown";
+const ZERO_CLIENT_CLOSED_MESSAGE = "Zero was explicitly closed by calling zero.close()";
+
+const isZeroClientClosedError = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  Reflect.get(error, "type") === "zero" &&
+  Reflect.get(error, "message") === ZERO_CLIENT_CLOSED_MESSAGE;
 
 export const isZeroMutationMeta = (meta: Record<string, unknown> | undefined) =>
   meta?.zeroMutation === true;
@@ -127,11 +134,13 @@ const useZeroMutationWithNotifier = <
       ...failure,
       mutatorName: metadata.mutatorName,
     });
-    notifyMutationError({
-      ...failure,
-      errorMessage: metadata.errorMessage,
-      mutatorName: metadata.mutatorName,
-    });
+    if (!isZeroClientClosedError(failure.error)) {
+      notifyMutationError({
+        ...failure,
+        errorMessage: metadata.errorMessage,
+        mutatorName: metadata.mutatorName,
+      });
+    }
   };
 
   const failureMetadata = (target: {

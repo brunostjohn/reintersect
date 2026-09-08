@@ -5,7 +5,10 @@
 
   interface E2eServerMutationControl {
     hasOutstandingServerMutations: boolean;
-    waitForServerMutations: (signal?: AbortSignal) => Promise<void>;
+    waitForServerMutations: (options?: {
+      signal?: AbortSignal;
+      timeoutMs?: number;
+    }) => Promise<void>;
   }
 
   const zero = useZero();

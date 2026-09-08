@@ -302,6 +302,24 @@ describe("Z server mutation settlement", () => {
     dispose();
   });
 
+  it("times out while a server mutation remains pending", async () => {
+    const server = new Deferred<MutatorResultDetails>();
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: server.promise,
+    });
+    const { dispose, z } = makeZ();
+
+    z.mutate(request);
+
+    await expect(z.waitForServerMutations({ timeoutMs: 1 })).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+
+    server.resolve(successfulMutation);
+    dispose();
+  });
+
   it("simulates offline mutations before development instrumentation", async () => {
     const { dispose, z } = makeZ();
     z.__setConnectionOverride({ name: "disconnected", reason: "test" });

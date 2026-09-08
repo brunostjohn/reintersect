@@ -29,6 +29,11 @@ import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
 export const VIEW_KEEPALIVE_MS = 60_000;
 export const MAX_DETACHED_VIEWS = 32;
 
+export interface WaitForServerMutationsOptions {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
+}
+
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
 
@@ -249,8 +254,13 @@ export class Z<
     return this.#zero?.query;
   }
 
-  waitForServerMutations(signal?: AbortSignal) {
-    return this.#pendingServerMutations.wait(signal);
+  waitForServerMutations({ signal, timeoutMs }: WaitForServerMutationsOptions = {}) {
+    if (timeoutMs === undefined) return this.#pendingServerMutations.wait(signal);
+
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    return this.#pendingServerMutations.wait(
+      signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+    );
   }
 
   get hasOutstandingServerMutations() {

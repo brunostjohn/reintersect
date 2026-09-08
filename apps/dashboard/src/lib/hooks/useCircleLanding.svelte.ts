@@ -27,7 +27,7 @@ class CircleLandingStore {
   constructor() {
     this.#circlesQuery = useZeroQuery(() => queries.circles.myCircles());
     this.#circles = $derived(
-      this.#circlesQuery.current.flatMap(({ team }) =>
+      this.#circlesQuery.current?.flatMap(({ team }) =>
         team
           ? [
               {
@@ -38,7 +38,7 @@ class CircleLandingStore {
               },
             ]
           : [],
-      ),
+      ) ?? [],
     );
     this.#circle = $derived(resolveLandingCircle(this.#circles));
     this.#path = $derived(circleLandingPath(this.#circle));

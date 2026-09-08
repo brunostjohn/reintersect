@@ -3,10 +3,11 @@
   import BadgePlus from "@lucide/svelte/icons/badge-plus";
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import ListChecks from "@lucide/svelte/icons/list-checks";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
+  import { Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
@@ -177,13 +178,15 @@
       {/if}
       <Dropdown.Item
         class="gap-2"
+        closeOnSelect={false}
         disabled={logoutMutation.isPending}
         onSelect={() => logoutMutation.mutate()}
       >
-        <LogOut />
         {#if logoutMutation.isPending}
+          <LoaderCircle class="size-4 animate-spin" />
           Signing out…
         {:else}
+          <LogOut />
           Sign out
         {/if}
       </Dropdown.Item>
@@ -193,5 +196,15 @@
 
 <Sidebar.Footer class="flex flex-col items-center justify-between">
   <UserFooterWarnings />
-  {@render accountMenu()}
+  {#if meMemberQuery.current}
+    {@render accountMenu()}
+  {:else}
+    <div class="flex h-full w-full items-center gap-2 p-2" aria-hidden="true">
+      <Skeleton class="size-8 shrink-0 rounded-full" />
+      <div class="flex flex-col gap-1">
+        <Skeleton class="h-4 w-28" />
+        <Skeleton class="h-3 w-20" />
+      </div>
+    </div>
+  {/if}
 </Sidebar.Footer>

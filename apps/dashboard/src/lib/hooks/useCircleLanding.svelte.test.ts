@@ -5,11 +5,14 @@ import {
   HOME_LANDING_PATH,
   type LandingCircle,
   resolveLandingCircle,
+  useCircleLanding,
 } from "./useCircleLanding.svelte";
 
 vi.mock("@reintersect/zero", () => ({ queries: { circles: {} } }));
 
-vi.mock("$lib/components/zero", () => ({ useZeroQuery: () => ({ complete: true, current: [] }) }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: () => ({ complete: true, current: undefined }),
+}));
 
 const circle = (slug: string, visibility: LandingCircle["visibility"]): LandingCircle => ({
   emoji: "🌱",
@@ -58,5 +61,18 @@ describe("circleLandingPath", () => {
   it("lands home when there is no circle", () => {
     expect(circleLandingPath(resolveLandingCircle([]))).toBe(HOME_LANDING_PATH);
     expect(HOME_LANDING_PATH).toBe("/");
+  });
+});
+
+describe("useCircleLanding", () => {
+  it("lands home while the Zero view is being torn down", () => {
+    const cleanup = $effect.root(() => {
+      const landing = useCircleLanding();
+
+      expect(landing.circle).toBeUndefined();
+      expect(landing.path).toBe(HOME_LANDING_PATH);
+    });
+
+    cleanup();
   });
 });

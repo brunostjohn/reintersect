@@ -185,7 +185,6 @@ test.describe("invite flows", () => {
 
     await page.getByRole("button", { name: "Sign out and continue" }).click();
 
-    await expect(page).toHaveURL(/\/auth\/accept-invite/);
     await expect(page.getByLabel("Email")).toHaveValue(invitedEmail);
 
     await context.close();

@@ -22,6 +22,10 @@ const serverFailure = {
   type: "error",
   error: { type: "app", message: "Server rejected", details: undefined },
 } satisfies MutatorResultDetails;
+const clientClosedFailure = {
+  type: "error",
+  error: { type: "zero", message: "Zero was explicitly closed by calling zero.close()" },
+} satisfies MutatorResultDetails;
 
 const mutator = ((args: TestMutationArgs) => ({
   args,
@@ -193,6 +197,29 @@ describe("useZeroMutation", () => {
       mutatorName: "test.update",
       phase: "server",
     });
+  });
+
+  it("reports an explicit client close without notifying the signed-out user", async () => {
+    const server = deferred();
+    const { harness, mutateRaw, notifyMutationError, reportMutationError } = mountHarness(() => ({
+      errorMessage: "Could not update",
+      mutator,
+    }));
+    mutateRaw.mockReturnValue({
+      client: Promise.resolve(success),
+      server: server.promise,
+    });
+
+    await harness.execute({ id: "one" });
+    server.resolve(clientClosedFailure);
+    await vi.waitFor(() => expect(reportMutationError).toHaveBeenCalledOnce());
+
+    expect(reportMutationError).toHaveBeenCalledExactlyOnceWith({
+      error: clientClosedFailure.error,
+      mutatorName: "test.update",
+      phase: "server",
+    });
+    expect(notifyMutationError).not.toHaveBeenCalled();
   });
 
   it("reports a mirrored client failure once and skips optimistic callbacks", async () => {
