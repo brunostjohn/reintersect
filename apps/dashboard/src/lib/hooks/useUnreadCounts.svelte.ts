@@ -12,7 +12,7 @@ export const useUnreadCounts = () => {
     }),
   );
   const postActivityQuery = useZeroQuery(() => queries.posts.myUnreadActivity());
-  const conversationsQuery = useZeroQuery(() => queries.people.conversations({ fromOthers: true }));
+  const peopleQuery = useZeroQuery(() => queries.people.myPeople());
   const visiblePostActivity = useVisiblePostActivity(() => postActivityQuery.current);
   const currentPostId = $derived(getRecentPostId(page.url.pathname));
 
@@ -20,15 +20,17 @@ export const useUnreadCounts = () => {
     notificationsQuery.current?.filter(({ isSnoozed }) => !isSnoozed).length ?? 0,
   );
   const conversations = $derived(
-    conversationsQuery.current?.reduce(
-      (count, { unreadCount, markedUnreadAt }) =>
-        count + Math.max(unreadCount ?? 0, markedUnreadAt != null ? 1 : 0),
-      0,
-    ) ?? 0,
+    peopleQuery.current
+      ?.flatMap(({ fromConversations }) => fromConversations)
+      .reduce(
+        (count, { unreadCount, markedUnreadAt }) =>
+          count + Math.max(unreadCount ?? 0, markedUnreadAt != null ? 1 : 0),
+        0,
+      ) ?? 0,
   );
   const postActivity = $derived(visiblePostActivity.current.length);
   const badgeCount = $derived(postActivity + conversations);
-  const complete = $derived(postActivityQuery.complete && conversationsQuery.complete);
+  const complete = $derived(postActivityQuery.complete && peopleQuery.complete);
   const circleCounts = $derived(
     visiblePostActivity.current.reduce<Record<string, number>>((counts, { postId, teamMember }) => {
       if (teamMember !== undefined && postId !== currentPostId) {

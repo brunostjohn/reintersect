@@ -45,6 +45,16 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/background-jobs` takes `@reintersect/zero` as a dev dependency only: its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture.
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
+### DM unread badge
+
+The DM badge shares the sidebar's exact `people.myPeople()` query and sums its incoming
+`fromConversations` counters with `Math.max(unreadCount, markedUnreadAt != null ? 1 : 0)`.
+Both consumers reuse the query through the Zero binding; do not add a badge-only subscription
+or a second cache. Keep the people list and conversation relation uncapped so totals remain exact.
+The parent filters active profiles in the workspace; the conversation relation also checks the
+recipient's active profile. Existing message mutations maintain the counters and Zero synchronizes
+their changes. The badge's completeness follows the shared people query.
+
 ### Workspace member search
 
 `orgs.orgMembers` filters active, completed-profile members with `whereExists("user", ...)`

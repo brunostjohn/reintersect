@@ -147,7 +147,9 @@ export const personQueries = {
       .where("deactivated", "=", false)
       .whereExists("user", hasName)
       .related("user")
-      .related("fromConversations", (q) => q.where("toMemberId", "=", ctx.memberId))
+      .related("fromConversations", (q) =>
+        q.where("toMemberId", "=", ctx.memberId).whereExists("toMember", isActive),
+      )
       .related("fromChatMessages", (msgQ) =>
         msgQ.where("toMemberId", "=", ctx.memberId).orderBy("createdAt", "desc").limit(1).one(),
       )

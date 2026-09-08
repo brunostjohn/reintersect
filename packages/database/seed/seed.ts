@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@reintersect/database/generatedClient";
+import type { Prisma, PrismaClient } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 import {
   materializeConversationCounts,
@@ -855,10 +855,8 @@ export const seed = async (db: PrismaClient) => {
   // Create ~1000 DMs between Bruno (brunost.john@icloud.com) and Austin
   const dmBaseTime = new Date("2025-10-01T09:00:00.000Z");
   let dmCumulativeTime = 0;
-  let lastMsgFromAustinId: string | null = null;
-  let lastMsgFromBrunoId: string | null = null;
 
-  const dmData = [];
+  const dmData: (Prisma.MemberChatMessageCreateManyInput & { createdAt: Date })[] = [];
   for (let i = 0; i < 1000; i++) {
     const msgId = createId();
     const delay = 30_000 + Math.floor(seededRandom(i * 41 + 5000) * (3_600_000 - 30_000));
@@ -885,34 +883,29 @@ export const seed = async (db: PrismaClient) => {
       createdAt: msgTime,
       updatedAt: msgTime,
     });
-
-    if (brunoIsSending) {
-      lastMsgFromBrunoId = msgId;
-    } else {
-      lastMsgFromAustinId = msgId;
-    }
   }
 
   await db.memberChatMessage.createMany({ data: dmData });
 
-  // Bruno's view: last message he read from Austin
-  await db.memberChatConversation.create({
-    data: {
-      fromMemberId: BRUNO_MEMBER_ID,
-      toMemberId: AUSTIN_MEMBER_ID,
-      lastReadMessageId: lastMsgFromAustinId,
-      unreadCount: 4,
-    },
-  });
+  await db.memberChatConversation.createMany({
+    data: [
+      { fromMemberId: BRUNO_MEMBER_ID, toMemberId: AUSTIN_MEMBER_ID, unreadCount: 4 },
+      { fromMemberId: AUSTIN_MEMBER_ID, toMemberId: BRUNO_MEMBER_ID, unreadCount: 7 },
+    ].map(({ fromMemberId, toMemberId, unreadCount }) => {
+      const incoming = dmData.filter(
+        (message) => message.fromMemberId === fromMemberId && message.toMemberId === toMemberId,
+      );
+      const lastReadMessage = incoming.at(-unreadCount - 1);
 
-  // Austin's view: last message he read from Bruno
-  await db.memberChatConversation.create({
-    data: {
-      fromMemberId: AUSTIN_MEMBER_ID,
-      toMemberId: BRUNO_MEMBER_ID,
-      lastReadMessageId: lastMsgFromBrunoId,
-      unreadCount: 7,
-    },
+      return {
+        fromMemberId,
+        toMemberId,
+        lastReadMessageId: lastReadMessage?.id ?? null,
+        unreadCount: incoming.filter(
+          (message) => !lastReadMessage || message.createdAt > lastReadMessage.createdAt,
+        ).length,
+      };
+    }),
   });
 
   // Create ~1000 notifications spread across 30 days for Bruno and Austin
