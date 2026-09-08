@@ -102,7 +102,11 @@
     >
       <Dropdown.Label class="p-0 max-md:p-0 font-normal">
         <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-          <AvatarWrapper memberId={meMemberQuery.current?.id} class="size-8" />
+          <AvatarWrapper
+            memberId={meMemberQuery.current?.id}
+            user={meMemberQuery.current?.user ?? null}
+            class="size-8"
+          />
           <div class="grid flex-1 text-left text-sm leading-tight">
             {#if meMemberQuery.current?.user}
               <span class="truncate font-semibold"

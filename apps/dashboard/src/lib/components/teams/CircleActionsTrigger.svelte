@@ -7,17 +7,19 @@
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
 
   interface Props {
+    teamId: string;
+    isOwner: boolean;
     circleMute: CircleNotificationMute;
     notificationMode: TeamNotificationMode | null | undefined;
     slug: string;
   }
 
-  const { circleMute, notificationMode, slug }: Props = $props();
+  const { circleMute, notificationMode, slug, teamId, isOwner }: Props = $props();
 
   let leaveDialogOpen = $state(false);
 </script>
 
-<LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
+<LeaveCircleDialog {teamId} {isOwner} bind:open={leaveDialogOpen} />
 
 <DropdownContextMenu.Root exclusive>
   <DropdownContextMenu.Area>

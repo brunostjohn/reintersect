@@ -45,39 +45,20 @@
   <NotificationFilterToggle
     icon={BellDot}
     label="Unread"
-    options={{ isRead: false }}
     bind:checked={unread}
     onChecked={() => {
       snoozed = false;
       archived = false;
     }}
-    queryFn={(res) => {
-      const found = res.filter((notification) => !notification.isRead).length;
-
-      if (found >= 100) {
-        return "99+";
-      }
-
-      return String(found);
-    }}
   />
   <NotificationFilterToggle
     icon={ArchiveRestore}
     label="Archived"
-    options={{ isArchived: true }}
+    isArchived
     bind:checked={archived}
     onChecked={() => {
       snoozed = false;
       unread = false;
-    }}
-    queryFn={(res) => {
-      const found = res.filter((notification) => notification.isArchived).length;
-
-      if (found >= 100) {
-        return "99+";
-      }
-
-      return String(found);
     }}
   />
 </div>

@@ -8,14 +8,14 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useUnreadCounts } from "$lib/hooks";
   import NotificationsPrefetch from "$lib/prefetches/NotificationsPrefetch.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
-  const unread = useUnreadCounts();
+  const notificationsQuery = useZeroQuery(() => queries.notifications.badge({ isArchived: false }));
+  const notificationCount = $derived(notificationsQuery.current?.length ?? 0);
   const notificationIntent = usePrefetchIntent();
   const unreadNotificationLabel = $derived(
-    unread.notifications >= 100 ? "99+" : String(unread.notifications),
+    notificationCount >= 100 ? "99+" : String(notificationCount),
   );
   const draftsQuery = useZeroQuery(() => queries.postDrafts.mine());
   const draftCount = $derived(draftsQuery.current?.length ?? 0);
@@ -30,7 +30,7 @@
       title: "Home",
       url: "/",
       icon: House,
-      badge: unread.notifications > 0 ? unreadNotificationLabel : undefined,
+      badge: notificationCount > 0 ? unreadNotificationLabel : undefined,
     },
     ...(draftCount > 0
       ? [

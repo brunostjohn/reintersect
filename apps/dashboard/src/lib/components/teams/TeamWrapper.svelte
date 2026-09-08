@@ -148,6 +148,8 @@
             notificationMode={teamMemberQuery.current?.notificationMode}
           />
           <CircleActionsTrigger
+            teamId={thisCircleQuery.current.id}
+            isOwner={circlePermissions.hasRole("owner")}
             {slug}
             {circleMute}
             notificationMode={teamMemberQuery.current?.notificationMode}

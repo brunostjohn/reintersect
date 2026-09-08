@@ -5,20 +5,11 @@ import { getRecentPostId } from "$lib/stores/recentPostHistory.svelte";
 import { useVisiblePostActivity } from "./useVisiblePostActivity.svelte";
 
 export const useUnreadCounts = () => {
-  const notificationsQuery = useZeroQuery(() =>
-    queries.notifications.list({
-      isRead: false,
-      isArchived: false,
-    }),
-  );
   const postActivityQuery = useZeroQuery(() => queries.posts.myUnreadActivity());
   const peopleQuery = useZeroQuery(() => queries.people.myPeople());
   const visiblePostActivity = useVisiblePostActivity(() => postActivityQuery.current);
   const currentPostId = $derived(getRecentPostId(page.url.pathname));
 
-  const notifications = $derived(
-    notificationsQuery.current?.filter(({ isSnoozed }) => !isSnoozed).length ?? 0,
-  );
   const conversations = $derived(
     peopleQuery.current
       ?.flatMap(({ fromConversations }) => fromConversations)
@@ -41,9 +32,6 @@ export const useUnreadCounts = () => {
   );
 
   return {
-    get notifications() {
-      return notifications;
-    },
     get conversations() {
       return conversations;
     },

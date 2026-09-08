@@ -160,6 +160,7 @@
         {#each orderedRows as row (row.id)}
           {#if row.team?.teamMembers}
             <TeamsCollapsible
+              isOwner={row.team.teamMembers.role === "owner"}
               team={row.team}
               lastSeenActivityId={row.team.teamMembers.lastSeenActivityId}
               notificationMode={row.team.teamMembers.notificationMode}

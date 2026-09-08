@@ -6,6 +6,7 @@
   import { queries } from "@reintersect/zero";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
   import CircleSettingsDangerZone from "./CircleSettingsDangerZone.svelte";
 
   interface Props {
@@ -15,6 +16,7 @@
   const { slug }: Props = $props();
 
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memberCount = $derived((circleQuery.current?.teamMembers.length ?? 0) + 1);
   const accessDescription = $derived(
     circleQuery.current?.visibility === "public"
@@ -114,6 +116,12 @@
       </a>
     </nav>
 
-    <CircleSettingsDangerZone name={circle.name} {slug} visibility={circle.visibility} />
+    <CircleSettingsDangerZone
+      teamId={circle.id}
+      isOwner={circlePermissions.hasRole("owner")}
+      name={circle.name}
+      {slug}
+      visibility={circle.visibility}
+    />
   </section>
 {/if}

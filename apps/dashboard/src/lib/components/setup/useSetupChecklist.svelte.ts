@@ -29,18 +29,32 @@ export class SetupChecklistState {
   readonly #landing = useCircleLanding();
   readonly #isAdminOrOwner = $derived(this.#permissions.hasRole(["admin", "owner"]));
   readonly #flow = $derived(this.#permissions.hasRole("owner") ? "owner" : "joiner");
-
-  readonly #orgQuery = useZeroQuery(() => queries.orgs.current());
-  readonly #membersQuery = useZeroQuery(() => queries.orgs.orgMembers({ limit: 2 }));
-  readonly #invitationsQuery = useZeroQuery(() =>
-    this.#isAdminOrOwner ? queries.orgs.pendingInvitations({ limit: 1 }) : undefined,
-  );
-  readonly #providersQuery = useZeroQuery(() => queries.ai.modelProviders({}));
-  readonly #postsQuery = useZeroQuery(() => queries.posts.authoredByMe({ limit: 2 }));
-  readonly #repliesQuery = useZeroQuery(() => queries.replies.authoredByMe({ limit: 1 }));
-  readonly #decisionsQuery = useZeroQuery(() => queries.decisions.resolvedByMe({ limit: 1 }));
-  readonly #integrationsQuery = useZeroQuery(() => queries.integrations.workspaceIntegrations({}));
   readonly #dismissed = $derived(this.#permissions.member?.setupChecklistDismissedAt != null);
+
+  readonly #orgQuery = useZeroQuery(() => (this.#dismissed ? undefined : queries.orgs.current()));
+  readonly #membersQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.people.myPeople(),
+  );
+  readonly #invitationsQuery = useZeroQuery(() =>
+    !this.#dismissed && this.#isAdminOrOwner
+      ? queries.orgs.pendingInvitations({ search: undefined })
+      : undefined,
+  );
+  readonly #providersQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.ai.modelProviders({}),
+  );
+  readonly #postsQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.posts.authoredByMe({ limit: 2 }),
+  );
+  readonly #repliesQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.replies.authoredByMe({ limit: 1 }),
+  );
+  readonly #decisionsQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.decisions.resolvedByMe({ limit: 1 }),
+  );
+  readonly #integrationsQuery = useZeroQuery(() =>
+    this.#dismissed ? undefined : queries.integrations.workspaceIntegrations({}),
+  );
   readonly #connectionsQuery = createQuery(() =>
     eq.queryOptions({
       queryKey: connectionsQueryKey(this.#auth.memberId),
@@ -63,7 +77,8 @@ export class SetupChecklistState {
   }));
 
   readonly #ready = $derived(
-    this.#permissions.query.complete &&
+    !this.#dismissed &&
+      this.#permissions.query.complete &&
       this.#orgQuery.complete &&
       this.#membersQuery.complete &&
       this.#providersQuery.complete &&
@@ -94,7 +109,8 @@ export class SetupChecklistState {
     hasProvider: ((this.#providersQuery.current ?? []) as readonly ConnectedProviderRecord[]).some(
       (row) => !needsReconnect(row),
     ),
-    memberCount: this.#membersQuery.current?.length ?? 0,
+    memberCount:
+      (this.#membersQuery.current?.length ?? 0) + Number(this.#permissions.member !== undefined),
     pendingInvites: this.#invitationsQuery.current?.length ?? 0,
     githubActive: this.#isIntegrationActive("Github"),
     linearActive: this.#isIntegrationActive("Linear"),

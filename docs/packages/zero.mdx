@@ -55,6 +55,16 @@ The parent filters active profiles in the workspace; the conversation relation a
 recipient's active profile. Existing message mutations maintain the counters and Zero synchronizes
 their changes. The badge's completeness follows the shared people query.
 
+### Notification badges
+
+The sidebar and Unread filter share `notifications.badge({ isArchived: false })`. It filters
+unread, unarchived, non-snoozed rows in Zero and returns at most 100 rows for a `99+` label.
+The Archived filter uses `notifications.badge({ isArchived: true })` and includes both read
+and unread archived rows. These queries still synchronize full notification rows, not counts.
+Keep badge reads separate from `useUnreadCounts`, whose consumers need DM and post activity,
+and from the visible feed's paginated queries. Snooze filtering uses the stored `isSnoozed`
+boolean, not a changing wall-clock query argument.
+
 ### Workspace member search
 
 `orgs.orgMembers` filters active, completed-profile members with `whereExists("user", ...)`

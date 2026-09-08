@@ -46,6 +46,7 @@
           } = membership}
         {#if team}
           <TeamsCollapsible
+            isOwner={membership.role === "owner"}
             {team}
             {lastSeenActivityId}
             {notificationMode}

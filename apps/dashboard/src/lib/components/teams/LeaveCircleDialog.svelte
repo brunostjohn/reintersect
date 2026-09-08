@@ -1,35 +1,28 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button, Dialog } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { useCirclePermissions } from "$lib/hooks";
+  import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
-    slug: string;
+    teamId: string;
+    isOwner: boolean;
     open: boolean;
   }
 
-  let { slug, open = $bindable() }: Props = $props();
+  let { teamId, isOwner, open = $bindable() }: Props = $props();
 
-  const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
-  const circlePermissions = useCirclePermissions(() => ({ slug }));
-
-  const isOwner = $derived(circlePermissions.hasRole("owner"));
   let isPending = $state(false);
 
   const z = useZero();
 
   const handleLeave = async () => {
     try {
-      if (!thisCircleQuery.current?.id) return;
       isPending = true;
-      const { client, server } = z.mutate(
-        mutators.teamMember.leave({ teamId: thisCircleQuery.current.id }),
-      );
+      const { client, server } = z.mutate(mutators.teamMember.leave({ teamId }));
       server.catch(standardErrorHandlerFactory("Failed to leave circle"));
       await client;
 

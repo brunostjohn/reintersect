@@ -5,17 +5,19 @@
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
 
   interface Props {
+    teamId: string;
+    isOwner: boolean;
     name: string;
     slug: string;
     visibility: TeamVisibility;
   }
 
-  const { name, slug, visibility }: Props = $props();
+  const { name, slug, visibility, teamId, isOwner }: Props = $props();
 
   let leaveDialogOpen = $state(false);
 </script>
 
-<LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
+<LeaveCircleDialog {teamId} {isOwner} bind:open={leaveDialogOpen} />
 
 <section class="mt-12" aria-labelledby="circle-danger-zone-heading">
   <h2 id="circle-danger-zone-heading" class="mb-2.5 text-[13px] font-semibold">Danger zone</h2>

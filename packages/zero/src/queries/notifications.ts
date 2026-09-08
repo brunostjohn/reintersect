@@ -5,6 +5,18 @@ import { defineQuery } from "#effect/query";
 import { paginate, WithPagination } from "#helpers/index";
 
 export const notificationQueries = {
+  badge: defineQuery(
+    Schema.Struct({ isArchived: Schema.Boolean }),
+    ({ args: { isArchived }, ctx }) => {
+      const query = builder.notification
+        .where("memberId", "=", ctx.memberId)
+        .where("isArchived", "=", isArchived)
+        .orderBy("createdAt", "desc")
+        .limit(100);
+
+      return isArchived ? query : query.where("isRead", "=", false).where("isSnoozed", "=", false);
+    },
+  ),
   list: defineQuery(
     Schema.Struct({
       isRead: Schema.optional(Schema.Boolean),

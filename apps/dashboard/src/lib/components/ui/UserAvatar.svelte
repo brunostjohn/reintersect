@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useZeroQuery } from "$lib/components/zero";
   import AvatarWrapper from "./AvatarWrapper.svelte";
 
   interface Props {
@@ -11,6 +13,13 @@
   const { class: className, placeholderClass, imageClass }: Props = $props();
 
   const auth = useAuthContext();
+  const memberQuery = useZeroQuery(() => queries.people.meMember());
 </script>
 
-<AvatarWrapper memberId={auth.memberId} class={className} {placeholderClass} {imageClass} />
+<AvatarWrapper
+  memberId={auth.memberId}
+  user={memberQuery.current?.user ?? null}
+  class={className}
+  {placeholderClass}
+  {imageClass}
+/>

@@ -22,6 +22,7 @@
   type SidebarCircle = NonNullable<SidebarMembership["team"]>;
 
   interface Props extends HTMLAttributes<HTMLLIElement> {
+    isOwner: boolean;
     lastSeenActivityId: string | null;
     notificationCount: number;
     notificationMode: SidebarMembership["notificationMode"];
@@ -31,6 +32,7 @@
   }
 
   const {
+    isOwner,
     lastSeenActivityId,
     notificationCount,
     notificationMode,
@@ -67,7 +69,7 @@
   const prefetchIntent = usePrefetchIntent();
 </script>
 
-<LeaveCircleDialog slug={team.slug} bind:open={leaveDialogOpen} />
+<LeaveCircleDialog teamId={team.id} {isOwner} bind:open={leaveDialogOpen} />
 
 {#if prefetchIntent.active}
   <CirclePrefetches slug={team.slug} teamId={team.id} />

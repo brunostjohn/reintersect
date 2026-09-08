@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
 
@@ -8,11 +7,10 @@
     onChecked: () => void;
     onUnchecked?: () => void;
     onCheckedChange?: (checked: boolean) => void;
-    queryFn: (res: QueryResultType<typeof queries.notifications.paginated>) => string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     label: string;
-    options: { isRead?: boolean; isArchived?: boolean };
+    isArchived?: boolean;
   }
 
   let {
@@ -22,21 +20,13 @@
     onCheckedChange,
     icon: Icon,
     label,
-    queryFn,
-    options,
+    isArchived = false,
   }: Props = $props();
 
-  const notificationsQuery = useZeroQuery(() =>
-    queries.notifications.paginated({
-      ...options,
-      limit: 100,
-      dir: "backward",
-    }),
-  );
+  const notificationsQuery = useZeroQuery(() => queries.notifications.badge({ isArchived }));
 
-  const count = $derived(
-    notificationsQuery.current ? queryFn(notificationsQuery.current) : undefined,
-  );
+  const count = $derived(notificationsQuery.current?.length);
+  const countLabel = $derived(count !== undefined && count >= 100 ? "99+" : String(count ?? 0));
 </script>
 
 <button
@@ -57,7 +47,7 @@
   <Icon class="size-4" />
   <span class="text-sm">{label}</span>
 
-  {#if count}
-    <span class="ml-1 text-xs text-primary">{count}</span>
+  {#if count !== undefined}
+    <span class="ml-1 text-xs text-primary">{countLabel}</span>
   {/if}
 </button>
