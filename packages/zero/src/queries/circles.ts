@@ -6,7 +6,6 @@ import { defineQuery } from "#effect/query";
 import {
   bySlug,
   hasAccessToTeam,
-  hasName,
   isActiveTeamMember,
   isMember,
   isTeamMember,
@@ -119,41 +118,6 @@ export const circleQueries = {
       return activityAfterWatermark.orderBy("id", "desc").one();
     },
   ),
-  searchMembersNotInCircle: defineQuery(
-    Schema.Struct({
-      circleSlug: Schema.String,
-      searchValue: Schema.optional(Schema.String),
-    }),
-    ({ args: { circleSlug, searchValue }, ctx }) =>
-      builder.member
-        .where("id", "!=", ctx.memberId)
-        .where("deactivated", "=", false)
-        .whereExists("user", (q) =>
-          (searchValue?.trim()?.length ?? 0) > 0
-            ? q.where(({ or, cmp }) =>
-                or(
-                  cmp("firstName", "ILIKE", `%${searchValue}%`),
-                  cmp("lastName", "ILIKE", `%${searchValue}%`),
-                  cmp("email", "ILIKE", `%${searchValue}%`),
-                ),
-              )
-            : hasName(q),
-        )
-        .where(({ not, exists }) =>
-          not(
-            exists(
-              "teamMember",
-              (q) =>
-                q
-                  .whereExists("team", bySlug(ctx, circleSlug), { scalar: true })
-                  .where("disabled", "=", false),
-              { scalar: true },
-            ),
-          ),
-        )
-        .related("user")
-        .orderBy("createdAt", "desc"),
-  ),
   thisCircle: defineQuery(
     Schema.Struct({
       circleSlug: Schema.String,
@@ -178,7 +142,4 @@ export type CircleMembersResult = QueryResultType<typeof circleQueries.members>;
 export type FindCircleBySlugResult = QueryResultType<typeof circleQueries.findBySlug>;
 export type MeMemberResult = QueryResultType<typeof circleQueries.meMember>;
 export type MyCirclesResult = QueryResultType<typeof circleQueries.myCircles>;
-export type SearchMembersNotInCircleResult = QueryResultType<
-  typeof circleQueries.searchMembersNotInCircle
->;
 export type ThisCircleResult = QueryResultType<typeof circleQueries.thisCircle>;

@@ -73,6 +73,13 @@ user's first name, last name, or email, case-insensitively. Keep result shaping 
 filtering only that relation leaves non-matching parents in the limited page and can hide older
 matches. Workspace and requester-identity checks remain in the query, not in caller-side filters.
 
+Circle member selection also uses `orgs.orgMembers`; its exclusion of existing circle members is
+presentation filtering over an already-authorized workspace result. The unused
+`circles.searchMembersNotInCircle` registration and result type have been removed. An exclusion
+such as "not a member of this circle" does not authorize a candidate or restrict it to the
+requester's workspace. Any future server-side exclusion query must first positively scope the
+workspace, validate the requester and target circle, and only then exclude existing members.
+
 ### API-key settings data
 
 `developer.apiKeys` reads Better Auth's existing `apikey` table through Zero and scopes rows by the
