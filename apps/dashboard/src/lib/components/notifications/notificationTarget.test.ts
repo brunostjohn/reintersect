@@ -13,13 +13,13 @@ describe("resolveNotificationPrefetchTarget", () => {
     ).toEqual({ kind: "post", postId: "post-1", replyId: "reply-1" });
   });
 
-  it("preloads the parent row for a canonical subreply permalink", () => {
+  it("preloads the child row targeted by a subreply permalink", () => {
     expect(
       resolveNotificationPrefetchTarget(
         "https://app.reintersect.com/circles/all-hands/conversation/post-1#reply-parent-1-subreply-child-1",
         APP_URL,
       ),
-    ).toEqual({ kind: "post", postId: "post-1", replyId: "parent-1" });
+    ).toEqual({ kind: "post", postId: "post-1", replyId: "child-1" });
   });
 
   it("ignores legacy comment hashes while still preloading the post", () => {

@@ -11,8 +11,9 @@
     ReplyMentionCard,
   } from "@reintersect/tiptap-svelte";
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
-  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
-  import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
+  import { queries } from "@reintersect/zero";
+  import { useZeroQuery } from "@reintersect/zero-svelte";
+  import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { wrapApollo } from "$lib/utils";
 
@@ -40,16 +41,11 @@
   let open = $state(false);
   const postQuery = useZeroQuery(() => queries.posts.reference({ postId }));
   const post = $derived(postQuery.current);
-  const _postPrefetch = usePrefetch(() => ({
-    queries:
-      (prefetchIntent.active || open) && post ? queries.posts.thisPost({ postId }) : undefined,
-    ttl: INTENT_PREFETCH_TTL,
-  }));
-  const _conversationPrefetch = usePrefetch(() => ({
-    queries:
-      (prefetchIntent.active || open) && post
-        ? getInitialConversationEventPageQuery({ postId, teamId: post.teamId })
-        : undefined,
+  usePostPrefetch(() => ({
+    active: (prefetchIntent.active || open) && post !== undefined,
+    postId,
+    teamId: post?.teamId,
+    replyId: sourceComment?.id,
     ttl: INTENT_PREFETCH_TTL,
   }));
 

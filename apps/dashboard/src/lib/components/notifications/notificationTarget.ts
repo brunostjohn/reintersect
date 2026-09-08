@@ -47,7 +47,7 @@ export const resolveNotificationPrefetchTarget = (
     }
 
     const permalink = parseReplyPermalinkHash(url.hash);
-    const replyId = permalink?.kind === "subreply" ? permalink.parentReplyId : permalink?.replyId;
+    const replyId = permalink?.replyId;
 
     return { kind: "post", postId, replyId };
   } catch {

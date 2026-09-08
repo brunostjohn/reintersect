@@ -71,7 +71,7 @@ vi.mock("@reintersect/zero-svelte", () => ({
 
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (getQuery: () => { kind?: string } | undefined, options: unknown) => {
-    mocks.materializeOptions(options);
+    mocks.materializeOptions(typeof options === "function" ? options() : options);
     return {
       get current() {
         const query = getQuery();
@@ -98,7 +98,7 @@ beforeEach(() => {
   mocks.nextSingleRow = undefined;
 });
 
-test("prefetches the post and parent row from the notification redirect URL", () => {
+test("prefetches post details before the reply target's team is known", () => {
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(
       () => "/circles/all-hands/conversation/post-1#reply-parent-1-subreply-child-1",
@@ -183,7 +183,7 @@ test("prefetches the permalink single and its window halves for reply targets", 
       kind: "eventByReplyId",
       postId: "post-4",
       teamId: "team-4",
-      replyId: "parent-4",
+      replyId: "child-4",
     },
     ttl: "1m",
   });

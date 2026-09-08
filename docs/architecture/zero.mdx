@@ -143,6 +143,27 @@ notification targets retain their existing `"1m"` TTL and agent conversation pre
 The destination route must still mount its own query; a prefetch improves latency but never owns
 correctness.
 
+Post/reply references and notification post targets share `usePostPrefetch(() => ({ active,
+postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. It owns post details,
+subscription state, the initial event page, and optional reply-target warming. Supplying a known
+`teamId` starts event warming without waiting for post details. Do not snapshot the active boolean
+at initialization or introduce a separate cache/context for these rows.
+
+When `replyId` is supplied, the same hook warms the
+authorized `conversationEventByReplyId` query and the canonical event windows around its returned
+`id` and `sortPath`: backward half-page plus one, forward half-page. Keep argument ordering,
+cursor shape, and page limits identical to `PostView` and the virtual list's bracket queries.
+Legacy subreply links target the child reply, not the parent encoded in the hash; preload the
+child's single query and surrounding windows to match the permalink parser. Reference intent
+uses a two-minute TTL; notification targets use one minute. Disable every target/window query
+when intent ends, and never pair a new target with a stale materialized cursor.
+
+The virtual list still requires completed queries and stable positioning before revealing a
+permalink. Prefetching warms those exact queries, not an incomplete-array bypass. The installed
+Zero client can immediately acknowledge an already-got query while its connection's query state
+is authoritative; reconnects require server reconfirmation. Do not promise instant navigation
+from cached rows alone or remove the virtual list's completeness guards to improve preloading.
+
 Wire each intent owner to one target with `{@attach prefetchIntent.attach}`. The attachment owns
 its listeners and clears hover/focus on removal, without replacing the target's event props.
 Wrapper components must forward attachment props to their DOM element. Keep reactive route/query

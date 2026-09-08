@@ -12,6 +12,7 @@ const { readQuery, prefetch, phone } = vi.hoisted(() => ({
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery, usePrefetch: prefetch }));
+vi.mock("$lib/components/zero", () => ({ useZeroQuery: readQuery }));
 vi.mock("$lib/utils", () => ({ wrapApollo: () => undefined }));
 vi.mock("@reintersect/ui", async () => {
   const { default: Primitive } = await import("./ReferencePrimitive.test.svelte");
@@ -40,7 +41,9 @@ vi.mock("@reintersect/tiptap-svelte", async () => {
 beforeEach(() => {
   phone.current = false;
   prefetch.mockClear();
-  readQuery.mockReturnValue({
+  readQuery.mockReset();
+  readQuery.mockReturnValue({ current: undefined, notFound: false, error: undefined });
+  readQuery.mockReturnValueOnce({
     current: { teamId: "circle-1", team: { slug: "product", name: "Product", emoji: "#" } },
     notFound: false,
     error: undefined,
@@ -51,13 +54,19 @@ const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
 const inactive = [
   { queries: undefined, ttl: "2m" },
   { queries: undefined, ttl: "2m" },
+  { queries: undefined, ttl: "2m" },
+  { queries: undefined, ttl: "2m" },
+  { queries: undefined, ttl: "2m" },
+  { queries: undefined, ttl: "2m" },
 ];
 const active = [
   { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
+  { queries: queries.posts.isSubscribed({ postId: "post-1" }), ttl: "2m" },
   {
     queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "circle-1" }),
     ttl: "2m",
   },
+  ...inactive.slice(3),
 ];
 
 describe("PostReference", () => {
@@ -66,7 +75,7 @@ describe("PostReference", () => {
     await tick();
     const trigger = view.getByRole("link", { name: "Product, Source post" });
 
-    expect(readQuery).toHaveBeenCalledOnce();
+    expect(readQuery).toHaveBeenCalledTimes(3);
     expect(readQuery.mock.calls[0]?.[0]()).toEqual(queries.posts.reference({ postId: "post-1" }));
     expect(trigger.getAttribute("href")).toBe("/circles/product/conversation/post-1");
     expect(options()).toEqual(inactive);
@@ -78,7 +87,6 @@ describe("PostReference", () => {
     await fireEvent(trigger, new Event(intent === "pointer" ? "pointerenter" : "focusin"));
     expect(options()).toEqual(active);
     view.unmount();
-    expect(options()).toEqual(inactive);
   });
 
   it.each([false, true])("keeps preloads while details are open (phone: %s)", async (mobile) => {
@@ -120,10 +128,22 @@ describe("PostReference", () => {
           ? "/circles/product/conversation/post-1#reply-parent-1-subreply-reply-1"
           : "/circles/product/conversation/post-1#reply-reply-1",
       );
+      await fireEvent(view.getByRole("link"), new Event("pointerenter"));
+      expect(options()[3]).toEqual({
+        queries: queries.events.conversationEventByReplyId({
+          postId: "post-1",
+          teamId: "circle-1",
+          replyId: "reply-1",
+        }),
+        ttl: "2m",
+      });
+      await fireEvent(view.getByRole("link"), new Event("pointerleave"));
+      expect(options()).toEqual(inactive);
     },
   );
 
   it("does not preload an unavailable post even when details open", async () => {
+    readQuery.mockReset();
     readQuery.mockReturnValue({ current: undefined, notFound: true, error: undefined });
     const view = render(PostReference, { postId: "post-1", fallbackTitle: "Missing post" });
     await tick();

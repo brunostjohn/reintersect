@@ -41,7 +41,7 @@ test("usePrefetch defaults omitted ttl to a non-zero TTL", () => {
 });
 
 test("usePrefetch preserves explicit ttl", () => {
-  const { preload } = setupZeroContext();
+  const { cleanup: cleanupPreload, preload } = setupZeroContext();
   const query = { name: "test-query" } as never;
 
   const cleanup = $effect.root(() => {
@@ -52,6 +52,7 @@ test("usePrefetch preserves explicit ttl", () => {
   });
 
   cleanup();
+  expect(cleanupPreload).toHaveBeenCalledOnce();
 });
 
 test("usePrefetch disables and cleans up an active preload when queries become undefined", () => {

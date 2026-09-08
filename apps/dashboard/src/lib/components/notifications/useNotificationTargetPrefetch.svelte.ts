@@ -1,8 +1,5 @@
 import {
-  CONVERSATION_EVENTS_PAGE_SIZE,
-  getConversationEventPageQuery,
   getInitialAgentConversationEventPageQuery,
-  getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,
   queries,
 } from "@reintersect/zero";
@@ -10,6 +7,7 @@ import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { DASHBOARD_URL } from "$lib/constants";
 import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
+import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
 import { resolveNotificationPrefetchTarget } from "./notificationTarget";
 
 export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | null | undefined) => {
@@ -20,71 +18,10 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
   const circleTarget = $derived(target?.kind === "circle" ? target : undefined);
   const agentTarget = $derived(target?.kind === "agent" ? target : undefined);
 
-  const _postPrefetch = usePrefetch(() => ({
-    queries: postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined,
-    ttl: "1m",
-  }));
-
-  const _watermarkPrefetch = usePrefetch(() => ({
-    queries: postTarget ? queries.posts.isSubscribed({ postId: postTarget.postId }) : undefined,
-    ttl: "1m",
-  }));
-
-  const targetPostQuery = useZeroQuery(
-    () => (postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined),
-    { ttl: "1m" },
-  );
-  const eventArgs = $derived.by(() => {
-    const teamId = targetPostQuery.current?.teamId;
-    if (postTarget === undefined || teamId === undefined) return undefined;
-    return { postId: postTarget.postId, teamId };
-  });
-
-  const _eventsPrefetch = usePrefetch(() => ({
-    queries: eventArgs ? getInitialConversationEventPageQuery(eventArgs) : undefined,
-    ttl: "1m",
-  }));
-
-  const singleArgs = $derived.by(() => {
-    const teamId = targetPostQuery.current?.teamId;
-    if (postTarget?.replyId === undefined || teamId === undefined) return undefined;
-    return { postId: postTarget.postId, teamId, replyId: postTarget.replyId };
-  });
-
-  const _permalinkSinglePrefetch = usePrefetch(() => ({
-    queries: singleArgs ? queries.events.conversationEventByReplyId(singleArgs) : undefined,
-    ttl: "1m",
-  }));
-
-  const permalinkRowQuery = useZeroQuery(
-    () => (singleArgs ? queries.events.conversationEventByReplyId(singleArgs) : undefined),
-    { ttl: "1m" },
-  );
-  const permalinkWindow = $derived.by(() => {
-    const row = permalinkRowQuery.current;
-    if (eventArgs === undefined || row == null) return undefined;
-    return { ...eventArgs, start: { id: row.id, sortPath: row.sortPath } };
-  });
-
-  const _permalinkBackwardPrefetch = usePrefetch(() => ({
-    queries: permalinkWindow
-      ? getConversationEventPageQuery({
-          ...permalinkWindow,
-          dir: "backward",
-          limit: CONVERSATION_EVENTS_PAGE_SIZE / 2 + 1,
-        })
-      : undefined,
-    ttl: "1m",
-  }));
-
-  const _permalinkForwardPrefetch = usePrefetch(() => ({
-    queries: permalinkWindow
-      ? getConversationEventPageQuery({
-          ...permalinkWindow,
-          dir: "forward",
-          limit: CONVERSATION_EVENTS_PAGE_SIZE / 2,
-        })
-      : undefined,
+  usePostPrefetch(() => ({
+    active: postTarget !== undefined,
+    postId: postTarget?.postId,
+    replyId: postTarget?.replyId,
     ttl: "1m",
   }));
 
