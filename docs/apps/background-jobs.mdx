@@ -24,6 +24,33 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
 
+## Worker trace lifetimes
+
+Both job and notification workers are constructed under the root OpenTelemetry context. The
+`src/services/workerTelemetry.ts` adapter uses BullMQ's public telemetry interface to record
+`startStalledCheckTimer` without making it the active context for the recurring checker loop.
+Starting the loop inside that span retains the ended parent and lets Sentry's child-span collection
+grow on every check, including when the queue is idle. The adapter gives that loop a root context
+while preserving check scheduling, error handling, and telemetry for finite operations. It does
+not modify BullMQ or access its private methods.
+
+Keep each check's trace bounded. Preserve parenting within an individual job execution and the
+explicit enqueue-to-consumer span links carried in `job.data.traceContext`, including links from
+mutators and from jobs that enqueue subsequent jobs. Those identifier snapshots do not retain
+the producer's live span object.
+
+`src/services/workerTelemetry.test.ts` exercises BullMQ's actual recurring loop with a stubbed
+Redis command and Sentry enabled. It guards against finished checks accumulating under the startup
+span. Keep this test when upgrading BullMQ, its telemetry adapter, or Sentry; the startup operation
+name is the adapter's integration contract.
+
+For other long-lived work, detach the polling loop or subscription at the boundary where it is
+launched. Trace each finite iteration or delivered action separately. A span around a function
+that launches background work can outlive that function through inherited asynchronous context,
+even if the span itself ends. Constructor detachment alone does not protect against an SDK
+creating another active span before it launches its own loop. Verify retention across repeated
+iterations with the production span processor, alongside tests for trace links and shutdown.
+
 ## Registered jobs
 
 - `AddWaitlistContactToAttioAndLoops`

@@ -9,15 +9,10 @@ const workerMocks = vi.hoisted(() => {
   const Worker = vi.fn(function MockWorker() {
     return { close };
   });
-  const BullMQOtel = vi.fn(function MockBullMQOtel() {
-    return {};
-  });
-
-  return { BullMQOtel, close, Worker };
+  return { close, Worker };
 });
 
 vi.mock("bullmq", () => ({ Worker: workerMocks.Worker }));
-vi.mock("bullmq-otel", () => ({ BullMQOtel: workerMocks.BullMQOtel }));
 
 const REDIS_TEST_LAYER = Layer.succeed(RedisClientService, {
   _tag: "@reintersect/backend/redis/RedisClientService",

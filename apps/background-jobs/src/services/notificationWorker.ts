@@ -9,11 +9,11 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";
-import { BullMQOtel } from "bullmq-otel";
 import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
 import { DigestPayloadSchema } from "#lib/notifications/util";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
+import { createWorkerTelemetry } from "./workerTelemetry";
 import { runInRootTraceContext } from "./workerTraceContext";
 
 export interface NotificationQueueData {
@@ -100,7 +100,7 @@ export const makeNotificationWorker = <R>(
                   count: 5000,
                 },
                 concurrency: 10,
-                telemetry: new BullMQOtel("background-jobs-notifications"),
+                telemetry: createWorkerTelemetry("background-jobs-notifications"),
               },
             ),
         ),

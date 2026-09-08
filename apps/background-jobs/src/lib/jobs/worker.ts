@@ -1,9 +1,9 @@
 import type { MakeJobWorkerOptions, QueuedJob } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Worker } from "bullmq";
-import { BullMQOtel } from "bullmq-otel";
 import { Effect, Option, type Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { createWorkerTelemetry } from "#services/workerTelemetry";
 import { runInRootTraceContext } from "#services/workerTraceContext";
 import { createJobProcessor, processQueuedJob } from "./processor";
 
@@ -39,7 +39,7 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
               concurrency: 10,
               removeOnComplete: { count: 1000 },
               removeOnFail: { count: 5000 },
-              telemetry: new BullMQOtel(`background-jobs-${id}`),
+              telemetry: createWorkerTelemetry(`background-jobs-${id}`),
               ...options,
             }),
         ),
