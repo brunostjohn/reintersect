@@ -366,6 +366,18 @@ handed to a reader in a later frame. A memo that outlives its flush wedges hover
 because the row upgrade that reflows the list runs the frame *after* the scroll-end reconcile, and
 a parked pointer produces no further `mouseenter` to correct the stale answer.
 
+## Row visibility
+
+`useRowVisibility()` exposes the current scroll element through `root`. Its pooled observers
+require both intersection and the configured `intersectionRatio` threshold before reporting a row
+as visible, and release empty pools when their last target detaches.
+
+Reply read tracking requires half the reply or half the scroll viewport height to be visible,
+whichever is smaller. The dashboard measures both heights and uses
+`0.5 * min(1, viewportHeight / replyHeight)` as the intersection threshold. A `ResizeObserver`
+updates that threshold when reply content or the scroll viewport changes size. Read tracking
+uses zero overscan and remains gated on row interactivity.
+
 ## Build, typecheck, test
 
 | Task | Command |

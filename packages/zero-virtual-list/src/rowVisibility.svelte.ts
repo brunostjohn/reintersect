@@ -30,6 +30,10 @@ export class RowVisibility {
     this.#getRoot = getRoot;
   }
 
+  get root() {
+    return this.#getRoot();
+  }
+
   #pool(rootMargin: string, threshold: number) {
     const key = `${rootMargin}|${threshold}`;
     const root = this.#getRoot();
@@ -41,7 +45,11 @@ export class RowVisibility {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) callbacks.get(entry.target)?.(entry.isIntersecting);
+        for (const entry of entries) {
+          callbacks.get(entry.target)?.(
+            entry.isIntersecting && entry.intersectionRatio >= threshold,
+          );
+        }
       },
       { root, rootMargin, threshold },
     );
@@ -69,8 +77,14 @@ export class RowVisibility {
     pool.observer.observe(target);
 
     return () => {
+      const key = `${rootMargin}|${threshold}`;
+      const current = this.#pools.get(key) ?? pool;
       pool.callbacks.delete(target);
-      pool.observer.unobserve(target);
+      current.observer.unobserve(target);
+      if (pool.callbacks.size === 0) {
+        current.observer.disconnect();
+        this.#pools.delete(key);
+      }
     };
   }
 }

@@ -40,6 +40,7 @@ class CommentReadObserverStore {
   #rowVisibility = useRowVisibility();
   #inViewport = $state(false);
   #target = $state<HTMLElement | null>(null);
+  #visibilityThreshold = $state(0.5);
   #enabled;
   #lastSeenTime;
   #watermarkComplete;
@@ -105,8 +106,27 @@ class CommentReadObserverStore {
 
     $effect(() => {
       if (!this.#loaded) return;
+      if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
+      if (!this.#rowVisibility) return;
 
-      // Only create the viewport observer if we haven't seen the reply, and remove it after
+      const target = this.#target;
+      const root = this.#rowVisibility.root ?? target.ownerDocument.documentElement;
+      const updateThreshold = () => {
+        const { height } = target.getBoundingClientRect();
+        const viewportHeight = root.clientHeight;
+        this.#visibilityThreshold =
+          height > 0 && viewportHeight > 0 ? 0.5 * Math.min(1, viewportHeight / height) : 0.5;
+      };
+      const resizeObserver = new ResizeObserver(updateThreshold);
+      resizeObserver.observe(target);
+      resizeObserver.observe(root);
+      updateThreshold();
+
+      return () => resizeObserver.disconnect();
+    });
+
+    $effect(() => {
+      if (!this.#loaded) return;
       if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
       if (!this.#rowVisibility) return;
 
@@ -115,7 +135,7 @@ class CommentReadObserverStore {
         (visible) => {
           this.#inViewport = visible;
         },
-        { rootMargin: "0px", threshold: 0.5 },
+        { rootMargin: "0px", threshold: this.#visibilityThreshold },
       );
     });
 

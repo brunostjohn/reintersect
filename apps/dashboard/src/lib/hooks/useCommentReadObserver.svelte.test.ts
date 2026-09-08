@@ -6,8 +6,14 @@ import { useCommentReadObserver } from "./useCommentReadObserver.svelte";
 const watermark = vi.hoisted(() => ({ lastSeenTime: 0, complete: true }));
 const threadWatermark = vi.hoisted(() => ({ lastSeenTime: 0 }));
 const readMarkQueue = vi.hoisted(() => ({ report: vi.fn() }));
+const resizeObserver = vi.hoisted(() => ({
+  callback: undefined as (() => void) | undefined,
+  observe: vi.fn(),
+  disconnect: vi.fn(),
+}));
 const rowVisibility = vi.hoisted(() => {
   const visibility = {
+    root: undefined as HTMLElement | undefined,
     callback: undefined as ((visible: boolean) => void) | undefined,
     observe: vi.fn(),
   };
@@ -77,10 +83,26 @@ describe("useCommentReadObserver", () => {
     readMarkQueue.report.mockClear();
     rowVisibility.callback = undefined;
     rowVisibility.observe.mockClear();
+    rowVisibility.root = document.createElement("div");
+    Object.defineProperty(rowVisibility.root, "clientHeight", { value: 800, configurable: true });
+    resizeObserver.callback = undefined;
+    resizeObserver.observe.mockClear();
+    resizeObserver.disconnect.mockClear();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class RecordingResizeObserver {
+        constructor(callback: () => void) {
+          resizeObserver.callback = callback;
+        }
+        observe = resizeObserver.observe;
+        disconnect = resizeObserver.disconnect;
+      },
+    );
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it("marks a reply seen when the watermark already covers it", () => {
@@ -165,7 +187,7 @@ describe("useCommentReadObserver", () => {
     second.cleanup();
   });
 
-  it("does not report a row that never reaches the visibility threshold", () => {
+  it("does not report a row outside the visible scroll area", () => {
     const { cleanup, observer } = mountObserver({ id: "below-threshold", createdAt: 100 });
     const detach = observer.attachment(document.createElement("div"));
     flushSync();
@@ -209,6 +231,61 @@ describe("useCommentReadObserver", () => {
       createdAt: 100,
       repliesToId: null,
     });
+
+    detach?.();
+    cleanup();
+  });
+
+  it.each([
+    { id: "short-reply", height: 200, threshold: 0.5, repliesToId: null },
+    { id: "tall-reply", height: 2000, threshold: 0.2, repliesToId: null },
+    { id: "tall-subreply", height: 2000, threshold: 0.2, repliesToId: "root" },
+  ])("requires half the smaller height for $id", ({ id, height, threshold, repliesToId }) => {
+    const { cleanup, observer } = mountObserver({ id, createdAt: 100 }, repliesToId);
+    const target = document.createElement("div");
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, height));
+    const detach = observer.attachment(target);
+    flushSync();
+
+    expect(rowVisibility.observe).toHaveBeenLastCalledWith(target, expect.any(Function), {
+      rootMargin: "0px",
+      threshold,
+    });
+    expect(readMarkQueue.report).not.toHaveBeenCalled();
+
+    rowVisibility.callback?.(true);
+    flushSync();
+    expect(readMarkQueue.report).toHaveBeenCalledWith({ id, createdAt: 100, repliesToId });
+    expect(resizeObserver.disconnect).toHaveBeenCalled();
+
+    detach?.();
+    cleanup();
+  });
+
+  it("recalculates when reply content or the scroll viewport resizes", () => {
+    const { cleanup, observer } = mountObserver({ id: "resized-reply", createdAt: 100 });
+    const target = document.createElement("div");
+    const bounds = vi.spyOn(target, "getBoundingClientRect");
+    bounds.mockReturnValue(new DOMRect(0, 0, 600, 200));
+    const detach = observer.attachment(target);
+    flushSync();
+
+    bounds.mockReturnValue(new DOMRect(0, 0, 600, 2000));
+    resizeObserver.callback?.();
+    flushSync();
+    expect(rowVisibility.observe).toHaveBeenLastCalledWith(target, expect.any(Function), {
+      rootMargin: "0px",
+      threshold: 0.2,
+    });
+
+    Object.defineProperty(rowVisibility.root, "clientHeight", { value: 600 });
+    resizeObserver.callback?.();
+    flushSync();
+    expect(rowVisibility.observe).toHaveBeenLastCalledWith(target, expect.any(Function), {
+      rootMargin: "0px",
+      threshold: 0.15,
+    });
+    expect(readMarkQueue.report).not.toHaveBeenCalled();
 
     detach?.();
     cleanup();
