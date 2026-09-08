@@ -133,7 +133,7 @@
       });
     }
 
-    const query = queries.posts.thisPost({ postId: target.postId });
+    const query = queries.posts.reference({ postId: target.postId });
     return resolveCachedOrComplete({
       read: (options) => zero.run(query, options),
       resolve: (post) => {
