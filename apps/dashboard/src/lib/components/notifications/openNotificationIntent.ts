@@ -8,12 +8,14 @@ interface OpenNotificationIntentOptions {
   currentOrganizationId: string;
   intent: NotificationNavigationIntent;
   queryClient: QueryClient;
+  replaceState?: boolean;
 }
 
 export const openNotificationIntent = async ({
   currentOrganizationId,
   intent,
   queryClient,
+  replaceState = true,
 }: OpenNotificationIntentOptions) => {
   if (intent.organizationId !== currentOrganizationId) {
     await auth.organization.setActive({
@@ -23,7 +25,7 @@ export const openNotificationIntent = async ({
     await queryClient.refetchQueries({ queryKey: ["authContext"] });
   }
 
-  await goto(intent.targetPath, { replaceState: true });
+  await goto(intent.targetPath, { replaceState });
   analytics.capture("notification_opened", {
     notification_id: intent.notificationId,
     notification_type: intent.notificationType,

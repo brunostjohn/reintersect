@@ -255,6 +255,10 @@ Analytics failures cannot fail persistence or delivery.
 
 Notification navigation carries ID, type and originating channel through a validated intent.
 The shared dashboard navigation function captures `notification_opened` after successful navigation.
+Ordinary same-workspace notification-feed clicks invoke that function directly and push a history
+entry, without visiting `/open-notification`. The anchor retains its resolver URL for modified
+clicks and new tabs; cross-workspace activation also retains the resolver. Resolver navigation
+replaces its temporary history entry. Keep mark-read behavior and open-event ownership separate.
 Notification center, toast, browser, desktop and Web Push use distinct channels; focused-client
 service-worker messages preserve `web_push` just like newly opened windows. Missing correlation
 or invalid channels do not produce an open event. Notification content and target URLs are excluded

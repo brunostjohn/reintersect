@@ -36,6 +36,7 @@
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
+  import { useNotificationClick } from "$lib/components/notifications/useNotificationClick";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { useZero } from "$lib/components/zero";
@@ -54,6 +55,7 @@
   const { notification, previousNotification, nextNotification, onStatusChange }: Props = $props();
 
   const authContext = useAuthContext();
+  const openNotification = useNotificationClick();
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
@@ -234,7 +236,10 @@
   <a
     class="contents"
     href={toNotificationOpenPath({ organizationId: authContext.orgId, origin: DASHBOARD_URL, redirectUrl: notification.redirectUrl, notificationId: notification.id, notificationType: notification.notificationType, channel: "notification_center" })}
-    onclick={markRead}
+    onclick={(event) => {
+      markRead();
+      openNotification(event);
+    }}
   >
     {@render contents()}
   </a>
