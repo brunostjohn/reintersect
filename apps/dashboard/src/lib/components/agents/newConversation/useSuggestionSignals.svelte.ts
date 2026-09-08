@@ -24,6 +24,8 @@ import { codingRepositoriesQueryOptions, recentActivityQueryOptions } from "./su
 export const POST_HYDRATION_LIMIT = 20;
 export const RECENT_SEARCHES_LIMIT = 10;
 
+const SUGGESTION_QUERY_OPTIONS = { ttl: "2m" } as const;
+
 type UnfinishedParticipantRow = QueryResultType<typeof queries.ai.unfinishedConversations>[number];
 export type UnfinishedConversation = NonNullable<UnfinishedParticipantRow["conversation"]>;
 
@@ -47,15 +49,22 @@ class SuggestionSignals {
 
   readonly #unfinished = useZeroQuery(
     () => queries.ai.unfinishedConversations({ since: this.#since }),
-    () => ({ ttl: "5m" }),
+    SUGGESTION_QUERY_OPTIONS,
   );
-  readonly #favourites = useZeroQuery(() => queries.favourites.mine());
-  readonly #unread = useZeroQuery(() => queries.posts.myUnreadActivity());
-  readonly #decisions = useZeroQuery(() => queries.posts.myActionOwnerDecisions());
-  readonly #searches = useZeroQuery(() => queries.searches({ limit: RECENT_SEARCHES_LIMIT }));
-  readonly #circles = useZeroQuery(() => queries.circles.myCircles());
-  readonly #workspaceIntegrations = useZeroQuery(() =>
-    queries.integrations.workspaceIntegrations({}),
+  readonly #favourites = useZeroQuery(() => queries.favourites.mine(), SUGGESTION_QUERY_OPTIONS);
+  readonly #unread = useZeroQuery(() => queries.posts.myUnreadActivity(), SUGGESTION_QUERY_OPTIONS);
+  readonly #decisions = useZeroQuery(
+    () => queries.posts.myActionOwnerDecisions(),
+    SUGGESTION_QUERY_OPTIONS,
+  );
+  readonly #searches = useZeroQuery(
+    () => queries.searches({ limit: RECENT_SEARCHES_LIMIT }),
+    SUGGESTION_QUERY_OPTIONS,
+  );
+  readonly #circles = useZeroQuery(() => queries.circles.myCircles(), SUGGESTION_QUERY_OPTIONS);
+  readonly #workspaceIntegrations = useZeroQuery(
+    () => queries.integrations.workspaceIntegrations({}),
+    SUGGESTION_QUERY_OPTIONS,
   );
 
   readonly #recentActivity = createQuery(() => recentActivityQueryOptions(this.#auth.memberId));
@@ -95,10 +104,12 @@ class SuggestionSignals {
       POST_HYDRATION_LIMIT,
     ),
   );
-  readonly #posts = useZeroQuery(() =>
-    this.#hydrationPostIds.length === 0
-      ? undefined
-      : queries.posts.recent({ postIds: this.#hydrationPostIds }),
+  readonly #posts = useZeroQuery(
+    () =>
+      this.#hydrationPostIds.length === 0
+        ? undefined
+        : queries.posts.recent({ postIds: this.#hydrationPostIds }),
+    SUGGESTION_QUERY_OPTIONS,
   );
   readonly #postById = $derived(
     new Map(
@@ -245,13 +256,15 @@ class SuggestionSignals {
   readonly #zeroSettled = (query: { complete: boolean; error: unknown }) =>
     query.complete || query.error !== undefined;
 
-  readonly #loading = $derived(this.#unfinished.loading);
-  readonly #settled = $derived(
-    this.#zeroSettled(this.#unfinished) &&
-      !this.#recentActivity.isPending &&
-      !(this.#repositoriesEnabled && this.#repositories.isPending) &&
+  readonly #continuityReady = $derived(
+    this.#unfinished.complete && this.#unfinished.error === undefined,
+  );
+  readonly #startersSettled = $derived(
+    !(
+      this.#recentActivity.isPending ||
+      (this.#repositoriesEnabled && this.#repositories.isPending)
+    ) &&
       (this.#hydrationPostIds.length === 0 || this.#zeroSettled(this.#posts)) &&
-      this.#zeroSettled(this.#favourites) &&
       this.#zeroSettled(this.#unread) &&
       this.#zeroSettled(this.#decisions) &&
       this.#zeroSettled(this.#searches) &&
@@ -283,12 +296,12 @@ class SuggestionSignals {
     return this.#githubConnected;
   }
 
-  get loading() {
-    return this.#loading;
+  get continuityReady() {
+    return this.#continuityReady;
   }
 
-  get settled() {
-    return this.#settled;
+  get startersSettled() {
+    return this.#startersSettled;
   }
 }
 

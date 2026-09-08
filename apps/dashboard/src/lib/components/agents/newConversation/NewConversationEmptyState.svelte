@@ -11,12 +11,11 @@
   import { testIdProps } from "$lib/utils";
   import ContinuitySection from "./ContinuitySection.svelte";
   import { dealStarters, localDateKey, rankUnfinishedConversations, STARTER_POOL } from "./engine";
-  import NewConversationSkeleton from "./NewConversationSkeleton.svelte";
   import StarterSection from "./StarterSection.svelte";
   import { useStarterMemory } from "./useStarterMemory.svelte";
   import { useSuggestionSignals } from "./useSuggestionSignals.svelte";
 
-  const SETTLE_TIMEOUT_MS = 1000;
+  const STARTER_WAIT_MS = 1000;
 
   interface Props {
     core: ConversationCore;
@@ -38,16 +37,16 @@
     memory.rollDay(today);
   });
 
-  let settleTimedOut = $state(false);
+  let starterWaitExpired = $state(false);
   let deal = $state.raw<ReadonlyArray<DealtStarter> | null>(null);
   let impressedDealKey = $state<string | null>(null);
   let shown = $state(false);
 
-  const ready = $derived(!signals.loading && (signals.settled || settleTimedOut));
+  const startersReady = $derived(signals.startersSettled || starterWaitExpired);
 
   const ranked = $derived(
     rankUnfinishedConversations({
-      rows: signals.candidates,
+      rows: signals.continuityReady ? signals.candidates : [],
       favouriteIds: signals.favouriteIds,
       memory: memory.current,
       now: mountedAt,
@@ -97,14 +96,14 @@
 
   $effect(() => {
     const timeout = setTimeout(() => {
-      settleTimedOut = true;
-    }, SETTLE_TIMEOUT_MS);
+      starterWaitExpired = true;
+    }, STARTER_WAIT_MS);
 
     return () => clearTimeout(timeout);
   });
 
   $effect(() => {
-    if (!ready || deal !== null) return;
+    if (!startersReady || deal !== null) return;
 
     untrack(dealNow);
   });
@@ -121,13 +120,13 @@
   });
 
   $effect(() => {
-    if (!ready || shown) return;
+    if (shown || !(showContinuity || showStarters || showProviderHint)) return;
 
     shown = true;
     analytics.capture("empty_state_shown", {
       kind: "agents_new_conversation",
-      continuity_count: ranked.rows.length,
-      starter_count: startersHidden ? 0 : (deal?.length ?? 0),
+      continuity_count: showContinuity ? ranked.rows.length : 0,
+      starter_count: showStarters ? (deal?.length ?? 0) : 0,
     });
   });
 
@@ -202,54 +201,50 @@
   };
 
   const showContinuity = $derived(ranked.rows.length > 0);
-  const showProviderHint = $derived(startersHidden && !showContinuity);
+  const showProviderHint = $derived(signals.continuityReady && startersHidden && !showContinuity);
 </script>
 
 <div class="flex flex-col gap-8" {...testIdProps("agentNewEmptyState")}>
-  {#if !ready}
-    <NewConversationSkeleton />
-  {:else}
-    {#if showContinuity}
-      <div class="motion-reduce:animate-none animate-message-reveal">
-        <ContinuitySection
-          rows={ranked.rows}
-          conversationById={signals.conversationById}
-          hasMore={ranked.hasMore}
-          onOpen={openRow}
-          onDismiss={dismissRow}
-        />
-      </div>
-    {/if}
+  {#if showContinuity}
+    <div class="motion-reduce:animate-none animate-message-reveal">
+      <ContinuitySection
+        rows={ranked.rows}
+        conversationById={signals.conversationById}
+        hasMore={ranked.hasMore}
+        onOpen={openRow}
+        onDismiss={dismissRow}
+      />
+    </div>
+  {/if}
 
-    {#if showStarters && deal !== null}
-      <div
-        class="motion-reduce:animate-none animate-message-reveal"
-        style:animation-delay={showContinuity ? "80ms" : "0ms"}
-      >
-        <StarterSection
-          starters={deal}
-          {dealKey}
-          alone={!showContinuity}
-          {githubHint}
-          onPick={pickStarter}
-          onDismiss={dismissStarter}
-          onShuffle={shuffle}
-        />
-      </div>
-    {/if}
+  {#if showStarters && deal !== null}
+    <div
+      class="motion-reduce:animate-none animate-message-reveal"
+      style:animation-delay={showContinuity ? "80ms" : "0ms"}
+    >
+      <StarterSection
+        starters={deal}
+        {dealKey}
+        alone={!showContinuity}
+        {githubHint}
+        onPick={pickStarter}
+        onDismiss={dismissStarter}
+        onShuffle={shuffle}
+      />
+    </div>
+  {/if}
 
-    {#if showProviderHint}
-      <p
-        class="px-1 text-[13px] text-muted-foreground motion-reduce:animate-none animate-message-reveal"
+  {#if showProviderHint}
+    <p
+      class="px-1 text-[13px] text-muted-foreground motion-reduce:animate-none animate-message-reveal"
+    >
+      <a
+        href={resolve("/settings/agents")}
+        class="underline underline-offset-4 transition-colors hover:text-foreground"
       >
-        <a
-          href={resolve("/settings/agents")}
-          class="underline underline-offset-4 transition-colors hover:text-foreground"
-        >
-          Connect a model provider
-        </a>
-        to see suggestions.
-      </p>
-    {/if}
+        Connect a model provider
+      </a>
+      to see suggestions.
+    </p>
   {/if}
 </div>

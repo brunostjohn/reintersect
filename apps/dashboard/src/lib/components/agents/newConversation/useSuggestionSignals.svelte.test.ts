@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
   });
 
   return {
+    queryOptions: vi.fn(),
     zeroQueries: {
       unfinished: settledQuery(),
       favourites: settledQuery(),
@@ -50,7 +51,8 @@ vi.mock("@reintersect/zero", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: (getQuery: () => { stub: ZeroQueryStub } | undefined) => {
+  useZeroQuery: (getQuery: () => { stub: ZeroQueryStub } | undefined, options: unknown) => {
+    mocks.queryOptions(options);
     const query = getQuery();
 
     return query === undefined ? mocks.zeroQueries.posts : mocks.zeroQueries[query.stub];
@@ -78,16 +80,18 @@ vi.mock("@tanstack/svelte-query", () => ({
     options().stub === "recentActivity" ? mocks.recentActivity : mocks.repositories,
 }));
 
-const readSettled = () => {
-  const holder = $state({ settled: false });
+const readReadiness = () => {
+  const holder = $state({ startersSettled: false, continuityReady: false });
   const cleanup = $effect.root(() => {
-    holder.settled = useSuggestionSignals().settled;
+    const signals = useSuggestionSignals();
+    holder.startersSettled = signals.startersSettled;
+    holder.continuityReady = signals.continuityReady;
   });
 
   flushSync();
   cleanup();
 
-  return holder.settled;
+  return holder;
 };
 
 const loadQuery = (stub: ZeroQueryStub) => {
@@ -96,6 +100,7 @@ const loadQuery = (stub: ZeroQueryStub) => {
 };
 
 beforeEach(() => {
+  mocks.queryOptions.mockClear();
   for (const query of Object.values(mocks.zeroQueries)) {
     query.complete = true;
     query.loading = false;
@@ -108,31 +113,50 @@ beforeEach(() => {
   mocks.repositories.isPending = false;
 });
 
-test("settles once every suggestion query is complete", () => {
-  expect(readSettled()).toBe(true);
+test("readies both sections once every suggestion query is complete", () => {
+  expect(readReadiness()).toEqual({ startersSettled: true, continuityReady: true });
 });
 
-test("stays unsettled while favourites load", () => {
+test("bounds all eight suggestion query bindings to a two-minute Zero TTL", () => {
+  readReadiness();
+
+  expect(mocks.queryOptions).toHaveBeenCalledTimes(8);
+  expect(mocks.queryOptions.mock.calls.every(([options]) => options.ttl === "2m")).toBe(true);
+});
+
+test("does not block either section while favourites load", () => {
   loadQuery("favourites");
 
-  expect(readSettled()).toBe(false);
+  expect(readReadiness()).toEqual({ startersSettled: true, continuityReady: true });
+});
+
+test("does not block starters while continuity loads", () => {
+  loadQuery("unfinished");
+
+  expect(readReadiness()).toEqual({ startersSettled: true, continuityReady: false });
+});
+
+test("does not reveal continuity after a failed query", () => {
+  mocks.zeroQueries.unfinished.error = new Error("continuity unavailable");
+
+  expect(readReadiness()).toEqual({ startersSettled: true, continuityReady: false });
 });
 
 test("stays unsettled while circles load", () => {
   loadQuery("circles");
 
-  expect(readSettled()).toBe(false);
+  expect(readReadiness()).toEqual({ startersSettled: false, continuityReady: true });
 });
 
 test("stays unsettled while workspace integrations load", () => {
   loadQuery("workspaceIntegrations");
 
-  expect(readSettled()).toBe(false);
+  expect(readReadiness().startersSettled).toBe(false);
 });
 
 test("treats an errored recent searches query as settled", () => {
   loadQuery("searches");
   mocks.zeroQueries.searches.error = new Error("searches unavailable");
 
-  expect(readSettled()).toBe(true);
+  expect(readReadiness().startersSettled).toBe(true);
 });

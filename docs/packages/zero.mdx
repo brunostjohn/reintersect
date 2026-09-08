@@ -146,6 +146,26 @@ validated against the post inside the mutator.
 
 ### New conversation suggestions
 
+The sidebar's **New Agent** link mounts `NewConversationPrefetches` only during hover/focus intent.
+It reuses `useSuggestionSignals`, the same data-only owner used by the `/agents` page, instead of
+duplicating query arguments or mounting the suggestion UI. This warms seven initial Zero queries,
+the dependent recent-post query (up to 20 IDs), recent activity, and coding repositories when the
+existing feature/connection gates allow them. It does not deal starters, modify suggestion memory,
+or emit suggestion impressions. Other agent links and global transcript preloads are unchanged.
+
+The eight Zero bindings use a two-minute TTL. Ending intent destroys the speculative owner;
+normal binding retention and shared consumers still govern when the materializations detach.
+Recent-activity and repository requests retain their existing TanStack query keys, stale times,
+and authenticated request paths. Keep the local-day continuity boundary in the shared hook so
+hover and navigation resolve the same query identity.
+
+The page has no shared suggestion skeleton. Continuity renders only after its Zero query completes
+without error; provisional cached rows are not a loading fallback. Starters settle independently of
+continuity and favourites, with a one-second maximum wait before dealing from available signals.
+Once dealt, later query arrivals do not reshuffle the cards. The existing `empty_state_shown` event
+fires once when the first section or provider hint becomes visible, counting only content visible
+at that point; later sections do not produce another page impression.
+
 `queries.ai.unfinishedConversations({ since })` feeds the empty state on `/agents`. It walks the
 caller's `memberAgentConversationParticipant` rows newer than `since` (an epoch-millis filter the
 dashboard pins to the start of the local day minus fourteen days, so the hash stays stable per

@@ -5,6 +5,7 @@
   import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { NewConversationLink } from "$lib/components/agents/newConversation";
   import { useFavourites } from "$lib/components/favourites";
   import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
   import AgentsError from "$lib/components/ui/sidebar/agents/AgentsError.svelte";
@@ -91,15 +92,10 @@
               page.state.activeAgentConversationId === undefined}
         >
           {#snippet child({ props })}
-            <a
-              href={resolve("/agents")}
-              {...props}
-              data-sveltekit-preload-code="viewport"
-              onclick={closeMobileSidebar}
-            >
+            <NewConversationLink {...props} onclick={closeMobileSidebar}>
               <Plus />
               <span>New {agentNoun.title}</span>
-            </a>
+            </NewConversationLink>
           {/snippet}
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
