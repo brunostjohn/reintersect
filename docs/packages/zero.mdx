@@ -114,6 +114,19 @@ Splitting a small relation into a shared query is a tradeoff, not an automatic o
 query-processing work against extra subscriptions and cold-loading dependencies. Zero already
 deduplicates synced rows across overlapping results; a split does not inherently reduce wire data.
 
+### Notification preloads
+
+The sidebar Home link warms `getInitialNotificationsPageQuery()` on hover/focus, with a two-minute
+TTL and release when intent ends. `AppPrefetches` does not keep the list mounted globally. The
+visible notification list still owns its page queries, and unread badges keep their independent
+count source.
+
+Notification items warm post/reply, direct-message, circle, or agent destinations while the
+virtualizer marks their rows interactive. Downgrading or unmounting a row releases its ownership;
+preloads and dependent materializations use a one-minute TTL, subject to normal shared-view
+retention. Let Zero deduplicate overlapping queries. Do not keep a session-wide visited-URL set:
+it prevents later row upgrades and remounts from warming a destination after TTL expiry.
+
 ### Decision citations
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning

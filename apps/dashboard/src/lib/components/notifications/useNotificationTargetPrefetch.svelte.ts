@@ -12,20 +12,8 @@ import { DASHBOARD_URL } from "$lib/constants";
 import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
 import { resolveNotificationPrefetchTarget } from "./notificationTarget";
 
-const prefetchedUrls = new Set<string>();
-
 export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | null | undefined) => {
-  const armedUrl = $derived.by(() => {
-    const url = getRedirectUrl();
-    if (!url || prefetchedUrls.has(url)) return undefined;
-    return url;
-  });
-  const target = $derived(resolveNotificationPrefetchTarget(armedUrl, DASHBOARD_URL));
-
-  $effect(() => {
-    if (armedUrl === undefined || target === undefined) return;
-    prefetchedUrls.add(armedUrl);
-  });
+  const target = $derived(resolveNotificationPrefetchTarget(getRedirectUrl(), DASHBOARD_URL));
 
   const postTarget = $derived(target?.kind === "post" ? target : undefined);
   const dmTarget = $derived(target?.kind === "dm" ? target : undefined);
@@ -42,8 +30,9 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     ttl: "1m",
   }));
 
-  const targetPostQuery = useZeroQuery(() =>
-    postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined,
+  const targetPostQuery = useZeroQuery(
+    () => (postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined),
+    { ttl: "1m" },
   );
   const eventArgs = $derived.by(() => {
     const teamId = targetPostQuery.current?.teamId;
@@ -67,8 +56,9 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     ttl: "1m",
   }));
 
-  const permalinkRowQuery = useZeroQuery(() =>
-    singleArgs ? queries.events.conversationEventByReplyId(singleArgs) : undefined,
+  const permalinkRowQuery = useZeroQuery(
+    () => (singleArgs ? queries.events.conversationEventByReplyId(singleArgs) : undefined),
+    { ttl: "1m" },
   );
   const permalinkWindow = $derived.by(() => {
     const row = permalinkRowQuery.current;
@@ -122,8 +112,12 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     ttl: "1m",
   }));
 
-  const circleQuery = useZeroQuery(() =>
-    circleTarget ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug }) : undefined,
+  const circleQuery = useZeroQuery(
+    () =>
+      circleTarget
+        ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug })
+        : undefined,
+    { ttl: "1m" },
   );
 
   useCircleFeedPrefetch({

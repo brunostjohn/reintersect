@@ -9,8 +9,11 @@
   import { page } from "$app/state";
   import { useZeroQuery } from "$lib/components/zero";
   import { useUnreadCounts } from "$lib/hooks";
+  import NotificationsPrefetch from "$lib/prefetches/NotificationsPrefetch.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
   const unread = useUnreadCounts();
+  const notificationIntent = usePrefetchIntent();
   const unreadNotificationLabel = $derived(
     unread.notifications >= 100 ? "99+" : String(unread.notifications),
   );
@@ -55,6 +58,10 @@
   ]);
 </script>
 
+{#if notificationIntent.active}
+  <NotificationsPrefetch />
+{/if}
+
 <Sidebar.Group>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
@@ -74,7 +81,12 @@
                   <span>{item.title}</span>
                 </button>
               {:else if item.url}
-                <a href={item.url} {...props} onclick={closeMobileSidebar}>
+                <a
+                  href={item.url}
+                  {...props}
+                  onclick={closeMobileSidebar}
+                  {@attach item.url === "/" ? notificationIntent.attach : undefined}
+                >
                   <item.icon />
                   <span>{item.title}</span>
                 </a>
