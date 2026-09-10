@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { getContext } from "svelte";
+  import { getContext, untrack } from "svelte";
   import {
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
@@ -8,9 +8,9 @@
   import { getContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocation.js";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
-  import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
   import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
-  import { cn } from "#lib/utils.js";
+  import { IsPhone } from "#lib/hooks/index.js";
+  import ActionSheet from "./ActionSheet.svelte";
 
   type Side = "top" | "bottom" | "left" | "right";
   type Align = "start" | "center" | "end";
@@ -36,6 +36,7 @@
   }
 
   interface Props {
+    mobileAccessibleLabel?: string;
     // Refs & children
     children?: Snippet;
     child?: Snippet<[ChildSnippetProps]>;
@@ -127,6 +128,7 @@
   }
 
   let {
+    mobileAccessibleLabel,
     // Refs & children
     children,
     child,
@@ -218,6 +220,8 @@
   }: Props = $props();
 
   const contextOrDropdown = whichOne();
+  const phone = untrack(() => (mobileAccessibleLabel === undefined ? undefined : new IsPhone()));
+  const mobileSheet = $derived(mobileAccessibleLabel !== undefined && phone?.current);
   const contextMenuInvocation = getContextMenuInvocationState();
 
   const ctx = getContext<{ triggerElement: HTMLDivElement | null }>(
@@ -225,11 +229,23 @@
   );
 
   const onInteractOutsideCtx = getContext<
-    (...args: Parameters<NonNullable<Props["onInteractOutside"]>>) => void | undefined
+    ((...args: Parameters<NonNullable<Props["onInteractOutside"]>>) => void) | undefined
   >(onInteractOutsideContextKey);
 </script>
 
-{#if contextOrDropdown === "dropdownMenu"}
+{#if mobileSheet && mobileAccessibleLabel}
+  <ActionSheet
+    title={mobileAccessibleLabel}
+    onOpenAutoFocus={contextOrDropdown === "dropdownMenu"
+      ? (dropdownOnOpenAutoFocus ?? onOpenAutoFocus)
+      : (contextMenuOnOpenAutoFocus ?? onOpenAutoFocus)}
+    onCloseAutoFocus={contextOrDropdown === "dropdownMenu"
+      ? (dropdownOnCloseAutoFocus ?? onCloseAutoFocus)
+      : (contextMenuOnCloseAutoFocus ?? onCloseAutoFocus)}
+  >
+    {@render children?.()}
+  </ActionSheet>
+{:else if contextOrDropdown === "dropdownMenu"}
   <Dropdown.Content
     bind:ref={dropdownRef}
     alignOffset={dropdownAlignOffset ?? alignOffset}
@@ -270,7 +286,7 @@
   </Dropdown.Content>
 {/if}
 
-{#if contextOrDropdown === "contextMenu"}
+{#if !mobileSheet && contextOrDropdown === "contextMenu"}
   <ContextMenu.Content
     bind:ref={contextMenuRef}
     alignOffset={contextMenuAlignOffset ?? alignOffset}

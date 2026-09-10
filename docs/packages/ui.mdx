@@ -35,6 +35,31 @@ The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) 
 
 ### Context-aware dropdown context menus
 
+Give `DropdownContextMenu.Content` a `mobileAccessibleLabel` to present an action list as a bottom
+sheet below the phone breakpoint (768px). The label names a visually hidden title for screen readers; wider screens retain the
+dropdown or context menu. Choose this option when mounting the content. Both `Root` and
+`ContextRoot` own the sheet's open state, so dismissal and action selection release the same
+row-pinning state as desktop menus. The sheet retains that state through its closing animation.
+Dismissal and ordinary actions restore focus to the trigger without scrolling. If an action moves focus into another surface, closing the sheet preserves that destination focus.
+
+The sheet supports `Item`, `Separator`, `Group`, `GroupHeading`, and `ContextOnly`.
+`Sub` choices open tall nested drawers with the standard handle and a back button.
+The parent remains open underneath; dismissing or swiping down the nested drawer returns to it.
+Set `Sub.mobileTitle` to label the option screen and `SubContent.mobileDescription` for optional
+explanatory text shown only in the mobile drawer. `RadioGroup` and `RadioItem` use native
+radio inputs within these screens. Items become native buttons with
+44px minimum height, keep their disabled and mode-specific selection behavior, and close by
+default. `closeOnSelect={false}` keeps the sheet open. Use `Item.deferSelectUntilClosed` for the Invite redirect, which must release the outgoing modal state before navigation. Other actions remain immediate, including modal actions, clipboard, and native Share. The sheet uses the standard drawer surface and handle, with swipe, backdrop, and Escape
+dismissal, scrolling, and safe-area padding. Downward gestures may start over the actions; scrollable content keeps its normal scrolling until it reaches the top. It has no visible title or close button. Drawers disable animations, transitions, and page scaling
+when reduced motion is requested. Desktop positioning and custom `child`
+rendering are not used by the sheet; ordinary `children` define its action list.
+
+Conversation, reply, run, and circle-header menus share this presentation. Sidebar menus retain their existing presentation. Their sharing actions stay directly
+accessible, with native sharing omitted on unsupported browsers. Keep a conditional group's
+separator inside that group when another group always follows it, and keep the delete separator
+with the optional delete action. Reply/Edit live in the reply action row; phone reactions remain
+in the reply footer. Destructive actions use red text and icons in both themes.
+
 `DropdownContextMenu.Root` provides a per-instance invocation snapshot to its descendants.
 `DropdownContextMenu.Area` records the invoked element, trigger boundary, and any non-collapsed
 text selection contained by that boundary and intersected by a right-click or touch/pen long-press.

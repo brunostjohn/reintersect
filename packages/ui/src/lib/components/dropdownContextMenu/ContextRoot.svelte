@@ -5,6 +5,7 @@
   import { contextMenuInvocationContextKey } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
   import { createContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte.js";
   import { ContextMenu } from "#lib/components/ui/index.js";
+  import { setMenuOpenState } from "./actionSheet";
 
   interface Props {
     children?: Snippet;
@@ -17,6 +18,17 @@
 
   const contextMenuInvocation = createContextMenuInvocationState();
   setContext(contextMenuInvocationContextKey, contextMenuInvocation);
+
+  setMenuOpenState({
+    dropdownOpen: false,
+    get contextMenuOpen() {
+      return open;
+    },
+    close: () => {
+      open = false;
+      onOpenChange?.(false);
+    },
+  });
 </script>
 
 <ContextMenu.Root bind:open {dir} {onOpenChange}>

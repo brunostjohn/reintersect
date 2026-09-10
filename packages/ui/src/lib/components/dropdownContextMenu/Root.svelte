@@ -24,6 +24,7 @@
   import { createContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte.js";
   import DropdownMenuContext from "#lib/components/dropdownContextMenu/utils/DropdownMenuContext.svelte";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { setMenuOpenState } from "./actionSheet";
 
   interface Props {
     children?: Snippet;
@@ -72,6 +73,16 @@
     closeDropdown();
     closeContextMenu();
   };
+
+  setMenuOpenState({
+    get dropdownOpen() {
+      return dropdownOpen;
+    },
+    get contextMenuOpen() {
+      return contextMenuOpen;
+    },
+    close: closeMenu,
+  });
 
   const menuRegistration = { close: closeMenu };
 

@@ -2,8 +2,11 @@
   import type { Snippet } from "svelte";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { cn } from "#lib/utils.js";
+  import { useActionSheet } from "./actionSheet";
 
   const contextOrDropdown = whichOne();
+  const sheet = useActionSheet();
 
   interface Props {
     children?: Snippet;
@@ -20,7 +23,13 @@
   }: Props = $props();
 </script>
 
-{#if contextOrDropdown === "contextMenu"}
+{#if sheet}
+  <p
+    class={cn("px-3 py-1 text-sm text-muted-foreground", contextOrDropdown === "contextMenu" ? (contextMenuClass ?? className) : (dropdownClass ?? className))}
+  >
+    {@render children?.()}
+  </p>
+{:else if contextOrDropdown === "contextMenu"}
   <ContextMenu.GroupHeading class={contextMenuClass ?? className}>
     {@render children?.()}
   </ContextMenu.GroupHeading>
