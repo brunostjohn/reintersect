@@ -2,9 +2,11 @@
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import type { CircleNotificationMute } from "$lib/hooks";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
+
+  const phone = new IsPhone();
 
   interface Props {
     teamId: string;
@@ -44,8 +46,9 @@
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content
+    mobileAccessibleLabel="Circle actions"
+    onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
     dropdownAlign="end"
-    onCloseAutoFocus={(event) => event.preventDefault()}
   >
     <CircleActions
       {slug}

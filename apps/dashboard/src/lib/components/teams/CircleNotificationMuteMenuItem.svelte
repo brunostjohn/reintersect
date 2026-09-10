@@ -54,20 +54,22 @@
     {/if}
     <span class="min-w-0 flex-1">
       <span class="block">Unmute</span>
-      <span class="block text-[11px] leading-[1.4] text-muted-foreground">
+      <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
         {muteDescription}
       </span>
     </span>
   </DropdownContextMenu.Item>
 {:else}
-  <DropdownContextMenu.Sub>
+  <DropdownContextMenu.Sub mobileTitle="Mute">
     <DropdownContextMenu.SubTrigger>
       {#if showIcon}
         <BellOff class="mr-2 size-4" />
       {/if}
       <span>Mute</span>
     </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent>
+    <DropdownContextMenu.SubContent
+      mobileDescription="Pause alerts from this circle, including mentions."
+    >
       {#each CIRCLE_NOTIFICATION_MUTE_OPTIONS as option (option.preset)}
         {#if option.preset === "indefinite"}
           <DropdownContextMenu.Separator />

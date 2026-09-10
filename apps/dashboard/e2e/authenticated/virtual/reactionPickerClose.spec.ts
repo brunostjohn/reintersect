@@ -12,7 +12,7 @@ test("reaction picker keeps its position while closing", async ({ virtualPage })
   await expect(reply).toBeVisible();
   await reply.hover();
 
-  const addReactionButton = reply.locator("button:has(.lucide-smile-plus)").first();
+  const addReactionButton = reply.getByRole("button", { name: "Add reaction", exact: true });
   await expect(addReactionButton).toBeVisible();
   await addReactionButton.click();
 
@@ -33,7 +33,7 @@ test("reaction picker keeps its position while closing", async ({ virtualPage })
 
   const closingPicker = virtualPage.locator('[data-popover-content][data-state="closed"]');
   await expect(closingPicker).toHaveCount(1);
-  await expect(addReactionButton).toBeHidden();
+  await expect(addReactionButton).toHaveAttribute("aria-expanded", "false");
 
   const closingPosition = await picker.boundingBox();
   expect(closingPosition).not.toBeNull();

@@ -18,7 +18,7 @@ interface DeleteCurrentPostOptions {
 }
 
 export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
-  const moreOptionsButton = page.getByRole("button", { name: "More options", exact: true });
+  const moreOptionsButton = page.locator("svelte=PostActionsDropdown");
   const deleteMenuItem = page.getByRole("menuitem", { name: "Delete conversation", exact: true });
 
   await moreOptionsButton.click();

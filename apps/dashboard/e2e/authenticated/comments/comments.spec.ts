@@ -178,7 +178,6 @@ test.describe
       await expect(ellipsis).toBeVisible();
       await ellipsis.click();
 
-      await userPage.getByRole("menuitem", { name: "Share…" }).click();
       await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
       await expect(userPage.getByRole("menuitem", { name: "Delete reply" })).not.toBeVisible();
 
@@ -345,7 +344,7 @@ test.describe
 
       const parentReply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
       await parentReply.hover();
-      await parentReply.locator(".lucide-reply").click();
+      await parentReply.getByRole("button", { name: "Reply", exact: true }).click();
 
       const threadComposer = adminPage.locator("svelte=CreateNewThreadReply");
       const sendButton = threadComposer.getByTestId("sendReplyButton");

@@ -37,9 +37,7 @@ test.describe("Editing comments", () => {
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await reply.hover();
 
-    const ellipsis = reply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     await expect(editor).toBeVisible();
@@ -76,9 +74,7 @@ test.describe("Editing comments", () => {
 
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await reply.hover();
-    const ellipsis = reply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");
@@ -112,9 +108,7 @@ test.describe("Editing comments", () => {
 
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await reply.hover();
-    const ellipsis = reply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     await expect(editor).toBeVisible();
@@ -151,9 +145,7 @@ test.describe("Editing comments", () => {
 
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await reply.hover();
-    const ellipsis = reply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     await expect(editor).toBeVisible();
@@ -199,13 +191,12 @@ test.describe("Editing comments", () => {
     await expect(reply).toBeVisible();
     await reply.hover();
 
+    await expect(reply.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+
     const ellipsis = reply.getByTestId("replyMoreOptions");
     await expect(ellipsis).toBeVisible();
     await ellipsis.click();
 
-    await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
-
-    await userPage.getByRole("menuitem", { name: "Share…" }).click();
     await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
 
     await userPage.keyboard.press("Escape");
@@ -226,9 +217,7 @@ test.describe("Editing comments", () => {
 
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await reply.hover();
-    const ellipsis = reply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");
@@ -276,9 +265,7 @@ test.describe("Editing comments", () => {
       .first();
     await subreply.hover();
 
-    const ellipsis = subreply.getByTestId("replyMoreOptions");
-    await ellipsis.click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await subreply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");

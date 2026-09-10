@@ -5,7 +5,6 @@
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Link from "@lucide/svelte/icons/link";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import Share2 from "@lucide/svelte/icons/share-2";
   import Square from "@lucide/svelte/icons/square";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { createId } from "@paralleldrive/cuid2";
@@ -102,31 +101,11 @@
   };
 </script>
 
-<DropdownContextMenu.Content>
+<DropdownContextMenu.Content mobileAccessibleLabel="Run actions">
   <DropdownContextMenu.Item closeOnSelect onSelect={() => void goto(runPath)}>
     <ArrowUpRight class="mr-2 size-4" />
     Open
   </DropdownContextMenu.Item>
-
-  <DropdownContextMenu.Sub>
-    <DropdownContextMenu.SubTrigger>
-      <Share2 class="mr-2 size-4" />
-      Share…
-    </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent>
-      <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
-        <Link class="mr-2 size-4" />
-        Copy link
-      </DropdownContextMenu.Item>
-      <SharePermalinkMenuItem
-        label="Share via…"
-        getShareData={() => ({
-          title: `${agentNoun.title} run`,
-          url: `${window.location.origin}${runPath}`,
-        })}
-      />
-    </DropdownContextMenu.SubContent>
-  </DropdownContextMenu.Sub>
 
   {#if canStop}
     <DropdownContextMenu.Item closeOnSelect onSelect={onStop}>
@@ -146,6 +125,20 @@
     </DropdownContextMenu.Item>
   {/if}
 
+  <DropdownContextMenu.Separator />
+  <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
+    <Link class="mr-2 size-4" />
+    Copy link
+  </DropdownContextMenu.Item>
+  <SharePermalinkMenuItem
+    label="Share run"
+    getShareData={() => ({
+      title: `${agentNoun.title} run`,
+      url: `${window.location.origin}${runPath}`,
+    })}
+  />
+
+  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item closeOnSelect onSelect={toggleMute}>
     {#if isMuted}
       <Bell class="mr-2 size-4" />

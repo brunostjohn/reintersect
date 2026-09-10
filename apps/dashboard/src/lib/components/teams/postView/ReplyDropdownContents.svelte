@@ -5,12 +5,9 @@
   import Bot from "@lucide/svelte/icons/bot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import ReplyIcon from "@lucide/svelte/icons/reply";
-  import Share2 from "@lucide/svelte/icons/share-2";
   import Trash from "@lucide/svelte/icons/trash";
   import { getReplyPermalink } from "@reintersect/effect/schema";
-  import { DropdownContextMenu } from "@reintersect/ui";
+  import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -20,16 +17,16 @@
   import { useThreadNotificationMute } from "$lib/hooks";
   import { getReplyShareData } from "$lib/sharing";
 
+  const phone = new IsPhone();
+
   interface Props {
     reply: ConversationEventReply;
     isSubReply?: boolean;
     teamSlug: string;
-    onReplySelect: () => void;
     onDelete: () => void;
-    onEdit: () => void;
   }
 
-  const { reply, isSubReply = false, teamSlug, onReplySelect, onDelete, onEdit }: Props = $props();
+  const { reply, isSubReply = false, teamSlug, onDelete }: Props = $props();
 
   const auth = useAuthContext();
   const decisions = usePostDecisionState();
@@ -49,7 +46,6 @@
 
   const isAuthor = $derived(reply.author?.user?.id === auth.userId);
   const canDelete = $derived(isAuthor);
-  const canEdit = $derived(isAuthor);
 
   const rootReplyId = $derived(isSubReply && reply.repliesToId ? reply.repliesToId : reply.id);
 
@@ -74,22 +70,31 @@
   onkeyupcapture={rememberAlt}
 />
 
-<DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+<DropdownContextMenu.Content
+  mobileAccessibleLabel="Reply actions"
+  onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
+>
   <RichContentContextMenuItems />
 
-  {#if canEdit}
-    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
-      <Pencil class="mr-2 size-4" />
-      Edit
-    </DropdownContextMenu.Item>
-  {/if}
-  <DropdownContextMenu.Item onSelect={onReplySelect} closeOnSelect>
-    <ReplyIcon class="mr-2 size-4" />
-    Reply{isSubReply ? " to this thread" : ""}
+  <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
+    <LinkIcon class="mr-2 size-4" />
+    Copy link
   </DropdownContextMenu.Item>
+  <SharePermalinkMenuItem
+    label="Share reply"
+    getShareData={() =>
+      getReplyShareData({
+        origin: window.location.origin,
+        parentReplyId: isSubReply ? reply.repliesToId : undefined,
+        postId: reply.postId,
+        replyId: reply.id,
+        teamSlug,
+      })}
+  />
+
+  <DropdownContextMenu.Separator />
 
   {#if decisions.enabled || executeIntent.enabled}
-    <DropdownContextMenu.Separator />
     {#if decisions.enabled}
       <DropdownContextMenu.Item
         closeOnSelect
@@ -126,34 +131,8 @@
         {/if}
       </DropdownContextMenu.Item>
     {/if}
+    <DropdownContextMenu.Separator />
   {/if}
-
-  <DropdownContextMenu.Separator />
-  <DropdownContextMenu.Sub>
-    <DropdownContextMenu.SubTrigger>
-      <Share2 class="mr-2 size-4" />
-      Share…
-    </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent>
-      <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
-        <LinkIcon class="mr-2 size-4" />
-        Copy link
-      </DropdownContextMenu.Item>
-      <SharePermalinkMenuItem
-        label="Share via…"
-        getShareData={() =>
-          getReplyShareData({
-            origin: window.location.origin,
-            parentReplyId: isSubReply ? reply.repliesToId : undefined,
-            postId: reply.postId,
-            replyId: reply.id,
-            teamSlug,
-          })}
-      />
-    </DropdownContextMenu.SubContent>
-  </DropdownContextMenu.Sub>
-
-  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!notificationMute.isReady || notificationMute.isPending}

@@ -36,8 +36,6 @@ test.describe("Post link sharing", () => {
 
     await postPreview.getByRole("button", { name: "More options", exact: true }).click();
 
-    // Open the Share submenu and click "Copy link"
-    await adminPage.getByRole("menuitem", { name: "Share…" }).click();
     await adminPage.getByRole("menuitem", { name: "Copy link" }).click();
 
     // Read the clipboard

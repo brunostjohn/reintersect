@@ -162,7 +162,6 @@ test.describe("Editing posts", () => {
 
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
 
-    await userPage.getByRole("menuitem", { name: "Share…" }).click();
     await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
 
     await userPage.keyboard.press("Escape");
@@ -231,8 +230,7 @@ test.describe("Editing posts", () => {
     await editor.getByRole("button", { name: "Save" }).click();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
     await expect(userPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(userPage.getByText("(edited)")).toBeVisible();
 

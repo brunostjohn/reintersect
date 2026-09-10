@@ -30,7 +30,6 @@
 <DropdownContextMenu.RadioGroup value={selectedMode}>
   <DropdownContextMenu.RadioItem
     value="all"
-    closeOnSelect={false}
     disabled={notificationMode === undefined || updateNotificationMode.isPending}
     textValue="All activity"
     onSelect={() => void setMode("all")}
@@ -39,7 +38,7 @@
       <span class="grid w-full grid-cols-[minmax(0,1fr)_14px] items-start gap-2">
         <span class="min-w-0">
           <span class="block">All activity</span>
-          <span class="block text-[11px] leading-[1.4] text-muted-foreground">
+          <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
             Every post and reply
           </span>
         </span>
@@ -52,7 +51,6 @@
 
   <DropdownContextMenu.RadioItem
     value="relevant"
-    closeOnSelect={false}
     disabled={notificationMode === undefined || updateNotificationMode.isPending}
     textValue="Relevant activity"
     onSelect={() => void setMode("relevant")}
@@ -61,7 +59,7 @@
       <span class="grid w-full grid-cols-[minmax(0,1fr)_14px] items-start gap-2">
         <span class="min-w-0">
           <span class="block">Relevant activity</span>
-          <span class="block text-[11px] leading-[1.4] text-muted-foreground">
+          <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
             Mentions and posts you follow
           </span>
         </span>

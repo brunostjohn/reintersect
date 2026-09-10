@@ -5,16 +5,16 @@
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Bot from "@lucide/svelte/icons/bot";
   import Check from "@lucide/svelte/icons/check";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
-  import Share2 from "@lucide/svelte/icons/share-2";
   import Trash from "@lucide/svelte/icons/trash";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { conversationPath, getConversationPermalink } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
-  import { DropdownContextMenu } from "@reintersect/ui";
+  import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -31,6 +31,8 @@
     useStartPostDecision,
   } from "$lib/hooks";
   import { getConversationShareData } from "$lib/sharing";
+
+  const phone = new IsPhone();
 
   interface Props {
     currentActivityId: string | null;
@@ -65,6 +67,8 @@
   );
 
   const isAuthor = $derived(post.author?.user?.id === auth.userId);
+  const canEdit = $derived(isAuthor && onEdit !== undefined);
+
   const canInviteHere = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const invitePath = $derived(
     `${resolve("/settings/workspace/invites")}?invite=true&landing=${encodeURIComponent(
@@ -118,6 +122,10 @@
     source: "dropdown",
     onOpenDialog: () => onExecute?.(),
   }));
+  const hasConversationActions = $derived(
+    decisionsFeatureFlag.flagValue || (executeIntent.enabled && onExecute !== undefined),
+  );
+
   const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
   let altHeld = $state(false);
   const rememberAlt = (event: PointerEvent | KeyboardEvent) => {
@@ -131,18 +139,48 @@
   onkeyupcapture={rememberAlt}
 />
 
-<DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+<DropdownContextMenu.Content
+  mobileAccessibleLabel="Conversation actions"
+  onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
+>
   <RichContentContextMenuItems />
 
-  {#if isAuthor && onEdit}
+  {#if canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
       Edit
     </DropdownContextMenu.Item>
+    <DropdownContextMenu.Separator />
   {/if}
 
-  {#if decisionsFeatureFlag.flagValue || (executeIntent.enabled && onExecute)}
-    <DropdownContextMenu.Separator />
+  <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
+    <LinkIcon class="mr-2 size-4" />
+    Copy link
+  </DropdownContextMenu.Item>
+  <SharePermalinkMenuItem
+    label="Share conversation"
+    getShareData={() =>
+      getConversationShareData({
+        origin: window.location.origin,
+        postId: post.id,
+        teamSlug,
+        title: conversationTitle,
+      })}
+  />
+  {#if canInviteHere}
+    <DropdownContextMenu.Item
+      closeOnSelect
+      deferSelectUntilClosed
+      onSelect={() => void goto(invitePath)}
+    >
+      <UserPlus class="mr-2 size-4" />
+      Invite people
+      <ChevronRight class="ml-auto size-4" aria-hidden="true" />
+    </DropdownContextMenu.Item>
+  {/if}
+
+  <DropdownContextMenu.Separator />
+  {#if hasConversationActions}
     {#if decisionsFeatureFlag.flagValue}
       <DropdownContextMenu.Item
         closeOnSelect
@@ -178,44 +216,9 @@
         {/if}
       </DropdownContextMenu.Item>
     {/if}
+    <DropdownContextMenu.Separator />
   {/if}
 
-  <DropdownContextMenu.Separator />
-  <DropdownContextMenu.Sub>
-    <DropdownContextMenu.SubTrigger>
-      <Share2 class="mr-2 size-4" />
-      Share…
-    </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent>
-      <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
-        <LinkIcon class="mr-2 size-4" />
-        Copy link
-      </DropdownContextMenu.Item>
-      <SharePermalinkMenuItem
-        label="Share via…"
-        getShareData={() =>
-          getConversationShareData({
-            origin: window.location.origin,
-            postId: post.id,
-            teamSlug,
-            title: conversationTitle,
-          })}
-      />
-      {#if canInviteHere}
-        <DropdownContextMenu.Item closeOnSelect onSelect={() => void goto(invitePath)}>
-          <UserPlus class="mr-2 size-4" />
-          Invite people…
-        </DropdownContextMenu.Item>
-        <DropdownContextMenu.Group>
-          <DropdownContextMenu.GroupHeading
-            >Links don't grant access</DropdownContextMenu.GroupHeading
-          >
-        </DropdownContextMenu.Group>
-      {/if}
-    </DropdownContextMenu.SubContent>
-  </DropdownContextMenu.Sub>
-
-  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!readState.canToggle}

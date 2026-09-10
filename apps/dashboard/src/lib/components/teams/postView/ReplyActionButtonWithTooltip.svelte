@@ -8,9 +8,17 @@
     onClick?: () => void;
     buttonProps?: Record<string, unknown>;
     live?: boolean;
+    mobile?: boolean;
   }
 
-  const { icon: Icon, tooltip, onClick, buttonProps = {}, live = true }: Props = $props();
+  const {
+    icon: Icon,
+    tooltip,
+    onClick,
+    buttonProps = {},
+    live = true,
+    mobile = false,
+  }: Props = $props();
 
   const triggerId = $derived(typeof buttonProps.id === "string" ? buttonProps.id : undefined);
 </script>
@@ -20,7 +28,10 @@
     {...props}
     variant="ghost"
     size="sm"
-    class="size-8 p-1 text-muted-foreground hover:text-primary md:size-6"
+    class={mobile
+      ? "size-11 p-0 text-muted-foreground hover:text-primary lg:size-6"
+      : "size-8 p-1 text-muted-foreground hover:text-primary md:size-6"}
+    aria-label={tooltip}
   >
     <Icon class="!h-4 !w-4" />
   </Button>

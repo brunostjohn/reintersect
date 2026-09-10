@@ -1,5 +1,5 @@
 import type { ExecuteRun, RunPhase } from "./types";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentRunMenuItemsTest from "./AgentRunMenuItems.test.svelte";
@@ -93,10 +93,6 @@ const renderMenu = (phase: RunPhase, overrides: Record<string, unknown> = {}) =>
 
 const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
 
-const openShareSubmenu = async () => {
-  await fireEvent.click(await screen.findByRole("menuitem", { name: "Share…" }));
-};
-
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -189,25 +185,20 @@ describe("AgentRunMenuItems", () => {
     expect(menuItem("Stop")).toBeNull();
   });
 
-  it("collapses sharing into one submenu", async () => {
+  it("keeps sharing actions directly accessible", async () => {
     renderMenu("settled", { memberId: VIEWER });
 
-    expect(menuItem("Copy link")).toBeNull();
-
-    await openShareSubmenu();
-
     expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
-    expect(menuItem("Share via…")).toBeTruthy();
+    expect(menuItem("Share run")).toBeTruthy();
   });
 
   it("hides the native share entry where the browser has no share sheet", async () => {
     state.nativeShare = false;
 
     renderMenu("settled", { memberId: VIEWER });
-    await openShareSubmenu();
 
     expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
-    expect(menuItem("Share via…")).toBeNull();
+    expect(menuItem("Share run")).toBeNull();
   });
 
   it("offers to mute a run nobody has muted yet", async () => {

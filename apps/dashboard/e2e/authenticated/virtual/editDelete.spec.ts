@@ -46,17 +46,21 @@ const visibleOwnDmMessage = async (page: Page, excludeKey?: string) => {
   return found.jsonValue() as Promise<string>;
 };
 
-const visibleParentReplyId = async (page: Page) => {
+const nearbyParentReplyId = async (page: Page) => {
   const found = await page.waitForFunction(
     () => {
       const main = document.getElementById("main-content");
       if (!main) return null;
       const bounds = main.getBoundingClientRect();
-      for (const card of document.querySelectorAll('[id^="reply-"]')) {
-        const rect = card.getBoundingClientRect();
-        if (rect.top >= bounds.top + 60 && rect.top <= bounds.bottom - 320) return card.id;
-      }
-      return null;
+      const midpoint = (bounds.top + bounds.bottom) / 2;
+      const parents = [...main.querySelectorAll('[id^="reply-"]:not([id*="-subreply-"])')];
+      return (
+        parents.sort(
+          (left, right) =>
+            Math.abs(left.getBoundingClientRect().top - midpoint) -
+            Math.abs(right.getBoundingClientRect().top - midpoint),
+        )[0]?.id ?? null
+      );
     },
     undefined,
     { timeout: 20_000 },
@@ -148,21 +152,20 @@ test("thread: a subreply sent mid-thread in a huge conversation lands under its 
   await virtualPage.waitForTimeout(2000);
   await settleSurface(virtualPage);
 
-  const parentId = await visibleParentReplyId(virtualPage);
+  const parentId = await nearbyParentReplyId(virtualPage);
   const parent = virtualPage.locator(`[id="${parentId}"]`);
   const content = `E2E park subreply ${shortId()}`;
+  await parent.scrollIntoViewIfNeeded();
   await parent.hover({ position: { x: 120, y: 40 } });
-  await parent
-    .getByRole("button")
-    .filter({ has: virtualPage.locator(".lucide-reply") })
-    .first()
-    .click();
+  await parent.getByRole("button", { name: "Reply", exact: true }).click();
 
   const composer = virtualPage.locator("svelte=CreateNewThreadReply");
   await fillEditor({ locator: composer, text: content });
   await composer.getByTestId("sendReplyButton").click();
 
-  const subreply = virtualPage.locator('[id*="-subreply-"]').filter({ hasText: content });
+  const subreply = virtualPage
+    .locator(`[id^="${parentId}-subreply-"]`)
+    .filter({ hasText: content });
   await expect(subreply).toBeVisible({ timeout: 15_000 });
   await expect(parent).toBeVisible();
 

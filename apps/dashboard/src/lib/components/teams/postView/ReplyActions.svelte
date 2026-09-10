@@ -65,20 +65,20 @@
 
 <div
   class={cn(
-    "relative ml-auto flex shrink-0 items-center gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-3",
-    open ? "lg:flex" : "lg:hidden"
+    "relative ml-auto flex shrink-0 items-center gap-0 lg:gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-3",
+    !open && "lg:pointer-events-none lg:opacity-0 lg:focus-within:pointer-events-auto lg:focus-within:opacity-100"
   )}
 >
   <div class="hidden items-center gap-1 lg:flex">
+    {#if isOwnComment && onEdit}
+      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} {live} />
+    {/if}
     <ReplyActionButtonWithTooltip
       icon={ReplyIcon}
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
       onClick={onReplyClick}
       {live}
     />
-    {#if isOwnComment && onEdit}
-      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} {live} />
-    {/if}
     {#if live}
       <ReactionPicker
         bind:open={emojiPickerOpen}
@@ -99,17 +99,30 @@
       <ReplyActionButtonWithTooltip icon={SmilePlus} tooltip="Add reaction" live={false} />
     {/if}
   </div>
+  <div class="flex items-center gap-0 lg:hidden">
+    {#if isOwnComment && onEdit}
+      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} mobile {live} />
+    {/if}
+    <ReplyActionButtonWithTooltip
+      icon={ReplyIcon}
+      tooltip={isSubReply ? "Reply to Thread" : "Reply"}
+      onClick={onReplyClick}
+      mobile
+      {live}
+    />
+  </div>
   {#if live}
     <DropdownContextMenu.Button>
       {#snippet child({ props: dropdownProps })}
         <ReplyActionButtonWithTooltip
           icon={Ellipsis}
           tooltip="More options"
+          mobile
           buttonProps={mergeProps(testIdProps("replyMoreOptions"), dropdownProps)}
         />
       {/snippet}
     </DropdownContextMenu.Button>
   {:else}
-    <ReplyActionButtonWithTooltip icon={Ellipsis} tooltip="More options" live={false} />
+    <ReplyActionButtonWithTooltip icon={Ellipsis} tooltip="More options" mobile live={false} />
   {/if}
 </div>

@@ -136,13 +136,7 @@
       </div>
     </DropdownContextMenu.Area>
     {#if dropdownOpen || contextMenuOpen}
-      <ReplyDropdownContents
-        {reply}
-        onReplySelect={handleReplyClick}
-        onDelete={() => (deleteDialogOpen = true)}
-        onEdit={handleEdit}
-        {teamSlug}
-      />
+      <ReplyDropdownContents {reply} onDelete={() => (deleteDialogOpen = true)} {teamSlug} />
     {/if}
   </DropdownContextMenu.Root>
 </div>

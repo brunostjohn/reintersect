@@ -28,7 +28,8 @@ describe("ReplyActionButtonWithTooltip", () => {
   it("shows its tooltip after hovering with a mouse", async () => {
     render(ReplyActionButtonWithTooltipTestHost);
 
-    await fireEvent.pointerMove(screen.getByRole("button"), { pointerType: "mouse" });
+    const trigger = screen.getByRole("button", { name: "More options" });
+    await fireEvent.pointerMove(trigger, { pointerType: "mouse" });
     await vi.advanceTimersByTimeAsync(700);
 
     expect(screen.getByText("More options")).toBeInstanceOf(HTMLElement);

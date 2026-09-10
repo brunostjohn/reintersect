@@ -86,7 +86,7 @@
 
 <CircleNotificationMuteMenuItem {circleMute} showIcon />
 
-<DropdownContextMenu.Sub>
+<DropdownContextMenu.Sub mobileTitle="Notifications">
   <DropdownContextMenu.SubTrigger>
     <SlidersHorizontal class="mr-2 size-4" />
     <span>Notifications</span>

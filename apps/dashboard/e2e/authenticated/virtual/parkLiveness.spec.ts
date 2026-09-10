@@ -21,8 +21,7 @@ const VIEW_KEEPALIVE_WAIT_MS = 65_000;
 const editReply = async (page: Page, replyText: string, marker: string) => {
   const card = page.locator('[id^="reply-"]').filter({ hasText: replyText }).first();
   await card.hover();
-  await card.getByTestId("replyMoreOptions").click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
 
   const editor = card.getByRole("textbox");
   await expect(editor).toBeVisible();

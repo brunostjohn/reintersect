@@ -50,17 +50,16 @@ const mainScrollSlack = (page: Page) =>
 const openComposerOn = async (page: Page, replyText: string) => {
   const reply = page.getByText(replyText, { exact: true });
   await expect(reply).toBeVisible({ timeout: 20_000 });
+  await page.mouse.move(0, 0);
   const subreplyRow = reply.locator("xpath=ancestor::*[contains(@id, '-subreply-')][1]");
 
   if ((await subreplyRow.count()) === 0) {
-    await reply.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+    const parentRow = reply.locator("xpath=ancestor::*[starts-with(@id, 'reply-')][1]");
+    await reply.hover();
+    await parentRow.getByRole("button", { name: "Reply", exact: true }).click({ timeout: 10_000 });
   } else {
-    await subreplyRow.hover();
-    const replyButton = subreplyRow
-      .getByRole("button")
-      .filter({ has: page.locator(".lucide-reply") })
-      .first();
+    await reply.hover();
+    const replyButton = subreplyRow.getByRole("button", { name: "Reply to Thread", exact: true });
     await expect(replyButton).toBeVisible();
     await replyButton.click();
   }

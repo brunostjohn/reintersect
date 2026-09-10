@@ -350,8 +350,7 @@ test.describe("floating editor menus", () => {
     const { content: replyText } = await makeComment({ page: adminPage });
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: replyText }).first();
     await reply.hover();
-    await reply.getByTestId("replyMoreOptions").click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await reply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage
       .locator("svelte=EditCommentEditor")
@@ -388,8 +387,7 @@ test.describe("floating editor menus", () => {
       .filter({ hasText: subreplyFixture.content })
       .first();
     await subreply.hover();
-    await subreply.getByTestId("replyMoreOptions").click();
-    await adminPage.getByRole("menuitem", { name: "Edit" }).click();
+    await subreply.getByRole("button", { name: "Edit", exact: true }).click();
 
     const editor = adminPage
       .locator("svelte=EditCommentEditor")
