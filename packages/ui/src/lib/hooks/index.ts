@@ -6,6 +6,7 @@ import {
   setIsPhoneContext,
   useIsPhone,
 } from "#lib/hooks/is-mobile.svelte.js";
+import { KeyboardInset } from "#lib/hooks/keyboard-inset.svelte.js";
 import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
 import {
   type ActionFeedbackOptions,
@@ -36,6 +37,7 @@ export {
   IsMobile,
   IsPhone,
   IsTabletOrBelow,
+  KeyboardInset,
   setIsPhoneContext,
   UseClipboard,
   useActionFeedback,

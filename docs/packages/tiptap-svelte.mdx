@@ -25,14 +25,13 @@ The controller owns autofocus entirely: the underlying Editor is always construc
 
 State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener — the browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`; the controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
 
-Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload — callers that need content read `controller.getJSON()` themselves. Config fields `scrollMargin` and `scrollThreshold` are reactive getters; `type`, `editable`, extensions, and `placeholder` are fixed at creation:
+Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload — callers that need content read `controller.getJSON()` themselves. `type`, `editable`, extensions, and `placeholder` are fixed at creation.
 
-```ts
-const tiptap = createTiptap({
-  type: "posts",
-  scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
-});
-```
+Caret scrolling is owned by the editor's shared ancestor-scrolling handler. To include a composer's
+trailing controls when the caret reaches the end, attach `controller.scrollTarget` to the common
+wrapper containing that editor and its actions. The target belongs to that controller, so sibling
+title and body editors do not claim each other's controls. Keyboard-dependent layout space belongs
+at the scroll or dialog boundary through `KeyboardInset`.
 
 The package owns editor mechanics, not product persistence. `controller.restoreContent(content)` replaces the document without emitting an update event, so persistence layers can restore without feeding their own capture callbacks; the dashboard's local draft hooks (`useLocalEditorDraft`, `useLocalPostComposition` in `$lib/hooks`, described in `docs/architecture/local-editor-drafts.mdx`) build on it together with `onContentChangeSync`/`editor.on("update")` capture.
 

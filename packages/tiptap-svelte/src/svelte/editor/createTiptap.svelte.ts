@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { Attachment } from "svelte/attachments";
 import type { EditorDerivedRef } from "./editorDerived.svelte";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
 import { Editor } from "@tiptap/core";
@@ -11,11 +12,8 @@ import { isDocEmpty } from "./docStatus";
 import { editorDerived } from "./editorDerived.svelte";
 import { createEditorEventScheduler } from "./editorEventScheduler";
 import { getSvelteExtensions } from "./extensions";
-import {
-  bindReactiveEditorOptions,
-  DEFAULT_SCROLL_MARGIN,
-  DEFAULT_SCROLL_THRESHOLD,
-} from "./reactiveEditorOptions.svelte";
+import { scrollCaretIntoView } from "./scrollCaretIntoView";
+import { createTiptapScrollTarget } from "./tiptapScrollTarget";
 
 const DEFAULT_PLACEHOLDER = "Start typing or press '/' for commands...";
 
@@ -23,6 +21,7 @@ let editorSequence = 0;
 
 export class TiptapController {
   readonly imageGallery = new ImageGallery("editor");
+  readonly scrollTarget: Attachment<HTMLElement>;
   #editor: Editor;
   #type: ExtensionType;
   #editable: boolean;
@@ -40,8 +39,6 @@ export class TiptapController {
   constructor(config: TiptapConfig) {
     const contexts = new Map(getAllContexts());
     contexts.set(IMAGE_GALLERY_CONTEXT_KEY, this.imageGallery);
-    const scrollMargin = config.scrollMargin?.();
-    const scrollThreshold = config.scrollThreshold?.();
     const editorAttributes = config.editorClass ? { class: config.editorClass } : undefined;
     const { onPaste } = config;
 
@@ -59,9 +56,9 @@ export class TiptapController {
       injectCSS: false,
       editorProps: {
         attributes: editorAttributes,
-        scrollMargin: scrollMargin ?? DEFAULT_SCROLL_MARGIN,
-        scrollThreshold: scrollThreshold ?? DEFAULT_SCROLL_THRESHOLD,
         handlePaste: (_view, event) => onPaste?.(event) ?? false,
+        handleScrollToSelection: (view) =>
+          scrollCaretIntoView(view, this.#editor.storage.editorId.id),
       },
       extensions: [
         ...getSvelteExtensions({
@@ -96,6 +93,7 @@ export class TiptapController {
       onBlur: () => this.#scheduler.schedule(),
       onTransaction: () => this.#scheduler.schedule(),
     });
+    this.scrollTarget = createTiptapScrollTarget(this.#editor.storage.editorId.id);
 
     // Restores stay silent (no update event): initialization is not a content change, and an
     // emitting restore would invoke onContentChangeSync synchronously inside createTiptap(),
@@ -103,12 +101,6 @@ export class TiptapController {
     if (config.content) {
       this.#editor.commands.setContent(config.content, { emitUpdate: false });
     }
-
-    bindReactiveEditorOptions({
-      editor: this.#editor,
-      scrollMargin: config.scrollMargin,
-      scrollThreshold: config.scrollThreshold,
-    });
 
     onDestroy(() => {
       this.#destroyed = true;

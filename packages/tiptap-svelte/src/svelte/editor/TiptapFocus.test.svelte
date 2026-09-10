@@ -15,8 +15,6 @@
   let json: JSONContent | null = $state(null);
   let visible = $state(true);
   let replacementVisible = $state(false);
-  let scrollNoise = $state(0);
-  const configReads = { scrollMargin: 0 };
 
   const tiptap = createTiptap({
     type: "title",
@@ -25,10 +23,6 @@
     autofocus,
     // svelte-ignore state_referenced_locally -- create-time content seed
     content: initialContent,
-    scrollMargin: () => {
-      configReads.scrollMargin += 1;
-      return 80 + scrollNoise;
-    },
     // References a const declared below createTiptap on purpose: consumers wire capture
     // callbacks to later declarations, so an emitting restore during construction would crash
     // with a TDZ ReferenceError. Initial restores must stay silent.
@@ -42,10 +36,6 @@
   };
 
   export const contentChangeCount = () => contentChanges;
-  export const bumpUnrelatedConfigInput = () => {
-    scrollNoise += 1;
-  };
-  export const configReadCounts = () => ({ ...configReads });
   export const restore = (content: JSONContent | null) => tiptap.restoreContent(content);
 
   export const focusEditor = () => tiptap.editor.view.dom.dispatchEvent(new FocusEvent("focus"));

@@ -20,10 +20,6 @@ export interface TiptapConfig {
   /** Create-time only. Classes for the editable element itself. */
   editorClass?: string;
   content?: JSONContent | null;
-  /** Reactive getter. */
-  scrollMargin?: () => number | undefined;
-  /** Reactive getter. */
-  scrollThreshold?: () => number | undefined;
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;

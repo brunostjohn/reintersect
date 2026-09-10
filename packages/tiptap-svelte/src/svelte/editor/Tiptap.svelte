@@ -2,8 +2,9 @@
   import type { BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapController } from "./createTiptap.svelte";
-  import { cn, IsPhone } from "@reintersect/ui";
-  import { untrack } from "svelte";
+  import { cn, IsPhone, KeyboardInset } from "@reintersect/ui";
+  import { watch } from "runed";
+  import { tick, untrack } from "svelte";
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
@@ -33,6 +34,7 @@
   }: Props = $props();
 
   const isPhone = new IsPhone();
+  const keyboardInset = new KeyboardInset();
 
   let editorRoot: HTMLDivElement | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
@@ -78,6 +80,28 @@
     untrack(() => controller.attach(element));
     return () => controller.detach(element);
   };
+
+  const scrollSelection = () => {
+    if (isPhone.current && keyboardInset.scrollPadding > 0 && controller.isFocused) {
+      controller.editor.commands.scrollIntoView();
+    }
+  };
+
+  const scrollSelectionIntoView = () => {
+    if (!(isPhone.current && keyboardInset.scrollPadding > 0)) return;
+
+    void tick().then(() => {
+      scrollSelection();
+      editorRoot?.ownerDocument.defaultView?.requestAnimationFrame(scrollSelection);
+    });
+  };
+
+  watch(
+    () => isPhone.current && keyboardInset.scrollPadding > 0,
+    (keyboardIsOpen, keyboardWasOpen) => {
+      if (keyboardIsOpen && !keyboardWasOpen) scrollSelectionIntoView();
+    },
+  );
 </script>
 
 <div bind:this={editorRoot} {...rest} class="w-full {className}">
@@ -104,6 +128,7 @@
   <div
     bind:this={editorContainer}
     {@attach attachEditor}
+    onfocusin={scrollSelectionIntoView}
     class={cn(
       tiptapContentClass({
         compactProse,

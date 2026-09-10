@@ -10,6 +10,9 @@ vi.mock("@reintersect/ui", () => ({
   IsPhone: class MockIsPhone {
     current = false;
   },
+  KeyboardInset: class MockKeyboardInset {
+    scrollPadding = 0;
+  },
 }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
@@ -138,19 +141,6 @@ describe("Tiptap controller", () => {
 
     expect(component.isAttached()).toBe(true);
     expect(component.activeMountPoint()).toBe("replacement");
-  });
-
-  it("applies live scroll config without touching content", async () => {
-    const component = mountFocusHarness();
-    component.insertText("stay");
-    const before = component.configReadCounts();
-
-    flushSync(() => component.bumpUnrelatedConfigInput());
-    await Promise.resolve();
-    flushSync();
-
-    expect(component.editorText()).toBe("stay");
-    expect(component.configReadCounts().scrollMargin).toBeGreaterThan(before.scrollMargin);
   });
 
   it("restores content without emitting a content change", () => {

@@ -42,8 +42,6 @@
     type: "posts",
     placeholder: "/ for commands",
     ...(seed ? { content: seed.content } : {}),
-    scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
-    scrollThreshold: () => (isPhone.current ? keyboardInset + 120 : undefined),
     onEscapeStart: () => titleEditor.focus("end"),
   });
   // svelte-ignore state_referenced_locally
