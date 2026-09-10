@@ -38,3 +38,15 @@
     {/if}
   </DrawerPrimitive.Content>
 </DrawerPrimitive.Portal>
+
+<style>
+  @media (prefers-reduced-motion: reduce) {
+    :global([data-vaul-drawer]),
+    :global([data-vaul-overlay]) {
+      /* biome-ignore lint/complexity/noImportantStyles: Override Vaul animation selectors for reduced motion. */
+      animation: none !important;
+      /* biome-ignore lint/complexity/noImportantStyles: Vaul writes inline transitions during nested drawer gestures. */
+      transition: none !important;
+    }
+  }
+</style>

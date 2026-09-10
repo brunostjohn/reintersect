@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prefersReducedMotion } from "svelte/motion";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
 
   let {
@@ -9,4 +10,9 @@
   }: DrawerPrimitive.RootProps = $props();
 </script>
 
-<DrawerPrimitive.Root {shouldScaleBackground} bind:open bind:activeSnapPoint {...restProps} />
+<DrawerPrimitive.Root
+  shouldScaleBackground={shouldScaleBackground && !prefersReducedMotion.current}
+  bind:open
+  bind:activeSnapPoint
+  {...restProps}
+/>

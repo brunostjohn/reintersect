@@ -1,4 +1,4 @@
-import type { ResponsiveSurface } from "./";
+import type { ResponsiveSurface } from "./index";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ResponsiveAlertDialogTest from "./ResponsiveAlertDialog.test.svelte";

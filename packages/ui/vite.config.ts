@@ -44,6 +44,7 @@ if (!(process.env.KNIP_RUNNING || process.env.VITEST)) {
 export default defineConfig({
   test: {
     environment: "jsdom",
+    setupFiles: ["./vitest-setup.ts"],
     server: { deps: { inline: ["blobatar"] } },
     watch: false,
     testTimeout: 30_000,
