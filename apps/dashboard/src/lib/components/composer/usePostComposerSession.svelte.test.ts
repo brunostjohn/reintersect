@@ -2,7 +2,7 @@
 
 import type { PostPublication } from "./publishPost.svelte";
 import type { ComposerPersistence, ComposerPublicationAttempt, ComposerSource } from "./types";
-import { flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { composerState } from "./composerState.svelte";
 import PostComposerSessionHarness from "./PostComposerSessionHarness.test.svelte";
@@ -51,9 +51,10 @@ const publication = (options: {
   ...options,
 });
 
-const mountHarness = (persistence: ComposerPersistence) => {
+const mountHarness = (persistence: ComposerPersistence, autoFocus = true) => {
   const harness = mount(PostComposerSessionHarness, {
     props: {
+      autoFocus,
       persistence,
       finalizeClose: () => {
         mocks.finalizeClose();
@@ -87,6 +88,16 @@ afterEach(async () => {
 });
 
 describe("usePostComposerSession", () => {
+  it("does not focus an editor when automatic focus is disabled", async () => {
+    const { persistence } = createPersistence(null);
+    const harness = mountHarness(persistence, false);
+
+    await tick();
+    await Promise.resolve();
+
+    expect(harness.titleIsFocused()).toBe(false);
+  });
+
   it("keeps the composer open after client publication rejection", async () => {
     const { attempt, persistence } = createPersistence(null);
     mocks.publish.mockReturnValue(

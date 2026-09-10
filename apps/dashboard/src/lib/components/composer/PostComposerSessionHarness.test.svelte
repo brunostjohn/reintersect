@@ -4,16 +4,18 @@
   import { usePostComposerSession } from "./usePostComposerSession.svelte";
 
   interface Props {
+    autoFocus?: boolean;
     persistence: ComposerPersistence;
     finalizeClose: () => void;
   }
 
-  const { persistence, finalizeClose }: Props = $props();
+  const { autoFocus = true, persistence, finalizeClose }: Props = $props();
 
   const titleEditor = createTiptap({ type: "title", disableDefaultExtensions: true });
   const contentEditor = createTiptap({ type: "posts" });
   // svelte-ignore state_referenced_locally
   const composer = usePostComposerSession({
+    autoFocus,
     title: titleEditor,
     content: contentEditor,
     persistence,
@@ -24,6 +26,7 @@
   });
 
   export const submit = () => composer.submit();
+  export const titleIsFocused = () => titleEditor.isFocused;
 </script>
 
 <Tiptap controller={titleEditor} disableLinkBubbleMenu />

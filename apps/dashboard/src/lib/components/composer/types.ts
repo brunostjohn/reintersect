@@ -65,6 +65,7 @@ export interface SimilarSearchOutcome {
 }
 
 export interface PostComposerSessionOptions extends ComposerEditors {
+  autoFocus: boolean;
   persistence: ComposerPersistence;
   selectedCircle: () => ComposerCircle | undefined;
   similarSearchOutcome: () => SimilarSearchOutcome;

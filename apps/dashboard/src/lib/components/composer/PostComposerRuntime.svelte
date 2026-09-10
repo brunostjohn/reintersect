@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { KeyboardInset } from "@reintersect/ui";
   import type { queries } from "@reintersect/zero";
   import type { ResolvedComposerSource } from "./types";
   import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
@@ -17,7 +18,7 @@
 
   interface Props {
     source: ResolvedComposerSource;
-    keyboardInset: number;
+    keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
     finalizeClose: () => void;
   }
@@ -64,6 +65,7 @@
     auth,
   });
   const composer = usePostComposerSession({
+    autoFocus: !isPhone.current,
     title: titleEditor,
     content: contentEditor,
     persistence,

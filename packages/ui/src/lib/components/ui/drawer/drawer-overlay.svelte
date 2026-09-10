@@ -11,6 +11,9 @@
 
 <DrawerPrimitive.Overlay
   bind:ref
-  class={cn("fixed inset-0 z-50 bg-black/40 dark:bg-black/80", className)}
+  class={cn(
+    "fixed inset-0 z-50 bg-black/40 motion-reduce:!animate-none motion-reduce:!transition-none dark:bg-black/80",
+    className
+  )}
   {...restProps}
 />

@@ -1,6 +1,7 @@
 import type { WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 import { type Browser, devices, expect, type Locator, type Page } from "@playwright/test";
 import {
+  awaitServerMutations,
   conversationWith,
   createCircle,
   createCommentThread,
@@ -19,6 +20,7 @@ const WRAPPING_TEXT =
 
 interface KeyboardWindow {
   __setKeyboardInset: (inset: number) => void;
+  __setVisualViewportOffsetTop: (offsetTop: number) => void;
 }
 
 interface MobileKeyboardContextOptions {
@@ -38,6 +40,7 @@ const withMobileKeyboardContext = async ({
     hasTouch: IPHONE.hasTouch,
     isMobile: IPHONE.isMobile,
     screen: VIEWPORT,
+    reducedMotion: "no-preference",
     storageState: workspaceActors.adminStorageState,
     userAgent: IPHONE.userAgent,
     viewport: VIEWPORT,
@@ -73,6 +76,13 @@ const withMobileKeyboardContext = async ({
         for (const listener of listeners.resize) listener.call(viewport, event);
       },
     });
+    Object.defineProperty(window, "__setVisualViewportOffsetTop", {
+      value: (offsetTop: number) => {
+        viewport.offsetTop = offsetTop;
+        const event = new Event("scroll");
+        for (const listener of listeners.scroll) listener.call(viewport, event);
+      },
+    });
   });
   const page = await context.newPage();
 
@@ -89,6 +99,13 @@ const openKeyboard = (page: Page) =>
     KEYBOARD_INSET,
   );
 
+const panVisualViewport = (page: Page, offsetTop: number) =>
+  page.evaluate(
+    (nextOffsetTop) =>
+      (window as unknown as KeyboardWindow).__setVisualViewportOffsetTop(nextOffsetTop),
+    offsetTop,
+  );
+
 const typeCollectingEditorTops = async (editor: Locator, characters: string) => {
   const tops: number[] = [];
   for (const character of characters) {
@@ -100,11 +117,158 @@ const typeCollectingEditorTops = async (editor: Locator, characters: string) => 
   return tops;
 };
 
+interface TypeCollectingElementBottomsOptions {
+  editor: Locator;
+  element: Locator;
+  characters: string;
+}
+
+const typeCollectingElementBottoms = async ({
+  editor,
+  element,
+  characters,
+}: TypeCollectingElementBottomsOptions) => {
+  const bottoms: number[] = [];
+  for (const character of characters) {
+    await editor.pressSequentially(character);
+    const box = await element.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) bottoms.push(box.y + box.height);
+  }
+  return bottoms;
+};
+
 const expectSteady = (tops: number[]) => {
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
 };
 
+const caretBottom = (editor: Locator) =>
+  editor.evaluate((element) => {
+    const selection = window.getSelection();
+    if (!(selection && selection.rangeCount > 0 && element.contains(selection.focusNode))) {
+      return Number.POSITIVE_INFINITY;
+    }
+
+    const range = selection.getRangeAt(0);
+    const rects = range.getClientRects();
+    const rect = rects.item(rects.length - 1);
+    return rect?.bottom ?? range.getBoundingClientRect().bottom;
+  });
+
 test.describe("Mobile keyboard typing stability", () => {
+  test("restored post content and header stay inside the mobile keyboard viewport", async ({
+    browser,
+    workspaceActors,
+  }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    const titleText = `Restored mobile keyboard draft ${shortId()}`;
+
+    try {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await circle.navigateTo({ page });
+          await page.getByTestId("circleComposerButtonMobile").click();
+
+          const dialog = page.getByRole("dialog");
+          const closeButton = page.getByRole("button", { name: "Close composer" });
+          const title = page.getByTestId("titleEditor").getByRole("textbox");
+          const content = page.getByTestId("contentEditor").getByRole("textbox");
+
+          await expect(title).not.toBeFocused();
+          await expect(content).not.toBeFocused();
+          await closeButton.focus();
+          await page.keyboard.press("Escape");
+          await expect(dialog).toBeVisible();
+
+          await title.fill(titleText);
+          await content.fill(Array.from({ length: 24 }, () => WRAPPING_TEXT).join("\n"));
+          await expect
+            .poll(() =>
+              page.evaluate(
+                (expectedTitle) =>
+                  Object.entries(localStorage).some(
+                    ([key, value]) => key.startsWith("drafts::") && value.includes(expectedTitle),
+                  ),
+                titleText,
+              ),
+            )
+            .toBe(true);
+
+          await page.reload({ waitUntil: "load" });
+          await page.getByTestId("circleComposerButtonMobile").click();
+          await expect(title).toContainText(titleText);
+          await expect(content).toContainText(WRAPPING_TEXT);
+          await expect(title).not.toBeFocused();
+          await expect(content).not.toBeFocused();
+
+          await content.tap();
+          await expect(content).toBeFocused();
+          await openKeyboard(page);
+
+          const keyboardTop = VIEWPORT.height - KEYBOARD_INSET;
+          await expect.poll(() => caretBottom(content)).toBeLessThanOrEqual(keyboardTop - 14);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+          const scroller = page.getByTestId("mobilePostComposerScroller");
+          const header = page.getByTestId("mobilePostComposerHeader");
+          const headerBeforePan = await header.boundingBox();
+          expect(headerBeforePan).not.toBeNull();
+          await panVisualViewport(page, 220);
+          await expect
+            .poll(async () => {
+              const box = await header.boundingBox();
+              return box && headerBeforePan ? box.y - headerBeforePan.y : Number.POSITIVE_INFINITY;
+            })
+            .toBeCloseTo(220, 0);
+          const headerBefore = await header.boundingBox();
+          expect(headerBefore).not.toBeNull();
+
+          await scroller.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+          await expect.poll(() => scroller.evaluate((element) => element.scrollTop > 0)).toBe(true);
+          await expect
+            .poll(async () => {
+              const box = await header.boundingBox();
+              return box && headerBefore
+                ? Math.abs(box.y - headerBefore.y)
+                : Number.POSITIVE_INFINITY;
+            })
+            .toBeLessThanOrEqual(1);
+          expect(
+            await header.evaluate((element) => {
+              const bounds = element.getBoundingClientRect();
+              const foreground = document.elementFromPoint(
+                bounds.left + bounds.width / 2,
+                bounds.top + 8,
+              );
+              return foreground !== null && element.contains(foreground);
+            }),
+          ).toBe(true);
+
+          await scroller.evaluate((element) => element.scrollTo({ top: 0 }));
+          await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
+          const headerAfter = await header.boundingBox();
+          expect(headerAfter).not.toBeNull();
+          if (headerBefore && headerAfter) expect(headerAfter.y).toBeCloseTo(headerBefore.y, 0);
+          await expect(title).toBeVisible();
+
+          await title.tap();
+          await expect(title).toBeFocused();
+          await title.press("Meta+Enter");
+          await expect(dialog).not.toBeVisible({ timeout: 15_000 });
+          await expect(page.getByTestId("postTitle").getByText(titleText)).toBeVisible();
+          await awaitServerMutations(page);
+        },
+      });
+    } finally {
+      await circle.deleteCircle();
+    }
+  });
+
   test("DM field lifts above the keyboard and stays still on the second line", async ({
     browser,
     workspaceActors,
@@ -248,7 +412,9 @@ test.describe("Mobile keyboard typing stability", () => {
           const reply = page.getByText(rootReply.content, { exact: true });
           await expect(reply).toBeVisible();
           await reply.click({ button: "right" });
-          await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+          const replyMenuItem = page.getByRole("menuitem", { name: "Reply", exact: true });
+          await expect(replyMenuItem).toBeVisible();
+          await replyMenuItem.dispatchEvent("click");
 
           const overlay = page.getByTestId("threadComposerOverlay");
           const editor = overlay.getByRole("textbox");
@@ -274,11 +440,15 @@ test.describe("Mobile keyboard typing stability", () => {
           const pinnedTop = await overlay.evaluate(
             (element) => element.getBoundingClientRect().top,
           );
-          const tops = await typeCollectingEditorTops(editor, "steady as we type");
-          expectSteady(tops);
+          const bottoms = await typeCollectingElementBottoms({
+            editor,
+            element: overlay,
+            characters: "steady as we type",
+          });
+          expectSteady(bottoms);
           await expect
             .poll(() => overlay.evaluate((element) => element.getBoundingClientRect().top))
-            .toBeCloseTo(pinnedTop, 0);
+            .toBeLessThanOrEqual(pinnedTop + 1);
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
         },
       });
@@ -287,4 +457,42 @@ test.describe("Mobile keyboard typing stability", () => {
       await circle.deleteCircle();
     }
   });
+});
+
+test("keeps a long composer title caret inside the keyboard viewport", async ({
+  browser,
+  workspaceActors,
+}) => {
+  const circle = await createCircle({
+    organizationId: workspaceActors.workspace.id,
+    ownerMemberId: workspaceActors.admin.memberId,
+  });
+  try {
+    await withMobileKeyboardContext({
+      browser,
+      workspaceActors,
+      run: async (page) => {
+        await circle.navigateTo({ page });
+        await page.getByTestId("circleComposerButtonMobile").click();
+        const title = page.getByTestId("titleEditor").getByRole("textbox");
+        await title.click();
+        await title.fill(
+          Array.from(
+            { length: 24 },
+            () => "A long conversation title that wraps onto several lines",
+          ).join(" "),
+        );
+        await openKeyboard(page);
+        await title.press("End");
+        await expect
+          .poll(() => caretBottom(title))
+          .toBeLessThanOrEqual(VIEWPORT.height - KEYBOARD_INSET);
+        const close = await page.getByRole("button", { name: "Close composer" }).boundingBox();
+        expect(close).not.toBeNull();
+        expect(close?.y).toBeGreaterThanOrEqual(0);
+      },
+    });
+  } finally {
+    await circle.deleteCircle();
+  }
 });

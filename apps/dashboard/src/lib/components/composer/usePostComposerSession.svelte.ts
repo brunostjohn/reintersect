@@ -32,6 +32,8 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
       persistence.teamId = intentCircleId;
     }
 
+    if (!options.autoFocus) return;
+
     if (options.selectedCircle() && !title.isBlank) {
       content.focus();
       return;

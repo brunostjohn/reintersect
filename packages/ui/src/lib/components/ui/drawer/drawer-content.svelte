@@ -24,7 +24,7 @@
   <DrawerPrimitive.Content
     bind:ref
     class={cn(
-      "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background",
+      "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background motion-reduce:!animate-none motion-reduce:!transition-none",
       className
     )}
     {...restProps}

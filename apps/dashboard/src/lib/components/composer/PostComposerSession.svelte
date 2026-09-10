@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { KeyboardInset } from "@reintersect/ui";
   import type { queries as zeroQueries } from "@reintersect/zero";
   import type { ComposerSource, ResolvedComposerSource, SavedDraftRow } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -13,7 +14,7 @@
 
   interface Props {
     source: ComposerSource;
-    keyboardInset: number;
+    keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof zeroQueries.circles.myCircles>>;
     finalizeClose: () => void;
   }
@@ -51,7 +52,11 @@
     {finalizeClose}
   />
 {:else if draftQuery.error}
-  <DraftErrorState message="This draft could not be loaded." onRetry={() => draftQuery.refetch()} />
+  <DraftErrorState
+    message="This draft could not be loaded."
+    onRetry={() => draftQuery.refetch()}
+    onClose={finalizeClose}
+  />
 {:else if draftQuery.notFound}
   <div
     class="flex min-h-40 flex-col items-center justify-center gap-3 p-6 text-center"
@@ -63,7 +68,11 @@
     <Button variant="outline" onclick={finalizeClose}>Close</Button>
   </div>
 {:else}
-  <div class="flex min-h-40 items-center justify-center p-6" {...testIdProps("savedDraftLoading")}>
+  <div
+    class="flex min-h-40 flex-col items-center justify-center gap-3 p-6"
+    {...testIdProps("savedDraftLoading")}
+  >
     <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+    <Button variant="outline" aria-label="Close composer" onclick={finalizeClose}>Close</Button>
   </div>
 {/if}
