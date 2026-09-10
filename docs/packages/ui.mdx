@@ -398,3 +398,17 @@ Dashboard root layout wraps the app with `RegistryProvider`.
 - Apps consume packaged outputs and include `packages/ui/dist` in Tailwind content.
 - Source of truth remains `src/lib`, not generated `dist` files.
 - Keep component props typed with `interface Props` and Svelte 5 runes.
+
+## Image gallery
+
+`@reintersect/ui/image-gallery` exports `GalleryViewer`, its image/request types, and the
+analytics adapter. Tiptap documents and agent chat image rows use this same viewer.
+Callers supply stable occurrence keys, image URLs and dimensions, the opener element,
+and an optional actions snippet keyed to the current image. File authorization and
+application-specific download operations remain with the caller.
+
+The viewer owns PhotoSwipe, pinch and click zoom, panning, preloading, blurhash fallback,
+light/dark styling, focus restoration, and swipe-synchronized thumbnails. Multi-image
+thumbnail rails are visible on mobile and desktop and eagerly render their sources; side arrows require a desktop pointer. Navigation wraps at either end. Missing dimensions are resolved only for the active slide and its immediate wrapped neighbors; completed measurements are reused for the same occurrence and source.
+Analytics identifies the source as `read_only`, `editor`, or `agent_chat` without recording
+image URLs or file names.

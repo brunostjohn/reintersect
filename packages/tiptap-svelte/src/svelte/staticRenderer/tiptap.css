@@ -213,14 +213,6 @@ img.ProseMirror-separator {
   }
 }
 
-[data-smiz-modal-overlay="hidden"] {
-  background-color: rgba(0, 0, 0, 0);
-}
-
-[data-smiz-modal-overlay="visible"] {
-  background-color: rgba(0, 0, 0, 1);
-}
-
 .tiptapEditor blockquote:where(:not(.notiptap)),
 .tiptapEditor .tiptap blockquote:where(:not(.notiptap)) {
   @apply relative my-4 pl-4 leading-[1.6] text-muted-foreground italic;

@@ -17,7 +17,7 @@ import {
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { seedAgentListStates } from "./agentListStates";
 import { seedOwnerParticipantRows, seedSharedConversations } from "./agentShares";
-import { BRUNO_USER_ID, FABIA_USER_ID } from "./ids";
+import { AUSTIN_MEMBER_ID, BRUNO_USER_ID, FABIA_USER_ID } from "./ids";
 
 const BASE_MS = Date.UTC(2026, 0, 1);
 const STEP_MS = 90_000;
@@ -105,6 +105,18 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
       lastMessageAt: new Date(lastAt),
       createdAt: new Date(BASE_MS),
       updatedAt: new Date(lastAt),
+    },
+  });
+
+  await db.sharedMemberToMemberAgentConversation.create({
+    data: {
+      id: "ltkssharekitchensinkaustin",
+      memberId: AUSTIN_MEMBER_ID,
+      conversationId: KITCHEN_SINK_CONVERSATION_ID,
+      permission: "readWrite",
+      grantedById: memberId,
+      createdAt: new Date(BASE_MS),
+      updatedAt: new Date(BASE_MS),
     },
   });
 

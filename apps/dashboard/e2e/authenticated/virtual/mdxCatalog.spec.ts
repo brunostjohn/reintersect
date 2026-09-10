@@ -67,19 +67,39 @@ test("gallery thumbnails share one viewer you can step through", async ({ virtua
   const viewer = virtualPage.getByRole("dialog", { name: "Image viewer" });
 
   await expect(viewer).toContainText("1 / 4");
-  await expect(virtualPage.getByLabel("Previous image")).toBeHidden();
+  await expect(viewer.getByRole("button", { name: "Previous", exact: true })).toBeEnabled();
+  await expect(viewer.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 
   await virtualPage.keyboard.press("ArrowRight");
   await expect(viewer).toContainText("2 / 4");
   await expect(viewer).toContainText("White sit-stand desk");
 
-  await virtualPage.getByLabel("Next image").click();
+  await viewer.getByRole("button", { name: "Next", exact: true }).click();
   await expect(viewer).toContainText("3 / 4");
 
-  await virtualPage.getByLabel("Show image 4").click();
+  await viewer.getByRole("button", { name: /^View image 4:/ }).click();
   await expect(viewer).toContainText("4 / 4");
-  await expect(virtualPage.getByLabel("Next image")).toBeHidden();
+  await expect(viewer.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 
+  await viewer.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(viewer).toContainText("1 / 4");
+  await viewer.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(viewer).toContainText("4 / 4");
+
+  await virtualPage.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expectNoBoundary(virtualPage);
+});
+
+test("gallery can close while its opening animation is running", async ({ virtualPage }) => {
+  await virtualPage.goto(`${AGENT_KITCHEN_SINK_URL}#agent-ltksdx14`, { waitUntil: "load" });
+  await settleSurface(virtualPage);
+
+  await virtualPage.getByLabel("View image 1: Walnut standing desk").click();
+
+  const viewer = virtualPage.getByRole("dialog", { name: "Image viewer" });
+
+  await expect(viewer.getByRole("status")).toBeVisible();
   await virtualPage.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expectNoBoundary(virtualPage);

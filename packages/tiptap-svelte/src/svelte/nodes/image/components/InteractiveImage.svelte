@@ -1,14 +1,8 @@
 <script lang="ts">
+  import type { ImageAttributes } from "#svelte/nodes/image/gallery/types.ts";
   import Info from "@lucide/svelte/icons/info";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { getContext, untrack } from "svelte";
-  import Zoom from "svelte-medium-image-zoom";
-  import {
-    UPLOAD_PROVIDER_CONTEXT_KEY,
-    type UploadProviderContext,
-  } from "#svelte/nodes/file/uploadProviderContext.ts";
-  import "svelte-medium-image-zoom/dist/styles.css";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
+  import { untrack } from "svelte";
   import {
     getPreferredImageDimensions,
     MAX_IMAGE_HEIGHT,
@@ -18,8 +12,13 @@
   import { isImageSrcLoaded, markImageSrcLoaded } from "#svelte/nodes/image/loadedImageSrcs.ts";
   import { isUrl } from "#svelte/nodes/image/utils.ts";
   import { getAssetUrl } from "#svelte/nodes/utils.ts";
-  import { invariant } from "#svelte/utils.ts";
-  import ImageActions from "./ImageActions.svelte";
+
+  interface Props extends ImageAttributes {
+    naturalWidth?: number;
+    naturalHeight?: number;
+    onNaturalSize?: (width: number, height: number) => void;
+    onView: (event: MouseEvent) => void;
+  }
 
   const {
     src,
@@ -32,21 +31,16 @@
     naturalWidth,
     naturalHeight,
     onNaturalSize,
-  } = $props();
+    onView,
+  }: Props = $props();
 
-  const imageWidth = $derived(Math.round(width) || naturalWidth || MIN_IMAGE_WIDTH);
-  const imageHeight = $derived(Math.round(height) || naturalHeight || MIN_IMAGE_HEIGHT);
+  const imageWidth = $derived(Math.round(width ?? 0) || naturalWidth || MIN_IMAGE_WIDTH);
+  const imageHeight = $derived(Math.round(height ?? 0) || naturalHeight || MIN_IMAGE_HEIGHT);
   const imageLayout = $derived(
     getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
   );
 
   type ImageStatus = "loading" | "loaded" | "error";
-
-  let isZoomed = $state(false);
-
-  const onZoomChange = (zoomed: boolean) => {
-    isZoomed = zoomed;
-  };
 
   const imageSrc = $derived.by(() => {
     if (!src) return undefined;
@@ -59,10 +53,6 @@
     isImageSrcLoaded(untrack(() => imageSrc)) ? "loaded" : "loading",
   );
 
-  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
-  invariant(uploadProvider, "Upload provider context not found");
-  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
-
   const onImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;
     onNaturalSize?.(img.naturalWidth || img.width, img.naturalHeight || img.height);
@@ -72,14 +62,6 @@
 
   const onImageError = () => {
     imageStatus = "error";
-  };
-
-  const onDownload = async () => {
-    const data = await downloadMutation.mutateAsync(id);
-    const a = document.createElement("a");
-    a.href = data.url;
-    a.download = data.fileName;
-    a.click();
   };
 </script>
 
@@ -100,35 +82,32 @@
     {#if imageStatus === "loading"}
       <BlurhashCanvas
         show={true}
-        hash={blurhash}
+        hash={blurhash ?? undefined}
         width={imageLayout.preferredWidth}
         height={imageLayout.preferredHeight}
         class="absolute inset-0 size-full rounded object-contain"
       />
     {/if}
-    <div class="size-full [&>[data-smiz]]:size-full [&_[data-smiz-content]]:size-full">
-      <Zoom is_zoomed={isZoomed} on_zoom_change={onZoomChange}>
-        <img
-          src={imageSrc}
-          alt={alt || ""}
-          {title}
-          {id}
-          width={imageWidth}
-          height={imageHeight}
-          class={cn("size-full cursor-pointer object-contain", {
+    <button
+      type="button"
+      class="image-gallery-trigger block size-full rounded"
+      aria-label={alt ? `View image: ${alt}` : "View image"}
+      disabled={imageStatus === "loading"}
+      onclick={onView}
+    >
+      <img
+        src={imageSrc}
+        alt={alt || ""}
+        {title}
+        {id}
+        width={imageWidth}
+        height={imageHeight}
+        class={cn("size-full cursor-pointer object-contain", {
             "opacity-0": imageStatus !== "loaded",
           })}
-          onload={onImageLoad}
-          onerror={onImageError}
-        >
-      </Zoom>
-    </div>
-    {#if imageStatus === "loaded"}
-      <ImageActions
-        shouldMerge={imageLayout.shouldMergeActions}
-        onView={() => onZoomChange(true)}
-        {onDownload}
-      />
-    {/if}
+        onload={onImageLoad}
+        onerror={onImageError}
+      >
+    </button>
   </div>
 </div>

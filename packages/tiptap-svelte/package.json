@@ -69,7 +69,6 @@
     "hast-util-to-html": "^9.0.1",
     "remove-markdown": "catalog:",
     "runed": "catalog:",
-    "svelte-medium-image-zoom": "catalog:",
     "svelte-sonner": "catalog:",
     "tiptap-extension-global-drag-handle": "catalog:"
   },

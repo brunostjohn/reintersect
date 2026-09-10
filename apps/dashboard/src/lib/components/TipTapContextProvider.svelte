@@ -11,10 +11,12 @@
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
   } from "@reintersect/tiptap-svelte";
+  import { setImageGalleryAnalytics } from "@reintersect/ui/image-gallery";
   import { queries } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
   import { Effect, Fiber, Runtime } from "effect";
   import { setContext } from "svelte";
+  import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -35,6 +37,23 @@
   }
 
   const { children }: Props = $props();
+
+  setImageGalleryAnalytics((outcome) => {
+    switch (outcome.event) {
+      case "image_gallery_opened":
+        analytics.capture("image_gallery_opened", outcome.properties);
+        break;
+      case "image_gallery_navigated":
+        analytics.capture("image_gallery_navigated", outcome.properties);
+        break;
+      case "image_gallery_zoomed":
+        analytics.capture("image_gallery_zoomed", outcome.properties);
+        break;
+      case "image_gallery_failed":
+        analytics.capture("image_gallery_failed", outcome.properties);
+        break;
+    }
+  });
 
   const uploadMutationOptions = eq.mutationOptions({
     mutationKey: ["uploadFile"],

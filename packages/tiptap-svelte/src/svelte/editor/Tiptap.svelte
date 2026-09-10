@@ -7,6 +7,7 @@
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
+  import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
   import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
   import "../staticRenderer/tiptap.css";
 
@@ -116,3 +117,5 @@
     )}
   ></div>
 </div>
+
+<GalleryHost gallery={controller.imageGallery} />

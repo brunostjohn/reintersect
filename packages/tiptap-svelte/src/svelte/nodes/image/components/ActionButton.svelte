@@ -8,16 +8,19 @@
   }
 
   const { tooltip, children, class: className, ...props }: Props = $props();
+
+  const stopActionPropagation = (event: MouseEvent) => event.stopPropagation();
 </script>
 
 <Tooltip.Root>
   <Tooltip.Trigger>
     {#snippet child({ props: tooltipProps })}
       <Button
-        {...mergeProps(tooltipProps, props)}
+        {...mergeProps({ onclick: stopActionPropagation }, tooltipProps, props)}
+        aria-label={tooltip}
         variant="ghost"
         class={cn(
-          "flex h-7 w-7 flex-row rounded-none p-0 text-muted-foreground hover:text-foreground",
+          "flex size-11 [@media(hover:hover)_and_(pointer:fine)]:size-8 flex-row rounded-none p-0 text-muted-foreground hover:text-foreground",
           "bg-transparent hover:bg-transparent",
           className
         )}

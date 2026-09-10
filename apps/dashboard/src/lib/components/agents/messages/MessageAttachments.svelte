@@ -6,7 +6,7 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
-  import { ImageLightbox, originRectOf } from "$lib/components/agents/mdx/lightbox";
+  import { ImageLightbox } from "$lib/components/agents/mdx/lightbox";
   import {
     ATTACHMENT_DOWNLOAD_FAILED,
     attachmentTypeLabel,
@@ -25,13 +25,16 @@
 
   const { views, align = "end", class: className, onsettled }: Props = $props();
 
+  let container = $state<HTMLDivElement>();
   let viewerOpen = $state(false);
   let viewerIndex = $state(0);
-  let originRect = $state<DOMRect>();
+  let opener = $state<HTMLElement>();
+  let keyboard = $state(false);
 
   const imageViews = $derived(views.filter(isImageAttachmentView));
   const lightboxImages = $derived(
     imageViews.map((view) => ({
+      id: view.fileUploadId,
       url:
         view.previewUrl ??
         agentAttachmentContentUrl(view.fileUploadId, view.downloadable ? "final" : undefined),
@@ -74,14 +77,19 @@
     void download(view.fileUploadId);
   };
 
-  const openViewer = (fileUploadId: string, tile: HTMLElement) => {
-    originRect = originRectOf(tile);
+  const openViewer = (
+    fileUploadId: string,
+    event: MouseEvent & { currentTarget: HTMLButtonElement },
+  ) => {
+    opener = event.currentTarget;
+    keyboard = event.detail === 0;
     viewerIndex = imageViews.findIndex((view) => view.fileUploadId === fileUploadId);
     viewerOpen = true;
   };
 </script>
 
 <div
+  bind:this={container}
   class={cn(
     "flex flex-wrap items-start gap-2",
     align === "end" ? "justify-end" : "justify-start",
@@ -93,7 +101,7 @@
       <MessageAttachmentImage
         {view}
         {onsettled}
-        onopen={(tile) => openViewer(view.fileUploadId, tile)}
+        onopen={(event) => openViewer(view.fileUploadId, event)}
         ondownload={() => void download(view.fileUploadId)}
       />
     {:else}
@@ -131,8 +139,10 @@
 {#if lightboxImages.length > 0}
   <ImageLightbox
     images={lightboxImages}
+    {container}
     bind:open={viewerOpen}
     bind:index={viewerIndex}
-    {originRect}
+    {opener}
+    {keyboard}
   />
 {/if}

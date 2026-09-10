@@ -4,6 +4,8 @@
   import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
   import { hasInteractiveNode } from "@reintersect/tiptap/isomorphic";
   import "./tiptap.css";
+  import { provideImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
+  import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
@@ -35,6 +37,7 @@
   const renderer = $derived(hasInteractiveNode(content) ? "interactive" : "static");
 
   const interactive = useRichContentInteractive();
+  const gallery = provideImageGallery();
   const observeReadOnlySelection = $derived(
     interactive.current
       ? (container: HTMLElement) => registerReadOnlyMentionSelection(container)
@@ -69,3 +72,5 @@
     <div class="text-xs text-muted-foreground">Used {renderer} renderer</div>
   {/if}
 </div>
+
+<GalleryHost {gallery} />

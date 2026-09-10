@@ -1,4 +1,5 @@
 import type { Member, TeamVisibility, WorkspaceIntegration } from "@reintersect/database";
+import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
 import { type APIRequestContext, type Browser, expect, type Page } from "@playwright/test";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -436,6 +437,7 @@ interface CreatePostOptions {
   authorMemberId: string;
   circle: Pick<TestCircle, "id" | "slug">;
   content?: string;
+  contentJson?: JSONContent;
   title?: string;
 }
 
@@ -443,6 +445,7 @@ export const createPost = async ({
   authorMemberId,
   circle,
   content = `E2E post content ${shortId()}`,
+  contentJson,
   title = `E2E Post ${shortId()}`,
 }: CreatePostOptions): Promise<TestPost> =>
   Effect.gen(function* () {
@@ -476,7 +479,7 @@ export const createPost = async ({
           data: {
             authorId: authorMemberId,
             commentCount: 0,
-            content: textDocument(content),
+            content: contentJson ?? textDocument(content),
             createdAt,
             eventCount: 0,
             feedEvent: {
@@ -524,10 +527,23 @@ export const createPost = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+interface UpdateTestPostContentOptions {
+  post: Pick<TestPost, "id">;
+  content: JSONContent;
+}
+
+export const updateTestPostContent = ({ post, content }: UpdateTestPostContentOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.teamMessageBoardPost.update({ where: { id: post.id }, data: { content } });
+  }).pipe(TestRuntime.runPromise);
+
 interface CreateCommentThreadOptions {
   authorMemberId: string;
   post: Pick<TestPost, "id">;
   rootContent?: string;
+  rootContentJson?: JSONContent;
   subreplyContent?: string;
 }
 
@@ -535,6 +551,7 @@ export const createCommentThread = async ({
   authorMemberId,
   post,
   rootContent = `E2E comment ${shortId()}`,
+  rootContentJson,
   subreplyContent = `E2E thread reply ${shortId()}`,
 }: CreateCommentThreadOptions) =>
   Effect.gen(function* () {
@@ -560,7 +577,7 @@ export const createCommentThread = async ({
         yield* db.teamMessageBoardPostComment.create({
           data: {
             authorId: authorMemberId,
-            content: textDocument(rootContent),
+            content: rootContentJson ?? textDocument(rootContent),
             createdAt: rootCreatedAt,
             id: rootId,
             postId: post.id,

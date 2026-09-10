@@ -121,6 +121,21 @@ export interface FrontendAnalyticsEventProperties {
     method: "email_otp";
     reason: "missing_session";
   };
+  image_gallery_opened: {
+    image_count: number;
+    source: "read_only" | "editor" | "agent_chat";
+  };
+  image_gallery_navigated: {
+    image_count: number;
+    source: "read_only" | "editor" | "agent_chat";
+  };
+  image_gallery_zoomed: {
+    source: "read_only" | "editor" | "agent_chat";
+  };
+  image_gallery_failed: {
+    source: "read_only" | "editor" | "agent_chat";
+    reason: "viewer_load" | "image_load" | "download";
+  };
   agent_message_send_failed: {
     conversation_id: string;
     message_id: string;

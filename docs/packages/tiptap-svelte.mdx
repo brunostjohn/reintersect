@@ -240,6 +240,18 @@ export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
 };
 ```
 
+## Image galleries
+
+Read-only documents and editable Tiptap controllers each own an isolated gallery registration context. The viewer is provided by `@reintersect/ui/image-gallery`; Tiptap supplies node registration, image URLs, and upload-provider download actions. A post body, reply, subreply, or composer never includes images from a neighboring document. Image nodes register at their stable node boundary, outside the static/interactive gate, and unregister when their block is removed. Each mounted occurrence has a distinct key even if multiple nodes share an upload ID. Slides follow document order. Call `gallery.register(() => node.attrs)` and attach the returned handle to the image block. Registration owns URL and upload-ID resolution and tracks the mounted thumbnail’s natural dimensions; callers do not merge measured dimensions into the node attributes for the gallery.
+
+Read-only images open the viewer directly. Editable images select on the first click and open the viewer when clicked while already selected. Dragging retains normal editor behavior. A separate View image action remains available for keyboard access. The controller creates its gallery before the node-view context map is copied; `Tiptap.svelte` renders the corresponding host. Never mutate the caller's `getAllContexts()` map, since a composer can create multiple editor controllers in the same component.
+
+The PhotoSwipe core loads on demand. Stored or measured natural dimensions are supplied for image slides; images without dimensions show a loading placeholder while cancellable loads resolve the selected image and its immediate wrapped neighbors. A slow neighboring image never blocks opening a loaded image. Failed measurements produce a recoverable error slide. Live image removal updates the open gallery, and removing its last image closes it. Updates to another image do not reset the active slide's zoom or pan.
+
+The host uses the shared Bits UI modal stack for focus, Escape, and scroll locking. PhotoSwipe's independent focus trap and focus restoration are disabled. Closing returns focus to the initiating image or View action without scrolling; touch and pointer restoration suppress the ring until keyboard input or blur. The viewer uses the app's light/dark theme tokens and safe-area insets. Downloads use the existing upload provider only for uploaded files; external images expose Open original instead of calling the file-ID endpoint. Uploaded images omit Open original because their authenticated asset URLs redirect to downloads. The top-right toolbar uses shared app buttons and Lucide icons, with zoom and download grouped separately from Close. Multi-image galleries show a thumbnail rail on every screen size, synchronized during swipes. Side arrows appear only on desktop pointer layouts. Navigation loops at either end; thumbnail images stay mounted throughout the visit.
+
+`setImageGalleryAnalytics` from `@reintersect/ui/image-gallery` connects the host application's typed analytics adapter. The dashboard captures opened, navigated, zoomed, and terminal failure outcomes without filenames, image URLs, or content. File download success remains owned by the existing backend event.
+
 ## Reactive editor state
 
 Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.

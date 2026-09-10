@@ -7,7 +7,7 @@
 
   interface Props {
     view: MessageAttachmentView;
-    onopen: (tile: HTMLElement) => void;
+    onopen: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     ondownload: () => void;
     onsettled?: (fileUploadId: string) => void;
   }
@@ -58,9 +58,10 @@
   <button
     type="button"
     title={view.fileName}
+    data-gallery-image-id={view.fileUploadId}
     aria-label={`View ${view.fileName}`}
     class="border-border/70 bg-muted/45 focus-visible:ring-ring relative block size-16 cursor-zoom-in overflow-hidden rounded-xl border focus-visible:ring-2 focus-visible:outline-none"
-    onclick={(event) => onopen(event.currentTarget)}
+    onclick={onopen}
   >
     {#if failed}
       <span

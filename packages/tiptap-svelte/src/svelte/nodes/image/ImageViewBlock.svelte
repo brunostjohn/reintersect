@@ -1,29 +1,26 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import Info from "@lucide/svelte/icons/info";
+  import Scaling from "@lucide/svelte/icons/scaling";
   import Trash from "@lucide/svelte/icons/trash";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { getContext } from "svelte";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
-  import {
-    UPLOAD_PROVIDER_CONTEXT_KEY,
-    type UploadProviderContext,
-  } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { useImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
   import { getAssetUrl } from "#svelte/nodes/utils.ts";
-  import { invariant } from "#svelte/utils.ts";
-  import { ActionButton, ActionWrapper, ImageActions } from "./components";
+  import { ActionButton, ActionWrapper } from "./components";
   import {
     getPreferredImageDimensions,
-    IMAGE_ACTIONS_MERGE_WIDTH,
     MAX_IMAGE_HEIGHT,
     MAX_IMAGE_WIDTH,
     MIN_IMAGE_HEIGHT,
     MIN_IMAGE_WIDTH,
   } from "./extension";
+  import { attachImageGesture } from "./imageGesture.ts";
   import { isUrl } from "./utils";
 
-  const { editor, node, selected, updateAttributes }: NodeViewProps = $props();
+  const { node, selected, updateAttributes, deleteNode, editor }: NodeViewProps = $props();
+
+  const gallery = useImageGallery();
 
   const {
     src: initialSrc,
@@ -67,35 +64,9 @@
       : MAX_IMAGE_WIDTH,
   );
 
-  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
-  invariant(uploadProvider, "Upload provider context not found");
-  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
-
-  const onDownload = async () => {
-    const data = await downloadMutation.mutateAsync(initialSrc);
-    const a = document.createElement("a");
-    a.href = data.url;
-    a.download = data.fileName;
-    a.click();
-  };
-
-  const onRemoveImg = () =>
-    editor.commands.command(({ tr, dispatch }) => {
-      const { selection } = tr;
-      const nodeAtSelection = tr.doc.nodeAt(selection.from);
-
-      if (nodeAtSelection && nodeAtSelection.type.name === "image") {
-        if (dispatch) {
-          tr.deleteSelection();
-          return true;
-        }
-      }
-      return false;
-    });
   const imageLayout = $derived(
     getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
   );
-  const renderedImageWidth = $derived(Math.min(imageLayout.preferredWidth, boundedContainerWidth));
 
   const handleImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;
@@ -115,6 +86,15 @@
       });
     }
   };
+
+  const galleryImage = gallery?.register(() => node.attrs);
+
+  const attachGalleryGesture = (element: HTMLImageElement) =>
+    attachImageGesture(element, {
+      canOpen: () => selected && imageStatus === "loaded",
+      open: (event) => galleryImage?.open(event),
+      focus: () => editor.view.focus(),
+    });
 </script>
 
 <NodeViewWrapper
@@ -123,6 +103,7 @@
   class="relative flex justify-center text-center leading-none"
 >
   <div
+    {@attach galleryImage?.attach}
     class="group/node-image relative rounded-md object-contain"
     style={`width: min(${imageLayout.preferredWidth}px, ${boundedContainerWidth}px, 100%); min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
@@ -153,8 +134,11 @@
           {/if}
 
           <img
+            {@attach attachGalleryGesture}
+            tabindex="-1"
             class={cn("size-full rounded object-contain transition-shadow", {
               "opacity-0": imageStatus !== "loaded",
+              "cursor-zoom-in": selected && imageStatus === "loaded",
             })}
             style={`min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px;`}
             width={imageWidth}
@@ -169,17 +153,18 @@
 
           {#if imageStatus === "error"}
             <ActionWrapper>
-              <ActionButton tooltip="Remove image" onclick={onRemoveImg}>
+              <ActionButton tooltip="Remove image" onclick={deleteNode}>
                 <Trash className="size-4" />
               </ActionButton>
             </ActionWrapper>
           {/if}
 
           {#if imageStatus === "loaded"}
-            <ImageActions
-              shouldMerge={renderedImageWidth <= IMAGE_ACTIONS_MERGE_WIDTH}
-              {onDownload}
-            />
+            <ActionWrapper>
+              <ActionButton tooltip="View image" onclick={(event) => galleryImage?.open(event)}>
+                <Scaling class="size-4" />
+              </ActionButton>
+            </ActionWrapper>
           {/if}
         </div>
       </div>

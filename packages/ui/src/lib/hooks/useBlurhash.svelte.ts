@@ -1,5 +1,5 @@
 import { captureException } from "@sentry/svelte";
-import { decodeBlurHash } from "fast-blurhash";
+import { drawBlurHash } from "./blurhash.ts";
 
 const BLURHASH_MAX_DIMENSION = 64;
 
@@ -24,15 +24,7 @@ export const useBlurhash = (getOptions: () => UseBlurhashOptions) => {
     const pixelHeight = Math.max(1, Math.round(height * scale));
 
     try {
-      const pixels = decodeBlurHash(hash, pixelWidth, pixelHeight);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
-      const imageData = ctx.createImageData(pixelWidth, pixelHeight);
-      imageData.data.set(pixels);
-      ctx.putImageData(imageData, 0, 0);
+      drawBlurHash(canvas, hash, pixelWidth, pixelHeight);
     } catch (error) {
       captureException(error);
     }

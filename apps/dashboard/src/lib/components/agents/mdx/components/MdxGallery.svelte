@@ -6,8 +6,8 @@
   import { Button } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
-  import { resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
-  import { ImageLightbox, originRectOf } from "$lib/components/agents/mdx/lightbox";
+  import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
+  import { ImageLightbox } from "$lib/components/agents/mdx/lightbox";
 
   const EDGE_THRESHOLD_PX = 2;
   const SCROLL_VIEWPORT_FRACTION = 0.9;
@@ -24,7 +24,8 @@
   let canScrollForward = $state(false);
   let viewerOpen = $state(false);
   let viewerIndex = $state(0);
-  let originRect = $state<DOMRect>();
+  let opener = $state<HTMLElement>();
+  let keyboard = $state(false);
 
   const failedUrls = new SvelteSet<string>();
 
@@ -32,15 +33,30 @@
     typeof value === "object" && value !== null;
 
   const images = $derived(
-    (token.tokens ?? []).flatMap((child) => {
-      if (!isRecord(child) || child.type !== "mdx" || child.tagName !== "Image") return [];
+    (token.tokens ?? [])
+      .flatMap((child) => {
+        if (!isRecord(child) || child.type !== "mdx" || child.tagName !== "Image") return [];
 
-      const attributes = isRecord(child.attributes) ? child.attributes : {};
-      const url = resolveImageUrl(attributes);
-      const alt = stringAttr(attributes.alt) ?? "";
+        const attributes = isRecord(child.attributes) ? child.attributes : {};
+        const url = resolveImageUrl(attributes);
+        const alt = stringAttr(attributes.alt) ?? "";
 
-      return url === undefined ? [] : [{ url, alt }];
-    }),
+        return url === undefined
+          ? []
+          : [
+              {
+                url,
+                alt,
+                width: intAttr(attributes.width),
+                height: intAttr(attributes.height),
+                external: stringAttr(attributes.assetId) === undefined,
+              },
+            ];
+      })
+      .map((image, index, entries) => ({
+        ...image,
+        id: `${image.url}:${entries.slice(0, index).filter((entry) => entry.url === image.url).length}`,
+      })),
   );
 
   const trackOverflow: Attachment<HTMLDivElement> = (element) => {
@@ -78,8 +94,9 @@
     });
   };
 
-  const openViewer = (index: number, thumbnail: HTMLElement) => {
-    originRect = originRectOf(thumbnail);
+  const openViewer = (index: number, event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+    opener = event.currentTarget;
+    keyboard = event.detail === 0;
     viewerIndex = index;
     viewerOpen = true;
   };
@@ -95,6 +112,7 @@
         {#if failedUrls.has(image.url)}
           <div
             role="img"
+            data-gallery-image-id={image.id}
             aria-label={image.alt}
             class="bg-muted border-card-foreground/15 text-muted-foreground flex h-28 w-40 items-center justify-center rounded-lg border"
           >
@@ -103,9 +121,10 @@
         {:else}
           <button
             type="button"
+            data-gallery-image-id={image.id}
             aria-label={`View image ${index + 1}${image.alt ? `: ${image.alt}` : ""}`}
             class="focus-visible:ring-ring focus-visible:ring-offset-background block cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-            onclick={(event) => openViewer(index, event.currentTarget)}
+            onclick={(event) => openViewer(index, event)}
           >
             <img
               src={image.url}
@@ -145,5 +164,12 @@
     {/if}
   </div>
 
-  <ImageLightbox {images} bind:open={viewerOpen} bind:index={viewerIndex} {originRect} />
+  <ImageLightbox
+    {images}
+    bind:open={viewerOpen}
+    bind:index={viewerIndex}
+    container={strip}
+    {opener}
+    {keyboard}
+  />
 {/if}

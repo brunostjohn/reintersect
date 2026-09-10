@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "$lib/components/agents/mdx/AgentMdxHarness.test.svelte";
 import { DASHBOARD_URL } from "$lib/constants";
@@ -342,63 +342,65 @@ describe("MdxGallery", () => {
     const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
 
     expect(viewer.textContent).toContain("1 / 2");
-    expect(screen.getByText("Desk A")).not.toBeNull();
-    expect(screen.getAllByLabelText(/^Show image/)).toHaveLength(2);
-    expect(screen.queryByLabelText("Previous image")).toBeNull();
+    expect(await within(viewer).findByLabelText("View image 1: Desk A")).not.toBeNull();
+    expect(within(viewer).getAllByRole("button", { name: /^View image/ })).toHaveLength(2);
+    expect(screen.getByLabelText("Previous").hasAttribute("disabled")).toBe(false);
   });
 
-  it("steps to the next image and drops the control that runs out of images", async () => {
+  it("loops forward and backward without closing the viewer", async () => {
     render(Harness, { content: GALLERY });
 
     await fireEvent.click(await screen.findByLabelText("View image 1: Desk A"));
-    await fireEvent.click(await screen.findByLabelText("Next image"));
+    const next = await screen.findByLabelText("Next");
+    await waitFor(() => expect(next.hasAttribute("disabled")).toBe(false));
+    await fireEvent.click(next);
 
     const viewer = screen.getByRole("dialog", { name: "Image viewer" });
 
     expect(viewer.textContent).toContain("2 / 2");
-    expect(screen.getByText("Desk B")).not.toBeNull();
-    expect(screen.queryByLabelText("Next image")).toBeNull();
-    expect(screen.getByLabelText("Previous image")).not.toBeNull();
+    expect(within(viewer).getByLabelText("View image 2: Desk B")).not.toBeNull();
+    expect(screen.getByLabelText("Next").hasAttribute("disabled")).toBe(false);
+
+    await fireEvent.click(next);
+    expect(screen.getByRole("dialog", { name: "Image viewer" })).toBe(viewer);
+    expect(viewer.textContent).toContain("1 / 2");
+    expect(within(viewer).getByLabelText("View image 1: Desk A").getAttribute("aria-current")).toBe(
+      "true",
+    );
+
+    await fireEvent.click(screen.getByLabelText("Previous"));
+    expect(screen.getByRole("dialog", { name: "Image viewer" })).toBe(viewer);
+    expect(viewer.textContent).toContain("2 / 2");
+    expect(within(viewer).getByLabelText("View image 2: Desk B").getAttribute("aria-current")).toBe(
+      "true",
+    );
+    expect(screen.getByLabelText("Previous").hasAttribute("disabled")).toBe(false);
   });
 
   it("jumps to the image picked from the preview strip", async () => {
     render(Harness, { content: GALLERY });
 
     await fireEvent.click(await screen.findByLabelText("View image 2: Desk B"));
-    await fireEvent.click(screen.getAllByLabelText(/^Show image/)[0]);
+    const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Previous").hasAttribute("disabled")).toBe(false),
+    );
+    await fireEvent.click(within(viewer).getByLabelText("View image 1: Desk A"));
 
     expect(screen.getByRole("dialog", { name: "Image viewer" }).textContent).toContain("1 / 2");
-    expect(screen.getByText("Desk A")).not.toBeNull();
+    expect(within(viewer).getByLabelText("View image 1: Desk A").getAttribute("aria-current")).toBe(
+      "true",
+    );
   });
 
-  it("hides the viewed image until it loads and marks a slow load", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-
-    try {
-      render(Harness, { content: GALLERY });
-
-      await fireEvent.click(await screen.findByLabelText("View image 1: Desk A"));
-
-      const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
-      const stage = viewer.querySelector("[aria-busy]");
-      const [, viewed] = screen.getAllByAltText("Desk A");
-
-      expect(stage?.getAttribute("aria-busy")).toBe("true");
-      expect(viewed.classList.contains("opacity-0")).toBe(true);
-      expect(viewer.querySelector(".animate-spin")).toBeNull();
-
-      await vi.advanceTimersByTimeAsync(400);
-
-      expect(viewer.querySelector(".animate-spin")).not.toBeNull();
-
-      await fireEvent.load(viewed);
-
-      expect(stage?.getAttribute("aria-busy")).toBe("false");
-      expect(viewed.classList.contains("opacity-0")).toBe(false);
-      expect(viewer.querySelector(".animate-spin")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+  it("offers the original external image while dimensions are loading", async () => {
+    render(Harness, { content: GALLERY });
+    await fireEvent.click(await screen.findByLabelText("View image 1: Desk A"));
+    const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
+    expect((await within(viewer).findByLabelText("Open original")).getAttribute("href")).toContain(
+      "https://",
+    );
+    expect(within(viewer).getByLabelText("Zoom").hasAttribute("disabled")).toBe(true);
   });
 });
 
@@ -433,8 +435,8 @@ describe("MdxImage", () => {
 
     await screen.findByRole("dialog", { name: "Image viewer" });
 
-    expect(screen.queryByLabelText("Next image")).toBeNull();
-    expect(screen.queryByLabelText(/^Show image/)).toBeNull();
+    expect(screen.queryByLabelText("Next")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Image thumbnails" })).toBeNull();
   });
 });
 

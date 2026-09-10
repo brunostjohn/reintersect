@@ -3,6 +3,10 @@ import type { EditorDerivedRef } from "./editorDerived.svelte";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
 import { Editor } from "@tiptap/core";
 import { getAllContexts, onDestroy } from "svelte";
+import {
+  IMAGE_GALLERY_CONTEXT_KEY,
+  ImageGallery,
+} from "#svelte/nodes/image/gallery/context.svelte.ts";
 import { isDocEmpty } from "./docStatus";
 import { editorDerived } from "./editorDerived.svelte";
 import { createEditorEventScheduler } from "./editorEventScheduler";
@@ -18,6 +22,7 @@ const DEFAULT_PLACEHOLDER = "Start typing or press '/' for commands...";
 let editorSequence = 0;
 
 export class TiptapController {
+  readonly imageGallery = new ImageGallery("editor");
   #editor: Editor;
   #type: ExtensionType;
   #editable: boolean;
@@ -33,7 +38,8 @@ export class TiptapController {
   });
 
   constructor(config: TiptapConfig) {
-    const contexts = getAllContexts();
+    const contexts = new Map(getAllContexts());
+    contexts.set(IMAGE_GALLERY_CONTEXT_KEY, this.imageGallery);
     const scrollMargin = config.scrollMargin?.();
     const scrollThreshold = config.scrollThreshold?.();
     const editorAttributes = config.editorClass ? { class: config.editorClass } : undefined;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { StaticImage } from "@reintersect/tiptap-svelte";
   import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
-  import { ImageLightbox, originRectOf } from "$lib/components/agents/mdx/lightbox";
+  import { ImageLightbox } from "$lib/components/agents/mdx/lightbox";
 
   interface Props {
     props: Record<string, unknown>;
@@ -23,12 +23,27 @@
 
   const resolvedSrc = $derived(assetId ?? httpsSrc);
   const viewerUrl = $derived(resolveImageUrl(attributes));
-  const viewerImages = $derived(viewerUrl === undefined ? [] : [{ url: viewerUrl, alt }]);
-
   let naturalWidth = $state<number>();
   let naturalHeight = $state<number>();
+
+  const viewerImages = $derived(
+    viewerUrl === undefined
+      ? []
+      : [
+          {
+            id: "image",
+            url: viewerUrl,
+            alt,
+            width: naturalWidth ?? width,
+            height: naturalHeight ?? height,
+            external: assetId === undefined,
+          },
+        ],
+  );
+
   let viewerOpen = $state(false);
-  let originRect = $state<DOMRect>();
+  let opener = $state<HTMLElement>();
+  let keyboard = $state(false);
 
   const onNaturalSize = (loadedWidth: number, loadedHeight: number) => {
     naturalWidth = loadedWidth;
@@ -36,7 +51,8 @@
   };
 
   const openViewer = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-    originRect = originRectOf(event.currentTarget);
+    opener = event.currentTarget;
+    keyboard = event.detail === 0;
     viewerOpen = true;
   };
 </script>
@@ -62,5 +78,5 @@
     </button>
   </div>
 
-  <ImageLightbox images={viewerImages} bind:open={viewerOpen} {originRect} />
+  <ImageLightbox images={viewerImages} bind:open={viewerOpen} {opener} {keyboard} />
 {/if}

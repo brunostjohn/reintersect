@@ -63,6 +63,11 @@
       "types": "./src/lib/components/emojiPicker/index.ts",
       "svelte": "./src/lib/components/emojiPicker/index.ts",
       "default": "./src/lib/components/emojiPicker/index.ts"
+    },
+    "./image-gallery": {
+      "types": "./src/lib/components/ui/image-gallery/index.ts",
+      "svelte": "./src/lib/components/ui/image-gallery/index.ts",
+      "default": "./src/lib/components/ui/image-gallery/index.ts"
     }
   },
   "peerDependencies": {
@@ -111,7 +116,6 @@
     "svelte": "catalog:",
     "svelte-check": "catalog:",
     "svelte-easy-crop": "^5.0.1",
-    "svelte-medium-image-zoom": "catalog:",
     "svelte-portal": "catalog:",
     "svelte-sonner": "catalog:",
     "svelte-toolbelt": "^0.10.6",
@@ -159,6 +163,7 @@
     "package-manager-detector": "catalog:",
     "shiki": "catalog:",
     "streamdown-svelte": "catalog:",
-    "virtua": "catalog:"
+    "virtua": "catalog:",
+    "photoswipe": "catalog:"
   }
 }
