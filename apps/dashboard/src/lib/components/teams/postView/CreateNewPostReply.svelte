@@ -165,7 +165,10 @@
     containerClass="-mt-1 mb-1.5 pl-3 sm:-mt-2 sm:mb-2 sm:pl-4"
   />
 
-  <div class="flex flex-col gap-1 rounded-lg border bg-muted/50 p-2 sm:gap-2 sm:p-4">
+  <div
+    {@attach tiptap.scrollTarget}
+    class="flex flex-col gap-1 rounded-lg border bg-muted/50 p-2 sm:gap-2 sm:p-4"
+  >
     <Tiptap controller={tiptap} class="ml-1 sm:ml-0" fuckYourPadding />
     <CreateNewPostReplyActions
       onSend={handleSend}

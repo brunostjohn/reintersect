@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import { cn, IsTabletOrBelow, Sidebar } from "@reintersect/ui";
+  import { cn, IsPhone, IsTabletOrBelow, KeyboardInset, Sidebar } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
@@ -69,6 +69,13 @@
   setRealtimeActivityContext();
   setIdleContext();
   const isTabletOrBelow = new IsTabletOrBelow();
+  const isPhone = new IsPhone();
+  const keyboardInset = new KeyboardInset();
+  const mainKeyboardPadding = $derived(
+    isPhone.current && keyboardInset.scrollPadding > 0
+      ? `${keyboardInset.scrollPadding}px`
+      : undefined,
+  );
 
   onMount(() => {
     if (page.url.searchParams.get("subscribed") === "true") {
@@ -157,16 +164,19 @@
                   <main
                     bind:this={appShell.mainContent}
                     style:--mobile-topbar-offset="3.5rem"
+                    style:padding-bottom={mainKeyboardPadding}
                     class={cn(
-                  "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
-                  appShell.shouldPadMainForTopbar ? "pt-14" : "pt-0"
-                )}
+                      "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
+                      appShell.shouldPadMainForTopbar
+                        ? "scroll-pt-14 pt-14"
+                        : "scroll-pt-0 pt-0",
+                    )}
                     id="main-content"
                   >
                     <svelte:boundary
                       onerror={(error) => {
-                    console.error(error);
-                  }}
+                        console.error(error);
+                      }}
                     >
                       {@render children()}
 

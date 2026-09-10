@@ -106,7 +106,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn("flex w-full flex-col gap-6", className)} {@attach editHotkeys}>
+<div
+  class={cn("flex w-full flex-col gap-6", className)}
+  {@attach editHotkeys}
+  {@attach contentEditor.scrollTarget}
+>
   <Tiptap
     controller={titleEditor}
     fuckYourPadding

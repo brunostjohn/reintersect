@@ -80,7 +80,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="w-full" {@attach editHotkeys}>
+<div class="w-full" {@attach editHotkeys} {@attach tiptap.scrollTarget}>
   <div class="w-full overflow-hidden">
     <Tiptap controller={tiptap} fuckYourPadding />
   </div>
