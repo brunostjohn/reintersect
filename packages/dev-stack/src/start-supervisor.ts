@@ -1,7 +1,9 @@
 import { Duration, Effect, Predicate } from "effect";
 import { registerAliases, requireLease } from "#compose";
 import { hostServicesHealthy } from "#health";
+import { createStackUrls } from "#identity";
 import { assertMaintenanceAvailable } from "#maintenance";
+import { reclaimPorts } from "#ports";
 import { processIsAlive } from "#process";
 import { normalizeProfiles, profilesMatch, waitForHostServices } from "#profiles";
 import { findStackLease, updateStackSource } from "#registry";
@@ -50,7 +52,7 @@ const reconcileSource = Effect.fn("devStack.reconcileSource")(function* (
   profiles: ReadonlyArray<StackProfile>,
 ) {
   const source = yield* currentStackSource(runtime);
-  if (!lease.source) {
+  if (!lease.source && lease.urls.dashboard === createStackUrls(lease.slug).dashboard) {
     return yield* updateStackSource({
       source,
       stateDirectory: runtime.stateDirectory,
@@ -58,13 +60,14 @@ const reconcileSource = Effect.fn("devStack.reconcileSource")(function* (
     });
   }
   if (
-    lease.source.head === source.head &&
-    lease.source.workspaceHash === source.workspaceHash &&
-    lease.source.databaseHash === source.databaseHash
+    lease.urls.dashboard === createStackUrls(lease.slug).dashboard &&
+    lease.source?.head === source.head &&
+    lease.source?.workspaceHash === source.workspaceHash &&
+    lease.source?.databaseHash === source.databaseHash
   ) {
     return lease;
   }
-  if (lease.source.databaseHash !== source.databaseHash) {
+  if (lease.source && lease.source.databaseHash !== source.databaseHash) {
     return yield* lifecycleFailure(
       "Database schema inputs changed since this stack started. Run pnpm stack sync or pnpm stack reset.",
     );
@@ -217,6 +220,12 @@ const startStackOnce = Effect.fn("devStack.startStackOnce")(function* (
     return yield* lifecycleFailure("Stack cannot start while teardown is active");
   }
   const ownedExisting = yield* reconcilePreparingOwner(runtime, existing);
+  if (
+    ownedExisting &&
+    ownedExisting.urls.dashboard !== createStackUrls(ownedExisting.slug).dashboard
+  ) {
+    yield* registerAliases(runtime, ownedExisting);
+  }
   const reconciled = ownedExisting
     ? yield* reconcileSource(runtime, ownedExisting, profiles)
     : undefined;
@@ -280,7 +289,14 @@ export const restartStack = Effect.fn("devStack.restartStack")(function* (
 
   const active = lease.lifecycle?._tag === "Stopping" ? lease.lifecycle.previous : lease.lifecycle;
   const profiles = requestedProfiles.length === 0 ? (active?.profiles ?? []) : requestedProfiles;
+  if (lease.urls.dashboard !== createStackUrls(lease.slug).dashboard) {
+    yield* registerAliases(runtime, lease);
+  }
   yield* stopStack(runtime, { retainLease: true, retainResources: true });
+  yield* reclaimPorts({
+    cwd: runtime.cwd,
+    ports: [lease.ports.dev.backend, lease.ports.dev.worker, lease.ports.dev.dashboard],
+  });
   yield* updateStackSource({
     source,
     stateDirectory: runtime.stateDirectory,

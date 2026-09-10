@@ -12,20 +12,20 @@ const NATIVE_DEV_ORIGINS = [
   "exp://**",
 ] as const;
 
-const STACK_DASHBOARD_HOST = /^dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*)\.reintersect\.localhost$/u;
+const STACK_DASHBOARD_HOST = /^dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*\.reintersect\.local)$/u;
 
 export const resolveDevStackCookieDomain = ({ appUrl, backendUrl }: DevStackOriginOptions) => {
   try {
     const dashboard = new URL(appUrl);
     const backend = new URL(backendUrl);
-    const stackSlug = STACK_DASHBOARD_HOST.exec(dashboard.hostname)?.[1];
+    const stackDomain = STACK_DASHBOARD_HOST.exec(dashboard.hostname)?.[1];
 
-    if (!stackSlug) return;
+    if (!stackDomain) return;
     if (dashboard.protocol !== "https:" || backend.protocol !== "https:") return;
     if (dashboard.port !== "1355" || backend.port !== "1355") return;
-    if (backend.hostname !== `api.${stackSlug}.reintersect.localhost`) return;
+    if (backend.hostname !== `api.${stackDomain}`) return;
 
-    return `${stackSlug}.reintersect.localhost`;
+    return stackDomain;
   } catch {
     return undefined;
   }

@@ -1,5 +1,5 @@
 import { Clock, Effect, Option } from "effect";
-import { createStackLease, createStackPorts } from "#identity";
+import { createStackLease, createStackPorts, createStackUrls } from "#identity";
 import { busyPorts, stackPortList } from "#ports";
 import { processIsAlive } from "#process";
 import { withRegistryLock } from "#registry-lock";
@@ -65,6 +65,7 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
         }
         const preparing = {
           ...existing,
+          urls: createStackUrls(existing.slug),
           preparationIncomplete: true,
           lifecycle: {
             _tag: "Preparing" as const,
@@ -172,7 +173,7 @@ export const updateStackSource = Effect.fn("devStack.updateStackSource")(functio
         });
       }
 
-      const updated = { ...lease, source };
+      const updated = { ...lease, source, urls: createStackUrls(lease.slug) };
       yield* writeRegistry({
         stateDirectory,
         registry: {

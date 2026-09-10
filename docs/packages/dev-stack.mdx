@@ -158,3 +158,21 @@ Portless aliases. `destroy --all` is the explicit machine-wide recovery boundary
 claims, continues across registered stacks, removes their dev and E2E projects and volumes, runs
 proven-orphan cleanup, and resets controller state. Neither command prunes Git worktree metadata or
 touches unrelated Docker projects.
+
+## LAN HTTPS
+
+New stacks use worktree-specific `.local` HTTPS origins through the shared Portless
+LAN proxy. `start` also detects an existing localhost URL lease and replaces only its
+watcher while updating that lease's URLs; it preserves the slot, ports, and database.
+Read-only status commands do not rewrite leases. Browser and auth origin handling use
+`.local` exclusively and keep cookie domains scoped to one stack.
+The dashboard Vite server proxies `/__api` to its leased backend with host-only cookies.
+Browser API and image requests use that same origin for WebKit session persistence.
+Zero uses `/__zero` with WebSocket forwarding to retain that host-only session.
+
+The shared proxy is not automatically stopped on a configuration conflict. Coordinate
+its one-time LAN transition across running worktrees, preserving the Portless CA and
+state. See [iPhone setup](/development#testing-on-an-iphone-over-wi-fi) for the shared
+certificate installation and phone access workflow.
+
+Explicit restarts reclaim leftover listeners on the leased backend, worker, and dashboard ports after stopping the watcher. Recovery verifies that each listener belongs to this worktree; unrelated listeners are rejected, and infrastructure data is preserved.

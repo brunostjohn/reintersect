@@ -89,6 +89,23 @@ export default defineConfig({
     },
   },
   server: {
+    proxy: process.env.STACK_BACKEND_PORT
+      ? {
+          "/__api": {
+            target: `http://127.0.0.1:${process.env.STACK_BACKEND_PORT}`,
+            changeOrigin: true,
+            ws: true,
+            cookieDomainRewrite: "",
+            rewrite: (path) => path.replace(/^\/__api/u, ""),
+          },
+          "/__zero": {
+            target: `http://127.0.0.1:${process.env.STACK_ZERO_PORT}`,
+            changeOrigin: true,
+            ws: true,
+            rewrite: (path) => path.replace(/^\/__zero/u, ""),
+          },
+        }
+      : undefined,
     port: Number(process.env.STACK_DASHBOARD_PORT ?? 5173),
     strictPort: true,
     fs: {

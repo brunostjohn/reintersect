@@ -9,7 +9,7 @@ export type ServiceName = "api" | "dashboard" | "search" | "zero";
 
 const PORTLESS_HTTPS_PORT = "1355";
 const STACK_SERVICE_HOST =
-  /^(api|dashboard|search|zero)\.([a-z0-9]+(?:-[a-z0-9]+)*)\.reintersect\.localhost$/u;
+  /^(api|dashboard|search|zero)\.([a-z0-9]+(?:-[a-z0-9]+)*\.reintersect\.local)$/u;
 
 const DEPLOYED_SUBDOMAINS: Record<ServiceName, string> = {
   api: "api",
@@ -18,7 +18,7 @@ const DEPLOYED_SUBDOMAINS: Record<ServiceName, string> = {
   zero: "panopticon",
 };
 
-const resolveStackSlug = (location: RuntimeLocation) => {
+const resolveStackDomain = (location: RuntimeLocation) => {
   if (location.protocol !== "https:" || location.port !== PORTLESS_HTTPS_PORT) return;
 
   const match = STACK_SERVICE_HOST.exec(location.hostname);
@@ -27,7 +27,7 @@ const resolveStackSlug = (location: RuntimeLocation) => {
 };
 
 export const isPortlessDashboardLocation = (location: RuntimeLocation) =>
-  resolveStackSlug(location) !== undefined;
+  resolveStackDomain(location) !== undefined;
 
 interface ResolveServiceOriginOptions {
   deploymentEnvironment: string;
@@ -40,10 +40,12 @@ export const resolveServiceOrigin = ({
   location,
   service,
 }: ResolveServiceOriginOptions) => {
-  const stackSlug = location ? resolveStackSlug(location) : undefined;
-  if (location && stackSlug) {
+  const stackDomain = location ? resolveStackDomain(location) : undefined;
+  if (location && stackDomain) {
     if (service === "dashboard") return location.origin;
-    return `https://${service}.${stackSlug}.reintersect.localhost:${location.port}`;
+    if (service === "api") return `${location.origin}/__api`;
+    if (service === "zero") return `${location.origin}/__zero`;
+    return `https://${service}.${stackDomain}:${location.port}`;
   }
 
   if (deploymentEnvironment === "production") {

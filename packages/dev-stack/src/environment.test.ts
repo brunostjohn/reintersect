@@ -27,6 +27,11 @@ describe("stack environment", () => {
     expect(environment.REDIS_URL).toBe("redis://127.0.0.1:20211");
     expect(environment.DASHBOARD_URL).toBe(lease.urls.dashboard);
     expect(environment.BACKEND_URL).toBe(lease.urls.api);
+    expect(environment.PORTLESS_LAN).toBe("1");
+    expect(environment.PORTLESS_TLD).toBe("local");
+    expect(environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
+      `.${lease.slug}.reintersect.local`,
+    );
   });
 
   it("adds Prisma's consent only to isolated database commands", () => {

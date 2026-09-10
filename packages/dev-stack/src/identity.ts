@@ -63,10 +63,10 @@ export const createAliasName = (service: StackAliasService, slug: string) =>
   `${service}.${slug}.reintersect`;
 
 export const createStackUrls = (slug: string): StackUrls => ({
-  dashboard: `https://dashboard.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
-  api: `https://api.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
-  zero: `https://zero.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
-  search: `https://search.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
+  dashboard: `https://dashboard.${slug}.reintersect.local:${PORTLESS_PROXY_PORT}`,
+  api: `https://api.${slug}.reintersect.local:${PORTLESS_PROXY_PORT}`,
+  zero: `https://zero.${slug}.reintersect.local:${PORTLESS_PROXY_PORT}`,
+  search: `https://search.${slug}.reintersect.local:${PORTLESS_PROXY_PORT}`,
 });
 
 interface CreateStackLeaseOptions {

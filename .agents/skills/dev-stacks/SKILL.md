@@ -50,6 +50,15 @@ replacement, and does not reseed healthy infrastructure.
 An active stack with different profiles must fail rather than replace its watcher. Report the
 conflict; do not stop the stack merely to change profiles.
 
+## LAN and phone testing
+
+Stacks use shared Portless HTTPS LAN mode with worktree-specific `.local` names.
+The shared public root certificate is installed once per phone; see
+`docs/development.mdx` for certificate installation and the existing-proxy transition.
+The proxy switch affects every worktree using that proxy. Do not automatically stop
+a conflicting shared proxy during ordinary `start`; coordinate the one-time transition.
+A restarted stack migrates its saved URLs without reseeding its database.
+
 ## Choose the command
 
 For ordinary agent work, use `pnpm stack start`. The root `pnpm dev` script is an alias for that

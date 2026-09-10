@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Fiber, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
 import { createStackLease } from "#identity";
-import { startStack } from "#start-supervisor";
+import { restartStack, startStack } from "#start-supervisor";
 
 const mocks = vi.hoisted(() => ({
   claimStackLifecycle: vi.fn(),
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   hostServicesHealthy: vi.fn(),
   inspectTmuxPane: vi.fn(),
   requireLease: vi.fn(),
+  reclaimPorts: vi.fn(),
   stackIsPrepared: vi.fn(),
   startTmuxPane: vi.fn(),
   stopStack: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("#development", () => ({
   waitForTmuxLifecycle: mocks.waitForTmuxLifecycle,
 }));
 vi.mock("#health", () => ({ hostServicesHealthy: mocks.hostServicesHealthy }));
+vi.mock("#ports", () => ({ reclaimPorts: mocks.reclaimPorts }));
 vi.mock("#ownership", () => ({
   ownershipToken: () => Effect.succeed("new-owner"),
 }));
@@ -114,6 +116,7 @@ beforeEach(() => {
   mocks.stackIsPrepared.mockReturnValue(Effect.succeed(true));
   mocks.startTmuxPane.mockReturnValue(Effect.void);
   mocks.stopStack.mockReturnValue(Effect.void);
+  mocks.reclaimPorts.mockReturnValue(Effect.void);
   mocks.updateStackSource.mockReturnValue(Effect.die("unused"));
   mocks.verifyTmuxSession.mockReturnValue(Effect.succeed(true));
   mocks.waitForHostServices.mockReturnValue(Effect.void);
@@ -203,6 +206,109 @@ describe("detached stack start", () => {
         source: { ...source, head: "old-head", workspaceHash: "old-workspace" },
       };
       const refreshed = { ...stale, lifecycle: undefined, source };
+      const running = stackLease({
+        _tag: "TmuxRunning",
+        ...tmuxIdentity,
+        cwd: runtime.cwd,
+        pid: 456,
+        profiles: [],
+        tokenPath: "/tmp/restarted-token",
+      });
+      mocks.findStackLease.mockReturnValue(Effect.succeed(stale));
+      mocks.updateStackSource.mockReturnValue(Effect.succeed(refreshed));
+      mocks.requireLease
+        .mockReturnValueOnce(Effect.succeed(refreshed))
+        .mockReturnValueOnce(Effect.succeed(running));
+      mocks.claimStackLifecycle.mockReturnValue(Effect.void);
+      mocks.createTmuxSession.mockReturnValue(
+        Effect.succeed({ _tag: "TmuxStarting", ...tmuxIdentity, profiles: [] }),
+      );
+      mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(running.lifecycle));
+
+      expect(yield* startStack(runtime, [])).toBe(running);
+      expect(mocks.stopStack).toHaveBeenCalledWith(runtime, {
+        retainLease: true,
+        retainResources: true,
+      });
+      expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
+      expect(mocks.upStack).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("restarts the watcher when persisted URLs still use localhost", () =>
+    Effect.gen(function* () {
+      const stale = {
+        ...stackLease({
+          _tag: "TmuxRunning" as const,
+          ...tmuxIdentity,
+          cwd: runtime.cwd,
+          pid: 321,
+          profiles: [],
+          tokenPath: "/tmp/supervisor-token",
+        }),
+        urls: {
+          ...stackLease(undefined).urls,
+          dashboard: stackLease(undefined).urls.dashboard.replace(".local:", ".localhost:"),
+        },
+      };
+      const refreshed = {
+        ...stale,
+        lifecycle: undefined,
+        source,
+        urls: stackLease(undefined).urls,
+      };
+      const running = stackLease({
+        _tag: "TmuxRunning",
+        ...tmuxIdentity,
+        cwd: runtime.cwd,
+        pid: 456,
+        profiles: [],
+        tokenPath: "/tmp/restarted-token",
+      });
+      mocks.findStackLease.mockReturnValue(Effect.succeed(stale));
+      mocks.updateStackSource.mockReturnValue(Effect.succeed(refreshed));
+      mocks.requireLease
+        .mockReturnValueOnce(Effect.succeed(refreshed))
+        .mockReturnValueOnce(Effect.succeed(running));
+      mocks.claimStackLifecycle.mockReturnValue(Effect.void);
+      mocks.createTmuxSession.mockReturnValue(
+        Effect.succeed({ _tag: "TmuxStarting", ...tmuxIdentity, profiles: [] }),
+      );
+      mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(running.lifecycle));
+
+      expect(yield* startStack(runtime, [])).toBe(running);
+      expect(mocks.stopStack).toHaveBeenCalledWith(runtime, {
+        retainLease: true,
+        retainResources: true,
+      });
+      expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
+      expect(mocks.upStack).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("restarts old URL watchers even without a source fingerprint", () =>
+    Effect.gen(function* () {
+      const stale = {
+        ...stackLease({
+          _tag: "TmuxRunning" as const,
+          ...tmuxIdentity,
+          cwd: runtime.cwd,
+          pid: 321,
+          profiles: [],
+          tokenPath: "/tmp/supervisor-token",
+        }),
+        source: undefined,
+        urls: {
+          ...stackLease(undefined).urls,
+          dashboard: stackLease(undefined).urls.dashboard.replace(".local:", ".localhost:"),
+        },
+      };
+      const refreshed = {
+        ...stale,
+        lifecycle: undefined,
+        source,
+        urls: stackLease(undefined).urls,
+      };
       const running = stackLease({
         _tag: "TmuxRunning",
         ...tmuxIdentity,
@@ -518,6 +624,37 @@ describe("detached stack start", () => {
       });
       expect(mocks.clearStackLifecycle).not.toHaveBeenCalled();
       expect(mocks.startTmuxPane).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});
+
+describe("explicit stack restart", () => {
+  it.effect("reclaims worktree application listeners after stopping and before starting", () =>
+    Effect.gen(function* () {
+      const lease = stackLease({
+        _tag: "TmuxRunning",
+        ...tmuxIdentity,
+        cwd: runtime.cwd,
+        pid: 321,
+        profiles: [],
+        tokenPath: "/tmp/supervisor-token",
+      });
+      mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
+      mocks.requireLease.mockReturnValue(Effect.succeed(lease));
+      mocks.updateStackSource.mockReturnValue(Effect.succeed(lease));
+
+      yield* restartStack(runtime, []);
+
+      expect(mocks.reclaimPorts).toHaveBeenCalledWith({
+        cwd: runtime.cwd,
+        ports: [lease.ports.dev.backend, lease.ports.dev.worker, lease.ports.dev.dashboard],
+      });
+      expect(mocks.stopStack.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.reclaimPorts.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(mocks.reclaimPorts.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.updateStackSource.mock.invocationCallOrder[0] ?? 0,
+      );
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

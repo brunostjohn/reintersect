@@ -28,8 +28,8 @@ describe("stack identity", () => {
       worktreePath: "/tmp/rei-auth-work",
     });
 
-    expect(lease.urls.dashboard).toBe(`https://dashboard.${lease.slug}.reintersect.localhost:1355`);
-    expect(lease.urls.api).toBe(`https://api.${lease.slug}.reintersect.localhost:1355`);
+    expect(lease.urls.dashboard).toBe(`https://dashboard.${lease.slug}.reintersect.local:1355`);
+    expect(lease.urls.api).toBe(`https://api.${lease.slug}.reintersect.local:1355`);
     expect(lease.projectName).toBe(`rei-${lease.slug}`);
     expect(lease.e2eProjectName).toBe(`rei-${lease.slug}-e2e`);
   });

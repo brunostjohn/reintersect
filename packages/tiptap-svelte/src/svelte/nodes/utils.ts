@@ -1,7 +1,7 @@
 import { DEV } from "esm-env";
 
 const deploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string | undefined;
-const STACK_DASHBOARD_HOST = /^dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*)\.reintersect\.localhost$/u;
+const STACK_DASHBOARD_HOST = /^dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*\.reintersect\.local)$/u;
 
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
   if (deploymentEnvironment === "production") {
@@ -24,10 +24,10 @@ const devHost = resolveDevHost();
 const isLocal = DEV || import.meta.env.VITE_PLAYWRIGHT || deploymentEnvironment === "undeployed";
 
 const resolveLocalApiUrl = () => {
-  const stackSlug = STACK_DASHBOARD_HOST.exec(devHost)?.[1];
-  if (stackSlug && resolveDevProtocol() === "https:") {
+  const stackDomain = STACK_DASHBOARD_HOST.exec(devHost)?.[1];
+  if (stackDomain && resolveDevProtocol() === "https:") {
     const proxyPort = typeof window !== "undefined" && window.location.port;
-    return `https://api.${stackSlug}.reintersect.localhost${proxyPort ? `:${proxyPort}` : ""}`;
+    if (proxyPort === "1355") return `${window.location.origin}/__api`;
   }
   if (import.meta.env.VITE_STACK_BACKEND_URL) return import.meta.env.VITE_STACK_BACKEND_URL;
   return `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`;

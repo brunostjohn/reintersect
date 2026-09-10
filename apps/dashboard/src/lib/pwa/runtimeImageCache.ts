@@ -31,17 +31,25 @@ interface BackendAssetRouteMatchOptions extends RuntimeImageRouteMatchOptions {
   apiOrigin: string;
 }
 
-export const isBackendAssetImageRequest = ({
-  request,
-  url,
-  apiOrigin,
-}: BackendAssetRouteMatchOptions) =>
-  request.destination === "image" && url.origin === apiOrigin && url.pathname.startsWith("/asset/");
+const isApiImageRequest = (
+  { request, url, apiOrigin }: BackendAssetRouteMatchOptions,
+  path: "/asset/" | "/toolkit-logo/",
+) => {
+  const apiUrl = new URL(apiOrigin);
+  const basePath = apiUrl.pathname.replace(/\/$/u, "");
 
-export const isToolkitLogoRequest = ({ request, url, apiOrigin }: BackendAssetRouteMatchOptions) =>
-  request.destination === "image" &&
-  url.origin === apiOrigin &&
-  url.pathname.startsWith("/toolkit-logo/");
+  return (
+    request.destination === "image" &&
+    url.origin === apiUrl.origin &&
+    url.pathname.startsWith(`${basePath}${path}`)
+  );
+};
+
+export const isBackendAssetImageRequest = (options: BackendAssetRouteMatchOptions) =>
+  isApiImageRequest(options, "/asset/");
+
+export const isToolkitLogoRequest = (options: BackendAssetRouteMatchOptions) =>
+  isApiImageRequest(options, "/toolkit-logo/");
 
 /** Asks the backend for the presigned URL as JSON instead of the 302. */
 export const toAssetPresignUrl = (url: string) => {

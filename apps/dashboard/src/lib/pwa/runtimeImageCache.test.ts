@@ -15,8 +15,8 @@ const imageRequest = { destination: "image" } as const;
 const fetchRequest = { destination: "" } as const;
 const STACK_SLUG = "feature-work-a1b2c3";
 const location = {
-  hostname: `dashboard.${STACK_SLUG}.reintersect.localhost`,
-  origin: `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355`,
+  hostname: `dashboard.${STACK_SLUG}.reintersect.local`,
+  origin: `https://dashboard.${STACK_SLUG}.reintersect.local:1355`,
   port: "1355",
   protocol: "https:",
 };
@@ -151,8 +151,48 @@ describe("toolkit logo routing", () => {
   });
 });
 
+describe("same-origin API proxy image routing", () => {
+  it.each([
+    ["/asset/image/upload-1/name.png", isBackendAssetImageRequest],
+    ["/toolkit-logo/gmail", isToolkitLogoRequest],
+  ] as const)("matches %s only beneath the configured API path", (path, matches) => {
+    const apiOrigin = `${location.origin}/__api`;
+
+    expect(matches({ request: imageRequest, url: new URL(`${apiOrigin}${path}`), apiOrigin })).toBe(
+      true,
+    );
+    expect(
+      matches({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}${path}`),
+        apiOrigin: `${apiOrigin}/`,
+      }),
+    ).toBe(true);
+    expect(
+      matches({ request: imageRequest, url: new URL(`${location.origin}${path}`), apiOrigin }),
+    ).toBe(false);
+    expect(
+      matches({
+        request: imageRequest,
+        url: new URL(`${location.origin}/__api-other${path}`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+    expect(matches({ request: fetchRequest, url: new URL(`${apiOrigin}${path}`), apiOrigin })).toBe(
+      false,
+    );
+    expect(
+      matches({
+        request: imageRequest,
+        url: new URL(`https://other.example/__api${path}`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("service-worker API origin", () => {
-  it("uses the dedicated API origin in each supported runtime topology", () => {
+  it("uses the API base URL in each supported runtime topology", () => {
     expect(
       resolveServiceWorkerApiOrigin({
         deploymentEnvironment: "undeployed",
@@ -171,7 +211,7 @@ describe("service-worker API origin", () => {
         isPlaywright: false,
         location,
       }),
-    ).toBe(`https://api.${STACK_SLUG}.reintersect.localhost:1355`);
+    ).toBe(`${location.origin}/__api`);
     expect(
       resolveServiceWorkerApiOrigin({
         deploymentEnvironment: "production",

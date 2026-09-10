@@ -143,6 +143,7 @@
       "inputs": ["package.json", "vite.config.ts", "svelte.config.js", ".env*"],
       "env": [
         "AGENT_COMPACTION_THRESHOLD",
+        "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS",
         "AGENT_FIXTURE_MODELS",
         "BACKEND_URL",
         "DATABASE_URL",

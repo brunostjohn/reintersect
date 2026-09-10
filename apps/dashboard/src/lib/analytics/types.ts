@@ -117,6 +117,10 @@ export interface ConversationNudgeEventProperties {
 }
 
 export interface FrontendAnalyticsEventProperties {
+  sign_in_session_failed: {
+    method: "email_otp";
+    reason: "missing_session";
+  };
   agent_message_send_failed: {
     conversation_id: string;
     message_id: string;

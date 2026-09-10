@@ -50,9 +50,10 @@ export const createStackEnvironment = (
   DASHBOARD_URL: lease.urls.dashboard,
   BACKEND_URL: lease.urls.api,
   PORTLESS_PORT: "1355",
-  PORTLESS_TLD: "localhost",
-  PORTLESS_LAN: "0",
+  PORTLESS_TLD: "local",
+  PORTLESS_LAN: "1",
   PORTLESS_SYNC_HOSTS: "0",
+  __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: `.${lease.slug}.reintersect.local`,
   AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
   POSTHOG_AI_SOURCE: inherited.POSTHOG_AI_SOURCE ?? "local",
 });

@@ -86,7 +86,7 @@ export const registerAliases = Effect.fn("devStack.registerAliases")(function* (
 
   yield* runCommand({
     command: "pnpm",
-    args: ["exec", "portless", "proxy", "start", "--https", "-p", "1355", "--tld", "localhost"],
+    args: ["exec", "portless", "proxy", "start", "--https", "--lan", "-p", "1355"],
     cwd: runtime.cwd,
     environment,
   });

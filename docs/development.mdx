@@ -65,15 +65,15 @@ One global Portless HTTPS proxy routes all stacks. Ordinary stack teardown remov
 for the current worktree and never stops the proxy. The URLs use a path-derived slug, for example:
 
 ```text
-https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355
-https://api.feature-auth-a1b2c3.reintersect.localhost:1355
-https://zero.feature-auth-a1b2c3.reintersect.localhost:1355
-https://search.feature-auth-a1b2c3.reintersect.localhost:1355
+https://dashboard.feature-auth-a1b2c3.reintersect.local:1355
+https://api.feature-auth-a1b2c3.reintersect.local:1355
+https://zero.feature-auth-a1b2c3.reintersect.local:1355
+https://search.feature-auth-a1b2c3.reintersect.local:1355
 ```
 
-Better Auth cookies are scoped to `<slug>.reintersect.localhost`, and the backend accepts only the
+Better Auth cookies are scoped to `<slug>.reintersect.local`, and the backend accepts only the
 configured dashboard web origin while that stack is active. The old unscoped
-`*.reintersect.localhost` aliases are deprecated because their cookies and browser state can
+`*.reintersect.local` aliases are deprecated because their cookies and browser state can
 collide between worktrees.
 
 The controller's `--json` responses are stable and contain no injected secrets. A running stack
@@ -88,17 +88,17 @@ summary has this shape:
   "projectName": "rei-feature-auth-a1b2c3",
   "e2eProjectName": "rei-feature-auth-a1b2c3-e2e",
   "urls": {
-    "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355",
-    "api": "https://api.feature-auth-a1b2c3.reintersect.localhost:1355",
-    "zero": "https://zero.feature-auth-a1b2c3.reintersect.localhost:1355",
-    "search": "https://search.feature-auth-a1b2c3.reintersect.localhost:1355"
+    "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.local:1355",
+    "api": "https://api.feature-auth-a1b2c3.reintersect.local:1355",
+    "zero": "https://zero.feature-auth-a1b2c3.reintersect.local:1355",
+    "search": "https://search.feature-auth-a1b2c3.reintersect.local:1355"
   },
   "endpoints": {
     "browser": {
-      "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355",
-      "api": "https://api.feature-auth-a1b2c3.reintersect.localhost:1355",
-      "zero": "https://zero.feature-auth-a1b2c3.reintersect.localhost:1355",
-      "search": "https://search.feature-auth-a1b2c3.reintersect.localhost:1355"
+      "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.local:1355",
+      "api": "https://api.feature-auth-a1b2c3.reintersect.local:1355",
+      "zero": "https://zero.feature-auth-a1b2c3.reintersect.local:1355",
+      "search": "https://search.feature-auth-a1b2c3.reintersect.local:1355"
     },
     "local": {
       "backend": "http://127.0.0.1:20200",
@@ -269,3 +269,50 @@ Prune the local turbo cache occasionally with `pnpm cache:prune`. Biome info dia
 ## Git
 
 Use Graphite (`gt`) for branch and stack work by default. Commit messages follow Conventional Commits and commitlint. Pre-commit hooks run lint-staged with Biome on staged files.
+
+## Testing on an iPhone over Wi-Fi
+
+Dev stacks use Portless LAN mode by default. The dashboard, API, image assets, Zero,
+search, and inspector have worktree-specific HTTPS `.local` names advertised with mDNS.
+Browser API requests and image assets use the dashboard's `/__api` development proxy.
+It forwards to the leased backend and makes session cookies host-only, so WebKit does
+not discard cookies between `.local` subdomains. Direct API URLs remain available for
+server clients and diagnostics.
+Zero uses the same-origin `/__zero` WebSocket proxy so synchronized queries and
+mutations receive the same session cookies.
+Keep the Mac and phone on the same trusted Wi-Fi network, then use the dashboard URL
+from `pnpm stack urls --json`. Do not use the raw IP and Vite port: the app requires
+HTTPS and matching service origins. Guest networks that isolate clients can prevent access.
+
+### One-time certificate setup
+
+Portless keeps one root certificate authority per Mac user/state directory, shared by
+all worktrees. Installing it once on a phone trusts the certificates for current and
+future stacks from that authority. Another Mac, an explicitly separate Portless state
+directory, or a regenerated root requires installing that authority separately.
+
+1. Find the public `ca.pem` in the Portless state directory (normally `~/.portless`).
+   Copy only that file as `reintersect-dev-ca.crt` and AirDrop it to the iPhone.
+   Never share `ca-key.pem`, server private keys, or the entire state directory.
+2. On iPhone, install the downloaded profile in **Settings → General → VPN & Device Management**.
+3. Enable the Portless root in **Settings → General → About → Certificate Trust Settings**.
+   See [Apple's certificate trust instructions](https://support.apple.com/en-us/102390).
+4. Open the stack's HTTPS dashboard URL in Safari or Chrome and sign in.
+
+Trust this certificate only on your own testing devices: it trusts certificates signed
+by this Mac's development authority. Remove the profile when no longer needed. Normal
+stack teardown and new worktrees do not require reinstalling the certificate.
+
+### Existing localhost stacks
+
+The shared Portless proxy must be restarted once with LAN mode enabled when upgrading
+from localhost-only mode. This changes shared proxy configuration across worktrees;
+coordinate the switch with other running stacks. `pnpm stack start` deliberately fails
+on an incompatible running proxy instead of silently stopping it. Preserve Portless's
+state directory and CA; do not run `portless clean`.
+
+After the shared proxy has switched, run `pnpm stack start` in each upgraded worktree.
+It migrates that stack's stored URLs and replaces its watcher without resetting its
+local database. Existing sessions on `.localhost` do not transfer to `.local`, so sign
+in again. Status remains truthful for stacks that have not restarted yet. Updated
+worktrees use `.local` exclusively.

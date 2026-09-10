@@ -13,6 +13,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { analytics } from "$lib/analytics";
   import { auth } from "$lib/authClient";
   import { BrandHeader } from "$lib/components";
   import OTPResendAction from "$lib/components/auth/OTPResendAction.svelte";
@@ -184,9 +185,19 @@
       return;
     }
 
-    const { error: sessionError } = await auth.getSession();
+    const { data: sessionData, error: sessionError } = await auth.getSession();
     if (sessionError) {
       await genericErrorHandler(sessionError);
+      await goto(resolve("/auth"));
+      return;
+    }
+
+    if (!(sessionData?.session && sessionData.user)) {
+      analytics.capture("sign_in_session_failed", {
+        method: "email_otp",
+        reason: "missing_session",
+      });
+      toast.error("Couldn't sign in. Please try again.");
       await goto(resolve("/auth"));
       return;
     }

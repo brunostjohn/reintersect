@@ -3,6 +3,26 @@ import { createTestUser } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 test.describe("OTP flows", () => {
+  test("accepted OTP without a saved session explains the failure", async ({ browser }) => {
+    const { email } = await createTestUser();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+    const page = await context.newPage();
+
+    await page.route("**/auth/get-session**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
+    );
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForURL("/auth/otp");
+    await page.locator("[data-pin-input-input]").fill("111111");
+
+    await expect(page.getByText("Couldn't sign in. Please try again.")).toBeVisible();
+    await expect(page).toHaveURL(/\/auth$/u);
+
+    await context.close();
+  });
+
   test("invalid OTP shows error and clears input", async ({ browser }) => {
     const { email } = await createTestUser();
     const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);

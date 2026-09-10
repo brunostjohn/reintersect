@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("$app/environment", () => ({ dev: false }));
 
 const STACK_SLUG = "feature-work-a1b2c3";
-const PORTLESS_DASHBOARD_URL = `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355/`;
+const PORTLESS_DASHBOARD_URL = `https://dashboard.${STACK_SLUG}.reintersect.local:1355/`;
 
 describe("dashboard service origins", () => {
   beforeEach(() => {
@@ -23,28 +23,28 @@ describe("dashboard service origins", () => {
 
     expect(constants.dev).toBe(false);
     expect(constants.localRuntime).toBe(true);
-    expect(constants.DASHBOARD_URL).toBe(
-      `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355`,
+    expect(constants.DASHBOARD_URL).toBe(`https://dashboard.${STACK_SLUG}.reintersect.local:1355`);
+    expect(constants.API_URL).toBe(`https://dashboard.${STACK_SLUG}.reintersect.local:1355/__api`);
+    expect(constants.ZERO_URL).toBe(
+      `https://dashboard.${STACK_SLUG}.reintersect.local:1355/__zero`,
     );
-    expect(constants.API_URL).toBe(`https://api.${STACK_SLUG}.reintersect.localhost:1355`);
-    expect(constants.ZERO_URL).toBe(`https://zero.${STACK_SLUG}.reintersect.localhost:1355`);
-    expect(constants.MEILISEARCH_URL).toBe(
-      `https://search.${STACK_SLUG}.reintersect.localhost:1355`,
-    );
+    expect(constants.MEILISEARCH_URL).toBe(`https://search.${STACK_SLUG}.reintersect.local:1355`);
   });
 
   it.each([
-    `https://dashboard.${STACK_SLUG}.reintersect.localhost/`,
-    `https://dashboard.${STACK_SLUG}.reintersect.localhost:4433/`,
-    "https://dashboard.reintersect.localhost:1355/",
-    "https://dashboard.bad_slug.reintersect.localhost:1355/",
+    `https://dashboard.${STACK_SLUG}.reintersect.local/`,
+    `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355/`,
+    `http://dashboard.${STACK_SLUG}.reintersect.local:1355/`,
+    `https://dashboard.${STACK_SLUG}.reintersect.local:4433/`,
+    "https://dashboard.reintersect.local:1355/",
+    "https://dashboard.bad_slug.reintersect.local:1355/",
   ])("rejects the unapproved Portless origin %s", async (origin) => {
     vi.stubGlobal("location", new URL(origin));
 
     const constants = await import("$lib/constants");
 
     expect(constants.localRuntime).toBe(false);
-    expect(constants.API_URL).not.toContain("reintersect.localhost");
+    expect(constants.API_URL).not.toContain("reintersect.local");
   });
 
   it("uses controller-provided browser URLs for a nonzero Playwright slot", async () => {
