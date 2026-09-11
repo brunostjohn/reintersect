@@ -248,3 +248,4 @@ docs/project-kaizen-runs/**
 .codex/environments/
 
 .devtools
+.env*
