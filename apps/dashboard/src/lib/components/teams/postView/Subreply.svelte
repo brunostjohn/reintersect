@@ -78,26 +78,24 @@
                 user={reply.author?.user ?? null}
                 class="size-6"
               />
-              <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                 <p class="break-words text-sm font-medium leading-none">
                   {userDisplayName(reply.author?.user)}
                 </p>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Timestamp time={reply.createdAt} live={interactive.ready} />
-                  {#if reply.editedAt}
-                    <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
-                  {/if}
-                  {#if seen.loaded && !seen.seen && reply.author?.user?.id !== auth.userId}
-                    <span out:newReplyIndicatorExit class="will-change-opacity">
-                      <Badge
-                        variant="secondary"
-                        class="select-none bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
-                      >
-                        New
-                      </Badge>
-                    </span>
-                  {/if}
-                </div>
+                <Timestamp time={reply.createdAt} live={interactive.ready} />
+                {#if reply.editedAt}
+                  <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
+                {/if}
+                {#if seen.loaded && !seen.seen && reply.author?.user?.id !== auth.userId}
+                  <span out:newReplyIndicatorExit class="will-change-opacity">
+                    <Badge
+                      variant="secondary"
+                      class="select-none bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
+                    >
+                      New
+                    </Badge>
+                  </span>
+                {/if}
               </div>
               {#if !isEditing}
                 <ReplyActions
