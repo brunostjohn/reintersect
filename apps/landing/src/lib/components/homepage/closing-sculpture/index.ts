@@ -1,6 +1,11 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { PebbleTransform, SculptureController, SculptureScene } from "./types";
+import { createTouchGesture } from "$lib/components/homepage/touch-gesture";
 import { SCULPTURE_DURATION_MS } from "./geometry";
 import { observeSculptureScroll } from "./scroll-input";
+
+const TOUCH_IMPULSE_SCALE = 100;
 
 interface ClosingSculptureOptions {
   stage: HTMLElement;
@@ -10,6 +15,7 @@ interface ClosingSculptureOptions {
   scatter?: readonly PebbleTransform[];
   onReady: () => void;
   onFallback: () => void;
+  onEngage?: (engagement: OrnamentEngagement) => void;
 }
 
 export const createClosingSculpture = ({
@@ -20,6 +26,7 @@ export const createClosingSculpture = ({
   scatter,
   onReady,
   onFallback,
+  onEngage,
 }: ClosingSculptureOptions): SculptureController => {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -33,6 +40,7 @@ export const createClosingSculpture = ({
     suspended: false,
     held: holdAssembly,
     focused: false,
+    touching: false,
     frame: 0,
     previousTime: 0,
     elapsedMs: SCULPTURE_DURATION_MS,
@@ -44,6 +52,8 @@ export const createClosingSculpture = ({
     pointerCanvasY: 0,
     pointerActive: false,
     scrollDelta: 0,
+    impulseX: 0,
+    impulseY: 0,
     targetX: 0,
     targetY: 0,
     compact: false,
@@ -55,6 +65,8 @@ export const createClosingSculpture = ({
     runtime.frame = 0;
     runtime.previousTime = 0;
     runtime.scrollDelta = 0;
+    runtime.impulseX = 0;
+    runtime.impulseY = 0;
   };
 
   const canRender = () =>
@@ -65,8 +77,10 @@ export const createClosingSculpture = ({
     runtime.scene !== null;
 
   const renderScene = (deltaMs = 0) => {
-    const { scrollDelta } = runtime;
+    const { scrollDelta, impulseX, impulseY } = runtime;
     runtime.scrollDelta = 0;
+    runtime.impulseX = 0;
+    runtime.impulseY = 0;
 
     return runtime.scene?.render({
       elapsedMs: runtime.elapsedMs,
@@ -77,6 +91,8 @@ export const createClosingSculpture = ({
       pointerCanvasY: runtime.pointerCanvasY,
       pointerActive: runtime.pointerActive,
       scrollDelta,
+      impulseX,
+      impulseY,
       width: runtime.width,
       height: runtime.height,
       compact: runtime.compact,
@@ -228,6 +244,22 @@ export const createClosingSculpture = ({
     }
   };
 
+  const aimAt = ({ clientX, clientY }: TouchGesturePoint) => {
+    const { root: rect, stage: artwork } = measureRects();
+    runtime.targetX = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+    runtime.targetY = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
+    runtime.pointerCanvasX = ((clientX - artwork.left) / artwork.width) * 2 - 1;
+    runtime.pointerCanvasY = ((clientY - artwork.top) / artwork.height) * 2 - 1;
+    runtime.pointerActive =
+      Math.abs(runtime.pointerCanvasX) <= 1.1 && Math.abs(runtime.pointerCanvasY) <= 1.1;
+  };
+
+  const followTouch = (point: TouchGesturePoint) => {
+    aimAt(point);
+    runtime.pointerActive = true;
+    requestFrame();
+  };
+
   const handlePointer = (event: PointerEvent) => {
     if (
       runtime.held ||
@@ -238,17 +270,15 @@ export const createClosingSculpture = ({
     )
       return;
 
-    const { root: rect, stage: artwork } = measureRects();
-    runtime.targetX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
-    runtime.targetY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-    runtime.pointerCanvasX = ((event.clientX - artwork.left) / artwork.width) * 2 - 1;
-    runtime.pointerCanvasY = ((event.clientY - artwork.top) / artwork.height) * 2 - 1;
-    runtime.pointerActive =
-      Math.abs(runtime.pointerCanvasX) <= 1.1 && Math.abs(runtime.pointerCanvasY) <= 1.1;
+    const engaged = runtime.pointerActive;
+    aimAt(event);
+    if (!engaged && runtime.pointerActive) onEngage?.({ gesture: "hover", pointer: "mouse" });
     requestFrame();
   };
 
   const handlePointerLeave = () => {
+    if (runtime.touching) return;
+
     runtime.pointerActive = false;
     if (runtime.focused) return;
     runtime.targetX = 0;
@@ -276,10 +306,30 @@ export const createClosingSculpture = ({
     fallBack();
   };
 
+  const touchGesture = createTouchGesture({
+    element: stage,
+    enabled: () => !(runtime.held || runtime.focused) && canRender(),
+    onEngage: (point) => {
+      runtime.touching = true;
+      followTouch(point);
+    },
+    onMove: followTouch,
+    onRelease: ({ velocityX, velocityY, tap, pointerType }) => {
+      runtime.touching = false;
+      runtime.pointerActive = false;
+      runtime.targetX = 0;
+      runtime.targetY = 0;
+      runtime.impulseX = Math.max(-120, Math.min(120, velocityX * TOUCH_IMPULSE_SCALE));
+      runtime.impulseY = Math.max(-120, Math.min(120, -velocityY * TOUCH_IMPULSE_SCALE));
+      requestFrame();
+      onEngage?.({ gesture: tap ? "tap" : "drag", pointer: pointerType });
+    },
+  });
+
   const stopObservingScroll = observeSculptureScroll({
     target: interactionRoot,
     onDelta: (delta) => {
-      if (runtime.held || !canRender() || runtime.focused) return;
+      if (runtime.held || !canRender() || runtime.focused || runtime.touching) return;
 
       runtime.scrollDelta = Math.max(-120, Math.min(120, runtime.scrollDelta + delta));
       runtime.pointerActive = false;
@@ -320,6 +370,7 @@ export const createClosingSculpture = ({
       visibilityObserver.disconnect();
       resizeObserver.disconnect();
       stopObservingScroll();
+      touchGesture.destroy();
       document.removeEventListener("visibilitychange", handleVisibility);
       reducedMotion.removeEventListener("change", handleMotionPreference);
       interactionRoot.removeEventListener("pointermove", handlePointer);

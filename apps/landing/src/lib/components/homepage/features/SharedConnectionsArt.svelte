@@ -41,7 +41,6 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
   }
   h3 {
     position: absolute;
@@ -125,17 +124,32 @@
     background: var(--pd-bg);
   }
   .expanded h3 {
-    top: 24px;
-    left: 28px;
+    position: relative;
+    inset: auto;
   }
   .expanded .lede {
-    top: 56px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    margin-top: 4px;
+    white-space: normal;
   }
   .expanded .card {
-    top: 96px;
-    right: auto;
-    left: 28px;
-    width: 560px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    margin-top: 16px;
+  }
+  @container (max-width: 460px) {
+    .expanded .row {
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      row-gap: 8px;
+    }
+    .expanded .body {
+      flex: 1 1 120px;
+    }
+    .expanded .actions {
+      flex-basis: 100%;
+    }
   }
 </style>

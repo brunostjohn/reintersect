@@ -51,7 +51,6 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
   }
   .thread {
     position: absolute;
@@ -144,16 +143,18 @@
     text-wrap: pretty;
   }
   .expanded .thread {
-    top: 4px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    display: flex;
     width: auto;
+    flex-direction: column;
+    gap: 14px;
   }
-  .expanded .message + .message {
-    margin-top: 16px;
+  .expanded .assistant {
+    margin-top: 0;
   }
   .expanded .row p {
-    max-width: calc(75% - 32px);
+    max-width: min(440px, calc(100% - 32px));
   }
   @container (min-width: 300px) {
     .thread {

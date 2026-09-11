@@ -1,8 +1,17 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOUCH_LINGER_MS } from "$lib/components/homepage/touch-gesture";
 
 interface HarnessOptions {
   reducedMotion?: boolean;
   finePointer?: boolean;
+}
+
+interface PointerInit {
+  clientX?: number;
+  clientY?: number;
+  pointerType?: string;
+  pointerId?: number;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -14,6 +23,7 @@ afterEach(() => {
   });
   cleanup.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -50,16 +60,14 @@ class TestIntersectionObserver {
 
 const observers: TestIntersectionObserver[] = [];
 
-const pointerEvent = (
-  type: string,
-  init: { clientX?: number; clientY?: number; pointerType?: string },
-) => {
+const pointerEvent = (type: string, init: PointerInit) => {
   const event = new MouseEvent(type, {
     clientX: init.clientX ?? 0,
     clientY: init.clientY ?? 0,
     bubbles: false,
   });
   Object.defineProperty(event, "pointerType", { value: init.pointerType ?? "mouse" });
+  Object.defineProperty(event, "pointerId", { value: init.pointerId ?? 1 });
   return event;
 };
 
@@ -89,6 +97,10 @@ const createHarness = async ({
   vi.spyOn(document, "hidden", "get").mockImplementation(() => runtime.hidden);
 
   const band = document.createElement("div");
+  Object.assign(band, {
+    setPointerCapture: vi.fn<(pointerId: number) => void>(),
+    releasePointerCapture: vi.fn<(pointerId: number) => void>(),
+  });
   const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
   const outline = document.createElementNS(SVG_NS, "g") as SVGGElement;
   const spotlight = document.createElementNS(SVG_NS, "radialGradient") as SVGRadialGradientElement;
@@ -105,9 +117,26 @@ const createHarness = async ({
     height: 156,
   } as DOMRect);
 
+  const onEngage = vi.fn<(engagement: OrnamentEngagement) => void>();
   const { createFooterWordmark } = await import("./index");
-  const controller = createFooterWordmark({ band, svg, spotlight });
+  const controller = createFooterWordmark({ band, svg, spotlight, onEngage });
   cleanup.add(controller.destroy);
+
+  const dispatchTouch = (type: string, init: { clientX?: number; clientY?: number } = {}) => {
+    band.dispatchEvent(pointerEvent(type, { ...init, pointerType: "touch" }));
+  };
+  const touchDown = (clientX: number, clientY: number) => {
+    dispatchTouch("pointerdown", { clientX, clientY });
+  };
+  const touchMove = (clientX: number, clientY: number) => {
+    dispatchTouch("pointermove", { clientX, clientY });
+  };
+  const touchUp = (clientX: number, clientY: number) => {
+    dispatchTouch("pointerup", { clientX, clientY });
+  };
+  const touchCancel = () => {
+    dispatchTouch("pointercancel");
+  };
 
   const runFrames = (count: number, stepMs = 16) => {
     Array.from({ length: count }).forEach(() => {
@@ -137,6 +166,11 @@ const createHarness = async ({
     runtime,
     runFrames,
     spot,
+    onEngage,
+    touchDown,
+    touchMove,
+    touchUp,
+    touchCancel,
   };
 };
 
@@ -284,7 +318,7 @@ describe("footer wordmark spotlight", () => {
   });
 
   it("removes every listener and observer on destroy", async () => {
-    const { band, controller, frames, spotlight } = await createHarness();
+    const { band, controller, frames, spotlight, touchDown, touchMove } = await createHarness();
     const [observer] = observers;
 
     band.dispatchEvent(pointerEvent("pointerenter", { clientX: 0, clientY: 0 }));
@@ -297,8 +331,96 @@ describe("footer wordmark spotlight", () => {
     band.dispatchEvent(pointerEvent("pointerleave", {}));
     band.dispatchEvent(pointerEvent("pointerenter", { clientX: 900, clientY: 100 }));
     band.dispatchEvent(pointerEvent("pointermove", { clientX: 1000, clientY: 100 }));
+    touchDown(900, 100);
+    touchMove(1000, 100);
     expect(band.dataset.reveal).toBe("on");
     expect(spotlight.getAttribute("cx")).toBe(before);
     expect(frames.size).toBe(0);
+  });
+});
+
+describe("footer wordmark touch", () => {
+  it("reveals the wordmark under a dragging finger and fades after release", async () => {
+    const { band, frames, runFrames, spot, touchDown, touchMove, touchUp } = await createHarness();
+
+    touchDown(555, 78);
+    expect(band.dataset.reveal).toBe("on");
+    expect(spot()).toEqual({ cx: 431.5, cy: 55 });
+    expect(frames.size).toBe(0);
+
+    touchMove(1110, 156);
+    expect(frames.size).toBe(1);
+
+    runFrames(1);
+    const first = spot();
+    expect(first.cx).toBeGreaterThan(431.5);
+    expect(first.cx).toBeLessThan(709);
+
+    runFrames(200);
+    expect(spot()).toEqual({ cx: 709, cy: 94 });
+
+    touchUp(1110, 156);
+    expect(band.dataset.reveal).toBeUndefined();
+    expect(frames.size).toBe(0);
+  });
+
+  it("keeps the reveal through a synthetic pointerleave during a touch", async () => {
+    const { band, touchDown, touchUp } = await createHarness();
+
+    touchDown(300, 40);
+    expect(band.dataset.reveal).toBe("on");
+
+    band.dispatchEvent(pointerEvent("pointerleave", { pointerType: "touch" }));
+    expect(band.dataset.reveal).toBe("on");
+
+    touchUp(900, 120);
+    expect(band.dataset.reveal).toBeUndefined();
+  });
+
+  it("pulses the spotlight for a tap and clears it after the linger", async () => {
+    vi.useFakeTimers();
+    const { band, spot, touchDown, touchUp } = await createHarness();
+
+    touchDown(555, 78);
+    expect(band.dataset.reveal).toBe("on");
+    expect(spot()).toEqual({ cx: 431.5, cy: 55 });
+
+    touchUp(555, 78);
+    expect(band.dataset.reveal).toBe("on");
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    expect(band.dataset.reveal).toBeUndefined();
+  });
+
+  it("releases when the browser cancels a vertical swipe", async () => {
+    const { band, frames, touchCancel, touchDown, touchMove } = await createHarness();
+
+    touchDown(400, 60);
+    touchMove(400, 140);
+    expect(band.dataset.reveal).toBe("on");
+    expect(frames.size).toBe(1);
+
+    touchCancel();
+    expect(band.dataset.reveal).toBeUndefined();
+    expect(frames.size).toBe(0);
+  });
+
+  it("reports hover, tap and drag engagements", async () => {
+    vi.useFakeTimers();
+    const { band, onEngage, touchDown, touchMove, touchUp } = await createHarness();
+
+    band.dispatchEvent(pointerEvent("pointerenter", { clientX: 400, clientY: 60 }));
+    band.dispatchEvent(pointerEvent("pointerleave", {}));
+    expect(onEngage).toHaveBeenCalledExactlyOnceWith({ gesture: "hover", pointer: "mouse" });
+
+    touchDown(400, 60);
+    touchUp(400, 60);
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    expect(onEngage).toHaveBeenNthCalledWith(2, { gesture: "tap", pointer: "touch" });
+
+    touchDown(400, 60);
+    touchMove(600, 60);
+    touchUp(600, 60);
+    expect(onEngage).toHaveBeenNthCalledWith(3, { gesture: "drag", pointer: "touch" });
   });
 });

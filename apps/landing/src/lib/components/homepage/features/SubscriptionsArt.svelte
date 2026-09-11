@@ -56,7 +56,10 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px 24px;
+    align-items: start;
   }
   .glyph {
     display: flex;
@@ -176,13 +179,27 @@
     white-space: nowrap;
   }
   .expanded .model {
-    top: 12px;
-    left: 12px;
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+  }
+  .expanded .menu {
+    position: relative;
+    inset: auto;
+    grid-area: 2 / 1;
   }
   .expanded .providers {
-    top: 40px;
-    right: -40px;
-    left: 356px;
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .expanded .providers {
+      grid-area: 3 / 1;
+    }
   }
   @container (min-width: 300px) {
     .model {

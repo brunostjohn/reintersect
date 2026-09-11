@@ -40,7 +40,6 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
   }
   .run {
     position: absolute;
@@ -141,12 +140,14 @@
     text-wrap: pretty;
   }
   .expanded .run {
-    top: 4px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    padding: 14px 24px;
   }
   .expanded .card {
-    top: 78px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    padding: 20px 24px;
   }
   @container (min-width: 300px) and (max-width: 420px) {
     .run {
@@ -154,6 +155,14 @@
     }
     .card {
       top: 92px;
+    }
+  }
+  @container (max-width: 420px) {
+    .expanded .run {
+      padding: 12px 16px;
+    }
+    .expanded .card {
+      padding: 16px 16px 18px;
     }
   }
 </style>

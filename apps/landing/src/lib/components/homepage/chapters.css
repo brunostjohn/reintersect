@@ -199,7 +199,7 @@
     padding-block: 64px 72px;
   }
   .chapter-copy {
-    margin-bottom: 36px;
+    margin-bottom: 56px;
     max-width: none;
   }
   .chapter-heading {
@@ -223,7 +223,7 @@
   .chapter-decide .chapter-demo-field {
     --dither-bleed-top: 220px;
     --dither-bleed-x: 120px;
-    --dither-gap: 32px;
+    --dither-gap: 52px;
   }
   .chapter-product-stage {
     height: clamp(360px, 72svh, 640px);
@@ -237,7 +237,7 @@
     padding-block: 56px 64px;
   }
   .chapter-copy {
-    margin-bottom: 24px;
+    margin-bottom: 48px;
   }
   .chapter-copy h2,
   .chapter-decide .chapter-copy h2 {
@@ -260,7 +260,7 @@
   .chapter-decide .chapter-demo-field {
     --dither-bleed-top: 200px;
     --dither-bleed-x: 64px;
-    --dither-gap: 20px;
+    --dither-gap: 44px;
   }
   .chapter-beat-rail {
     margin-top: 8px;

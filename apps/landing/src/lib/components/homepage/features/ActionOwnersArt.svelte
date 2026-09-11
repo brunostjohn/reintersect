@@ -50,7 +50,8 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
   }
   .card {
     top: 14px;
@@ -150,12 +151,24 @@
     transform: translateY(-0.1rem) rotate(45deg);
   }
   .expanded .card {
-    top: 4px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    padding: 20px 24px;
+  }
+  .expanded .summary + .section-label {
+    margin-top: 22px;
+  }
+  .expanded .context-row {
+    margin-top: 20px;
   }
   @container (min-width: 300px) and (max-width: 420px) {
     .card {
       top: 18px;
+    }
+  }
+  @container (max-width: 420px) {
+    .expanded .card {
+      padding: 16px 16px 18px;
     }
   }
 </style>

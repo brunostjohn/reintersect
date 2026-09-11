@@ -60,7 +60,9 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   .rows {
     position: absolute;
@@ -187,17 +189,33 @@
     white-space: nowrap;
   }
   .expanded .rows {
-    top: 24px;
-    right: auto;
-    left: 28px;
-    width: 560px;
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .expanded .row {
+    padding: 0;
+  }
+  .expanded .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .expanded .chip {
-    top: 156px;
-    left: 44px;
+    position: relative;
+    inset: auto;
+    align-self: start;
+    max-width: 100%;
+    white-space: normal;
   }
   .expanded .file {
-    top: 194px;
-    left: 44px;
+    position: relative;
+    inset: auto;
+    align-self: start;
+    max-width: 100%;
+  }
+  @container (max-width: 520px) {
+    .expanded time {
+      width: auto;
+    }
   }
 </style>

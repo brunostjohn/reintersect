@@ -1,4 +1,7 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { WordmarkController } from "./types";
+import { createTouchGesture } from "$lib/components/homepage/touch-gesture";
 import {
   projectPointer,
   smoothTowards,
@@ -11,12 +14,14 @@ interface FooterWordmarkOptions {
   band: HTMLElement;
   svg: SVGSVGElement;
   spotlight: SVGRadialGradientElement;
+  onEngage?: (engagement: OrnamentEngagement) => void;
 }
 
 export const createFooterWordmark = ({
   band,
   svg,
   spotlight,
+  onEngage,
 }: FooterWordmarkOptions): WordmarkController => {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -24,6 +29,7 @@ export const createFooterWordmark = ({
     destroyed: false,
     suspended: false,
     hovering: false,
+    touching: false,
     frame: 0,
     previousTime: 0,
     pointer: wordmarkCentre(WORDMARK_VIEW_BOX),
@@ -89,29 +95,23 @@ export const createFooterWordmark = ({
   const acceptsPointer = (event: PointerEvent) =>
     finePointer.matches && event.pointerType === "mouse";
 
-  const projectEvent = (event: PointerEvent) =>
+  const projectPoint = ({ clientX, clientY }: TouchGesturePoint) =>
     projectPointer({
-      clientX: event.clientX,
-      clientY: event.clientY,
+      clientX,
+      clientY,
       rect: svg.getBoundingClientRect(),
       viewBox: WORDMARK_VIEW_BOX,
     });
 
-  const handlePointerEnter = (event: PointerEvent) => {
-    if (!acceptsPointer(event)) return;
-
+  const revealAt = (point: TouchGesturePoint) => {
     runtime.hovering = true;
-    runtime.target = projectEvent(event);
+    runtime.target = projectPoint(point);
     runtime.pointer = runtime.target;
     paintSpotlight();
     band.dataset.reveal = "on";
   };
 
-  const handlePointerMove = (event: PointerEvent) => {
-    if (!(runtime.hovering && acceptsPointer(event))) return;
-
-    runtime.target = projectEvent(event);
-
+  const followTarget = () => {
     if (reducedMotion.matches) {
       runtime.pointer = runtime.target;
       paintSpotlight();
@@ -121,7 +121,23 @@ export const createFooterWordmark = ({
     requestFrame();
   };
 
+  const handlePointerEnter = (event: PointerEvent) => {
+    if (!acceptsPointer(event)) return;
+
+    revealAt(event);
+    onEngage?.({ gesture: "hover", pointer: "mouse" });
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    if (!(runtime.hovering && acceptsPointer(event))) return;
+
+    runtime.target = projectPoint(event);
+    followTarget();
+  };
+
   const handlePointerLeave = () => {
+    if (runtime.touching) return;
+
     runtime.hovering = false;
     delete band.dataset.reveal;
     cancelFrame();
@@ -141,6 +157,24 @@ export const createFooterWordmark = ({
     runtime.pointer = runtime.target;
     if (runtime.hovering) paintSpotlight();
   };
+
+  const touchGesture = createTouchGesture({
+    element: band,
+    enabled: () => !(runtime.destroyed || runtime.suspended || document.hidden),
+    onEngage: (point) => {
+      runtime.touching = true;
+      revealAt(point);
+    },
+    onMove: (point) => {
+      runtime.target = projectPoint(point);
+      followTarget();
+    },
+    onRelease: ({ tap, pointerType }) => {
+      runtime.touching = false;
+      handlePointerLeave();
+      onEngage?.({ gesture: tap ? "tap" : "drag", pointer: pointerType });
+    },
+  });
 
   if (!reducedMotion.matches) {
     runtime.observer = new IntersectionObserver(handleIntersection, {
@@ -165,6 +199,7 @@ export const createFooterWordmark = ({
       runtime.destroyed = true;
       cancelFrame();
       finishDraw();
+      touchGesture.destroy();
       document.removeEventListener("visibilitychange", handleVisibility);
       reducedMotion.removeEventListener("change", handleMotionPreference);
       band.removeEventListener("pointerenter", handlePointerEnter);

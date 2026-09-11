@@ -62,7 +62,9 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .connection {
     position: absolute;
@@ -170,11 +172,29 @@
     font-size: 11px;
     white-space: nowrap;
   }
+  .expanded .connection {
+    position: relative;
+    inset: auto;
+    width: auto;
+    padding: 0 0 14px;
+  }
   .expanded .work {
-    top: 128px;
-    right: auto;
-    left: 28px;
-    width: 420px;
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .expanded .line {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    white-space: normal;
+  }
+  .expanded .pull-heading strong {
+    white-space: normal;
+  }
+  .expanded .pull-meta {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    white-space: normal;
   }
   @container (min-width: 300px) {
     .work {

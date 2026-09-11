@@ -7,6 +7,7 @@
     SCULPTURE_RADIUS_Y,
   } from "$lib/components/homepage/closing-sculpture/geometry";
   import { createClosingSculpture } from "./closing-sculpture";
+  import { createOrnamentCapture } from "./feature-analytics";
 
   interface Props {
     suspended: boolean;
@@ -35,6 +36,7 @@
       onFallback: () => {
         ready = false;
       },
+      onEngage: createOrnamentCapture("sculpture"),
     });
 
     controller = instance;
@@ -87,6 +89,12 @@
     min-width: 0;
     pointer-events: none;
     contain: layout paint;
+  }
+  @media (pointer: coarse) {
+    .closing-sculpture {
+      pointer-events: auto;
+      touch-action: pan-y;
+    }
   }
   .closing-sculpture-fallback,
   .closing-sculpture-canvas {

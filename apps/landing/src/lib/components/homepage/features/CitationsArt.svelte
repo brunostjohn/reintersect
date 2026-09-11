@@ -41,7 +41,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   .document {
     position: absolute;
@@ -172,12 +174,23 @@
     font-weight: 500;
   }
   .expanded .document {
-    top: 24px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .document p {
+    white-space: normal;
   }
   .expanded .popover {
-    top: 73px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-width: 470px;
+    margin-left: 192px;
+  }
+  @container (max-width: 520px) {
+    .expanded .popover {
+      max-width: none;
+      margin-left: 0;
+    }
   }
 </style>

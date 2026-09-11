@@ -75,7 +75,13 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: grid;
+    align-items: start;
+    gap: 14px;
+    grid-template-areas:
+      "actions actions"
+      "decision run";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 292px);
   }
   .actions {
     position: absolute;
@@ -231,14 +237,35 @@
     font-weight: 500;
   }
   .expanded .actions {
-    left: 28px;
+    position: relative;
+    inset: auto;
+    grid-area: actions;
   }
   .expanded .cursor {
-    left: 76px;
+    top: 18px;
+    right: auto;
+    bottom: auto;
+    left: 48px;
+    grid-area: actions;
   }
   .expanded .decision {
-    right: auto;
-    left: 28px;
-    width: 430px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    grid-area: decision;
+  }
+  .expanded .run {
+    position: relative;
+    inset: auto;
+    grid-area: run;
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      grid-template-areas:
+        "actions"
+        "decision"
+        "run";
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

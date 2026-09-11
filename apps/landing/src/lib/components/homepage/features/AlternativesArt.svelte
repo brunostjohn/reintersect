@@ -59,7 +59,8 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
   }
   .card {
     top: 14px;
@@ -136,12 +137,18 @@
     line-height: 1;
   }
   .expanded .card {
-    top: 8px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    padding: 20px 24px;
   }
   @container (min-width: 300px) and (max-width: 420px) {
     .card {
       top: 20px;
+    }
+  }
+  @container (max-width: 420px) {
+    .expanded .card {
+      padding: 16px 16px 18px;
     }
   }
 </style>

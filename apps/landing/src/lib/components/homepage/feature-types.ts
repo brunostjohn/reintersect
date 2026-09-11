@@ -45,6 +45,17 @@ export interface FeatureSelection {
   keyboard: boolean;
 }
 
+export type OrnamentSurface = "sculpture" | "wordmark" | "portrait";
+
+export type OrnamentGesture = "tap" | "drag" | "hover";
+
+export type OrnamentPointer = "touch" | "pen" | "mouse";
+
+export interface OrnamentEngagement {
+  gesture: OrnamentGesture;
+  pointer: OrnamentPointer;
+}
+
 export interface LandingAnalyticsEvents {
   landing_feature_opened: {
     feature_id: FeatureId;
@@ -53,6 +64,11 @@ export interface LandingAnalyticsEvents {
   };
   landing_chapter_replayed: {
     chapter_id: ChapterId;
+  };
+  landing_ornament_touched: {
+    surface: OrnamentSurface;
+    gesture: OrnamentGesture;
+    pointer_type: OrnamentPointer;
   };
   landing_error_viewed: {
     status: number;

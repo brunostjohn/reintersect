@@ -64,7 +64,6 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
   }
   .surface {
     position: absolute;
@@ -159,5 +158,34 @@
   .match {
     color: var(--pd-fg);
     font-weight: 600;
+  }
+  .expanded .surface {
+    position: relative;
+    inset: auto;
+  }
+  .expanded .query {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .expanded .filters {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .expanded .title p {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .expanded .snippet {
+    white-space: normal;
+  }
+  @container (max-width: 420px) {
+    .expanded .field,
+    .expanded .filters,
+    .expanded .results {
+      padding-inline: 0;
+    }
   }
 </style>

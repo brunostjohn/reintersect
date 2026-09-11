@@ -29,7 +29,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .title {
     position: absolute;
@@ -108,10 +110,16 @@
     white-space: nowrap;
   }
   .expanded .title {
-    top: 20px;
+    position: relative;
+    inset: auto;
+    white-space: normal;
+  }
+  .expanded .body {
+    position: relative;
+    inset: auto;
   }
   .expanded .related {
-    top: 89px;
-    right: -40px;
+    position: relative;
+    inset: auto;
   }
 </style>

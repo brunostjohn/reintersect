@@ -81,7 +81,10 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
   }
   .run {
     position: absolute;
@@ -273,18 +276,52 @@
     white-space: nowrap;
   }
   .expanded .run {
-    top: 24px;
-    right: -40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    grid-column: 1 / -1;
+  }
+  .expanded .chain {
+    position: relative;
+    inset: auto;
+    grid-column: 1 / -1;
+  }
+  .expanded .step > span {
+    overflow: visible;
+    white-space: normal;
   }
   .expanded .terminal {
-    top: 82px;
-    left: 28px;
-    width: 290px;
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .expanded .head > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .expanded .terminal pre {
+    white-space: pre-wrap;
   }
   .expanded .pull {
-    top: 180px;
-    right: 28px;
-    left: 340px;
+    position: relative;
+    inset: auto;
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .expanded .run {
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+    .expanded .status {
+      order: 1;
+      flex-basis: 100%;
+    }
+    .expanded .status > span {
+      overflow: visible;
+      white-space: normal;
+    }
   }
 </style>

@@ -48,7 +48,6 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
   }
   .chain {
     position: absolute;
@@ -117,9 +116,15 @@
     text-transform: uppercase;
   }
   .expanded .chain {
-    top: 28px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .line {
+    overflow: visible;
+    white-space: normal;
+  }
+  .expanded .owned {
+    align-items: flex-start;
   }
   @container (min-width: 300px) {
     .label {

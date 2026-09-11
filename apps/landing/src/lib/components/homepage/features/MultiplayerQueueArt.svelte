@@ -52,7 +52,9 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .run {
     position: absolute;
@@ -163,21 +165,35 @@
     line-height: 1.3;
   }
   .expanded .run {
-    top: 24px;
-    right: auto;
-    left: 28px;
-    width: 500px;
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .expanded .state {
+    white-space: normal;
   }
   .expanded .queue {
-    top: 110px;
-    right: auto;
-    left: 52px;
-    width: 452px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    margin: 0 14px -14px;
+  }
+  .expanded .text {
+    white-space: normal;
   }
   .expanded .composer {
-    top: 202px;
-    right: auto;
-    left: 28px;
-    width: 500px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    min-height: 72px;
+  }
+  @container (max-width: 460px) {
+    .expanded .queue {
+      margin: 0 8px -14px;
+    }
+    .expanded .actions {
+      padding-left: 8px;
+    }
   }
 </style>

@@ -1,5 +1,7 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
 import type { DitherImageFrame, DitherImageMotion, DitherImageSource } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOUCH_LINGER_MS } from "$lib/components/homepage/touch-gesture";
 
 interface HarnessOptions {
   reducedMotion?: boolean;
@@ -27,6 +29,7 @@ afterEach(() => {
   });
   cleanup.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -37,12 +40,17 @@ const flush = async () => {
   await Promise.resolve();
 };
 
-const pointerEvent = (
-  type: string,
-  init: { clientX: number; clientY: number; pointerType?: string },
-) => {
+interface PointerInit {
+  clientX: number;
+  clientY: number;
+  pointerType?: string;
+  pointerId?: number;
+}
+
+const pointerEvent = (type: string, init: PointerInit) => {
   const event = new MouseEvent(type, { clientX: init.clientX, clientY: init.clientY });
   Object.defineProperty(event, "pointerType", { value: init.pointerType ?? "mouse" });
+  Object.defineProperty(event, "pointerId", { value: init.pointerId ?? 1 });
   return event;
 };
 
@@ -64,6 +72,8 @@ const scroll = () => {
 
 const AWAY = { x: 900, y: 900 };
 
+const TOUCH_POINTER_ID = 7;
+
 const createHarness = async ({
   reducedMotion = false,
   finePointer = true,
@@ -84,6 +94,7 @@ const createHarness = async ({
   const createProgram = vi.fn(() => (programAvailable ? program : null));
   const onReady = vi.fn<() => void>();
   const onFallback = vi.fn<() => void>();
+  const onEngage = vi.fn<(engagement: OrnamentEngagement) => void>();
   const images: HTMLImageElement[] = [];
 
   vi.doMock("./image-program", () => ({ createDitherImageProgram: createProgram }));
@@ -154,9 +165,15 @@ const createHarness = async ({
   const surface = document.createElement("div");
   const stage = document.createElement("div");
   const canvas = document.createElement("canvas");
+  const capturePointer = vi.fn<(pointerId: number) => void>();
+  const releasePointer = vi.fn<(pointerId: number) => void>();
   stage.append(canvas);
   surface.append(stage);
   document.body.append(surface);
+  Object.assign(surface, {
+    setPointerCapture: capturePointer,
+    releasePointerCapture: releasePointer,
+  });
   vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
     () => new DOMRect(100, runtime.top, runtime.width, runtime.height),
   );
@@ -172,6 +189,7 @@ const createHarness = async ({
     motion,
     onReady,
     onFallback,
+    onEngage,
   });
   cleanup.add(controller.destroy);
 
@@ -199,6 +217,24 @@ const createHarness = async ({
     });
   };
 
+  const finger = (type: string, clientX: number, clientY: number) => {
+    surface.dispatchEvent(
+      pointerEvent(type, { clientX, clientY, pointerType: "touch", pointerId: TOUCH_POINTER_ID }),
+    );
+  };
+  const touchDown = (clientX: number, clientY: number) => {
+    finger("pointerdown", clientX, clientY);
+  };
+  const touchMove = (clientX: number, clientY: number) => {
+    finger("pointermove", clientX, clientY);
+  };
+  const touchUp = (clientX: number, clientY: number) => {
+    finger("pointerup", clientX, clientY);
+  };
+  const touchCancel = () => {
+    finger("pointercancel", 0, 0);
+  };
+
   const lastLight = () => program.render.mock.lastCall?.[0].light;
   const lastFrame = () => program.render.mock.lastCall?.[0];
   const lensVars = () => ({
@@ -219,6 +255,7 @@ const createHarness = async ({
     createProgram,
     onReady,
     onFallback,
+    onEngage,
     images,
     frames,
     runtime,
@@ -227,6 +264,11 @@ const createHarness = async ({
     intersect,
     arrive,
     runFrames,
+    capturePointer,
+    touchDown,
+    touchMove,
+    touchUp,
+    touchCancel,
     lastLight,
     lastFrame,
     lensVars,
@@ -430,7 +472,7 @@ describe("dither image field key light", () => {
     expect(lastLight()).toEqual({ x: 140, y: 100 });
   });
 
-  it("ignores touch and coarse pointers", async () => {
+  it("ignores hover from touch pointers and coarse devices", async () => {
     const touch = await createHarness();
     await touch.arrive();
     hover(500, 450, "touch");
@@ -592,7 +634,7 @@ describe("dither image field lens", () => {
     expect(lensVars().outer).toBe("0px");
   });
 
-  it("keeps the lens shut for touch and coarse pointers", async () => {
+  it("ignores hover from touch pointers and coarse devices", async () => {
     const touch = await createHarness();
     await touch.arrive();
     hover(300, 250, "touch");
@@ -636,11 +678,142 @@ describe("dither image field lens", () => {
   });
 });
 
+describe("dither image field touch", () => {
+  it("opens the lens under a dragging finger and returns it on release", async () => {
+    const harness = await createHarness({ finePointer: false });
+
+    await harness.arrive();
+    harness.touchDown(300, 250);
+    expect(harness.capturePointer).toHaveBeenCalledExactlyOnceWith(TOUCH_POINTER_ID);
+    expect(harness.lastFrame()?.open).toBe(1);
+    expect(harness.lensVars()).toMatchObject({ x: "200px", y: "200px", open: "1" });
+
+    harness.touchMove(340, 270);
+    harness.runFrames(200);
+    expect(harness.lastLight()).toEqual({ x: 240, y: 220 });
+    expect(harness.lensVars()).toMatchObject({ x: "240px", y: "220px", open: "1" });
+
+    harness.touchUp(340, 270);
+    harness.runFrames(400);
+    expect(harness.lastFrame()?.open).toBe(0);
+    expect(harness.lastLight()).toEqual({ x: 140, y: 100 });
+  });
+
+  it("pulses the lens for a tap and returns after the linger", async () => {
+    const harness = await createHarness({ finePointer: false });
+
+    await harness.arrive();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(300, 250);
+    expect(harness.lastFrame()?.open).toBe(1);
+
+    harness.touchUp(300, 250);
+    harness.runFrames(4);
+    expect(harness.lastFrame()?.open).toBe(1);
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS - 1);
+    harness.runFrames(4);
+    expect(harness.lastFrame()?.open).toBe(1);
+
+    vi.advanceTimersByTime(1);
+    harness.runFrames(400);
+    expect(harness.lastFrame()?.open).toBe(0);
+    expect(harness.lastLight()).toEqual({ x: 140, y: 100 });
+  });
+
+  it("keeps a tap's lens open through the touch lift's document pointerleave", async () => {
+    const harness = await createHarness({ finePointer: false });
+
+    await harness.arrive();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(300, 250);
+    harness.touchUp(300, 250);
+    document.dispatchEvent(new Event("pointerleave"));
+    harness.runFrames(4);
+    expect(harness.lastFrame()?.open).toBe(1);
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    harness.runFrames(400);
+    expect(harness.lastFrame()?.open).toBe(0);
+  });
+
+  it("keeps the lens shut for a finger while suspended or offscreen", async () => {
+    const suspended = await createHarness({ finePointer: false });
+    await suspended.arrive();
+    suspended.controller.setSuspended(true);
+    suspended.touchDown(300, 250);
+    suspended.touchMove(320, 260);
+    suspended.runFrames(10);
+    expect(suspended.capturePointer).not.toHaveBeenCalled();
+    expect(suspended.lastFrame()?.open).toBe(0);
+    suspended.controller.destroy();
+
+    const offscreen = await createHarness({ finePointer: false });
+    await offscreen.arrive();
+    offscreen.intersect(false, false);
+    offscreen.touchDown(300, 250);
+    offscreen.runFrames(10);
+    expect(offscreen.capturePointer).not.toHaveBeenCalled();
+    expect(offscreen.lastFrame()?.open).toBe(0);
+  });
+
+  it("lets a browser cancel and the window pointercancel release only once", async () => {
+    const harness = await createHarness({ finePointer: false });
+
+    await harness.arrive();
+    harness.touchDown(300, 250);
+    harness.touchMove(320, 260);
+    harness.runFrames(4);
+    expect(harness.lastFrame()?.open).toBe(1);
+
+    harness.touchCancel();
+    window.dispatchEvent(
+      pointerEvent("pointercancel", { clientX: 320, clientY: 260, pointerType: "touch" }),
+    );
+    harness.runFrames(400);
+    expect(harness.lastFrame()?.open).toBe(0);
+    expect(harness.lastLight()).toEqual({ x: 140, y: 100 });
+    expect(harness.onEngage).toHaveBeenCalledExactlyOnceWith({
+      gesture: "drag",
+      pointer: "touch",
+    });
+  });
+
+  it("reports hover, tap and drag engagements once each", async () => {
+    const harness = await createHarness();
+
+    await harness.arrive();
+    hover(300, 250);
+    harness.runFrames(4);
+    hover(320, 260);
+    expect(harness.onEngage).toHaveBeenCalledExactlyOnceWith({
+      gesture: "hover",
+      pointer: "mouse",
+    });
+
+    hover(AWAY.x, AWAY.y);
+    harness.runFrames(400);
+    harness.touchDown(300, 250);
+    harness.touchMove(360, 290);
+    harness.touchUp(360, 290);
+    harness.runFrames(400);
+    expect(harness.onEngage).toHaveBeenNthCalledWith(2, { gesture: "drag", pointer: "touch" });
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(300, 250);
+    harness.touchUp(300, 250);
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    expect(harness.onEngage).toHaveBeenNthCalledWith(3, { gesture: "tap", pointer: "touch" });
+    expect(harness.onEngage).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("dither image field teardown", () => {
   it("disconnects, disposes, and ignores late pointer input after destroy", async () => {
-    const { controller, program, surface, frames, intersections, arrive } = await createHarness();
+    const harness = await createHarness();
+    const { controller, program, surface, frames, intersections } = harness;
 
-    await arrive();
+    await harness.arrive();
     controller.destroy();
     expect(program.dispose).toHaveBeenCalledOnce();
     expect(frames.size).toBe(0);
@@ -649,6 +822,15 @@ describe("dither image field teardown", () => {
     });
 
     surface.dispatchEvent(pointerEvent("pointerenter", { clientX: 300, clientY: 250 }));
+    expect(frames.size).toBe(0);
+
+    const drawn = program.render.mock.calls.length;
+    harness.touchDown(300, 250);
+    harness.touchMove(320, 260);
+    harness.touchUp(320, 260);
+    expect(harness.capturePointer).not.toHaveBeenCalled();
+    expect(harness.onEngage).not.toHaveBeenCalled();
+    expect(program.render).toHaveBeenCalledTimes(drawn);
     expect(frames.size).toBe(0);
   });
 

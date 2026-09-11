@@ -1,6 +1,7 @@
 <script lang="ts">
   import portrait from "$lib/assets/testimonials/konstantin-wohlwend.jpg?enhanced";
   import DitherImage from "$lib/components/homepage/DitherImage.svelte";
+  import { createOrnamentCapture } from "$lib/components/homepage/feature-analytics";
 
   interface Props {
     suspended: boolean;
@@ -9,6 +10,7 @@
 
   let { suspended, frame = $bindable() }: Props = $props();
 
+  const captureEngagement = createOrnamentCapture("portrait");
   let ready = $state(false);
 </script>
 
@@ -28,6 +30,7 @@
     onReady={() => {
       ready = true;
     }}
+    onEngage={captureEngagement}
   />
   <enhanced:img
     class="proof-portrait-lens"

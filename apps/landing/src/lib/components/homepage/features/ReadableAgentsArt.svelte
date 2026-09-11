@@ -56,7 +56,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .chip {
     position: absolute;
@@ -174,10 +176,27 @@
   .roomy {
     display: none;
   }
+  .expanded .chip {
+    position: relative;
+    inset: auto;
+    align-self: flex-start;
+  }
+  .expanded .opening {
+    position: relative;
+    inset: auto;
+  }
   .expanded .chain {
-    top: 121px;
-    right: -40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .label {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+  }
+  .expanded .repliers {
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
   @container (min-width: 300px) {
     .roomy {

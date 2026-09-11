@@ -42,7 +42,9 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .human {
     position: absolute;
@@ -125,30 +127,39 @@
     line-height: 16px;
   }
   .expanded .human {
-    top: 32px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .row {
+    max-width: 100%;
+  }
+  .expanded .row p {
+    white-space: normal;
   }
   .expanded .step {
-    top: 130px;
+    position: relative;
+    inset: auto;
   }
   .expanded .answer {
-    top: 166px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    line-height: 26px;
   }
   .expanded .sources {
-    top: 233px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    white-space: normal;
   }
   @container (max-width: 340px) {
-    .human {
+    .scene:not(.expanded) .human {
       top: 20px;
     }
-    .answer {
+    .scene:not(.expanded) .answer {
       top: 118px;
     }
-    .sources {
+    .scene:not(.expanded) .sources {
       top: 212px;
     }
   }

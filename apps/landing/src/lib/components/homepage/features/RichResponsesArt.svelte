@@ -58,7 +58,13 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: grid;
+    grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+    grid-template-areas:
+      "stats caption"
+      "stats chart";
+    align-content: start;
+    gap: 12px 20px;
   }
   .stats {
     position: absolute;
@@ -174,18 +180,49 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
+  .expanded .stats {
+    position: relative;
+    inset: auto;
+    width: auto;
+    grid-area: stats;
+    align-content: stretch;
+  }
+  .expanded .tile {
+    height: auto;
+    min-height: 80px;
+  }
+  .expanded .caption {
+    position: relative;
+    inset: auto;
+    grid-area: caption;
+  }
   .expanded .chart {
-    top: 56px;
-    left: 320px;
-    width: 316px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    grid-area: chart;
   }
   .expanded .tip {
     top: 40px;
-    left: 86px;
+    right: 0;
+    left: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
   }
   @container (min-width: 320px) {
-    .chart {
+    .scene:not(.expanded) .chart {
       top: 16px;
+    }
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "stats"
+        "caption"
+        "chart";
     }
   }
 </style>

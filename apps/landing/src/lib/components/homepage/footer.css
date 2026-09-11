@@ -77,6 +77,11 @@
   padding-top: 24px;
   contain: layout paint;
 }
+@media (pointer: coarse) {
+  .homepage-footer-wordmark {
+    touch-action: pan-y;
+  }
+}
 .homepage-footer-wordmark svg {
   display: block;
   width: 100%;

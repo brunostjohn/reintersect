@@ -70,7 +70,6 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
   }
   .panel {
     position: absolute;
@@ -178,12 +177,39 @@
     color: var(--pd-muted-fg);
   }
   .expanded .panel {
-    top: 10px;
-    right: -70px;
-    left: 16px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .query {
+    padding: 0 0 14px;
+    white-space: normal;
+  }
+  .expanded .filters {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 10px 0;
+  }
+  .expanded .results {
+    padding: 10px 0 0;
+  }
+  .expanded .result {
+    padding: 6px 0;
+  }
+  .expanded .result + .result {
+    padding-top: 12px;
+  }
+  .expanded .circle,
+  .expanded .heading,
+  .expanded .kind {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    white-space: normal;
+  }
+  .expanded .snippet {
+    white-space: normal;
   }
   @container (max-width: 340px) {
-    .panel {
+    .scene:not(.expanded) .panel {
       top: 12px;
       left: 8px;
     }

@@ -1,5 +1,8 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { SculptureFrame } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOUCH_LINGER_MS } from "$lib/components/homepage/touch-gesture";
 
 interface HarnessOptions {
   reducedMotion?: boolean;
@@ -16,6 +19,7 @@ afterEach(async () => {
   pendingImports.forEach((resolve) => {
     resolve();
   });
+  vi.useRealTimers();
   await vi.dynamicImportSettled();
   cleanup.clear();
   pendingImports.clear();
@@ -41,6 +45,7 @@ const createHarness = async ({
   const createScene = vi.fn(() => scene);
   const onReady = vi.fn<() => void>();
   const onFallback = vi.fn<() => void>();
+  const onEngage = vi.fn<(engagement: OrnamentEngagement) => void>();
   const imported = { resolve: () => {} };
   const importGate = new Promise<void>((resolve) => {
     imported.resolve = resolve;
@@ -122,12 +127,17 @@ const createHarness = async ({
   document.body.append(interactionRoot);
   vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 520, 560));
   vi.spyOn(interactionRoot, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
+  Object.assign(stage, {
+    setPointerCapture: vi.fn<(pointerId: number) => void>(),
+    releasePointerCapture: vi.fn<(pointerId: number) => void>(),
+  });
 
   const removals = {
     window: vi.spyOn(window, "removeEventListener"),
     document: vi.spyOn(document, "removeEventListener"),
     motion: vi.spyOn(motion, "removeEventListener"),
     interaction: vi.spyOn(interactionRoot, "removeEventListener"),
+    stage: vi.spyOn(stage, "removeEventListener"),
     canvas: vi.spyOn(canvas, "removeEventListener"),
   };
   const { createClosingSculpture } = await import("./index");
@@ -138,6 +148,7 @@ const createHarness = async ({
     holdAssembly,
     onReady,
     onFallback,
+    onEngage,
   });
   cleanup.add(controller.destroy);
 
@@ -181,7 +192,16 @@ const createHarness = async ({
   const movePointer = (clientX: number, clientY: number) => {
     const event = new MouseEvent("pointermove", { clientX, clientY, bubbles: true });
     Object.defineProperty(event, "pointerType", { value: "mouse" });
+    Object.defineProperty(event, "pointerId", { value: 1 });
     interactionRoot.dispatchEvent(event);
+  };
+
+  const touchPointer = (type: string, point: TouchGesturePoint) => {
+    const event = new MouseEvent(type, { ...point, bubbles: true, cancelable: true });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    Object.defineProperty(event, "pointerId", { value: 7 });
+    stage.dispatchEvent(event);
+    return event;
   };
 
   const setScrollY = (scrollY: number) => {
@@ -210,12 +230,14 @@ const createHarness = async ({
     controller,
     onReady,
     onFallback,
+    onEngage,
     intersections,
     resizes,
     removals,
     motion,
     canvas,
     input,
+    stage,
     interactionRoot,
     frames,
     frame,
@@ -226,6 +248,12 @@ const createHarness = async ({
     setScrollY,
     wheel,
     touch,
+    touchDown: (clientX: number, clientY: number) =>
+      touchPointer("pointerdown", { clientX, clientY }),
+    touchMove: (clientX: number, clientY: number) =>
+      touchPointer("pointermove", { clientX, clientY }),
+    touchUp: (clientX: number, clientY: number) => touchPointer("pointerup", { clientX, clientY }),
+    touchCancel: () => touchPointer("pointercancel", { clientX: 0, clientY: 0 }),
     setNear: (near: boolean) => intersect(true, near),
     setVisible: (visible: boolean) => intersect(false, visible),
     lastFrame: () => scene.render.mock.lastCall?.[0],
@@ -528,6 +556,161 @@ describe("closing sculpture lifecycle", () => {
     expect(harness.lastFrame()?.pointerX).toBeLessThan(beforeFocus?.pointerX ?? 0);
   });
 
+  it("follows a finger across the stage and springs back with a flick impulse", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    expect(harness.touchDown(390, 140).defaultPrevented).toBe(false);
+    harness.frame();
+    expect(harness.lastFrame()).toMatchObject({
+      pointerCanvasX: 0.5,
+      pointerCanvasY: -0.5,
+      pointerActive: true,
+    });
+
+    expect(harness.touchMove(650, 140).defaultPrevented).toBe(false);
+    harness.frame();
+    expect(harness.lastFrame()).toMatchObject({ pointerCanvasX: 1.5, pointerActive: true });
+
+    expect(harness.touchUp(120, 140).defaultPrevented).toBe(false);
+    harness.frame();
+    const flicked = harness.lastFrame();
+    expect(flicked?.pointerActive).toBe(false);
+    expect(flicked?.impulseX).toBeLessThan(0);
+    expect(flicked?.impulseX).toBeGreaterThanOrEqual(-120);
+    harness.frame();
+    expect(harness.lastFrame()?.impulseX).toBe(0);
+
+    harness.touchDown(300, 300);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(true);
+    harness.touchCancel();
+    harness.frame();
+    expect(harness.lastFrame()).toMatchObject({ pointerActive: false, impulseX: 0 });
+  });
+
+  it("pulses once for a tap and settles", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(260, 280);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(true);
+
+    harness.touchUp(262, 281);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(true);
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS - 1);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    harness.frame();
+    expect(harness.lastFrame()).toMatchObject({ pointerActive: false, impulseX: 0 });
+  });
+
+  it("keeps a tap's push through the touch lift's pointerleave", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(260, 280);
+    harness.touchUp(262, 281);
+    harness.interactionRoot.dispatchEvent(new Event("pointerleave"));
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(true);
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(false);
+  });
+
+  it("ignores touches while held, suspended, offscreen, or focused", async () => {
+    const harness = await createHarness({ holdAssembly: true });
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    harness.frame();
+    expect(harness.frames.size).toBe(0);
+    harness.touchDown(390, 140);
+    harness.touchMove(300, 200);
+    expect(harness.frames.size).toBe(0);
+
+    harness.controller.assemble();
+    harness.frame();
+    harness.advance(1600);
+    expect(harness.frames.size).toBe(0);
+
+    harness.controller.setSuspended(true);
+    harness.touchDown(390, 140);
+    expect(harness.frames.size).toBe(0);
+    harness.controller.setSuspended(false);
+    harness.frame();
+
+    harness.setVisible(false);
+    harness.touchDown(390, 140);
+    expect(harness.frames.size).toBe(0);
+    harness.setVisible(true);
+    harness.frame();
+
+    harness.input.focus();
+    harness.touchDown(390, 140);
+    harness.frame();
+    expect(harness.lastFrame()?.pointerActive).toBe(false);
+  });
+
+  it("does not double-count a boundary over-scroll while a finger is on the stage", async () => {
+    const harness = await createHarness();
+    harness.setScrollY(1600);
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    harness.frame();
+    harness.touchDown(300, 300);
+    expect(harness.touch("touchstart", 300).defaultPrevented).toBe(false);
+    expect(harness.touch("touchmove", 264).defaultPrevented).toBe(false);
+    harness.frame();
+    expect(harness.lastFrame()).toMatchObject({ scrollDelta: 0, pointerActive: true });
+
+    harness.touchUp(300, 264);
+    harness.frame();
+    expect(harness.touch("touchmove", 228).defaultPrevented).toBe(false);
+    harness.frame();
+    expect(harness.lastFrame()?.scrollDelta).toBe(36);
+  });
+
+  it("reports hover, tap and drag engagements once each", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    harness.movePointer(390, 140);
+    harness.movePointer(260, 280);
+    expect(harness.onEngage).toHaveBeenCalledExactlyOnceWith({
+      gesture: "hover",
+      pointer: "mouse",
+    });
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.touchDown(390, 140);
+    harness.touchUp(391, 141);
+    expect(harness.onEngage).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(TOUCH_LINGER_MS);
+    expect(harness.onEngage).toHaveBeenLastCalledWith({ gesture: "tap", pointer: "touch" });
+
+    harness.touchDown(390, 140);
+    harness.touchMove(300, 140);
+    harness.touchUp(120, 140);
+    expect(harness.onEngage).toHaveBeenLastCalledWith({ gesture: "drag", pointer: "touch" });
+    expect(harness.onEngage).toHaveBeenCalledTimes(3);
+  });
+
   it.each(["preparation", "animation"])(
     "restores the fallback if rendering fails during %s",
     async (phase) => {
@@ -624,6 +807,13 @@ describe("closing sculpture lifecycle", () => {
     ].forEach((name) => {
       expect(harness.removals.interaction).toHaveBeenCalledWith(name, expect.any(Function));
     });
+    ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"].forEach(
+      (name) => {
+        expect(harness.removals.stage).toHaveBeenCalledWith(name, expect.any(Function));
+      },
+    );
+    harness.touchDown(390, 140);
+    expect(harness.frames.size).toBe(0);
     expect(harness.removals.canvas).toHaveBeenCalledWith("webglcontextlost", expect.any(Function));
     harness.motion.setMatches(true);
     harness.canvas.dispatchEvent(new Event("webglcontextlost"));

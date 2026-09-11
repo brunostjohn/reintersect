@@ -1,3 +1,4 @@
+import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
 import type {
   DitherImageController,
   DitherImageMotion,
@@ -7,6 +8,7 @@ import type {
   DitherImageSource,
   DitherPictureSource,
 } from "./types";
+import { createTouchGesture } from "$lib/components/homepage/touch-gesture";
 import { DITHER_FRAME_INTERVAL_MS, DITHER_MAX_DELTA_MS, DITHER_SCROLL_GUARD_MS } from "./constants";
 import {
   chaseLight,
@@ -26,6 +28,7 @@ interface DitherImageFieldOptions {
   motion: DitherImageMotion;
   onReady: () => void;
   onFallback: () => void;
+  onEngage?: (engagement: OrnamentEngagement) => void;
 }
 
 const loadPicture = ({ picture, sizes }: DitherPictureSource) => {
@@ -52,6 +55,7 @@ export const createDitherImageField = ({
   motion,
   onReady,
   onFallback,
+  onEngage,
 }: DitherImageFieldOptions): DitherImageController => {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -65,6 +69,7 @@ export const createDitherImageField = ({
     visible: false,
     suspended: false,
     hovering: false,
+    touching: false,
     settled: true,
     frame: 0,
     previousTime: 0,
@@ -311,6 +316,7 @@ export const createDitherImageField = ({
       runtime.returning = false;
       runtime.open = 1;
       runtime.target = clampToFrame(point);
+      if (!runtime.touching) onEngage?.({ gesture: "hover", pointer: "mouse" });
       draw();
     }
     aim(clampToFrame(point));
@@ -331,6 +337,8 @@ export const createDitherImageField = ({
   };
 
   const handleDocumentLeave = () => {
+    if (runtime.touching) return;
+
     runtime.client = null;
     release();
   };
@@ -397,6 +405,29 @@ export const createDitherImageField = ({
     if (!(runtime.failed || runtime.destroyed)) fallBack();
   };
 
+  const touchGesture = createTouchGesture({
+    element: surface,
+    enabled: () =>
+      motion === "light" &&
+      runtime.visible &&
+      !(runtime.suspended || runtime.destroyed || runtime.failed) &&
+      runtime.program !== null,
+    onEngage: (point) => {
+      runtime.touching = true;
+      runtime.client = null;
+      follow(fromClient({ x: point.clientX, y: point.clientY }));
+    },
+    onMove: (point) => {
+      runtime.client = null;
+      follow(fromClient({ x: point.clientX, y: point.clientY }));
+    },
+    onRelease: ({ tap, pointerType }) => {
+      runtime.touching = false;
+      release();
+      onEngage?.({ gesture: tap ? "tap" : "drag", pointer: pointerType });
+    },
+  });
+
   nearObserver.observe(stage);
   visibilityObserver.observe(stage);
   resizeObserver.observe(stage);
@@ -433,6 +464,7 @@ export const createDitherImageField = ({
       window.removeEventListener("pointermove", handlePointer);
       window.removeEventListener("pointercancel", handleDocumentLeave);
       document.removeEventListener("pointerleave", handleDocumentLeave);
+      touchGesture.destroy();
       const { program } = runtime;
       runtime.program = null;
       program?.dispose();

@@ -33,6 +33,12 @@
   pointer-events: none;
   contain: layout paint;
 }
+@media (pointer: coarse) {
+  .error-mark {
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+}
 .error-mark-fallback,
 .error-mark-canvas {
   position: absolute;

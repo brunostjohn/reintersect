@@ -35,10 +35,12 @@
     <span class="status ft-muted">
       <span class="ft-shimmer" style:--replay-delay="200ms">Reading the decision</span>
     </span>
-    <PersonAvatar person={MAYA} class="size-4 shrink-0" />
-    <span class="owner ft-muted">{MAYA.name}</span>
-    <time class="ft-muted">now</time>
-    <span class="actions ft-muted"><Icon id="ellipsis" size={16} /></span>
+    <span class="meta">
+      <PersonAvatar person={MAYA} class="size-4 shrink-0" />
+      <span class="owner ft-muted">{MAYA.name}</span>
+      <time class="ft-muted">now</time>
+      <span class="actions ft-muted"><Icon id="ellipsis" size={16} /></span>
+    </span>
   </div>
 </div>
 
@@ -49,7 +51,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .chip {
     position: absolute;
@@ -114,6 +118,9 @@
     display: none;
     flex-shrink: 0;
   }
+  .meta {
+    display: contents;
+  }
   .owner {
     display: none;
     flex-shrink: 0;
@@ -159,28 +166,46 @@
     line-height: 1;
   }
   .expanded .chip {
-    top: 12px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    max-width: 100%;
+    align-self: flex-start;
+  }
+  .expanded .chip > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .expanded .decision {
-    top: 50px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .title {
+    white-space: normal;
+  }
+  .expanded .opening {
+    position: relative;
+    inset: auto;
   }
   .expanded .run {
-    top: 168px;
-    right: -40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .expanded .status {
+    flex-basis: 140px;
+  }
+  .expanded .meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .expanded .provider {
     display: flex;
   }
   .expanded .owner {
     display: inline;
-  }
-  @container (max-width: 520px) {
-    .expanded .opening {
-      display: none;
-    }
   }
   @container (min-width: 300px) {
     .provider {

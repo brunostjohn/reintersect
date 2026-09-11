@@ -4,6 +4,7 @@
     DitherImageMotion,
     DitherImageSource,
   } from "$lib/components/homepage/dither/types";
+  import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
   import { onMount } from "svelte";
   import { createDitherImageField } from "$lib/components/homepage/dither/image-field";
   import {
@@ -19,9 +20,18 @@
     suspended?: boolean;
     class?: string;
     onReady?: () => void;
+    onEngage?: (engagement: OrnamentEngagement) => void;
   }
 
-  const { preset, source, motion, suspended = false, class: className, onReady }: Props = $props();
+  const {
+    preset,
+    source,
+    motion,
+    suspended = false,
+    class: className,
+    onReady,
+    onEngage,
+  }: Props = $props();
 
   let stage = $state<HTMLDivElement>();
   let canvas = $state<HTMLCanvasElement>();
@@ -46,6 +56,7 @@
       onFallback: () => {
         status = "fallback";
       },
+      onEngage,
     });
     controller = instance;
     return () => instance.destroy();

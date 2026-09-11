@@ -50,7 +50,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   .here {
     position: absolute;
@@ -165,16 +167,18 @@
     color: var(--pd-muted-fg);
   }
   .expanded .here {
-    top: 12px;
+    position: relative;
+    inset: auto;
+    align-self: flex-start;
   }
   .expanded .typing {
-    top: 40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+    align-self: flex-start;
   }
   .expanded .reply {
-    top: 68px;
-    right: -40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
     width: auto;
   }
 </style>

@@ -151,6 +151,8 @@ export const createSculptureScene = ({
       pointerCanvasY,
       pointerActive,
       scrollDelta,
+      impulseX,
+      impulseY,
       width,
       height,
       compact,
@@ -187,6 +189,8 @@ export const createSculptureScene = ({
         pointerY: camera.top - ((pointerCanvasY + 1) / 2) * (camera.top - camera.bottom),
         pointerActive,
         scrollDelta,
+        impulseX,
+        impulseY,
       });
 
       disks.forEach(({ mesh, target, start, index }) => {

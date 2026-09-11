@@ -29,6 +29,11 @@
   background: #09090b;
   isolation: isolate;
 }
+@media (pointer: coarse) {
+  .proof-portrait {
+    touch-action: pan-y;
+  }
+}
 .proof-portrait-standin {
   position: absolute;
   inset: 0;

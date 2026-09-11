@@ -68,6 +68,8 @@ interface StepPebbleDynamicsOptions {
   pointerY: number;
   pointerActive: boolean;
   scrollDelta: number;
+  impulseX: number;
+  impulseY: number;
 }
 
 export const createPebbleDynamics = () => {
@@ -80,6 +82,8 @@ export const createPebbleDynamics = () => {
     pointerY,
     pointerActive,
     scrollDelta,
+    impulseX,
+    impulseY,
   }: StepPebbleDynamicsOptions) => {
     const targets = REST_CENTERS.map((center, index) => {
       const dx = center.x - pointerX;
@@ -102,8 +106,13 @@ export const createPebbleDynamics = () => {
     });
     constrainTransforms(targets);
 
-    const scroll = Math.max(-160, Math.min(160, scrollDelta));
+    const scroll = Math.max(-160, Math.min(160, scrollDelta + impulseY));
+    const sweep = Math.max(-160, Math.min(160, impulseX));
     velocities.forEach((velocity, index) => {
+      velocity.x = Math.max(
+        -400,
+        Math.min(400, velocity.x + sweep * (2.4 + Math.sin(index * 1.7) * 0.2)),
+      );
       velocity.y = Math.max(
         -240,
         Math.min(240, velocity.y - scroll * (2.4 + Math.sin(index * 1.7) * 0.2)),
@@ -118,7 +127,7 @@ export const createPebbleDynamics = () => {
       );
       velocity.rotationZ = Math.max(
         -0.7,
-        Math.min(0.7, velocity.rotationZ + scroll * Math.sin(index * 2.4) * 0.003),
+        Math.min(0.7, velocity.rotationZ + (scroll + sweep) * Math.sin(index * 2.4) * 0.003),
       );
     });
 

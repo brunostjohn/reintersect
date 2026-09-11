@@ -50,7 +50,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   .snippet {
     position: absolute;
@@ -177,14 +179,32 @@
     color: var(--pd-fg);
     font-weight: 600;
   }
+  .expanded .snippet {
+    position: relative;
+    inset: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .expanded .chain {
-    top: 74px;
-    right: 28px;
-    left: 28px;
+    position: relative;
+    inset: auto;
+  }
+  .expanded .line {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .expanded .result {
-    top: 162px;
-    left: 56px;
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .expanded .title {
+    white-space: normal;
+  }
+  .expanded .match p {
+    overflow: visible;
+    white-space: normal;
   }
   @container (min-width: 300px) {
     .scene:not(.expanded) .chain {

@@ -14,6 +14,8 @@ const idleFrame = {
   pointerY: 0,
   pointerActive: false,
   scrollDelta: 0,
+  impulseX: 0,
+  impulseY: 0,
 };
 
 const restTransform = {
@@ -120,6 +122,55 @@ describe("individual pebble dynamics", () => {
     expect(dynamics.step(idleFrame)).toEqual({
       transforms: SCULPTURE_DOTS.map(() => restTransform),
       active: false,
+    });
+  });
+
+  it("adds a sideways flick impulse that decays back to rest", () => {
+    const dynamics = createPebbleDynamics();
+    const impact = dynamics.step({ ...idleFrame, impulseX: 100 });
+
+    expect(impact.active).toBe(true);
+    const flicked = structuredClone(impact.transforms);
+    expect(flicked.every((transform) => transform.x > 1)).toBe(true);
+
+    const drifting = dynamics.step(idleFrame).transforms;
+    flicked.forEach((transform, index) => {
+      expect(drifting[index]?.x).toBeGreaterThan(transform.x);
+    });
+
+    Array.from({ length: 180 }).forEach(() => {
+      dynamics.step(idleFrame);
+    });
+    expect(dynamics.step(idleFrame)).toEqual({
+      transforms: SCULPTURE_DOTS.map(() => restTransform),
+      active: false,
+    });
+  });
+
+  it("clamps an extreme flick like the scroll impulse", () => {
+    const dynamics = createPebbleDynamics();
+
+    [100_000, -100_000, 100_000].forEach((impulseX) => {
+      const result = dynamics.step({ ...idleFrame, impulseX });
+      result.transforms.forEach((transform) => {
+        expect(Object.values(transform).every(Number.isFinite)).toBe(true);
+        expect(Math.hypot(transform.x, transform.y, transform.z)).toBeLessThanOrEqual(28.001);
+        [transform.rotationX, transform.rotationY, transform.rotationZ].forEach((rotation) => {
+          expect(Math.abs(rotation)).toBeLessThanOrEqual((12 * Math.PI) / 180);
+        });
+      });
+    });
+  });
+
+  it("a vertical flick behaves like an over-scroll impulse", () => {
+    const scrolled = createPebbleDynamics();
+    const flicked = createPebbleDynamics();
+
+    expect(flicked.step({ ...idleFrame, impulseY: 90 })).toEqual(
+      scrolled.step({ ...idleFrame, scrollDelta: 90 }),
+    );
+    Array.from({ length: 30 }).forEach(() => {
+      expect(flicked.step(idleFrame)).toEqual(scrolled.step(idleFrame));
     });
   });
 

@@ -44,8 +44,8 @@
   position: absolute;
   inset: 0;
 }
-.feature-panel-art > .feature-art {
-  min-height: 100%;
+.feature-art-expanded > * {
+  padding: var(--art-inset);
 }
 .feature-art :where(p, h2, h3, pre) {
   margin: 0;

@@ -61,9 +61,8 @@
 }
 .feature-panel-art {
   flex: 0 0 auto;
-  --art-inset: 26px 28px 24px;
+  --art-inset: 24px 28px;
   min-width: 0;
-  height: 220px;
   margin-top: 32px;
   overflow: hidden;
   border-radius: 8px;
@@ -118,15 +117,11 @@
     font-size: 14px;
   }
   .feature-panel-art {
+    --art-inset: 20px;
     margin-top: 24px;
   }
   .feature-panel-close {
     top: 8px;
     right: 8px;
   }
-}
-
-.feature-panel-art:has(.feature-art-detailed) {
-  height: auto;
-  overflow: visible;
 }

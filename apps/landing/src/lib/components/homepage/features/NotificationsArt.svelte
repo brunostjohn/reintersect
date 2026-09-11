@@ -76,7 +76,8 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    align-items: start;
   }
   .hero {
     --tile-radius: 18px;
@@ -180,26 +181,57 @@
   }
   .expanded .hero {
     --tile-radius: 20px;
-    top: 104px;
-    left: 22px;
-    width: 160px;
+    position: relative;
+    inset: auto;
+    flex: 0 0 160px;
+    margin-top: 84px;
+    margin-right: -64px;
     border-radius: 20px;
   }
   .expanded .list {
-    top: 20px;
-    left: 120px;
-    width: 540px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    min-width: 0;
+    flex: 1;
   }
   @container (max-width: 380px) {
-    .hero {
+    .scene:not(.expanded) .hero {
       --tile-radius: 14px;
       top: 56px;
       left: 12px;
       width: 128px;
       border-radius: 14px;
     }
-    .list {
+    .scene:not(.expanded) .list {
       left: 84px;
+    }
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      flex-direction: column;
+      align-items: start;
+      gap: 14px;
+    }
+    .expanded .hero {
+      --tile-radius: 16px;
+      flex: 0 0 auto;
+      width: 132px;
+      margin-top: 0;
+      margin-right: 0;
+      border-radius: 16px;
+    }
+    .expanded .list {
+      width: 100%;
+      flex: none;
+      padding: 8px 10px;
+    }
+    .expanded .row > :global(svg) {
+      margin: 0 0 0 4px;
+    }
+    .expanded .head {
+      flex-wrap: wrap;
+      gap: 8px;
     }
   }
 </style>

@@ -44,7 +44,9 @@
   }
   .expanded {
     position: relative;
-    height: 300px;
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
   }
   .code {
     position: absolute;
@@ -104,16 +106,27 @@
     line-height: 1.65;
   }
   .expanded .code {
-    top: 24px;
-    right: auto;
-    left: 28px;
-    width: 372px;
+    position: relative;
+    inset: auto;
+    width: auto;
+    flex: 1;
+    min-width: 0;
     white-space: pre-wrap;
   }
   .expanded .rendered {
-    top: 24px;
-    left: 416px;
+    position: relative;
+    inset: auto;
     width: 220px;
+    flex-shrink: 0;
+  }
+  @container (max-width: 520px) {
+    .expanded {
+      flex-direction: column;
+    }
+    .expanded .rendered {
+      width: auto;
+      align-self: stretch;
+    }
   }
   @container (max-width: 340px) {
     .code {

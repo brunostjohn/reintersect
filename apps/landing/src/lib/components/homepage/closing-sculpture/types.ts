@@ -7,6 +7,8 @@ export interface SculptureFrame {
   pointerCanvasY: number;
   pointerActive: boolean;
   scrollDelta: number;
+  impulseX: number;
+  impulseY: number;
   width: number;
   height: number;
   compact: boolean;

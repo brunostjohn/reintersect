@@ -11,6 +11,7 @@
   import { WORDMARK_GLYPHS } from "$lib/components/homepage/footer-wordmark/glyphs";
   import Icon from "$lib/components/Icon.svelte";
   import Logo from "$lib/components/Logo.svelte";
+  import { createOrnamentCapture } from "./feature-analytics";
   import { createFooterWordmark } from "./footer-wordmark";
   import "./footer.css";
 
@@ -35,7 +36,12 @@
   onMount(() => {
     if (!(band && svg && spotlight)) return;
 
-    const instance = createFooterWordmark({ band, svg, spotlight });
+    const instance = createFooterWordmark({
+      band,
+      svg,
+      spotlight,
+      onEngage: createOrnamentCapture("wordmark"),
+    });
     controller = instance;
     return () => instance.destroy();
   });

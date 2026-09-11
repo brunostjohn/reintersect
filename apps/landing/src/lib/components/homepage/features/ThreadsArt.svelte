@@ -60,7 +60,9 @@
   }
   .expanded {
     position: relative;
-    height: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
   .activity {
     position: absolute;
@@ -188,11 +190,14 @@
     padding: 8px 0 0 32px;
   }
   .expanded .activity {
-    left: 28px;
+    position: relative;
+    inset: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
   .expanded .reply {
-    right: -40px;
-    left: 28px;
+    position: relative;
+    inset: auto;
     width: auto;
   }
 </style>
