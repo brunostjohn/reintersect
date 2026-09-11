@@ -20,7 +20,7 @@ const config = {
 
   kit: {
     adapter: adapterVercel({
-      regions: ["sfo1", "dub1"],
+      regions: ["iad1"],
       runtime: "nodejs24.x",
     }),
 
