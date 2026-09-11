@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="%sveltekit.assets%/favicon.png?v=2" type="image/png" sizes="96x96">
+    <link rel="icon" href="%sveltekit.assets%/favicon.svg?v=2" type="image/svg+xml">
+    <link rel="icon" href="%sveltekit.assets%/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+    <link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon-180x180.png?v=2">
+    <title>Reintersect</title>
+    <style>
+      html {
+        color-scheme: dark;
+        background: #080809;
+      }
+      body {
+        display: flex;
+        min-height: 100svh;
+        margin: 0;
+        align-items: center;
+        background: #080809;
+        color: #eeedef;
+        font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      ::selection {
+        background: #773aed;
+        color: #fff;
+      }
+      main {
+        width: min(100% - 48px, 760px);
+        margin: 0 auto;
+        padding: 64px 0;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(44px, 8vw, 88px);
+        font-weight: 500;
+        line-height: 0.98;
+        letter-spacing: -0.04em;
+      }
+      p {
+        max-width: 46ch;
+        margin: 28px 0;
+        color: #aaa3b6;
+        font-size: 18px;
+        line-height: 1.6;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        height: 48px;
+        padding: 0 20px;
+        border-radius: 8px;
+        background: #773aed;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      a:hover {
+        background: #6b31d5;
+      }
+      a:focus-visible {
+        outline: 2px solid #b99cf9;
+        outline-offset: 5px;
+      }
+      .status {
+        margin: 28px 0 0;
+        color: #8c8596;
+        font-size: 13px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>This page didn't load.</h1>
+      <p>Try again in a moment. If it keeps happening, email hello@reintersect.com.</p>
+      <a href="/">Go to the homepage</a>
+      <p class="status">Error %sveltekit.status%</p>
+    </main>
+  </body>
+</html>

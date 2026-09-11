@@ -1,9 +1,0 @@
-export { default as BigAssTestimonial } from "./BigAssTestimonial.svelte";
-export { default as Content } from "./Content.svelte";
-export { default as CTA } from "./CTA.svelte";
-export { default as Features } from "./Features.svelte";
-export { default as Hero } from "./Hero.svelte";
-export { default as Numbers } from "./Numbers.svelte";
-export { default as OneMoreContent } from "./OneMoreContent.svelte";
-export { default as RubItIn } from "./RubItIn.svelte";
-export { default as Testimonials } from "./Testimonials.svelte";

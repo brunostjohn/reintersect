@@ -1,6 +1,6 @@
-import { partytownVite } from "@qwik.dev/partytown/utils";
 import { enhancedImages } from "@sveltejs/enhanced-img";
 import { sveltekit } from "@sveltejs/kit/vite";
+import lucideSprite from "vite-plugin-lucide-sprite";
 import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
@@ -35,12 +35,17 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
-    sourcemap: true,
+    sourcemap: false,
     rolldownOptions: {
       external: ["bun", "bun:*"],
     },
   },
-  plugins: [enhancedImages(), sveltekit(), partytownVite(), bannerPlugin],
+  plugins: [
+    lucideSprite({ icon_component_path: "src/lib/components/Icon.svelte" }),
+    enhancedImages(),
+    sveltekit(),
+    bannerPlugin,
+  ],
   optimizeDeps: {
     exclude: ["@reintersect/ui"],
   },
@@ -49,6 +54,6 @@ export default defineConfig({
     // tailwindcss v4's `compile`. Externalized, the bare import would resolve
     // to landing's own tailwind v3 at runtime; bundling keeps the resolution
     // anchored to react-email's dependency context.
-    noExternal: ["tailwindcss"],
+    noExternal: ["tailwindcss", "@lucide/svelte", /^@reintersect\//],
   },
 });

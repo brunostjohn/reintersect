@@ -1,0 +1,6 @@
+export const DITHER_FRAME_INTERVAL_MS = 32;
+export const DITHER_MAX_DELTA_MS = 100;
+export const DITHER_INTENSITY_EASE_MS = 420;
+export const DITHER_LENS_EASE_MS = 90;
+export const DITHER_SCROLL_GUARD_MS = 200;
+export const DITHER_LIGHT_CHASE_MS = 400;

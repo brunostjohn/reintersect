@@ -3,17 +3,9 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
+      "dependsOn": ["$TURBO_EXTENDS$"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/output/**"],
       "env": ["CF_PAGES", "RESEND_API_KEY"]
-    },
-    "deploy:dev": {
-      "dependsOn": ["transit", "@reintersect/landing#build"],
-      "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
-    },
-    "deploy:prod": {
-      "dependsOn": ["transit", "@reintersect/landing#build"],
-      "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
     }
   }
 }

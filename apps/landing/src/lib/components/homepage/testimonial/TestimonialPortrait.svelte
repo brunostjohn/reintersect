@@ -1,0 +1,40 @@
+<script lang="ts">
+  import portrait from "$lib/assets/testimonials/konstantin-wohlwend.jpg?enhanced";
+  import DitherImage from "$lib/components/homepage/DitherImage.svelte";
+
+  interface Props {
+    suspended: boolean;
+    frame?: HTMLElement;
+  }
+
+  let { suspended, frame = $bindable() }: Props = $props();
+
+  let ready = $state(false);
+</script>
+
+<div class="proof-portrait" class:proof-portrait-ready={ready} bind:this={frame}>
+  <enhanced:img
+    class="proof-portrait-standin"
+    src="$lib/assets/testimonials/konstantin-wohlwend-dither.png?w=298&format=webp;png&lossless=true"
+    alt=""
+    loading="lazy"
+  />
+  <DitherImage
+    preset="portrait"
+    source={{ kind: "picture", picture: portrait, sizes: "300px" }}
+    class="proof-portrait-field"
+    motion="light"
+    {suspended}
+    onReady={() => {
+      ready = true;
+    }}
+  />
+  <enhanced:img
+    class="proof-portrait-lens"
+    src={portrait}
+    sizes="300px"
+    alt=""
+    loading="lazy"
+    decoding="async"
+  />
+</div>

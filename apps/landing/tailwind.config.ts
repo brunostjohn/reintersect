@@ -1,25 +1,20 @@
 import type { Config } from "tailwindcss";
 import config from "@reintersect/tailwind-config";
+import { fontFamily } from "tailwindcss/defaultTheme";
 
 export default {
   presets: [config as Partial<Config>],
   darkMode: ["class"],
-  safelist: ["dark"],
-  content: ["./src/**/*.{html,js,svelte,ts}", "../../packages/ui/src/**/*.{html,js,svelte,ts}"],
+  content: [
+    "./src/**/*.{html,js,svelte,ts}",
+    "../../packages/ui/src/lib/components/ui/dialog/*.svelte",
+    "../../packages/ui/src/lib/components/ui/BlobatarAvatar.svelte",
+    "../../packages/ui/src/lib/components/ui/skeleton/*.svelte",
+  ],
   theme: {
     extend: {
-      animation: {
-        orbit: "orbit calc(var(--duration)*1s) linear infinite",
-      },
-      keyframes: {
-        orbit: {
-          "0%": {
-            transform: "rotate(0deg) translateY(calc(var(--radius) * 1px)) rotate(0deg)",
-          },
-          "100%": {
-            transform: "rotate(360deg) translateY(calc(var(--radius) * 1px)) rotate(-360deg)",
-          },
-        },
+      fontFamily: {
+        sans: ["Geist Variable", "Geist Fallback", ...fontFamily.sans],
       },
     },
   },

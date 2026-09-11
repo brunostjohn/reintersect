@@ -37,6 +37,8 @@ const config = {
         // @reintersect/emails is consumed as raw .tsx source
         c.compilerOptions.jsx = "react-jsx";
 
+        c.include = [...c.include, "../scripts/**/*.ts"];
+
         c.exclude = [
           ...c.exclude,
           "../node_modules",

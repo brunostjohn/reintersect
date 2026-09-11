@@ -26,8 +26,8 @@
       "entry": ["src/index.ts", "src/preload.ts"]
     },
     "apps/landing": {
-      "project": ["src/**", "lib/**", "!lib/**/__test__/**"],
-      "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"]
+      "project": ["src/**", "lib/**", "!lib/**/__test__/**", "scripts/**"],
+      "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte", "scripts/**/*.ts"]
     },
     "apps/memo": {
       "project": ["src/**"],

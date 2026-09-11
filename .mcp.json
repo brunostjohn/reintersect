@@ -47,6 +47,11 @@
     "linear": {
       "type": "http",
       "url": "https://mcp.linear.app/mcp"
+    },
+    "21st": {
+      "type": "http",
+      "url": "https://21st.dev/api/mcp",
+      "bearerToken": "21st_sk_279520b82eee4976c9d6a8ef484d223991833da2e2c4ad65ee10b10b816b41b2"
     }
   }
 }

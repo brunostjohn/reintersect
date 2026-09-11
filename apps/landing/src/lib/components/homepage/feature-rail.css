@@ -1,0 +1,85 @@
+@container homepage-surface (max-width: 1100px) {
+  .feature-discovery {
+    --rail-inset: 24px;
+  }
+  .feature-bento {
+    grid-auto-flow: column;
+    grid-auto-columns: calc(100cqw - 24px);
+    grid-template-columns: none;
+    gap: 12px;
+    width: calc(100% + var(--rail-inset) * 2);
+    margin-inline: calc(var(--rail-inset) * -1);
+    padding: 5px calc(var(--rail-inset) + 24px) 5px var(--rail-inset);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--rail-inset);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .feature-bento::-webkit-scrollbar {
+    display: none;
+  }
+  .feature-card,
+  .feature-bento-lead .feature-card:first-child {
+    display: flex;
+    align-items: stretch;
+    grid-column: auto;
+    scroll-snap-align: start;
+  }
+  .feature-card-art,
+  .feature-bento-lead .feature-card:first-child .feature-card-art {
+    grid-column: auto;
+    grid-row: auto;
+    height: 184px;
+    min-height: 0;
+    --art-inset: 28px 24px 24px;
+    border-radius: 14px 14px 0 0;
+  }
+  .feature-card-art .feature-art {
+    font-size: 14px;
+  }
+  .feature-card-copy,
+  .feature-bento-lead .feature-card:first-child .feature-card-copy {
+    grid-column: auto;
+    grid-row: auto;
+    gap: 10px;
+    padding: 24px 24px 60px;
+  }
+  .feature-card-title {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .feature-card-summary {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .feature-card-expand {
+    right: 20px;
+    bottom: 20px;
+    width: 28px;
+    height: 28px;
+  }
+}
+@container homepage-surface (max-width: 599px) {
+  .feature-discovery {
+    --rail-inset: 16px;
+  }
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .feature-bento[data-feature-section="supporting"] .feature-card-art,
+  .feature-bento[data-feature-section="decide"] .feature-card-art {
+    height: 260px;
+  }
+}
+
+@container homepage-surface (min-width: 600px) and (max-width: 849px) {
+  .feature-bento {
+    grid-auto-columns: calc((100cqw - 36px) / 2);
+  }
+}
+@container homepage-surface (min-width: 850px) and (max-width: 1100px) {
+  .feature-bento {
+    grid-auto-columns: calc((100cqw - 48px) / 3);
+  }
+}

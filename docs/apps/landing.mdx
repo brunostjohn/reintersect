@@ -1,18 +1,418 @@
 ---
 title: "Landing app"
-description: "Marketing site ownership, runtime, and maintenance notes."
+description: "Marketing site ownership, static hero, chapter playback, waitlist, and maintenance notes."
 ---
 
-`apps/landing` is the marketing site. It uses SvelteKit and shares repository conventions with the dashboard, but it is not instrumented with Sentry or Axiom in the current setup.
+`apps/landing` is the SvelteKit marketing site. The root page uses the selected Type opening,
+a static product preview, and four independently played product demonstrations.
 
-## Responsibilities
+## Routes
 
-- Public marketing pages.
-- Brand presentation and conversion surfaces.
-- Links into the dashboard application.
+| Route | Content |
+| --- | --- |
+| `/` | `Homepage.svelte`: locked hero copy, shared waitlist, static `HeroPreview`, Discuss, Decide, Remember, and Build together chapters, supplied testimonial after Decide, practical capabilities, closing waitlist, and footer. |
+| `+error.svelte` | `ErrorPage.svelte` in `src/lib/components/error/`: shared header and footer, scattered-mark composition, 404 and generic copy, `landing_error_viewed`. |
+| `/robots.txt` | Prerendered `+server.ts`: allows every crawler, states the `Content-Signal` line, and points at the sitemap. |
+| `/sitemap.xml` | Prerendered `+server.ts`: one `<loc>` for the homepage, no `lastmod`. |
+| `/llms.txt` | Prerendered `+server.ts`: `renderLlmsTxt()`, the site summary and its page list. |
+| `/index.md` | Prerendered `+server.ts`: `renderHomepageMarkdown()` as `text/markdown`. |
+| `/__og` | `OgCard.svelte`, the source of the sharing image. `+page.ts` calls `error(404)` outside `dev`, so the card exists only on a development server. |
 
-## Guidelines
+The four endpoints read their content from `src/lib/seo`, so the served files and the page head
+cannot drift apart.
 
-- Preserve brand tokens from shared Tailwind configuration.
-- Keep product claims aligned with shipped dashboard/mobile behavior.
-- Update docs when landing build or deploy workflow changes.
+The homepage and the error page share `HomeHeader.svelte`, so both carry the same header and
+early-access action. `src/hooks.server.ts` runs ahead of every route and answers `/about` and
+`/manifesto` with a 301 to `/`. Markdown negotiation on `/` lives in `vercel.json` as a `rewrites`
+entry (an `Accept` header containing `text/markdown` rewrites `/` to the prerendered `/index.md`),
+not in the hook, because `/` is served through Vercel ISR: `src/routes/+page.ts` exports
+`config.isr` with `expiration: 3600` and `allowQuery: []`, so the HTML comes from Vercel's durable
+cache and the 57 MB serverless function only regenerates it in the background. The ISR cache is keyed
+by path alone, so any negotiation that ran inside the function would let the first response, HTML or
+markdown, be served to everyone; the router rewrite runs before the cache. The remote functions keep
+their own non-ISR route (`/_app/remote/*`, `cache-control: private, no-store`), so the waitlist
+count and signup are unaffected.
+
+`src/lib/seo/index.ts` owns every site-wide SEO constant.
+`src/lib/components/SiteHead.svelte` renders `MetaTags` and `JsonLd` from those constants, preloads
+the Geist latin font file, emits the markdown alternate and llms.txt discovery links on the
+indexable route, and switches to `noindex,nofollow` for any status of 400 or above and for any path
+other than `/`.
+`src/routes/+layout.svelte` passes it `page.url.pathname` and `page.status` and holds no metadata of
+its own.
+
+## Typography and theme
+
+Geist Variable is declared by the landing itself in `src/lib/fonts/geist.css`, imported first in
+`src/routes/+layout.svelte`: the latin and latin-ext faces from `@fontsource-variable/geist` with
+`font-display: swap` (the package stylesheet with its cyrillic and vietnamese faces is not imported),
+plus a `Geist Fallback` face over local Arial or Helvetica with `size-adjust: 102.62%`,
+`ascent-override: 97.93%`, `descent-override: 28.75%` and a `100 900` weight range, measured against
+the page copy so text set in the fallback wraps and sits where Geist will. Every sans stack reads
+`"Geist Variable", "Geist Fallback", sans-serif` (the tailwind `sans` family and the hard-coded
+`font-family` rules under `homepage/`); keep that order in any new rule. `SiteHead.svelte` preloads
+the latin file, whose hashed URL must equal the `src` of the latin face. The shared
+`@reintersect/tailwind-config/styles.css` carries no remote `@import`; Instrument Serif is imported
+by `apps/memo` alone, the only app that renders it.
+
+Server HTML renders the state each section is in at the instant JavaScript arms it, never a state
+JavaScript will immediately revert: the testimonial ships `data-reveal="armed"`, the footer wordmark
+ships `data-draw="armed"` with `pathLength="1"` on every outline path. One media list, `@media (prefers-reduced-motion: reduce), (scripting: none)`,
+restores the finished look for visitors without JavaScript or with reduced motion.
+
+The selected
+homepage uses dark neutrals, off-white text, and selective brand violet independently of system
+appearance. `src/app.html` sets `class="dark"` statically on the document element, so the site is
+dark-only and carries no theme switch.
+
+Preserve the eleven-dot logo, locked hero heading and paragraph, supplied Konsti / Hexclave (YC S24)
+testimonial and attribution, closing heading, and footer wording. Metadata changes go through
+`src/lib/seo/index.ts` and must keep `src/lib/seo/index.test.ts` green.
+
+## SEO and answer engines
+
+`robots.txt` allows every crawler. Search crawlers, answer engines, and training crawlers all get
+the page, which is a deliberate owner decision rather than a default: the body is `User-agent: *`
+with `Allow: /`, the advisory `Content-Signal: search=yes, ai-input=yes, ai-train=yes` line stating
+the same permission in Cloudflare's format, and the sitemap URL. Nothing is disallowed, `/_app/`
+included, because Googlebot renders the page. `sitemap.xml` lists the single indexable URL and
+carries no `lastmod`; there is nothing to source one from, and a deploy stamp would claim a change
+that did not happen.
+
+`SITE_JSON_LD` publishes one `Organization` node and one `WebSite` node, rendered by `SiteHead` as a
+single `application/ld+json` block. Both carry `ORGANIZATION_DESCRIPTION`, so the one-sentence
+definition of the product is identical in the meta description, the structured data, and the
+markdown rendering. There is no `SoftwareApplication` node: it needs offers or ratings to be
+complete, a pre-launch product has neither, and Google flags incomplete claims.
+
+The three inert product replicas carry `data-nosnippet`: `hero-product-display` in
+`HeroPreview.svelte`, `chapter-product-stage` in `ProductScene.svelte`, and `feature-art` in
+`FeatureIllustration.svelte`, each covering its descendants. Only Google honours the attribute,
+across snippets, AI Overviews, and AI Mode. Every other crawler reads the server-rendered HTML,
+replicas included, which is why the markdown alternate exists: one plain-text representation of the
+page in reading order, with the demonstration copy labelled as narration.
+
+`src/lib/seo/markdown.ts` renders `renderHomepageMarkdown()` and `renderLlmsTxt()` from the page's
+own text, so `/index.md` is the whole homepage rather than a summary. It opens with the title, the
+organization description and the hero paragraph's tail, the early-access invitation, a sentence
+naming the animated demonstrations as the core experience and pointing at the homepage, and the
+hero's sr-only figcaption as `Screen reader narration of the opening demonstration`. Each chapter
+then follows as its title, its introduction, `Screen reader narration of the <label> demonstration`
+carrying that chapter's `description`, and every feature of that chapter as an `###` heading with
+its `summary` and `detail`. The supporting section, the supplied testimonial and its attribution,
+the contact email and social links, and the footer line close it.
+
+The demo cast and the checklist story therefore appear, inside the labelled narration and the
+feature details, as narration of a demonstration rather than as fact. Two things stay out of both
+documents, and `markdown.test.ts` asserts it: the fictional workspace name "Fathom", which belongs
+to a real company an engine could otherwise associate with Reintersect, and the full names Sam
+Rivera and Leo Park. `renderLlmsTxt()` keeps the llmstxt.org shape, a heading, the organization
+description as a blockquote, a short paragraph on who the product is for and its pre-launch status,
+and a page list that names the homepage as the core experience and `/index.md` as its complete text.
+
+`renderHomepageMarkdown()` reaches clients three ways: at `/index.md`, through the
+`/llms.txt` page list, and through the `vercel.json` rewrite that sends a request for `/` whose
+`Accept` header names `text/markdown` to `/index.md`. Browsers never send that media type, so the
+regex match on the header is enough; the rewrite runs in Vercel's router ahead of the ISR cache, and
+the development server does not apply it, so `curl -H 'Accept: text/markdown' /` returns HTML
+locally and the markdown document is checked at `/index.md` instead.
+
+`HOMEPAGE_INTRODUCTION_TAIL`, the hero narration, and the testimonial quote and attribution are
+plain string constants in `markdown.ts` that duplicate copy the page renders. Change them together
+with the hero paragraph and its figcaption in `Homepage.svelte` and the components under
+`homepage/testimonial/`, and keep `markdown.test.ts` green.
+
+`src/hooks.server.ts` redirects `/about` and `/manifesto` to `/` with a 301. Both URLs were live for
+months, so index entries and external links may still point at them. Delete the redirect map and its
+cases in `hooks.server.test.ts` after 90 days of no requests to either path in Vercel logs or Search
+Console following the deploy.
+
+`static/` carries the brand icon set (`favicon.ico`, `favicon.svg`, `apple-touch-icon-180x180.png`,
+`pwa-192x192.png`, `pwa-512x512.png`, `maskable-icon-512x512.png`) copied from
+`apps/dashboard/static/`, where `@vite-pwa/assets-generator` produces it, alongside
+`site.webmanifest`. Regenerate the set in the dashboard, then copy the files across; `src/app.html`
+links the icons and the manifest and `src/error.html` links the icons.
+
+Four items are deferred, each with the trigger that reopens it. Mounting the product replicas on the
+client only would take the fictional copy out of the HTML for every crawler, at the cost of the
+contract that the hero and feature cards paint before JavaScript; revisit it when a monthly "What is
+Reintersect?" probe on ChatGPT search, Perplexity, Claude, AI Mode, or Copilot repeats a fixture name
+as fact. A visible FAQ block is new page copy and needs its own copy pass. An IndexNow key file and a
+post-deploy ping wait on Bing Webmaster Tools verification. ISR on `/` shipped on 2026-09-11; verify
+it on a preview deploy with a second `curl -I` showing `x-vercel-cache: HIT`, a
+`curl -H 'Accept: text/markdown'` returning the markdown, and a no-JS form submit (`POST /?/remote=…`)
+still reaching the function.
+
+The landing app ships no `@qwik.dev/partytown` snippet; the catalog entry stays because
+`apps/dashboard` still uses it. `botid` is gone, `posthog-js` is a runtime dependency, and
+`build.sourcemap` is `false` in `vite.config.ts`, so no source maps are published. None of this
+changes a user-observable product outcome, so the metadata, the discovery files, and the sharing
+image add no analytics events.
+
+## Analytics loading
+
+`src/lib/analytics/` owns the PostHog client. `posthog-js` is never a static import: `+layout.ts`
+calls `startAnalytics` with the token, `api_host`, `ui_host` and `defaults`, which waits for the
+`load` event and then an idle callback (2.5 s timeout, `setTimeout` fallback where
+`requestIdleCallback` is missing) before it `import()`s the library and calls `init`. `capture` and
+`identify` are the only entry points components use (`Waitlist.svelte`, `feature-analytics.ts`,
+`error-analytics.ts`); calls made before the client is ready are queued (32 entries) and replayed in
+order once `init` returns, and every path swallows errors, so analytics can never break the page.
+Event names and properties are typed through `AnalyticsEvents`, which extends
+`LandingAnalyticsEvents` with `waitlist_joined`. The `$pageview` still fires from `init`, one to
+three seconds later than a static import would; an event captured in the first seconds and lost to a
+closed tab is accepted rather than adding `sendBeacon`. Session replay is initialised with
+`session_recording.blockSelector` set to `.product-replica`, so the hero preview and the four chapter
+demonstrations appear in recordings as same-sized placeholders and their per-frame style mutations
+are never serialised; the recorder was the largest single script cost on the page before that. Tests
+mock `$lib/analytics`, not `posthog-js`. Tailwind scans `packages/ui` only for the dialog, the Blobatar avatar and the skeleton
+(`tailwind.config.ts`), the three components the landing imports, which keeps the layout stylesheet
+to about 23 KB instead of the dashboard's full utility set.
+
+## Icons
+
+Icons are one SVG sprite. `src/lib/components/Icon.svelte` exports `LUCIDE_ICON_IDS` from its
+module script (a literal array, one kebab-case id per icon the site uses) and renders
+`<svg><use href="/lucide.svg#<id>"></use></svg>` with the same attributes the `@lucide/svelte`
+components emitted (`width`/`height` from `size`, `stroke-width` from `strokeWidth`, `fill="none"`,
+round caps and joins, `lucide-icon lucide lucide-<id>` classes, so every existing `svg` selector
+still matches). `vite-plugin-lucide-sprite` in `vite.config.ts` reads that array, builds
+`lucide.svg` from `lucide-static` (pinned to the same version the components came from, so the
+glyphs are identical), serves it in dev and emits it in the build. Use `<Icon id="check" size={16} />`;
+adding an icon means adding its id to the array, and the build fails on an id that `lucide-static`
+does not know. The sprite replaced about 490 inline SVGs (roughly 220 KB of server HTML and 700 DOM
+nodes) and took the icon components out of the JavaScript bundle. Do not add `@lucide/svelte` back
+to the landing's dependencies; the shared UI package still imports it for its own controls, which is
+why `vite.config.ts` lists it in `ssr.noExternal`: SvelteKit only bundles Svelte libraries that are
+the app's own dependencies, and an externalised `.svelte` file crashes Node's loader in both the dev
+server and the deployed function.
+
+## Sharing image
+
+`static/homepage-og.png` is the single sharing image for every route, a 2400 x 1260 capture of
+`src/lib/components/og/OgCard.svelte`: the wordmark top-left at 216px wide, 64px from the left and
+44px from the top; the desktop hero product frame from 176px down, 1072px wide so its left edge
+aligns with the wordmark, clipped by the 1200 x 630 card on the `#080809` ground; and the hero dither
+preset rising 84px above the frame so the light never sits beneath the wordmark. It is a rendered
+composition of the real components, not raster art.
+
+`/__og` serves that card on a development server and answers 404 anywhere else, so the composition
+can be inspected at 1x and 2x in a browser before it is captured. Capture it with the landing profile
+running:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/landing og:capture
+```
+
+`scripts/capture-og.ts` reads `STACK_LANDING_PORT` and throws when it is unset rather than guessing a
+port. It launches headless Chromium with `--enable-unsafe-swiftshader`, a 1200 x 630 viewport at
+`deviceScaleFactor` 2, `reducedMotion: "reduce"` and `colorScheme: "dark"`, and aborts the PostHog
+and Google Fonts requests. Reduced motion pins the dither breath at its first frame and removes the
+crossfades, and SwiftShader makes the render machine-independent, so the command produces a
+byte-identical PNG every time; capture twice to different paths and `cmp` them to confirm it.
+
+`dither/gl.ts` asks for its WebGL2 context with `failIfMajorPerformanceCaveat: true`, which
+SwiftShader answers with `null`, so a capture-only `addInitScript` rewrites that one attribute and
+leaves the rest of the request alone. The script then waits for `document.fonts.status === "loaded"`
+and for the card's dither field to reach `dither-ready` or `dither-fallback`, decodes every image,
+waits two animation frames, and refuses to write the file if the page threw, if the field fell back
+to the CSS stand-in, if the wordmark mask appears more than once, or if the card is not exactly at
+0,0,1200,630. `--standin` skips the shim and accepts the CSS stand-in, `--scale` changes the device
+pixel ratio, and `--out` writes somewhere other than `static/homepage-og.png`. The script prints the
+width, height, and byte count from the PNG header and fails above 4MB, inside X's and LinkedIn's 5MB
+limit, with a hint to rerun at `--scale 1`.
+
+`OG_IMAGE_WIDTH` and `OG_IMAGE_HEIGHT` in `src/lib/seo/index.ts` are the dimensions social scrapers
+read, so they have to equal the captured file, 2400 x 1260 today. The image URL carries a `?v=`
+query; bump it whenever the capture changes, because LinkedIn, X, and Facebook cache their scrapes by
+URL.
+
+## Waitlist
+
+`src/lib/components/Waitlist.svelte` is the shared conversion component. Its remote functions in
+`src/lib/remote` retain the existing signup path and count query. The helper renders a fixed
+509 placeholder count on the server and while the query is pending or failed, then rolls each digit
+to the returned count (`RollingCount.svelte`, an odometer whose columns the server renders
+statically, so hydration changes nothing and only a later value change animates; reduced motion
+swaps instantly). The status line under the field is screen-reader-only, since the button already
+names the pending and joined states; a failed submit takes over the helper line in place with the
+retry message. The count arrives a microtask after hydration and changes only the digits in place: the long string never
+wraps at any width the narrow-width `min-height` rules do not already reserve (measured 2026-09-11:
+314px at 12px in a hero form that is never narrower than 328px above 359px viewports, 371px at
+14px in a closing form of 552px and up above 599px). Do not await the query inside the component:
+an `await` in `$derived` switches the whole SSR render into async mode and measured 65 to 75ms TTFB
+against 14 to 18ms without it. The
+existing count endpoint adds 407 to database rows; do not describe that total as verified customer
+or active-team usage.
+
+`waitlist_joined` is captured only after confirmed signup success, with `surface` set to `hero` or
+`closing`. Duplicate submissions are disabled, recoverable errors remain visible, and analytics
+failure does not reverse a successful signup. Decorative product playback adds no analytics event.
+Routes containing remote query or form functions cannot prerender.
+
+## Static hero preview
+
+`src/lib/components/homepage/HeroPreview.svelte` renders desktop and compact `ProductCanvas`
+instances during SSR. `hero-preview.css` chooses the visible layout through container queries,
+without a JavaScript width probe or initial mobile layout on desktop. On the client the component
+keeps only one of the two: each replica sits behind `{#if !(browser && compact)}` or
+`{#if !browser || compact}`, with `compact` seeded from a `(max-width: 695px)` media hint and then
+settled by `bind:clientWidth` against the 600px container breakpoint in the same flush, so the
+first paint is unchanged and the hidden replica's nodes are dropped instead of hydrated.
+
+The hero begins at the top of the conversation and includes the full published Decision and
+completed agent card. Its height follows the content, and the reply feed is excluded from this
+static excerpt. Fully inserted conversation Decision slots use normal document flow; fully
+published Decision stacks use intrinsic height. Neither depends on a first client measurement to
+reserve its space. Keep these rules when changing hero framing so hydration does not move the body
+or leave either card clipped.
+
+## Four chapter demonstrations
+
+Discuss covers the draft, the related conversation, and the human replies. Decide shows direct Resolve
+and the native gathering, extracting, and composing states. Remember follows a citation and updates
+the Decision after a clarification. Build together starts execution, shows shared agent work and
+checks, opens a draft PR, and returns to the originating conversation.
+
+| File under `src/lib/components/homepage/` | Responsibility |
+| --- | --- |
+| `Homepage.svelte`, `chapters.ts`, `chapters.css` | Four sections in native page flow, copy, captions, and responsive layout. |
+| `ChapterDemo.svelte` | Per-chapter elapsed time, completion, manual Pause/Resume, Replay, and lazy playback loading. |
+| `chapter-coordinator.ts`, `visibility.ts` | Select at most one visible eligible chapter; pause offscreen and while the document is hidden. |
+| `chapter-playback.ts` | Client-only `requestAnimationFrame` clock (`performance.now()` deltas, GSAP-style lag smoothing: a gap above 500ms advances 33ms) that advances local elapsed time. |
+| `chapter-timeline.ts` | Pure mapping from chapter and elapsed time to fixture state and cursor cues. |
+| `ProductScene.svelte`, `chapter-camera.ts`, `StoryCursor.svelte`, `cursor-target.ts` | Fixed-canvas chapter framing, native shimmer clock, and pre-action cursor target measurement (inline-opacity walk and a cached target node per key; no measurement while the cursor idles invisibly). The scene server-renders both replica variants and the CSS container query picks one before hydration; on the client only the measured variant is mounted (`{#if !(browser && compact)}` / `{#if !browser || compact}`, `compact` seeded from a `(max-width: 599px)` hint and settled by `bind:clientWidth` in the same flush), and one timeline frame is computed per tick. |
+| `product/` | Typed illustrative data and faithful dashboard component replicas. |
+
+Page scrolling remains native. A chapter becomes ready after 60% normalized visibility for 200ms;
+the current chapter may continue down to 35%. Visibility uses the smaller of frame and viewport
+height. Offscreen or hidden-document playback pauses and later resumes at the saved time. Each
+chapter plays once and remains on its final frame until Replay resets it. Explicit Pause persists
+until Resume or Replay.
+
+The playback clock loads lazily when a visible chapter needs playback; there is no animation
+library in the landing bundle. The implementation does not capture wheel or touch gestures, animate
+page scroll, or use scroll plugins. Timelines, observers, listeners, and pending work are cleaned up
+on unmount. The chapter coordinator observes its sections at 5% intersection steps and looks entries
+up by element; the dither fields, the closing sculpture and the feature-card glow all measure the
+DOM at most once per animation frame (the sculpture also caches its pointer rectangles until the
+next scroll or resize, defers its environment bake to an idle callback, and caps its pixel ratio at
+2 on phones and 1.5 elsewhere). Chapter stages and the hero preview carry `contain: layout paint`. Reduced motion and a failed playback import render each
+chapter's static final frame with the same explanations and captions. The product frames are inert
+and hidden from assistive technology; captions and keyboard-accessible playback controls remain
+outside them. Reduced-motion and unavailable playback states omit the controls.
+
+## Error page
+
+`src/routes/+error.svelte` renders `src/lib/components/error/ErrorPage.svelte` with the `status` and
+`href` from `$app/state`, reusing the homepage world: `HomeHeader.svelte`, the two-band
+`HomeFooter.svelte`, the `#080809` ground, Geist, and the closing invitation's 7fr/5fr grid with the
+mark above the copy at 1100px and below. A 404 says "These paths didn't cross." and offers a violet
+"Go to the homepage" button beside a "Get early access" link to `/#early-access`; every other status
+says "This page didn't load." and offers "Try again", a full document reload through
+`data-sveltekit-reload`, with a quiet "Error {status}" line after the actions. `error/ErrorMark.svelte`
+reuses the closing sculpture's WebGL scene with `holdAssembly` and the authored offsets in
+`error/scatter.ts`, so the ten graphite pebbles rest scattered until the pointer enters or focus
+lands on the home link, then settle into the exact mark over 1600ms with a 24ms per-pebble stagger
+and stay assembled. `error/ScatteredMark.svelte` is the server-rendered SVG of the same scattered
+pebbles; it stands in before the scene is ready, wherever WebGL2 is unavailable, and under reduced
+motion, where the assembly is instant. `src/error.html` is the static dark fallback for layout-level
+failures. The browser captures `landing_error_viewed` once on mount with its `status`; the mark
+motion and the footer add no events.
+
+## Raster images
+
+Every raster the page renders lives under `src/lib/assets/` and, with one exception, goes through
+`@sveltejs/enhanced-img`, which emits a `<picture>` with avif, webp, and a fallback format, hashed
+immutable URLs, and the intrinsic `width` and `height`. Use the static string form with pinned
+widths and a `sizes` that names the largest slot the image fills, for example `?w=24;48;72` with
+`sizes="24px"` for the Fathom tile in `product/ProductSidebar.svelte`. The exception is the demo
+cast: `product/PersonAvatar.svelte` appears about 270 times on the page, so it is one `<span>` whose
+background is a CSS `image-set()` of the checked-in `*-80.webp`, `*-160.webp` and `*-256.webp`
+portraits (generated once from the 256px sources; regenerate all three when a portrait changes),
+which selects by device pixel ratio exactly as the old `sizes="80px"` srcset did without five DOM
+nodes per avatar. Those imports carry `?no-inline`: Vite inlines assets under 4 KB as base64
+otherwise, which would put the whole image into every span's inline style in the server HTML. The
+generated `enhanced:img` candidates carry `w` descriptors, so an element
+without `sizes` is treated as full-viewport and always fetches the largest variant, and the plugin
+never upscales, so widths above the source collapse into duplicates rather than larger files. A
+`?enhanced` import only types when the specifier ends in `?enhanced`, so directives cannot ride on
+an imported `Picture`; keep those imports for images whose default half and full width pair is
+already right, such as the 640px testimonial photo in `testimonial/TestimonialPortrait.svelte`.
+That photo is a WebGL texture rather than an `<img>`: `dither/image-field.ts` `loadPicture` builds a
+detached `<picture>` from the `Picture` sources with the slot's `sizes`, lets the browser pick the
+format and width, decodes it, and uploads the resulting image. The dithered stand-in beside it is
+an ordered dither drawn with `image-rendering: pixelated`, so it pins `?w=298&format=webp;png&lossless=true`
+because lossy avif or webp would smear the pattern. Judge format fidelity from the production build:
+the dev server re-encodes `node_modules/.cache/imagetools` hits through a fresh sharp pipeline, so a
+lossless webp arrives as lossy VP8 with an `image/undefined` content type. `static/` holds only the
+icon set, `site.webmanifest`, and `homepage-og.png`, which crawlers and social scrapers fetch by
+stable URL.
+
+## Dashboard fidelity
+
+Use the current `apps/dashboard` implementation as the literal reference for markup, geometry,
+typography, spacing, controls, and responsive states. Product data is fictional and local; do not
+import dashboard queries, authentication, editor runtime, backend simulation, or private content.
+Shared UI primitives may be reused. Chapter framing can change around the product without
+redesigning the product internals.
+
+Resolve and Execute demonstrate the native Alt-click shortcut with the preset model selection.
+They start directly without initiation dialogs. Alt-Execute creates no initial user transcript
+message; the demo begins with the assistant response and later contributions from Leo and Sam.
+Update retains the native confirmation, with an empty optional note: a desktop alert dialog or
+compact mobile drawer. The published Decision remains available during its update. Native shimmers follow the local elapsed time and freeze on Pause. Cursor clicks cache the button center before panel insertion can move it; pane measurements settle before paint. Mobile uses consistent 16px page gutters, a 400–480px hero teaser, and 400–520px chapter frames.
+
+Source references and visual constraints are recorded in `apps/landing/PRODUCT.md`,
+`apps/landing/DESIGN.md`, and `src/lib/components/homepage/DESIGN.md`. In particular, preserve the
+app shell's 18rem sidebar, native Decision and run-card structure, provenance popover/drawer, and
+shared agent conversation origin.
+
+## Validation
+
+Run the landing package's focused tests and `check` script. Local applications and browser checks
+must use the worktree's `pnpm stack` workflow. `chapter-timeline.test.ts` and `visibility.test.ts`
+cover fixture progression and viewport selection; they do not establish rendered fidelity.
+
+Three test groups cover the metadata and discovery surfaces. `src/lib/seo/**/*.test.ts` holds the
+copy budgets and banned wording, the canonical and Open Graph shape, one `Organization` and one
+`WebSite` node, and both rendered markdown documents, chapter by chapter and feature by feature,
+with the assertion that the workspace name and the two full names stay out of them.
+`src/lib/components/SiteHead.svelte.test.ts` renders the head for an indexable route and for an
+error route. `src/hooks.server.test.ts` covers the two legacy redirects and that `/` passes through
+untouched whatever the `Accept` header says.
+
+After the production build, confirm that `robots.txt`, `sitemap.xml`, `llms.txt`, `index.md`,
+`site.webmanifest`, the six icons, and `homepage-og.png` are all in `.vercel/output/static/`, and
+that the `geist-latin-wght-normal` hash in the emitted CSS equals the `href` of the preload link, so
+the preload warms the file the font face actually requests.
+
+`pnpm --filter @reintersect/landing load:capture` (`scripts/capture-load.ts`) records a page load
+frame by frame: a CDP screencast started before navigation, an in-page recorder for layout shifts
+with their source elements, paint and resource timings, per-probe `document.fonts.check` results
+and hydration markers, plus per-frame diff statistics against the settled frame and 6x6 contact
+sheets. Run it against a production preview (`vite preview` of the build on a spare port, passed as
+`--origin`), never against `vite dev`, which inlines every stylesheet into the HTML and revalidates
+fonts on each reload. Flags: `--viewport desktop|mobile`, `--cache cold|warm`, `--at <section>`
+(warm only: reload with the scroll offset restored on that section), `--throttle fast3g|slow4g`,
+`--cpu <n>`, `--scroll`, `--repeat <n>`, `--allow-google-fonts`, `--out <dir>`. Compare
+`summary.json` `fonts.appliedMs` against `timings.fcpMs`, `frames.fallbackFontFrames`,
+`cls.byPhase` and `probeDrift` between a before and an after run. Frames up to 16ms before FCP
+count as content frames because screencast timestamps mark frame production, not presentation.
+
+Against the running landing profile, with `P` set from `pnpm stack status --json`:
+
+```sh
+curl -s http://127.0.0.1:$P/robots.txt
+curl -s http://127.0.0.1:$P/sitemap.xml
+curl -s http://127.0.0.1:$P/llms.txt
+curl -s http://127.0.0.1:$P/index.md
+curl -sI http://127.0.0.1:$P/about | grep -i '^HTTP\|^location'                    # 301, /
+curl -sI -H 'Accept: text/markdown, text/html, */*' http://127.0.0.1:$P/ \
+  | grep -i 'content-type'                                                         # text/html locally; the Vercel rewrite serves /index.md in production
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$P/__og                  # 200 in dev, 404 in production
+```
+
+Local validation on 2026-09-09 passed: 47 tests, Svelte check with zero errors/warnings, and the production build. Chromium recordings cover all four complete chapters at 1440px and 390px. All 30 click arrivals match the pre-action button centers within 0.06px. SSR and hydrated hero/chapter geometry match at 1440px, 390px, and 320px, with no horizontal overflow. Pause, Resume, Replay, offscreen recovery, and shimmer pause behavior passed at desktop and phone widths; the document-visibility handler was tested with visibility events. Reduced motion at 390px has static final frames, hidden cursors, and no shimmer animation. Physical mobile/Safari behavior and live email delivery were not exercised by these checks.
+
+Build output still reports the existing Tailwind content configuration warning and optional adapter dependency warnings for `bun`, `pg-native`, and `cloudflare:sockets`. These checks do not establish production email delivery.

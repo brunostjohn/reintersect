@@ -1,0 +1,458 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-09-10T18:46:31+00:00",
+  "title": "Design System: Reintersect Landing",
+  "extensions": {
+    "colorMeta": {
+      "page": {
+        "role": "neutral",
+        "displayName": "Night Field",
+        "canonical": "#080809",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#151519",
+          "#24242a",
+          "#37373f",
+          "#50505a",
+          "#70707c",
+          "#a0a0aa",
+          "#e9e9ed"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Off-White",
+        "canonical": "#eeedef",
+        "tonalRamp": [
+          "#171619",
+          "#29272b",
+          "#414045",
+          "#5b5960",
+          "#79777e",
+          "#a09da3",
+          "#c9c6cb",
+          "#eeedef"
+        ]
+      },
+      "soft-foreground": {
+        "role": "neutral",
+        "displayName": "Soft Foreground",
+        "canonical": "#a9a6b0",
+        "tonalRamp": [
+          "#18171b",
+          "#2b292f",
+          "#45434b",
+          "#615f68",
+          "#7d7a83",
+          "#a9a6b0",
+          "#c8c5cc",
+          "#eeedef"
+        ]
+      },
+      "product-background": {
+        "role": "neutral",
+        "displayName": "Product Night",
+        "canonical": "hsl(240 10% 3.9%)",
+        "tonalRamp": [
+          "hsl(240 10% 3.9%)",
+          "hsl(240 8% 6%)",
+          "hsl(240 7% 9%)",
+          "hsl(240 6% 13%)",
+          "hsl(240 5% 20%)",
+          "hsl(240 4% 32%)",
+          "hsl(240 3% 58%)",
+          "hsl(240 2% 96%)"
+        ]
+      },
+      "product-foreground": {
+        "role": "neutral",
+        "displayName": "Product Foreground",
+        "canonical": "hsl(0 0% 98%)",
+        "tonalRamp": [
+          "hsl(0 0% 12%)",
+          "hsl(0 0% 22%)",
+          "hsl(0 0% 34%)",
+          "hsl(0 0% 48%)",
+          "hsl(0 0% 62%)",
+          "hsl(0 0% 76%)",
+          "hsl(0 0% 88%)",
+          "hsl(0 0% 98%)"
+        ]
+      },
+      "product-sidebar": {
+        "role": "neutral",
+        "displayName": "Sidebar Night",
+        "canonical": "hsl(240 5.9% 10%)",
+        "tonalRamp": [
+          "hsl(240 6% 6%)",
+          "hsl(240 6% 10%)",
+          "hsl(240 5% 16%)",
+          "hsl(240 5% 24%)",
+          "hsl(240 4% 36%)",
+          "hsl(240 3% 52%)",
+          "hsl(240 2% 72%)",
+          "hsl(240 2% 94%)"
+        ]
+      },
+      "product-surface": {
+        "role": "neutral",
+        "displayName": "Product Surface",
+        "canonical": "hsl(240 3.7% 15.9%)",
+        "tonalRamp": [
+          "hsl(240 4% 8%)",
+          "hsl(240 4% 12%)",
+          "hsl(240 4% 18%)",
+          "hsl(240 4% 26%)",
+          "hsl(240 3% 38%)",
+          "hsl(240 3% 54%)",
+          "hsl(240 2% 74%)",
+          "hsl(240 2% 94%)"
+        ]
+      },
+      "product-muted": {
+        "role": "neutral",
+        "displayName": "Product Muted",
+        "canonical": "hsl(240 5% 64.9%)",
+        "tonalRamp": [
+          "hsl(240 5% 18%)",
+          "hsl(240 5% 26%)",
+          "hsl(240 5% 36%)",
+          "hsl(240 5% 48%)",
+          "hsl(240 5% 60%)",
+          "hsl(240 5% 70%)",
+          "hsl(240 5% 82%)",
+          "hsl(240 5% 94%)"
+        ]
+      },
+      "product-border": {
+        "role": "neutral",
+        "displayName": "Product Border",
+        "canonical": "hsl(240 3.7% 15.9%)",
+        "tonalRamp": [
+          "hsl(240 4% 8%)",
+          "hsl(240 4% 12%)",
+          "hsl(240 4% 18%)",
+          "hsl(240 4% 26%)",
+          "hsl(240 3% 38%)",
+          "hsl(240 3% 54%)",
+          "hsl(240 2% 74%)",
+          "hsl(240 2% 94%)"
+        ]
+      },
+      "accent-violet": {
+        "role": "primary",
+        "displayName": "Signal Violet",
+        "canonical": "#773aed",
+        "tonalRamp": [
+          "oklch(0.18 0.16 286)",
+          "oklch(0.28 0.20 286)",
+          "oklch(0.38 0.24 286)",
+          "oklch(0.48 0.25 286)",
+          "oklch(0.58 0.23 286)",
+          "oklch(0.68 0.19 286)",
+          "oklch(0.80 0.13 286)",
+          "oklch(0.94 0.05 286)"
+        ]
+      },
+      "citation-violet": {
+        "role": "primary",
+        "displayName": "Citation Violet",
+        "canonical": "#9068f7",
+        "tonalRamp": [
+          "oklch(0.22 0.14 286)",
+          "oklch(0.32 0.18 286)",
+          "oklch(0.42 0.22 286)",
+          "oklch(0.52 0.23 286)",
+          "oklch(0.62 0.21 286)",
+          "oklch(0.72 0.17 286)",
+          "oklch(0.84 0.11 286)",
+          "oklch(0.96 0.04 286)"
+        ]
+      },
+      "focus-violet": {
+        "role": "primary",
+        "displayName": "Focus Violet",
+        "canonical": "#b99cf9",
+        "tonalRamp": [
+          "oklch(0.30 0.10 286)",
+          "oklch(0.40 0.13 286)",
+          "oklch(0.50 0.16 286)",
+          "oklch(0.60 0.17 286)",
+          "oklch(0.70 0.15 286)",
+          "oklch(0.80 0.12 286)",
+          "oklch(0.89 0.08 286)",
+          "oklch(0.97 0.03 286)"
+        ]
+      },
+      "canvas-foreground": {
+        "role": "neutral",
+        "displayName": "Canvas White",
+        "canonical": "#fafafa",
+        "tonalRamp": [
+          "#171717",
+          "#292929",
+          "#414141",
+          "#5a5a5a",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#fafafa"
+        ]
+      },
+      "canvas-border": {
+        "role": "neutral",
+        "displayName": "Canvas Border",
+        "canonical": "#303036",
+        "tonalRamp": [
+          "#0e0e10",
+          "#19191d",
+          "#28282e",
+          "#38383f",
+          "#505059",
+          "#70707b",
+          "#9a9aa4",
+          "#e4e4e8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Homepage Display",
+        "purpose": "The selected Type opening headline with dense Geist Variable tracking."
+      },
+      "body": {
+        "displayName": "Outer Body",
+        "purpose": "The introductory copy; the closing invitation has its own responsive body size."
+      },
+      "product-body": {
+        "displayName": "Product Body",
+        "purpose": "Conversation, reply, and agent copy inside the source-shaped workspace."
+      },
+      "label": {
+        "displayName": "Compact Label",
+        "purpose": "Workspace notes and compact product metadata."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dithered-light",
+        "value": "Centred glow rising from the frame edge, 2 device px cells; Bayer 8×8 (hero, Discuss), Bayer 4×4 (Decide), line screen (Remember), halftone dots (Build)",
+        "purpose": "Light above each product frame, feathered out of every text block; never beneath text."
+      },
+      {
+        "name": "dither-standin",
+        "value": "15 hard-stop elliptical gradients masked by 8×8 Bayer level tiles, 2 device px cells, confined to --dither-gap above the frame",
+        "purpose": "Server-rendered stand-in for the dithered light before hydration and whenever WebGL2 is missing or lost."
+      },
+      {
+        "name": "citation-popover",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Lifts source context without changing product geometry."
+      }
+    ],
+    "motion": [
+      {
+        "name": "chapter-camera",
+        "value": "400ms camera, 300ms pane; cubic-bezier(0.77, 0, 0.175, 1)",
+        "purpose": "Pane and camera travel settle before a chapter reading hold; the pane leads a click by 450ms."
+      },
+      {
+        "name": "chapter-cursor",
+        "value": "450ms travel overlapped with the previous hold; 160ms click to 88% scale",
+        "purpose": "The cursor reaches its cached target while the reader finishes the previous hold, so preparation costs no time."
+      },
+      {
+        "name": "feature-panel",
+        "value": "200ms entry; 150ms exit; cubic-bezier(0.23, 1, 0.32, 1); backdrop 160ms in, 140ms out",
+        "purpose": "The desktop panel fades and scales from the source card's centre with at most 24px of travel; keyboard activation fades over 120ms."
+      },
+      {
+        "name": "feature-drawer",
+        "value": "280ms entry; 240ms exit; cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "Phone panels move as one drawer while the source card stays visible."
+      },
+      {
+        "name": "feature-replay",
+        "value": "180px violet-tinted band at 200px/s, linear, duration measured per shimmer; 640ms pulse, 460ms press, 900ms ping; latched until finished",
+        "purpose": "One replay per hover, focus, or panel open; the sweep runs to completion after the pointer leaves and never restarts mid-flight."
+      },
+      {
+        "name": "closing-assembly",
+        "value": "1600ms; 24ms pebble staggering; cubic-out separation",
+        "purpose": "A scene prepared before visibility assembles once into the exact resting mark."
+      },
+      {
+        "name": "closing-pebble-spring",
+        "value": "stiffness 180; damping 19; 8deg per-axis rotation; 28-unit displacement bound",
+        "purpose": "Independent pointer repulsion, lift, and rocking plus native-scroll vertical impulses; exact settlement stops drawing even under stationary hover."
+      },
+      {
+        "name": "closing-crossfade",
+        "value": "160ms ease-out opacity",
+        "purpose": "The metallic SVG yields to ready graphics; late imports show the settled scene."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Chapters show final fixtures with a complete beat rail and no Replay control, panels change opacity only, and the closing mark remains SVG without importing its scene."
+      },
+      {
+        "name": "dither-drift",
+        "value": "≤30 draws/s value-noise drift; 420ms intensity ease; static under reduced motion",
+        "purpose": "Product frames cast a slowly breathing dithered light; a chapter's light rises when its story starts."
+      },
+      {
+        "name": "chapter-beat-rail",
+        "value": "2px segments, 2px gaps below the frame; elapsed-driven scaleX; no CSS transition",
+        "purpose": "One segment per reading beat fills from the chapter clock, so a finished chapter never looks stalled."
+      },
+      {
+        "name": "chapter-replay",
+        "value": "200ms opacity and 4px rise; cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "The Replay control appears only on a finished chapter, restarts it without the visibility dwell, and returns focus to the figure."
+      },
+      {
+        "name": "demo-entrance",
+        "value": "6px rise with each fade; 12px for reply and Decision cards; 60ms processing and 40ms action stagger",
+        "purpose": "Every in-card entrance moves as well as fades, so an arriving element is distinguishable from a settled one."
+      },
+      {
+        "name": "dither-handover",
+        "value": "canvas in 480ms cubic-bezier(0.23, 1, 0.32, 1); stand-in out 360ms after 120ms; reverse 200ms/420ms on context loss; none under reduced motion",
+        "purpose": "The CSS stand-in hands over to the canvas as the light extending upward rather than a swap."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "homepage-wide",
+        "value": "1100px"
+      },
+      {
+        "name": "homepage-phone",
+        "value": "599px"
+      },
+      {
+        "name": "feature-two-card-row",
+        "value": "600px"
+      },
+      {
+        "name": "feature-three-card-row",
+        "value": "850px"
+      },
+      {
+        "name": "decision-five-card-row",
+        "value": "1280px"
+      },
+      {
+        "name": "feature-drawer",
+        "value": "768px"
+      },
+      {
+        "name": "compact-navigation",
+        "value": "800px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Waitlist Button",
+      "kind": "button",
+      "refersTo": "waitlist-button",
+      "description": "The 48px primary action shared by hero and closing invitations.",
+      "html": "<button class=\"ds-waitlist-button\" type=\"button\">Get early access</button>",
+      "css": ".ds-waitlist-button { display: inline-flex; height: 48px; min-width: 160px; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 8px; background: #773aed; color: #fff; padding: 0 20px; font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; transition: background-color 150ms ease, opacity 150ms ease; } .ds-waitlist-button:hover { background: #6b31d5; } .ds-waitlist-button:focus-visible { outline: 2px solid rgb(255 255 255 / 0.8); outline-offset: 2px; } .ds-waitlist-button:disabled { cursor: not-allowed; opacity: 0.6; }"
+    },
+    {
+      "name": "Waitlist Input",
+      "kind": "input",
+      "refersTo": "waitlist-input",
+      "description": "The stable 48px email field with reserved helper and status space.",
+      "html": "<input class=\"ds-waitlist-input\" type=\"email\" placeholder=\"you@company.com\" aria-label=\"Email\">",
+      "css": ".ds-waitlist-input { display: block; width: 100%; height: 48px; border: 1px solid rgb(255 255 255 / 0.15); border-radius: 8px; background: rgb(255 255 255 / 0.06); color: #fff; padding: 0 16px; font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; outline: none; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-waitlist-input::placeholder { color: rgb(255 255 255 / 0.45); } .ds-waitlist-input:focus { border-color: rgb(255 255 255 / 0.4); box-shadow: 0 0 0 2px rgb(255 255 255 / 0.15); } .ds-waitlist-input:disabled { cursor: not-allowed; opacity: 0.6; }"
+    },
+    {
+      "name": "Early Access Navigation",
+      "kind": "nav",
+      "description": "The current public navigation action with an inline directional icon.",
+      "html": "<nav class=\"ds-navigation\" aria-label=\"Main navigation\"><a href=\"#early-access\">Get early access <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 7h10v10M7 17 17 7\"/></svg></a></nav>",
+      "css": ".ds-navigation { display: flex; align-items: center; gap: 30px; font-family: \"Geist Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 14px; } .ds-navigation a { display: inline-flex; align-items: center; gap: 10px; color: #eeedef; text-decoration: none; } .ds-navigation a:hover { color: #fff; } .ds-navigation a:focus-visible { outline: 2px solid #b99cf9; outline-offset: 5px; } .ds-navigation svg { flex-shrink: 0; }"
+    },
+    {
+      "name": "Product Canvas",
+      "kind": "custom",
+      "refersTo": "product-canvas",
+      "description": "The source-shaped dark product frame; its desktop hero height follows content.",
+      "html": "<div class=\"ds-product-canvas\"><aside class=\"ds-product-sidebar\">Example workspace</aside><main class=\"ds-product-main\">Product story</main></div>",
+      "css": ".ds-product-canvas { display: flex; width: min(100%, 1280px); overflow: hidden; border: 1px solid #303036; border-radius: 12px; background: #09090b; color: #fafafa; font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif; font-size: 16px; } .ds-product-sidebar { width: 288px; flex: 0 0 288px; border-right: 1px solid hsl(240 3.7% 15.9%); background: hsl(240 10% 3.9%); padding: 16px; font-size: 14px; line-height: 20px; } .ds-product-main { min-width: 0; flex: 1; background: hsl(240 10% 3.9%); padding: 32px; }"
+    },
+    {
+      "name": "Decision Card",
+      "kind": "card",
+      "refersTo": "decision-card",
+      "description": "A source-shaped resolved Decision with context, contributors, and citations.",
+      "html": "<article class=\"ds-decision\"><span class=\"ds-decision-label\">Decision</span><h3>Cut the checklist to three steps</h3><p>Keep connect a source, invite a teammate, and create a board.</p><button class=\"ds-citation\" type=\"button\">1 citation</button></article>",
+      "css": ".ds-decision { width: min(100%, 620px); border: 1px solid hsl(240 3.7% 15.9%); border-radius: 12px; background: hsl(240 10% 3.9%); color: hsl(0 0% 98%); padding: 20px 24px; font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif; } .ds-decision-label { color: hsl(240 5% 64.9%); font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; } .ds-decision h3 { margin: 12px 0 10px; font-size: 19px; line-height: 1.35; } .ds-decision p { margin: 0; color: hsl(240 5% 64.9%); font-size: 15px; line-height: 1.65; } .ds-citation { margin-top: 18px; border: 0; background: transparent; color: #9068f7; padding: 0; font: inherit; font-size: 12px; } .ds-citation:hover { text-decoration: underline; text-underline-offset: 3px; } .ds-citation:focus-visible { outline: 1px solid #b99cf9; outline-offset: 2px; }"
+    },
+    {
+      "name": "Closing Brand Sculpture",
+      "kind": "custom",
+      "description": "The server-rendered settled mark, shared by reduced motion and graphics fallback; the dimensional scene uses the same ten distinct source centers.",
+      "html": "<div class=\"ds-sculpture\"><svg viewBox=\"-26 -26 394 421\" fill=\"none\" aria-hidden=\"true\"><defs>\n      <linearGradient id=\"ds-sculpture-edge\" x1=\"0.12\" y1=\"0\" x2=\"0.83\" y2=\"1\">\n        <stop stop-color=\"#f5f2fc\" />\n        <stop offset=\"0.22\" stop-color=\"#a6a4b0\" />\n        <stop offset=\"0.43\" stop-color=\"#43404e\" />\n        <stop offset=\"0.7\" stop-color=\"#211c2c\" />\n        <stop offset=\"0.88\" stop-color=\"#9068f7\" />\n        <stop offset=\"1\" stop-color=\"#4f3779\" />\n      </linearGradient>\n      <linearGradient id=\"ds-sculpture-face\" x1=\"0.16\" y1=\"0\" x2=\"0.73\" y2=\"1\">\n        <stop stop-color=\"#95939f\" />\n        <stop offset=\"0.28\" stop-color=\"#53505d\" />\n        <stop offset=\"0.63\" stop-color=\"#24212c\" />\n        <stop offset=\"0.87\" stop-color=\"#141219\" />\n        <stop offset=\"1\" stop-color=\"#30203e\" />\n      </linearGradient>\n    </defs><ellipse cx=\"171\" cy=\"34.1666\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"171\" cy=\"33.7166\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"34.2004\" cy=\"109.333\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"34.2004\" cy=\"108.883\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"307.8\" cy=\"109.333\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"307.8\" cy=\"108.883\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"171\" cy=\"184.5\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"171\" cy=\"184.05\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"102.6\" cy=\"222.083\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"102.6\" cy=\"221.633\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"239.401\" cy=\"222.083\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"239.401\" cy=\"221.633\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"34.2004\" cy=\"259.666\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"34.2004\" cy=\"259.216\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"171\" cy=\"259.666\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"171\" cy=\"259.216\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"307.8\" cy=\"259.666\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"307.8\" cy=\"259.216\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/><ellipse cx=\"171\" cy=\"334.833\" rx=\"34.2\" ry=\"34.1666\" fill=\"url(#ds-sculpture-edge)\"/><ellipse cx=\"171\" cy=\"334.383\" rx=\"31.1\" ry=\"31.0666\" fill=\"url(#ds-sculpture-face)\"/></svg></div>",
+      "css": ".ds-sculpture { height: 280px; background: #080809; pointer-events: none; contain: layout paint; } .ds-sculpture svg { display: block; width: 100%; height: 100%; }"
+    },
+    {
+      "name": "Chapter Replay",
+      "kind": "button",
+      "refersTo": "demo-replay",
+      "description": "The only focusable control in a chapter demonstration; appears once the chapter finishes, over the frame corner above the beat rail.",
+      "html": "<button class=\"ds-demo-replay\" type=\"button\">Replay</button>",
+      "css": ".ds-demo-replay { display: inline-flex; height: 32px; align-items: center; gap: 6px; border: 1px solid #303036; border-radius: 999px; background: rgb(9 9 11 / 0.78); backdrop-filter: blur(8px); color: #eeedef; padding: 0 12px; font: 500 13px/1 \"Geist Variable\", ui-sans-serif, system-ui, sans-serif; } .ds-demo-replay:hover { border-color: #47474f; background: rgb(24 24 27 / 0.9); } .ds-demo-replay:focus-visible { outline: 2px solid #b99cf9; outline-offset: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Product in the Dark",
+    "overview": "The root homepage makes the working product the visual object. A dark neutral stage leaves room for\nthe dashboard to carry the spectacle, while off-white Geist and a restrained violet signal keep the\ninvitation legible. The selected Type opening places the product beneath the headline and waitlist,\nthen carries one conversation through Decision, execution, and source return.\n\nThe outer camera owns framing, scale, and motion. The product canvas follows the actual\n`apps/dashboard` components, including their dark tokens, 18rem sidebar, controls, citations,\nand run states. Four chapters play local demonstrations as they become visible on desktop\nand mobile. Reduced motion shows their static final frames with the same explanatory copy.",
+    "keyCharacteristics": [
+      "Dark neutral canvas with off-white foreground and selective violet action.",
+      "A static responsive hero preview and four independent product frames.",
+      "Product geometry and interaction structure remain inside the camera boundary.",
+      "Each chapter derives its fixture state from local elapsed time and retains that time while paused.",
+      "The decorative stage is inert; navigation and the existing waitlist remain available outside it."
+    ],
+    "rules": [
+      {
+        "name": "The Violet Signal Rule",
+        "body": "Keep violet selective: it marks the primary action, citations, focus,\nand the camera's perimeter light. The closing mark carries a local violet rim within its graphite material. Product surfaces remain dark neutrals.",
+        "section": "colors"
+      },
+      {
+        "name": "The Product Boundary Rule",
+        "body": "The outer presentation may transform and crop the camera; do not\nrestyle the dashboard internals to compensate for a framing change.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Voice Rule",
+        "body": "Use Geist Variable throughout the homepage. Let hierarchy come from size,\nweight, line height, and controlled tracking rather than a second display face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tonal Depth Rule",
+        "body": "Use shadow to separate an interaction state or fixed control; use dark\nsurface changes and spacing for ordinary product hierarchy.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** preserve the source dashboard's 18rem (288px) sidebar and native component geometry when framing the product.",
+      "**Do** preserve the locked Type hero copy, brand, supplied testimonial and attribution, closing heading, and footer wording. Metadata is owned by `src/lib/seo/index.ts`.",
+      "**Do** preserve all four chapters on mobile and keep their explanations alongside reduced-motion final frames.",
+      "**Do** use the shared waitlist's 48px controls and confirmed-success `waitlist_joined` boundary.",
+      "**Do** verify native page scrolling, 50% visibility pause and resume, eight-second offscreen resets, panel suspension, viewport changes, pre-hydration hero layout, and visible native source states."
+    ],
+    "donts": [
+      "**Don't** claim literal pixel identity when fictional demo content differs from the source product.",
+      "**Don't** add dashboard queries, authentication, editor runtime, backend simulation, or private app content to the illustration.",
+      "**Don’t** add analytics for automatic demonstration playback; only the deliberate Replay control and the confirmed-success waitlist capture emit events.",
+      "**Don't** replace the product canvas with generated raster art or let animation gate the waitlist CTA."
+    ]
+  }
+}

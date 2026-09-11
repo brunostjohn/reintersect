@@ -1,0 +1,47 @@
+.og-card {
+  --og-brand-top: 44px;
+  --og-brand-left: 64px;
+  --og-brand-width: 216px;
+  --og-mockup-width: 1072px;
+  --og-mockup-top: 176px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1200px;
+  height: 630px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #080809;
+  color: #eeedef;
+  font-family: "Geist Variable", "Geist Fallback", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.og-brand {
+  position: absolute;
+  top: var(--og-brand-top);
+  left: var(--og-brand-left);
+  z-index: 1;
+  display: flex;
+}
+.og-brand svg {
+  width: var(--og-brand-width);
+  height: auto;
+}
+.og-mockup {
+  position: absolute;
+  top: var(--og-mockup-top);
+  left: calc((1200px - var(--og-mockup-width)) / 2);
+  width: var(--og-mockup-width);
+  height: calc(630px - var(--og-mockup-top));
+}
+.og-mockup-clip {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.og-light {
+  --dither-bleed-top: 84px;
+  --dither-bleed-x: 200px;
+  --dither-gap: 84px;
+}

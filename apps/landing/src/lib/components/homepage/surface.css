@@ -1,0 +1,25 @@
+.homepage-surface {
+  --page: #080809;
+  position: relative;
+  background: var(--page);
+  color: #eeedef;
+  font-family: "Geist Variable", "Geist Fallback", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: clip;
+  container-name: homepage-surface;
+  container-type: inline-size;
+  scrollbar-color: #625d6b #080809;
+}
+.homepage-surface ::selection {
+  background: #773aed;
+  color: #fff;
+}
+.homepage-surface button,
+.homepage-surface a,
+.homepage-surface input {
+  -webkit-tap-highlight-color: transparent;
+}
+.homepage-surface a:focus-visible {
+  outline: 2px solid #b99cf9;
+  outline-offset: 5px;
+}

@@ -1,0 +1,200 @@
+.proof {
+  --proof-portrait: 300px;
+  position: relative;
+  isolation: isolate;
+  padding-block: 112px 152px;
+}
+.proof-figure {
+  display: grid;
+  grid-template-columns: var(--proof-portrait) minmax(0, 620px);
+  grid-template-areas:
+    "portrait quote"
+    "portrait caption";
+  align-items: start;
+  align-content: start;
+  justify-content: center;
+  column-gap: 56px;
+  row-gap: 28px;
+  margin: 0;
+}
+.proof-portrait {
+  grid-area: portrait;
+  align-self: center;
+  position: relative;
+  width: var(--proof-portrait);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #303036;
+  border-radius: 12px;
+  background: #09090b;
+  isolation: isolate;
+}
+.proof-portrait-standin {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  transition: opacity 360ms cubic-bezier(0.4, 0, 0.6, 1) 120ms;
+}
+.proof-portrait-ready .proof-portrait-standin {
+  opacity: 0;
+}
+.proof-portrait-lens {
+  display: none;
+}
+@supports (mask-image: radial-gradient(1px circle at 0px 0px, #000 0px, transparent 1px)) {
+  .proof-portrait-lens {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: var(--dither-open, 0);
+    mask-image: radial-gradient(
+      var(--dither-lens, 0px) circle at var(--dither-light-x, 50%) var(--dither-light-y, 50%),
+      #000 var(--dither-lens-core, 0px),
+      transparent var(--dither-lens, 0px)
+    );
+    pointer-events: none;
+  }
+}
+@media print, (forced-colors: active) {
+  .proof-portrait-lens {
+    display: none;
+  }
+}
+.proof-quote {
+  grid-area: quote;
+  min-width: 0;
+  margin: 0;
+}
+.proof-quote p {
+  margin: 0;
+  color: #b9b5c1;
+  font-size: clamp(24px, 2.1cqw, 30px);
+  font-weight: 450;
+  line-height: 1.42;
+  letter-spacing: -0.028em;
+  text-wrap: pretty;
+}
+.proof-quote p + p {
+  margin-top: 0.65em;
+}
+@property --proof-sweep {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 118%;
+}
+.proof-payoff {
+  --proof-sweep: 118%;
+  color: #eeedef;
+  font-weight: 550;
+}
+@supports (-webkit-background-clip: text) or (background-clip: text) {
+  .proof-payoff {
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    background-image: linear-gradient(
+      90deg,
+      #eeedef 0%,
+      #eeedef calc(var(--proof-sweep) - 16%),
+      #ffffff calc(var(--proof-sweep) - 2%),
+      #b9b5c1 calc(var(--proof-sweep) + 14%)
+    );
+  }
+  .proof[data-reveal="armed"] .proof-payoff {
+    --proof-sweep: -16%;
+  }
+  .proof[data-reveal="settled"] .proof-payoff {
+    --proof-sweep: 118%;
+    transition: --proof-sweep 1400ms cubic-bezier(0.4, 0, 0.2, 1) 240ms;
+  }
+}
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .proof[data-reveal="armed"] .proof-payoff {
+    --proof-sweep: 118%;
+  }
+}
+.proof-caption {
+  grid-area: caption;
+  margin: 0;
+}
+.proof-attribution {
+  color: #a9a6b0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.proof-person {
+  color: #eeedef;
+  font-size: 15px;
+  font-weight: 550;
+}
+.proof-attribution p {
+  margin: 3px 0 0;
+}
+.proof-company {
+  color: #ddd9e1;
+}
+.proof-company-mark {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.32em;
+  vertical-align: -0.14em;
+}
+.proof-batch {
+  color: #8e8997;
+}
+.proof-attribution a {
+  text-underline-offset: 4px;
+}
+.proof-attribution a:hover {
+  text-decoration: underline;
+}
+.proof-attribution a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #b99cf9;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .proof-portrait-standin,
+  .proof[data-reveal="settled"] .proof-payoff {
+    transition: none;
+  }
+}
+@container homepage-surface (max-width: 1100px) {
+  .proof {
+    --proof-portrait: 240px;
+    padding-block: 72px 104px;
+  }
+  .proof-figure {
+    column-gap: 40px;
+    row-gap: 24px;
+  }
+  .proof-quote p {
+    font-size: 24px;
+  }
+}
+@container homepage-surface (max-width: 599px) {
+  .proof {
+    --proof-portrait: 200px;
+    padding-block: 56px 80px;
+  }
+  .proof-figure {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "portrait"
+      "quote"
+      "caption";
+    row-gap: 24px;
+  }
+  .proof-portrait {
+    justify-self: start;
+  }
+  .proof-quote p {
+    font-size: 22px;
+  }
+}

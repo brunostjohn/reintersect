@@ -1,0 +1,50 @@
+.homepage-practical-intro {
+  max-width: 1200px;
+  margin: 0 auto 48px;
+}
+.homepage-practical-intro h2 {
+  margin: 0 0 20px;
+  font-size: clamp(36px, 4cqw, 56px);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.homepage-practical-intro > p {
+  max-width: 48ch;
+  margin: 0;
+  color: #aaa3b6;
+  font-size: 18px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.homepage-supporting {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 72px 160px;
+}
+.homepage-practical {
+  padding: 48px 0 0;
+  border-top: 1px solid #ffffff13;
+}
+
+@container (max-width: 1100px) {
+  .homepage-supporting {
+    padding-inline: 24px;
+  }
+}
+
+@container (max-width: 800px) {
+  .homepage-supporting {
+    padding: 0 24px 100px;
+  }
+  .homepage-practical {
+    padding-top: 36px;
+  }
+}
+
+@container (max-width: 599px) {
+  .homepage-supporting {
+    padding: 0 16px 64px;
+  }
+}
