@@ -13,6 +13,7 @@ import {
   STREAM_TIMEOUT,
 } from "#ai/adapters/claudeCode/constants";
 import { buildHeaders } from "#ai/adapters/claudeCode/headers";
+import { applyThinkingDisplay } from "#ai/adapters/claudeCode/thinkingDisplay";
 import { isJsonObject } from "#ai/adapters/claudeCode/utils";
 
 export interface ClaudeCodeFetchOptions {
@@ -64,7 +65,7 @@ export const createClaudeCodeFetch =
         : (timeouts.messages ?? MESSAGES_TIMEOUT);
 
     const outgoingBody = patchClaudeCodeCch(
-      JSON.stringify(applyCloaking({ account, body, sessionId })),
+      JSON.stringify(applyCloaking({ account, body: applyThinkingDisplay(body), sessionId })),
     );
     const signal = AbortSignal.any([
       request.signal,

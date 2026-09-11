@@ -28,7 +28,7 @@ import {
   Stream,
 } from "effect";
 import { AGENT_ERROR_PART_ID } from "#exports/ai/index";
-import { internalAgentError, toAgentErrorData } from "./agentError";
+import { declinedAgentError, internalAgentError, toAgentErrorData } from "./agentError";
 
 export const AGENT_STREAM_MAX_RETRIES = 3;
 
@@ -36,6 +36,9 @@ const RETRY_BASE = Duration.millis(500);
 const RETRY_CAP = Duration.seconds(8);
 
 const PRE_CONTENT_CHUNK_TYPES = new Set<string>(["start", "start-step", "message-metadata"]);
+
+const isDeclinedFinish = (chunk: InferUIMessageChunk<AgentUIMessage>) =>
+  chunk.type === "finish" && chunk.finishReason === "content-filter";
 
 class AgentStreamAttemptFailure extends Schema.TaggedError<AgentStreamAttemptFailure>()(
   "AgentStreamAttemptFailure",
@@ -167,7 +170,10 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
       const stream = yield* openStream(attemptNumber);
 
       yield* Stream.runForEach(stream, (chunk) =>
-        Effect.sync(() => writer.write(chunk)).pipe(
+        Effect.when(writeErrorPart(writer, declinedAgentError(provider)), () =>
+          isDeclinedFinish(chunk),
+        ).pipe(
+          Effect.zipRight(Effect.sync(() => writer.write(chunk))),
           Effect.zipRight(
             Effect.when(Ref.set(emitted, true), () => !PRE_CONTENT_CHUNK_TYPES.has(chunk.type)),
           ),

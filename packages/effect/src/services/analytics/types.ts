@@ -246,6 +246,7 @@ export interface BackendAnalyticsEventProperties {
     duration_ms: number;
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
+    result: AgentTurnResult;
   };
   agent_turn_failed: {
     conversation_id: string;
@@ -582,6 +583,8 @@ export type AgentTurnTrigger =
   | "client_tool_result"
   | "queued_message"
   | "coding_continuation";
+
+export type AgentTurnResult = "answered" | "declined";
 
 export type ConnectionScope = "member" | "workspace";
 

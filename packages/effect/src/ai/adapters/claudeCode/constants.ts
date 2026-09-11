@@ -1,6 +1,6 @@
 import { Duration } from "effect";
 
-export const CLAUDE_CODE_VERSION = "2.1.224";
+export const CLAUDE_CODE_VERSION = "2.1.258";
 export const CLAUDE_CODE_ENTRYPOINT = "sdk-cli";
 export const CLAUDE_CODE_USER_AGENT = `claude-cli/${CLAUDE_CODE_VERSION} (external, ${CLAUDE_CODE_ENTRYPOINT})`;
 export const BILLING_HEADER_PREFIX = "x-anthropic-billing-header: ";
@@ -18,5 +18,5 @@ export const ANTHROPIC_MESSAGES_PATH = "/v1/messages";
 
 export const SESSION_TTL_MIN = Duration.minutes(30);
 export const SESSION_TTL_MAX = Duration.minutes(300);
-export const STREAM_TIMEOUT = Duration.minutes(10);
+export const STREAM_TIMEOUT = Duration.minutes(30);
 export const MESSAGES_TIMEOUT = Duration.seconds(30);

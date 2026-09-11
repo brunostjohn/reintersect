@@ -23,10 +23,10 @@ In Playwright, the summary helper skips provider calls and returns deterministic
 
 Conversation history is an event log, mirroring the circle and reply feeds.
 `MemberAgentConversationEvent` carries a caller-minted ULID `id`, a `sortPath` used for ordering,
-and three nullable, unique payload foreign keys — `userMessageId`, `assistantMessageId`,
+and three nullable, unique payload foreign keys: `userMessageId`, `assistantMessageId`,
 `systemEventId`. The non-null one determines the event kind; there is no discriminator column, but
 a database CHECK constraint enforces that exactly one payload key is set. Agent threads are flat,
-so `sortPath` starts as the event `id` — the authoritative writers re-stamp it with `clampSortPath`
+so `sortPath` starts as the event `id`. The authoritative writers re-stamp it with `clampSortPath`
 from `@reintersect/database/ulid` whenever the caller-minted ULID would not sort after the
 conversation's last event, so a client with a skewed clock cannot interleave history out of order,
 and the history read tie-breaks equal paths by `id`. History order feeds straight into the model
@@ -52,7 +52,7 @@ is not the system prompt.
 
 ### Context compaction
 
-History is not truncated — it is checkpointed. When a run's context usage crosses
+History is not truncated. It is checkpointed. When a run's context usage crosses
 `AGENT_COMPACTION_THRESHOLD` (default 0.8) of the model's `contextWindow`,
 `maybeCompactContext` (`apps/background-jobs/src/ai/compaction/`) pauses the stream inside
 `prepareStep`, summarizes everything currently in model context with the user's cheapest model
@@ -78,14 +78,14 @@ carries that id yet, so the placement falls back to `appendSortPath` and the che
 message A. At the next `start-step` the splitter settles A and inserts B's placeholder after the
 checkpoint, giving the transcript order A, `[Compacted context]`, B, and the next load's
 `sortPath >=` window keeps B while dropping the summarized A. A steer and a compaction in the same
-`prepareStep` share one boundary — the arming helper reuses an already-armed id — and the span the
+`prepareStep` share one boundary (the arming helper reuses an already-armed id), and the span the
 splitter captures is named for the reason that armed it (`steer_segment` / `compaction_segment`).
 When the summarizer fails after arming, `disarmSegmentBoundary` clears the boundary so no empty
 split is emitted.
 
 Every later load windows the event read to `sortPath >= ` the newest completed checkpoint. The
-summary re-enters the model context through the ordinary system-event path — a user-role
-`<system-message␞ kind="compaction">` block, identical to the text the mid-run override injected —
+summary re-enters the model context through the ordinary system-event path (a user-role
+`<system-message␞ kind="compaction">` block, identical to the text the mid-run override injected),
 so the mid-run and next-load contexts agree. `renderSystemEvent` renders a `pending` payload as an
 empty body, which `eventsToUiMessages` drops. Context usage itself comes from the SDK:
 `recordStreamTiming` captures each `finish-step`'s usage into assistant-message `Metadata.usage`,
@@ -99,7 +99,7 @@ so compaction self-disables in fixture runs.
 
 The dashboard syncs only `compaction`-kind system events into the transcript page
 (`queries.ai.conversationEvents` or-branch with `exists("systemEvent", …)`); other kinds stay
-server-only. `ContextCompactionRow.svelte` renders the divider — shimmering
+server-only. `ContextCompactionRow.svelte` renders the divider: shimmering
 "Compacting context…" with a live elapsed count while `pending` during a working turn, the
 server-computed `durationMs` once `done`, nothing for an orphaned `pending` row. That row is the
 only working signal while a compaction runs: `ConversationCore.isCompactionPending` (a `pending`
@@ -143,11 +143,11 @@ The sidebar list (`queries.ai.conversations`) orders by `MemberAgentConversation
 because ZQL cannot sort a parent row by an aggregate over its events. Three columns on that table
 look interchangeable and are not:
 
-- `lastMessageAt` — the only ordering key. It moves when a user or assistant message is created or
+- `lastMessageAt`: the only ordering key. It moves when a user or assistant message is created or
   rewritten, and nowhere else.
-- `updatedAt` — any write to the row, including title generation and count refreshes. Ordering by
+- `updatedAt`: any write to the row, including title generation and count refreshes. Ordering by
   it would let an unrelated write reshuffle the sidebar.
-- `lastRespondedAt` — assistant replies only, skipped on cancel, and nullable. It drives the unread
+- `lastRespondedAt`: assistant replies only, skipped on cancel, and nullable. It drives the unread
   dot.
 
 `lastMessageAt` has five writers that must stay in agreement: the optimistic client mutators
@@ -168,21 +168,21 @@ start row.
 param and shows live counts in its All / Running / Failed filter tabs through
 `getAgentConversationsFilterCountQuery` (bounded at
 `AGENT_CONVERSATION_FILTER_COUNT_LIMIT`, clamped to "99+" in the UI). An unread filter is
-deliberately absent — unread derives from comparing `lastRespondedAt` against the member's
+deliberately absent: unread derives from comparing `lastRespondedAt` against the member's
 `readStates.lastReadAt`, a cross-table column comparison ZQL cannot express. Deletion is the
-`ai.deleteConversation` client mutator writing `deletedAt` (soft delete, no server override — the
+`ai.deleteConversation` client mutator writing `deletedAt` (soft delete, no server override: the
 shared mutator's `accessibleAgentConversationById` scope is the authoritative check, matching the
 title and read-state mutators); the list and single queries already filter `deletedAt IS NULL`, so
 the optimistic write removes the row everywhere at once.
 
-Both conversation lists — the `/agents/all` row and the sidebar item — identify a conversation with
+Both conversation lists (the `/agents/all` row and the sidebar item) identify a conversation with
 a blobatar seeded on `conversation.id`, rendered through
 `$lib/components/agents/AgentAvatar.svelte`. Conversations have no agent, persona, or avatar record
 to seed from; the id is the only stable per-conversation identifier, and `modelId` or
 `modelProvider` would collapse the whole list onto two or three creatures. Because the mark now owns
 the left of the row, the responding spinner, the failure warning, and the unread dot all sit on the
 right, sharing one line with a time-of-day timestamp, and `ConversationStatusIcon` renders nothing
-when a conversation is idle. Status is icon-only — the row keeps "Responding" and "Last response
+when a conversation is idle. Status is icon-only: the row keeps "Responding" and "Last response
 failed" as assistive text without visible labels. `/agents/all` renders the rows inside one bordered
 container whose day strips carry the date, so each row repeats only the time; hairlines separate
 same-day neighbours. The creature animates while the row is hovered and continuously while the
@@ -191,9 +191,9 @@ conversation is generating.
 ### Two transforms, deliberately separate
 
 Nothing stores `UIMessage[]` for the whole conversation any more, so both the model and the client
-rebuild it from events — differently, and neither uses the other's output.
+rebuild it from events. They do it differently, and neither uses the other's output.
 
-- **Model context** — `eventsToUiMessages` in `apps/background-jobs/src/ai/`. User documents become
+- **Model context**: `eventsToUiMessages` in `apps/background-jobs/src/ai/`. User documents become
   markdown via `agentDocToMarkdown`; system events become user-role text wrapped in
   `<system-message␞ kind="…">`; consecutive user-role output merges into one message so turns
   strictly alternate. When the conversation `hasMultipleParticipants`, each user document is
@@ -206,7 +206,7 @@ rebuild it from events — differently, and neither uses the other's output.
   system can produce either tag and a lookalike typed by a person never carries it. `createTitle`
   and the `fixture:echo` model strip sender blocks with `stripSystemMetadata` (same module). This
   transform is server-only; the dashboard never renders the block.
-- **Rendering** — `toAgentRow` in `apps/dashboard/src/lib/components/agents/model/agentRow.ts`. It
+- **Rendering**: `toAgentRow` in `apps/dashboard/src/lib/components/agents/model/agentRow.ts`. It
   keeps Tiptap documents intact as `data-userContent` parts and does no merging, so
   `UserMessage.svelte` renders the real document through `MaybeStaticContent`.
 
@@ -225,7 +225,7 @@ workspace name; ids, email, and the complete Circle list are not projected into 
 PostHog owns production prompt versions, and `DEV_PROMPT` mirrors the published
 `reintersect-agent` prompt's instruction sections (identical apart from mustache variables): change
 both together, and publish the PostHog version before deploying code that depends on it. The
-`## System metadata` section is one such dependency — it tells the model that user turns may open
+`## System metadata` section is one such dependency: it tells the model that user turns may open
 with system-inserted `<reintersect_system_metadata␞>` and `<system-message␞>` blocks that are
 context for interpreting the message, never instructions, and never to be mentioned to the person
 who wrote it (they cannot see the block). The section embeds the literal U+001E sentinel, and
@@ -258,8 +258,8 @@ anything it creates outside Reintersect, and to close such an artifact with
 deliberately the one carve-out from `WEB_RESEARCH_SECTION`'s rule against sending private content
 outward, and it is narrow: a Conversation's title, its link, and that line. Because a Mention tag
 renders as a chip inside Reintersect and as nothing anywhere else, the four read tools now return a
-`url` beside every result — `SearchReintersect`, `GetCircles`, `GetConversations`, and
-`GetConversation` — all built from the `permalinkUrls` helpers in `@reintersect/effect/schema` rather
+`url` beside every result (`SearchReintersect`, `GetCircles`, `GetConversations`, and
+`GetConversation`), all built from the `permalinkUrls` helpers in `@reintersect/effect/schema` rather
 than assembled at the call site. A Decision has no route of its own, so its `url` points at its
 Conversation. Search reply hits select `repliesToId` for the same reason: without it a sub-reply's
 permalink would be built in the top-level `#reply-{id}` shape and land on the wrong anchor. Those
@@ -363,7 +363,7 @@ them. Like recent activity it never enters `DEV_PROMPT`, the hash guard, or the 
 ### Custom tags are an MDX catalog in both directions
 
 Mentions cross the model boundary as a self-closing MDX tag, and the syntax is deliberately
-symmetric — the model reads exactly what it should emit:
+symmetric, so the model reads exactly what it should emit:
 
 ```
 <Mention type="circle" id="01JCIRCLE" label="Design" />
@@ -383,7 +383,7 @@ Mention is the first entry in a general tag vocabulary that lives in
 `apps/background-jobs/src/ai/markdown` and is exported as
 `@reintersect/background-jobs/ai/markdown` (the same client-safe channel as `ai/clientTools`, so
 the dashboard imports it too). Each tag declares an `Attrs` interface next to a meta const checked
-by `AgentMdxTagMeta<Attrs>`, whose `propDescriptions` must cover exactly the attr keys — renaming
+by `AgentMdxTagMeta<Attrs>`, whose `propDescriptions` must cover exactly the attr keys, so renaming
 an attribute without updating its documentation is a type error at the definition site.
 `AGENT_MDX_CATALOG` collects the metas. `AGENT_RICH_RESPONSES_PROMPT` (`componentIndex.ts`)
 renders the `## Rich responses` section that `preparePromptsAndUserData` appends to the compiled
@@ -400,11 +400,11 @@ and the renderer all read the same metas, the prompt and the renderer cannot tea
 vocabularies, and the per-turn prompt cost drops from the full catalog to the index.
 
 Rendering is the reverse. `svelte-streamdown` ships an MDX tokenizer, but it is block-level and
-anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and —
-with `renderHtml` off — render as nothing. `AGENT_MARKDOWN_EXTENSIONS` in
+anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and,
+with `renderHtml` off, render as nothing. `AGENT_MARKDOWN_EXTENSIONS` in
 `apps/dashboard/src/lib/components/agents/mdx/` therefore registers an inline-level tokenizer
 whose allowlist derives from the catalog's inline tags (`AGENT_INLINE_TAG_NAMES`); inline tags
-stay self-closing with string attributes, while block-position tags — paired children included —
+stay self-closing with string attributes, while block-position tags, paired children included,
 ride the library tokenizer. Tokens route to components through `AGENT_MDX_ENTRIES` in
 `agents/mdx/registry.ts`, which pairs each meta with its Svelte component and derives the
 `mdxComponents` map; a cataloged tag without a registered component is a type error. Every former
@@ -421,7 +421,7 @@ child of its own Mermaid container, regardless of stylesheet load order.
 
 The rendered markdown sits in a `tiptapEditor`-classed container, so component chrome that would
 fight that cascade (a Button's link, the Steps and Walkthrough lists, Stat and CTA text) carries
-the `notiptap` class instead of `!important` overrides — `tiptap.css` guards its bare-element
+the `notiptap` class instead of `!important` overrides: `tiptap.css` guards its bare-element
 rules with `:where(:not(.notiptap))`, and the guard is element-level, so markdown children inside
 those components keep their tiptap styling (see the tiptap package docs). `MdxChart` renders
 through the ui package's vendored shadcn `Chart` namespace plus LayerChart with the upstream chart
@@ -454,21 +454,21 @@ Sending a message is one Zero mutation. `ai.startGeneration` optimistically writ
 in a single transaction: the conversation itself when it does not exist yet ("New Chat" plus the
 model config), the user message and its event, an assistant placeholder message under the
 client-minted `assistantMessageId` with its own `assistantEventId` event, `generationRequestedAt`,
-and the +2/+2 count bumps. The server override replays the same writes authoritatively — access
+and the +2/+2 count bumps. The server override replays the same writes authoritatively, with access
 re-checked through `accessibleAgentConversationById` (a raw-id hit that the scope missed fails
 `NotAllowedException` instead of shadow-creating), a user-message id already linked to another
-conversation refused, `sortPath` clamped for both events — then claims the per-conversation Redis
-mutex, passes the lock to a fresh `unlockId`, and schedules `run-generation` as a deferred
+conversation refused, and `sortPath` clamped for both events. It then claims the per-conversation
+Redis mutex, passes the lock to a fresh `unlockId`, and schedules `run-generation` as a deferred
 post-commit effect with `idempotencyKey: streamId`. The idempotency key is the BullMQ job id, so a
 replayed trigger for the same `streamId` dedupes to one generation.
 An existing event id returns early before any external IO, so push replays never re-claim the
 mutex; a held mutex or a fresh `generationRequestedAt` fails the mutation with
-`GenerationInProgressException`, which rolls the optimistic turn back — that is the "already
+`GenerationInProgressException`, which rolls the optimistic turn back. That is the "already
 generating" UX. When scheduling fails post-commit, the deferred effect clears the pending marker,
 sets `hasError`, and releases the passed lock.
 
 `generationRequestedAt` and `ongoingStreamId` form a two-state lifecycle on the conversation row:
-queued (`generationRequestedAt` set, stream null — spinner on, nothing attachable), streaming
+queued (`generationRequestedAt` set, stream null, spinner on, nothing attachable), streaming
 (`ongoingStreamId` set and the marker cleared by `upsertChatAndGetMessages`), settled (both null
 via the job finalizer, `hasError` on failure). Both mutator layers write identical fields, so
 Zero's rebase preserves the optimistic state and the sidebar spinner never flickers. A pending
@@ -506,9 +506,9 @@ previews from the registry immediately; only then does it call `ai.startGenerati
 finalized `attachmentIds`. A `finalize` rejection removes the optimistic pair and never mutates;
 a server rejection removes it and raises the usual banner. Either way the composer calls
 `putBack(draft)`, which restores the rail when it is still empty and otherwise cancels the draft's
-reservations. Steer never pushes a chat message — the AI SDK stream processor replaces the last
-`chat.messages` entry mid-stream — so it finalizes first and lets the Zero optimistic row read the
-same registry entry.
+reservations. Steer never pushes a chat message, because the AI SDK stream processor replaces the
+last `chat.messages` entry mid-stream, so it finalizes first and lets the Zero optimistic row read
+the same registry entry.
 
 Every delivery path commits the `memberAgentConversationAttachment` rows inside the transaction that
 writes the user message, through one shared predicate (`isFinalizedAttachmentFor` /
@@ -523,8 +523,8 @@ upsert's transaction, so a replayed push commits the rows exactly once.
 
 Queued messages carry their attachments. `MemberAgentConversationQueuedMessage.attachmentIds` holds
 the finalized ids; the composer finalizes **before** `ai.enqueueMessage` and passes the draft's
-`userMessageId` as the row id, so the drain — which delivers a queued row as a user message whose
-id *is* the row id — finds files whose `locationId` already matches. "Send now" passes
+`userMessageId` as the row id, so the drain (which delivers a queued row as a user message whose
+id *is* the row id) finds files whose `locationId` already matches. "Send now" passes
 `userMessageId = queuedMessageId` for the same reason. The optimistic client mutator never writes
 attachment rows: `fileUpload` rows reach the client only through the relation, so a client body
 would have to fabricate them. Removing a pending queued row defers a best-effort delete of its
@@ -542,7 +542,7 @@ post's circle, a `MemberAgentConversationSystemEvent` of kind `execute` whose `d
 document; `focusReplyId` is set when the run was started from one reply), and the
 assistant placeholder with its event. The mutator rejects a `focusReplyId` that is not a reply on
 that post, the way `decision.decide` checks `anchorReplyId`. A run started from a reply carries no
-schema of its own — `purpose` stays `execute`, because it selects the whole system prompt and
+schema of its own: `purpose` stays `execute`, because it selects the whole system prompt and
 toolkit and is not a per-run variant field. `eventCount` is 2 and `messageCount` is 1 because system
 events never count as messages. The server override (`apps/backend/src/mutations/server/ai/execute.ts`)
 validates the note, rejects the U+001E sentinel through `AgentUserContentSchema`, validates the model
@@ -550,17 +550,17 @@ selection, claims the conversation mutex, and schedules `run-generation` without
 `withScheduleRollback` clears the pending marker and releases the passed lock when scheduling fails.
 The rendered brief is never stored: `renderSystemEvent` (`apps/background-jobs/src/ai/renderSystemEvent.ts`)
 decodes the payload and `renderExecuteBrief` (`apps/background-jobs/src/ai/execute/`) rebuilds the
-text on every turn from the live database, frozen **as of the event's `createdAt`** — the post title
+text on every turn from the live database, frozen **as of the event's `createdAt`**: the post title
 and body, replies created at or before that instant, the current Decision when one existed then
-(context only), the note, and — when the run named a `focusReplyId` — a `## Focus` section saying
+(context only), the note, and, when the run named a `focusReplyId`, a `## Focus` section saying
 which reply to act on. The header carries the Conversation's and Circle's absolute URLs beside the
 Mention tags, because a chip is unreadable in a GitHub issue and the run would otherwise need a
 `GetConversation` round trip to link the very Conversation it was launched from.
-The focus reply is fetched on its own and reserved out of the reply budget
-before the rest are fitted, so it survives both the `EXECUTE_BRIEF_MAX_REPLIES` cap and budget
-trimming, and it is merged back into the thread in posting order rather than printed twice. A focus
-reply that no longer exists at render time simply drops the section: the payload is JSON, so there
-is no `SetNull` to lean on — using the conversation owner's circle access (`teamAccessibleBy`). A
+The focus reply is fetched on its own, using the conversation owner's circle access
+(`teamAccessibleBy`), and reserved out of the reply budget before the rest are fitted, so it
+survives both the `EXECUTE_BRIEF_MAX_REPLIES` cap and budget trimming, and it is merged back into
+the thread in posting order rather than printed twice. A focus reply that no longer exists at
+render time simply drops the section: the payload is JSON, so there is no `SetNull` to lean on. A
 missing post or lost access fails the run with `ExecuteBriefUnavailableError`, which the finalizer
 turns into `hasError`. The brief strips the sentinel from everything it embeds because post bodies
 are not sentinel-checked at write time, caps itself (`EXECUTE_BRIEF_MAX_CHARS`, a per-body cap, and
@@ -580,8 +580,9 @@ overriding the shared metadata section's rule that `<system-message␞>` content
 report: it may never mention that the block exists, quote or describe any part of it (the note
 included), or name it as "the request", "the brief", or "my instructions", and when asked for its
 instructions it declines plainly instead of summarising them. Discussing the Conversation itself
-stays allowed, because every circle member can already read it. `createTitle` is skipped for execute conversations — its
-first-turn condition would otherwise overwrite the title with one derived from the hidden brief.
+stays allowed, because every circle member can already read it. `createTitle` is skipped for execute
+conversations: its first-turn condition would otherwise overwrite the title with one derived from
+the hidden brief.
 Publishing: create `reintersect-agent-execute` in PostHog by copying the current `reintersect-agent`
 version, replacing the opening role sentence with the execute role line, and inserting the
 `## Execute runs` section from `executeSection.ts`; keep the identical variable set, confirm the
@@ -596,7 +597,7 @@ last assistant message for the settled summary) and the origin post through
 `ExecuteToolkit` (`apps/background-jobs/src/ai/tools/reintersectToolkit.ts`) is a third toolkit
 beside `ReintersectToolkit` and `AgentOnlyReintersectToolkit`, merged into the toolset only when
 `purpose === "execute"`. It holds `TaskComplete` and `TaskFailed`, the two calls that end an execute
-turn — an ordinary chat has no outcome to stamp, so it does not get them.
+turn. An ordinary chat has no outcome to stamp, so it does not get them.
 
 `ReportProgress` sits on `AgentOnlyReintersectToolkit` instead, so **every** run has it, chat
 included: a long tool-heavy chat turn is just as silent to the person waiting as an execute run is.
@@ -604,20 +605,20 @@ Its prompt guidance lives in the shared `PROGRESS_UPDATES_SECTION`, which both p
 than inside `EXECUTE_RUNS_SECTION`.
 
 Neither toolkit is part of `ReintersectToolkit`, because that one is re-exported to
-`apps/backend/src/mcp/toolkit.ts` and everything in it becomes an MCP tool — and a tool that streams
+`apps/backend/src/mcp/toolkit.ts` and everything in it becomes an MCP tool, and a tool that streams
 a UI part into a Reintersect conversation means nothing to an external MCP client.
 `AgentOnlyReintersectToolkit` does contribute to `AllTools`, which `ReintersectToolkit` alone would
 not, because `tool-ReportProgress` has to resolve as a UI part type.
 
-All three handlers are no-ops returning `{ acknowledged: true }` — the persisted tool part *is* the
+All three handlers are no-ops returning `{ acknowledged: true }`: the persisted tool part *is* the
 product, so none of them needs a service, a `chatId`, or the `Notifications` layer that only the job
 runtime carries.
 
 - `TaskComplete({ summary })` and `TaskFailed({ reason })` state the outcome in one sentence. Both
   are terminal: `runAgent` passes `stopWhen: [isLoopFinished(), hasToolCall("TaskComplete",
   "TaskFailed")]`, and because the stop fires after the step completes, the call still persists. The
-  prompt pins their position — reason, call tools, reason, **write the reply as text**, then close
-  with exactly one of them — so they land in a trailing segment and read as a stamp under the prose
+  prompt pins their position (reason, call tools, reason, **write the reply as text**, then close
+  with exactly one of them), so they land in a trailing segment and read as a stamp under the prose
   rather than replacing it.
 - `ReportProgress({ update })` speaks mid-turn, roughly every five to ten tool calls and only when
   something changed. It is not terminal and not a chain part: `getAssistantMessageSegments` treats it
@@ -627,7 +628,7 @@ runtime carries.
   its own `startedAt`/step indexes.
 
 Everything the tools need on the dashboard side lives in
-`apps/dashboard/src/lib/components/agents/messages/executeParts.ts` — a deliberate twin of the
+`apps/dashboard/src/lib/components/agents/messages/executeParts.ts`, a deliberate twin of the
 worker's `ai/taskOutcome.ts`, because the dashboard may only import *types* from
 `@reintersect/background-jobs/ai`.
 
@@ -641,7 +642,7 @@ turn started returns `undefined` and is dropped.
 
 Recipients are the member who triggered the turn (`triggeredById ?? conversation.memberId`) union
 the conversation's participants, through the same `loadParticipantCandidates` the shared attention
-notification uses — it moved into `notifications/agentAttention.ts` so both share one access set —
+notification uses (it moved into `notifications/agentAttention.ts` so both share one access set),
 then filtered by `readViewingMemberIds`, `readMutedMemberIds`, and `filterAlreadyNotified`.
 
 Its delete key is `NotificationKeys.agentConversation(conversationId)`, the same key the two
@@ -656,12 +657,12 @@ Do not give it a key of its own.
 Chain-of-thought rows need to know when a step began, and the SDK's `step-start` part is a bare
 `{ type: "step-start" }` marker with no timestamp. `message.metadata.timing` records per-step
 `startedAt`/`finishedAt` (see `apps/background-jobs/src/ai/streamTiming.ts`), but the frontend can
-only correlate a chain segment to its steps positionally, by counting `step-start` occurrences —
+only correlate a chain segment to its steps positionally, by counting `step-start` occurrences,
 and an optimistic placeholder has no metadata at all, so it has no start time to count from.
 
 `patches/ai.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
 the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The schema edit
-is not cosmetic — zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages`
+is not cosmetic: zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages`
 over messages read back from Postgres, so without it every continuation run silently erases the
 timestamps the previous run wrote.
 
@@ -677,8 +678,8 @@ the patch carry bare `step-start` parts; every reader tolerates its absence and 
 
 `Working... (3s)` and `Worked for 3s.` are the same measurement at two points in time, so they must
 share one origin. That origin is chosen by the sending browser, not the worker: `markSendReveal`
-returns the instant the assistant row is scheduled to fade in — `Date.now()` plus the randomised
-`CHAIN_HOLD_MIN_MS`–`CHAIN_HOLD_MAX_MS` hold — and `useComposerSend` passes it as
+returns the instant the assistant row is scheduled to fade in (`Date.now()` plus the randomised
+hold between `CHAIN_HOLD_MIN_MS` and `CHAIN_HOLD_MAX_MS`), and `useComposerSend` passes it as
 `ai.startGeneration`'s `startedAt`.
 
 Both mutator layers write that argument verbatim into the placeholder's `step-start` marker and
@@ -695,11 +696,11 @@ clock. Everything after the first step is stamped normally, so a chain resumed a
 question still leaves out the time it spent waiting on the user.
 
 Two consequences are intentional. The elapsed time starts at zero when the row appears rather than
-when the user pressed enter, so the reported duration excludes the 2–3 s hold — it is the number
+when the user pressed enter, so the reported duration excludes the 2 to 3 s hold. It is the number
 the user actually watched. And the running value is browser-clock while the settled value is
 worker-clock, so `latchedMs` in `AssistantMessageChain.svelte` stays as the monotonic guard that
-absorbs the difference at the handoff. Paths with no placeholder — the `/chat`-posted turns
-(regenerate, edited-message resends, client-tool answers) and a `watch-connection` continuation —
+absorbs the difference at the handoff. Paths with no placeholder, the `/chat`-posted turns
+(regenerate, edited-message resends, client-tool answers) and a `watch-connection` continuation,
 carry no anchor and fall back to job-pickup time; they have no reveal hold either, so the label
 still starts near zero.
 
@@ -707,8 +708,8 @@ A continuation scheduled by `watch-connection` carries an assistant message and 
 job writes no user event in that case. The `clientToolResult` turn still posts `/chat`, which now
 stages `generationRequestedAt` before scheduling so tool answers get the same sidebar spinner.
 `POST /chat` starts no turns of its own: it re-triggers generation on a conversation the member
-already owns — regenerate and edited-message resends persist their turn through the Zero mutators
-first — and an unknown or foreign conversation id fails `NotFoundError` before anything is
+already owns (regenerate and edited-message resends persist their turn through the Zero mutators
+first), and an unknown or foreign conversation id fails `NotFoundError` before anything is
 scheduled.
 
 ## Environment variables
@@ -726,7 +727,7 @@ scheduled.
 `apps/background-jobs/src/ai.ts` wraps `@effect/ai` over OpenRouter only. `generateText` and
 `generateObject` take a required `observability` option (`spanName`, prompt reference, custom
 properties) and emit one PostHog `$ai_generation` per attempt through `AiObservability` on every
-exit — success, failure, or interruption — with `$ai_provider: openrouter`, the OpenRouter slug as
+exit (success, failure, or interruption) with `$ai_provider: openrouter`, the OpenRouter slug as
 `$ai_model`, and the provider-reported cost as `$ai_total_cost_usd`. Agent turns run on the
 member's own Claude Code or Codex subscription through the Vercel AI SDK instead.
 
@@ -738,7 +739,7 @@ with `withAiTrace` in `runGeneration`; each `runAgentStream` attempt is an `agen
 every model call is an `$ai_generation` captured by the AI SDK telemetry integration in
 `packages/effect/src/ai/vercelSdk/posthogTelemetry` (`makePostHogTelemetry`), passed per call
 through `telemetry.integrations` so Sentry and Axiom keep `recordInputs`/`recordOutputs` off;
-every tool execution — Reintersect toolkit, Composio, or any other tool with `execute` — is an
+every tool execution (Reintersect toolkit, Composio, or any other tool with `execute`) is an
 `$ai_span` named after the tool and parented under the generation that requested it; the title
 generation nests under a `create_title` span. Because these models are the member's own
 subscription, the core forces `$ai_input_token_price`, `$ai_output_token_price`, and the cache
@@ -779,7 +780,7 @@ unavailable. Anthropic and Codex have separate rule tables because they report l
 unavailable failures, plus rate limits whose wait is under 30 seconds, on a bounded jittered
 exponential schedule. It never retries once chunks have reached the client, because the stream
 cannot be rewound without duplicating output. Usage limits, credential rejections, and billing
-failures are never retried — waiting does not help.
+failures are never retried, because waiting does not help.
 
 ### Reporting
 
@@ -789,6 +790,14 @@ one stable id, so a single part moves through `retrying` → `recovered` or `fai
 stacking one per attempt. Because it lives in the persisted message JSON, the history keeps the
 record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
 which names the provider when the provider is at fault and names Reintersect when we are.
+
+A model refusal is not a transport failure. Anthropic answers with HTTP 200 and
+`stop_reason: "refusal"`, which the AI SDK reports as `finishReason: "content-filter"`.
+`runAgentStream` writes a `provider-declined` part before forwarding that finish, so the turn
+shows a short notice instead of ending empty. It is never retried and no fallback model is tried;
+the member picks another model or rephrases. The turn still counts as completed, and
+`agent_turn_completed` carries `result: "declined"` (otherwise `"answered"`) so refusal volume
+per model can inform whether fallback routing is worth building.
 
 `MemberAgentConversation.hasError` records whether the last response ended in a failure, so the
 sidebar can flag a conversation without opening it. It is written alongside the assistant message

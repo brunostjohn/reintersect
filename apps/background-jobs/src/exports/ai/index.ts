@@ -424,6 +424,7 @@ export type AgentErrorKind =
   | "provider-credentials"
   | "provider-billing"
   | "provider-rejected"
+  | "provider-declined"
   | "provider-unavailable"
   | "internal";
 

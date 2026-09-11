@@ -1,5 +1,6 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { PartActivity } from "./activity";
+import { Option } from "effect";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
 const getProvisionalReasoningHeading = (text: string) => {
@@ -22,10 +23,16 @@ const getProvisionalReasoningHeading = (text: string) => {
   return normalized.slice(2, closingIndex).trim();
 };
 
+const getSummaryDetail = (text: string) =>
+  Option.match(Option.fromNullable(getProvisionalReasoningHeading(text)), {
+    onNone: () => text.trim(),
+    onSome: () => "",
+  });
+
 export const getReasoningDetail = (part: PartByType<"reasoning">) => {
   const firstLineEnd = part.text.indexOf("\n");
 
-  if (firstLineEnd === -1) return "";
+  if (firstLineEnd === -1) return getSummaryDetail(part.text);
 
   const detail = part.text.slice(firstLineEnd + 1);
   return detail.trim().length > 0 ? detail : "";

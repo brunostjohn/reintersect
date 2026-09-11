@@ -4,7 +4,7 @@ import type {
   ModelDetails,
   ReasoningEffort,
 } from "@reintersect/effect/schema";
-import type { AiPromptRef } from "@reintersect/effect/services";
+import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services";
 import type { ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
@@ -103,6 +103,7 @@ import {
 import { claimSteeredInjection, type SteeredInjection } from "./steeredMessages";
 import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
 import { streamErrorMessage } from "./toolErrorText";
+import { turnResultOf } from "./turnResult";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
@@ -130,6 +131,7 @@ export interface CreateAgentOptions {
   continuationRepositoryId?: string;
   triggeringUserMessageId?: string;
   attributeSenders: boolean;
+  turnResult: Ref.Ref<AgentTurnResult>;
 }
 
 export const runAgent = Effect.fn("ai.runAgent")(function* ({
@@ -156,6 +158,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   continuationRepositoryId,
   triggeringUserMessageId,
   attributeSenders,
+  turnResult,
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
   const redis = yield* RedisClientService;
@@ -614,6 +617,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       const summary = assistantResponseSummary(responseMessage);
 
       return setAiTraceOutput(summary.output, { error: summary.error }).pipe(
+        Effect.zipRight(Ref.set(turnResult, turnResultOf(responseMessage))),
         Effect.zipRight(
           persistAssistantResponse({
             chatId,

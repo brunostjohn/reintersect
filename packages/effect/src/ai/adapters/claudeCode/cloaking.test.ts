@@ -12,7 +12,7 @@ const DEVICE_ID = "f".repeat(64);
 const ACCOUNT_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const SESSION_ID = "11111111-2222-4333-8444-555555555555";
 const PROBE_BILLING =
-  "x-anthropic-billing-header: cc_version=2.1.224.f97; cc_entrypoint=sdk-cli; cch=00000;";
+  "x-anthropic-billing-header: cc_version=2.1.258.01c; cc_entrypoint=sdk-cli; cch=00000;";
 
 const ACCOUNT: ClaudeCodeAccount = {
   type: "AnthropicClaudeCode",
@@ -58,8 +58,8 @@ describe("claude code prompt fingerprint", () => {
   });
 
   it("substitutes zero for missing prompt characters", () => {
-    expect(claudeCodeVersionFingerprint("ab")).toBe("26e");
-    expect(claudeCodeVersionFingerprint("")).toBe("26e");
+    expect(claudeCodeVersionFingerprint("ab")).toBe("1e2");
+    expect(claudeCodeVersionFingerprint("")).toBe("1e2");
   });
 
   it("never falls through to a later user message", () => {

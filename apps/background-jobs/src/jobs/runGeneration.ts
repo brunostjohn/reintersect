@@ -1,3 +1,4 @@
+import type { AgentTurnResult } from "@reintersect/effect/services";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -14,7 +15,7 @@ import {
   RedisClientService,
   UserModelCredentials,
 } from "@reintersect/effect/services";
-import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Option, Schema } from "effect";
+import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Option, Ref, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
   agentTurnInput,
@@ -367,6 +368,8 @@ export const RunGeneration = createJob({
       userId: userData.userId,
     });
 
+    const turnResult = yield* Ref.make<AgentTurnResult>("answered");
+
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {
         const cancelled = Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause);
@@ -391,6 +394,7 @@ export const RunGeneration = createJob({
           conversation_purpose: purpose,
           turn_trigger: turnTrigger,
         };
+        const result = yield* Ref.get(turnResult);
 
         yield* Effect.if(cancelled || failed, {
           onTrue: () =>
@@ -402,6 +406,7 @@ export const RunGeneration = createJob({
           onFalse: () =>
             session.capture("agent_turn_completed", {
               ...turnProperties,
+              result,
               $insert_id: `agent-turn-completed-${streamId}`,
               $set_once: { first_agent_run_at: new Date(respondedAt) },
             }),
@@ -554,6 +559,7 @@ export const RunGeneration = createJob({
         continuationRepositoryId,
         triggeringUserMessageId: newUiMessage?.role === "user" ? newUiMessage.id : undefined,
         attributeSenders: chat.hasMultipleParticipants,
+        turnResult,
       }).pipe(Effect.as(undefined), Effect.fork);
 
       const interrupt = redis.synchronizedFiberInterrupt(streamId);

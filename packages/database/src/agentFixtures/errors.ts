@@ -27,6 +27,10 @@ const ERROR_COPY: Record<AgentErrorKind, { title: string; detail: string }> = {
     title: "The provider refused this request",
     detail: "The request was rejected before any tokens were generated.",
   },
+  "provider-declined": {
+    title: "Claude declined this request",
+    detail: "Anthropic's safety checks stopped this reply. Try a different model or rephrase.",
+  },
   "provider-unavailable": {
     title: "Claude is unreachable",
     detail: "The provider did not respond. This is usually brief.",

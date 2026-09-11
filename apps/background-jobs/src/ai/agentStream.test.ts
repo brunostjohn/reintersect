@@ -1,4 +1,4 @@
-import type { InferUIMessageChunk, UIMessageStreamWriter } from "ai";
+import type { FinishReason, InferUIMessageChunk, UIMessageStreamWriter } from "ai";
 import type { AgentErrorData, AgentUIMessage } from "#exports/ai/index";
 import { it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
@@ -305,6 +305,65 @@ it.effect("still retries when only protocol chunks preceded the failure", () =>
     expect(yield* Ref.get(calls)).toBe(2);
     expect(errors.map((error) => error.phase)).toEqual(["retrying", "recovered"]);
   }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer)),
+);
+
+const finishChunk = (finishReason: FinishReason): Chunk => ({ type: "finish", finishReason });
+
+const BARE_FINISH_CHUNK: Chunk = { type: "finish" };
+
+const chunkScenario = (chunks: readonly Chunk[]) =>
+  Effect.gen(function* () {
+    const writes: Chunk[] = [];
+    const calls = yield* Ref.make(0);
+    const writer = collectingWriter(writes);
+
+    const openStream = () =>
+      Effect.gen(function* () {
+        yield* Ref.update(calls, (count) => count + 1);
+
+        return Stream.fromIterable(chunks);
+      });
+
+    const fiber = yield* Effect.fork(
+      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
+    );
+
+    yield* TestClock.adjust(RETRY_WINDOW);
+    yield* Fiber.join(fiber);
+
+    return { writes, errors: errorParts(writes), attempts: yield* Ref.get(calls) };
+  }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
+
+it.effect("shows a declined reply as a failed error part ahead of the finish chunk", () =>
+  Effect.gen(function* () {
+    const { writes, errors, attempts } = yield* chunkScenario([
+      textChunk("declined"),
+      finishChunk("content-filter"),
+    ]);
+
+    expect(attempts).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ kind: "provider-declined", phase: "failed" });
+    expect(writes.findIndex((chunk) => chunk.type === "data-agentError")).toBeLessThan(
+      writes.findIndex((chunk) => chunk.type === "finish"),
+    );
+  }),
+);
+
+it.effect("leaves a normal finish alone", () =>
+  Effect.gen(function* () {
+    const { errors } = yield* chunkScenario([textChunk("ok"), finishChunk("stop")]);
+
+    expect(errors).toHaveLength(0);
+  }),
+);
+
+it.effect("leaves a finish chunk that carries no reason alone", () =>
+  Effect.gen(function* () {
+    const { errors } = yield* chunkScenario([textChunk("ok"), BARE_FINISH_CHUNK]);
+
+    expect(errors).toHaveLength(0);
+  }),
 );
 
 it.effect("releases an in-flight attempt when the turn scope closes", () =>

@@ -23,6 +23,7 @@ export const AGENT_ERROR_KINDS = [
   "provider-credentials",
   "provider-billing",
   "provider-rejected",
+  "provider-declined",
   "provider-unavailable",
   "internal",
 ] as const;

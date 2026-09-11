@@ -10,7 +10,7 @@ import {
 } from "@reintersect/effect/errors";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { internalAgentError, toAgentErrorData } from "./agentError";
+import { declinedAgentError, internalAgentError, toAgentErrorData } from "./agentError";
 
 const RESETS_AT = 1_700_003_600;
 
@@ -200,6 +200,34 @@ describe("toAgentErrorData", () => {
     });
 
     expect(data).toMatchObject({ kind: "provider-rate-limit", retryable: true });
+  });
+});
+
+describe("declinedAgentError", () => {
+  it("names Claude when Anthropic's safety checks stop the reply", () => {
+    const data = declinedAgentError(ModelProvider.AnthropicClaudeCode);
+
+    expect(data).toMatchObject({
+      kind: "provider-declined",
+      phase: "failed",
+      provider: ModelProvider.AnthropicClaudeCode,
+      title: "Claude declined this request",
+      retryable: false,
+    });
+    expect(data.detail).toContain("Try a different model or rephrase.");
+  });
+
+  it("names Codex when the request runs on the other provider", () => {
+    const data = declinedAgentError(ModelProvider.OpenAICodex);
+
+    expect(data).toMatchObject({
+      kind: "provider-declined",
+      phase: "failed",
+      provider: ModelProvider.OpenAICodex,
+      title: "Codex declined this request",
+      retryable: false,
+    });
+    expect(data.detail).toContain("Try a different model or rephrase.");
   });
 });
 

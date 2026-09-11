@@ -8,7 +8,12 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
 import { Duration } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { ANTHROPIC_BASE_URL, CLAUDE_CODE_USER_AGENT } from "#ai/adapters/claudeCode/constants";
+import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
+import {
+  ANTHROPIC_BASE_URL,
+  CCH_PLACEHOLDER,
+  CLAUDE_CODE_USER_AGENT,
+} from "#ai/adapters/claudeCode/constants";
 import { createClaudeCodeFetch } from "#ai/adapters/claudeCode/fetch";
 
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
@@ -85,6 +90,13 @@ const harness = ({
 
 const sentBody = async (request: Request) => JSON.parse(await request.text());
 
+const claudeCodeAnthropic = (claudeFetch: ReturnType<typeof createClaudeCodeFetch>) =>
+  createAnthropic({
+    authToken: ACCOUNT.accessToken,
+    baseURL: ANTHROPIC_BASE_URL,
+    fetch: claudeFetch as FetchFunction,
+  });
+
 const abortEvent = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     signal.addEventListener("abort", () => resolve());
@@ -151,7 +163,7 @@ describe("createClaudeCodeFetch", () => {
     const sent = await sentBody(seen[0]);
 
     expect(sent.system[0].text).toMatch(
-      /^x-anthropic-billing-header: cc_version=2\.1\.224\.f97; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
+      /^x-anthropic-billing-header: cc_version=2\.1\.258\.01c; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
     );
     expect(sent.system[0].text).not.toContain("cch=00000");
     expect(sent.system[1].text).toBe(
@@ -323,5 +335,62 @@ describe("createClaudeCodeFetch", () => {
     expect(seen[0].headers.get("anthropic-version")).toBe("2023-06-01");
     expect(betas).toContain("compact-2026-01-12");
     expect(betas.slice(0, 2)).toEqual(["claude-code-20250219", "oauth-2025-04-20"]);
+  });
+
+  it("asks for summarized thinking when the provider chose adaptive thinking", async () => {
+    const { claudeFetch, seen } = harness();
+
+    await generateText({
+      model: claudeCodeAnthropic(claudeFetch)("claude-opus-4-8"),
+      prompt: "Reply with exactly: PROBE_OK",
+      maxRetries: 0,
+      reasoning: "high",
+    });
+
+    const sent = await sentBody(seen[0]);
+
+    expect(sent.thinking).toEqual({ type: "adaptive", display: "summarized" });
+    expect(sent.output_config.effort).toBe("high");
+  });
+
+  it("keeps budget thinking untouched on models without adaptive thinking", async () => {
+    const { claudeFetch, seen } = harness();
+
+    await generateText({
+      model: claudeCodeAnthropic(claudeFetch)("claude-haiku-4-5"),
+      prompt: "Reply with exactly: PROBE_OK",
+      maxRetries: 0,
+      reasoning: "high",
+    });
+
+    const sent = await sentBody(seen[0]);
+
+    expect(sent.thinking.type).toBe("enabled");
+    expect(sent.thinking).not.toHaveProperty("display");
+  });
+
+  it("does not invent thinking for a request that sent none", async () => {
+    const { claudeFetch, seen } = harness();
+
+    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
+
+    expect(await sentBody(seen[0])).not.toHaveProperty("thinking");
+  });
+
+  it("checksums the injected display", async () => {
+    const { claudeFetch, seen } = harness();
+
+    await generateText({
+      model: claudeCodeAnthropic(claudeFetch)("claude-opus-4-8"),
+      prompt: "Reply with exactly: PROBE_OK",
+      maxRetries: 0,
+      reasoning: "high",
+    });
+
+    const sent = await seen[0].text();
+    const unpatched = sent.replace(/cch=[0-9a-f]{5};/u, `${CCH_PLACEHOLDER};`);
+
+    expect(unpatched).not.toBe(sent);
+    expect(patchClaudeCodeCch(unpatched)).toBe(sent);
   });
 });

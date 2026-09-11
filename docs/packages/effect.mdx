@@ -40,23 +40,23 @@ credentials. Cache transfers themselves use operational spans rather than produc
 
 ### Linear webhook payloads
 
-`schema/linear` is the one namespaced export in that barrel — `export * as Linear from "./linear"` —
+`schema/linear` is the one namespaced export in that barrel (`export * as Linear from "./linear"`),
 because thirty-odd entity names like `Issue`, `Comment` and `Document` would collide with everything
 else. Consumers read `Linear.WebhookPayload`, `Linear.IssueEvent`.
 
 The schemas are hand-maintained against `@linear/sdk`'s generated types, and two type-level proofs
 keep them honest. `ConformsToLinearSdk` compares each schema's decoded type against the SDK type it
 mirrors. `CoversEveryLinearEventType` compares the union's `type` literals against
-`LinearWebhookEventType` in both directions, so an event type Linear adds — or one we invent —
-fails the typecheck. Linear's own `parseData` only casts, so this package owns the only runtime
+`LinearWebhookEventType` in both directions, so an event type Linear adds, or one we invent, fails
+the typecheck. Linear's own `parseData` only casts, so this package owns the only runtime
 validation of these payloads.
 
 `WebhookPayload` is a closed union of twenty members, every one discriminated by a `type` literal,
 so `payload.type === "Issue"` narrows `data` normally. Do not add an open-`type` member: the SDK's
 `EntityWebhookPayloadWithUnknownEntityData` exists so *their* handler can always return something,
 but `Release`, `ProjectLabel` and `AgentSession` are `data` shapes rather than webhook event types,
-so it has no wire case here — and including it both breaks narrowing and lets a malformed known
-entity decode as something else.
+so it has no wire case here. Including it both breaks narrowing and lets a malformed known entity
+decode as something else.
 
 ### API key metadata
 
@@ -234,7 +234,7 @@ the new ID 60 seconds to renew or unlock. An active wrong-owner operation fails 
 
 The receiving side of a handoff takes ownership with `adopt`, never with `lock` or `awaitLock`. A
 passed lock stays held, so an acquisition against it is rejected and only succeeds once the lease
-expires — a full 60-second stall that silently converts the handoff into a fresh acquisition.
+expires: a full 60-second stall that silently converts the handoff into a fresh acquisition.
 `adopt` instead proves ownership through the handle's unlock id, binds to the acquisition already
 recorded in Redis, and gives the recipient the same 20-second renewals and scoped release that
 `lock` provides. It fails with `MutexLockNotOwnedError` when the lock was never passed to this
@@ -245,8 +245,8 @@ starts before the pass lands fails immediately instead of proceeding unlocked.
 dead mutex alive. `unlock`, `passLock`, and a manual `renew` all serialize behind the same gate as
 the background renewal, and a manual `renew` extends only the acquisition its own handle holds. A
 mutex stream retains its most recent transitions rather than growing for the lifetime of the lock.
-When a lease expires without a release — the owner died — waiters stagger their retry so they do
-not all wake on the same millisecond.
+When a lease expires without a release, because the owner died, waiters stagger their retry so they
+do not all wake on the same millisecond.
 
 One-shot sends and fiber interrupts wait up to five seconds for the first semantic acknowledgement,
 then retain the terminal stream for another five seconds. A one-shot acknowledgement means an
@@ -258,7 +258,7 @@ A fiber watcher attached while a completed interrupt is still retained ignores i
 waiting, and it reattaches when the retained stream expires, so a reused interrupt id stays safe
 across signal generations. One-shot observation is ordering-sensitive: an `await` that attaches
 within the five-second retention of a completed send observes it, while one that attaches later
-waits for the next send — attach awaiters before sending whenever the signal must be observed.
+waits for the next send. Attach awaiters before sending whenever the signal must be observed.
 
 ### Analytics service
 
@@ -266,9 +266,9 @@ waits for the next send — attach awaiters before sending whenever the signal m
 
 Pick the session helper that matches the call site:
 
-- `sessionFromCtx(ctx, extras?)` — inside a Zero mutation, derives the subject from `memberId`, `orgId`, and `userId` on the mutation context.
-- `sessionFromAuth(current, extras?)` — inside an HTTP route, derives the subject from the authenticated `current` value (`current.user`, `current.member`, `current.org`).
-- `forSubject(subject)` — when you already have an `AnalyticsSubject` (for example in shared helpers like `reactionAnalytics`).
+- `sessionFromCtx(ctx, extras?)`: inside a Zero mutation, derives the subject from `memberId`, `orgId`, and `userId` on the mutation context.
+- `sessionFromAuth(current, extras?)`: inside an HTTP route, derives the subject from the authenticated `current` value (`current.user`, `current.member`, `current.org`).
+- `forSubject(subject)`: when you already have an `AnalyticsSubject` (for example in shared helpers like `reactionAnalytics`).
 
 Pass `{ circleId }` in `extras` whenever the event belongs to a circle so events are grouped by team.
 
@@ -307,8 +307,8 @@ Use `PosthogService` as the low-level transport only. `AnalyticsService` owns pr
 
 `AiObservability` (`src/services/aiObservability`) captures PostHog LLM analytics events
 (`$ai_generation`, `$ai_span`, `$ai_trace`) over `PosthogService`. Callers open a trace with
-`withAiTrace(init)(effect)` — it provides the ambient `CurrentAiTrace`, records latency from
-`Clock`, and emits the `$ai_trace` on success, failure, or interruption — and nest work with
+`withAiTrace(init)(effect)`, which provides the ambient `CurrentAiTrace`, records latency from
+`Clock`, and emits the `$ai_trace` on success, failure, or interruption. They nest work with
 `withAiSpan(options)(effect)`; `setAiTraceOutput` records the trace's output state from inside.
 `captureGeneration` reads the ambient trace (or creates a standalone one), derives the PostHog
 provider and the cost policy from `modelProvider` (subscription providers are forced to `$0`,
@@ -333,11 +333,11 @@ so a browser redirect can never land back on us.
 Two flow shapes fall out of that, and `beginOauth` picks one, returning a discriminated
 `SetupFlow` rather than a bare URL:
 
-- **`Device`** — preferred wherever the provider offers it. `requestUserCode` gets a short code the
+- **`Device`**: preferred wherever the provider offers it. `requestUserCode` gets a short code the
   user types on the provider's verification page; the caller then drives `pollDeviceAuth` on the
   returned interval. OpenAI mints **its own** PKCE pair for this flow, so the verifier comes back
   from the poll and ours is unused on that path.
-- **`Paste`** — the user copies the code the provider displays and hands it back. Anthropic renders
+- **`Paste`**: the user copies the code the provider displays and hands it back. Anthropic renders
   a `code#state` blob on `console.anthropic.com`; the OpenAI fallback redirects to the Codex CLI's
   loopback port, which nothing listens on, so the browser shows a connection error and the grant
   exists only in the address bar. `parseAuthorizationGrant` (in `src/schema/authorizationGrant.ts`,
@@ -347,9 +347,9 @@ Two flow shapes fall out of that, and `beginOauth` picks one, returning a discri
   Which of those two the user will land on travels **on the flow**, as
   `callback: "ProviderPage" | "DeadLoopback"`, sourced from each adapter's `pasteCallback` beside
   the `REDIRECT_URI` it follows from. The dashboard needs it to warn before the user commits, and it
-  must not restate a provider fact it does not own — Claude Code has already moved from one shape to
-  the other once. The field is required: an optional one would silently default back to whichever
-  provider was assumed when the copy was written.
+  must not restate a provider fact it does not own, since Claude Code has already moved from one
+  shape to the other once. The field is required: an optional one would silently default back to
+  whichever provider was assumed when the copy was written.
 
 `pollDeviceAuth` advances by exactly one poll and never loops. Cadence belongs to the caller, so
 nothing holds a request open for a code's fifteen-minute lifetime and a deploy mid-flow is
@@ -362,16 +362,16 @@ shared by both completion paths so the two cannot drift on how a connection is r
 **Connection health** lives on `ThirdPartyModelAuth` (`accountEmail`, `tokenExpiresAt`,
 `refreshFailedAt`), denormalised from the provider tables for the same reason: the dashboard needs
 to label and check a connection, and those tables can never become syncable.
-`persistCredentials` writes all three and clears `refreshFailedAt` — reconnecting is the recovery
-path, so success has to retire the warning — while `getCredentials` stamps it when a refresh is
+`persistCredentials` writes all three and clears `refreshFailedAt` (reconnecting is the recovery
+path, so success has to retire the warning), while `getCredentials` stamps it when a refresh is
 rejected and clears it when one succeeds.
 
 Note that `refreshFailedAt` is the *only* "needs reconnection" signal. Access tokens last about an
 hour and are refreshed lazily, so a healthy connection sits expired most of the time; treating
 expiry as ill health would flag every provider almost permanently.
 
-`failures.ts` narrows the service's internal causes to the closed `ModelOauthError` union —
-`InvalidGrant`, `GrantRejected`, `SessionExpired`, `DeviceUnavailable`, `ProviderUnreachable` — via
+`failures.ts` narrows the service's internal causes to the closed `ModelOauthError` union
+(`InvalidGrant`, `GrantRejected`, `SessionExpired`, `DeviceUnavailable`, `ProviderUnreachable`) via
 `refineModelOauthFailure`. Anything unrecognised (a database or Redis outage, a missing adapter)
 stays a **defect** rather than being dressed up as an expected result, which is what lets the
 dashboard decide between "fix your paste" and "start over".
@@ -389,7 +389,7 @@ no object JSON Schema representation and providers require tool parameter schema
 `src/ai/tools` turns an `@effect/ai` `Toolkit` into an AI SDK `ToolSet`. `Tool.Title` becomes both
 the AI SDK's `title` and `metadata.title`, mirroring how `@ai-sdk/mcp` maps an MCP tool title; a tool
 without that annotation leaves both unset rather than falling back to its machine name. The other
-four annotations — `Readonly`, `Destructive`, `Idempotent`, `OpenWorld` — are MCP wire hints with no
+four annotations (`Readonly`, `Destructive`, `Idempotent`, `OpenWorld`) are MCP wire hints with no
 destination in an AI SDK tool, and neither `@ai-sdk/anthropic` nor `@ai-sdk/openai` serializes
 anything equivalent, so the adapter drops them. `apps/backend/src/mcp` reads all five for the MCP
 tool list.
@@ -400,24 +400,24 @@ A Claude Code subscription token is not an Anthropic API key: the Messages endpo
 when the request also looks like it came from the Claude Code CLI. `src/ai/adapters/claudeCode`
 carries that likeness and nothing else. `@ai-sdk/anthropic` still owns message and tool
 serialization, streaming, usage accounting, error classification, the `anthropic-beta` set it
-derives from the body and provider options, and retries — the adapter is a custom `fetch` handed to
+derives from the body and provider options, and retries. The adapter is a custom `fetch` handed to
 `createAnthropic`, so it sees one already-serialized request and performs exactly one network
 attempt per invocation.
 
 These conventions are **unofficial and reverse-engineered**. They are not documented Anthropic API
-requirements, and they are version-specific: the pinned profile is Claude Code `2.1.224` with
+requirements, and they are version-specific: the pinned profile is Claude Code `2.1.258` with
 entrypoint `sdk-cli`, recovered in
-[`paoloanzn/pi-black`](https://github.com/paoloanzn/pi-black/blob/574dcb18f171b259ee4d5936285106ee3a1075bb/src/claude-code-protocol.ts)
-at commit `574dcb18f171b259ee4d5936285106ee3a1075bb` (release `v0.84.1-cc2.1.224.4`). The version
+[`paoloanzn/pi-black`](https://github.com/paoloanzn/pi-black/blob/9a8b98b56551739739c9910bf6e4430f30741523/src/claude-code-protocol.ts)
+at commit `9a8b98b56551739739c9910bf6e4430f30741523` (release `v0.84.1-cc2.1.258.1`). The version
 string, entrypoint, user agent, both system prompts, the fingerprint salt, and the checksum seed are
 **one profile**, held together in `constants.ts`. They are deliberately not configurable: a request
 carrying one version's user agent and another's billing header is a shape no real client emits.
 
 Only `POST https://api.anthropic.com/v1/messages` is rewritten, and the origin is checked before any
 credential is attached, so an OAuth token can never be handed to a proxy or a caller-chosen host.
-The body transform prepends two system blocks — a billing header
-`cc_version=2.1.224.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent SDK
-sentence — ahead of the application's own blocks, whose order and cache control survive untouched.
+The body transform prepends two system blocks ahead of the application's own blocks: a billing
+header `cc_version=2.1.258.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
+SDK sentence. The application blocks' order and cache control survive untouched.
 The fingerprint is a SHA-256 over characters 4, 7, and 20 of the first user message's concatenated
 text; `metadata.user_id` is emitted only when the stored device id and account uuid both validate.
 
@@ -428,39 +428,53 @@ into `system[0]`. Re-applying the transform is a no-op: the compatibility blocks
 only when both match the canonical two-key shape exactly, which is why a `cache_control` on a
 look-alike block leaves it classified as application text.
 
+Before cloaking, `applyThinkingDisplay` sets `thinking.display` to `summarized` on any request whose
+`thinking.type` is already `adaptive` and carries no `display`. Anthropic defaults that field to
+`omitted` on current models, which streams thinking blocks with empty text. The rule hangs off the
+SDK's own adaptive-versus-budget decision, so budget-thinking models such as Haiku 4.5 are never
+handed a field they reject, and an explicit `display` from a caller wins.
+
 Headers start from the provider's own `Headers` and only the OAuth-owned fields are overwritten, so
 `anthropic-version`, tracing headers, and every SDK-derived beta survive; the two baseline betas
-lead the list and provider betas follow in order. Any caller credential — a stale `authorization`,
-an `x-api-key`, a cookie — is deleted rather than forwarded. Cancellation is merged, not replaced:
+lead the list and provider betas follow in order. Any caller credential (a stale `authorization`,
+an `x-api-key`, a cookie) is deleted rather than forwarded. Cancellation is merged, not replaced:
 the caller's `AbortSignal` and the adapter's timeout are combined with `AbortSignal.any`, so Effect
 interruption still aborts an in-flight stream. The session id in the header and in
 `metadata.user_id` come from one resolution per attempt, keyed by the credential record id and
 claimed through Redis `SET NX` so concurrent cold starts converge on one id.
 
+Streaming Messages requests abort after `STREAM_TIMEOUT` (30 minutes, sized for Fable-class turns
+that run many minutes at high effort). `REFRESH_MARGIN_MS` in the credential adapter derives from
+it plus five minutes so a token handed to a request outlives it; the two constants move together.
+
+Anthropic gates newer models on the advertised version. A stale profile fails with
+`400 invalid_request_error` and `error_code: claude_code_version_too_old`, naming the minimum
+version required; that error is the cue to bump.
+
 Updating any of this is a single change: bump the profile, refresh the source reference above, and
 regenerate the golden fixtures together. Never bump only the user agent, only a prompt, or only a
-checksum constant. The same applies to `@ai-sdk/anthropic` — if its serialized request boundary
+checksum constant. The same applies to `@ai-sdk/anthropic`: if its serialized request boundary
 moves, re-run the provider-contract test in `fetch.test.ts` before trusting the unit helpers. Every
 test here uses synthetic credentials and a fake transport; no live account call is part of CI.
 
 ### Composio
 
 `src/services/composio` wraps the `@composio/core` SDK. The `Composio` service reads
-`COMPOSIO_API_KEY` through `Config.redacted` and exposes one class per SDK model —
-`ComposioTools`, `ComposioToolkits`, `ComposioAuthConfigs`, `ComposioConnectedAccounts` — plus
+`COMPOSIO_API_KEY` through `Config.redacted` and exposes one class per SDK model
+(`ComposioTools`, `ComposioToolkits`, `ComposioAuthConfigs`, `ComposioConnectedAccounts`) plus
 `create`, which returns a `ComposioSession`. Every method routes through `wrapComposioAsync`, so it
 returns an Effect, carries a `composio.<operation>` span, and threads the Effect's `AbortSignal`
 into the SDK call.
 
 Failures become `ComposioError` with a per-model cause (`ComposioConnectedAccountsCause`,
 `ComposioToolkitsCause`, and so on) carrying the `operation` name. `originalError` holds the raw
-rejection as `Option<unknown>`, so **`ComposioError` must never enter a wire contract** — an RPC or
+rejection as `Option<unknown>`, so **`ComposioError` must never enter a wire contract**: an RPC or
 HTTP boundary maps it to its own serializable error first. `apps/backend/src/routes/connections.ts`
 is the reference for that translation.
 
 `ComposioToolkits` carries one method with no SDK equivalent. `toolkits.get(query)` in
 `@composio/core` validates the query against a Zod schema that has no `search` field and returns a
-bare array, discarding `next_cursor` — so the typed model cannot search or paginate the catalogue.
+bare array, discarding `next_cursor`, so the typed model cannot search or paginate the catalogue.
 `listRaw` reaches the same REST endpoint through the SDK's public `composio.getClient()` accessor,
 which does accept both. It returns the raw snake_case payload; callers decode it into their own
 contract rather than passing it on.
@@ -475,7 +489,7 @@ the cache keys.
 It no longer carries a logo: logos are addressed by toolkit slug through the backend's
 `/toolkit-logo/` proxy, so nothing needs Composio's `meta.logo`. `readToolMetadata` caches the
 `tool → toolkit` resolution under `composio::tool::<slug>` for thirty days, because that mapping is
-immutable — `GMAIL_SEND_EMAIL` will always belong to `gmail`. Without it every rendered tool call in
+immutable: `GMAIL_SEND_EMAIL` will always belong to `gmail`. Without it every rendered tool call in
 an agent transcript cost a live `tools.getRawComposioToolBySlug`, which fetches a tool's whole JSON
 schema to read three fields. The two TTLs differ on purpose: the pair never changes, while a toolkit
 rename should still propagate within a day.
@@ -491,19 +505,19 @@ replacements go through `ComposioSession` rather than the project-level clients.
 `session.authorize` provisions the auth config Composio-side, which `composio.toolkits.authorize`
 cannot do for toolkits without managed auth. `session.toolkits` returns name, logo, `isNoAuth`, and
 connection status per toolkit in one call, so `CheckConnections` uses it instead of a
-`connectedAccounts.list` plus a per-slug `readToolkitMetadata` fan-out — and it reports the session's
-own view, which is what the model actually acts on. Each agent run holds TWO sessions — the member's
-personal session (`memberId`) and the workspace session (`workspace-{orgId}`) — reached as
+`connectedAccounts.list` plus a per-slug `readToolkitMetadata` fan-out, and it reports the session's
+own view, which is what the model actually acts on. Each agent run holds TWO sessions, the member's
+personal session (`memberId`) and the workspace session (`workspace-{orgId}`), reached as
 `AgentComposioSessions`, provided through `transformToolEffect` in `runAgent`. The personal session's
 meta tools are wrapped by `apps/background-jobs/src/ai/dualComposio`: search results gain a per-toolkit
 `auth_type` (`"user" | "workspace" | "both"`), and `COMPOSIO_MULTI_EXECUTE_TOOL` items accept an
-`auth` field that routes the whole call to one session — a call whose toolkit is connected at both
+`auth` field that routes the whole call to one session. A call whose toolkit is connected at both
 scopes without an explicit `auth`, or one that mixes scopes, is rejected with instructions rather
 than merged, because the per-item response shapes are not merge-safe across two backends.
 
 ### Integrations
 
-`src/services/integrations` owns the OAuth flow for providers whose raw tokens we need — GitHub and
+`src/services/integrations` owns the OAuth flow for providers whose raw tokens we need, GitHub and
 Linear today. It exists because Composio will not hand a token back: since 2026-05-07 it returns
 `"REDACTED"` for Composio-managed auth configs regardless of project settings. So we register the
 OAuth apps, run the dance, store the tokens, and hand Composio a copy.
@@ -512,10 +526,10 @@ OAuth apps, run the dance, store the tokens, and hand Composio a copy.
 `UserModelCredentialsProvider` is: its methods are generic over `IntegrationProvider`, which
 `Effect.Service` inference cannot express. `IntegrationsLive` supplies it.
 
-An adapter per provider carries the whole provider-specific surface — `buildAuthorizeUrl`,
+An adapter per provider carries the whole provider-specific surface: `buildAuthorizeUrl`,
 `completeCallback`, `needsRefresh`, `refreshTokenIfExpired`, `readAccountIdentity`, and the Composio
 toolkit slug. `needsRefresh` and `refreshTokenIfExpired` accept an optional caller horizon that
-`isRefreshDue` combines with the adapter margin via `Duration.max` — a caller like the hourly sweep
+`isRefreshDue` combines with the adapter margin via `Duration.max`. A caller like the hourly sweep
 can widen the refresh window but never narrow the adapter's safety margin. Adding a provider is one
 adapter, one satellite table, and one `getAdapter` arm.
 
@@ -523,7 +537,7 @@ Six constraints are not obvious from the code:
 
 - **The token store is split in two tables on purpose.** `prisma-zero` generates a Zero table for
   every Prisma model and Zero has no column projection, so any column on a synced row reaches the
-  browser. `IntegrationConnection` is the syncable parent and carries health only — `accountLabel`,
+  browser. `IntegrationConnection` is the syncable parent and carries health only: `accountLabel`,
   `tokenExpiresAt`, `refreshFailedAt`. `GithubIntegrationAuth` and `LinearIntegrationAuth` hold the
   tokens and are never referenced from a Zero query. `packages/zero/src/queries/integrations.ts` must
   stay free of relation traversals for that reason. `ThirdPartyModelAuth` splits the same way.
@@ -533,7 +547,7 @@ Six constraints are not obvious from the code:
   lock, then re-reads the row and re-checks `needsRefresh` before spending anything. Do not copy the
   unlocked refresh-on-read in `userModelCredentials/live.ts`.
 - **`refreshFailedAt` is the only reliable "reconnect me" signal.** Access tokens expire in hours by
-  design — eight for GitHub, twenty-four for Linear — so expiry alone says nothing about whether the
+  design (eight for GitHub, twenty-four for Linear), so expiry alone says nothing about whether the
   connection still works. Only a provider rejecting the refresh token stamps it (surfaced as
   `IntegrationRefreshRejectedCause`); transient refresh failures pass through unstamped so the
   hourly sweep keeps retrying them. Composio cannot know a refresh failed, because it holds a bearer token it
@@ -543,7 +557,7 @@ Six constraints are not obvious from the code:
   wire's credential patch accepts, and it is also the only safe one: an OAuth2 connection would let
   Composio refresh on its own schedule and race us for the single-use refresh token. Rotations go out
   through `connectedAccounts.patch` on the raw client, since the typed `update` at `@composio/core`
-  0.13.1 only toggles `enabled`. A Composio sync failure is logged and ignored — our token is still
+  0.13.1 only toggles `enabled`. A Composio sync failure is logged and ignored: our token is still
   valid, so it must not fail the caller. At connect time the pairing is compensated instead: when
   the freshly initiated connected account cannot be recorded on the connection row,
   `linkComposioAccountForConnection` unlinks it again so no orphaned account keeps a copy of the
@@ -554,12 +568,12 @@ Six constraints are not obvious from the code:
   `installation_id` on the post-install redirect can be spoofed, so `reconcileGithubInstallation`
   ignores it and asks `GET /user/installations` with a *refreshed* user token which installations
   this member actually has. The verified ids land in `IntegrationConnection.metadata.github`, which is
-  typed through `prisma-json-types-generator` and already synced by Zero — that is what lets the
+  typed through `prisma-json-types-generator` and already synced by Zero, and that is what lets the
   "Finish setup" affordance render without an RPC. `setup_action=request` (an organization install
   awaiting owner approval) is a distinct state from "not installed".
 - **An unreachable GitHub is `unknown`, never `missing`.** The probe previously collapsed every
   failure into "not installed", so an expired eight-hour user token re-showed the install prompt
-  forever. A failed probe now returns the persisted state unchanged and writes nothing — a known
+  forever. A failed probe now returns the persisted state unchanged and writes nothing: a known
   install is never downgraded by a transient failure.
 
 The GitHub App must point its **User authorization callback URL** at
@@ -569,9 +583,9 @@ installation* enabled, which is what makes the install round trip return there c
 reconcile; without it, an ordinary authorization to complete. The Setup URL field is not used.
 
 Config is per provider: `GITHUB_OAUTH_APP_CLIENT_ID` and `GITHUB_OAUTH_APP_CLIENT_SECRET` (a classic
-GitHub OAuth App used for new personal connections — scope-based tokens that need no app
+GitHub OAuth App used for new personal connections, with scope-based tokens that need no app
 installation), `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` (the GitHub App's OAuth client,
-retained for refreshing legacy app-flavoured rows — only those rows carry refresh tokens, so key
+retained for refreshing legacy app-flavoured rows; only those rows carry refresh tokens, so key
 selection falls out of `refreshToken` presence), `GITHUB_APP_SLUG`,
 `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, plus `COMPOSIO_GITHUB_AUTH_CONFIG_ID` and
 `COMPOSIO_LINEAR_AUTH_CONFIG_ID` for the two custom bearer-token auth configs. The redirect URI is
@@ -601,7 +615,7 @@ tables off Zero, not from ciphertext. Encrypting them should be one change cover
 
 `src/services/workspaceIntegrations` is the org-scoped sibling of `Integrations`: one GitHub or
 Linear credential per workspace, set up by an admin, authenticating **as the app** rather than as a
-person. GitHub's workspace credential is the App installation itself — installation access tokens
+person. GitHub's workspace credential is the App installation itself: installation access tokens
 minted from an RS256 app JWT (`GITHUB_APP_ID` plus `GITHUB_APP_PRIVATE_KEY`, a base64-encoded PEM
 because raw PEM newlines do not survive env vars; a raw PEM value is also accepted). Linear's is an
 `actor=app` OAuth token obtained with the same client as personal Linear. `WorkspaceIntegrations` is
@@ -611,15 +625,15 @@ Differences from the member tier that are not obvious from the code:
 
 - **Setup sessions are keyed by the `state` value, not the principal.** GitHub's install redirect is
   one shared callback for personal and workspace flows, so the callback disambiguates by looking the
-  `state` up in Redis (`findSetup`) — a hit means a workspace flow and carries `{ orgId, memberId,
+  `state` up in Redis (`findSetup`); a hit means a workspace flow and carries `{ orgId, memberId,
   provider, returnTo }`.
 - **Installation tokens expire hourly and have no refresh token.** `ensureFreshForOrg` re-mints them
   inside the shared refresh lock (subject `workspace:{orgId}`) whenever they are inside the
   fifteen-minute margin or a caller's horizon, then pushes the fresh bearer to Composio. Linear
   code exchange and refresh reuse the personal adapter's `exchangeLinearCode`/`refreshLinearToken`,
   which are typed on the structural `LinearTokenState` rather than either tier's Prisma model.
-- **The Composio mirror lives under a workspace-level user id** — `composioWorkspaceUserId(orgId)`,
-  i.e. `workspace-{orgId}` — using the same two bearer-token auth configs as the member tier
+- **The Composio mirror lives under a workspace-level user id**, `composioWorkspaceUserId(orgId)`,
+  i.e. `workspace-{orgId}`, using the same two bearer-token auth configs as the member tier
   (`allowMultiple` is per-userId, so member and workspace accounts coexist).
 - **Webhooks own the status column, and each adapter owns its webhook vocabulary.** The service
   exposes one `reconcileWebhook({ provider, event, payload })`; the GitHub adapter decodes
@@ -652,7 +666,7 @@ worker calls `create`; the backend calls `get`. `forAI` is `forType` specialised
 UI message chunks.
 
 **Every typed layer frames its chunks as newline-delimited JSON.** The library keeps the backlog in
-producer-process memory and answers a resuming listener with `chunks.join("")` — one pub/sub
+producer-process memory and answers a resuming listener with `chunks.join("")`, one pub/sub
 message containing every buffered chunk concatenated. Without a delimiter that payload is a run of
 JSON documents that `JSON.parse` rejects, so a resume fails for any stream past its first chunk.
 `frameNdjson` on the encode side and `ndjsonLines` on the decode side keep the concatenated backlog

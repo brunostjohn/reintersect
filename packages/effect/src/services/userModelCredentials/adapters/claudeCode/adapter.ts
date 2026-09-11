@@ -201,7 +201,7 @@ export const ClaudeCodeAdapter = {
             Option.fromNullable,
             Option.map((effort) =>
               pipe(
-                ["low", "medium", "high", "max", "xhigh"] as const,
+                ["low", "medium", "high", "xhigh", "max"] as const,
                 Array.filter((level) => effort?.[level]?.supported ?? false),
                 Array.filter(Schema.is(ReasoningEffort)),
               ),
