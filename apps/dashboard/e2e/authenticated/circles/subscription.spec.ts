@@ -79,3 +79,20 @@ test.describe("Circle notification modes", () => {
     ).toHaveAttribute("aria-checked", "true");
   });
 });
+
+test("mobile notification mute choices stay inside the viewport", async ({ circle, userPage }) => {
+  await userPage.setViewportSize({ width: 390, height: 844 });
+  await circle.navigateTo({ page: userPage });
+  await userPage.getByRole("button", { name: "Notification settings" }).click();
+  const settings = userPage.getByRole("dialog", { name: "Notification settings", exact: true });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Mute", exact: true }).click();
+  const mute = userPage.getByRole("dialog", { name: "Mute", exact: true });
+  await expect(mute).toBeVisible();
+  await expect(mute.getByRole("button", { name: "For 1 hour", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    mute.getByRole("button", { name: "Until I turn it back on", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+});

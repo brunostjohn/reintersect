@@ -4,7 +4,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import BellRing from "@lucide/svelte/icons/bell-ring";
-  import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
   import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
 
@@ -15,6 +15,8 @@
   }
 
   const { circleMute, notificationMode, teamSlug }: Props = $props();
+
+  const phone = new IsPhone();
 
   let dropdownOpen = $state(false);
 
@@ -52,8 +54,9 @@
   </DropdownContextMenu.Area>
 
   <DropdownContextMenu.Content
+    mobileAccessibleLabel="Notification settings"
     dropdownAlign="end"
-    onCloseAutoFocus={(event) => event.preventDefault()}
+    onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
   >
     <CircleNotificationModeItems {teamSlug} {notificationMode} />
     <DropdownContextMenu.Separator />
