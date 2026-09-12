@@ -130,17 +130,22 @@ class CommentReadObserverStore {
       if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
       if (!this.#rowVisibility) return;
 
-      return this.#rowVisibility.observe(
+      const stopObserving = this.#rowVisibility.observe(
         this.#target,
         (visible) => {
           this.#inViewport = visible;
         },
         { rootMargin: "0px", threshold: this.#visibilityThreshold },
       );
+
+      return () => {
+        this.#inViewport = false;
+        stopObserving();
+      };
     });
 
     $effect(() => {
-      if (this.#inViewport) {
+      if (this.#enabled && this.#inViewport && this.#readMarkQueue?.canMarkRead) {
         this.#reportRead();
       }
     });

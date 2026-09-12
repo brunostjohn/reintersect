@@ -5,7 +5,13 @@ import { useCommentReadObserver } from "./useCommentReadObserver.svelte";
 
 const watermark = vi.hoisted(() => ({ lastSeenTime: 0, complete: true }));
 const threadWatermark = vi.hoisted(() => ({ lastSeenTime: 0 }));
-const readMarkQueue = vi.hoisted(() => ({ report: vi.fn() }));
+const readMarkQueue = vi.hoisted(() => ({
+  report: vi.fn(),
+  focus: undefined as { value: boolean } | undefined,
+  get canMarkRead() {
+    return this.focus?.value ?? true;
+  },
+}));
 const resizeObserver = vi.hoisted(() => ({
   callback: undefined as (() => void) | undefined,
   observe: vi.fn(),
@@ -81,6 +87,7 @@ describe("useCommentReadObserver", () => {
     watermark.complete = true;
     threadWatermark.lastSeenTime = 0;
     readMarkQueue.report.mockClear();
+    readMarkQueue.focus = undefined;
     rowVisibility.callback = undefined;
     rowVisibility.observe.mockClear();
     rowVisibility.root = document.createElement("div");
@@ -197,6 +204,67 @@ describe("useCommentReadObserver", () => {
 
     expect(observer.seen).toBe(false);
     expect(readMarkQueue.report).not.toHaveBeenCalled();
+
+    detach?.();
+    cleanup();
+  });
+
+  it.each([null, "background-thread"])(
+    "keeps an intersecting reply to %s unread until focus returns",
+    (repliesToId) => {
+      const focus = $state({ value: false });
+      readMarkQueue.focus = focus;
+      const id = `background-reply-${repliesToId ?? "post"}`;
+      const { cleanup, observer } = mountObserver({ id, createdAt: 100 }, repliesToId);
+      const detach = observer.attachment(document.createElement("div"));
+      flushSync();
+
+      rowVisibility.callback?.(true);
+      flushSync();
+      expect(observer.seen).toBe(false);
+      expect(readMarkQueue.report).not.toHaveBeenCalled();
+
+      flushSync(() => {
+        focus.value = true;
+      });
+      expect(observer.seen).toBe(true);
+      expect(readMarkQueue.report).toHaveBeenCalledExactlyOnceWith({
+        id,
+        createdAt: 100,
+        repliesToId,
+      });
+
+      detach?.();
+      cleanup();
+    },
+  );
+
+  it("requires fresh visibility after a background row stops being interactive", () => {
+    const focus = $state({ value: false });
+    readMarkQueue.focus = focus;
+    const { cleanup, observer, setEnabled } = mountObserver({
+      id: "background-disabled",
+      createdAt: 100,
+    });
+    const detach = observer.attachment(document.createElement("div"));
+    flushSync();
+    rowVisibility.callback?.(true);
+    flushSync();
+
+    setEnabled(false);
+    flushSync();
+    flushSync(() => {
+      focus.value = true;
+    });
+    setEnabled(true);
+    flushSync();
+    expect(observer.seen).toBe(false);
+    expect(readMarkQueue.report).not.toHaveBeenCalled();
+
+    rowVisibility.callback?.(true);
+    flushSync();
+    expect(observer.seen).toBe(true);
+    expect(readMarkQueue.report).toHaveBeenCalledTimes(1);
 
     detach?.();
     cleanup();

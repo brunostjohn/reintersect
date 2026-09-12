@@ -1,6 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useZero, useZeroMutation } from "$lib/components/zero";
+import { useIsIdle } from "$lib/stores/idle.svelte";
+import { useNotificationRead } from "./useNotificationRead.svelte";
+import { useWindowFocus } from "./useWindowFocus.svelte";
 
 interface PostUnreadActivityPost {
   feedEvent: { activitySortPath: string | null } | null | undefined;
@@ -24,6 +28,12 @@ const isSameBoundary = (
 
 export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOptions) => {
   const z = useZero();
+  const focus = useWindowFocus();
+  const idle = useIsIdle(60_000);
+  const canRead = $derived(focus.value && !idle.current);
+
+  useNotificationRead(() => (canRead ? NotificationKeys.post(options().postId) : undefined));
+
   let requested = $state<PostUnreadActivityBoundary>();
   let retried = $state<PostUnreadActivityBoundary>();
   const clearUnreadActivity = useZeroMutation(() => ({
@@ -41,7 +51,7 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
 
   $effect(() => {
     const { post, postId } = options();
-    if (!z.connected || post?.id !== postId) return;
+    if (!(canRead && z.connected) || post?.id !== postId) return;
 
     const activityId = post.feedEvent?.activitySortPath;
     if (!activityId) return;

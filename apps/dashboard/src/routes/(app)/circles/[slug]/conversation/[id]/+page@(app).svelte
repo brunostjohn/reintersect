@@ -3,13 +3,12 @@
   import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { NotificationKeys } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useNotificationRead, usePostUnreadActivity, useTitle } from "$lib/hooks";
+  import { usePostUnreadActivity, useTitle } from "$lib/hooks";
 
   type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
@@ -33,7 +32,6 @@
     return heldPost.current;
   });
 
-  useNotificationRead(() => NotificationKeys.post(postId));
   usePostUnreadActivity(() => ({ post: thisPostQuery.current, postId }));
 
   useTitle((titleStore) => {

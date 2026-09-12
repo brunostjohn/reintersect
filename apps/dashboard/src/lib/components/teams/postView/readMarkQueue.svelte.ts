@@ -6,6 +6,8 @@ import { getContext, setContext } from "svelte";
 import { on } from "svelte/events";
 import { beforeNavigate } from "$app/navigation";
 import { useZero } from "$lib/components/zero";
+import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
+import { useIsIdle } from "$lib/stores/idle.svelte";
 
 const READ_MARK_QUEUE_CTX_KEY = "readMarkQueue";
 
@@ -36,6 +38,8 @@ interface PendingReadMarks {
 
 class ReadMarkQueue {
   #z = useZero();
+  #windowFocus = useWindowFocus();
+  #idle = useIsIdle(60_000);
   #getPostId: () => string;
   #debouncedFlush = useDebounce(() => this.flush(), FLUSH_DEBOUNCE_MS);
 
@@ -47,6 +51,10 @@ class ReadMarkQueue {
 
   constructor(getPostId: () => string) {
     this.#getPostId = getPostId;
+  }
+
+  get canMarkRead() {
+    return this.#windowFocus.value && !this.#idle.current;
   }
 
   report(comment: ReportedComment) {

@@ -21,6 +21,11 @@ const zeroMock = vi.hoisted(() => ({
   zero: undefined as { connected: boolean } | undefined,
 }));
 
+vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
+
+vi.mock("./useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ value: true }) }));
+vi.mock("./useNotificationRead.svelte", () => ({ useNotificationRead: () => {} }));
+
 vi.mock("@reintersect/zero", () => ({
   mutators: { post: { clearUnreadActivity: zeroMock.clearUnreadActivity } },
 }));

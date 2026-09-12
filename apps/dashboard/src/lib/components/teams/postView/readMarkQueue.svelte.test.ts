@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   tryMutate: vi.fn(),
 }));
 
+vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
+
 vi.mock("@reintersect/zero", () => ({
   mutators: { comment: { markManyAsRead: mocks.markManyAsRead } },
 }));
@@ -25,6 +27,7 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("$app/navigation", () => ({ beforeNavigate: mocks.beforeNavigate }));
+vi.mock("$lib/hooks/useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ value: true }) }));
 
 vi.mock("svelte", async (importOriginal) => {
   const actual = await importOriginal<typeof import("svelte")>();

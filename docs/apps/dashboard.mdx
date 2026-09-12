@@ -811,6 +811,13 @@ layout provider, so unmounting the first consumer does not disconnect other cons
 Cleanup is registered during initialization with `$effect.pre`, so a provider unmounted before its
 first effect flush still disposes those roots.
 
+Post-view automatic reads require a visible, focused window and input within the last minute. `usePostUnreadActivity` owns both the
+post activity boundary and its inbox read key, and defers them until focus returns. The post's shared
+read-mark queue exposes that same focus requirement to reply observers before they mark a reply seen.
+Already observed replies can still flush their pending read marks when the window hides or the route
+changes. The shared one-minute idle threshold pauses automatic reads alongside server Push
+suppression; input resumes eligible reads. Explicit mark-read actions remain independent.
+
 The store is provided through Svelte context: `setRealtimeActivityContext()` runs in the `(app)` layout, owns the store and its WebSocket runtime, and disposes both in `onDestroy`. Components resolve it with `useRealtimeActivity()`.
 
 Use the hooks in `src/lib/hooks` for shared typing and post-presence behavior:

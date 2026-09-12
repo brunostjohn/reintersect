@@ -1,0 +1,18 @@
+<script lang="ts">
+  import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
+  import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
+  import { setIdleContext } from "$lib/stores/idle.svelte";
+  import { usePostUnreadActivity } from "./usePostUnreadActivity.svelte";
+
+  interface Props {
+    options: Parameters<typeof usePostUnreadActivity>[0];
+  }
+
+  const { options }: Props = $props();
+
+  setIdleContext();
+  setNotificationReadContext();
+  const queue = provideReadMarkQueue(() => options().postId);
+  export const canMarkRepliesRead = () => queue.canMarkRead;
+  usePostUnreadActivity(() => options());
+</script>
