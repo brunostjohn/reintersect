@@ -39,7 +39,7 @@ const openNotificationSettings = async ({ page }: OpenNotificationSettingsOption
 };
 
 test.describe("Circle notification modes", () => {
-  test("defaults to relevant activity", async ({ circle, userPage }) => {
+  test("preserves an existing relevant activity setting", async ({ circle, userPage }) => {
     await circle.navigateTo({ page: userPage });
     await openNotificationSettings({ page: userPage });
 

@@ -140,15 +140,16 @@ request fails, so a logo still renders — unprofiled — rather than collapsing
 on any origin the backend does not allow.
 
 For browser notifications, the fallback realtime stream (`FallbackNotificationStream`) is always
-mounted. A tab with a synchronized Web Push subscription ignores stream events entirely: the
-Service Worker owns display, and while the dashboard is actively focused the delivery worker sends
-no Push at all — the live unread badge and notification list are the notification. ToDesktop and
-web devices without synchronized Push use the fallback matrix: focused and active renders the
-in-app toast unless the matching conversation is already being read (then nothing — the live
-unread UI is the signal); otherwise the page-created system notification, which web browsers show
-only while notification permission is granted (ToDesktop shows it regardless).
+mounted. Focused windows render an in-app toast unless the matching conversation is already being
+read, including when Web Push is subscribed or the user has stopped providing input. Each displayed
+toast emits `notification_toast_presented` with its notification ID, closed notification type, and
+Push subscription state; this frontend outcome is separate from worker-owned delivery events.
+Unfocused windows with synchronized Push leave display to the Service Worker. ToDesktop and web
+devices without synchronized Push use page-created system notifications, which web browsers show
+only while notification permission is granted (ToDesktop shows them regardless).
 The realtime-activity socket reports member-scoped focus presence, so the delivery worker does not
-send Web Push when that membership has a focused dashboard. Every valid Push that does arrive calls
+send Web Push when that membership has a focused, stream-ready dashboard with input in the last
+minute. Every valid Push that does arrive calls
 `showNotification`; same-origin client lookup is used only to wake Zero. This preserves Chrome's
 visible-Push contract and avoids its generic background-update fallback.
 
@@ -791,13 +792,24 @@ sends it to backend `RealtimeActivityRPC` over `/wsrpc/activity`. It tracks obse
 currently being viewed, the focused-and-visible direct-message conversation, watched typing scopes,
 active typing pulses, and member-scoped dashboard focus. DM viewing presence suppresses the
 ephemeral stream/Web Push alert only while the recipient is actually looking at that conversation;
-it is not added to the notification feed. The reported focus lease folds visibility, window focus,
-60-second idleness, and stream readiness; while it holds, the delivery worker suppresses Web Push
-member-wide and the focused dashboard stays silent, relying on live unread UI. Going idle or
-blurring releases the lease so Push resumes on every device. The connection becomes command-ready
+it is not added to the notification feed. The reported focus lease requires visibility, window focus,
+stream readiness, and input activity within the last minute. While it holds, the delivery worker
+suppresses Web Push member-wide. One minute without input releases the lease so an unattended
+focused window does not block mobile Push. Input or returning focus renews it. Hiding or blurring
+the window, or losing the notification stream, also releases it. Local toast routing uses window
+focus independently: quiet focused reading still receives in-app toasts. The connection becomes command-ready
 only after the backend emits
 `activityReady`; typing pulses attempted during connection setup remain pending and are sent after
 that acknowledgement if the user is still typing.
+
+The server Push-suppression lease uses the shared one-minute idle threshold.
+`src/lib/stores/idle.svelte.ts` shares Runed
+`IsIdle` instances by timeout for presence, read, and badge heuristics. Explicit pointer, keyboard, wheel,
+touch, click, and focus events cover nested scroll containers without treating programmatic scrolling
+as user input. Returning visibility resets idleness. Each threshold's effect root belongs to the
+layout provider, so unmounting the first consumer does not disconnect other consumers' listeners.
+Cleanup is registered during initialization with `$effect.pre`, so a provider unmounted before its
+first effect flush still disposes those roots.
 
 The store is provided through Svelte context: `setRealtimeActivityContext()` runs in the `(app)` layout, owns the store and its WebSocket runtime, and disposes both in `onDestroy`. Components resolve it with `useRealtimeActivity()`.
 

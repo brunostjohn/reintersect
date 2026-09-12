@@ -57,6 +57,13 @@ describe("analytics payloads", () => {
       throw new Error("transport unavailable");
     });
     expect(() => analytics.capture("app_opened", { app_surface: "web" })).not.toThrow();
+    expect(() =>
+      analytics.capture("notification_toast_presented", {
+        notification_id: "notification-1",
+        notification_type: "new-direct-message",
+        push_subscribed: true,
+      }),
+    ).not.toThrow();
   });
 });
 

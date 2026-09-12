@@ -7,6 +7,9 @@ description: "Reference for @reintersect/zero client mutators, queries, ZQL help
 
 Server mutators stay in `apps/backend/src/mutations/server`, along with `defineServerEffectMutator` (`apps/backend/src/zero/effect/server.ts`) and the server-only file-upload helpers (`apps/backend/src/zero/helpers/files.ts`). The old `@reintersect/backend/zero` subpath no longer exists.
 
+Circle membership mutators initialize new rows with All activity and preserve preferences when
+reactivating existing rows. See [circle membership defaults](/architecture/notifications#circle-membership-defaults).
+
 ## Export surface
 
 | Entrypoint | Contents |

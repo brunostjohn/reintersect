@@ -374,6 +374,11 @@ export interface FrontendAnalyticsEventProperties {
   invite_link_opened: {
     is_signed_in: boolean;
   };
+  notification_toast_presented: {
+    notification_id: string;
+    notification_type: NotificationAnalyticsType;
+    push_subscribed: boolean;
+  };
   notification_opened: {
     notification_id: string;
     notification_type: NotificationAnalyticsType;

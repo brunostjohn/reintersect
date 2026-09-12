@@ -66,8 +66,8 @@
   const appShell = setAppShellContext();
   const circleActivityVisit = provideCircleActivityVisit();
   setNotificationReadContext();
-  setRealtimeActivityContext();
   setIdleContext();
+  setRealtimeActivityContext();
   const isTabletOrBelow = new IsTabletOrBelow();
   const isPhone = new IsPhone();
   const keyboardInset = new KeyboardInset();

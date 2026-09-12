@@ -5,9 +5,11 @@ import {
   WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
 } from "@reintersect/effect/schema";
 import { Duration, Effect } from "effect";
+import { watch } from "runed";
 import { createContext, onDestroy } from "svelte";
 import { dev } from "$app/environment";
 import { RealtimeActivityConnection } from "$lib/realtimeActivity/connection";
+import { useIsIdle } from "$lib/stores/idle.svelte";
 
 const ACTIVITY_STATE_RESEND_DELAY = Duration.seconds(2);
 const TYPING_REFRESH = Duration.seconds(2);
@@ -15,8 +17,6 @@ const TYPING_IDLE = Duration.seconds(5);
 const IDLE_CLOSE = Duration.seconds(10);
 const MIN_TYPING_DISPLAY = Duration.seconds(1);
 const USER_IDLE_TIMEOUT = Duration.minutes(1);
-
-const USER_ACTIVITY_EVENTS = ["click", "keydown", "mousemove", "scroll", "touchmove"] as const;
 
 /**
  * The single typing scope this client is currently typing in. A user can only
@@ -67,8 +67,8 @@ export class RealtimeActivityStore {
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
   #focusBlurTimer: ReturnType<typeof setTimeout> | null = null;
   #focused = document.visibilityState === "visible" && document.hasFocus();
-  #userIdle = false;
-  #userIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  #idle = useIsIdle(Duration.toMillis(USER_IDLE_TIMEOUT));
+  #stopIdleTracking: () => void;
   #connection = new RealtimeActivityConnection({
     getDesiredState: () => this.#desiredState,
     hasDesiredState: () => this.#hasDesiredState,
@@ -93,24 +93,30 @@ export class RealtimeActivityStore {
     document.addEventListener("visibilitychange", this.#handleVisibilityChange);
     window.addEventListener("blur", this.#handleBlur);
     window.addEventListener("focus", this.#handleFocus);
-    for (const eventName of USER_ACTIVITY_EVENTS) {
-      window.addEventListener(eventName, this.#handleUserActivity, { passive: true });
-    }
-    this.#restartUserIdleTimer();
+    this.#stopIdleTracking = $effect.root(() => {
+      watch(
+        () => this.#idle.current,
+        () => {
+          this.#queueActivityStateSend();
+          if (this.#hasDesiredState) {
+            this.#ensureConnected();
+            return;
+          }
+          this.#scheduleIdleCloseIfUnused();
+        },
+        { lazy: true },
+      );
+    });
   }
 
   dispose() {
     document.removeEventListener("visibilitychange", this.#handleVisibilityChange);
     window.removeEventListener("blur", this.#handleBlur);
     window.removeEventListener("focus", this.#handleFocus);
-    for (const eventName of USER_ACTIVITY_EVENTS) {
-      window.removeEventListener(eventName, this.#handleUserActivity);
-    }
+    this.#stopIdleTracking();
 
     if (this.#closeTimer) clearTimeout(this.#closeTimer);
     this.#closeTimer = null;
-    if (this.#userIdleTimer) clearTimeout(this.#userIdleTimer);
-    this.#userIdleTimer = null;
     if (this.#activityStateResendTimer) clearTimeout(this.#activityStateResendTimer);
     this.#activityStateResendTimer = null;
     this.#clearFocusBlurTimer();
@@ -199,11 +205,6 @@ export class RealtimeActivityStore {
 
   getTypers(scope: TypingScope, selfMemberId: string) {
     return this.#typingByScopeKey[activityScopeKey(scope, selfMemberId)] ?? [];
-  }
-
-  /** True after a minute without pointer, keyboard, or scroll activity. */
-  get isUserIdle() {
-    return this.#userIdle;
   }
 
   pulseTyping(scope: TypingScope, selfMemberId: string) {
@@ -380,10 +381,8 @@ export class RealtimeActivityStore {
     );
   }
 
-  // Idleness folds into the reported focus signal: an idle dashboard stops
-  // hushing member-wide Web Push, so devices buzz when the user walks away.
   get #focusLeaseActive() {
-    return this.#focused && !this.#userIdle && this.#notificationStreamReady;
+    return this.#focused && !this.#idle.current && this.#notificationStreamReady;
   }
 
   get #currentViewingPostId(): string | null {
@@ -419,28 +418,8 @@ export class RealtimeActivityStore {
     this.#focusBlurTimer = null;
   }
 
-  #restartUserIdleTimer() {
-    if (this.#userIdleTimer) clearTimeout(this.#userIdleTimer);
-    this.#userIdleTimer = setTimeout(() => {
-      this.#userIdleTimer = null;
-      this.#userIdle = true;
-      this.#queueActivityStateSend();
-      this.#scheduleIdleCloseIfUnused();
-    }, Duration.toMillis(USER_IDLE_TIMEOUT));
-  }
-
-  #handleUserActivity = () => {
-    this.#restartUserIdleTimer();
-    if (!this.#userIdle) return;
-
-    this.#userIdle = false;
-    this.#queueActivityStateSend();
-    if (this.#hasDesiredState) this.#ensureConnected();
-  };
-
   #handleVisibilityChange = () => {
     this.#focused = document.visibilityState === "visible" && document.hasFocus();
-    if (this.#focused) this.#handleUserActivity();
     this.#queueActivityStateSend();
     if (this.#hasDesiredState) {
       this.#ensureConnected();
@@ -449,11 +428,8 @@ export class RealtimeActivityStore {
     this.#scheduleIdleCloseIfUnused();
   };
 
-  // Regaining focus counts as activity: alt-tabbing back produces no pointer
-  // or keyboard event, and a visibly used dashboard must never stay idle.
   #handleFocus = () => {
     this.#clearFocusBlurTimer();
-    this.#handleUserActivity();
     if (this.#focused) return;
 
     this.#focused = document.visibilityState === "visible" && document.hasFocus();

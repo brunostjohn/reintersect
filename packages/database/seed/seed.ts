@@ -49,8 +49,8 @@ export * from "./conversations";
 export * from "./ids";
 
 const defaultTeamMemberNotificationPreferences = {
-  notificationMode: "relevant" as const,
-  subscribed: false,
+  notificationMode: "all" as const,
+  subscribed: true,
 };
 
 const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => {

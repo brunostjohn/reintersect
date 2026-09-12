@@ -259,8 +259,8 @@ export const auth = betterAuth({
               memberId: member.id,
               role: "owner",
               disabled: false,
-              notificationMode: "relevant",
-              subscribed: false,
+              notificationMode: "all",
+              subscribed: true,
               createdAt: new Date(),
               updatedAt: new Date(),
             });

@@ -71,14 +71,28 @@ describe("completeMemberJoin", () => {
 
         const teamMembers = yield* db.teamMember.findMany({
           where: { memberId },
-          select: { teamId: true, role: true, disabled: true },
+          select: {
+            teamId: true,
+            role: true,
+            disabled: true,
+            notificationMode: true,
+            subscribed: true,
+          },
         });
         const waitlist = yield* db.waitlist.findUniqueOrThrow({
           where: { email: userEmail },
           select: { accepted: true, acceptedAt: true },
         });
 
-        expect(teamMembers).toEqual([{ teamId: publicTeamId, role: "member", disabled: false }]);
+        expect(teamMembers).toEqual([
+          {
+            teamId: publicTeamId,
+            role: "member",
+            disabled: false,
+            notificationMode: "all",
+            subscribed: true,
+          },
+        ]);
         expect(waitlist.accepted).toBe(true);
         expect(waitlist.acceptedAt).toBeInstanceOf(Date);
       },
@@ -106,12 +120,14 @@ describe("completeMemberJoin", () => {
 
         const teamMembers = yield* db.teamMember.findMany({
           where: { memberId },
-          select: { teamId: true },
+          select: { teamId: true, notificationMode: true, subscribed: true },
         });
 
         expect(teamMembers.map((teamMember) => teamMember.teamId).sort()).toEqual(
           [privateTeamId, publicTeamId].sort(),
         );
+        expect(teamMembers.every((teamMember) => teamMember.notificationMode === "all")).toBe(true);
+        expect(teamMembers.every((teamMember) => teamMember.subscribed)).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),
@@ -180,6 +196,46 @@ describe("completeMemberJoin", () => {
         expect(teamMembers.map((teamMember) => teamMember.teamId).sort()).toEqual(
           [privateTeamId, publicTeamId].sort(),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "preserves notification preferences when reactivating existing memberships",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+
+        const existing = yield* db.teamMember.create({
+          data: {
+            id: createId(),
+            teamId: publicTeamId,
+            memberId,
+            role: "member",
+            disabled: true,
+            notificationMode: "relevant",
+            subscribed: false,
+            notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
+            notificationsMutedUntil: new Date("2030-01-08T00:00:00.000Z"),
+          },
+        });
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const reactivated = yield* db.teamMember.findUniqueOrThrow({
+          where: { id: existing.id },
+        });
+
+        expect(reactivated.disabled).toBe(false);
+        expect(reactivated.notificationMode).toBe("relevant");
+        expect(reactivated.subscribed).toBe(false);
+        expect(reactivated.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
+        expect(reactivated.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

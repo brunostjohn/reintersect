@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { NotificationDelivery } from "@reintersect/effect/schema";
+  import { type NotificationDelivery, normalizeNotificationType } from "@reintersect/effect/schema";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
   import { mutators, type queries } from "@reintersect/zero";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
@@ -8,6 +8,7 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
+  import { analytics } from "$lib/analytics";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { notificationSubscriptionAtom } from "$lib/components/notifications/subscription";
@@ -46,6 +47,11 @@
       },
       position: "top-center",
       unstyled: true,
+    });
+    analytics.capture("notification_toast_presented", {
+      notification_id: delivery.id,
+      notification_type: normalizeNotificationType(delivery.notificationType),
+      push_subscribed: pushNotifications.isSubscribed,
     });
   };
 
@@ -89,19 +95,17 @@
   const handleNotification = (delivery: NotificationDelivery) => {
     z.wakeUp();
 
-    const shouldDisplayEphemeralFromStream =
-      isEphemeralNotificationData(delivery.data) && focus.value && !realtimeActivity.isUserIdle;
-    if (pushNotifications.isSubscribed && !shouldDisplayEphemeralFromStream) return;
-
-    if (focus.value && !realtimeActivity.isUserIdle) {
+    if (focus.value) {
       if (!notificationReadContext.isReading(delivery.readKeys)) {
         sendLocalNotification(delivery);
       }
       return;
     }
 
+    if (pushNotifications.isSubscribed) return;
+
     sendSystemNotification(delivery);
-    if (!focus.value) requestAttention();
+    requestAttention();
   };
 
   const reconcilePushNotifications = async () => {

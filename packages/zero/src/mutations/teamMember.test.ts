@@ -426,8 +426,8 @@ describe("[zero.client] teamMember.add", () => {
         expect(addedMember.memberId).toBe(FABIA_MEMBER_ID);
         expect(addedMember.role).toBe("member");
         expect(addedMember.disabled).toBe(false);
-        expect(addedMember.notificationMode).toBe("relevant");
-        expect(addedMember.subscribed).toBe(false);
+        expect(addedMember.notificationMode).toBe("all");
+        expect(addedMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -561,10 +561,10 @@ describe("[zero.client] teamMember.add", () => {
           },
           data: {
             disabled: true,
-            notificationMode: "all",
+            notificationMode: "relevant",
             notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
             notificationsMutedUntil: null,
-            subscribed: true,
+            subscribed: false,
           },
         });
 
@@ -608,10 +608,10 @@ describe("[zero.client] teamMember.add", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(reenabledMember.disabled).toBe(false);
-        expect(reenabledMember.notificationMode).toBe("all");
+        expect(reenabledMember.notificationMode).toBe("relevant");
         expect(reenabledMember.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
         expect(reenabledMember.notificationsMutedUntil).toBeNull();
-        expect(reenabledMember.subscribed).toBe(true);
+        expect(reenabledMember.subscribed).toBe(false);
         // Should keep the same team member record
         expect(reenabledMember.id).toBe(disabledMember.id);
       },
@@ -730,8 +730,8 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(fabiaMember.role).toBe("member");
         expect(fabiaMember.disabled).toBe(false);
-        expect(fabiaMember.notificationMode).toBe("relevant");
-        expect(fabiaMember.subscribed).toBe(false);
+        expect(fabiaMember.notificationMode).toBe("all");
+        expect(fabiaMember.subscribed).toBe(true);
 
         const austinMember = yield* db.teamMember
           .findFirst({
@@ -744,8 +744,8 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(austinMember.role).toBe("admin");
         expect(austinMember.disabled).toBe(false);
-        expect(austinMember.notificationMode).toBe("relevant");
-        expect(austinMember.subscribed).toBe(false);
+        expect(austinMember.notificationMode).toBe("all");
+        expect(austinMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -805,8 +805,10 @@ describe("[zero.client] teamMember.batchAdd", () => {
           data: {
             disabled: true,
             role: "member",
-            notificationMode: "all",
-            subscribed: true,
+            notificationMode: "relevant",
+            notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
+            notificationsMutedUntil: new Date("2030-01-08T00:00:00.000Z"),
+            subscribed: false,
           },
         });
 
@@ -836,8 +838,10 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(austinMember.disabled).toBe(false);
         expect(austinMember.role).toBe("admin");
-        expect(austinMember.notificationMode).toBe("all");
-        expect(austinMember.subscribed).toBe(true);
+        expect(austinMember.notificationMode).toBe("relevant");
+        expect(austinMember.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
+        expect(austinMember.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
+        expect(austinMember.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

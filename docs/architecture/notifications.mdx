@@ -27,6 +27,13 @@ flowchart LR
 | Undigested | Individual notification records that should not wait for a digest. |
 | Digested | Batched notification emails over a digest window. |
 
+## Circle membership defaults
+
+Application membership creation paths explicitly set `notificationMode: "all"` and `subscribed: true`
+for both public and private circles. This applies when a circle is created, when a member joins or is
+added, and when public-circle memberships are provisioned. Existing preferences remain unchanged when a
+disabled membership is reactivated or when a member rejoins a workspace.
+
 ## Registered handlers
 
 Notification definitions are registered in `apps/background-jobs/src/notificationsList.ts`:
@@ -85,14 +92,14 @@ returns idempotent success for missing, foreign, or already-read IDs, and queues
 after a successful unread update. Mark-read request failures are logged without blocking
 navigation. Ephemeral notifications skip the nonexistent-row request.
 
-The dashboard always mounts the fallback realtime stream. A tab with synchronized Push ignores
-stream events: the Service Worker owns display, and an actively focused dashboard receives no Push
-at all (the delivery worker's presence gate holds while the tab is visible, focused, and non-idle),
-so live unread UI is the notification. Devices without synchronized Push and ToDesktop use the
-fallback matrix with three outcomes: focused and active shows the in-app toast; focused and active
-while already reading that conversation shows nothing (the live unread UI is the signal); blurred
-or idle shows the page-created system notification, which web browsers show only while
-notification permission is granted.
+The dashboard always mounts the fallback realtime stream. Focused windows show in-app toasts,
+including when Push is subscribed, unless the matching conversation is already being read.
+Local toast routing does not switch to system notifications because input stopped. Separately,
+the server suppresses member-scoped Web Push only while the dashboard is visible, focused,
+stream-ready, and has received input within the last minute. Inactivity releases that suppression
+so an unattended focused window does not block mobile Push. Unfocused tabs with synchronized Push
+leave display to the Service Worker. Without synchronized Push, unfocused browsers and ToDesktop
+use page-created system notifications; web browsers require notification permission.
 
 On mount and whenever the dashboard regains focus, it enumerates its Service Worker notifications
 and sends their IDs to authenticated `PushRPC.ReconcilePushNotifications`. The backend checks rows

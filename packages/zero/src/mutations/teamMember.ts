@@ -200,8 +200,8 @@ export const teamMemberClientMutators = {
         createdAt,
         updatedAt: createdAt,
         disabled: false,
-        notificationMode: "relevant",
-        subscribed: false,
+        notificationMode: "all",
+        subscribed: true,
         lastSeenActivityId: team.latestActivityId,
       });
     }),
@@ -266,8 +266,8 @@ export const teamMemberClientMutators = {
           createdAt,
           updatedAt: createdAt,
           disabled: false,
-          notificationMode: "relevant",
-          subscribed: false,
+          notificationMode: "all",
+          subscribed: true,
           lastSeenActivityId: team.latestActivityId,
         });
       }

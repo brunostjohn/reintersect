@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FallbackNotificationStream from "$lib/components/ui/FallbackNotificationStream.svelte";
 
 const mocks = vi.hoisted(() => ({
+  capture: vi.fn(),
   closeBrowserNotificationsByIds: vi.fn(),
   closeNotification: vi.fn(),
   dockBounce: vi.fn(),
   focus: false,
   getBrowserNotificationIds: vi.fn<() => Promise<string[]>>(),
   goto: vi.fn(),
-  idle: false,
   isDesktop: false,
   isReading: false,
   lastBrowserNotification: undefined as { onclick: (() => void) | null } | undefined,
@@ -60,6 +60,7 @@ vi.mock("@todesktop/client-core", () => ({
   platform: { os: { getOSPlatform: () => "darwin" } },
 }));
 
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$lib/components/notifications/GlobalNotificationDisplay.svelte", () => ({
   default: {},
@@ -105,9 +106,6 @@ vi.mock("$lib/pushNotifications", () => ({
 }));
 vi.mock("$lib/realtimeActivity", () => ({
   useRealtimeActivity: () => ({
-    get isUserIdle() {
-      return mocks.idle;
-    },
     setNotificationStreamReady: mocks.setNotificationStreamReady,
   }),
 }));
@@ -129,6 +127,7 @@ class TestNotification {
 
 const notification = {
   id: "notification-1",
+  notificationType: "new-direct-message",
   readKeys: ["conversation::member-1"],
   redirectUrl: "/notifications/notification-1",
 };
@@ -141,7 +140,6 @@ const emitStreamEvent = (value: unknown) => {
 describe("FallbackNotificationStream", () => {
   beforeEach(() => {
     mocks.focus = false;
-    mocks.idle = false;
     mocks.isDesktop = false;
     mocks.isReading = false;
     mocks.lastBrowserNotification = undefined;
@@ -162,6 +160,7 @@ describe("FallbackNotificationStream", () => {
     cleanup();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("advertises focus delivery only while the notification stream is live", async () => {
@@ -175,7 +174,7 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(false);
   });
 
-  it("wakes Zero without displaying stream events while push is subscribed", async () => {
+  it("defers background display to Push and shows a toast after focus returns", async () => {
     mocks.pushSubscribed = true;
     render(FallbackNotificationStream);
     await tick();
@@ -184,9 +183,14 @@ describe("FallbackNotificationStream", () => {
     mocks.focus = true;
     emitStreamEvent(delivery);
 
-    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("notification_toast_presented", {
+      notification_id: "notification-1",
+      notification_type: "new-direct-message",
+      push_subscribed: true,
+    });
   });
 
   it("shows a focused ephemeral stream event while push is subscribed", async () => {
@@ -214,16 +218,17 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
-  it("leaves a focused idle ephemeral stream event to push delivery", async () => {
+  it("keeps quiet focused ephemeral activity on the in-app path", async () => {
+    vi.useFakeTimers();
     mocks.focus = true;
-    mocks.idle = true;
     mocks.pushSubscribed = true;
     render(FallbackNotificationStream);
     await tick();
 
+    vi.advanceTimersByTime(120_000);
     emitStreamEvent({ ...delivery, data: { ephemeral: true } });
 
-    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
@@ -243,6 +248,7 @@ describe("FallbackNotificationStream", () => {
   it("suppresses the in-app toast while reading the notification target", async () => {
     mocks.focus = true;
     mocks.isReading = true;
+    mocks.pushSubscribed = true;
     render(FallbackNotificationStream);
     await tick();
 
@@ -253,16 +259,17 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
-  it("sends a system notification when the focused tab is idle", async () => {
+  it("keeps quiet focused reading on the in-app path", async () => {
+    vi.useFakeTimers();
     mocks.focus = true;
-    mocks.idle = true;
     render(FallbackNotificationStream);
     await tick();
 
+    vi.advanceTimersByTime(120_000);
     emitStreamEvent(delivery);
 
-    expect(mocks.notification).toHaveBeenCalledOnce();
-    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledOnce();
   });
 
   it("wakes Zero after delivering a browser notification", async () => {
