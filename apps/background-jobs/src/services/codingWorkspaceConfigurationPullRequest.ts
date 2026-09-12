@@ -21,7 +21,13 @@ import { GithubCoding } from "#services/githubCoding";
 import { commitAttributionProperties } from "./codingCommitAnalytics";
 import { attributedCommitCommand, resolveCommitAttribution } from "./codingCommitAttribution";
 import { withAgentAttribution } from "./codingWorkspaceGit";
-import { fileChangeSet, hash, shellQuote, visibleErrorMessage } from "./codingWorkspaceHelpers";
+import {
+  fileChangeSet,
+  hash,
+  shellQuote,
+  storedPullRequestState,
+  visibleErrorMessage,
+} from "./codingWorkspaceHelpers";
 import { unpublishedCommits } from "./codingWorkspacePublication";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { type RepositoryOptions, SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
@@ -454,13 +460,14 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
           title: options.title,
           body: withAgentAttribution({ body: options.description, conversationId }),
           pullRequestNumber: record.pullRequestNumber,
+          publishedHeadSha,
         });
         yield* db.memberAgentConversationCodingConfigurationPullRequest.update({
           where: { id: record.id },
           data: {
             pullRequestNumber: pullRequest.number,
             pullRequestUrl: pullRequest.url,
-            pullRequestState: "draft",
+            pullRequestState: storedPullRequestState(pullRequest),
           },
         });
         yield* captureConfigurationPullRequest({
@@ -474,7 +481,7 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
         });
 
         return {
-          status: pullRequest.created ? "created" : "updated",
+          status: pullRequest.status,
           repository: pullRequest.repository,
           changes,
           pullRequest: {
@@ -482,9 +489,11 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
             number: pullRequest.number,
             title: pullRequest.title,
             url: pullRequest.url,
-            draft: true,
+            draft: pullRequest.draft,
+            state: pullRequest.state,
             branch: pullRequest.branch,
-            status: pullRequest.created ? "created" : "updated",
+            status: pullRequest.status,
+            previousNumber: pullRequest.previousNumber,
           },
         } satisfies WorkspaceConfigurationPullRequestResult;
       }),

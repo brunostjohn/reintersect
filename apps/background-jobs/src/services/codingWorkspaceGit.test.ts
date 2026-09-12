@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -49,7 +49,7 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
     },
   }) as unknown as VercelSandboxInstance;
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 const BOT_EMAIL = "123+reintersect-dev[bot]@users.noreply.github.com";
 
 const sandboxRow = {
@@ -82,33 +82,37 @@ const repositoryRow = {
   configurationOfferedAt: null,
 };
 
+const prismaLayer = (repository: Record<string, unknown> = repositoryRow) =>
+  Layer.succeed(PrismaService, {
+    memberAgentConversation: {
+      findFirst: () => Effect.succeed({ id: "conversation-1", memberId: "member-1" }),
+    },
+    member: {
+      findMany: () =>
+        Effect.succeed([
+          {
+            id: "member-1",
+            userId: "user-1",
+            user: { name: "Ada Lovelace", email: "ada@example.com" },
+            integrationConnections: [],
+          },
+        ]),
+    },
+    memberAgentConversationCodingSandbox: {
+      upsert: () => Effect.succeed(sandboxRow),
+      findUnique: () => Effect.succeed(sandboxRow),
+      findUniqueOrThrow: () => Effect.succeed(sandboxRow),
+    },
+    memberAgentConversationCodingRepository: {
+      findUnique: () => Effect.succeed(repository),
+      findMany: () => Effect.succeed([repository]),
+      update: () => Effect.succeed(repository),
+    },
+  } as unknown as PrismaService);
+
 const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
   Layer.mergeAll(
-    Layer.succeed(PrismaService, {
-      memberAgentConversation: {
-        findFirst: () => Effect.succeed({ id: "conversation-1", memberId: "member-1" }),
-      },
-      member: {
-        findMany: () =>
-          Effect.succeed([
-            {
-              id: "member-1",
-              userId: "user-1",
-              user: { name: "Ada Lovelace", email: "ada@example.com" },
-              integrationConnections: [],
-            },
-          ]),
-      },
-      memberAgentConversationCodingSandbox: {
-        upsert: () => Effect.succeed(sandboxRow),
-        findUnique: () => Effect.succeed(sandboxRow),
-        findUniqueOrThrow: () => Effect.succeed(sandboxRow),
-      },
-      memberAgentConversationCodingRepository: {
-        findUnique: () => Effect.succeed(repositoryRow),
-        findMany: () => Effect.succeed([repositoryRow]),
-      },
-    } as unknown as PrismaService),
+    prismaLayer(),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(commandSandbox(route, commands)),
     } as unknown as VercelSandbox),
@@ -119,6 +123,7 @@ const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
     Layer.succeed(GithubCoding, {
       accessRepository: () => Effect.succeed({}),
       agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+      sandboxCredential: () => Effect.succeed(Option.none()),
     } as unknown as GithubCoding),
     CodingSandboxRuntime.Unavailable,
     Layer.succeed(CodingWorkspaceCache, {
@@ -427,8 +432,10 @@ describe("repositoryPublicationIsCurrent", () => {
     pullRequestState: "draft",
   };
 
-  it("accepts a clean tree already published to an open draft", () => {
+  it("accepts a clean tree already published to a pull request in any state", () => {
     expect(repositoryPublicationIsCurrent(base)).toBe(true);
+    expect(repositoryPublicationIsCurrent({ ...base, pullRequestState: "open" })).toBe(true);
+    expect(repositoryPublicationIsCurrent({ ...base, pullRequestState: "merged" })).toBe(true);
   });
 
   it("accepts a clean tree still at the base revision", () => {
@@ -443,13 +450,12 @@ describe("repositoryPublicationIsCurrent", () => {
     ).toBe(true);
   });
 
-  it("rejects dirty trees, unpublished heads, and non-draft pull requests", () => {
+  it("rejects dirty trees, unpublished heads, and repositories without a pull request", () => {
     expect(repositoryPublicationIsCurrent({ ...base, status: " M src/a.ts" })).toBe(false);
     expect(repositoryPublicationIsCurrent({ ...base, publishedSourceHeadSha: "older-sha" })).toBe(
       false,
     );
     expect(repositoryPublicationIsCurrent({ ...base, pullRequestNumber: null })).toBe(false);
-    expect(repositoryPublicationIsCurrent({ ...base, pullRequestState: "open" })).toBe(false);
   });
 });
 
@@ -500,6 +506,66 @@ describe("salvage", () => {
       expect(commitCommand).toContain("GIT_AUTHOR_EMAIL='ada@example.com'");
       expect(commitCommand).toContain("GIT_COMMITTER_NAME='Reintersect Agent'");
       expect(commitCommand).toContain(`Co-authored-by: Reintersect Agent <${BOT_EMAIL}>`);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("submits the published branch tip for a merged pull request", () => {
+    const commands: Array<string> = [];
+    const submissions: Array<Record<string, unknown>> = [];
+    const mergedRepositoryRow = {
+      ...repositoryRow,
+      publishedHeadSha: "remote-head",
+      publishedSourceHeadSha: "head-sha",
+      pullRequestNumber: 42,
+      pullRequestUrl: "https://github.com/acme/widget/pull/42",
+      pullRequestState: "merged",
+    };
+    const layer = Layer.mergeAll(
+      workspaceLayer(
+        routed((command) => {
+          if (command.includes("git status --porcelain")) return { stdout: "" };
+          if (command.includes("git rev-parse HEAD")) return { stdout: "head-sha\n" };
+          if (command.includes("git rev-list")) return { stdout: "" };
+          return undefined;
+        }),
+        commands,
+      ),
+      prismaLayer(mergedRepositoryRow),
+      Layer.succeed(GithubCoding, {
+        accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+        agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        inspectDefaultBranch: () =>
+          Effect.succeed({ baseSha: "base-sha", configurationPresent: true }),
+        publishBranch: () => Effect.succeed("remote-head"),
+        submitDraftPullRequest: (options: Record<string, unknown>) =>
+          Effect.sync(() => {
+            submissions.push(options);
+
+            return {
+              repository: "acme/widget",
+              number: 42,
+              title: "Unfinished work on reintersect/fix-command-streaming",
+              url: "https://github.com/acme/widget/pull/42",
+              draft: false,
+              state: "merged",
+              branch: "reintersect/fix-command-streaming",
+              status: "updated",
+            };
+          }),
+      } as unknown as GithubCoding),
+    );
+
+    return Effect.gen(function* () {
+      yield* salvage();
+
+      expect(submissions).toHaveLength(1);
+      expect(submissions[0]).toMatchObject({
+        branch: "reintersect/fix-command-streaming",
+        pullRequestNumber: 42,
+        publishedHeadSha: "remote-head",
+      });
+      expect(commands.some((command) => command.includes("git commit"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 });

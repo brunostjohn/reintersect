@@ -762,6 +762,31 @@ describe("CodingToolActivity", () => {
     );
   });
 
+  it("labels an updated submission with the pull request state instead of Draft", () => {
+    const part = {
+      type: "tool-SubmitDraftPullRequest",
+      state: "output-available",
+      toolCallId: "pr-updated",
+      output: {
+        status: "updated",
+        repository: "reintersect/app",
+        number: 42,
+        title: "Add coding tools",
+        url: "https://github.com/reintersect/app/pull/42",
+        draft: false,
+        state: "open",
+        branch: "reintersect/add-coding-tools",
+      },
+    } satisfies CodingToolPart;
+
+    render(CodingToolActivity, {
+      props: { part, isLast: true, shimmer: false },
+    });
+
+    expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.queryByText("Draft")).toBeNull();
+  });
+
   it("spells out the state and check results of a pull request it checked", () => {
     const part = {
       type: "tool-CheckPullRequest",

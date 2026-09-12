@@ -47,9 +47,24 @@ interface RepositoryPublicationState {
 export const repositoryPublicationIsCurrent = (state: RepositoryPublicationState) =>
   state.status === "" &&
   (state.sourceHeadSha === state.baseSha ||
-    (state.sourceHeadSha === state.publishedSourceHeadSha &&
-      state.pullRequestNumber !== null &&
-      state.pullRequestState === "draft"));
+    (state.sourceHeadSha === state.publishedSourceHeadSha && state.pullRequestNumber !== null));
+
+export type PullRequestLifecycleState = "open" | "closed" | "merged";
+
+export const storedPullRequestState = ({
+  draft,
+  state,
+}: {
+  draft: boolean;
+  state: PullRequestLifecycleState;
+}) => (state === "open" && draft ? "draft" : state);
+
+export const pullRequestPresentation = (stored: string | null) => {
+  if (stored === "merged") return { draft: false, state: "merged" as const };
+  if (stored === "closed") return { draft: false, state: "closed" as const };
+
+  return { draft: stored !== "open", state: "open" as const };
+};
 
 const changeStatus = (created: boolean, deleted: boolean) => {
   if (created) return "created" as const;

@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -20,7 +20,7 @@ import { GithubCoding } from "#services/githubCoding";
 import { readFile } from "./codingWorkspaceFiles";
 import { filePath, regularFileSize } from "./codingWorkspacePaths";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 const MOUNTED_PATH = `${AGENT_ATTACHMENTS_MOUNT_PATH}/user-1/file-1-shot.png`;
 
 const sandboxRow = {
@@ -92,7 +92,9 @@ const makeFixture = ({
     Layer.succeed(CodingWorkspaceCache, {
       networkPolicy: "allow-all",
     } as unknown as CodingWorkspaceCache),
-    Layer.succeed(GithubCoding, {} as unknown as GithubCoding),
+    Layer.succeed(GithubCoding, {
+      sandboxCredential: () => Effect.succeed(Option.none()),
+    } as unknown as GithubCoding),
     CodingSandboxRuntime.Unavailable,
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),

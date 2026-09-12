@@ -54,6 +54,9 @@ export const installSystemPackagesCommand = (packages: ReadonlyArray<string>) =>
     `apt-get update && env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -- ${Array.dedupe(packages).map(shellQuote).join(" ")}`,
   );
 
+export const GIT_CREDENTIAL_HELPER_COMMAND =
+  "git config --global credential.https://github.com.helper '!gh auth git-credential'";
+
 export const START_DOCKER_COMMAND = [
   "if ! command -v docker >/dev/null 2>&1; then",
   withSystemPackageLock(

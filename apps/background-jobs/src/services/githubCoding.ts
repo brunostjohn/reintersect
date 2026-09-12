@@ -1,24 +1,25 @@
+import type { GithubInstallationPermission } from "@reintersect/effect/services/githubApp";
 import type { RepositorySummary } from "#ai/tools/coding/schemas";
+import type { SandboxGithubCredential } from "./codingWorkspaceTypes";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { readWorkspaceIntegration, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { mintInstallationToken } from "@reintersect/effect/services/githubApp";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
 import { Array, Effect, Option, Schema } from "effect";
 import {
-  CodingBranchRejectedError,
   CodingGithubUnavailableError,
-  CodingProtectedBranchError,
   CodingRepositoryNotFoundError,
 } from "#ai/tools/coding/errors";
-import { type GithubPublishBranchOptions, publishGitData } from "./githubCodingGitData";
 import {
-  configuredGithubAppBotIdentity,
-  readGithubPullRequest,
-  submitGithubDraft,
-} from "./githubCodingPullRequests";
-
-const GITHUB_API_BASE = "https://api.github.com";
-const GITHUB_API_VERSION = "2022-11-28";
+  assertBranchUnprotected,
+  assertBranchWritable,
+  selectConfigurationBranch as selectFreeConfigurationBranch,
+} from "./githubCodingBranches";
+import { type GithubPublishBranchOptions, publishGitData } from "./githubCodingGitData";
+import { readGithubPullRequest } from "./githubCodingPullRequestStatus";
+import { configuredGithubAppBotIdentity, submitGithubDraft } from "./githubCodingPullRequests";
+import { executeJson, GITHUB_API_BASE, headers } from "./githubCodingRequests";
 
 const RepositorySchema = Schema.Struct({
   id: Schema.Number,
@@ -32,11 +33,27 @@ const RepositorySchema = Schema.Struct({
 
 const BranchSchema = Schema.Struct({ commit: Schema.Struct({ sha: Schema.String }) });
 
-const headers = (accessToken: string) => ({
-  Accept: "application/vnd.github+json",
-  Authorization: `Bearer ${accessToken}`,
-  "X-GitHub-Api-Version": GITHUB_API_VERSION,
-});
+export const SANDBOX_GITHUB_PERMISSIONS: Readonly<Record<string, GithubInstallationPermission>> = {
+  actions: "write",
+  checks: "read",
+  contents: "read",
+  issues: "write",
+  metadata: "read",
+  pull_requests: "write",
+  statuses: "read",
+};
+
+export const SANDBOX_GITHUB_READ_PERMISSIONS: Readonly<
+  Record<string, GithubInstallationPermission>
+> = {
+  actions: "read",
+  checks: "read",
+  contents: "read",
+  issues: "read",
+  metadata: "read",
+  pull_requests: "read",
+  statuses: "read",
+};
 
 const githubFailure =
   (operation: string) =>
@@ -56,22 +73,6 @@ const githubFailure =
       ),
     );
 
-const executeJson = Effect.fn("githubCoding.executeJson")(function* <A, I, R>(options: {
-  readonly request: HttpClientRequest.HttpClientRequest;
-  readonly schema: Schema.Schema<A, I, R>;
-  readonly operation: string;
-}) {
-  const client = yield* HttpClient.HttpClient;
-
-  return yield* client
-    .execute(options.request)
-    .pipe(
-      Effect.andThen(HttpClientResponse.filterStatusOk),
-      Effect.andThen(HttpClientResponse.schemaBodyJson(options.schema)),
-      githubFailure(options.operation),
-    );
-});
-
 interface PullRequestOptions {
   readonly orgId: string;
   readonly repository: RepositorySummary;
@@ -79,6 +80,7 @@ interface PullRequestOptions {
   readonly title: string;
   readonly body: string;
   readonly pullRequestNumber: number | null;
+  readonly publishedHeadSha: string;
 }
 
 export class GithubCoding extends Effect.Service<GithubCoding>()(
@@ -122,6 +124,50 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
               : Effect.succeed(githubProviderSpecifics),
         });
       });
+
+      const sandboxCredential = Effect.fn("githubCoding.sandboxCredential")(
+        function* (options: {
+          readonly orgId: string;
+          readonly repositoryIds: ReadonlyArray<string>;
+        }) {
+          const { installationId } = yield* installation(options.orgId);
+
+          const repositoryIds = yield* Schema.decodeUnknown(Schema.Array(Schema.NumberFromString))(
+            options.repositoryIds,
+          ).pipe(Effect.orDie);
+          const minted = yield* Effect.if(Array.isEmptyReadonlyArray(repositoryIds), {
+            onTrue: () =>
+              mintInstallationToken(installationId, {
+                permissions: SANDBOX_GITHUB_READ_PERMISSIONS,
+              }),
+            onFalse: () =>
+              mintInstallationToken(installationId, {
+                permissions: SANDBOX_GITHUB_PERMISSIONS,
+                repositoryIds,
+              }),
+          }).pipe(Effect.provideService(HttpClient.HttpClient, services.client));
+
+          return Option.some<SandboxGithubCredential>({
+            accessToken: minted.accessToken,
+            expiresAt: minted.expiresAt,
+          });
+        },
+        (effect, options) =>
+          effect.pipe(
+            Effect.catchTags({
+              CodingGithubUnavailableError: (error) =>
+                Effect.logInfo("The sandbox GitHub credential is unavailable", {
+                  operation: error.operation,
+                  message: error.message,
+                }).pipe(Effect.as(Option.none<SandboxGithubCredential>())),
+              IntegrationAdapterError: (error) =>
+                Effect.logWarning("Could not mint the sandbox GitHub credential", {
+                  cause: error.cause._tag,
+                  scoped: !Array.isEmptyReadonlyArray(options.repositoryIds),
+                }).pipe(Effect.as(Option.none<SandboxGithubCredential>())),
+            }),
+          ),
+      );
 
       const listRepositories = Effect.fn("githubCoding.listRepositories")(function* (
         orgId: string,
@@ -190,60 +236,18 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         };
       });
 
-      const assertBranchWritable = Effect.fn("githubCoding.assertBranchWritable")(
-        function* (options: { readonly repository: RepositorySummary; readonly branch: string }) {
-          if (options.branch === options.repository.defaultBranch) {
-            return yield* new CodingProtectedBranchError({
-              branch: options.branch,
-              repository: options.repository.fullName,
-              message: "The default branch can only receive changes through a pull request.",
-            });
-          }
-
-          if (!/^reintersect\/[a-z0-9]+(?:-[a-z0-9]+){2,6}(?:-\d+)?$/.test(options.branch)) {
-            return yield* new CodingBranchRejectedError({
-              branch: options.branch,
-              message:
-                "Branch names must start with reintersect/ and use three to seven lowercase words joined by hyphens, like reintersect/add-search-filters.",
-            });
-          }
-        },
-      );
-
-      const assertBranchUnprotected = Effect.fn("githubCoding.assertBranchUnprotected")(
-        function* (options: {
-          readonly accessToken: string;
-          readonly repository: RepositorySummary;
-          readonly branch: string;
-        }) {
-          const rules = yield* executeJson({
-            request: HttpClientRequest.get(
-              `${GITHUB_API_BASE}/repos/${options.repository.fullName}/rules/branches/${encodeURIComponent(options.branch)}?per_page=100`,
-            ).pipe(HttpClientRequest.setHeaders(headers(options.accessToken))),
-            schema: Schema.Array(Schema.Struct({ type: Schema.String })),
-            operation: "check the branch protection rules",
-          }).pipe(Effect.provideService(HttpClient.HttpClient, services.client));
-          if (rules.length > 0) {
-            return yield* new CodingProtectedBranchError({
-              branch: options.branch,
-              repository: options.repository.fullName,
-              message: "A GitHub ruleset protects this branch.",
-            });
-          }
-        },
-      );
-
       const inspectDefaultBranch = Effect.fn("githubCoding.inspectDefaultBranch")(
         function* (options: { readonly orgId: string; readonly repositoryId: string }) {
           const access = yield* accessRepository(options);
           const repositoryPath = `${GITHUB_API_BASE}/repos/${access.repository.fullName}`;
           const branch = yield* executeJson({
+            client: services.client,
             request: HttpClientRequest.get(
               `${repositoryPath}/branches/${encodeURIComponent(access.repository.defaultBranch)}`,
             ).pipe(HttpClientRequest.setHeaders(headers(access.accessToken))),
             schema: BranchSchema,
             operation: "read the default branch",
-          }).pipe(Effect.provideService(HttpClient.HttpClient, services.client));
+          });
           const configuration = yield* services.client
             .execute(
               HttpClientRequest.get(
@@ -267,44 +271,19 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         },
       );
 
-      const selectConfigurationBranch = Effect.fn("githubCoding.selectConfigurationBranch")(
-        function* (options: {
-          readonly orgId: string;
-          readonly repositoryId: string;
-          readonly excludedBranches?: ReadonlyArray<string>;
-        }) {
-          const access = yield* accessRepository(options);
-          const excluded = new Set(options.excludedBranches ?? []);
-          const base = "reintersect/configure-agent-workspace";
-          const candidates = [
-            base,
-            ...globalThis.Array.from({ length: 99 }, (_, index) => `${base}-${index + 2}`),
-          ];
+      const selectConfigurationBranch = Effect.fn(function* (options: {
+        readonly orgId: string;
+        readonly repositoryId: string;
+        readonly excludedBranches?: ReadonlyArray<string>;
+      }) {
+        const access = yield* accessRepository(options);
 
-          for (const candidate of candidates) {
-            if (excluded.has(candidate)) continue;
-            const reference = yield* services.client
-              .execute(
-                HttpClientRequest.get(
-                  `${GITHUB_API_BASE}/repos/${access.repository.fullName}/git/ref/heads/${encodeURIComponent(candidate)}`,
-                ).pipe(HttpClientRequest.setHeaders(headers(access.accessToken))),
-              )
-              .pipe(githubFailure("check which branch names are free"));
-            if (reference.status === 404) return candidate;
-            if (reference.status !== 200) {
-              return yield* new CodingGithubUnavailableError({
-                operation: "check which branch names are free",
-                message: "GitHub couldn't check which branch names are free.",
-              });
-            }
-          }
-
-          return yield* new CodingBranchRejectedError({
-            branch: base,
-            message: "Every available setup branch name is already taken in this repository.",
-          });
-        },
-      );
+        return yield* selectFreeConfigurationBranch({
+          client: services.client,
+          access,
+          excludedBranches: options.excludedBranches,
+        });
+      });
 
       const submitDraftPullRequest = Effect.fn("githubCoding.submitDraftPullRequest")(function* (
         options: PullRequestOptions,
@@ -327,6 +306,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
           title: options.title,
           body: options.body,
           pullRequestNumber: options.pullRequestNumber,
+          publishedHeadSha: options.publishedHeadSha,
         });
       });
 
@@ -374,6 +354,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
           branch: options.branch,
         });
         yield* assertBranchUnprotected({
+          client: services.client,
           accessToken: access.accessToken,
           repository: access.repository,
           branch: options.branch,
@@ -401,6 +382,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         readPullRequest,
         submitDraftPullRequest,
         agentIdentity,
+        sandboxCredential,
       };
     }),
   },

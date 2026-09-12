@@ -2,7 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer, Redacted } from "effect";
-import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
+import {
+  CodingEnvironmentVariables,
+  type EffectiveEnvironment,
+  withSystemEnvironment,
+} from "./codingEnvironmentVariables";
 
 const variables = [
   {
@@ -154,4 +158,56 @@ describe("CodingEnvironmentVariables", () => {
       }),
     ),
   );
+});
+
+const configuredEnvironment: EffectiveEnvironment = {
+  names: ["GH_TOKEN", "SHARED_TOKEN"],
+  personalIncluded: true,
+  sensitiveEnvironment: { GH_TOKEN: "configured-token", SHARED_TOKEN: "supplied-value" },
+  sensitiveValues: ["configured-token", "supplied-value"],
+  values: { GH_TOKEN: "configured-token", SHARED_TOKEN: "supplied-value" },
+};
+
+const unrelatedEnvironment: EffectiveEnvironment = {
+  names: ["SHARED_TOKEN"],
+  personalIncluded: true,
+  sensitiveEnvironment: { SHARED_TOKEN: "supplied-value" },
+  sensitiveValues: ["supplied-value"],
+  values: { SHARED_TOKEN: "supplied-value" },
+};
+
+describe("withSystemEnvironment", () => {
+  it("keeps every system key out when a configured value already owns one of them", () => {
+    expect(
+      withSystemEnvironment(configuredEnvironment, {
+        GH_TOKEN: "system-token",
+        GITHUB_TOKEN: "system-token",
+      }),
+    ).toStrictEqual(configuredEnvironment);
+  });
+
+  it("injects the system credential when no configured key collides", () => {
+    const merged = withSystemEnvironment(unrelatedEnvironment, {
+      GH_TOKEN: "system-token",
+      GITHUB_TOKEN: "system-token",
+    });
+
+    expect(merged.values).toStrictEqual({
+      GH_TOKEN: "system-token",
+      GITHUB_TOKEN: "system-token",
+      SHARED_TOKEN: "supplied-value",
+    });
+    expect(merged.sensitiveEnvironment).toStrictEqual({
+      GH_TOKEN: "system-token",
+      GITHUB_TOKEN: "system-token",
+      SHARED_TOKEN: "supplied-value",
+    });
+    expect(merged.sensitiveValues).toStrictEqual(["supplied-value", "system-token"]);
+    expect(merged.names).toStrictEqual(["SHARED_TOKEN"]);
+    expect(merged.personalIncluded).toBe(true);
+  });
+
+  it("returns an equal environment when there is no system credential", () => {
+    expect(withSystemEnvironment(configuredEnvironment, {})).toStrictEqual(configuredEnvironment);
+  });
 });

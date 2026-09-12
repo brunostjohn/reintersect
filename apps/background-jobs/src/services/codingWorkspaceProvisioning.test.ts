@@ -9,6 +9,7 @@ import {
   withRepositoryToolchain,
 } from "./codingWorkspaceHelpers";
 import {
+  GIT_CREDENTIAL_HELPER_COMMAND,
   installSystemPackagesCommand,
   provisionToolCommand,
   START_DOCKER_COMMAND,
@@ -108,7 +109,9 @@ describe("coding workspace provisioning commands", () => {
     const command = installSystemPackagesCommand(["ripgrep", "libfoo=1.2", "ripgrep"]);
     execFileSync("sh", ["-n", "-c", command]);
     execFileSync("sh", ["-n", "-c", START_DOCKER_COMMAND]);
+    execFileSync("sh", ["-n", "-c", GIT_CREDENTIAL_HELPER_COMMAND]);
 
+    expect(GIT_CREDENTIAL_HELPER_COMMAND).toContain("gh auth git-credential");
     expect(command.match(/ripgrep/g)).toHaveLength(1);
     expect(command).toContain("flock --close --exclusive /run/lock/reintersect-apt.lock");
     expect(START_DOCKER_COMMAND).toContain(

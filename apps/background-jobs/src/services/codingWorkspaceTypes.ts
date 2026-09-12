@@ -1,6 +1,6 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
-import type { Ref } from "effect";
+import type { Effect, Option, Ref } from "effect";
 import { Context } from "effect";
 
 export const SANDBOX_WORKSPACE_DIR = "/vercel/sandbox";
@@ -8,9 +8,17 @@ export const SANDBOX_DISPLAY_DIR = "/reintersect/sandbox";
 export const OUTPUT_LIMIT = 64 * 1024;
 export const SETUP_STEP_RESULT_OUTPUT_LIMIT = 8 * 1024;
 
+export interface SandboxGithubCredential {
+  readonly accessToken: string;
+  readonly expiresAt: Date;
+}
+
 export interface CodingSandboxLease {
   readonly row: MemberAgentConversationCodingSandbox;
   readonly wrapper: VercelSandboxInstance;
+  readonly githubCredential: (
+    repositoryIds: ReadonlyArray<string>,
+  ) => Effect.Effect<Option.Option<SandboxGithubCredential>>;
 }
 
 export class CodingSandboxLeaseCache extends Context.Tag(

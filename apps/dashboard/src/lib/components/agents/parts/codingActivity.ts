@@ -124,9 +124,11 @@ export interface PullRequestOutput {
   number: number;
   title: string;
   url: string;
-  draft: true;
+  draft: boolean;
+  state?: "open" | "closed" | "merged";
   branch: string;
-  status?: "created" | "updated";
+  status?: "created" | "updated" | "recreated";
+  previousNumber?: number;
 }
 
 export interface PullRequestStatusOutput {
@@ -138,6 +140,7 @@ export interface PullRequestStatusOutput {
   draft: boolean;
   branch: string;
   localHeadPublished: boolean;
+  ownPullRequest?: boolean;
   mergeable?: boolean;
   mergeableState?: string;
   checks: {
@@ -146,15 +149,46 @@ export interface PullRequestStatusOutput {
     success: number;
     failure: number;
     pending: number;
-    failing: Array<{ name: string; conclusion: string; detailsUrl?: string }>;
+    failing: Array<{
+      name: string;
+      conclusion: string;
+      detailsUrl?: string;
+      summary?: string;
+      annotations?: Array<{
+        path: string;
+        startLine: number;
+        endLine: number;
+        level: string;
+        message: string;
+      }>;
+    }>;
   };
   reviews: {
     approved: number;
     changesRequested: number;
     commented: number;
-    latest: Array<{ author: string; state: string; submittedAt?: string }>;
+    latest: Array<{
+      author: string;
+      state: string;
+      submittedAt?: string;
+      body?: string;
+      url?: string;
+    }>;
   };
-  reviewComments: { count: number; truncated: boolean };
+  reviewComments: {
+    count: number;
+    truncated: boolean;
+    latest?: Array<{
+      id: number;
+      author: string;
+      path: string;
+      line?: number;
+      body: string;
+      inReplyToId?: number;
+      url: string;
+      createdAt: string;
+    }>;
+  };
 }
 
 export interface OpenedRepositoryOutput {

@@ -20,6 +20,10 @@
       "types": "./src/services/recentActivity/schema.ts",
       "default": "./src/services/recentActivity/schema.ts"
     },
+    "./services/githubApp": {
+      "types": "./src/services/workspaceIntegrations/adapters/github/app.ts",
+      "default": "./src/services/workspaceIntegrations/adapters/github/app.ts"
+    },
     "./services/githubRepositories": {
       "types": "./src/services/workspaceIntegrations/adapters/github/repositories.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/repositories.ts"

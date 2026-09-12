@@ -342,12 +342,14 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_pull_request_opened: CodingPullRequestProperties &
     CodingCommitAttributionProperties & {
       commits_published: number;
+      outcome: AgentCodingPullRequestOutcome;
       workspace_configuration_offered: boolean;
       salvage: boolean;
     };
   agent_coding_pull_request_updated: CodingPullRequestProperties &
     CodingCommitAttributionProperties & {
       commits_published: number;
+      outcome: AgentCodingPullRequestOutcome;
       salvage: boolean;
     };
   agent_coding_pull_request_merged: CodingPullRequestProperties;
@@ -553,6 +555,8 @@ interface CodingPullRequestProperties {
   repository_id: string;
   pull_request_number: number;
 }
+
+export type AgentCodingPullRequestOutcome = "created" | "updated" | "recreated";
 
 export type CodingCommandOutcome =
   | "completed"

@@ -439,6 +439,50 @@ describe("coding activity", () => {
     expect(getCodingActivityLabel(pending)).toBe("Opening a draft pull request…");
   });
 
+  it("labels a pull request a reviewer marked ready without the draft wording", () => {
+    const base = {
+      type: "tool-SubmitDraftPullRequest",
+      state: "output-available",
+      toolCallId: "pr",
+      output: { ...draftPullRequest, draft: false, state: "open", status: "updated" },
+    };
+    const updating = codingPart({ ...base, preliminary: true });
+    const updated = codingPart(base);
+
+    expect(getCodingActivityLabelParts(updating)).toEqual([
+      { kind: "text", text: "Updating pull request " },
+      { kind: "subject", text: "#42" },
+      { kind: "text", text: "…" },
+    ]);
+    expect(getCodingActivityLabel(updated)).toBe("Updated pull request #42: Add coding tools");
+  });
+
+  it("labels a draft opened after the previous pull request closed", () => {
+    const base = {
+      type: "tool-SubmitDraftPullRequest",
+      state: "output-available",
+      toolCallId: "pr",
+      output: {
+        ...draftPullRequest,
+        number: 43,
+        state: "open",
+        status: "recreated",
+        previousNumber: 42,
+      },
+    };
+    const opening = codingPart({ ...base, preliminary: true });
+    const opened = codingPart(base);
+
+    expect(getCodingActivityLabelParts(opening)).toEqual([
+      { kind: "text", text: "Opening new draft pull request " },
+      { kind: "subject", text: "#43" },
+      { kind: "text", text: "…" },
+    ]);
+    expect(getCodingActivityLabel(opened)).toBe(
+      "Opened new draft pull request #43: Add coding tools",
+    );
+  });
+
   it("reports an already configured workspace before reading the nested pull request", () => {
     const configured = codingPart({
       type: "tool-SubmitWorkspaceConfigurationPullRequest",

@@ -25,7 +25,10 @@ import {
   utf8Suffix,
 } from "#services/codingCommandOutput";
 import { COMMAND_RUNNER_PATH } from "#services/codingCommandRunner";
-import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import {
+  CodingEnvironmentVariables,
+  withSystemEnvironment,
+} from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import {
   resolveCommandCwd,
@@ -98,7 +101,8 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const runtime = yield* CodingSandboxRuntime;
   const { conversationId } = yield* CodingConversationContext;
 
-  const { row, wrapper } = yield* sandbox();
+  const lease = yield* sandbox();
+  const { row, wrapper } = lease;
 
   const opened =
     options.repositoryId === undefined
@@ -109,7 +113,19 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     : resolveCommandCwd(opened.repo.localPath, options.cwd);
   const commandRowId = createId();
   const includePersonal = yield* environmentVariables.personalAvailable(conversationId);
-  const environment = yield* environmentVariables.effective(options.env, includePersonal);
+  const configured = yield* environmentVariables.effective(options.env, includePersonal);
+  const openedRepositories = yield* db.memberAgentConversationCodingRepository.findMany({
+    where: { sandboxId: row.id },
+    select: { githubRepositoryId: true },
+  });
+  const githubCredential = yield* lease.githubCredential(
+    openedRepositories.map(({ githubRepositoryId }) => githubRepositoryId),
+  );
+  const environment = Option.match(githubCredential, {
+    onNone: () => configured,
+    onSome: ({ accessToken }) =>
+      withSystemEnvironment(configured, { GH_TOKEN: accessToken, GITHUB_TOKEN: accessToken }),
+  });
   const personalEnvironmentIncluded = includePersonal && environment.personalIncluded;
   const displayCwd = visibleRuntimeText(commandCwd);
   const encodedCommand = Buffer.from(

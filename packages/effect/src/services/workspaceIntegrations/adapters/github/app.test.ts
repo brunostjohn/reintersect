@@ -120,6 +120,71 @@ describe("installation API", () => {
         const method = input instanceof Request ? input.method : init?.method;
         expect(url).toBe("https://api.github.com/app/installations/991122/access_tokens");
         expect(method).toBe("POST");
+        expect((input instanceof Request ? input.body : init?.body) ?? null).toBeNull();
+      }),
+    ),
+  );
+
+  it.effect("narrows a minted token to the requested permissions", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ token: "ghs_scoped", expires_at: "2026-09-12T13:00:00Z" });
+
+        yield* mintInstallationToken("991122", {
+          permissions: { contents: "read", actions: "write" },
+        });
+
+        const [input, init] = fetchSpy.mock.calls[0] ?? [];
+        const method = input instanceof Request ? input.method : init?.method;
+        expect(method).toBe("POST");
+
+        const body = yield* Effect.promise(() =>
+          input instanceof Request ? input.clone().text() : new Response(init?.body).text(),
+        );
+        expect(JSON.parse(body)).toStrictEqual({
+          permissions: { contents: "read", actions: "write" },
+        });
+      }),
+    ),
+  );
+
+  it.effect("scopes a minted token to the requested repositories", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ token: "ghs_scoped", expires_at: "2026-09-12T13:00:00Z" });
+
+        yield* mintInstallationToken("991122", {
+          permissions: { contents: "read" },
+          repositoryIds: [123, 456],
+        });
+
+        const [input, init] = fetchSpy.mock.calls[0] ?? [];
+        const body = yield* Effect.promise(() =>
+          input instanceof Request ? input.clone().text() : new Response(init?.body).text(),
+        );
+        expect(JSON.parse(body)).toStrictEqual({
+          permissions: { contents: "read" },
+          repository_ids: [123, 456],
+        });
+      }),
+    ),
+  );
+
+  it.effect("sends no repository scope when the repository list is empty", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ token: "ghs_scoped", expires_at: "2026-09-12T13:00:00Z" });
+
+        yield* mintInstallationToken("991122", {
+          permissions: { contents: "read" },
+          repositoryIds: [],
+        });
+
+        const [input, init] = fetchSpy.mock.calls[0] ?? [];
+        const body = yield* Effect.promise(() =>
+          input instanceof Request ? input.clone().text() : new Response(init?.body).text(),
+        );
+        expect(JSON.parse(body)).toStrictEqual({ permissions: { contents: "read" } });
       }),
     ),
   );

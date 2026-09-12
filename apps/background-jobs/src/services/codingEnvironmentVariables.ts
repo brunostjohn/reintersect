@@ -13,6 +13,28 @@ const unavailable = () =>
     message: "The workspace's environment variables couldn't be read.",
   });
 
+export interface EffectiveEnvironment {
+  readonly names: ReadonlyArray<string>;
+  readonly personalIncluded: boolean;
+  readonly sensitiveEnvironment: Readonly<Record<string, string>>;
+  readonly sensitiveValues: ReadonlyArray<string>;
+  readonly values: Readonly<Record<string, string>>;
+}
+
+export const withSystemEnvironment = (
+  environment: EffectiveEnvironment,
+  system: Readonly<Record<string, string>>,
+): EffectiveEnvironment =>
+  Object.keys(system).some((key) => key in environment.values)
+    ? environment
+    : {
+        names: environment.names,
+        personalIncluded: environment.personalIncluded,
+        sensitiveEnvironment: { ...system, ...environment.sensitiveEnvironment },
+        sensitiveValues: [...new Set([...environment.sensitiveValues, ...Object.values(system)])],
+        values: { ...system, ...environment.values },
+      };
+
 export class CodingEnvironmentVariables extends Effect.Service<CodingEnvironmentVariables>()(
   "@reintersect/background-jobs/CodingEnvironmentVariables",
   {

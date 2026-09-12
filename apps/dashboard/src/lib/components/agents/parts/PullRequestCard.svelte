@@ -39,7 +39,9 @@
     pullRequest ?? status,
   );
   const stateLabel = $derived.by(() => {
-    if (pullRequest) return "Draft";
+    if (pullRequest) {
+      return pullRequest.draft ? "Draft" : PULL_REQUEST_STATES[pullRequest.state ?? "open"];
+    }
     if (!status) return;
 
     return status.draft ? "Draft" : PULL_REQUEST_STATES[status.state];

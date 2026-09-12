@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Deferred, Effect, Exit, Layer, Ref } from "effect";
+import { Deferred, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -18,7 +18,7 @@ import { CodingWorkspace } from "./codingWorkspace";
 import { diff, openRepository } from "./codingWorkspaceRepositories";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -135,6 +135,7 @@ const openFixture = (options: FixtureOptions = {}) => {
               installationId: "installation-1",
             });
       }),
+    sandboxCredential: () => Effect.succeed(Option.none()),
   } as unknown as GithubCoding;
   const accessCacheLayer =
     options.accessCache === undefined
@@ -445,7 +446,7 @@ it.effect("publishes the runner hash only after both concurrent file writes fini
     const written = yield* Ref.make<ReadonlyArray<string>>([]);
 
     const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\n",
+      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\n",
       writeFile: (path) =>
         Effect.gen(function* () {
           if (path.endsWith("command-runner.mjs")) {
@@ -473,7 +474,7 @@ it.effect("does not publish a runner hash after an interrupted file write", () =
   Effect.gen(function* () {
     const hashWritten = yield* Ref.make(false);
     const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\n",
+      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\n",
       writeFile: (path) => (path.endsWith(".hash") ? Ref.set(hashWritten, true) : Effect.interrupt),
     });
 
@@ -485,3 +486,52 @@ it.effect("does not publish a runner hash after an interrupted file write", () =
     expect(yield* Ref.get(hashWritten)).toBe(false);
   }),
 );
+
+describe("sandbox bootstrap", () => {
+  it.effect("installs each missing system package on its own", () => {
+    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=0\ngh=1\nhelper=0\n" });
+
+    return Effect.gen(function* () {
+      yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      const installs = fixture.commands.filter((command) => command.includes("apt-get install"));
+      expect(installs).toHaveLength(1);
+      expect(installs[0]).toContain("'gh'");
+      expect(installs[0]).not.toContain("ripgrep");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("issues one install command per missing package", () => {
+    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=1\ngh=1\nhelper=0\n" });
+
+    return Effect.gen(function* () {
+      yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      const installs = fixture.commands.filter((command) => command.includes("apt-get install"));
+      expect(installs).toHaveLength(2);
+      expect(installs.some((command) => command.includes("'ripgrep'"))).toBe(true);
+      expect(installs.some((command) => command.includes("'gh'"))).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("probes for the GitHub CLI and its git credential helper", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      const probe = fixture.commands.find((command) => command.includes("runner=$?"));
+      expect(probe).toContain("command -v gh");
+      expect(probe).toContain("gh auth git-credential");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+});

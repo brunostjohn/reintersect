@@ -5,7 +5,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Duration, Effect, Option, Ref } from "effect";
+import { Array, Duration, Effect, Option, Order, pipe, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import {
@@ -24,7 +24,10 @@ import {
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
-import { installSystemPackagesCommand } from "#services/codingWorkspaceProvisioning";
+import {
+  GIT_CREDENTIAL_HELPER_COMMAND,
+  installSystemPackagesCommand,
+} from "#services/codingWorkspaceProvisioning";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
@@ -36,6 +39,9 @@ import {
 } from "./codingWorkspaceTypes";
 
 const CODING_SANDBOX_SESSION_TIMEOUT = Duration.minutes(35);
+
+const credentialKey = (repositoryIds: ReadonlyArray<string>) =>
+  pipe(repositoryIds, Array.dedupe, Array.sort(Order.string), Array.join(","));
 
 const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositories")(function* (
   sandboxId: string,
@@ -148,6 +154,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const vercel = yield* VercelSandbox;
   const environmentVariables = yield* CodingEnvironmentVariables;
   const setup = yield* CodingWorkspaceSetup;
+  const github = yield* GithubCoding;
   const attachments = yield* Effect.serviceOption(CodingWorkspaceAttachments);
   const { conversationId } = yield* CodingConversationContext;
   const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
@@ -217,7 +224,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const runnerBundleHash = hash(`${COMMAND_RUNNER_SOURCE}${COMMAND_INPUT_SOURCE}`).slice(0, 32);
   const probe = yield* wrapper
     .executeCommand({
-      command: `test -f ${shellQuote(COMMAND_RUNNER_PATH)}; echo "runner=$?"; mkdir -p -- ${shellQuote(`${SANDBOX_WORKSPACE_DIR}/repositories`)} ${shellQuote(COMMAND_RUNTIME_DIR)} && { test "$(cat ${shellQuote(COMMAND_RUNNER_HASH_PATH)} 2>/dev/null)" = ${shellQuote(runnerBundleHash)}; echo "current=$?"; command -v rg >/dev/null 2>&1; echo "rg=$?"; }`,
+      command: `test -f ${shellQuote(COMMAND_RUNNER_PATH)}; echo "runner=$?"; mkdir -p -- ${shellQuote(`${SANDBOX_WORKSPACE_DIR}/repositories`)} ${shellQuote(COMMAND_RUNTIME_DIR)} && { test "$(cat ${shellQuote(COMMAND_RUNNER_HASH_PATH)} 2>/dev/null)" = ${shellQuote(runnerBundleHash)}; echo "current=$?"; command -v rg >/dev/null 2>&1; echo "rg=$?"; command -v gh >/dev/null 2>&1; echo "gh=$?"; ${GIT_CREDENTIAL_HELPER_COMMAND} >/dev/null 2>&1; echo "helper=$?"; }`,
     })
     .pipe(environmentFailure("check its own state"));
   if (probe.exitCode !== 0) {
@@ -228,6 +235,8 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const runnerPresent = /(?:^|\n)runner=0(?:\n|$)/.test(probe.stdout);
   const runnerCurrent = /(?:^|\n)current=0(?:\n|$)/.test(probe.stdout);
   const searchToolPresent = /(?:^|\n)rg=0(?:\n|$)/.test(probe.stdout);
+  const githubCliPresent = /(?:^|\n)gh=0(?:\n|$)/.test(probe.stdout);
+  const credentialHelperConfigured = /(?:^|\n)helper=0(?:\n|$)/.test(probe.stdout);
   const rebuilt = row.leaseCommittedAt !== null && !runnerPresent;
   yield* Effect.all(
     [
@@ -241,15 +250,24 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
     ),
     Effect.unless(() => runnerCurrent),
   );
-  yield* wrapper
-    .executeCommand({
-      command: installSystemPackagesCommand(["ripgrep"]),
-      timeoutMs: 120_000,
-    })
-    .pipe(
-      Effect.ignore,
-      Effect.unless(() => searchToolPresent),
-    );
+  const missingPackages = Array.filterMap(
+    [
+      { name: "ripgrep", present: searchToolPresent },
+      { name: "gh", present: githubCliPresent },
+    ],
+    ({ name, present }) => (present ? Option.none() : Option.some(name)),
+  );
+  yield* Effect.forEach(
+    missingPackages,
+    (name) =>
+      wrapper
+        .executeCommand({ command: installSystemPackagesCommand([name]), timeoutMs: 120_000 })
+        .pipe(Effect.ignore),
+    { discard: true },
+  );
+  yield* Effect.logWarning("The sandbox git credential helper could not be configured").pipe(
+    Effect.unless(() => credentialHelperConfigured),
+  );
 
   const scheduling = yield* Effect.serviceOption(CodingRuntimeScheduling);
   const personalEnvironmentAvailable =
@@ -313,7 +331,14 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const currentRow = yield* db.memberAgentConversationCodingSandbox
     .findUniqueOrThrow({ where: { id: row.id } })
     .pipe(environmentFailure("confirm it is ready"));
-  const lease: CodingSandboxLease = { row: currentRow, wrapper };
+  const mintCredential = yield* Effect.cachedFunction((key: string) =>
+    github
+      .sandboxCredential({ orgId, repositoryIds: key === "" ? [] : key.split(",") })
+      .pipe(Effect.uninterruptible),
+  );
+  const githubCredential = (repositoryIds: ReadonlyArray<string>) =>
+    mintCredential(credentialKey(repositoryIds));
+  const lease: CodingSandboxLease = { row: currentRow, wrapper, githubCredential };
   yield* Option.match(leaseCache, {
     onNone: () => Effect.void,
     onSome: (leases) =>

@@ -13,7 +13,11 @@ import { WORKSPACE_CONFIGURATION_FILENAME } from "#services/codingWorkspaceConfi
 import { GithubCoding } from "#services/githubCoding";
 import { commitAttributionProperties } from "./codingCommitAnalytics";
 import { attributedCommitCommand, resolveCommitAttribution } from "./codingCommitAttribution";
-import { repositoryPublicationIsCurrent, visibleErrorMessage } from "./codingWorkspaceHelpers";
+import {
+  repositoryPublicationIsCurrent,
+  storedPullRequestState,
+  visibleErrorMessage,
+} from "./codingWorkspaceHelpers";
 import { CONVENTIONAL_COMMIT_PATTERN, unpublishedCommits } from "./codingWorkspacePublication";
 import { repository } from "./codingWorkspaceRepositories";
 
@@ -210,7 +214,7 @@ export const commit = Effect.fn("codingWorkspace.commit")(function* (
 });
 
 interface CapturePullRequestOptions {
-  readonly created: boolean;
+  readonly outcome: "created" | "updated" | "recreated";
   readonly conversationId: string;
   readonly repositoryId: string;
   readonly repositoryFullName: string;
@@ -234,11 +238,13 @@ const capturePullRequestPublication = Effect.fn("codingWorkspace.capturePullRequ
       pull_request_number: options.pullRequestNumber,
       commits_published: options.commits.length,
       ...commitAttributionProperties(options.commits),
+      outcome: options.outcome,
       salvage: options.salvage,
     };
 
-    yield* Effect.if(options.created, {
-      onTrue: () =>
+    yield* Effect.if(options.outcome === "updated", {
+      onTrue: () => session.capture("agent_coding_pull_request_updated", shared),
+      onFalse: () =>
         Clock.currentTimeMillis.pipe(
           Effect.flatMap((now) =>
             session.capture("agent_coding_pull_request_opened", {
@@ -249,7 +255,6 @@ const capturePullRequestPublication = Effect.fn("codingWorkspace.capturePullRequ
             }),
           ),
         ),
-      onFalse: () => session.capture("agent_coding_pull_request_updated", shared),
     });
   },
   Effect.catchAllCause((cause) =>
@@ -319,8 +324,10 @@ export const submitDraftPullRequest = Effect.fn("codingWorkspace.submitDraftPull
       title: options.title,
       body: withAgentAttribution({ body: options.body, conversationId }),
       pullRequestNumber: opened.repo.pullRequestNumber,
+      publishedHeadSha,
     });
-    const configurationOffer = result.created && !configurationBase.configurationPresent;
+    const configurationOffer =
+      result.status === "created" && !configurationBase.configurationPresent;
     const configurationOfferedAt = configurationOffer
       ? new Date(yield* Clock.currentTimeMillis)
       : undefined;
@@ -329,12 +336,12 @@ export const submitDraftPullRequest = Effect.fn("codingWorkspace.submitDraftPull
       data: {
         pullRequestNumber: result.number,
         pullRequestUrl: result.url,
-        pullRequestState: "draft",
+        pullRequestState: storedPullRequestState(result),
         ...(configurationOfferedAt !== undefined && { configurationOfferedAt }),
       },
     });
     yield* capturePullRequestPublication({
-      created: result.created,
+      outcome: result.status,
       conversationId,
       repositoryId: options.repositoryId,
       repositoryFullName: result.repository,
@@ -351,9 +358,11 @@ export const submitDraftPullRequest = Effect.fn("codingWorkspace.submitDraftPull
       number: result.number,
       title: result.title,
       url: result.url,
-      draft: true,
+      draft: result.draft,
+      state: result.state,
       branch: result.branch,
-      status: result.created ? "created" : "updated",
+      status: result.status,
+      previousNumber: result.previousNumber,
       workspaceConfigurationOffer: configurationOffer
         ? { repositoryId: options.repositoryId, path: WORKSPACE_CONFIGURATION_FILENAME }
         : undefined,

@@ -1,10 +1,29 @@
 import type { GithubTreeEntry } from "./githubCodingGitData";
+import { Buffer } from "node:buffer";
+import { generateKeyPairSync } from "node:crypto";
 import { HttpBody, HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { ConfigProvider, type Context, Effect, Layer } from "effect";
-import { GithubCoding } from "./githubCoding";
+import { ConfigProvider, type Context, Effect, Layer, Option } from "effect";
+import {
+  GithubCoding,
+  SANDBOX_GITHUB_PERMISSIONS,
+  SANDBOX_GITHUB_READ_PERMISSIONS,
+} from "./githubCoding";
+import {
+  ANNOTATION_LIMIT,
+  ANNOTATION_MESSAGE_CHAR_LIMIT,
+  BODY_CHAR_LIMIT,
+  LATEST_REVIEW_COMMENT_LIMIT,
+} from "./githubCodingPullRequestSchemas";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+
+const APP_PRIVATE_KEY = Buffer.from(
+  privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
+  "utf8",
+).toString("base64");
 
 const repository = {
   repositoryId: "123",
@@ -22,7 +41,7 @@ const pullRequest = (overrides: Record<string, unknown> = {}) => ({
   draft: true,
   state: "open",
   user: { id: 515_151, login: "reintersect-dev[bot]" },
-  head: { ref: "reintersect/fix-command-streaming" },
+  head: { ref: "reintersect/fix-command-streaming", sha: "previous-remote-head" },
   base: { ref: "main" },
   ...overrides,
 });
@@ -53,8 +72,19 @@ const requestBody = (
   return jsonBody(request as HttpClientRequest.HttpClientRequest);
 };
 
+interface PullRequestStatusFixture {
+  readonly detail?: Record<string, unknown>;
+  readonly checkRuns?: ReadonlyArray<Record<string, unknown>>;
+  readonly statuses?: ReadonlyArray<Record<string, unknown>>;
+  readonly reviews?: ReadonlyArray<Record<string, unknown>>;
+  readonly comments?: ReadonlyArray<Record<string, unknown>>;
+  readonly annotations?: ReadonlyArray<Record<string, unknown>>;
+  readonly annotationsMissing?: boolean;
+}
+
 interface GithubResponseOptions {
   readonly branchExists?: boolean;
+  readonly pullRequestStatus?: PullRequestStatusFixture;
   readonly configurationPresent?: boolean;
   readonly existingDrafts?: ReadonlyArray<Record<string, unknown>>;
   readonly baseTreeEntries?: ReadonlyArray<Record<string, unknown>>;
@@ -62,13 +92,59 @@ interface GithubResponseOptions {
   readonly publishedTreeEntries?: ReadonlyArray<Record<string, unknown>>;
   readonly remoteHeadSha?: string;
   readonly remoteCommit?: Record<string, unknown>;
+  readonly createdPullRequest?: Record<string, unknown>;
   readonly createdPullRequestUserId?: number;
   readonly protectedRules?: ReadonlyArray<{ readonly type: string }>;
   readonly treeShas?: ReadonlyArray<string>;
+  readonly mintStatus?: number;
+}
+
+interface TestLayerOptions extends GithubResponseOptions {
+  readonly integrationMissing?: boolean;
 }
 
 const isPost = (method: string, suffix: string) => (request: HttpClientRequest.HttpClientRequest) =>
   request.method === method && request.url.endsWith(suffix);
+
+const PULL_REQUEST_DETAIL = {
+  number: 42,
+  title: "Existing work",
+  html_url: "https://github.com/acme/widget/pull/42",
+  draft: true,
+  state: "open",
+  mergeable: true,
+  mergeable_state: "clean",
+  updated_at: "2026-09-10T12:00:00Z",
+  head: { ref: "reintersect/fix-command-streaming", sha: "head-sha" },
+};
+
+const pullRequestStatusResponse = (
+  request: HttpClientRequest.HttpClientRequest,
+  fixture: PullRequestStatusFixture,
+) => {
+  if (request.method === "GET" && request.url.endsWith("/pulls/42")) {
+    return jsonResponse(request, { ...PULL_REQUEST_DETAIL, ...fixture.detail });
+  }
+  if (request.url.includes("/check-runs/") && request.url.includes("/annotations")) {
+    return fixture.annotationsMissing === true
+      ? HttpClientResponse.fromWeb(request, new Response("{}", { status: 404 }))
+      : jsonResponse(request, fixture.annotations ?? []);
+  }
+  if (request.url.includes("/check-runs?")) {
+    return jsonResponse(request, { check_runs: fixture.checkRuns ?? [] });
+  }
+  if (request.url.endsWith("/status")) {
+    return jsonResponse(request, { statuses: fixture.statuses ?? [] });
+  }
+  if (request.url.includes("/pulls/42/reviews")) {
+    return jsonResponse(request, fixture.reviews ?? []);
+  }
+  if (request.url.includes("/pulls/42/comments")) {
+    return jsonResponse(request, fixture.comments ?? []);
+  }
+
+  return undefined;
+};
 
 const githubResponse = (
   request: HttpClientRequest.HttpClientRequest,
@@ -78,6 +154,21 @@ const githubResponse = (
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one static test transport keeps request ordering explicit
 ) => {
   const requestCount = requests.length;
+  if (options.pullRequestStatus !== undefined) {
+    const status = pullRequestStatusResponse(request, options.pullRequestStatus);
+    if (status !== undefined) return status;
+  }
+  if (request.url.endsWith("/access_tokens")) {
+    return options.mintStatus === undefined
+      ? jsonResponse(request, { token: "ghs_sandbox", expires_at: "2026-09-12T13:00:00Z" })
+      : HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ message: "GitHub rejected the permissions." }), {
+            status: options.mintStatus,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+  }
   if (request.url.endsWith("/apps/reintersect-dev")) {
     return jsonResponse(request, { id: 424_242, slug: "reintersect-dev" });
   }
@@ -198,26 +289,24 @@ const githubResponse = (
     });
   }
 
-  const responsePullRequest =
-    request.method === "POST" &&
-    request.url.endsWith("/pulls") &&
-    options.createdPullRequestUserId !== undefined
-      ? {
-          ...existingPullRequest,
-          user: {
-            id: options.createdPullRequestUserId,
-            login: "different-app[bot]",
-          },
-        }
-      : existingPullRequest;
+  if (!(request.method === "POST" && request.url.endsWith("/pulls"))) {
+    return jsonResponse(request, existingPullRequest);
+  }
 
-  return jsonResponse(request, responsePullRequest);
+  const created = options.createdPullRequest ?? existingPullRequest;
+
+  return jsonResponse(
+    request,
+    options.createdPullRequestUserId === undefined
+      ? created
+      : { ...created, user: { id: options.createdPullRequestUserId, login: "different-app[bot]" } },
+  );
 };
 
 const testLayer = (
   existingPullRequest: Record<string, unknown>,
   requests: Array<HttpClientRequest.HttpClientRequest> = [],
-  options: GithubResponseOptions = {},
+  options: TestLayerOptions = {},
 ) => {
   const http = HttpClient.make((request: HttpClientRequest.HttpClientRequest) => {
     requests.push(request);
@@ -232,16 +321,18 @@ const testLayer = (
         Layer.succeed(PrismaService, {
           workspaceIntegration: {
             findUnique: () =>
-              Effect.succeed({
-                status: "Active",
-                githubProviderSpecifics: {
-                  installationId: "installation-1",
-                  accessToken: "test-token",
-                  expiresAt: null,
-                  suspendedAt: null,
-                  revokedAt: null,
-                },
-              }),
+              options.integrationMissing
+                ? Effect.succeed(null)
+                : Effect.succeed({
+                    status: "Active",
+                    githubProviderSpecifics: {
+                      installationId: "installation-1",
+                      accessToken: "test-token",
+                      expiresAt: null,
+                      suspendedAt: null,
+                      revokedAt: null,
+                    },
+                  }),
           },
         } as unknown as PrismaService),
         Layer.succeed(WorkspaceIntegrations, {
@@ -251,7 +342,13 @@ const testLayer = (
     ),
     Layer.provide(
       Layer.setConfigProvider(
-        ConfigProvider.fromMap(new Map([["GITHUB_APP_SLUG", "reintersect-dev"]])),
+        ConfigProvider.fromMap(
+          new Map([
+            ["GITHUB_APP_SLUG", "reintersect-dev"],
+            ["GITHUB_APP_ID", "424242"],
+            ["GITHUB_APP_PRIVATE_KEY", APP_PRIVATE_KEY],
+          ]),
+        ),
       ),
     ),
   );
@@ -295,7 +392,16 @@ const publishOptions = {
   baseSha: "base-sha",
 } as const;
 
-const submitExisting = (existing: Record<string, unknown>) =>
+const isStoredPatch = ({ method, url }: HttpClientRequest.HttpClientRequest) =>
+  method === "PATCH" && url.endsWith("/pulls/42");
+
+interface SubmitStoredOptions {
+  readonly publishedHeadSha?: string;
+  readonly requests?: Array<HttpClientRequest.HttpClientRequest>;
+  readonly transport?: TestLayerOptions;
+}
+
+const submitStored = (existing: Record<string, unknown>, options: SubmitStoredOptions = {}) =>
   Effect.gen(function* () {
     const github = yield* GithubCoding;
 
@@ -306,8 +412,23 @@ const submitExisting = (existing: Record<string, unknown>) =>
       title: "Fix command streaming",
       body: "Keeps command output visible while a turn is running.",
       pullRequestNumber: 42,
+      publishedHeadSha: options.publishedHeadSha ?? "previous-remote-head",
     });
-  }).pipe(Effect.provide(testLayer(existing)), Effect.flip);
+  }).pipe(Effect.provide(testLayer(existing, options.requests, options.transport)));
+
+const submitExisting = (existing: Record<string, unknown>) =>
+  submitStored(existing).pipe(Effect.flip);
+
+const behindClosedPullRequest = pullRequest({
+  state: "closed",
+  head: { ref: "reintersect/fix-command-streaming", sha: "older-head" },
+});
+
+const labelledHead = {
+  ref: "reintersect/fix-command-streaming",
+  sha: "previous-remote-head",
+  label: "acme:reintersect/fix-command-streaming",
+};
 
 describe("GithubCoding", () => {
   it.effect("resolves the configured GitHub App bot identity for commits", () => {
@@ -433,53 +554,155 @@ describe("GithubCoding", () => {
     ),
   );
 
-  it.effect("rejects a non-draft stored pull request", () =>
-    submitExisting(pullRequest({ draft: false })).pipe(
-      Effect.tap((error) =>
+  it.effect("updates a stored pull request a reviewer marked ready", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(pullRequest({ draft: false }), { requests }).pipe(
+      Effect.tap((result) =>
         Effect.sync(() => {
-          expect(error).toMatchObject({
-            _tag: "CodingGithubUnavailableError",
-            operation: "update the draft pull request",
+          expect(result).toMatchObject({ number: 42, draft: false, state: "open" });
+          expect(result.status).toBe("updated");
+          expect(requestBody(requests, isStoredPatch)).toStrictEqual({
+            title: "Fix command streaming",
+            body: "Keeps command output visible while a turn is running.",
           });
+          expect(requests.some(isPost("POST", "/pulls"))).toBe(false);
         }),
       ),
-    ),
-  );
+    );
+  });
+
+  it.effect("keeps a stored pull request that a reviewer retargeted at another base", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(pullRequest({ base: { ref: "develop" } }), { requests }).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          expect(result.status).toBe("updated");
+          expect(requestBody(requests, isStoredPatch)).toStrictEqual({
+            title: "Fix command streaming",
+            body: "Keeps command output visible while a turn is running.",
+          });
+          expect(requests.some(isPost("POST", "/pulls"))).toBe(false);
+        }),
+      ),
+    );
+  });
 
   it.effect("rejects a stored pull request on another branch", () =>
-    submitExisting(pullRequest({ head: { ref: "reintersect/another-task" } })).pipe(
+    submitExisting(
+      pullRequest({ head: { ref: "reintersect/another-task", sha: "previous-remote-head" } }),
+    ).pipe(
       Effect.tap((error) =>
         Effect.sync(() => {
           expect(error).toMatchObject({
             _tag: "CodingGithubUnavailableError",
-            operation: "update the draft pull request",
+            operation: "update the pull request",
           });
         }),
       ),
     ),
   );
 
-  it.effect("rejects a stored pull request targeting another base branch", () =>
-    submitExisting(pullRequest({ base: { ref: "develop" } })).pipe(
-      Effect.tap((error) =>
+  it.effect("opens a new draft when a closed pull request's head is behind the branch tip", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(behindClosedPullRequest, {
+      requests,
+      transport: { createdPullRequest: pullRequest({ number: 43 }) },
+    }).pipe(
+      Effect.tap((result) =>
         Effect.sync(() => {
-          expect(error).toMatchObject({
-            _tag: "CodingGithubUnavailableError",
-            operation: "update the draft pull request",
-          });
+          expect(result).toMatchObject({ number: 43, status: "recreated", previousNumber: 42 });
+          expect(requestBody(requests, isPost("POST", "/pulls"))).toMatchObject({ draft: true });
+          expect(requests.some(isStoredPatch)).toBe(false);
         }),
       ),
-    ),
-  );
+    );
+  });
+
+  it.effect("recreates on a retry after a failed create", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const failure = yield* submitStored(behindClosedPullRequest, {
+        transport: {
+          createdPullRequest: pullRequest({ number: 43 }),
+          createdPullRequestUserId: 999,
+        },
+      }).pipe(Effect.flip);
+
+      expect({ ...failure }).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "verify the draft pull request creator",
+      });
+
+      const result = yield* submitStored(behindClosedPullRequest, {
+        requests,
+        transport: { createdPullRequest: pullRequest({ number: 43 }) },
+      });
+
+      expect(result).toMatchObject({ number: 43, status: "recreated", previousNumber: 42 });
+      expect(requests.some(isStoredPatch)).toBe(false);
+    });
+  });
+
+  it.effect("leaves a closed pull request untouched when its head matches the branch tip", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(pullRequest({ state: "closed" }), { requests }).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          expect(result).toMatchObject({ number: 42, status: "updated", state: "closed" });
+          expect(requests.some(isStoredPatch)).toBe(false);
+          expect(requests.some(isPost("POST", "/pulls"))).toBe(false);
+        }),
+      ),
+    );
+  });
+
+  it.effect("leaves a merged pull request untouched when its head matches the branch tip", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(pullRequest({ state: "closed", merged: true }), { requests }).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          expect(result).toMatchObject({ number: 42, status: "updated", state: "merged" });
+          expect(requests.some(isStoredPatch)).toBe(false);
+          expect(requests.some(isPost("POST", "/pulls"))).toBe(false);
+        }),
+      ),
+    );
+  });
+
+  it.effect("opens a new draft when a merged pull request's head is behind the branch tip", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return submitStored(
+      pullRequest({
+        state: "closed",
+        merged: true,
+        head: { ref: "reintersect/fix-command-streaming", sha: "older-head" },
+      }),
+      { requests, transport: { createdPullRequest: pullRequest({ number: 43 }) } },
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          expect(result).toMatchObject({
+            number: 43,
+            status: "recreated",
+            previousNumber: 42,
+            state: "open",
+          });
+          expect(requests.some(isPost("POST", "/pulls"))).toBe(true);
+        }),
+      ),
+    );
+  });
 
   it.effect("discovers and updates an existing exact draft pull request", () => {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
-    const existingDraft = pullRequest({
-      head: {
-        ref: "reintersect/fix-command-streaming",
-        label: "acme:reintersect/fix-command-streaming",
-      },
-    });
+    const existingDraft = pullRequest({ head: labelledHead });
 
     return Effect.gen(function* () {
       const github = yield* GithubCoding;
@@ -490,13 +713,12 @@ describe("GithubCoding", () => {
         title: "Fix command streaming",
         body: "Updates the recovered draft.",
         pullRequestNumber: null,
+        publishedHeadSha: "previous-remote-head",
       });
 
       expect(result.number).toBe(42);
-      expect(result.created).toBe(false);
-      expect(
-        requests.some(({ method, url }) => method === "PATCH" && url.endsWith("/pulls/42")),
-      ).toBe(true);
+      expect(result.status).toBe("updated");
+      expect(requests.some(isStoredPatch)).toBe(true);
       expect(requests.some(({ method, url }) => method === "POST" && url.endsWith("/pulls"))).toBe(
         false,
       );
@@ -512,6 +734,29 @@ describe("GithubCoding", () => {
     );
   });
 
+  it.effect("discovers an open pull request a reviewer readied and retargeted", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+    const readied = pullRequest({ draft: false, head: labelledHead, base: { ref: "develop" } });
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const result = yield* github.submitDraftPullRequest({
+        orgId: "org-1",
+        repository,
+        branch: "reintersect/fix-command-streaming",
+        title: "Fix command streaming",
+        body: "Updates the readied pull request.",
+        pullRequestNumber: null,
+        publishedHeadSha: "previous-remote-head",
+      });
+
+      expect(result).toMatchObject({ number: 42, status: "updated", draft: false });
+      expect(requests.some(isStoredPatch)).toBe(true);
+      expect(requests.some(isPost("POST", "/pulls"))).toBe(false);
+      expect(requests.find(({ url }) => url.includes("/pulls?"))?.url).not.toContain("&base=");
+    }).pipe(Effect.provide(testLayer(readied, requests, { existingDrafts: [readied] })));
+  });
+
   it.effect("creates a draft pull request when no matching draft exists", () => {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
 
@@ -524,9 +769,10 @@ describe("GithubCoding", () => {
         title: "Fix command streaming",
         body: "Opens the first draft.",
         pullRequestNumber: null,
+        publishedHeadSha: "previous-remote-head",
       });
 
-      expect(result).toMatchObject({ number: 42, created: true });
+      expect(result).toMatchObject({ number: 42, status: "created", draft: true, state: "open" });
       expect(requests.some(isPost("POST", "/pulls"))).toBe(true);
       expect(
         requests.some(
@@ -553,6 +799,7 @@ describe("GithubCoding", () => {
           title: "Reject the wrong creator",
           body: "The creator must be the configured app.",
           pullRequestNumber: null,
+          publishedHeadSha: "previous-remote-head",
         })
         .pipe(Effect.flip);
 
@@ -940,4 +1187,231 @@ describe("GithubCoding", () => {
       ),
     );
   });
+});
+
+const readPullRequest = (
+  fixture: PullRequestStatusFixture,
+  requests: Array<HttpClientRequest.HttpClientRequest> = [],
+) =>
+  Effect.gen(function* () {
+    const github = yield* GithubCoding;
+
+    return yield* github.readPullRequest({
+      orgId: "org-1",
+      repositoryId: "123",
+      pullRequestNumber: 42,
+    });
+  }).pipe(Effect.provide(testLayer(pullRequest(), requests, { pullRequestStatus: fixture })));
+
+const failingCheckRun = {
+  id: 9001,
+  name: "build",
+  status: "completed",
+  conclusion: "failure",
+  details_url: "https://github.com/acme/widget/runs/9001",
+  output: { title: "Build failed", summary: "2 errors in src/index.ts" },
+};
+
+const reviewComment = (index: number) => ({
+  id: index,
+  body: `Comment ${index}`,
+  path: "src/index.ts",
+  line: index,
+  user: { login: "octocat" },
+  html_url: `https://github.com/acme/widget/pull/42#discussion_r${index}`,
+  created_at: `2026-09-10T12:00:${String(index).padStart(2, "0")}Z`,
+});
+
+describe("readPullRequest", () => {
+  it.effect("carries check-run summaries and annotations for failing checks", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return readPullRequest(
+      {
+        checkRuns: [failingCheckRun],
+        statuses: [
+          { context: "ci/legacy", state: "failure", target_url: "https://ci.example.com/1" },
+        ],
+        annotations: [
+          {
+            path: "src/index.ts",
+            start_line: 10,
+            end_line: 10,
+            annotation_level: "failure",
+            message: "a".repeat(ANNOTATION_MESSAGE_CHAR_LIMIT + 120),
+          },
+          {
+            path: "src/index.ts",
+            start_line: 20,
+            end_line: 22,
+            annotation_level: null,
+            message: "Unused import",
+          },
+        ],
+      },
+      requests,
+    ).pipe(
+      Effect.tap((status) =>
+        Effect.sync(() => {
+          expect(status.checks.failing).toEqual([
+            {
+              name: "build",
+              conclusion: "failure",
+              detailsUrl: "https://github.com/acme/widget/runs/9001",
+              summary: "Build failed: 2 errors in src/index.ts",
+              annotations: [
+                {
+                  path: "src/index.ts",
+                  startLine: 10,
+                  endLine: 10,
+                  level: "failure",
+                  message: `${"a".repeat(ANNOTATION_MESSAGE_CHAR_LIMIT)}…`,
+                },
+                {
+                  path: "src/index.ts",
+                  startLine: 20,
+                  endLine: 22,
+                  level: "notice",
+                  message: "Unused import",
+                },
+              ],
+            },
+            {
+              name: "ci/legacy",
+              conclusion: "failure",
+              detailsUrl: "https://ci.example.com/1",
+            },
+          ]);
+          expect(status.checks.failing[1]).not.toHaveProperty("annotations");
+          expect(
+            requests.filter(({ url }) => url.includes("/annotations")).map(({ url }) => url),
+          ).toEqual([
+            `https://api.github.com/repos/acme/widget/check-runs/9001/annotations?per_page=${ANNOTATION_LIMIT}`,
+          ]);
+        }),
+      ),
+    );
+  });
+
+  it.effect("clips review bodies and keeps only the latest review comments", () =>
+    readPullRequest({
+      reviews: [
+        {
+          user: { login: "octocat" },
+          state: "CHANGES_REQUESTED",
+          submitted_at: "2026-09-10T11:00:00Z",
+          body: "b".repeat(BODY_CHAR_LIMIT + 200),
+          html_url: "https://github.com/acme/widget/pull/42#pullrequestreview-7",
+        },
+      ],
+      comments: globalThis.Array.from({ length: LATEST_REVIEW_COMMENT_LIMIT + 5 }, (_, index) =>
+        reviewComment(index + 1),
+      ),
+    }).pipe(
+      Effect.tap((status) =>
+        Effect.sync(() => {
+          expect(status.reviews.latest).toEqual([
+            {
+              author: "octocat",
+              state: "CHANGES_REQUESTED",
+              submittedAt: "2026-09-10T11:00:00Z",
+              body: `${"b".repeat(BODY_CHAR_LIMIT)}…`,
+              url: "https://github.com/acme/widget/pull/42#pullrequestreview-7",
+            },
+          ]);
+          expect(status.reviewComments.count).toBe(LATEST_REVIEW_COMMENT_LIMIT + 5);
+          expect(status.reviewComments.latest).toHaveLength(LATEST_REVIEW_COMMENT_LIMIT);
+          expect(status.reviewComments.latest?.at(0)).toEqual({
+            id: 6,
+            author: "octocat",
+            path: "src/index.ts",
+            line: 6,
+            body: "Comment 6",
+            url: "https://github.com/acme/widget/pull/42#discussion_r6",
+            createdAt: "2026-09-10T12:00:06Z",
+          });
+          expect(status.reviewComments.latest?.at(-1)?.id).toBe(LATEST_REVIEW_COMMENT_LIMIT + 5);
+        }),
+      ),
+    ),
+  );
+
+  it.effect("returns no annotations when GitHub hides the annotations endpoint", () =>
+    readPullRequest({ checkRuns: [failingCheckRun], annotationsMissing: true }).pipe(
+      Effect.tap((status) =>
+        Effect.sync(() => {
+          expect(status.checks.failing).toEqual([
+            {
+              name: "build",
+              conclusion: "failure",
+              detailsUrl: "https://github.com/acme/widget/runs/9001",
+              summary: "Build failed: 2 errors in src/index.ts",
+              annotations: [],
+            },
+          ]);
+        }),
+      ),
+    ),
+  );
+});
+
+describe("sandboxCredential", () => {
+  it.effect("mints a token narrowed to the sandbox permissions and open repositories", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({
+        orgId: "org-1",
+        repositoryIds: ["123"],
+      });
+
+      expect(Option.getOrNull(credential)).toStrictEqual({
+        accessToken: "ghs_sandbox",
+        expiresAt: new Date("2026-09-12T13:00:00Z"),
+      });
+      expect(requestBody(requests, isPost("POST", "/access_tokens"))).toStrictEqual({
+        permissions: SANDBOX_GITHUB_PERMISSIONS,
+        repository_ids: [123],
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("mints a read-only token while no repository is open", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({ orgId: "org-1", repositoryIds: [] });
+
+      expect(Option.isSome(credential)).toBe(true);
+      expect(requestBody(requests, isPost("POST", "/access_tokens"))).toStrictEqual({
+        permissions: SANDBOX_GITHUB_READ_PERMISSIONS,
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("returns no credential when the workspace has no GitHub connection", () =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({
+        orgId: "org-1",
+        repositoryIds: ["123"],
+      });
+
+      expect(Option.isNone(credential)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { integrationMissing: true }))),
+  );
+
+  it.effect("returns no credential when GitHub rejects the requested permissions", () =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({
+        orgId: "org-1",
+        repositoryIds: ["123"],
+      });
+
+      expect(Option.isNone(credential)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { mintStatus: 422 }))),
+  );
 });

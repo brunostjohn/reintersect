@@ -2,10 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import {
   fileChangeSet,
+  pullRequestPresentation,
   repositoryPublicationIsCurrent,
   resolveCommandCwd,
   resolveSandboxCwd,
   runtimeSandboxText,
+  storedPullRequestState,
   visibleErrorMessage,
   visibleRuntimeText,
 } from "./codingWorkspaceHelpers";
@@ -113,7 +115,7 @@ describe("coding workspace file changes", () => {
     expect(visible).toContain("API_KEY=[Redacted]");
   });
 
-  it("accepts only clean base state or the exact source head represented by a draft PR", () => {
+  it("accepts only clean base state or the exact source head represented by any pull request", () => {
     const published = {
       status: "",
       sourceHeadSha: "source-head",
@@ -125,12 +127,27 @@ describe("coding workspace file changes", () => {
 
     expect(repositoryPublicationIsCurrent(published)).toBe(true);
     expect(repositoryPublicationIsCurrent({ ...published, sourceHeadSha: "base-head" })).toBe(true);
+    expect(repositoryPublicationIsCurrent({ ...published, pullRequestState: "closed" })).toBe(true);
     expect(repositoryPublicationIsCurrent({ ...published, status: " M src/index.ts" })).toBe(false);
     expect(repositoryPublicationIsCurrent({ ...published, sourceHeadSha: "new-head" })).toBe(false);
     expect(repositoryPublicationIsCurrent({ ...published, pullRequestNumber: null })).toBe(false);
-    expect(repositoryPublicationIsCurrent({ ...published, pullRequestState: "closed" })).toBe(
-      false,
-    );
+  });
+});
+
+describe("pull request state storage", () => {
+  it("stores a draft only while the pull request is open", () => {
+    expect(storedPullRequestState({ draft: true, state: "open" })).toBe("draft");
+    expect(storedPullRequestState({ draft: false, state: "open" })).toBe("open");
+    expect(storedPullRequestState({ draft: true, state: "closed" })).toBe("closed");
+    expect(storedPullRequestState({ draft: false, state: "merged" })).toBe("merged");
+  });
+
+  it("reads a stored state back into the draft flag and the lifecycle state", () => {
+    expect(pullRequestPresentation("draft")).toStrictEqual({ draft: true, state: "open" });
+    expect(pullRequestPresentation(null)).toStrictEqual({ draft: true, state: "open" });
+    expect(pullRequestPresentation("open")).toStrictEqual({ draft: false, state: "open" });
+    expect(pullRequestPresentation("closed")).toStrictEqual({ draft: false, state: "closed" });
+    expect(pullRequestPresentation("merged")).toStrictEqual({ draft: false, state: "merged" });
   });
 });
 

@@ -10,6 +10,7 @@ import {
   CurrentUser,
   composioWorkspaceUserId,
   Integrations,
+  readWorkspaceIntegration,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { Array, Effect, Either, Option, Order, pipe } from "effect";
@@ -20,6 +21,7 @@ import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { loadConversationPrivacy } from "#services/conversationPrivacy";
 import { loadMemberFavourites } from "#services/memberFavourites";
+import { CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
 
 type TurnUser = Context.Tag.Service<typeof CurrentUser>;
 
@@ -158,6 +160,26 @@ const loadFavouritesContext = (privateConversation: boolean, user: TurnUser) =>
     onFalse: () => Effect.succeed(""),
   });
 
+const githubAccessContext = Effect.fn("ai.agentTurnContext.githubAccessContext")(function* (
+  codingEnabled: boolean,
+  user: TurnUser,
+) {
+  if (!codingEnabled) return "";
+
+  return yield* readWorkspaceIntegration({ orgId: user.orgId, provider: "Github" }).pipe(
+    Effect.map((integration) =>
+      Option.exists(integration, ({ status }) => status === "Active")
+        ? `\n\n${CODING_GITHUB_ACCESS_PROMPT}`
+        : "",
+    ),
+    Effect.catchTag("IntegrationProviderError", (error) =>
+      Effect.logWarning("Left the sandbox GitHub prompt out after a failed integration read", {
+        causeTag: error.cause._tag,
+      }).pipe(Effect.as("")),
+    ),
+  );
+});
+
 interface ComposioToolsOptions<R> {
   readonly blockGithubMutations: boolean;
   readonly connectionFingerprint: string;
@@ -216,10 +238,11 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     { concurrency: "unbounded" },
   );
 
-  const [environmentPolicy, favouritesContext, composio] = yield* Effect.all(
+  const [environmentPolicy, favouritesContext, githubContext, composio] = yield* Effect.all(
     [
       loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
       loadFavouritesContext(privateConversation, user),
+      githubAccessContext(codingEnabled, user),
       openComposioTools({
         blockGithubMutations: codingEnabled,
         connectionFingerprint,
@@ -234,7 +257,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
   return {
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${favouritesContext}${recentActivityContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${favouritesContext}${recentActivityContext}${githubContext}`,
     sessions: composio.sessions,
     composioTools: composio.tools,
   };

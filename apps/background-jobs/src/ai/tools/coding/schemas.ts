@@ -133,9 +133,11 @@ export const PullRequestResult = Schema.Struct({
   number: Schema.Int,
   title: Schema.String,
   url: Schema.String,
-  draft: Schema.Literal(true),
+  draft: Schema.Boolean,
+  state: Schema.Literal("open", "closed", "merged"),
   branch: Schema.String,
-  status: Schema.Literal("created", "updated"),
+  status: Schema.Literal("created", "updated", "recreated"),
+  previousNumber: Schema.optional(Schema.Int),
   workspaceConfigurationOffer: Schema.optional(
     Schema.Struct({
       repositoryId: RepositoryId,
@@ -145,7 +147,7 @@ export const PullRequestResult = Schema.Struct({
 });
 
 export const WorkspaceConfigurationPullRequestResult = Schema.Struct({
-  status: Schema.Literal("created", "updated", "alreadyConfigured"),
+  status: Schema.Literal("created", "updated", "recreated", "alreadyConfigured"),
   repository: Schema.String,
   changes: Schema.optional(FileChangeSet),
   pullRequest: Schema.optional(PullRequestResult),
@@ -162,6 +164,18 @@ export const PullRequestCheckSummary = Schema.Struct({
       name: Schema.String,
       conclusion: Schema.String,
       detailsUrl: Schema.optional(Schema.String),
+      summary: Schema.optional(Schema.String),
+      annotations: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            path: Schema.String,
+            startLine: Schema.Int,
+            endLine: Schema.Int,
+            level: Schema.String,
+            message: Schema.String,
+          }),
+        ),
+      ),
     }),
   ),
 });
@@ -175,6 +189,8 @@ export const PullRequestReviewSummary = Schema.Struct({
       author: Schema.String,
       state: Schema.String,
       submittedAt: Schema.optional(Schema.String),
+      body: Schema.optional(Schema.String),
+      url: Schema.optional(Schema.String),
     }),
   ),
 });
@@ -189,11 +205,29 @@ export const PullRequestStatusResult = Schema.Struct({
   branch: Schema.String,
   headSha: Schema.String,
   localHeadPublished: Schema.Boolean,
+  ownPullRequest: Schema.Boolean,
   mergeable: Schema.optional(Schema.Boolean),
   mergeableState: Schema.optional(Schema.String),
   checks: PullRequestCheckSummary,
   reviews: PullRequestReviewSummary,
-  reviewComments: Schema.Struct({ count: Schema.NonNegativeInt, truncated: Schema.Boolean }),
+  reviewComments: Schema.Struct({
+    count: Schema.NonNegativeInt,
+    truncated: Schema.Boolean,
+    latest: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.Int,
+          author: Schema.String,
+          path: Schema.String,
+          line: Schema.optional(Schema.Int),
+          body: Schema.String,
+          inReplyToId: Schema.optional(Schema.Int),
+          url: Schema.String,
+          createdAt: Schema.String,
+        }),
+      ),
+    ),
+  }),
   updatedAt: Schema.String,
 });
 

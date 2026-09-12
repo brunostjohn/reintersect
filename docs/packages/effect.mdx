@@ -636,6 +636,20 @@ because raw PEM newlines do not survive env vars; a raw PEM value is also accept
 `actor=app` OAuth token obtained with the same client as personal Linear. `WorkspaceIntegrations` is
 a `Context.Tag` supplied by `WorkspaceIntegrationsLive`.
 
+`mintInstallationToken(installationId, { permissions, repositoryIds })` takes an optional
+`permissions` record and an optional `repositoryIds` list and sends them as `permissions` and
+`repository_ids` in the request body, so a caller can narrow a token below the installation's own
+grant and below its repository set. The coding sandbox uses
+`SANDBOX_GITHUB_READ_PERMISSIONS` for the installation-wide read-only credential it injects before
+any repository is open, and `SANDBOX_GITHUB_PERMISSIONS` with the opened repositories' IDs
+afterwards. The Reintersect GitHub App must hold Actions read and write, Checks read, Contents read
+and write, Issues read and write, Metadata read, Pull requests read and write, and Commit statuses
+read: the full token needs all of them, and a narrowed request may only ask for a subset of that
+grant. Requesting a permission beyond it returns 422, and the sandbox then runs without a
+credential. The function is exported at `@reintersect/effect/services/githubApp`, beside
+`@reintersect/effect/services/githubRepositories`, because the services barrel does not re-export
+the GitHub adapter internals.
+
 Differences from the member tier that are not obvious from the code:
 
 - **Setup sessions are keyed by the `state` value, not the principal.** GitHub's install redirect is

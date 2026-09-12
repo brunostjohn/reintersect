@@ -251,6 +251,16 @@ const pullRequestLabel = ({ part, settled }: CodingLabelContext): CodingLabelSeg
   const number = subjectSegment(`#${pullRequest.number}`);
   const title = textSegment(`: ${pullRequest.title}`);
 
+  if (status === "recreated") {
+    return settled
+      ? [textSegment("Opened new draft pull request "), number, title]
+      : [textSegment("Opening new draft pull request "), number, textSegment(ELLIPSIS)];
+  }
+  if (status === "updated" && pullRequest.draft === false) {
+    return settled
+      ? [textSegment("Updated pull request "), number, title]
+      : [textSegment("Updating pull request "), number, textSegment(ELLIPSIS)];
+  }
   if (status === "updated") {
     return settled
       ? [textSegment("Updated draft pull request "), number, title]

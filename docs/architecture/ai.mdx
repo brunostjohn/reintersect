@@ -270,6 +270,18 @@ the footer is never injected by rewriting tool arguments, because the meta-tool'
 are open maps whose body field differs per toolkit, and updates and reads would be stamped as
 readily as creations.
 
+The same `dualComposio` wrapper guards GitHub while the coding tools are active
+(`isGuardedGithubMutation` in `routing.ts`). Connected GitHub tools keep the read prefixes and an
+explicit anchored allowlist of collaboration slugs: issue, commit, gist, and discussion comments,
+review comments and their replies, reactions, issue labels and assignees, reviews and review
+requests, issues, milestones, and workflow re-run and cancel. Everything else is rejected with a
+message pointing at `CommitChanges`, `SubmitDraftPullRequest`, and the sandbox gh command: content
+and ref writes, pull request creation, update, close, and merge, every delete, and the admin
+families a substring match used to admit, including branch protection, review enforcement,
+organization and repository runner labels, repository label management, collaborator changes, and
+workflow dispatch. The split exists because the managed tools own repository publication and the
+sandbox credential is read only on contents.
+
 ### Recent activity
 
 `GetRecentActivity` gives the agent what the person has recently done in the app: the

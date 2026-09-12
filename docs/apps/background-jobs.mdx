@@ -96,21 +96,21 @@ iterations with the production span processor, alongside tests for trace links a
 
 `RefreshIntegrationTokens` is the only cron that runs sub-daily, so `cronsList.ts` carries an
 `everyHours` builder next to `dailyAt` and splits `hourlyCrons` from `nightlyCrons`. It exists because
-the providers we own issue short-lived tokens — eight hours for GitHub, twenty-four for Linear — and
+the providers we own issue short-lived tokens (eight hours for GitHub, twenty-four for Linear) and
 Composio holds a bearer token it will never refresh itself. The job sweeps connections whose
 `refreshFailedAt` is null and whose `tokenExpiresAt` is unknown or inside a two-hour horizon, then
 calls `Integrations.ensureFresh` with that same horizon: the sweep horizon widens the adapters'
 shorter refresh margins so nothing expires between hourly ticks, the refresh rides the same locked
 path an interactive read uses, and the job only ever sees a freshness report, never a token.
 Failures are logged and ignored per connection: one dead token must not stall the batch, and only a
-provider rejecting the refresh token stamps `refreshFailedAt` for the dashboard to surface —
+provider rejecting the refresh token stamps `refreshFailedAt` for the dashboard to surface;
 transient failures leave the row eligible for the next tick.
 
 `WatchConnection` backs the agent's `createConnection` consent card. The browser normally answers
 that tool call within seconds, so the worker only covers a user who starts an OAuth flow and closes
 the tab: it polls Composio on a jittered thirty-second schedule for fifteen minutes, then gives up
 and leaves the tool call pending so the card can offer to sign in again. Both racers answer through
-`resolveClientToolCall`, which refuses to write a part that is no longer `input-available` — the
+`resolveClientToolCall`, which refuses to write a part that is no longer `input-available`: the
 persisted part state, not the Redis interrupt, is what decides the winner. The browser calls
 `StopConnectionWatch` after answering so the loser usually stops immediately rather than at its
 next poll. Because the worker holds a slot for up to fifteen minutes while doing almost nothing, its
@@ -124,7 +124,7 @@ failure releases the lock instead of wedging the conversation until the lease ex
 
 `WatchConnection` is also the only job that enqueues another job. `BackgroundJobs` is provided
 *into* `JobSchedulingLive`, not to job `run` functions, so it reaches `run-generation` through the
-narrow `GenerationScheduler` service — the same escape hatch `SearchSyncScheduler` uses. Adding a
+narrow `GenerationScheduler` service, the same escape hatch `SearchSyncScheduler` uses. Adding a
 job that schedules work means depending on such a narrow scheduler service, not reaching for
 `BackgroundJobs` directly.
 
@@ -133,7 +133,9 @@ job that schedules work means depending on such a narrow scheduler service, not 
 The sandbox is a general-purpose computer. Reading, listing, searching, creating, editing,
 deleting, and publishing files does not require GitHub or an open repository. Absolute paths refer
 to this conversation's sandbox. Relative paths use the default workspace unless `repositoryId`
-selects an already-open repository. Git operations retain their repository authorization.
+selects an already-open repository. Managed Git operations use the workspace installation token
+from the worker; agent-run git and gh authenticate through the per-command sandbox credential
+described below.
 
 `codingWorkspacePaths.filePath` owns path resolution for file tools and native image/PDF output.
 The `readFileModelOutput` adapter returns safe tool errors when native conversion fails instead of
@@ -165,13 +167,57 @@ sandbox so Vercel snapshots it. A newer generation makes the older stop job iner
 lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
 commits, and draft pull requests remain visible in chat.
 
-`SubmitDraftPullRequest` upserts the draft: its result carries `status: "created" | "updated"`,
-and when the repository already stores a pull request the tool streams one preliminary `updated`
-chunk from stored state before the final result. Publication replays every unpublished local commit
+`SubmitDraftPullRequest` upserts the pull request: its result carries
+`status: "created" | "updated" | "recreated"`, `draft`, `state`, and, after a recreate,
+`previousNumber`. When the repository already stores a pull request the tool streams one
+preliminary `updated` chunk from stored state before the final result. A reviewer's ready for
+review, or a retargeted base, is preserved: the update patches only the title and the body and
+never sends `state` or `draft`. Discovery matches any open pull request on the branch whatever its
+draft flag or base, so a readied or retargeted pull request is reused instead of a duplicate being
+opened. A closed or merged pull request receives a new draft when the published branch tip is not
+the one that pull request last carried; otherwise it is left untouched and only its stored row is
+refreshed. The stored `pullRequestState` follows GitHub: `draft`, `open`, `closed`, or `merged`,
+and publication counts as current for any of them, so a clean tree whose head is already published
+ends the turn without a new pull request. Publication replays every unpublished local commit
 (`publishedSourceHeadSha`, or the clone base, up to `HEAD`) as its own GitHub Git Data commit with
 the local message, author, committer, original timestamps, and the commit-to-commit tree delta,
-then moves the branch ref once, without
-force. A commit whose tree matches the previous one is skipped.
+then moves the branch ref once, without force. A commit whose tree matches the previous one is
+skipped. One limit remains: when GitHub deleted the head branch after a merge, the Git Data ref move
+fails and the agent has to open a new branch.
+
+### GitHub access inside the sandbox
+
+Every sandbox acquisition probes for the GitHub CLI and installs each missing apt package in its own
+`apt-get install` call, so a failing `gh` install does not take ripgrep with it. It then sets
+`git config --global credential.https://github.com.helper '!gh auth git-credential'` so git fetches
+authenticate through gh. Nothing token-shaped is written to the sandbox disk: the per-command
+environment snapshot is encrypted, holds the token only while the command runs, and is deleted once
+the command reaches a terminal state.
+
+`sandboxCredential` mints a GitHub App installation token whose scope follows the conversation.
+Before any repository is open it requests `SANDBOX_GITHUB_READ_PERMISSIONS`, which is
+installation-wide and read only: Actions, checks, contents, issues, metadata, pull requests, and
+commit statuses all read. Once repositories are open it requests `SANDBOX_GITHUB_PERMISSIONS`
+(Actions write, checks read, contents read, issues write, metadata read, pull requests write,
+statuses read) narrowed with `repository_ids` to the repositories this conversation opened. Each
+distinct repository set is minted once per turn through an `Effect.cachedFunction` on the sandbox
+lease and dropped when the turn ends; tokens live one hour and turns are capped at 35 minutes, so
+one mint covers a turn. `RunCommand`, `StartCommand`, and `RunCode` receive it as `GH_TOKEN` and
+`GITHUB_TOKEN`. When a workspace or personal environment variable named `GH_TOKEN` or
+`GITHUB_TOKEN` is configured, neither system value is injected. The token joins the command's
+sensitive values, so output redaction covers it. When GitHub is not connected, or minting fails,
+commands run without it; a 422 answer, meaning the App grant is missing a permission the request
+asked for, is logged and leaves commands without a credential.
+
+Because `contents` is read only, the sandbox credential cannot `git push` and cannot merge. It can
+create, close, reopen, and retarget pull requests and mark them ready, because `pull_requests` is
+write: those actions are forbidden by the coding prompt, not by the token's scope. That prompt
+paragraph is appended only when the workspace GitHub integration is active, so a conversation
+without one never promises an authenticated gh. Publication stays on `CommitChanges` and
+`SubmitDraftPullRequest`, which run from the worker against the Git Data API with the full
+installation token. The connected-apps GitHub guard in `docs/architecture/ai.mdx` covers the other
+direction: while coding tools are active, connected GitHub tools keep reads and an explicit
+allowlist of collaboration writes and reject everything else.
 
 ### Commit and pull request attribution
 
@@ -214,8 +260,12 @@ tail as `context`, and edit failures carry the offending `editIndex`. `EditFile`
 replacements atomically against one `expectedHash`; `ListFiles` prunes VCS, dependency, build, and
 cache directories by default and accepts `include`, `exclude`, and `maxEntries`; `GitDiff` reads the
 working tree, the index, or the whole branch against its base; command results fold repeated lines
-and surface `keyLines`; `CheckPullRequest` reads checks, reviews, and mergeability for the draft
-pull request; and `GetWorkStatus` returns one snapshot of repositories, active commands, and todos.
+and surface `keyLines`; `CheckPullRequest` reads the draft pull request this task opened, or any
+pull request in the repository when given `pullRequestNumber`, returning check runs and commit
+statuses with failing-check summaries and annotations, review decisions with clipped bodies, the
+latest review comments, mergeability, and `ownPullRequest`, and writing the stored pull request
+state back only for the task's own pull request; and `GetWorkStatus` returns one snapshot of
+repositories, active commands, and todos.
 
 Repositories may define a versioned `reintersect.toml` for clone-time toolchain preparation,
 workspace initialization, Docker image pulls, and local cache paths. Setup commands use the same
@@ -269,7 +319,7 @@ A September 7, 2026 comparison against `55e17456b` used three fresh eight-vCPU V
 per implementation, with pinned Node/npm/Bun/pnpm/Yarn/Python, an npm install and build, and
 Postgres/Redis image pulls. The replacement annotated the npm script's required tools. Median
 DAG execution fell from 37.229 seconds to 18.827 seconds (49.4%); script/image-pull overlap was
-2.8–3.7 seconds versus none. Sandbox creation, fixture writes, and cache transfers were excluded.
+2.8 to 3.7 seconds versus none. Sandbox creation, fixture writes, and cache transfers were excluded.
 These are measurements of that mixed workload, not an end-to-end production latency guarantee.
 
 The canonical contract uses repository-native version pins and repository-relative cache paths:
@@ -401,7 +451,7 @@ Every BullMQ delivery starts an independent worker trace. Producers do not copy 
 
 The nightly registry runs the four Meilisearch reindexes at 15-minute intervals from `21:00` through `21:45`, all in `America/Los_Angeles`.
 
-At startup, `CronSchedulerLive` inspects the schedulers already stored on every registered job queue. It preserves an unchanged scheduler—including an overdue pending occurrence—and upserts only absent or changed configuration. This distinction is required because BullMQ's overriding upsert can replace the pending occurrence with the next future tick. The reconciler also removes scheduler IDs that are no longer declared for that queue; otherwise Redis continues producing a deleted or renamed schedule indefinitely.
+At startup, `CronSchedulerLive` inspects the schedulers already stored on every registered job queue. It preserves an unchanged scheduler, including an overdue pending occurrence, and upserts only absent or changed configuration. This distinction is required because BullMQ's overriding upsert can replace the pending occurrence with the next future tick. The reconciler also removes scheduler IDs that are no longer declared for that queue; otherwise Redis continues producing a deleted or renamed schedule indefinitely.
 
 Nightly reindexes get six total attempts with one-minute exponential backoff and jitter. The five retry delays span roughly 31 minutes, so a short dependency outage does not consume the entire retry budget in a few seconds.
 
@@ -441,10 +491,10 @@ entrypoints the dashboard imports at runtime:
 - `@reintersect/background-jobs/test`
 - `@reintersect/background-jobs/ai`
 - `@reintersect/background-jobs/ai/clientTools`
-- `@reintersect/background-jobs/ai/markdown` — the agent MDX tag vocabulary, the generated
+- `@reintersect/background-jobs/ai/markdown`: the agent MDX tag vocabulary, the generated
   `## Rich responses` component index, and the `describeComponents` lookup behind
   `GetComponentDetails`; Svelte-free by rule so both the worker and the dashboard import it.
-- `@reintersect/background-jobs/ai/codingToolNames` — the coding tool-name tuple the dashboard
+- `@reintersect/background-jobs/ai/codingToolNames`: the coding tool-name tuple the dashboard
   renders, asserted against the toolkit so a new tool cannot be silently hidden.
 
 ## Deployment

@@ -6,7 +6,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Cause, Effect, Option, Queue, Ref, Schema, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { visibleText } from "#services/codingWorkspaceHelpers";
+import { pullRequestPresentation, visibleText } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
 import {
   CheckCommandLive,
@@ -425,7 +425,7 @@ export const SubmitDraftPullRequestLive = Effect.fn("ai.SubmitDraftPullRequestLi
 
 type StoredPullRequestState = Pick<
   MemberAgentConversationCodingRepository,
-  "owner" | "name" | "branchName" | "pullRequestNumber" | "pullRequestUrl"
+  "owner" | "name" | "branchName" | "pullRequestNumber" | "pullRequestUrl" | "pullRequestState"
 >;
 
 const storedDraftPullRequest = (title: string, repo: StoredPullRequestState) =>
@@ -436,7 +436,7 @@ const storedDraftPullRequest = (title: string, repo: StoredPullRequestState) =>
         number: repo.pullRequestNumber,
         title,
         url: repo.pullRequestUrl,
-        draft: true,
+        ...pullRequestPresentation(repo.pullRequestState),
         branch: repo.branchName,
         status: "updated",
       });

@@ -8,7 +8,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -78,7 +78,7 @@ const CONFIGURATION_BASE64 = Buffer.from("version = 1\n").toString("base64");
 const CONFIGURATION_COMMIT_LOG = `Ada Lovelace\u0000ada@example.com\u00002026-09-04T10:15:30Z\u0000Reintersect Agent\u0000${BOT_EMAIL}\u00002026-09-04T10:15:30Z\u0000chore(agent): configure workspace setup\n\nCo-authored-by: Reintersect Agent <${BOT_EMAIL}>\n`;
 
 const commandOutput = (command: string) => {
-  if (command.includes("runner=$?")) return "runner=0\ncurrent=0\nrg=0\n";
+  if (command.includes("runner=$?")) return "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
   if (command.includes("git rev-parse HEAD")) return `${BASE_SHA}\n`;
   if (command.includes("git status --porcelain=v1")) {
     return `?? ${WORKSPACE_CONFIGURATION_FILENAME}\n`;
@@ -123,7 +123,7 @@ interface ConfigurationPullRequestCreateData {
   readonly configurationHash: string;
 }
 
-const makeFixture = () => {
+const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => {
   const commands: Array<string> = [];
   const commitCommands: Array<string> = [];
   const publishCalls: Array<GithubPublishBranchOptions> = [];
@@ -151,11 +151,13 @@ const makeFixture = () => {
       readonly title: string;
     }) =>
       Effect.succeed({
-        created: options.pullRequestNumber === null,
+        status: submissionStatus ?? (options.pullRequestNumber === null ? "created" : "updated"),
         repository: options.repository.fullName,
         number: 42,
         title: options.title,
         url: "https://github.com/acme/widget/pull/42",
+        draft: true,
+        state: "open",
         branch: options.branch,
       }),
   );
@@ -276,6 +278,7 @@ const makeFixture = () => {
       agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
       inspectDefaultBranch,
       selectConfigurationBranch: () => Effect.succeed(BRANCH_NAME),
+      sandboxCredential: () => Effect.succeed(Option.none()),
       publishBranch,
       submitDraftPullRequest,
     } as never),
@@ -323,6 +326,22 @@ describe("submitWorkspaceConfigurationPullRequest", () => {
         },
       });
       expect(commit?.message).toContain(`Co-authored-by: Reintersect Agent <${BOT_EMAIL}>`);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("reports a recreated pull request with one word", () => {
+    const fixture = makeFixture("recreated");
+
+    return Effect.gen(function* () {
+      const result = yield* submitWorkspaceConfigurationPullRequest({
+        repositoryId: REPOSITORY_ID,
+        configuration: CONFIGURATION,
+        title: "Configure workspace",
+        description: "Adds repository workspace setup.",
+      });
+
+      expect(result.status).toBe("recreated");
+      expect(result.pullRequest?.status).toBe("recreated");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 

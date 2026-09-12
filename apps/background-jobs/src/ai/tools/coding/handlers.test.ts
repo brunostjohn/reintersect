@@ -24,6 +24,7 @@ const pullRequest = (status: PullRequestResult["status"]): PullRequestResult => 
   title: input.title,
   url: "https://github.com/acme/widget/pull/42",
   draft: true,
+  state: "open",
   branch: "reintersect/fix-command-streaming",
   status,
 });

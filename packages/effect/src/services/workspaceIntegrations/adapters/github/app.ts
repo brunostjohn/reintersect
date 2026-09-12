@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createSign } from "node:crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
-import { Clock, Config, Duration, Effect, Redacted } from "effect";
+import { Array, Clock, Config, Duration, Effect, Option, pipe, Redacted } from "effect";
 import { GithubAppInstallationSchema, GithubInstallationTokenSchema } from "#schema/integrations";
 import { GITHUB_API_BASE } from "#services/integrations/adapters/github/constants";
 import { wrapConfigErrors, wrapRequestEffectErrors } from "#services/integrations/adapters/utils";
@@ -71,16 +71,49 @@ export const getAppInstallation = Effect.fn("workspaceIntegrations.githubApp.get
   },
 );
 
+export type GithubInstallationPermission = "read" | "write";
+
+export interface MintInstallationTokenOptions {
+  readonly permissions?: Readonly<Record<string, GithubInstallationPermission>>;
+  readonly repositoryIds?: ReadonlyArray<number>;
+}
+
+const accessTokenRequestBody = (
+  options: MintInstallationTokenOptions,
+): Record<string, unknown> => ({
+  ...Option.match(Option.fromNullable(options.permissions), {
+    onNone: () => ({}),
+    onSome: (permissions) => ({ permissions }),
+  }),
+  ...pipe(
+    Option.fromNullable(options.repositoryIds),
+    Option.filter(Array.isNonEmptyReadonlyArray),
+    Option.match({
+      onNone: () => ({}),
+      onSome: (repositoryIds) => ({ repository_ids: repositoryIds }),
+    }),
+  ),
+});
+
 export const mintInstallationToken = Effect.fn(
   "workspaceIntegrations.githubApp.mintInstallationToken",
-)(function* (installationId: string) {
+)(function* (installationId: string, options: MintInstallationTokenOptions = {}) {
   const client = yield* HttpClient.HttpClient;
 
   const jwt = yield* githubAppJwt;
 
-  const request = HttpClientRequest.post(
-    `${GITHUB_API_BASE}/app/installations/${installationId}/access_tokens`,
-  ).pipe(HttpClientRequest.setHeaders(appRequestHeaders(jwt)));
+  const authorized = pipe(
+    HttpClientRequest.post(`${GITHUB_API_BASE}/app/installations/${installationId}/access_tokens`),
+    HttpClientRequest.setHeaders(appRequestHeaders(jwt)),
+  );
+  const body = accessTokenRequestBody(options);
+  const request = Option.match(
+    Option.liftPredicate(body, (fields) => Object.keys(fields).length > 0),
+    {
+      onNone: () => authorized,
+      onSome: (fields) => pipe(authorized, HttpClientRequest.bodyUnsafeJson(fields)),
+    },
+  );
 
   const minted = yield* client
     .execute(request)

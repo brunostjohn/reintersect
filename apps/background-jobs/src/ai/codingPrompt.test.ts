@@ -3,7 +3,7 @@ import {
   WORKSPACE_CONFIGURATION_APPROVAL_REPLY,
   workspaceConfigurationApprovalQuestion,
 } from "#services/codingWorkspaceConfigurationPullRequest";
-import { CODING_AGENT_PROMPT } from "./codingPrompt";
+import { CODING_AGENT_PROMPT, CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
 
 describe("CODING_AGENT_PROMPT", () => {
   it("routes standalone file work without repository setup and limits tests to relevant cases", () => {
@@ -30,6 +30,7 @@ describe("CODING_AGENT_PROMPT", () => {
       "Use the cloned checkout and its repository configuration as the setup source of truth",
     );
     expect(CODING_AGENT_PROMPT).toContain("never bypass, replace, or weaken that configuration");
+    expect(CODING_AGENT_PROMPT).toContain("opens a new draft for the new commits");
     expect(CODING_AGENT_PROMPT).toContain("if `reintersect.toml` is");
     expect(CODING_AGENT_PROMPT).toContain(
       "missing, offer to add it in a separate configuration pull request",
@@ -129,6 +130,14 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).not.toContain("ApplyPatch");
   });
 
+  it("keeps pull request inspection static and leaves gh access to the credential section", () => {
+    expect(CODING_AGENT_PROMPT).toContain(
+      "pass `pullRequestNumber` to inspect any other pull request",
+    );
+    expect(CODING_AGENT_PROMPT).toContain("use the sandbox gh");
+    expect(CODING_AGENT_PROMPT).not.toContain("GitHub access from the sandbox");
+  });
+
   it("uses structured recovery and reads command logs only when needed", () => {
     expect(CODING_AGENT_PROMPT).toContain("stable code, hashes, matching");
     expect(CODING_AGENT_PROMPT).toContain("never repeat an\nidentical request");
@@ -136,5 +145,29 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain("Use `GitDiff`");
     expect(CODING_AGENT_PROMPT).toContain("Use `ReadCommandOutput`");
     expect(CODING_AGENT_PROMPT).toContain("head, tail, and first diagnostic");
+  });
+});
+
+describe("CODING_GITHUB_ACCESS_PROMPT", () => {
+  it("routes sandbox GitHub reads through gh and keeps publication on the managed tools", () => {
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("GitHub access from the sandbox");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`gh run view <run-id> --log-failed`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`gh pr view <number> --comments`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("never run `gh pr create`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("Never print, echo, or persist `GH_TOKEN`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("never\n`git push`");
+  });
+
+  it("describes the credential scope that the mint actually grants", () => {
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("read-only across");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("scoped to those repositories");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("It can never push or merge");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("forbidden by instruction");
+  });
+
+  it("falls back to the connected tools when the credential is missing", () => {
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("authentication error");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("unavailable for this turn");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("use the connected GitHub");
   });
 });

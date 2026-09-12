@@ -8,6 +8,7 @@ import { readCachedAuthTypes, writeCachedAuthTypes } from "#ai/dualComposio/auth
 import {
   annotateSearchResult,
   buildToolkitAuthTypes,
+  isGuardedGithubMutation,
   MULTI_EXECUTE_SLUG,
   routeMultiExecute,
   SEARCH_SLUG,
@@ -26,15 +27,6 @@ const rejectionResult = (message: string) => ({
   successful: false,
   logId: null,
 });
-
-const isBlockedGithubMutation = (toolSlug = "") => {
-  const upper = toolSlug.toUpperCase();
-
-  return (
-    upper.startsWith("GITHUB_") &&
-    !/^GITHUB_(?:GET|LIST|SEARCH|FIND|FETCH|COMPARE|CHECK)_/.test(upper)
-  );
-};
 
 type ToolExecute = NonNullable<Tool["execute"]>;
 type ToolExecuteParams = Parameters<ToolExecute>[0];
@@ -153,10 +145,10 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
       if (Option.isNone(decoded)) return original.execute?.(params, options);
       if (
         blockGithubMutations &&
-        decoded.value.tools.some(({ tool_slug }) => isBlockedGithubMutation(tool_slug))
+        decoded.value.tools.some(({ tool_slug }) => isGuardedGithubMutation(tool_slug))
       ) {
         return rejectionResult(
-          "GitHub mutations must use the guarded coding tools so protected branches and draft pull requests remain enforced.",
+          "This GitHub action changes repository content or pull request state, so it is not available through connected apps while coding tools are active. Use CommitChanges and SubmitDraftPullRequest for code and pull requests, and the sandbox gh command for reads and collaboration.",
         );
       }
 
