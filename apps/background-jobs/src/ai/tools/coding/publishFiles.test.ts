@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Ref } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
 import { PublishFilesLive } from "./handlers";
@@ -10,11 +10,13 @@ const fixture = (byteSize = 4) => {
   const paths: Array<{ path: string; repositoryId?: string }> = [];
   const uploaded: Array<{ key: string; file: Uint8Array }> = [];
   const events: Array<{ name: string; properties: unknown }> = [];
+  const attachments: Array<{ data: Record<string, unknown> }> = [];
+  const replyMessageId = Ref.unsafeMake("message");
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, { userId: "user", orgId: "org", memberId: "member" }),
     Layer.succeed(CodingConversationContext, {
       conversationId: "conversation",
-      assistantMessageId: "message",
+      assistantMessageId: replyMessageId,
     }),
     Layer.succeed(CodingWorkspace, {
       filePath: (input: { path: string; repositoryId?: string }) =>
@@ -32,7 +34,10 @@ const fixture = (byteSize = 4) => {
     Layer.succeed(PrismaService, {
       memberAgentConversationAttachment: {
         findMany: () => Effect.succeed([]),
-        create: () => Effect.void,
+        create: (args: { data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            attachments.push(args);
+          }),
       },
       fileUpload: { create: () => Effect.void },
       $transaction: (effect: Effect.Effect<unknown>) => effect,
@@ -54,7 +59,7 @@ const fixture = (byteSize = 4) => {
       }),
     } as unknown as AnalyticsService),
   );
-  return { layer, paths, uploaded, events };
+  return { layer, paths, uploaded, events, attachments, replyMessageId };
 };
 
 describe("PublishFiles", () => {
@@ -76,6 +81,18 @@ describe("PublishFiles", () => {
       }).pipe(Effect.provide(test.layer));
     },
   );
+
+  it.scoped("attaches files to the reply the stream is writing when it is called", () => {
+    const test = fixture();
+    return Effect.gen(function* () {
+      yield* Ref.set(test.replyMessageId, "segment-2");
+
+      yield* PublishFilesLive({ paths: ["/tmp/result.pdf"] });
+      expect(test.uploaded[0]?.key).toMatch(/^org\/conversation\/segment-2\//);
+      expect(test.attachments[0]?.data).toMatchObject({ assistantMessageId: "segment-2" });
+      expect(test.events[0]?.properties).toMatchObject({ assistant_message_id: "segment-2" });
+    }).pipe(Effect.provide(test.layer));
+  });
 
   it.scoped("rejects oversized output before uploading any file", () => {
     const test = fixture(251 * 1024 * 1024);

@@ -480,8 +480,14 @@ earlier; both waits share the one `GENERATION_HANDOFF_TIMEOUT` budget, and the r
 only when the run stops being pending, the row names a different run, or the budget expires. Passive
 tabs wait for the id to sync before the reconnect machinery attaches, so nobody burns reconnect
 attempts against a stream that does not exist yet. The worker excludes the current turn's
-placeholder event from the model context via the `assistantMessageId` in the job payload, and
-`runAgent`'s `onEnd` upserts the real response into the placeholder row and its pre-minted event.
+placeholder event from the model context via the `assistantMessageId` in the job payload.
+`runAgent` then settles the reply id once through `prepareReplyMessage`: when the history ends
+with an assistant message (a client-tool result or a connection resume) that message continues
+under its own id; otherwise the payload id, or a fresh one for coding continuations, gets its
+placeholder row upserted before the stream starts. Coding tools such as `PublishFiles` read that
+id from a `Ref` on `CodingConversationContext`, steer and compaction segments advance the same
+`Ref` once the next segment's placeholder exists, compaction anchors its checkpoint on it, and
+`onEnd` upserts the real response into that row and its pre-minted event.
 
 ### Attachments on the write path
 

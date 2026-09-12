@@ -4,7 +4,7 @@ import type { PullRequestResult } from "./schemas";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Cause, Effect, Option, Queue, Schema, Stream } from "effect";
+import { Cause, Effect, Option, Queue, Ref, Schema, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { visibleText } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
@@ -192,7 +192,7 @@ export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
       message: "Files can't be published before the reply they belong to exists.",
     });
   }
-  const { assistantMessageId } = context;
+  const assistantMessageId = yield* Ref.get(context.assistantMessageId);
   const requestedFileNames = publishedFileNames(input.paths);
   const existing = yield* db.memberAgentConversationAttachment.findMany({
     where: { assistantMessageId },

@@ -65,6 +65,7 @@ export interface SplitSteerSegmentsOptions {
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;
   readonly boundary: Ref.Ref<Option.Option<SteerBoundarySignal>>;
+  readonly currentReplyMessageId: Ref.Ref<string>;
   readonly seedMessage?: AgentUIMessage;
 }
 
@@ -134,6 +135,7 @@ export const splitSteerSegments = <E, R>(
             modelId: options.modelId,
             reasoningEffort: options.reasoningEffort,
           });
+          yield* Ref.set(options.currentReplyMessageId, pending.value.nextSegmentId);
 
           yield* observability.captureSpan({
             name: SEGMENT_SPAN_NAMES[pending.value.reason],

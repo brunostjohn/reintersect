@@ -139,8 +139,13 @@ selects an already-open repository. Git operations retain their repository autho
 The `readFileModelOutput` adapter returns safe tool errors when native conversion fails instead of
 terminating the model stream. Regular-file checks reject devices and pipes; bounded reads avoid
 loading arbitrarily large inputs. Attachments remain read-only, and publishing retains the current
-conversation's storage and database ownership. Standalone outputs use `PublishFiles`, not a pull
-request. The existing `agent_files_published` event records the committed publication outcome.
+conversation's storage and database ownership. Published files attach to the reply whose row
+exists when the tool runs: `runAgent` settles that reply before any tool runs, including on
+client-tool resumes, command continuations, and regenerated turns, and after a steer or
+compaction boundary the id advances once the next segment's placeholder is persisted, so a tool
+call racing the boundary can still land on the previous segment. Standalone outputs use
+`PublishFiles`, not a pull request. The existing `agent_files_published` event records the
+committed publication outcome.
 
 The source chat and Execute prompts share sandbox-first file guidance and require the smallest
 relevant test files or cases before broader validation. Publish matching PostHog prompt versions

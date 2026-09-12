@@ -7,7 +7,7 @@ import {
   PosthogTest,
   provideTestAiTrace,
 } from "@reintersect/effect/test";
-import { Chunk, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Chunk, Effect, Layer, Option, Ref, Schema, Stream } from "effect";
 import {
   armSegmentBoundary,
   disarmSegmentBoundary,
@@ -16,6 +16,11 @@ import {
 } from "./splitSteerSegments";
 
 type UIChunk = InferUIMessageChunk<AgentUIMessage>;
+
+class DatabaseUnavailableError extends Schema.TaggedError<DatabaseUnavailableError>()(
+  "DatabaseUnavailableError",
+  { message: Schema.String },
+) {}
 
 const textChunks = (partId: string, text: string): UIChunk[] => [
   { type: "text-start", id: partId } as UIChunk,
@@ -37,7 +42,7 @@ const segmentB: UIChunk[] = [
   { type: "finish" } as UIChunk,
 ];
 
-const prismaFixture = () => {
+const prismaFixture = (options: { readonly persistenceFails?: boolean } = {}) => {
   const messageUpserts: Array<Record<string, unknown>> = [];
   const eventUpserts: Array<Record<string, unknown>> = [];
   const prisma = Layer.succeed(PrismaService, {
@@ -45,6 +50,10 @@ const prismaFixture = () => {
     $transaction: (effect: Effect.Effect<unknown>) => effect,
     memberAgentConversationAssistantMessage: {
       upsert: (args: Record<string, unknown>) => {
+        if (options.persistenceFails) {
+          return Effect.fail(new DatabaseUnavailableError({ message: "database unavailable" }));
+        }
+
         messageUpserts.push(args);
 
         return Effect.succeed({});
@@ -73,6 +82,7 @@ describe("splitSteerSegments", () => {
 
     return Effect.gen(function* () {
       const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
+      const currentReplyMessageId = yield* Ref.make("assistant-a");
 
       const armAndContinue = Stream.fromIterableEffect(
         Ref.set(
@@ -94,6 +104,7 @@ describe("splitSteerSegments", () => {
           modelProvider: "OpenAICodex",
           modelId: "gpt-5",
           boundary,
+          currentReplyMessageId,
         },
       ).pipe(Stream.runCollect);
 
@@ -105,6 +116,7 @@ describe("splitSteerSegments", () => {
       expect(types[boundaryIndex + 1]).toBe("start");
       expect(types[boundaryIndex + 2]).toBe("start-step");
       expect((chunks[boundaryIndex + 1] as { messageId?: string }).messageId).toBe("assistant-b");
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-b");
 
       const persistedA = fixture.messageUpserts[0] as {
         create: { id: string; message: AgentUIMessage };
@@ -131,6 +143,7 @@ describe("splitSteerSegments", () => {
 
     return Effect.gen(function* () {
       const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
+      const currentReplyMessageId = yield* Ref.make("assistant-a");
 
       const armAndContinue = Stream.fromIterableEffect(
         Ref.set(
@@ -152,6 +165,7 @@ describe("splitSteerSegments", () => {
           modelProvider: "OpenAICodex",
           modelId: "gpt-5",
           boundary,
+          currentReplyMessageId,
         },
       ).pipe(Stream.runCollect);
 
@@ -177,6 +191,7 @@ describe("splitSteerSegments", () => {
 
     return Effect.gen(function* () {
       const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
+      const currentReplyMessageId = yield* Ref.make("assistant-a");
 
       const output = yield* splitSteerSegments(Stream.fromIterable([...segmentA, ...segmentB]), {
         chatId: "conversation-1",
@@ -184,10 +199,48 @@ describe("splitSteerSegments", () => {
         modelProvider: "OpenAICodex",
         modelId: "gpt-5",
         boundary,
+        currentReplyMessageId,
       }).pipe(Stream.runCollect);
 
       expect(Chunk.toReadonlyArray(output)).toHaveLength(segmentA.length + segmentB.length);
       expect(fixture.messageUpserts).toHaveLength(0);
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-a");
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the reply id on the previous segment when the split cannot be persisted", () => {
+    const fixture = prismaFixture({ persistenceFails: true });
+
+    return Effect.gen(function* () {
+      const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
+      const currentReplyMessageId = yield* Ref.make("assistant-a");
+
+      const armAndContinue = Stream.fromIterableEffect(
+        Ref.set(
+          boundary,
+          Option.some<SteerBoundarySignal>({
+            nextSegmentId: "assistant-b",
+            startedAt: 1000,
+            triggeredById: "member-2",
+            reason: "steer",
+          }),
+        ).pipe(Effect.as(segmentB)),
+      );
+
+      const output = yield* splitSteerSegments(
+        Stream.concat(Stream.fromIterable(segmentA), armAndContinue),
+        {
+          chatId: "conversation-1",
+          memberId: "member-1",
+          modelProvider: "OpenAICodex",
+          modelId: "gpt-5",
+          boundary,
+          currentReplyMessageId,
+        },
+      ).pipe(Stream.runCollect);
+
+      expect(Chunk.toReadonlyArray(output)).toHaveLength(segmentA.length + segmentB.length);
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-a");
     }).pipe(Effect.provide(fixture.layer));
   });
 });

@@ -3,7 +3,7 @@ import { Context, type Ref } from "effect";
 export interface CodingConversationContextValue {
   readonly conversationId: string;
   readonly triggeringUserMessageId?: string;
-  readonly assistantMessageId?: string;
+  readonly assistantMessageId?: Ref.Ref<string>;
   readonly attributionMemberId?: Ref.Ref<string | undefined>;
 }
 

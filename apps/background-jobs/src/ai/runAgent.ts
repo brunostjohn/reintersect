@@ -8,7 +8,6 @@ import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services"
 import type { ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
-import { createId } from "@paralleldrive/cuid2";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
   createClaudeCode,
@@ -31,14 +30,12 @@ import {
 } from "@reintersect/effect/services";
 import { hasToolCall, isLoopFinished } from "ai";
 import {
-  Array,
   Cause,
   Deferred,
   Effect,
   Exit,
   Match,
   Option,
-  pipe,
   Ref,
   Runtime,
   Schedule,
@@ -93,6 +90,7 @@ import {
   persistAssistantResponse,
 } from "./persistAssistantResponse";
 import { readFileModelOutput } from "./readFileModelOutput";
+import { prepareReplyMessage } from "./replyMessage";
 import { sanitizeCodingUIStream } from "./sanitizeCodingUIStream";
 import {
   armSegmentBoundary,
@@ -171,11 +169,27 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const commitInitiator = yield* Ref.make(attributionMemberId);
   const trace = yield* currentAiTrace;
+
+  const {
+    replyMessageId,
+    startedAt: replyStartedAt,
+    seedMessage,
+  } = yield* prepareReplyMessage({
+    chatId,
+    memberId,
+    uiMessages: uiMessages as AgentUIMessage[],
+    assistantMessageId,
+    startedAt,
+    modelProvider,
+    modelId,
+    reasoningEffort: reasoningEffortToUse,
+  });
+  const currentReplyMessageId = yield* Ref.make(replyMessageId);
   const codingConversationContext = {
     conversationId: chatId,
     attributionMemberId: commitInitiator,
     triggeringUserMessageId,
-    assistantMessageId,
+    assistantMessageId: currentReplyMessageId,
   };
 
   if (codingEnabled) {
@@ -422,7 +436,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     transformToolEffect: transformCodingToolEffect,
   });
 
-  const meta = yield* makeMessageTiming(uiMessages as AgentUIMessage[], startedAt);
+  const meta = yield* makeMessageTiming(uiMessages as AgentUIMessage[], replyStartedAt);
   const compactionState = yield* makeCompactionState;
   const agentTools = {
     ...composioTools,
@@ -438,12 +452,6 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
     }),
   };
-
-  const seedAssistantMessage = pipe(
-    Array.last(uiMessages as AgentUIMessage[]),
-    Option.filter((message) => message.role === "assistant"),
-    Option.getOrUndefined,
-  );
 
   const openModelStream = (attempt: number) =>
     Effect.gen(function* () {
@@ -493,7 +501,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             lastStepUsage: steps.at(-1)?.usage,
             placement: {
               stepNumber: steps.length,
-              assistantMessageId,
+              assistantMessageId: replyMessageId,
               beginSegment: armSegmentBoundary({
                 boundary,
                 segmentReset,
@@ -562,7 +570,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         sendFinish: true,
         onError: streamErrorMessage,
         originalMessages: uiMessages as AgentUIMessage[],
-        generateMessageId: () => assistantMessageId ?? createId(),
+        generateMessageId: () => replyMessageId,
         messageMetadata: ({ part }) =>
           Runtime.runSync(runtime)(recordStreamTiming({ part, meta, segmentReset })),
         runtime,
@@ -583,7 +591,8 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         modelId,
         reasoningEffort: reasoningEffortToUse,
         boundary,
-        seedMessage: seedAssistantMessage,
+        currentReplyMessageId,
+        seedMessage,
       }).pipe(Stream.provideContext(turnRuntime.context));
     });
 
@@ -591,7 +600,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const stream = yield* createUIMessageStream<AgentUIMessage, LayersProvidedByMainLive>({
     originalMessages: uiMessages as AgentUIMessage[],
-    generateId: () => assistantMessageId ?? createId(),
+    generateId: () => replyMessageId,
     onError: streamErrorMessage,
     execute: (writer) =>
       runAgentStream({ writer, provider: modelProvider, openStream: openModelStream }).pipe(

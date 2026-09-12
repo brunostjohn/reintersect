@@ -28,7 +28,7 @@ export const OptionalRepositoryInput = {
     RepositoryId.pipe(
       Schema.annotations({
         description:
-          "Optional base for relative paths in an already-open repository. Omit for general sandbox work. Absolute sandbox paths do not require a repository.",
+          "Repository ID returned by ListRepositories, used only as the base for relative paths inside that already-open repository. Omit for sandbox files, including relative sandbox paths; the sandbox itself is not a repository.",
       }),
     ),
   ),
