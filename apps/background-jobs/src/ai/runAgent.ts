@@ -257,9 +257,11 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         Match.value(modelProvider).pipe(
           Match.when(Match.is(ModelProvider.OpenAICodex), () =>
             createCodex(userId, {
-              reasoningEffort: reasoningEffortToUse ?? "medium",
-              reasoningSummary: "auto",
+              reasoningEffort:
+                reasoningEffortToUse ?? modelDetails.defaultReasoningEffort ?? "medium",
+              reasoningSummary: "detailed",
               instructions: providerInstructions.codexAdapter,
+              model: modelDetails,
             }),
           ),
           Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>

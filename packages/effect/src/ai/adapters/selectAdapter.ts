@@ -1,7 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
 import { Match } from "effect";
 import { createClaudeCode } from "#ai/adapters/claudeCode/index";
-import { createCodex } from "#ai/adapters/codex";
+import { createCodex } from "#ai/adapters/codex/index";
 
 export const getAdapter = <MP extends ModelProvider>(provider: ModelProvider) =>
   Match.value(provider).pipe(

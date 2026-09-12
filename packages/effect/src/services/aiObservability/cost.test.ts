@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CODEX_BASE_URL, costProperties, providerRoute } from "#services/aiObservability/cost";
+import { CODEX_BASE_URL } from "#ai/adapters/codex/constants";
+import { costProperties, providerRoute } from "#services/aiObservability/cost";
 import { CODEX_API_ENDPOINT } from "#services/userModelCredentials/adapters/codex/constants";
 
 describe("cost policy", () => {

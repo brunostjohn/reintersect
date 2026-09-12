@@ -20,5 +20,11 @@ export const ModelDetails = Schema.Struct({
   createdAt: Schema.optional(Schema.String),
   inputModalities: Schema.optional(Schema.Array(InputModality)),
   reasoningEfforts: Schema.optional(Schema.Array(ReasoningEffort)),
+  /** Codex `default_reasoning_level`, when it is an effort we can select. */
+  defaultReasoningEffort: Schema.optional(ReasoningEffort),
+  /** Codex `supports_reasoning_summary_parameter`; unset means `reasoning.summary` is accepted. */
+  supportsReasoningSummary: Schema.optional(Schema.Boolean),
+  /** Codex `support_verbosity`; unset means `text.verbosity` is accepted. */
+  supportsVerbosity: Schema.optional(Schema.Boolean),
 });
 export type ModelDetails = Schema.Schema.Type<typeof ModelDetails>;

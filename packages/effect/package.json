@@ -168,8 +168,6 @@
     "@linear/sdk": "catalog:",
     "@octokit/openapi-webhooks-types": "catalog:",
     "@octokit/webhooks-methods": "catalog:",
-    "@opencoredev/loginwithchatgpt-ai": "catalog:ai",
-    "@opencoredev/loginwithchatgpt-core": "catalog:ai",
     "@openrouter/ai-sdk-provider": "catalog:ai",
     "@posthog/ai": "catalog:",
     "@reintersect/database": "workspace:*",

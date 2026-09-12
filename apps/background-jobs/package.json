@@ -134,8 +134,6 @@
     "@effect/sql-pg": "catalog:effect",
     "@effect/vitest": "catalog:effect",
     "@effect/workflow": "catalog:effect",
-    "@opencoredev/loginwithchatgpt-ai": "catalog:ai",
-    "@opencoredev/loginwithchatgpt-core": "catalog:ai",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/auto-instrumentations-node": "catalog:",
     "@opentelemetry/context-async-hooks": "catalog:",

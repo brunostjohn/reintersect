@@ -56,6 +56,7 @@ export const summarizeCompaction = Effect.fn("ai.compaction.summarize")(function
               instructions: compiledPrompt,
               reasoningEffort: cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium",
               reasoningSummary: "auto",
+              model: cheapModel,
             }),
           ),
           Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>

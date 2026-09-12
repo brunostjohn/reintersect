@@ -1,8 +1,8 @@
 import type { AiModelProvider, AiProvider, CostPolicy } from "#services/aiObservability/types";
 import { ANTHROPIC_BASE_URL } from "#ai/adapters/claudeCode/constants";
+import { CODEX_BASE_URL } from "#ai/adapters/codex/constants";
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
-export const CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex";
 
 export interface ProviderRoute {
   readonly provider: AiProvider;

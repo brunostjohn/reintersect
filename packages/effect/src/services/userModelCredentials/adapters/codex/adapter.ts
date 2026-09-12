@@ -205,7 +205,7 @@ export const CodexAdapter = {
         Authorization: `Bearer ${accessToken}`,
         "chatgpt-account-id": accountId ?? "",
         "OpenAI-Beta": "responses=experimental",
-        originator: "codex_cli_rs",
+        originator: ORIGINATOR,
         accept: "application/json",
       }),
     );
@@ -219,7 +219,7 @@ export const CodexAdapter = {
 
     return pipe(
       models,
-      Array.filter((model) => model.supported_in_api === true && model.visibility === "list"),
+      Array.filter((model) => model.visibility === "list"),
       Array.map(({ priority, ...rest }) => ({ ...rest, priority: priority ?? 0 })),
       Array.sort(Order.struct({ priority: Order.number })),
       Array.map(
@@ -245,6 +245,13 @@ export const CodexAdapter = {
             ),
             Option.getOrUndefined,
           ),
+          defaultReasoningEffort: pipe(
+            Option.fromNullable(model.default_reasoning_level),
+            Option.filter(Schema.is(ReasoningEffort)),
+            Option.getOrUndefined,
+          ),
+          supportsReasoningSummary: model.supports_reasoning_summary_parameter,
+          supportsVerbosity: model.support_verbosity,
         }),
       ),
     );

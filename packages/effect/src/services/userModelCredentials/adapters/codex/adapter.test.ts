@@ -38,6 +38,9 @@ const MODELS_BODY = {
       display_name: "GPT-5.6-Sol",
       priority: 1,
       supported_reasoning_levels: [{ effort: "high" }, { effort: "max" }, { effort: "ultra" }],
+      default_reasoning_level: "ultra",
+      supports_reasoning_summary_parameter: false,
+      support_verbosity: false,
     }),
     listedModel({
       slug: "gpt-5.6-sol-wm",
@@ -45,6 +48,13 @@ const MODELS_BODY = {
       priority: 1,
       visibility: "hide",
       supported_in_api: false,
+    }),
+    listedModel({
+      slug: "gpt-5.6-terra",
+      display_name: "GPT-5.6-Terra",
+      priority: 2,
+      supported_in_api: false,
+      default_reasoning_level: "high",
     }),
     listedModel({ slug: "codex-auto-review", priority: 43, visibility: "hide" }),
   ],
@@ -81,13 +91,34 @@ describe("CodexAdapter.listModels", () => {
     }),
   );
 
-  it.effect("keeps only listed models that are supported in the api", () =>
+  it.effect("keeps every listed model, including ones the api does not serve", () =>
     Effect.gen(function* () {
       respondWithModels();
 
       const models = yield* listModels;
 
-      expect(models.map((listed) => listed.id)).toStrictEqual(["gpt-5.6-sol", "gpt-5.4"]);
+      expect(models.map((listed) => listed.id)).toStrictEqual([
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.4",
+      ]);
+    }),
+  );
+
+  it.effect("carries the catalog capabilities the transport gates on", () =>
+    Effect.gen(function* () {
+      respondWithModels();
+
+      const [sol, terra] = yield* listModels;
+
+      expect(sol).toMatchObject({
+        supportsReasoningSummary: false,
+        supportsVerbosity: false,
+      });
+      expect(sol).not.toHaveProperty("defaultReasoningEffort", "ultra");
+      expect(sol?.defaultReasoningEffort).toBeUndefined();
+      expect(terra).toMatchObject({ defaultReasoningEffort: "high" });
+      expect(terra?.supportsReasoningSummary).toBeUndefined();
     }),
   );
 

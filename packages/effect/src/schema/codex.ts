@@ -31,6 +31,9 @@ export const CodexModelSchema = Schema.Struct({
   supported_reasoning_levels: Schema.optional(
     Schema.Array(Schema.Struct({ effort: Schema.String })),
   ),
+  default_reasoning_level: Schema.optional(Schema.String),
+  supports_reasoning_summary_parameter: Schema.optional(Schema.Boolean),
+  support_verbosity: Schema.optional(Schema.Boolean),
   priority: Schema.optional(Schema.Number),
 });
 

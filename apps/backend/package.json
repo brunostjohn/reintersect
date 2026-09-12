@@ -98,8 +98,6 @@
     "@effect/vitest": "catalog:effect",
     "@effect/workflow": "catalog:effect",
     "@mcp-use/inspector": "catalog:",
-    "@opencoredev/loginwithchatgpt-ai": "catalog:ai",
-    "@opencoredev/loginwithchatgpt-core": "catalog:ai",
     "@openrouter/ai-sdk-provider": "catalog:ai",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/auto-instrumentations-node": "catalog:",

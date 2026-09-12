@@ -731,6 +731,14 @@ exit (success, failure, or interruption) with `$ai_provider: openrouter`, the Op
 `$ai_model`, and the provider-reported cost as `$ai_total_cost_usd`. Agent turns run on the
 member's own Claude Code or Codex subscription through the Vercel AI SDK instead.
 
+Codex requests go through `packages/effect/src/ai/adapters/codex`, an in-repo transport that mirrors
+the Codex CLI at 0.154.0. The model list comes from `/backend-api/codex/models?client_version=<pin>`
+and the backend hides every model whose minimum client version is above the pin, so a family that
+never shows in the picker means `CODEX_CLIENT_VERSION` needs a bump, not that the account lacks it.
+Requests send `reasoning.summary` and `text.verbosity` only when the catalog says the model accepts
+them (`supports_reasoning_summary_parameter`, `support_verbosity`), and agent turns ask for
+`detailed` summaries so reasoning steps carry more than a heading.
+
 ## LLM analytics
 
 Every agent turn is one PostHog trace keyed by the `streamId`, grouped into the conversation by

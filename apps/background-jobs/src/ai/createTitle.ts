@@ -56,6 +56,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
         instructions: compiledPrompt,
         reasoningEffort: cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium",
         reasoningSummary: "auto",
+        model: cheapModel,
       }),
     ),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
