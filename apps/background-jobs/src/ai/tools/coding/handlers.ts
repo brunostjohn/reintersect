@@ -87,7 +87,8 @@ const RECOVERY_BY_CODE: Partial<Record<CodingErrorCode, string>> = {
   PATH_OUTSIDE_REPOSITORY: "Use a path inside the open repository, then try again.",
   PROTECTED_BRANCH: "Open a pull request instead of pushing to this branch.",
   REPOSITORY_NOT_FOUND: "Check that the GitHub connection includes this repository.",
-  REPOSITORY_NOT_OPEN: "Open the repository, then try again.",
+  REPOSITORY_NOT_OPEN:
+    "The sandbox itself is not a repository: only an ID that OpenRepository returned names an open one. Omit repositoryId for sandbox files and commands, or open the repository first.",
 };
 
 const legacyFailureCode = (failure: CodingToolFailure): CodingErrorCode => {

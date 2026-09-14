@@ -81,6 +81,7 @@ const makeFixture = ({
         findUnique: () => Effect.succeed(sandboxRow),
         findUniqueOrThrow: () => Effect.succeed(sandboxRow),
       },
+      memberAgentConversationCodingRepository: { findUnique: () => Effect.succeed(null) },
     } as unknown as PrismaService),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(sandbox),
@@ -141,6 +142,20 @@ describe("general sandbox file paths", () => {
       const alias = yield* filePath({ path: "/reintersect/sandbox/output.pdf" });
       expect(absolute.absolute).toBe("/tmp/output.pdf");
       expect(alias.absolute).toBe("/vercel/sandbox/output.pdf");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("names an unopened repository id and points relative paths back at the sandbox", () => {
+    const fixture = makeFixture();
+    return Effect.gen(function* () {
+      const error = yield* filePath({ path: "output.pdf", repositoryId: "sandbox" }).pipe(
+        Effect.flip,
+      );
+      expect(error).toMatchObject({
+        _tag: "CodingRepositoryNotOpenError",
+        repositoryId: "sandbox",
+        message: 'No open repository has the ID "sandbox".',
+      });
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 

@@ -7,7 +7,7 @@ import type {
 } from "@ai-sdk/provider-utils";
 import type { EffectFunctionTool } from "#ai/vercelSdk/types";
 import { tool as toolVercel } from "ai";
-import { type Effect, Runtime, Stream } from "effect";
+import { Cause, type Effect, Exit, Runtime, Stream } from "effect";
 import { isStream, toAiSchema } from "#ai/vercelSdk/utils";
 
 // Tool outputs are embedded in the next model prompt, which the AI SDK validates
@@ -17,6 +17,18 @@ const toJsonValue = (value: unknown) =>
   value === undefined
     ? undefined
     : JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? v.toString() : v)));
+
+const runSquashed = <A, R>(options: {
+  readonly runtime: Runtime.Runtime<R>;
+  readonly effect: Effect.Effect<A, unknown, R>;
+  readonly signal: AbortSignal | undefined;
+}) =>
+  Runtime.runPromiseExit(options.runtime)(options.effect, { signal: options.signal }).then((exit) =>
+    Exit.match(exit, {
+      onFailure: (cause) => Promise.reject(Cause.squash(cause)),
+      onSuccess: (value) => Promise.resolve(value),
+    }),
+  );
 
 const runtimeCallback = <LAYERS, OPTIONS, RESULT>(
   runtime: Runtime.Runtime<LAYERS>,
@@ -36,7 +48,11 @@ const executeEffect =
   ) =>
   async (input: unknown, options: ToolExecutionOptions<Context>) =>
     toJsonValue(
-      await Runtime.runPromise(runtime)(execute(input, options), { signal: options.abortSignal }),
+      await runSquashed({
+        runtime,
+        effect: execute(input, options),
+        signal: options.abortSignal,
+      }),
     );
 
 const executeStreamEffect =
@@ -49,7 +65,9 @@ const executeStreamEffect =
   ) =>
   (input: unknown, options: ToolExecutionOptions<Context>) => ({
     async *[Symbol.asyncIterator]() {
-      const result = await Runtime.runPromise(runtime)(execute(input, options), {
+      const result = await runSquashed({
+        runtime,
+        effect: execute(input, options),
         signal: options.abortSignal,
       });
 

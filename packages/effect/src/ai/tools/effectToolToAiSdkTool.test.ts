@@ -119,11 +119,13 @@ describe("effectToolkitToAiSdkToolset", () => {
   );
   it("encodes declared failures as stable JSON errors", async () => {
     const tools = await Effect.runPromise(toolset);
+    const encoded = JSON.stringify({
+      error: { code: "NOT_FOUND", path: "missing.ts", _tag: "ExpectedToolError" },
+    });
 
-    await expect(tools.FailExpectedly.execute?.({}, {} as never)).rejects.toThrow(
-      JSON.stringify({
-        error: { code: "NOT_FOUND", path: "missing.ts", _tag: "ExpectedToolError" },
-      }),
+    await expect(tools.FailExpectedly.execute?.({}, {} as never)).rejects.toThrow(encoded);
+    await expect(tools.FailExpectedly.execute?.({}, {} as never)).rejects.toSatisfy(
+      (error) => String(error) === encoded,
     );
   });
 });

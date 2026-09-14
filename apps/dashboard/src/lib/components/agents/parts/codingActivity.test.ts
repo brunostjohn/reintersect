@@ -199,6 +199,22 @@ describe("coding activity", () => {
     expect(getCodingActivityLabel(single)).toBe("Published 1 file.");
   });
 
+  it("explains a publish that named a repository that is not open", () => {
+    const notOpen = codingPart({
+      type: "tool-PublishFiles",
+      state: "output-error",
+      toolCallId: "publish-not-open",
+      errorText: structuredError({
+        code: "REPOSITORY_NOT_OPEN",
+        message: 'No open repository has the ID "sandbox".',
+      }),
+    });
+
+    expect(getCodingActivityLabel(notOpen)).toBe(
+      "Couldn't publish the files. That repository isn't open.",
+    );
+  });
+
   it("explains a file that is not text", () => {
     const unsupported = codingPart({
       type: "tool-ReadFile",

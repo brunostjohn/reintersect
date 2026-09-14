@@ -114,4 +114,18 @@ describe("tool execute", () => {
       nested: [{ at: "1970-01-01T00:00:00.000Z" }],
     });
   });
+
+  it("rejects with the squashed failure so the model reads the message, not a stack", async () => {
+    const failure = new Error(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+    const t = tool({
+      description: "test tool",
+      inputSchema: Schema.Struct({}),
+      runtime,
+      execute: (): Effect.Effect<{ readonly ok: true }> => Effect.die(failure),
+    });
+
+    await expect(t.execute?.({}, { toolCallId: "call_1", messages: [], context: {} })).rejects.toBe(
+      failure,
+    );
+  });
 });

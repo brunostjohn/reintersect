@@ -133,9 +133,12 @@ job that schedules work means depending on such a narrow scheduler service, not 
 The sandbox is a general-purpose computer. Reading, listing, searching, creating, editing,
 deleting, and publishing files does not require GitHub or an open repository. Absolute paths refer
 to this conversation's sandbox. Relative paths use the default workspace unless `repositoryId`
-selects an already-open repository. Managed Git operations use the workspace installation token
-from the worker; agent-run git and gh authenticate through the per-command sandbox credential
-described below.
+selects an already-open repository. A `repositoryId` that matches no repository opened in this
+conversation's sandbox fails with `REPOSITORY_NOT_OPEN`, naming the rejected ID and saying that the
+sandbox itself is not a repository: models otherwise send values such as `sandbox` with relative
+paths and read the failure as a reason to open a repository. Managed Git operations use the
+workspace installation token from the worker; agent-run git and gh authenticate through the
+per-command sandbox credential described below.
 
 `codingWorkspacePaths.filePath` owns path resolution for file tools and native image/PDF output.
 The `readFileModelOutput` adapter returns safe tool errors when native conversion fails instead of

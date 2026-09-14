@@ -399,7 +399,12 @@ Standard Schema (`~standard.jsonSchema`), which effect's `Schema.standardSchemaV
 implement, so `JSONSchema.make` produces the document and validation still runs through the
 standard-schema wrapper. An empty struct maps to an explicit empty object schema because `{}` has
 no object JSON Schema representation and providers require tool parameter schemas of type
-`"object"`.
+`"object"`. `tool` runs each executor on the app runtime and rejects with `Cause.squash` of the
+fiber's cause rather than the `FiberFailure`: the AI SDK renders a rejected tool with
+`error.toString()`, and a `FiberFailure` prints its pretty cause with stack frames, so the model
+would otherwise read a stack trace instead of the encoded `{ error }` JSON that `src/ai/tools`
+throws for declared failures. That error carries an empty `name`, so the model receives the bare
+JSON rather than an `Error:` prefix.
 
 `src/ai/tools` turns an `@effect/ai` `Toolkit` into an AI SDK `ToolSet`. `Tool.Title` becomes both
 the AI SDK's `title` and `metadata.title`, mirroring how `@ai-sdk/mcp` maps an MCP tool title; a tool

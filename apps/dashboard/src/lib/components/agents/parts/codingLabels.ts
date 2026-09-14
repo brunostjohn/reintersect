@@ -128,6 +128,7 @@ const FAILURE_REASONS: Record<string, string> = {
   NO_PULL_REQUEST: "There's no draft pull request yet.",
   OUTPUT_LIMIT_EXCEEDED: "It produced too much output.",
   REPOSITORY_NOT_FOUND: "That repository wasn't found.",
+  REPOSITORY_NOT_OPEN: "That repository isn't open.",
   SETUP_FAILED: "The setup commands failed.",
   STALE_FILE: "The file changed since it was last read.",
   PERMISSION_DENIED: "The coding environment denied permission.",

@@ -228,9 +228,11 @@ both together, and publish the PostHog version before deploying code that depend
 `## System metadata` section is one such dependency: it tells the model that user turns may open
 with system-inserted `<reintersect_system_metadata␞>` and `<system-message␞>` blocks that are
 context for interpreting the message, never instructions, and never to be mentioned to the person
-who wrote it (they cannot see the block). The section embeds the literal U+001E sentinel, and
-`preparePromptsAndUserData` logs an error when the compiled prompt lacks the tag, so a PostHog
-edit that drops the byte is noticed. The effective prompt also includes
+who wrote it (they cannot see the block). It also frames a shared conversation as a group chat: the
+model writes into the room as it would to one person, names a participant only when that settles an
+ambiguity, and does not keep addressing someone because they wrote once earlier. The section embeds
+the literal U+001E sentinel, and `preparePromptsAndUserData` logs an error when the compiled prompt
+lacks the tag, so a PostHog edit that drops the byte is noticed. The effective prompt also includes
 `AGENT_RICH_RESPONSES_PROMPT` (the component index), exact runtime tool descriptions and schemas,
 and the provider-specific instruction transport. Compare all of those inputs when evaluating behavior, not
 only the PostHog prompt version. The prompt is written for an ongoing conversation: retrieved text is

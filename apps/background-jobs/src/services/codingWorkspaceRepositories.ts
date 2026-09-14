@@ -202,7 +202,7 @@ export const repository = Effect.fn("codingWorkspace.repository")(function* (
       Effect.fail(
         new CodingRepositoryNotOpenError({
           repositoryId: options.repositoryId,
-          message: "Open the repository before working with its files.",
+          message: `No open repository has the ID "${options.repositoryId}".`,
         }),
       ),
     onSome: (repo) =>

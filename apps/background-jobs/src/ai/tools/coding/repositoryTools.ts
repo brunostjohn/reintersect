@@ -167,7 +167,14 @@ export const PublishFiles = Tool.make("PublishFiles", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...OptionalRepositoryInput,
-    paths: Schema.Array(RepositoryPath).pipe(Schema.minItems(1), Schema.maxItems(20)),
+    paths: Schema.Array(RepositoryPath).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(20),
+      Schema.annotations({
+        description:
+          "Sandbox files to publish: absolute paths such as /reintersect/sandbox/report.pdf, or paths relative to the sandbox workspace. A relative path resolves from a repository root only when repositoryId names an open repository.",
+      }),
+    ),
   },
   description:
     "Publish completed sandbox files into this conversation so the user can download them. No repository, GitHub connection, or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery.",

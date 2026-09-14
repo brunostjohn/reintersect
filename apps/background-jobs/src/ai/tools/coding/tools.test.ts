@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { JSONSchema, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { CODING_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { CodingToolkit } from "./tools";
@@ -49,5 +49,22 @@ describe("OpenRepository cache contract", () => {
     expect(Schema.is(schema)({ ...input, bypassCache: true })).toBe(true);
     expect(Schema.is(schema)({ ...input, bypassCache: false })).toBe(true);
     expect(Schema.is(schema)({ ...input, bypassCache: "true" })).toBe(false);
+  });
+});
+
+describe("PublishFiles contract", () => {
+  it("tells the model that the sandbox is not a repository and which paths to publish", () => {
+    const schema = JSONSchema.make(
+      CodingToolkit.tools.PublishFiles.parametersSchema,
+    ) as unknown as {
+      required?: ReadonlyArray<string>;
+      properties: Record<string, { description?: string }>;
+    };
+
+    expect(schema.required).toContain("paths");
+    expect(schema.required).not.toContain("repositoryId");
+    expect(schema.properties.repositoryId?.description).toMatch(/^Omit for sandbox files/);
+    expect(schema.properties.repositoryId?.description).toContain("not a repository");
+    expect(schema.properties.paths?.description).toContain("/reintersect/sandbox/");
   });
 });

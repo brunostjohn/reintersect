@@ -17,7 +17,9 @@ const encodeToolFailure = <T extends Tool.Any>(tool: T) => {
       Effect.catchAll((failure) =>
         Schema.encode(failureSchema)(failure).pipe(
           Effect.orDie,
-          Effect.flatMap((encoded) => Effect.die(new Error(JSON.stringify({ error: encoded })))),
+          Effect.flatMap((encoded) =>
+            Effect.die(Object.assign(new Error(JSON.stringify({ error: encoded })), { name: "" })),
+          ),
         ),
       ),
     );
