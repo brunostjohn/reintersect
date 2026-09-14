@@ -23,7 +23,7 @@ class PostPresenceHook {
     this.viewerCount = $derived(this.memberIds.length);
 
     $effect(() => {
-      const registeredPostId = this.#getPostId();
+      const registeredPostId = this.postId;
       if (!registeredPostId) return;
 
       const unregisterObserved = this.#store.registerObservedPost(registeredPostId);
