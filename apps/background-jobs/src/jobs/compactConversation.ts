@@ -118,7 +118,7 @@ export const CompactConversation = createJob({
     );
     const sensitiveValues = yield* resolveSensitiveValues({ personalAvailable, user });
 
-    const outcome = yield* compactConversation({
+    const { outcome, tokensBefore } = yield* compactConversation({
       chatId,
       systemEventId,
       user,
@@ -140,6 +140,7 @@ export const CompactConversation = createJob({
         outcome: yield* Schema.decodeUnknown(
           Schema.Literal("compacted", "abandoned", "already_settled"),
         )(outcome.replace("-", "_")),
+        tokens_before: tokensBefore,
         trigger: "manual",
         $insert_id: `agent-compaction-${systemEventId}`,
       },

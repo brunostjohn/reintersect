@@ -410,7 +410,7 @@ export interface BackendAnalyticsEventProperties {
     system_event_id: string;
     outcome: "compacted" | "abandoned" | "already_settled";
     tokens_before?: number;
-    trigger: "manual";
+    trigger: "manual" | "automatic";
   };
   agent_todo_list_completed: {
     conversation_id: string;

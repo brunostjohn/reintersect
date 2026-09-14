@@ -85,6 +85,7 @@ describe("beginCompactionEvent", () => {
       });
 
       const sortPath = createdEvents[0]?.sortPath ?? "";
+      expect(Option.getOrThrow(begun).sortPath).toBe(sortPath);
       expect(sortPath.startsWith(PARENT_SORT_PATH)).toBe(true);
       expect(sortPath.length).toBe(ULID_LENGTH * 2);
       expect(sortPath > PARENT_SORT_PATH).toBe(true);

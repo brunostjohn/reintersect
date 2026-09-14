@@ -2,6 +2,7 @@ import type { ModelMessage } from "ai";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { ULID_LENGTH } from "@reintersect/database/ulid";
+import { AnalyticsService } from "@reintersect/effect/services";
 import {
   AiObservabilityTestLayer,
   PosthogTest,
@@ -9,11 +10,17 @@ import {
 } from "@reintersect/effect/test";
 import { Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { vi } from "vitest";
-import { type CompactedMessages, makeCompactionState, maybeCompactContext } from "./maybeCompact";
+import {
+  type CompactedMessages,
+  type CompactionRunState,
+  makeCompactionState,
+  maybeCompactContext,
+} from "./maybeCompact";
 
 const CONVERSATION_ID = "conversation-1";
 const LAST_SORT_PATH = "01J000000000000000000000AA";
 const NEXT_SEGMENT_ID = "assistant-b";
+const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
 
 class SummarizerUnavailableError extends Schema.TaggedError<SummarizerUnavailableError>()(
   "SummarizerUnavailableError",
@@ -25,7 +32,24 @@ const summarizerDown = () =>
 
 const bigUserMessage = (): ModelMessage => ({ role: "user", content: "a".repeat(4000) });
 
-const makeLayer = (options?: { readonly lastSortPath?: string }) => {
+const retainedEvent = (text: string) => ({
+  id: "event-1",
+  sortPath: "event-1",
+  userMessageId: "user-message-1",
+  userMessage: {
+    id: "user-message-1",
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] },
+    author: { user: { firstName: "Ada", lastName: "Lovelace" } },
+    attachments: [],
+  },
+});
+
+const telemetry = AnalyticsService.Default.pipe(Layer.provideMerge(AiObservabilityTestLayer));
+
+const makeLayer = (options?: {
+  readonly lastSortPath?: string;
+  readonly retained?: readonly unknown[];
+}) => {
   const systemEventUpdates = vi.fn();
   const systemEventDeletes = vi.fn();
   const createdEvents: { sortPath: string }[] = [];
@@ -58,6 +82,7 @@ const makeLayer = (options?: { readonly lastSortPath?: string }) => {
             ? null
             : { sortPath: options.lastSortPath },
         ),
+      findMany: () => Effect.succeed(options?.retained ?? [retainedEvent("Sort my inbox, please")]),
       create: (args: { data: { sortPath: string } }) => {
         calls.push("createEvent");
         createdEvents.push(args.data);
@@ -67,7 +92,7 @@ const makeLayer = (options?: { readonly lastSortPath?: string }) => {
       deleteMany: () => Effect.succeed({ count: 1 }),
     },
   } as never);
-  const layer = Layer.mergeAll(prisma, AiObservabilityTestLayer);
+  const layer = Layer.mergeAll(prisma, telemetry);
 
   return { layer, systemEventUpdates, systemEventDeletes, createdEvents, calls };
 };
@@ -89,17 +114,21 @@ interface RunOverrides {
   readonly stepNumber?: number;
   readonly assistantMessageId?: string;
   readonly calls?: string[];
+  readonly messages?: readonly ModelMessage[];
   readonly summarize?: (messages: readonly ModelMessage[]) => Effect.Effect<string, Error>;
 }
 
-const run = (state: Ref.Ref<Option.Option<CompactedMessages>>, overrides?: RunOverrides) =>
+const run = (state: Ref.Ref<CompactionRunState>, overrides?: RunOverrides) =>
   maybeCompactContext({
     state,
     conversationId: CONVERSATION_ID,
     contextWindow: overrides && "contextWindow" in overrides ? overrides.contextWindow : 100,
     sensitiveValues: overrides?.sensitiveValues ?? [],
+    attributeSenders: false,
+    codingEnabled: false,
+    user: USER,
     uiMessages: [],
-    messages: [bigUserMessage()],
+    messages: overrides?.messages ?? [bigUserMessage()],
     placement: {
       stepNumber: overrides?.stepNumber ?? 0,
       assistantMessageId: overrides?.assistantMessageId,
@@ -107,6 +136,14 @@ const run = (state: Ref.Ref<Option.Option<CompactedMessages>>, overrides?: RunOv
     },
     summarize: overrides?.summarize ?? (() => Effect.succeed("The summary.")),
   });
+
+const compactionEvents = Effect.gen(function* () {
+  const posthog = yield* PosthogTest;
+
+  return (yield* posthog.getCapturedEvents).filter(
+    ({ event }) => event === "agent_conversation_compacted",
+  );
+});
 
 describe("maybeCompactContext", () => {
   it.effect("captures a compact_context span on the turn trace when it compacts", () => {
@@ -129,6 +166,7 @@ describe("maybeCompactContext", () => {
       expect(spans[0]?.properties?.$ai_trace_id).toBe("trace-test");
       expect(JSON.stringify(spans[0]?.properties)).toContain('"compacted":true');
       expect(JSON.stringify(spans[0]?.properties)).toContain('"tokens_before"');
+      expect(JSON.stringify(spans[0]?.properties)).toContain('"retained_messages":1');
     }).pipe(Effect.provide(layer));
   });
 
@@ -181,6 +219,64 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("keeps the earlier user messages verbatim in the replacement", () => {
+    const { layer } = makeLayer({ retained: [retainedEvent("Sort my inbox, please")] });
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const result = yield* run(state);
+
+      const replacement = JSON.stringify(Option.getOrThrow(result));
+      expect(replacement).toContain("The summary.");
+      expect(replacement).toContain("Sort my inbox, please");
+      expect(replacement).toContain('<user_message index=\\"1\\">');
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("compacts with an empty retained list when the history read fails", () => {
+    const systemEventUpdates = vi.fn();
+    const failingRetained = Layer.mergeAll(
+      Layer.succeed(PrismaService, {
+        $transaction: (effect: Effect.Effect<unknown>) => effect,
+        memberAgentConversation: {
+          update: () => Effect.succeed({ id: CONVERSATION_ID }),
+          updateMany: () => Effect.succeed({ count: 1 }),
+        },
+        memberAgentConversationSystemEvent: {
+          create: (args: { data: { kind: string; data: unknown } }) =>
+            Effect.succeed({ id: "system-1", ...args.data }),
+          updateMany: (args: { data: { data: unknown } }) => {
+            systemEventUpdates(args.data.data);
+
+            return Effect.succeed({ count: 1 });
+          },
+          deleteMany: () => Effect.succeed({ count: 1 }),
+        },
+        memberAgentConversationEvent: {
+          findFirst: () => Effect.succeed(null),
+          findMany: () => Effect.die(new Error("database gone")),
+          create: (args: { data: unknown }) => Effect.succeed(args.data),
+          deleteMany: () => Effect.succeed({ count: 1 }),
+        },
+      } as never),
+      telemetry,
+    );
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const result = yield* run(state);
+
+      expect(Option.isSome(result)).toBe(true);
+      expect(JSON.stringify(Option.getOrThrow(result))).toContain("The summary.");
+      expect(JSON.stringify(Option.getOrThrow(result))).not.toContain("user_message");
+      expect(systemEventUpdates).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "done", summary: "The summary." }),
+      );
+    }).pipe(Effect.provide(failingRetained));
+  });
+
   it.effect("splits the assistant message and appends the checkpoint after it mid-run", () => {
     const { layer, calls, createdEvents } = makeLayer({ lastSortPath: LAST_SORT_PATH });
 
@@ -230,8 +326,10 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("redacts sensitive values before persisting or reusing the summary", () => {
-    const { layer, systemEventUpdates } = makeLayer();
+  it.effect("redacts sensitive values in the summary and the retained messages", () => {
+    const { layer, systemEventUpdates } = makeLayer({
+      retained: [retainedEvent("The key is hunter2-secret")],
+    });
 
     return Effect.gen(function* () {
       const state = yield* makeCompactionState;
@@ -258,19 +356,33 @@ describe("maybeCompactContext", () => {
       return Effect.gen(function* () {
         const state = yield* makeCompactionState;
 
-        const result = yield* run(state, {
-          summarize: summarizerDown,
-        });
+        const result = yield* run(state, { summarize: summarizerDown });
 
         expect(Option.isNone(result)).toBe(true);
-        expect(Option.isNone(yield* Ref.get(state))).toBe(true);
+        expect((yield* Ref.get(state))._tag).toBe("failed");
         expect(systemEventDeletes).toHaveBeenCalledTimes(1);
         expect(systemEventUpdates).not.toHaveBeenCalled();
       }).pipe(Effect.provide(layer));
     },
   );
 
-  it.effect("times out a hung summarizer and abandons the pending event", () => {
+  it.effect("never retries the summarizer after a failure in the same run", () => {
+    const { layer } = makeLayer();
+    const summarize = vi.fn(summarizerDown);
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const first = yield* run(state, { summarize });
+      const second = yield* run(state, { summarize });
+
+      expect(Option.isNone(first)).toBe(true);
+      expect(Option.isNone(second)).toBe(true);
+      expect(summarize).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("times out a hung summarizer after fifteen minutes", () => {
     const { layer, systemEventDeletes } = makeLayer();
 
     return Effect.gen(function* () {
@@ -278,11 +390,27 @@ describe("maybeCompactContext", () => {
 
       const fiber = yield* Effect.fork(run(state, { summarize: () => Effect.never }));
 
-      yield* TestClock.adjust("3 minutes");
+      yield* TestClock.adjust("16 minutes");
       const result = yield* Fiber.join(fiber);
 
       expect(Option.isNone(result)).toBe(true);
       expect(systemEventDeletes).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps a hung summarizer running up to the timeout", () => {
+    const { layer, systemEventDeletes } = makeLayer();
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const fiber = yield* Effect.fork(run(state, { summarize: () => Effect.never }));
+
+      yield* TestClock.adjust("14 minutes");
+
+      expect(systemEventDeletes).not.toHaveBeenCalled();
+
+      yield* Fiber.interrupt(fiber);
     }).pipe(Effect.provide(layer));
   });
 
@@ -307,21 +435,97 @@ describe("maybeCompactContext", () => {
         },
         memberAgentConversationEvent: {
           findFirst: () => Effect.succeed(null),
+          findMany: () => Effect.succeed([]),
           create: (args: { data: unknown }) => Effect.succeed(args.data),
           deleteMany: () => Effect.succeed({ count: 1 }),
         },
       } as never),
-      AiObservabilityTestLayer,
+      telemetry,
     );
 
     return Effect.gen(function* () {
       const state = yield* makeCompactionState;
 
       const result = yield* run(state);
+      const captured = yield* compactionEvents;
 
       expect(Option.isSome(result)).toBe(true);
-      expect(Option.isSome(yield* Ref.get(state))).toBe(true);
+      expect((yield* Ref.get(state))._tag).toBe("compacted");
       expect(systemEventDeletes).toHaveBeenCalledTimes(1);
+      expect(captured).toHaveLength(0);
     }).pipe(Effect.provide(failingComplete));
+  });
+
+  it.effect("captures the compacted outcome once the checkpoint is stored", () => {
+    const { layer } = makeLayer();
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      yield* run(state);
+      const captured = yield* compactionEvents;
+
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.distinctId).toBe(USER.userId);
+      expect(captured[0]?.properties).toMatchObject({
+        conversation_id: CONVERSATION_ID,
+        system_event_id: "system-1",
+        outcome: "compacted",
+        trigger: "automatic",
+        $insert_id: "agent-compaction-system-1",
+      });
+      expect(typeof captured[0]?.properties?.tokens_before).toBe("number");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("captures the abandoned outcome when the summarizer fails", () => {
+    const { layer } = makeLayer();
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      yield* run(state, { summarize: summarizerDown });
+      const captured = yield* compactionEvents;
+
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.properties).toMatchObject({
+        conversation_id: CONVERSATION_ID,
+        outcome: "abandoned",
+        trigger: "automatic",
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("compacts even when the analytics capture fails", () => {
+    const { layer, systemEventUpdates } = makeLayer();
+
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const state = yield* makeCompactionState;
+
+      yield* posthog.failCaptures;
+      const result = yield* run(state);
+
+      expect(Option.isSome(result)).toBe(true);
+      expect(systemEventUpdates).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "done", summary: "The summary." }),
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("returns the replacement without a state of its own for an untried run", () => {
+    const { layer } = makeLayer();
+
+    return Effect.gen(function* () {
+      const state = yield* Ref.make<CompactionRunState>({ _tag: "untried" });
+
+      const result = yield* run(state);
+      const stored = yield* Ref.get(state);
+
+      expect(stored._tag).toBe("compacted");
+      expect(stored._tag === "compacted" ? stored.replacement : []).toStrictEqual(
+        Option.getOrElse(result, () => [] as CompactedMessages),
+      );
+    }).pipe(Effect.provide(layer));
   });
 });

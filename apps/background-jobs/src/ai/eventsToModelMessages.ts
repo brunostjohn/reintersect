@@ -27,7 +27,13 @@ export const eventsToModelMessages = Effect.fn("ai.eventsToModelMessages")(funct
 }: EventsToModelMessagesOptions) {
   const renderedEvents = yield* Effect.forEach(events, (event) =>
     Effect.transposeMapOption(Option.fromNullable(event.systemEvent), (systemEvent) =>
-      renderSystemEvent({ chat, event: systemEvent }),
+      renderSystemEvent({
+        chat,
+        event: systemEvent,
+        sortPath: event.sortPath,
+        attributeSenders: chat.hasMultipleParticipants,
+        codingEnabled,
+      }),
     ).pipe(Effect.map((systemEvent) => ({ ...event, systemEvent: Option.getOrNull(systemEvent) }))),
   );
 

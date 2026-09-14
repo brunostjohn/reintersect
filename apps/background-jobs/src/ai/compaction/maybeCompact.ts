@@ -1,9 +1,9 @@
 import type { LanguageModelUsage, ModelMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database";
-import { withAiSpan } from "@reintersect/effect/services";
+import { AnalyticsService, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Config, Duration, Effect, Option, Ref } from "effect";
+import { Array, Config, Duration, Effect, Option, Ref } from "effect";
 import { systemEventToMarkdown } from "#ai/eventsToUiMessages";
 import { estimateContextTokens } from "./estimate";
 import {
@@ -11,16 +11,23 @@ import {
   beginCompactionEvent,
   completeCompactionEvent,
 } from "./persistEvent";
+import { renderCompactionBody } from "./render";
+import { loadRetainedUserMessages } from "./retainedUserMessages";
 
 const AGENT_COMPACTION_THRESHOLD = Config.number("AGENT_COMPACTION_THRESHOLD").pipe(
   Config.withDefault(0.8),
 );
 
-export const COMPACTION_SUMMARIZE_TIMEOUT = Duration.minutes(2);
+export const COMPACTION_SUMMARIZE_TIMEOUT = Duration.minutes(15);
 
 export type CompactedMessages = readonly ModelMessage[];
 
-export const makeCompactionState = Ref.make(Option.none<CompactedMessages>());
+export type CompactionRunState =
+  | { readonly _tag: "untried" }
+  | { readonly _tag: "compacted"; readonly replacement: CompactedMessages }
+  | { readonly _tag: "failed" };
+
+export const makeCompactionState = Ref.make<CompactionRunState>({ _tag: "untried" });
 
 export interface CompactionPlacement {
   readonly stepNumber: number;
@@ -30,10 +37,13 @@ export interface CompactionPlacement {
 }
 
 export interface MaybeCompactContextOptions<E, R> {
-  readonly state: Ref.Ref<Option.Option<CompactedMessages>>;
+  readonly state: Ref.Ref<CompactionRunState>;
   readonly conversationId: string;
   readonly contextWindow?: number;
   readonly sensitiveValues: readonly string[];
+  readonly attributeSenders: boolean;
+  readonly codingEnabled: boolean;
+  readonly user: { readonly memberId: string; readonly orgId: string; readonly userId: string };
   readonly uiMessages: readonly AgentUIMessage[];
   readonly messages: readonly ModelMessage[];
   readonly lastStepUsage?: LanguageModelUsage;
@@ -41,28 +51,65 @@ export interface MaybeCompactContextOptions<E, R> {
   readonly summarize: (messages: readonly ModelMessage[]) => Effect.Effect<string, E, R>;
 }
 
-const summaryMessage = (summary: string): ModelMessage => ({
+interface CompactionCheckpoint {
+  readonly summary: string;
+  readonly retainedUserMessages: readonly string[];
+}
+
+interface RetainedForCheckpointOptions {
+  readonly conversationId: string;
+  readonly sortPath: string;
+  readonly attributeSenders: boolean;
+  readonly codingEnabled: boolean;
+  readonly sensitiveValues: readonly string[];
+}
+
+const summaryMessage = (body: string): ModelMessage => ({
   role: "user",
   content: [
     {
       type: "text",
-      text: systemEventToMarkdown({ kind: COMPACTION_SYSTEM_EVENT_KIND, body: summary }),
+      text: systemEventToMarkdown({ kind: COMPACTION_SYSTEM_EVENT_KIND, body }),
     },
   ],
 });
 
+const retainedForCheckpoint = ({
+  conversationId,
+  sortPath,
+  attributeSenders,
+  codingEnabled,
+  sensitiveValues,
+}: RetainedForCheckpointOptions) =>
+  loadRetainedUserMessages({
+    conversationId,
+    beforeSortPath: sortPath,
+    attributeSenders,
+    codingEnabled,
+  }).pipe(
+    Effect.map(Array.map((text) => redactSecrets(text, sensitiveValues))),
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Failed to retain the earlier user messages for the checkpoint", {
+        cause,
+        conversationId,
+      }).pipe(Effect.as<readonly string[]>([])),
+    ),
+  );
+
 export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(function* <E, R>(
   options: MaybeCompactContextOptions<E, R>,
 ) {
+  const analytics = yield* AnalyticsService;
+
   const { state, contextWindow, messages, placement } = options;
   const { stepNumber } = placement;
 
   const existing = yield* Ref.get(state);
 
-  if (Option.isSome(existing)) {
-    return stepNumber === 0 ? existing : Option.none<CompactedMessages>();
+  if (existing._tag === "failed") return Option.none<CompactedMessages>();
+  if (existing._tag === "compacted") {
+    return stepNumber === 0 ? Option.some(existing.replacement) : Option.none<CompactedMessages>();
   }
-
   if (contextWindow === undefined) return Option.none<CompactedMessages>();
 
   const threshold = yield* AGENT_COMPACTION_THRESHOLD;
@@ -109,15 +156,53 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
       }),
     ),
   );
+  const captureOutcome = (outcome: "compacted" | "abandoned") =>
+    analytics
+      .forSubject(options.user)
+      .capture(
+        "agent_conversation_compacted",
+        {
+          conversation_id: options.conversationId,
+          system_event_id: begun.value.systemEventId,
+          outcome,
+          tokens_before: tokensBefore,
+          trigger: "automatic",
+          $insert_id: `agent-compaction-${begun.value.systemEventId}`,
+        },
+        { timestamp: new Date(begun.value.startedAtMs) },
+      )
+      .pipe(
+        Effect.catchAllCause((cause) =>
+          Effect.logWarning("Failed to capture the compaction outcome", {
+            cause,
+            conversationId: options.conversationId,
+          }),
+        ),
+      );
 
-  const summary = yield* options.summarize(messages).pipe(
+  const checkpoint = yield* options.summarize(messages).pipe(
     Effect.timeout(COMPACTION_SUMMARIZE_TIMEOUT),
-    Effect.map((text) => Option.some(redactSecrets(text, options.sensitiveValues))),
+    Effect.flatMap((text) =>
+      Effect.map(
+        retainedForCheckpoint({
+          conversationId: options.conversationId,
+          sortPath: begun.value.sortPath,
+          attributeSenders: options.attributeSenders,
+          codingEnabled: options.codingEnabled,
+          sensitiveValues: options.sensitiveValues,
+        }),
+        (retainedUserMessages) =>
+          Option.some<CompactionCheckpoint>({
+            summary: redactSecrets(text, options.sensitiveValues),
+            retainedUserMessages,
+          }),
+      ),
+    ),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Context compaction failed; continuing without it", {
         cause,
         conversationId: options.conversationId,
-      }).pipe(Effect.zipRight(abandonQuietly), Effect.as(Option.none<string>())),
+      }).pipe(Effect.zipRight(abandonQuietly), Effect.as(Option.none<CompactionCheckpoint>())),
     ),
     withAiSpan({
       name: "compact_context",
@@ -131,35 +216,46 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
       },
       output: (result) => ({
         compacted: Option.isSome(result),
-        summary_chars: Option.match(result, { onNone: () => 0, onSome: (text) => text.length }),
+        summary_chars: Option.match(result, {
+          onNone: () => 0,
+          onSome: ({ summary }) => summary.length,
+        }),
+        retained_messages: Option.match(result, {
+          onNone: () => 0,
+          onSome: ({ retainedUserMessages }) => retainedUserMessages.length,
+        }),
       }),
       properties: { feature: "agent", conversation_id: options.conversationId },
     }),
   );
 
-  if (Option.isNone(summary)) {
+  if (Option.isNone(checkpoint)) {
+    yield* Ref.set<CompactionRunState>(state, { _tag: "failed" });
+    yield* captureOutcome("abandoned");
     yield* abandonSegment;
 
     return Option.none<CompactedMessages>();
   }
 
-  yield* completeCompactionEvent({
+  const completed = yield* completeCompactionEvent({
     systemEventId: begun.value.systemEventId,
     startedAtMs: begun.value.startedAtMs,
-    summary: summary.value,
+    summary: checkpoint.value.summary,
     tokensBefore,
   }).pipe(
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Failed to complete the compaction event; keeping the in-run summary", {
         cause,
         conversationId: options.conversationId,
-      }).pipe(Effect.zipRight(abandonQuietly)),
+      }).pipe(Effect.zipRight(abandonQuietly), Effect.as(false)),
     ),
   );
 
-  const replacement: CompactedMessages = [summaryMessage(summary.value)];
+  yield* Effect.when(captureOutcome("compacted"), () => completed);
 
-  yield* Ref.set(state, Option.some(replacement));
+  const replacement: CompactedMessages = [summaryMessage(renderCompactionBody(checkpoint.value))];
+
+  yield* Ref.set<CompactionRunState>(state, { _tag: "compacted", replacement });
 
   return Option.some(replacement);
 });

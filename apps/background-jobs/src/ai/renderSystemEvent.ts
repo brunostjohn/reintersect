@@ -5,6 +5,8 @@ import {
   SummarySystemEventDataSchema,
 } from "@reintersect/effect/schema";
 import { Effect, Match, Schema } from "effect";
+import { renderCompactionBody } from "#ai/compaction/render";
+import { loadRetainedUserMessages } from "#ai/compaction/retainedUserMessages";
 import { renderExecuteBrief } from "#ai/execute/index";
 
 export interface RenderSystemEventOptions {
@@ -20,6 +22,9 @@ export interface RenderSystemEventOptions {
     readonly actorId: string | null;
     readonly createdAt: Date;
   };
+  readonly sortPath: string;
+  readonly attributeSenders: boolean;
+  readonly codingEnabled?: boolean;
 }
 
 export interface RenderedSystemEvent {
@@ -52,8 +57,21 @@ const summaryBody = (options: RenderSystemEventOptions) =>
 
 const compactionBody = (options: RenderSystemEventOptions) =>
   Schema.decodeUnknown(CompactionSystemEventDataSchema)(options.event.data).pipe(
-    Effect.map((data) => (data.status === "done" ? data.summary : "")),
     Effect.mapError(() => invalidData(options)),
+    Effect.flatMap((data) =>
+      data.status === "pending"
+        ? Effect.succeed("")
+        : loadRetainedUserMessages({
+            conversationId: options.chat.id,
+            beforeSortPath: options.sortPath,
+            attributeSenders: options.attributeSenders,
+            codingEnabled: options.codingEnabled,
+          }).pipe(
+            Effect.map((retainedUserMessages) =>
+              renderCompactionBody({ summary: data.summary, retainedUserMessages }),
+            ),
+          ),
+    ),
   );
 
 const executeBody = (options: RenderSystemEventOptions) =>

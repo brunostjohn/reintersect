@@ -1,10 +1,34 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Exit, Layer } from "effect";
+import { renderCompactionBody } from "#ai/compaction/render";
 import { renderSystemEvent, SystemEventDataInvalidError } from "#ai/renderSystemEvent";
 
 const chat = { id: "conversation-1", memberId: "member-1", organizationId: "org-1" };
+const CHECKPOINT_SORT_PATH = "01J000000000000000000000ZZ";
 const untouchedPrisma = Layer.succeed(PrismaService, {} as never);
+
+const retainedPrisma = Layer.succeed(PrismaService, {
+  memberAgentConversationEvent: {
+    findMany: () =>
+      Effect.succeed([
+        {
+          id: "event-1",
+          sortPath: "event-1",
+          userMessageId: "user-1",
+          userMessage: {
+            id: "user-1",
+            content: {
+              type: "doc",
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Sort my inbox" }] }],
+            },
+            author: { user: { firstName: "Ada", lastName: "Lovelace" } },
+            attachments: [],
+          },
+        },
+      ]),
+  },
+} as never);
 
 const event = (kind: string, data: unknown) => ({
   id: "system-1",
@@ -14,15 +38,20 @@ const event = (kind: string, data: unknown) => ({
   createdAt: new Date("2026-08-28T10:00:00.000Z"),
 });
 
+const render = (kind: string, data: unknown) =>
+  renderSystemEvent({
+    chat,
+    event: event(kind, data),
+    sortPath: CHECKPOINT_SORT_PATH,
+    attributeSenders: false,
+  });
+
 const invalid = (kind: string) =>
   new SystemEventDataInvalidError({ conversationId: chat.id, systemEventId: "system-1", kind });
 
 describe("renderSystemEvent", () => {
   it.effect("renders a summary event's summary as the body", () =>
-    renderSystemEvent({
-      chat,
-      event: event("subagentFinished", { summary: "Research done." }),
-    }).pipe(
+    render("subagentFinished", { summary: "Research done." }).pipe(
       Effect.tap((rendered) =>
         Effect.sync(() => {
           expect(rendered).toStrictEqual({
@@ -37,7 +66,7 @@ describe("renderSystemEvent", () => {
   );
 
   it.effect("fails malformed summary data with a typed error", () =>
-    renderSystemEvent({ chat, event: event("subagentFinished", { text: "nope" }) }).pipe(
+    render("subagentFinished", { text: "nope" }).pipe(
       Effect.exit,
       Effect.tap((exit) =>
         Effect.sync(() => {
@@ -48,30 +77,32 @@ describe("renderSystemEvent", () => {
     ),
   );
 
-  it.effect("renders a completed compaction event's summary as the body", () =>
-    renderSystemEvent({
-      chat,
-      event: event("compaction", {
-        status: "done",
-        summary: "Everything so far.",
-        durationMs: 1200,
-      }),
+  it.effect("renders a completed compaction with the summary and the retained user messages", () =>
+    render("compaction", {
+      status: "done",
+      summary: "Everything so far.",
+      durationMs: 1200,
     }).pipe(
       Effect.tap((rendered) =>
         Effect.sync(() => {
           expect(rendered).toStrictEqual({
             id: "system-1",
             kind: "compaction",
-            body: "Everything so far.",
+            body: renderCompactionBody({
+              summary: "Everything so far.",
+              retainedUserMessages: ["Sort my inbox"],
+            }),
           });
+          expect(rendered.body).toContain("Everything so far.");
+          expect(rendered.body).toContain("Sort my inbox");
         }),
       ),
-      Effect.provide(untouchedPrisma),
+      Effect.provide(retainedPrisma),
     ),
   );
 
   it.effect("renders a pending compaction event as an empty body", () =>
-    renderSystemEvent({ chat, event: event("compaction", { status: "pending" }) }).pipe(
+    render("compaction", { status: "pending" }).pipe(
       Effect.tap((rendered) =>
         Effect.sync(() => {
           expect(rendered).toStrictEqual({ id: "system-1", kind: "compaction", body: "" });
@@ -82,7 +113,7 @@ describe("renderSystemEvent", () => {
   );
 
   it.effect("fails malformed compaction data with a typed error", () =>
-    renderSystemEvent({ chat, event: event("compaction", { summary: "no status" }) }).pipe(
+    render("compaction", { summary: "no status" }).pipe(
       Effect.exit,
       Effect.tap((exit) =>
         Effect.sync(() => {
@@ -94,10 +125,7 @@ describe("renderSystemEvent", () => {
   );
 
   it.effect("fails malformed execute data before touching the database", () =>
-    renderSystemEvent({
-      chat,
-      event: event("execute", { summary: "not an execute payload" }),
-    }).pipe(
+    render("execute", { summary: "not an execute payload" }).pipe(
       Effect.exit,
       Effect.tap((exit) =>
         Effect.sync(() => {

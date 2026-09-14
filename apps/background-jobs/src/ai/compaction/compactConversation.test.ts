@@ -146,12 +146,13 @@ describe("compactConversation", () => {
     return Effect.gen(function* () {
       const posthog = yield* PosthogTest;
 
-      const outcome = yield* run({
+      const result = yield* run({
         sensitiveValues: ["hunter2-secret"],
         summarize: () => Effect.succeed("The token was hunter2-secret."),
       });
 
-      expect(outcome).toBe("compacted");
+      expect(result.outcome).toBe("compacted");
+      expect(typeof result.tokensBefore).toBe("number");
       expect(abandons).not.toHaveBeenCalled();
       expect(completions).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -181,9 +182,9 @@ describe("compactConversation", () => {
     const summarize = vi.fn(() => Effect.succeed("unused"));
 
     return Effect.gen(function* () {
-      const outcome = yield* run({ summarize });
+      const result = yield* run({ summarize });
 
-      expect(outcome).toBe("already-settled");
+      expect(result).toStrictEqual({ outcome: "already-settled" });
       expect(summarize).not.toHaveBeenCalled();
       expect(completions).not.toHaveBeenCalled();
       expect(abandons).not.toHaveBeenCalled();
@@ -195,9 +196,9 @@ describe("compactConversation", () => {
     const summarize = vi.fn(() => Effect.succeed("unused"));
 
     return Effect.gen(function* () {
-      const outcome = yield* run({ summarize });
+      const result = yield* run({ summarize });
 
-      expect(outcome).toBe("abandoned");
+      expect(result).toStrictEqual({ outcome: "abandoned", tokensBefore: undefined });
       expect(summarize).not.toHaveBeenCalled();
       expect(completions).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
@@ -211,9 +212,9 @@ describe("compactConversation", () => {
     const summarize = vi.fn(() => Effect.succeed("unused"));
 
     return Effect.gen(function* () {
-      const outcome = yield* run({ summarize });
+      const result = yield* run({ summarize });
 
-      expect(outcome).toBe("abandoned");
+      expect(result).toStrictEqual({ outcome: "abandoned", tokensBefore: undefined });
       expect(summarize).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
@@ -223,26 +224,27 @@ describe("compactConversation", () => {
     const { layer, completions, abandons } = makeFixture();
 
     return Effect.gen(function* () {
-      const outcome = yield* run({
+      const result = yield* run({
         summarize: () => Effect.fail(new SummarizerUnavailableError({ message: "provider down" })),
       });
 
-      expect(outcome).toBe("abandoned");
+      expect(result.outcome).toBe("abandoned");
+      expect(typeof result.tokensBefore).toBe("number");
       expect(completions).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("times out a hung summarizer and abandons the pending event", () => {
+  it.effect("times out a hung summarizer after fifteen minutes and abandons the event", () => {
     const { layer, abandons } = makeFixture();
 
     return Effect.gen(function* () {
       const fiber = yield* Effect.fork(run({ summarize: () => Effect.never }));
 
-      yield* TestClock.adjust("3 minutes");
-      const outcome = yield* Fiber.join(fiber);
+      yield* TestClock.adjust("16 minutes");
+      const result = yield* Fiber.join(fiber);
 
-      expect(outcome).toBe("abandoned");
+      expect(result.outcome).toBe("abandoned");
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
   });

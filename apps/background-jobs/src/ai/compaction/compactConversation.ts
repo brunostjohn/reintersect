@@ -26,6 +26,11 @@ export interface CompactConversationOptions<E, R> {
 
 export type CompactConversationOutcome = "already-settled" | "abandoned" | "compacted";
 
+export interface CompactConversationResult {
+  readonly outcome: CompactConversationOutcome;
+  readonly tokensBefore?: number;
+}
+
 const loadPendingCompaction = Effect.fn("ai.compaction.loadPending")(function* (
   chatId: string,
   systemEventId: string,
@@ -94,7 +99,9 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
 
   const pending = yield* loadPendingCompaction(chatId, systemEventId);
 
-  if (Option.isNone(pending)) return "already-settled" satisfies CompactConversationOutcome;
+  if (Option.isNone(pending)) {
+    return { outcome: "already-settled" } satisfies CompactConversationResult;
+  }
 
   yield* deleteStalePendingCompactions(chatId, { except: systemEventId });
 
@@ -105,9 +112,10 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
     })
     .pipe(Effect.andThen(Option.fromNullable));
 
-  const abandon = abandonCompactionEvent({ conversationId: chatId, systemEventId }).pipe(
-    Effect.as("abandoned" satisfies CompactConversationOutcome),
-  );
+  const abandon = (tokens?: number) =>
+    abandonCompactionEvent({ conversationId: chatId, systemEventId }).pipe(
+      Effect.as({ outcome: "abandoned", tokensBefore: tokens } satisfies CompactConversationResult),
+    );
 
   const events = yield* loadCompactionWindow(chatId, pending.value.sortPath);
   const hasTranscript = Array.some(
@@ -118,7 +126,7 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
   if (!hasTranscript) {
     yield* Effect.logInfo("Nothing to compact since the last checkpoint", { chatId });
 
-    return yield* abandon;
+    return yield* abandon();
   }
 
   const { uiMessages, modelMessages, cancelled } = yield* eventsToModelMessages({ chat, events });
@@ -126,7 +134,7 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
   if (cancelled.length > 0) {
     yield* Effect.logInfo("Refusing to compact over an unanswered client tool", { chatId });
 
-    return yield* abandon;
+    return yield* abandon();
   }
 
   const tokensBefore = estimateContextTokens({ messages: modelMessages, uiMessages });
@@ -174,7 +182,7 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
     }),
   );
 
-  if (Option.isNone(summary)) return yield* abandon;
+  if (Option.isNone(summary)) return yield* abandon(tokensBefore);
 
   const completed = yield* completeCompactionEvent({
     systemEventId,
@@ -188,8 +196,8 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
       chatId,
     });
 
-    return "abandoned" satisfies CompactConversationOutcome;
+    return { outcome: "abandoned", tokensBefore } satisfies CompactConversationResult;
   }
 
-  return "compacted" satisfies CompactConversationOutcome;
+  return { outcome: "compacted", tokensBefore } satisfies CompactConversationResult;
 });

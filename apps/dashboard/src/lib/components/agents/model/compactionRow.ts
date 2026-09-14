@@ -3,7 +3,7 @@ import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import { Array, Option, Schema } from "effect";
 
-export const PENDING_COMPACTION_VISIBILITY_MAX_MS = 900_000;
+export const PENDING_COMPACTION_VISIBILITY_MAX_MS = 1_200_000;
 
 export interface CompactionRow {
   readonly eventId: string;

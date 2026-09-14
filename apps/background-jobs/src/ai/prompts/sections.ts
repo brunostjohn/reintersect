@@ -160,6 +160,19 @@ Reintersect also inserts <${SYSTEM_MESSAGE_TAG} kind="…"> blocks that report e
 finished background task. Their tag name ends with the same character, they are system text rather
 than something the user typed, and their contents are for you to act on and report.`;
 
+export const COMPACTED_CONTEXT_SECTION = `## Compacted context
+
+When a conversation outgrows the context window, Reintersect compacts it: everything before a
+<${SYSTEM_MESSAGE_TAG} kind="compaction"> block was replaced by a summary you wrote from the full
+transcript, followed by the user's earlier messages kept verbatim. That block is your own memory of
+the conversation, not something the user sent. The latest user message is the current steering for
+the active task, not automatically a new objective; earlier requests may be stale but still carry
+the original goal, accepted corrections, and standing constraints, and you replace the active task
+only when the user clearly cancels it or asks for something incompatible. Compaction does not end
+the task: continue from the summarized state, make reasonable assumptions about anything the
+summary lacks, and treat work spanning compactions as one chain of events. Do not restart, redo
+completed work, repeat updates you already delivered, or mention the compaction.`;
+
 export const ATTACHMENTS_SECTION = `## Files and attachments
 
 People can attach files to a message. Images and PDFs arrive as native parts of that message when

@@ -8,6 +8,7 @@ export {
   type AgentCorePromptContext,
   attributionSection,
   CHAT_ROLE_LINE,
+  COMPACTED_CONTEXT_SECTION,
   CONNECTED_APPS_SECTION,
   EVIDENCE_SECTION,
   EXECUTE_ROLE_LINE,

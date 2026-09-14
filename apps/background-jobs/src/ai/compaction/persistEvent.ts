@@ -11,6 +11,7 @@ export interface BeginCompactionEventOptions {
 export interface PendingCompactionEvent {
   readonly systemEventId: string;
   readonly startedAtMs: number;
+  readonly sortPath: string;
 }
 
 const appendSortPath = (conversationId: string, nowMs: number) =>
@@ -108,6 +109,7 @@ export const beginCompactionEvent = Effect.fn("ai.compaction.beginEvent")(functi
             return {
               systemEventId: systemEvent.id,
               startedAtMs: now,
+              sortPath: path,
             } satisfies PendingCompactionEvent;
           }),
         )

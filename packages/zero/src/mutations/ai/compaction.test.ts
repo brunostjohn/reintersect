@@ -5,6 +5,7 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  MANUAL_COMPACTION_STALE_MS,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -200,7 +201,9 @@ describe("[zero.client] ai compaction", () => {
   it.effect(
     "ignores a stale pending compaction left behind by a dead worker",
     Effect.fn(function* () {
-      const { conversationId } = yield* seedConversation({ pendingCompactionAgeMs: 240_000 });
+      const { conversationId } = yield* seedConversation({
+        pendingCompactionAgeMs: MANUAL_COMPACTION_STALE_MS + 60_000,
+      });
       const { exit } = yield* compact(conversationId);
 
       expect(exit).toStrictEqual(Exit.succeed(undefined));
