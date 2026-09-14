@@ -13,6 +13,7 @@ import {
 } from "./persistEvent";
 import { renderCompactionBody } from "./render";
 import { loadRetainedUserMessages } from "./retainedUserMessages";
+import { hasUnansweredToolCall } from "./unansweredToolCalls";
 
 const AGENT_COMPACTION_THRESHOLD = Config.number("AGENT_COMPACTION_THRESHOLD").pipe(
   Config.withDefault(0.8),
@@ -111,6 +112,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     return stepNumber === 0 ? Option.some(existing.replacement) : Option.none<CompactedMessages>();
   }
   if (contextWindow === undefined) return Option.none<CompactedMessages>();
+  if (hasUnansweredToolCall(messages)) return Option.none<CompactedMessages>();
 
   const threshold = yield* AGENT_COMPACTION_THRESHOLD;
   const tokensBefore = estimateContextTokens({

@@ -184,6 +184,28 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("never compacts while a tool call is still unanswered", () => {
+    const { layer } = makeLayer();
+    const summarize = vi.fn(() => Effect.succeed("unused"));
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+      const result = yield* run(state, {
+        summarize,
+        messages: [
+          bigUserMessage(),
+          {
+            role: "assistant",
+            content: [{ type: "tool-call", toolCallId: "pending", toolName: "Search", input: {} }],
+          },
+        ],
+      });
+
+      expect(Option.isNone(result)).toBe(true);
+      expect(summarize).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("skips models without a known context window", () => {
     const { layer } = makeLayer();
 

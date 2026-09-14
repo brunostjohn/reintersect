@@ -1,4 +1,8 @@
-export { COMPACTION_PROMPT } from "./compactionPrompt";
+export {
+  COMPACTION_PROMPT,
+  COMPACTION_REQUEST_KIND,
+  compactionRequestMessage,
+} from "./compactionPrompt";
 export { promptContextValue } from "./contextValue";
 export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 export { EXECUTE_RUNS_SECTION } from "./executeSection";

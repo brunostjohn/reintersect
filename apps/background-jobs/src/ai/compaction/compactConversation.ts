@@ -10,6 +10,7 @@ import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "./che
 import { estimateContextTokens } from "./estimate";
 import { COMPACTION_SUMMARIZE_TIMEOUT } from "./maybeCompact";
 import { abandonCompactionEvent, completeCompactionEvent } from "./persistEvent";
+import { hasUnansweredToolCall } from "./unansweredToolCalls";
 
 const AGENT_FEATURE = "agent";
 
@@ -131,8 +132,8 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
 
   const { uiMessages, modelMessages, cancelled } = yield* eventsToModelMessages({ chat, events });
 
-  if (cancelled.length > 0) {
-    yield* Effect.logInfo("Refusing to compact over an unanswered client tool", { chatId });
+  if (cancelled.length > 0 || hasUnansweredToolCall(modelMessages)) {
+    yield* Effect.logInfo("Refusing to compact over an unanswered tool call", { chatId });
 
     return yield* abandon();
   }

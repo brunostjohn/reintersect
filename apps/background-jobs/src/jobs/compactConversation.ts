@@ -106,7 +106,7 @@ export const CompactConversation = createJob({
       .pipe(Effect.andThen(Option.fromNullable));
     const user = { memberId, orgId: member.organizationId, userId: member.userId };
 
-    const { cheapModel } = yield* validateModelSelection({
+    const { model, reasoningEffortToUse } = yield* validateModelSelection({
       modelProvider,
       userId: user.userId,
       modelId,
@@ -127,7 +127,18 @@ export const CompactConversation = createJob({
       traceEnabled: !(fixtureModels && UserModelCredentials.isFixtureModelId(modelId)),
       sensitiveValues,
       summarize: (messages) =>
-        summarizeCompaction({ modelProvider, cheapModel, userId: user.userId, messages, runtime }),
+        summarizeCompaction({
+          source: {
+            detached: {
+              modelProvider,
+              model,
+              userId: user.userId,
+              reasoningEffort: reasoningEffortToUse,
+              runtime,
+            },
+          },
+          messages,
+        }),
     });
 
     if (!systemEvent) return;

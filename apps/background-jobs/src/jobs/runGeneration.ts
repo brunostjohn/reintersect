@@ -551,7 +551,6 @@ export const RunGeneration = createJob({
         promptRef,
         reasoningEffortToUse,
         contextWindow,
-        cheapModel,
         modelDetails: model,
         streamId,
         assistantMessageId,

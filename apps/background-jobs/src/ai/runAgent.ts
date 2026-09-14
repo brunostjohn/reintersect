@@ -46,6 +46,7 @@ import { AgentComposioSessions } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
 import {
   type CompactedMessages,
+  type LiveCompactionRequest,
   makeCompactionState,
   maybeCompactContext,
   summarizeCompaction,
@@ -84,7 +85,7 @@ import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
 import { assistantResponseSummary } from "./assistantResponseSummary";
-import { withTrailingCacheBreakpoint } from "./cacheBreakpoints";
+import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
 import { clientTools } from "./clientTools";
 import {
   type PersistAssistantResponseFailure,
@@ -122,7 +123,6 @@ export interface CreateAgentOptions {
   promptRef: AiPromptRef;
   reasoningEffortToUse?: ReasoningEffort;
   contextWindow?: number;
-  cheapModel: ModelDetails;
   modelDetails: ModelDetails;
   streamId: string;
   assistantMessageId?: string;
@@ -149,7 +149,6 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   promptRef,
   reasoningEffortToUse,
   contextWindow,
-  cheapModel,
   modelDetails,
   streamId,
   assistantMessageId,
@@ -464,6 +463,15 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         };
   const reasoning = reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse;
   const providerOptions = { openai: { promptCacheKey: chatId } };
+  const liveCompactionRequest: LiveCompactionRequest = {
+    modelProvider,
+    model: adapter(modelId),
+    modelId,
+    instructions,
+    tools: definitionOnly(agentTools),
+    reasoning,
+    providerOptions,
+  };
 
   const openModelStream = (attempt: number) =>
     Effect.gen(function* () {
@@ -528,13 +536,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
               abandonSegment: disarmSegmentBoundary({ boundary, segmentReset }),
             },
             summarize: (history) =>
-              summarizeCompaction({
-                modelProvider,
-                cheapModel,
-                userId,
-                messages: history,
-                runtime,
-              }),
+              summarizeCompaction({ source: { live: liveCompactionRequest }, messages: history }),
           }).pipe(
             Effect.catchAllCause((cause) =>
               Effect.logWarning("Context compaction check failed", { cause, chatId }).pipe(

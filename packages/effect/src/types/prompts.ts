@@ -13,7 +13,7 @@ export type PromptsAndArgs = {
   "reintersect-agent": ReintersectAgentPromptArgs;
   "reintersect-agent-execute": ReintersectAgentPromptArgs;
   "title-generator": undefined;
-  "context-compactor": undefined;
+  "context-compaction": undefined;
   "sherlock-general": {
     workspaceName: string;
     userFirstName: string;

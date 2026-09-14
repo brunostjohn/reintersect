@@ -1,8 +1,13 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
+import {
+  SYSTEM_MESSAGE_TAG,
+  SYSTEM_METADATA_CLOSE_TAG,
+  SYSTEM_METADATA_OPEN_TAG,
+} from "@reintersect/effect/utils";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import { createFixtureAdapter } from "#ai/fixtureModel";
+import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 
 const CALL_OPTIONS = {
   prompt: [
@@ -56,6 +61,29 @@ describe("createFixtureAdapter", () => {
     } as LanguageModelV4CallOptions);
     const text = (await drain(stream))
       .map((part) => (part.type === "text-delta" ? part.delta : ""))
+      .join("");
+
+    expect(text).toBe("You said:\n\n> Ship it.");
+  });
+
+  it("echoes the message before a compaction request instead of the request", async () => {
+    const model = createFixtureAdapter()("fixture:echo");
+    const { stream } = await model.doStream({
+      prompt: [
+        { role: "user", content: [{ type: "text", text: "Ship it." }] },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_REQUEST_KIND}">\nCompact now.\n</${SYSTEM_MESSAGE_TAG}>`,
+            },
+          ],
+        },
+      ],
+    } as LanguageModelV4CallOptions);
+    const text = (await drain(stream))
+      .flatMap((part) => (part.type === "text-delta" ? [part.delta] : []))
       .join("");
 
     expect(text).toBe("You said:\n\n> Ship it.");

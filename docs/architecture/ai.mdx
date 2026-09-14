@@ -55,11 +55,43 @@ is not the system prompt.
 History is not truncated. It is checkpointed. When a run's context usage crosses
 `AGENT_COMPACTION_THRESHOLD` (default 0.8) of the model's `contextWindow`,
 `maybeCompactContext` (`apps/background-jobs/src/ai/compaction/`) pauses the stream inside
-`prepareStep`, summarizes everything currently in model context with the user's cheapest model
-(`resolveCheapModel`: newest Anthropic `haiku`, first Codex `mini`/`nano`, else the run's own
-model, billed through the same OAuth credentials), and continues the loop with the summary as the
-sole user-role message. The `prepareStep` message override carries forward across later steps, and
-a run-scoped `Ref` keeps stream retries from summarizing twice; a run compacts at most once.
+`prepareStep` and asks the run's own model to summarize its own context, the way Codex CLI and
+Claude Code compact: `summarizeCompaction` reuses the loop's live request (the same adapter
+instance, the same system instruction object, the same tool definitions with `execute` stripped so
+nothing can run, the same reasoning effort and provider options) and appends one user message,
+`compactionRequestMessage` wrapping the `context-compaction` prompt (PostHog, `COMPACTION_PROMPT`
+as the fallback), which opens with a text-only guard. The request therefore differs from the
+previous step only by that appended message, so the provider can serve the whole prefix from the
+prompt cache; Codex additionally sets `toolChoice: "none"`, which is cache-safe there, while
+Anthropic must not (a `tool_choice` change invalidates the messages cache) and relies on the
+guard. Summarizing with the run's model means the summarizer sees exactly what the working model
+saw and the transcript fits the window by construction, so no cheaper sibling with a smaller
+window is ever involved. The manual path has no live request: it sends `prepareCompactionHistory`
+(`history.ts`, reasoning dropped, tool calls and results rewritten as `<tool_call>` /
+`<tool_result>` text clipped at `TOOL_PART_CHAR_LIMIT`, images and files native, oldest messages
+dropped behind an omission notice past `COMPACTION_INPUT_WINDOW_FRACTION` of the window minus
+`COMPACTION_PROMPT_RESERVE_TOKENS`) with no tools and the same appended request. The model answers
+with an `<analysis>` block and a `<summary>` block; `extractSummary` keeps the summary and an empty one fails the compaction
+(`CompactionSummaryEmptyError`). A compaction never starts while an assistant tool call in
+the history still lacks its result (`hasUnansweredToolCall`): the in-turn check returns early
+before any checkpoint exists and the manual job abandons, because the live request replays the
+history as-is and the SDK rejects an unpaired tool call. The summarizer runs under
+`COMPACTION_SUMMARIZE_TIMEOUT` (15 minutes) and a run tries at most once: the run-scoped state is `untried`, `compacted`, or
+`failed`, a `compacted` replacement is replayed only on a step-zero stream retry, and a `failed`
+run never retries within the same generation, so a slow provider costs one attempt rather than one
+timeout per step.
+
+What the working model sees afterwards is one user-role `<system-message␞ kind="compaction">`
+block rendered by `renderCompactionBody` (`render.ts`): a preamble, the summary, then every earlier
+user message verbatim, oldest first, under `RETAINED_USER_MESSAGES_TOKEN_BUDGET` applied newest
+first (`retainedUserMessages.ts`, the boundary message truncated). The retained messages are not
+stored on the checkpoint: `loadRetainedUserMessages` re-reads the user-message events with
+`sortPath` below the checkpoint both when the in-run replacement is built and when a later load
+renders the checkpoint through `renderSystemEvent`, so the mid-run and next-load contexts agree and
+Zero never syncs the retained text. The agent system prompt carries `COMPACTED_CONTEXT_SECTION`,
+which tells the model how to read that block: the latest user message is steering for the active
+task, earlier requests still carry the goal and constraints, and compaction never restarts the
+work.
 
 The checkpoint persists as a `compaction` system event whose payload is
 `{ status: "pending" } | { status: "done", summary, durationMs, tokensBefore? }`. It is created
@@ -68,7 +100,8 @@ so the checkpoint is slotted with `buildSortPath` between the last history event
 assistant placeholder and the current run's response stays after it; placeholder-less runs (coding
 continuations, queue drains) append it at the end instead. On summarizer failure the event is
 deleted and the run continues uncompacted; orphaned `pending` events from a crashed worker are
-deleted by the next `upsertChatAndGetMessages` pass.
+deleted by the next `upsertChatAndGetMessages` pass. Both outcomes capture
+`agent_conversation_compacted` with `trigger: "automatic"`.
 
 A compaction at a later step interrupts an assistant message that already has steps in it, so it
 splits that message exactly like a steer. `maybeCompactContext` calls `armSegmentBoundary`
@@ -84,18 +117,17 @@ When the summarizer fails after arming, `disarmSegmentBoundary` clears the bound
 split is emitted.
 
 Every later load windows the event read to `sortPath >= ` the newest completed checkpoint. The
-summary re-enters the model context through the ordinary system-event path (a user-role
-`<system-message␞ kind="compaction">` block, identical to the text the mid-run override injected),
-so the mid-run and next-load contexts agree. `renderSystemEvent` renders a `pending` payload as an
-empty body, which `eventsToUiMessages` drops. Context usage itself comes from the SDK:
-`recordStreamTiming` captures each `finish-step`'s usage into assistant-message `Metadata.usage`,
-mid-run checks read the last step's usage directly, and the step-zero estimate takes
-`max(last persisted usage, serialized chars / 4)` because a post-compaction persisted figure
-undercounts the reassembled history. The serialized estimate never stringifies binary payloads:
-`estimate.ts` swaps every `image` part, `file` part, and native tool-result file for its media type
-and charges the flat `NATIVE_IMAGE_PART_TOKENS` / `NATIVE_FILE_PART_TOKENS` budgets, so an attached
-screenshot no longer reads as a six-figure token count. Fixture models advertise no `contextWindow`,
-so compaction self-disables in fixture runs.
+summary re-enters the model context through the ordinary system-event path (the same
+`renderCompactionBody` output the mid-run override injected), so the mid-run and next-load contexts
+agree. `renderSystemEvent` renders a `pending` payload as an empty body, which `eventsToUiMessages`
+drops. Context usage itself comes from the SDK: `recordStreamTiming` captures each `finish-step`'s
+usage into assistant-message `Metadata.usage`, mid-run checks read the last step's usage directly,
+and the step-zero estimate takes `max(last persisted usage, serialized chars / 4)` because a
+post-compaction persisted figure undercounts the reassembled history. The serialized estimate never
+stringifies binary payloads: `estimate.ts` swaps every `image` part, `file` part, and native
+tool-result file for its media type and charges the flat `NATIVE_IMAGE_PART_TOKENS` /
+`NATIVE_FILE_PART_TOKENS` budgets, so an attached screenshot no longer reads as a six-figure token
+count. Fixture models advertise no `contextWindow`, so compaction self-disables in fixture runs.
 
 The dashboard syncs only `compaction`-kind system events into the transcript page
 (`queries.ai.conversationEvents` or-branch with `exists("systemEvent", …)`); other kinds stay
@@ -105,8 +137,8 @@ server-computed `durationMs` once `done`, nothing for an orphaned `pending` row.
 only working signal while a compaction runs: `ConversationCore.isCompactionPending` (a `pending`
 row younger than `PENDING_COMPACTION_VISIBILITY_MAX_MS` during a working turn) drops the assistant
 message's `turnActive`, so an empty chain renders nothing and a chain with content settles into its
-summary without a shimmer until the worker starts the next message. `createTitle` uses the same
-`resolveCheapModel` output instead of the run's model.
+summary without a shimmer until the worker starts the next message. `createTitle` still uses the
+cheap `resolveCheapModel` output; compaction does not.
 
 #### Manual compaction
 
@@ -132,7 +164,7 @@ new exists or an unanswered client tool is in that window, otherwise summarizes 
 uses (the summary is later re-entered exactly like an automatic checkpoint). It releases the lock,
 then schedules a queue drain so messages queued during the compaction start the next turn. The
 dashboard derives `isCompacting` from a manual `pending` row younger than
-`MANUAL_COMPACTION_STALE_MS` (3 minutes, the 2-minute summarizer timeout plus pickup); that flag
+`MANUAL_COMPACTION_STALE_MS` (16 minutes, the 15-minute summarizer timeout plus pickup); that flag
 makes `getTurnPhase` report `working` (edits and regenerates stay closed and the row stays
 visible), turns the composer into queue mode, and the worker drain refuses to run while it holds,
 so a worker crash can never freeze a conversation for longer than the stale bound.

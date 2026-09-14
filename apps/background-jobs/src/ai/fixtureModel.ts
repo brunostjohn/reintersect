@@ -4,9 +4,11 @@ import type {
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { heading, prose } from "@reintersect/database/agentFixtures";
-import { stripSystemMetadata } from "@reintersect/effect/utils";
+import { SYSTEM_MESSAGE_TAG, stripSystemMetadata } from "@reintersect/effect/utils";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { Array, Option, pipe } from "effect";
+import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 
 const FIXTURE_USAGE = {
   inputTokens: { total: 128, noCache: 128, cacheRead: 0, cacheWrite: 0 },
@@ -91,16 +93,22 @@ const reasoningParts = (id: string, text: string): LanguageModelV4StreamPart[] =
   { type: "reasoning-end", id },
 ];
 
-const promptText = (prompt: LanguageModelV4Prompt) => {
-  const userMessages = prompt.filter((message) => message.role === "user");
-  const lastUser = userMessages[userMessages.length - 1];
+const COMPACTION_REQUEST_OPEN_TAG = `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_REQUEST_KIND}"`;
 
-  if (lastUser === undefined) return "";
+const isCompactionRequest = (text: string) => text.startsWith(COMPACTION_REQUEST_OPEN_TAG);
 
-  return stripSystemMetadata(
-    lastUser.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+const promptText = (prompt: LanguageModelV4Prompt) =>
+  pipe(
+    prompt,
+    Array.filter((message) => message.role === "user"),
+    Array.map((message) =>
+      stripSystemMetadata(
+        message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+      ),
+    ),
+    Array.findLast((text) => !isCompactionRequest(text)),
+    Option.getOrElse(() => ""),
   );
-};
 
 const overloadedError = () =>
   new APICallError({
