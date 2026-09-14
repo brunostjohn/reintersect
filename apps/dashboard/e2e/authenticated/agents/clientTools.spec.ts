@@ -41,24 +41,30 @@ test.describe("pending client tools", () => {
     await expect(resolver.getByRole("button", { name: "Skip", exact: true })).toBeVisible();
   });
 
-  test("shows the create-connection card instead of the composer", async ({ adminPage }) => {
-    await adminPage.route("**/rpc/connections", (route) => route.abort());
-    await adminPage.goto(AGENT_PENDING_CONNECT_URL, { waitUntil: "load" });
+  test("shows the create-connection card instead of the composer", async ({ adminContext }) => {
+    const page = await adminContext.newPage();
 
-    await expect(adminPage).toHaveTitle(titlePattern("Waiting on a connection"));
-    await expect(
-      adminPage.getByText("Linear is not connected yet, so I need your sign-in first.").first(),
-    ).toBeVisible();
+    try {
+      await page.route("**/rpc/connections", (route) => route.abort());
+      await page.goto(AGENT_PENDING_CONNECT_URL, { waitUntil: "load" });
 
-    const resolver = adminPage.locator("svelte=ClientToolResolver");
-    await expect(resolver).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Send message" })).toHaveCount(0);
+      await expect(page).toHaveTitle(titlePattern("Waiting on a connection"));
+      await expect(
+        page.getByText("Linear is not connected yet, so I need your sign-in first.").first(),
+      ).toBeVisible();
 
-    await expect(resolver.getByText(/Reintersect Agent would like to use/).first()).toBeVisible();
-    await expect(
-      resolver.getByText("To read the issues assigned to you this sprint."),
-    ).toBeVisible();
-    await expect(resolver.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-    await expect(resolver.getByRole("button", { name: "Cancel" })).toBeVisible();
+      const resolver = page.locator("svelte=ClientToolResolver");
+      await expect(resolver).toBeVisible();
+      await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
+
+      await expect(resolver.getByText(/Reintersect Agent would like to use/).first()).toBeVisible();
+      await expect(
+        resolver.getByText("To read the issues assigned to you this sprint."),
+      ).toBeVisible();
+      await expect(resolver.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+      await expect(resolver.getByRole("button", { name: "Cancel" })).toBeVisible();
+    } finally {
+      await page.close();
+    }
   });
 });

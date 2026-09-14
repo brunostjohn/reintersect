@@ -411,10 +411,12 @@ test.describe("Mobile keyboard typing stability", () => {
           await post.navigateTo({ page });
           const reply = page.getByText(rootReply.content, { exact: true });
           await expect(reply).toBeVisible();
-          await reply.click({ button: "right" });
-          const replyMenuItem = page.getByRole("menuitem", { name: "Reply", exact: true });
-          await expect(replyMenuItem).toBeVisible();
-          await replyMenuItem.dispatchEvent("click");
+          const replyButton = page
+            .locator(`#reply-${rootReply.id}`)
+            .getByRole("button", { name: "Reply", exact: true })
+            .filter({ visible: true });
+          await expect(replyButton).toBeVisible();
+          await replyButton.dispatchEvent("click");
 
           const overlay = page.getByTestId("threadComposerOverlay");
           const editor = overlay.getByRole("textbox");

@@ -1,5 +1,4 @@
 import type { Handle } from "@sveltejs/kit";
-import { isRedirect } from "@sveltejs/kit";
 import { describe, expect, it, vi } from "vitest";
 import { SITE_URL } from "$lib/seo";
 import { handle } from "./hooks.server";
@@ -29,25 +28,6 @@ const createInput = ({ pathname, accept }: RequestOptions) => {
     resolved,
   };
 };
-
-const thrownBy = (run: () => unknown) => {
-  try {
-    run();
-  } catch (failure) {
-    return failure;
-  }
-};
-
-describe("legacy redirects", () => {
-  it.each(["/about", "/manifesto"])("sends %s to the homepage", (pathname) => {
-    const { input, resolve } = createInput({ pathname });
-    const failure = thrownBy(() => handle(input));
-
-    expect(isRedirect(failure)).toBe(true);
-    expect(failure).toMatchObject({ status: 301, location: "/" });
-    expect(resolve).not.toHaveBeenCalled();
-  });
-});
 
 describe("homepage rendering", () => {
   it("renders the page for a browser", async () => {

@@ -2,6 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { AgentScriptMessage } from "@reintersect/database/agentFixtures";
 import type { ChatTransport } from "ai";
 import {
+  AGENT_ERROR_KINDS,
   AGENT_KITCHEN_SINK_MANIFEST,
   AGENT_SCRIPTS,
   ASSISTANT_VARIANTS,
@@ -106,7 +107,9 @@ describe("agent kitchen-sink fixtures", () => {
       ),
     );
 
-    expect(new Set(errors.map(({ kind }) => kind)).size).toBe(8);
+    expect([...new Set(errors.map(({ kind }) => kind))].sort()).toStrictEqual(
+      [...AGENT_ERROR_KINDS].sort(),
+    );
     expect([...new Set(errors.map(({ phase }) => phase))].sort()).toStrictEqual([
       "failed",
       "recovered",
