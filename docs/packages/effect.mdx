@@ -380,7 +380,7 @@ dashboard decide between "fix your paste" and "start over".
 `createCodex` points the `@ai-sdk/openai` Responses model at `https://chatgpt.com/backend-api/codex`
 and injects a `fetch` that resolves credentials per request through `getCredentials` (so the
 refresh token never reaches the SDK), refuses any other origin, and rewrites the body the way the
-Codex CLI does: `store: false`, `reasoning.encrypted_content` in `include`, server ids stripped
+Codex CLI does: `store: false`, `reasoning.encrypted_content` in `include`, `prompt_cache_key` set to the conversation id by the agent loop through `providerOptions.openai.promptCacheKey` (the normaliser passes it through) together with a `session-id` header carrying the same id, because the ChatGPT backend derives cache affinity from that header rather than from the body field (observed 2026-09-14: without it, roughly a third of steps missed the cache entirely and others matched an older, shorter prefix), server ids stripped
 from input items, `max_output_tokens` dropped. Two fields follow the model catalog instead of being
 sent blindly: `reasoning.summary` is omitted when the model reports
 `supports_reasoning_summary_parameter: false`, and `text.verbosity` is omitted when
@@ -438,6 +438,20 @@ credential is attached, so an OAuth token can never be handed to a proxy or a ca
 The body transform prepends two system blocks ahead of the application's own blocks: a billing
 header `cc_version=2.1.258.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
 SDK sentence. The application blocks' order and cache control survive untouched.
+
+Prompt caching is opt-in on Anthropic, so the agent loop sets the breakpoints itself: `runAgent`
+passes `instructions` as a system message object carrying
+`providerOptions.anthropic.cacheControl` (tools and system are one cached prefix) and marks the
+last message of every request with the same breakpoint through `withTrailingCacheBreakpoint`
+(`apps/background-jobs/src/ai/cacheBreakpoints.ts`), which strips any earlier message breakpoint
+first so a request never carries more than two. Both survive cloaking because the checksum is
+computed over the final body. Whether Anthropic ignores the billing block in `system[0]` when it
+hashes the prefix (the `cch` value changes on every request) cannot be proven from this repository;
+the live check is a second turn in one conversation showing non-zero `cache_read_input_tokens`.
+A context compaction reuses the same adapter instance, instructions object, tool definitions, and
+effort so its request differs from the loop's only by the appended compaction message; changing
+`tool_choice`, thinking, or effort would invalidate the messages cache, so the compaction request
+disables tools by prompt guard rather than by `tool_choice`.
 The fingerprint is a SHA-256 over characters 4, 7, and 20 of the first user message's concatenated
 text; `metadata.user_id` is emitted only when the stored device id and account uuid both validate.
 

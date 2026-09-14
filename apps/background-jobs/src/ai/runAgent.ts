@@ -5,7 +5,7 @@ import type {
   ReasoningEffort,
 } from "@reintersect/effect/schema";
 import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services";
-import type { ModelMessage, UIMessage } from "ai";
+import type { Instructions, ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
 import { ModelProvider, PrismaService } from "@reintersect/database";
@@ -84,6 +84,7 @@ import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
 import { assistantResponseSummary } from "./assistantResponseSummary";
+import { withTrailingCacheBreakpoint } from "./cacheBreakpoints";
 import { clientTools } from "./clientTools";
 import {
   type PersistAssistantResponseFailure,
@@ -275,6 +276,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
                 reasoningEffortToUse ?? modelDetails.defaultReasoningEffort ?? "medium",
               reasoningSummary: "detailed",
               instructions: providerInstructions.codexAdapter,
+              sessionId: chatId,
               model: modelDetails,
             }),
           ),
@@ -452,6 +454,16 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
     }),
   };
+  const instructions: Instructions | undefined =
+    providerInstructions.stream === undefined
+      ? undefined
+      : {
+          role: "system",
+          content: providerInstructions.stream,
+          providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+        };
+  const reasoning = reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse;
+  const providerOptions = { openai: { promptCacheKey: chatId } };
 
   const openModelStream = (attempt: number) =>
     Effect.gen(function* () {
@@ -474,8 +486,8 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
       const { fullStream } = yield* streamText({
         model: adapter(modelId),
-        instructions: providerInstructions.stream,
-        messages: modelMessages,
+        instructions,
+        messages: withTrailingCacheBreakpoint(modelMessages),
         maxRetries: AGENT_STREAM_MAX_REQUEST_RETRIES,
         telemetry: {
           isEnabled: true,
@@ -484,8 +496,10 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           recordOutputs: false,
           integrations: telemetryIntegrations,
         },
-        reasoning: reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse,
+        reasoning,
         tools: agentTools,
+        toolOrder: [],
+        providerOptions,
         stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
         prepareStep: async ({ messages, steps }) => {
           const currentCommitInitiator = await Ref.get(commitInitiator).pipe(
@@ -554,11 +568,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             Runtime.runPromise(turnRuntime),
           );
 
-          if (Option.isNone(compacted) && steered.messages.length === 0) return {};
-
           const base = Option.getOrElse(compacted, () => messages);
 
-          return { messages: [...base, ...steered.messages] };
+          return { messages: withTrailingCacheBreakpoint([...base, ...steered.messages]) };
         },
       });
 

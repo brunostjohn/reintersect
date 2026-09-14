@@ -72,6 +72,24 @@ describe("createCodexFetch", () => {
     expect(request?.headers.get("accept")).toBe("application/json");
   });
 
+  it("pins cache affinity to the conversation through the session-id header", async () => {
+    const { codexFetch, seen } = harness({ options: { sessionId: "chat-1" } });
+
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(MODELS_URL, { method: "GET" });
+
+    expect(seen[0]?.headers.get("session-id")).toBe("chat-1");
+    expect(seen[1]?.headers.get("session-id")).toBe("chat-1");
+  });
+
+  it("sends no session-id header without a session", async () => {
+    const { codexFetch, seen } = harness();
+
+    await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(seen[0]?.headers.has("session-id")).toBe(false);
+  });
+
   it("normalizes the responses body for the ChatGPT backend", async () => {
     const { codexFetch, seen } = harness({
       options: {

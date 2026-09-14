@@ -20,7 +20,13 @@ export interface CodexFetchOptions {
   options?: CreateCodexOptions;
 }
 
-const buildHeaders = (headers: Headers, context: CodexRequestContext) => {
+interface BuildHeadersOptions {
+  readonly headers: Headers;
+  readonly context: CodexRequestContext;
+  readonly sessionId: string | undefined;
+}
+
+const buildHeaders = ({ headers, context, sessionId }: BuildHeadersOptions) => {
   const outgoing = new Headers(headers);
 
   outgoing.delete("content-length");
@@ -28,6 +34,7 @@ const buildHeaders = (headers: Headers, context: CodexRequestContext) => {
   outgoing.set("chatgpt-account-id", context.accountId);
   outgoing.set("openai-beta", CODEX_RESPONSES_BETA);
   outgoing.set("originator", ORIGINATOR);
+  if (sessionId !== undefined) outgoing.set("session-id", sessionId);
 
   return outgoing;
 };
@@ -58,7 +65,11 @@ export const createCodexFetch =
     }
 
     const context = await resolveRequestContext();
-    const headers = buildHeaders(request.headers, context);
+    const headers = buildHeaders({
+      headers: request.headers,
+      context,
+      sessionId: options.sessionId,
+    });
 
     if (request.method !== "POST" || url.pathname !== CODEX_RESPONSES_PATH) {
       return fetchImplementation(new Request(request, { headers }));

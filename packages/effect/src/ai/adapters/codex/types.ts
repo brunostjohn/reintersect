@@ -21,5 +21,6 @@ export interface CreateCodexOptions {
   reasoningSummary?: CodexReasoningSummary;
   textVerbosity?: CodexTextVerbosity;
   serviceTier?: CodexServiceTier;
+  sessionId?: string;
   model?: ModelDetails;
 }
