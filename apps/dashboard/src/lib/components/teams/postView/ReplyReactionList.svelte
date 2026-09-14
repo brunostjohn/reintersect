@@ -83,7 +83,7 @@
     variant="ghost"
     size="sm"
     bind:ref={reactionPickerTrigger}
-    class="h-7 w-7 rounded-full p-1 text-muted-foreground hover:text-primary"
+    class="h-7 w-7 rounded-full p-1 text-muted-foreground hover:text-primary max-lg:first:-ml-1.5"
   >
     <SmilePlus class="!size-4" />
   </Button>

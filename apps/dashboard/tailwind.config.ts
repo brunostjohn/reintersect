@@ -3,6 +3,9 @@ import config from "@reintersect/tailwind-config";
 
 export default {
   presets: [config as Partial<Config>],
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
   darkMode: ["class"],
   safelist: ["dark"],
   content: [

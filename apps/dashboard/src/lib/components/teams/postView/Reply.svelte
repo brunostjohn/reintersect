@@ -131,12 +131,17 @@
           />
         {/if}
         {#if !isEditing}
-          <ReplyReactionList {reply} live={interactive.ready} />
+          <ReplyReactionList {reply} live={interactive.ready} class="px-3 sm:px-4" />
         {/if}
       </div>
     </DropdownContextMenu.Area>
     {#if dropdownOpen || contextMenuOpen}
-      <ReplyDropdownContents {reply} onDelete={() => (deleteDialogOpen = true)} {teamSlug} />
+      <ReplyDropdownContents
+        {reply}
+        onDelete={() => (deleteDialogOpen = true)}
+        onEdit={handleEdit}
+        {teamSlug}
+      />
     {/if}
   </DropdownContextMenu.Root>
 </div>

@@ -5,6 +5,7 @@
   import Bot from "@lucide/svelte/icons/bot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
   import { getReplyPermalink } from "@reintersect/effect/schema";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
@@ -24,9 +25,10 @@
     isSubReply?: boolean;
     teamSlug: string;
     onDelete: () => void;
+    onEdit: () => void;
   }
 
-  const { reply, isSubReply = false, teamSlug, onDelete }: Props = $props();
+  const { reply, isSubReply = false, teamSlug, onDelete, onEdit }: Props = $props();
 
   const auth = useAuthContext();
   const decisions = usePostDecisionState();
@@ -75,6 +77,13 @@
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
   <RichContentContextMenuItems />
+
+  {#if isAuthor}
+    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} class="lg:hidden">
+      <Pencil class="mr-2 size-4" />
+      Edit reply
+    </DropdownContextMenu.Item>
+  {/if}
 
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
