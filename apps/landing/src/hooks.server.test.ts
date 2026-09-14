@@ -29,6 +29,15 @@ const createInput = ({ pathname, accept }: RequestOptions) => {
   };
 };
 
+describe("request passthrough", () => {
+  it.each(["/about", "/manifesto"])("passes %s to SvelteKit", async (pathname) => {
+    const { input, resolve, resolved } = createInput({ pathname });
+
+    expect(await handle(input)).toBe(resolved);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("homepage rendering", () => {
   it("renders the page for a browser", async () => {
     const { input, resolve, resolved } = createInput({ pathname: "/", accept: BROWSER_ACCEPT });

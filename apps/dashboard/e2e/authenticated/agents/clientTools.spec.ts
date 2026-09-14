@@ -42,10 +42,10 @@ test.describe("pending client tools", () => {
   });
 
   test("shows the create-connection card instead of the composer", async ({ adminContext }) => {
+    await adminContext.route("**/rpc/connections", (route) => route.abort());
     const page = await adminContext.newPage();
 
     try {
-      await page.route("**/rpc/connections", (route) => route.abort());
       await page.goto(AGENT_PENDING_CONNECT_URL, { waitUntil: "load" });
 
       await expect(page).toHaveTitle(titlePattern("Waiting on a connection"));
