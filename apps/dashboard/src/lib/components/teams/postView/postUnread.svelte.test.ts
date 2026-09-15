@@ -60,14 +60,15 @@ describe("post unread subscriptions", () => {
       holder.state = providePostUnread(() => ({
         postId: "post",
         teamId: "team",
-        viewport: { first: { sortPath: "" }, last: { sortPath: "" } },
+        viewport: null,
+        viewportPosition: "before",
       }));
     });
     flushSync();
     expect(holder.state?.ready).toBe(true);
     expect(holder.state?.totalUnread).toBe(1);
     expect(holder.state?.isUnread("reply")).toBe(true);
-    expect(holder.state?.nextUnread?.createdAt).toBe(30);
+    expect(holder.state?.firstUnread?.createdAt).toBe(30);
     expect(mocks.queries.map(({ query }) => query())).toEqual(["refs", undefined, undefined]);
     expect(mocks.queries.slice(1).map(({ options }) => options)).toEqual([
       { ttl: "none" },

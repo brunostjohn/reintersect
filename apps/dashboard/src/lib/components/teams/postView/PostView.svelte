@@ -47,6 +47,7 @@
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
@@ -73,13 +74,15 @@
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
 
-  provideThreadComposerState();
+  const threadComposer = provideThreadComposerState();
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
 
-  let controller = $state.raw<ZeroVirtualListController<ConversationEvent>>();
+  let controller =
+    $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
 
   let composerFocused = $state(false);
+  let composerRef = $state<HTMLDivElement>();
   let stickyIntent = $state(false);
   $effect(() => {
     if (composerFocused) {
@@ -103,6 +106,7 @@
     postId: post.id,
     teamId: post.teamId,
     viewport: controller?.viewportRows ?? null,
+    viewportPosition: controller?.viewportPosition ?? null,
   }));
   provideCommentSubscriptionState(() => ({
     events: controller?.loadedRows ?? [],
@@ -284,6 +288,16 @@
   {/if}
 </div>
 
+<UnreadReplies
+  {pane}
+  {unread}
+  postId={post.id}
+  teamId={post.teamId}
+  {controller}
+  {composerRef}
+  composing={threadComposer.engagedInView}
+/>
+
 <ZeroVirtualList
   bind:controller
   getScrollElement={() => appShell.mainContent}
@@ -300,11 +314,12 @@
     options: { ttl: "1m" },
   })}
   toStartRow={(row) => ({ id: row.id, sortPath: row.sortPath })}
-  getPageQuery={({ limit, start, dir }) => ({
+  getPageQuery={({ limit, start, dir, inclusive }) => ({
     query: getConversationEventPageQuery({
       limit,
       start,
       dir,
+      inclusive,
       postId: post.id,
       teamId: post.teamId,
     }),
@@ -344,7 +359,7 @@
 </ZeroVirtualList>
 
 <div class="relative" inert={endCovered && !composerFocused}>
-  <CreateNewPostReply {post} bind:focused={composerFocused} />
+  <CreateNewPostReply {post} bind:ref={composerRef} bind:focused={composerFocused} />
 
   {#if endCovered}
     {@render edgeCover("end")}

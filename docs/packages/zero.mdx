@@ -31,13 +31,25 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 
 ## Open-post unread replies
 
+The unread control in the bottom post navigation bar shows the total as `N unread` and always navigates to the first unread reply in conversation order. Its arrow points toward that reply. Known positions before and after the reply list retain navigation; unavailable viewport geometry hides the control without marking offscreen replies read. Navigation intent uses `unread_reply_navigation_requested` with `direction: "first"`.
+
 `events.replyReferences({ postId, teamId })` synchronizes reply event metadata and parent event references for one accessible post. It excludes the current member's replies and mention events, and never hydrates comment bodies. The event ULID encodes creation time; the parent event supplies the root reply ID. Creation, server timestamp clamping, and reply-event backfills preserve this timestamp invariant.
 
 `events.postReadWatermark` and `events.threadReadWatermarks` read the current active member's post and thread watermarks for that same authorized post. The dashboard waits for all three queries to complete, captures the baseline once, and releases both watermark subscriptions with `ttl: "none"`. Only references stay live for the visit. This is a fixed set of queries, never one subscription per thread.
 
+Reply-reference, parent-reply-neighbor, and watermark authorization use scalar predicates pinned to the requested post and team and the injected session identity. The membership lookup resolves through the unique `(teamId, memberId)` key, with full user/workspace and active-membership checks retained. The thread-subscriber-to-comment predicate remains non-scalar because one post can contain multiple thread roots.
+
+The post navigation controls preload one next-parent reference when the complete loaded run has no next parent after the reading anchor and its end is not proven. A click consumes a complete current result; stale or pending results use the ordinary cancellable lookup. Preloading does not navigate or fetch reply bodies, and the query is released when the loaded range, anchor, or composer state makes it unnecessary.
+
+Conversation-event pages accept `inclusive: true` for a known navigation cursor. Ordinary pages remain exclusive, and omitted inclusion preserves existing query argument identity. The inclusive page returns the actual destination event and reply relationships; reference metadata is never used as a renderable row.
+
 The post view owns unread state above virtualized rows. Individually observed reply IDs remain seen for the whole visit, including after persistence succeeds; later timestamp advances cannot erase skipped gaps. A post/member/workspace change starts a fresh visit. Same-post reply links retain the baseline and land on the requested reply without marking skipped rows read. Reopening uses persisted range watermarks, so skipped gaps may disappear then; durable per-reply read history is intentionally not provided.
 
+Directional counts and nearest unread targets use binary boundaries in the sorted unread references. Viewport movement does not allocate or scan two filtered reference arrays.
+
 Rows and counters use the same state. Batched watermark writes settle all covered observations together, retry once, and restore affected rows and counts on terminal failure. In a split batch, the newest thread watermark accompanies the post watermark so activity coverage is preserved. Late settlements remain bound to their original visit.
+
+Floating unread pills use actual viewport boundaries, excluding the mobile topbar and the top/bottom control areas. They share the circle feed activity pill treatment and hide while an engaged thread composer is in view. The bottom navigation also hides while the post composer is visible and no unread navigation remains, and returns when scrolling away even if editor focus is retained. Unread navigation stays reachable at the page end while skipped replies remain. Unread jumps preload unloaded destinations and scroll within the post without rewriting its permalink. The bottom bar navigates immediately to parent replies within the loaded contiguous run when that run also contains the anchor. Only destinations beyond that run require the on-demand, reference-only `events.parentReplyNeighbor` query. Next past the final thread reveals the actual page end without focusing an editor. Only the explicit Reply action loads the end and focuses the post composer. Neighbor subscriptions are released after resolution; they are not live visit subscriptions. Veiled permalink landings do not report reads. Qualifying observation requires half of the smaller of the reply and unobscured viewport; resizing recomputes the threshold. The frontend-only `unread_reply_navigation_requested` and `post_navigation_requested` events record navigation intent, not durable read outcomes.
 
 ## Source layout
 
@@ -313,3 +325,20 @@ later replays it. Metadata is never used for identity, workspace scoping, or aut
 Server-originated Zero calls carry the current product through `ServerZeroMutatorRuntime`, which
 also preserves MCP attribution across the independent mutator runtime. Post-commit effects retain
 the mutation product through `defer`.
+
+### Post navigation ownership
+
+The virtualized list owns the visible first, last, and center rows, effective viewport insets,
+and user-scroll cancellation. The post toolbar chooses a thread or unread destination and supplies
+its key and event cursor. It does not inspect row DOM geometry or install competing scroll listeners.
+The read observer consumes the same viewport insets through row visibility; toolbar dimensions live
+with the floating pane rather than the unread domain state.
+
+Ordinary Previous, Next, and Reply controls require the list to be ready. Unread indicators additionally
+require the unread baseline and reference query. A slow or failed unread query must not disable
+ordinary navigation. When the viewport is above the reply list, Next starts at the first thread;
+unavailable geometry is not interpreted as the start of the post.
+
+The post composer uses the app layout’s shared keyboard padding and Tiptap’s selection reveal with
+`scrollTarget` for the action row. Post navigation only performs the initial end/focus handoff; it
+does not install a second visual-viewport listener or append a separate keyboard spacer.

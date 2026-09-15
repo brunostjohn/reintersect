@@ -1,4 +1,3 @@
-const POST_UNREAD_BAR_HEIGHT = 40;
 const POST_UNREAD_BOTTOM_INSET = 56;
 
 export const floatingReplyPane = (getElement: () => HTMLElement | null) => {
@@ -28,7 +27,7 @@ export const floatingReplyPane = (getElement: () => HTMLElement | null) => {
   });
   return {
     get viewportInsets() {
-      return { top: topInset + POST_UNREAD_BAR_HEIGHT, bottom: POST_UNREAD_BOTTOM_INSET };
+      return { top: topInset, bottom: POST_UNREAD_BOTTOM_INSET };
     },
     get bounds() {
       return bounds;

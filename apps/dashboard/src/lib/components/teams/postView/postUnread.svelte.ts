@@ -11,6 +11,7 @@ interface PostUnreadOptions {
   postId: string;
   teamId: string;
   viewport: PostUnreadStateOptions["viewport"];
+  viewportPosition: PostUnreadStateOptions["viewportPosition"];
 }
 
 export const providePostUnread = (options: () => PostUnreadOptions) => {
@@ -72,6 +73,9 @@ export const providePostUnread = (options: () => PostUnreadOptions) => {
     },
     get viewport() {
       return options().viewport;
+    },
+    get viewportPosition() {
+      return options().viewportPosition;
     },
   });
 

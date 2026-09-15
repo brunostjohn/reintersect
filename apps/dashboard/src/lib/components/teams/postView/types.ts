@@ -58,4 +58,5 @@ export interface PostUnreadStateOptions {
   postTime: number | null | undefined;
   threads: readonly { commentId: string; lastSeenSubreplyTime: number | null }[];
   viewport: { first: { sortPath: string }; last: { sortPath: string } } | null;
+  viewportPosition: "before" | "inside" | "after" | null;
 }

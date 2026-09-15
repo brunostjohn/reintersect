@@ -1,6 +1,6 @@
 import type { RowKey } from "$lib/components/zero";
-import { getContext, setContext } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { flushSync, getContext, setContext } from "svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 const THREAD_COMPOSER_CTX_KEY = "threadComposerState";
 
@@ -10,6 +10,17 @@ export interface ThreadComposerSlot {
 }
 
 export class ThreadComposerState {
+  #engagedIds = new SvelteSet<string>();
+
+  get engagedInView() {
+    return this.#engagedIds.size > 0;
+  }
+
+  setEngagedInView(id: string, engaged: boolean) {
+    if (engaged) this.#engagedIds.add(id);
+    else this.#engagedIds.delete(id);
+  }
+
   #focusSignals = new SvelteMap<string, number>();
   #consumedSignals = new SvelteMap<string, number>();
   #slots = new SvelteMap<string, ThreadComposerSlot>();
@@ -36,7 +47,9 @@ export class ThreadComposerState {
   }
 
   open(rootReplyId: string) {
-    this.#focusSignals.set(rootReplyId, (this.#focusSignals.get(rootReplyId) ?? 0) + 1);
+    flushSync(() => {
+      this.#focusSignals.set(rootReplyId, (this.#focusSignals.get(rootReplyId) ?? 0) + 1);
+    });
   }
 
   close(rootReplyId: string) {

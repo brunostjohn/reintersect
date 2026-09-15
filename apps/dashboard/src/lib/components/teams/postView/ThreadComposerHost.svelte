@@ -20,6 +20,7 @@
     useZeroQuery,
   } from "$lib/components/zero";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
+  import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { standardErrorHandler, testIdProps } from "$lib/utils";
 
   const SEND_PIN_WINDOW_MS = 2000;
@@ -35,6 +36,7 @@
 
   const z = useZero();
   const composer = useThreadComposerState();
+  const shell = useAppShellContext();
   const composerAnchor = useComposerAnchor();
   const remeasureRow = useRowRemeasure();
   const rowSync = useRowSync();
@@ -59,10 +61,16 @@
   const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
 
   let focusWithinHost = $state(false);
+  let inView = $state(false);
   let emojiPickerOpen = $state(false);
   let sendArmedAt = Number.NEGATIVE_INFINITY;
   const sendRecentlyArmed = () => performance.now() - sendArmedAt < SEND_PIN_WINDOW_MS;
   const isEngaged = () => focusWithinHost || emojiPickerOpen || sendRecentlyArmed();
+
+  $effect(() => {
+    composer.setEngagedInView(rootReplyId, inView && (focusWithinHost || emojiPickerOpen));
+    return () => composer.setEngagedInView(rootReplyId, false);
+  });
 
   const placement = new ThreadOverlayPlacement({
     geometry: () => geometry,
@@ -99,9 +107,10 @@
       () => composer.focusSignal(rootReplyId),
       () => composer.slotOf(rootReplyId) !== undefined,
       () => tiptap.isAttached,
+      () => placement.visible,
     ],
-    ([signal, hasSlot, attached]) => {
-      if (signal === undefined || !hasSlot || !attached) return;
+    ([signal, hasSlot, attached, visible]) => {
+      if (signal === undefined || !(hasSlot && attached && visible)) return;
       if (composer.consumedSignal(rootReplyId) === signal) return;
 
       composer.markConsumed(rootReplyId, signal);
@@ -169,7 +178,17 @@
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(node);
-    return () => observer.disconnect();
+    const visibility = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry?.isIntersecting ?? false;
+      },
+      { root: shell.mainContent },
+    );
+    visibility.observe(node);
+    return () => {
+      observer.disconnect();
+      visibility.disconnect();
+    };
   };
 </script>
 

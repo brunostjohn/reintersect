@@ -429,6 +429,20 @@ export interface TestPost {
   url: string;
 }
 
+interface GetPostReadWatermarkOptions {
+  memberId: string;
+  postId: string;
+}
+
+export const getPostReadWatermark = async ({ memberId, postId }: GetPostReadWatermarkOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    return yield* db.teamMessageBoardPostSubscriber.findFirst({
+      where: { postId, teamMember: { memberId } },
+      select: { lastSeenReplyId: true },
+    });
+  }).pipe(TestRuntime.runPromise);
+
 interface NavigateToPostOptions {
   page: Page;
 }

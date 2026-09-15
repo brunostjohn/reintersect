@@ -50,6 +50,7 @@ const createVisit = (ready = true) => {
     postTime: 0,
     threads: [],
     viewport: { first: { sortPath: "a" }, last: { sortPath: "b" } },
+    viewportPosition: "inside",
     refs: [
       { eventId: "event-a", replyId: "a", sortPath: "a", parentReplyId: null, createdAt: 10 },
       { eventId: "event-b", replyId: "b", sortPath: "b", parentReplyId: null, createdAt: 20 },

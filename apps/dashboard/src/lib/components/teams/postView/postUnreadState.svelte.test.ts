@@ -18,6 +18,7 @@ const createVisit = (initial: Partial<PostUnreadStateOptions> = {}) => {
     postTime: 0,
     threads: [],
     viewport: null,
+    viewportPosition: null,
     ...initial,
   });
   const holder: { visit?: PostUnreadState } = {};
@@ -30,6 +31,32 @@ const createVisit = (initial: Partial<PostUnreadStateOptions> = {}) => {
 };
 
 describe("post unread visit", () => {
+  it.each(["before", "after"] as const)(
+    "offers unread navigation %s the reply run without marking replies seen",
+    (viewportPosition) => {
+      const { visit, data, cleanup } = createVisit({ viewportPosition });
+      expect(visit.ready).toBe(true);
+      expect(visit.canObserve).toBe(false);
+      expect(visit.totalUnread).toBe(5);
+      expect(visit.firstUnread?.replyId).toBe("a");
+      expect(visit.unreadDirection).toBe(viewportPosition === "after" ? "above" : "below");
+
+      data.viewportPosition = null;
+      flushSync();
+      expect(visit.unreadDirection).toBeUndefined();
+      expect(visit.canObserve).toBe(false);
+      expect(visit.totalUnread).toBe(5);
+
+      data.viewportPosition = "inside";
+      data.viewport = { first: { sortPath: "b" }, last: { sortPath: "c" } };
+      flushSync();
+      expect(visit.canObserve).toBe(true);
+      expect(visit.firstUnread?.replyId).toBe("a");
+      expect(visit.unreadDirection).toBe("above");
+      cleanup();
+    },
+  );
+
   it("keeps skipped replies unread after optimistic and persisted watermarks advance", () => {
     const { visit, data, cleanup } = createVisit();
     const settled = visit.observe("c");
@@ -99,52 +126,32 @@ describe("post unread visit", () => {
     cleanup();
   });
 
-  it.each([
-    ["", 0, 5, undefined, "a"],
-    ["a", 0, 4, undefined, "e"],
-    ["af", 2, 3, "e", "b"],
-    ["cd", 4, 0, "c", undefined],
-    ["z", 5, 0, "d", undefined],
-  ])("finds strict unread boundaries at %s", (sortPath, above, below, previous, next) => {
-    const { visit, cleanup } = createVisit({
-      viewport: { first: { sortPath }, last: { sortPath } },
-    });
-    expect(visit.unreadAbove).toBe(above);
-    expect(visit.unreadBelow).toBe(below);
-    expect(visit.previousUnread?.replyId).toBe(previous);
-    expect(visit.nextUnread?.replyId).toBe(next);
-    cleanup();
-  });
-
-  it("handles empty unread references", () => {
-    const { visit, cleanup } = createVisit({
-      refs: [],
-      viewport: { first: { sortPath: "a" }, last: { sortPath: "z" } },
-    });
-    expect(visit.unreadAbove).toBe(0);
-    expect(visit.unreadBelow).toBe(0);
-    expect(visit.previousUnread).toBeUndefined();
-    expect(visit.nextUnread).toBeUndefined();
-    cleanup();
-  });
-
-  it("updates directional targets without resetting the visit on same-post reply navigation", () => {
+  it("keeps the earliest unread target while its arrow follows the reading position", () => {
     const { visit, data, cleanup } = createVisit({
       viewport: { first: { sortPath: "b" }, last: { sortPath: "c" } },
     });
-    expect(visit.unreadAbove).toBe(2);
-    expect(visit.unreadBelow).toBe(1);
-    expect(visit.previousUnread?.replyId).toBe("e");
-    expect(visit.nextUnread?.replyId).toBe("d");
-    visit.observe("b")?.(true);
+    expect(visit.firstUnread?.replyId).toBe("a");
+    expect(visit.unreadDirection).toBe("above");
+    visit.observe("a")?.(true);
+    expect(visit.firstUnread?.replyId).toBe("e");
+    expect(visit.unreadDirection).toBe("above");
+    data.viewport = { first: { sortPath: "a" }, last: { sortPath: "a" } };
+    flushSync();
+    expect(visit.firstUnread?.replyId).toBe("e");
+    expect(visit.unreadDirection).toBe("below");
+    expect(visit.totalUnread).toBe(4);
     data.viewport = null;
     flushSync();
-    expect(visit.unreadAbove).toBeUndefined();
-    expect(visit.totalUnread).toBe(4);
-    data.viewport = { first: { sortPath: "cd" }, last: { sortPath: "cd" } };
-    flushSync();
-    expect(visit.unreadAbove).toBe(3);
-    expect(visit.isUnread("b")).toBe(false);
+    expect(visit.unreadDirection).toBeUndefined();
+    expect(visit.firstUnread?.replyId).toBe("e");
+    cleanup();
+  });
+
+  it("has no target or arrow when all replies are read", () => {
+    const { visit, cleanup } = createVisit({ refs: [], viewportPosition: "before" });
+    expect(visit.totalUnread).toBe(0);
+    expect(visit.firstUnread).toBeUndefined();
+    expect(visit.unreadDirection).toBeUndefined();
     cleanup();
   });
 });

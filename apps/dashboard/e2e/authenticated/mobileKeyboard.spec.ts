@@ -452,6 +452,15 @@ test.describe("Mobile keyboard typing stability", () => {
             .poll(() => overlay.evaluate((element) => element.getBoundingClientRect().top))
             .toBeLessThanOrEqual(pinnedTop + 1);
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+          await page.locator("#main-content").evaluate((element) => {
+            element.scrollTo({ top: 0, behavior: "instant" });
+          });
+          await expect(overlay).not.toBeInViewport();
+          await expect(editor).toBeFocused();
+          await expect(
+            page.getByRole("navigation", { name: "Post navigation" }),
+          ).not.toHaveAttribute("inert", "");
         },
       });
     } finally {

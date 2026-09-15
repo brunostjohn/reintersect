@@ -1,19 +1,8 @@
 import type {
   PostReadBaseline,
   PostUnreadStateOptions,
-  UnreadReplyRef,
 } from "$lib/components/teams/postView/types";
 import { SvelteMap } from "svelte/reactivity";
-
-const findBoundary = (refs: readonly UnreadReplyRef[], precedes: (sortPath: string) => boolean) => {
-  const search = (start: number, end: number): number => {
-    if (start === end) return start;
-
-    const middle = Math.floor((start + end) / 2);
-    return precedes(refs[middle].sortPath) ? search(middle + 1, end) : search(start, middle);
-  };
-  return search(0, refs.length);
-};
 
 export class PostUnreadState {
   #baseline = $state.raw<PostReadBaseline>();
@@ -22,8 +11,6 @@ export class PostUnreadState {
   readonly #refs;
   readonly #unread;
   readonly #canObserve;
-  readonly #aboveEnd;
-  readonly #belowStart;
 
   constructor(options: PostUnreadStateOptions) {
     this.#options = options;
@@ -34,19 +21,6 @@ export class PostUnreadState {
         ? options.refs.filter((ref) => this.isUnread(ref.replyId))
         : [],
     );
-    this.#aboveEnd = $derived.by(() => {
-      const { viewport } = options;
-      return viewport === null
-        ? undefined
-        : findBoundary(this.#unread, (sortPath) => sortPath < viewport.first.sortPath);
-    });
-    this.#belowStart = $derived.by(() => {
-      const { viewport } = options;
-      return viewport === null
-        ? undefined
-        : findBoundary(this.#unread, (sortPath) => sortPath <= viewport.last.sortPath);
-    });
-
     $effect(() => {
       if (this.#baseline || !options.ready) return;
 
@@ -75,20 +49,20 @@ export class PostUnreadState {
     return this.#unread.length;
   }
 
-  get unreadAbove() {
-    return this.#aboveEnd;
+  get firstUnread() {
+    return this.#unread[0];
   }
 
-  get unreadBelow() {
-    return this.#belowStart === undefined ? undefined : this.#unread.length - this.#belowStart;
-  }
+  get unreadDirection() {
+    const first = this.firstUnread;
+    if (!first) return undefined;
+    if (this.#options.viewportPosition === "before") return "below";
+    if (this.#options.viewportPosition === "after") return "above";
 
-  get previousUnread() {
-    return this.#aboveEnd === undefined ? undefined : this.#unread[this.#aboveEnd - 1];
-  }
+    const { viewport } = this.#options;
+    if (viewport === null) return undefined;
 
-  get nextUnread() {
-    return this.#belowStart === undefined ? undefined : this.#unread[this.#belowStart];
+    return first.sortPath <= viewport.first.sortPath ? "above" : "below";
   }
 
   wasUnread(replyId: string) {

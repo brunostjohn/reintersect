@@ -1,10 +1,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { PageProps } from "./$types";
-  import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { NotificationKeys } from "@reintersect/effect/schema";
-  import { Button } from "@reintersect/ui";
   import { CIRCLE_FEED_PAGE_SIZE, getCircleFeedPageQuery, queries } from "@reintersect/zero";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
@@ -15,6 +13,7 @@
     NewPost,
     PostPreviewSkeleton,
   } from "$lib/components/teams";
+  import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
   import {
     type GetPageQuery,
     type GetQueryReturnType,
@@ -123,14 +122,9 @@
         easing: cubicOut,
       }}
     >
-      <Button
-        size="sm"
-        class="pointer-events-auto h-8 rounded-full border border-brand-500 bg-brand-600 px-3 text-white shadow-md shadow-brand-950/20 transition-[background-color,box-shadow,transform] hover:bg-brand-700 hover:shadow-lg hover:shadow-brand-950/25 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:transform-none"
-        onclick={showNewActivity}
-      >
-        <ArrowUp class="size-3.5" />
+      <ActivityPill direction="above" label="Show new activity" onclick={showNewActivity}>
         New activity
-      </Button>
+      </ActivityPill>
     </div>
   {/if}
 

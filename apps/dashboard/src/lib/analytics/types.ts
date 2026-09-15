@@ -136,6 +136,16 @@ export interface FrontendAnalyticsEventProperties {
     source: "read_only" | "editor" | "agent_chat";
     reason: "viewer_load" | "image_load" | "download";
   };
+  post_navigation_requested: {
+    post_id: string;
+    destination: "previous" | "next" | "reply";
+  };
+  unread_reply_navigation_requested: {
+    post_id: string;
+    reply_id: string;
+    direction: "above" | "below" | "first";
+    unread_count: number;
+  };
   agent_message_send_failed: {
     conversation_id: string;
     message_id: string;
