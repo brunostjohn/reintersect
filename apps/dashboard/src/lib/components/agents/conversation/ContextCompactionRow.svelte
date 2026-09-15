@@ -3,23 +3,19 @@
   import FoldVertical from "@lucide/svelte/icons/fold-vertical";
   import { Checkpoint, Shimmer } from "@reintersect/ui";
   import { formatDuration } from "$lib/components/agents/messages";
-  import { PENDING_COMPACTION_VISIBILITY_MAX_MS } from "$lib/components/agents/model";
 
   interface Props {
     row: CompactionRow;
-    working: boolean;
+    visible: boolean;
   }
 
-  const { row, working }: Props = $props();
+  const { row, visible }: Props = $props();
 
   const pending = $derived(row.state.status === "pending");
 
   let nowMs = $state(Date.now());
 
   const elapsedMs = $derived(Math.max(0, nowMs - row.createdAt));
-  const visible = $derived(
-    !pending || (working && elapsedMs < PENDING_COMPACTION_VISIBILITY_MAX_MS),
-  );
 
   $effect(() => {
     if (!(pending && visible)) return;
@@ -41,7 +37,7 @@
 </script>
 
 {#if visible}
-  <div class="mx-auto w-full max-w-3xl px-0 pb-12 md:px-6 overflow-hidden">
+  <div class="mx-auto w-full max-w-3xl px-0 pb-2 md:px-6 overflow-hidden">
     <div class="overflow-hidden">
       <Checkpoint.Root class="gap-2">
         <Checkpoint.Icon>

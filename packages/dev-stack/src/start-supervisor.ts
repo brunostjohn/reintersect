@@ -213,9 +213,9 @@ const startStackOnce = Effect.fn("devStack.startStackOnce")(function* (
   requestedProfiles: ReadonlyArray<string>,
 ) {
   yield* assertMaintenanceAvailable(runtime);
-  yield* ensureTmuxAvailable(runtime);
   const profiles = yield* normalizeProfiles(requestedProfiles);
   const existing = yield* findStackLease(runtime.stateDirectory, runtime.cwd);
+  yield* ensureTmuxAvailable(runtime);
   if (existing?.lifecycle?._tag === "Stopping") {
     return yield* lifecycleFailure("Stack cannot start while teardown is active");
   }

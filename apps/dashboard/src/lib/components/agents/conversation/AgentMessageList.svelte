@@ -20,6 +20,8 @@
     agentEventKey,
     agentEventStartRow,
     chatOverridesByMessageId,
+    isCompactionRowVisible,
+    nextPendingCompactionExpiry,
     toAgentRow,
     toCompactionRow,
   } from "$lib/components/agents/model";
@@ -66,6 +68,33 @@
   const chatOverrides = $derived(chatOverridesByMessageId(core.tail.tailRows));
   const listContextParams = $derived({ conversationId });
 
+  let compactionNowMs = $state(Date.now());
+  const persistedCompactions = $derived(
+    (controller?.loadedRows ?? []).map(toCompactionRow).filter((row) => row !== null),
+  );
+  const tailCompactions = $derived(
+    core.tail.tailRows.map(toCompactionRow).filter((row) => row !== null),
+  );
+  const nextCompactionExpiry = $derived(
+    core.turnPhase === "working"
+      ? nextPendingCompactionExpiry({
+          rows: [...persistedCompactions, ...tailCompactions],
+          nowMs: Math.max(compactionNowMs, Date.now()),
+        })
+      : null,
+  );
+
+  $effect(() => {
+    if (nextCompactionExpiry === null) return;
+
+    const timer = setTimeout(
+      () => (compactionNowMs = Date.now()),
+      Math.max(0, nextCompactionExpiry - Date.now()),
+    );
+
+    return () => clearTimeout(timer);
+  });
+
   let listOverscan = $state(MOUNT_OVERSCAN);
 
   $effect(() => {
@@ -94,22 +123,35 @@
   itemSize={AGENT_MESSAGE_ITEM_SIZE}
   overscan={listOverscan}
 >
-  {#snippet children(event: AgentEventRow)}
+  {#snippet children(event: AgentEventRow, _index, _previousEvent, nextEvent)}
     {@const compaction = toCompactionRow(event)}
+    {@const nowMs = Math.max(compactionNowMs, Date.now())}
+    {@const working = core.turnPhase === "working"}
 
     {#if compaction !== null}
-      <ContextCompactionRow row={compaction} working={core.turnPhase === "working"} />
+      <ContextCompactionRow
+        row={compaction}
+        visible={isCompactionRowVisible({ row: compaction, working, nowMs })}
+      />
     {:else}
-      {@const row = toAgentRow(event, chatOverrides)}
+      {@const messageId = event.userMessage?.id ?? event.assistantMessage?.id}
+      {@const override = messageId === undefined ? undefined : chatOverrides.get(messageId)}
+      {@const row = toAgentRow(
+        event,
+        override === undefined ? undefined : new Map([[override.id, override]]),
+      )}
 
       {#if row !== null}
         {@const isAssistant = row.message.role === "assistant"}
+        {@const nextCompaction = nextEvent ? toCompactionRow(nextEvent) : null}
+        {@const compactSpacing = isCompactionRowVisible({ row: nextCompaction, working, nowMs })}
 
         <MessageKit.Root
           data-permalink-ring=""
           class={cn(
-            "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 pb-12 md:px-6",
+            "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 md:px-6",
             isAssistant ? "items-start" : "items-end",
+            compactSpacing ? "pb-2" : "pb-12",
           )}
         >
           {#if isAssistant}

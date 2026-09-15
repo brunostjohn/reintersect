@@ -1,4 +1,6 @@
+import type { RedisClientService } from "@reintersect/effect/services";
 import * as OtelApi from "@opentelemetry/api";
+import { assertAgentWritesAllowed } from "@reintersect/background-jobs/services";
 import {
   type DefaultContext,
   mustGetMutator,
@@ -10,7 +12,7 @@ import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/z
 import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
 import { queries, schema } from "@reintersect/zero";
 import { captureException } from "@sentry/bun";
-import { Cause, Effect, FiberSet } from "effect";
+import { Cause, Effect, FiberSet, Runtime } from "effect";
 import { drizzle } from "#db";
 import { ZeroError } from "#errors/index";
 import { serverMutators } from "#mutations/server/index";
@@ -35,6 +37,8 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
         ctx: DefaultContext,
       ) =>
         Effect.gen(function* () {
+          const gateRuntime = yield* Effect.runtime<RedisClientService>();
+
           // biome-ignore lint/suspicious/noExplicitAny: type erasure for deferred storage
           const deferred: Effect.Effect<any, any, never>[] = [];
 
@@ -52,6 +56,9 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                             "zero.memberId": ctx.memberId,
                             "zero.orgId": ctx.orgId,
                           });
+                          if (name.startsWith("ai."))
+                            await Runtime.runPromise(gateRuntime)(assertAgentWritesAllowed);
+
                           const mutator = mustGetMutator(serverMutators, name);
 
                           return await mutator.fn({ args, tx, ctx });

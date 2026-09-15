@@ -2,7 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { watch } from "runed";
-import { untrack } from "svelte";
+import { onDestroy, untrack } from "svelte";
 import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import {
@@ -81,6 +81,7 @@ export class ConversationCore {
   readonly #isCompacting;
   readonly #isCompactionPending;
   readonly #latestTurnCompacted;
+  readonly #hasUncompactedHistory;
   readonly #hasMultipleParticipants;
   readonly #generationRequestedById;
   readonly #runTriggeredByMe;
@@ -218,6 +219,7 @@ export class ConversationCore {
       this.#newestEvents.some((event) => isCompactionInFlight(toCompactionRow(event))),
     );
     this.#latestTurnCompacted = $derived(isLatestTurnCompacted(this.#newestEvents));
+    this.#hasUncompactedHistory = $derived(hasUncompactedHistory(this.#newestEvents));
 
     this.#hasMultipleParticipants = $derived(this.#convo.current?.hasMultipleParticipants ?? false);
     this.#generationRequestedById = $derived(this.#convo.current?.generationRequestedById ?? null);
@@ -245,6 +247,7 @@ export class ConversationCore {
 
     this.#generation = useGenerationControl(() => ({
       chat: this.#session.chat,
+      stopLocal: () => this.#session.stopReading(),
       conversationId: this.#conversationId,
       ongoingStreamId: this.#ongoingStreamId,
       isPendingGeneration: this.#isPendingGeneration,
@@ -267,7 +270,7 @@ export class ConversationCore {
       generation: this.#generation,
       isCompacting: this.#isCompacting,
       turnPhase: () => this.#turnPhase,
-      hasHistory: hasUncompactedHistory(this.#newestEvents),
+      hasHistory: this.#hasUncompactedHistory,
       modelId: this.#modelId,
       modelVendor: this.#modelVendor,
       modelReasoningEffort: this.#modelReasoningEffort,
@@ -356,6 +359,7 @@ export class ConversationCore {
     }));
 
     useConversationDevtools(this);
+    onDestroy(() => this.#session.dispose());
   }
 
   #zeroSeed() {

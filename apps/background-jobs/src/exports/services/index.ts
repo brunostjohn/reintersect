@@ -1,4 +1,5 @@
 export * from "#notifications/utils";
+export * from "#services/agentWriteGate";
 export {
   CodingRuntimeScheduling,
   type CodingRuntimeSchedulingService,

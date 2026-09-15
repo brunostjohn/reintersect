@@ -617,6 +617,31 @@ conversation and is the conversation page's consumer of the chat SSE stream (the
 cards attach a second, resume-only reader; see "Execute a conversation"). It reattaches through
 `chat.resumeStream()` on mount and again whenever a generation is live but the chat has gone idle.
 
+`ConversationTransport` owns the abort signal for both send and resume requests. It captures the
+signal before asynchronous SDK request preparation and combines it with the SDK signal at fetch.
+Conversation replacement, core teardown, and post run-card teardown dispose their owned readers,
+including an in-progress resume body; navigating away leaves durable worker generation running. Explicit Stop aborts local reading
+and still invokes the existing server stop mutation. An intentional aborted reader is not reported
+as a transport failure. Other failures remain observable.
+
+The eight-entry stream-tail cache retains the latest accepted SDK message by reference. It does not
+take a Svelte snapshot, structured clone, or replacement deep copy on streaming updates. Cache map
+reads and writes stay untracked; the recorder observes the SDK's current message publication and
+checks progress before replacing the retained reference. Older replay cannot overwrite a fresher
+tail, and equal-progress terminal tool/data changes still update it.
+
+Cached messages are read-only latest views, not immutable point-in-time snapshots: the pinned SDK
+mutates its active response and republishes it through Svelte state. Consumers must not edit cache
+values. Resume creates a separate SDK response, and session teardown aborts the old reader. Real
+SDK tests cover successive text/reasoning publications, nested output/data replacement, replay,
+and teardown/return; preserve those checks when upgrading the SDK.
+
+Streaming-tail selection searches the small local tail and falls back to the latest persisted page
+without rebuilding a combined history array on every SDK publication. Pending-message deduplication
+reads persisted IDs only when pending sends exist. Client-tool prompts defer message comparison until
+generation pauses, and the composer derives uncompacted-history availability from persisted events.
+Zero-to-SDK handoffs still take one owning snapshot where the SDK will mutate its seed.
+
 The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
 `consumeStream` breaks on any body EOF and immediately reports `ready`, with no check that a `finish`
 chunk arrived. The signal the component watches instead is the contradiction between the two sources
@@ -752,15 +777,32 @@ above the text or progress update that follows it (`mb-2` plus that `pt-2`) but 
 `AssistantMessageChain` closes that with `mt-4 mb-2 first:mt-2`: 16px above a chain that follows
 something, and the original 8px when the chain opens the turn.
 
-While the last chat-rendered message is streaming and has no text yet, `AssistantMessage` pins the
-row with `HeightPin` (`parts/heightPin.ts`): a ResizeObserver raises the message root's inline
-`min-height` whenever the row grows and never lowers it, so reasoning auto-closes and chain
-regrouping cannot yank the reader. The virtual sizer mirrors row height, so the floor also holds the
-scroller's scroll range. A toggle the user makes must not be held: `ChainStep`,
-`AssistantMessageChain`, and the repository setup steps in `CodingToolActivity` call `release()` from
-their `onOpenChange`, which clears the floor for the collapse animation and re-arms it at the settled
-height after `HEIGHT_PIN_REARM_MS`. Parent-driven opens and closes never pass through
-`onOpenChange`, so they stay pinned. The first text part or the end of the turn tears the pin down.
+Assistant chains automatically close when visible text or a `ReportProgress` update completes
+that segment, or when the turn settles. A historical running command snapshot cannot keep the
+completed chain open. A manual collapse persists while the chain remains active; completing the chain clears
+its active preference once, and the user can reopen the completed chain while later content streams.
+Whitespace-only text and progress updates do not create completion boundaries.
+
+Agent Markdown keeps Streamdown's existing block boundaries, custom MDX registry, themes, link
+policy, and full source. Small content parses synchronously up to 32768 UTF-16 code units. Larger
+content moves parsing into one worker owned by that Markdown component. Pending input has capacity
+one and retains the latest revision; parsed block updates coalesce by block index independently of
+DOM publication. Publication applies at most eight blocks per animation frame, prioritizing updates
+to mounted blocks. Unchanged token arrays retain their identity, including when crossing the worker
+threshold, so existing disclosure state survives. Large initial content may take multiple frames to
+finish formatting; it is never truncated or given artificial paragraph boundaries.
+
+The pinned Streamdown patch exposes its parser without Svelte runtime imports and accepts optional
+preparsed token blocks. Those tokens still use the existing Block/Element renderers. Keep the patch
+and lockfile hash synchronized; worker and synchronous paths must pass the same parser/MDX parity
+fixtures when upgrading Streamdown. Disposal clears pending publication and terminates the actual
+worker, including a currently executing parse. Worker startup/runtime failure preserves the latest
+full source as escaped text and reports a formatting error. These changes restore rendering and
+reader ownership and add no product outcome or per-token analytics.
+
+Message rows follow their content height through normal virtualizer measurements and end-follow
+behavior. They do not retain a minimum-height floor after reasoning, tool details, or a chain
+collapses. The existing collapsible animation and delayed content teardown remain in place.
 
 `PopInLine` animates the line whenever it changes: the outgoing words rise and blur out while the
 incoming ones spring up in a staggered cascade. It keys on a `changeKey` the card derives separately

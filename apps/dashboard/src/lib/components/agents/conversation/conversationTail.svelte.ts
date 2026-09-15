@@ -4,9 +4,7 @@ import { chatOverridesByMessageId, selectStreamTailMessage } from "$lib/componen
 import { streamTailCache } from "$lib/components/agents/stream";
 import {
   isAwaitingUserResponse,
-  lastMessageIdWithRole,
-  mergeNewestMessages,
-  newestRenderedMessage,
+  selectNewestMessages,
   shouldRenderLastFromChat,
   shouldRenderPenultimateFromChat,
 } from "./tailSelection";
@@ -28,7 +26,7 @@ export class ConversationTail {
   readonly #renderPenultimateFromChat;
   readonly #tailRows;
   readonly #chatRendered;
-  readonly #newestMessages;
+  readonly #newestSelection;
   readonly #lastUserMessageId;
   readonly #lastAssistantMessageId;
   readonly #lastRenderedMessage;
@@ -79,30 +77,30 @@ export class ConversationTail {
           : []),
       ];
 
+      const pending = pendingMessages();
+
+      if (pending.length === 0) return streamed;
+
       const rendered = new Set([
         ...uiMessages().map(({ id }) => id),
         ...streamed.map((row) => row.localMessage?.id),
       ]);
       return [
         ...streamed,
-        ...pendingMessages()
+        ...pending
           .filter(({ id }) => !rendered.has(id))
           .map((message) => session().tailEvents.event(message)),
       ];
     });
 
     this.#chatRendered = $derived(chatOverridesByMessageId(this.#tailRows));
-    this.#newestMessages = $derived(
-      mergeNewestMessages({ uiMessages: uiMessages(), chatRendered: this.#chatRendered }),
+    this.#newestSelection = $derived(
+      selectNewestMessages({ uiMessages: uiMessages(), chatRendered: this.#chatRendered }),
     );
-    this.#lastUserMessageId = $derived(
-      lastMessageIdWithRole({ messages: this.#newestMessages, role: "user" }),
-    );
-    this.#lastAssistantMessageId = $derived(
-      lastMessageIdWithRole({ messages: this.#newestMessages, role: "assistant" }),
-    );
+    this.#lastUserMessageId = $derived(this.#newestSelection.lastUserMessageId);
+    this.#lastAssistantMessageId = $derived(this.#newestSelection.lastAssistantMessageId);
 
-    this.#lastRenderedMessage = $derived(newestRenderedMessage(this.#newestMessages));
+    this.#lastRenderedMessage = $derived(this.#newestSelection.lastRenderedMessage);
     this.#isAwaitingUser = $derived(isAwaitingUserResponse(this.#lastRenderedMessage));
   }
 

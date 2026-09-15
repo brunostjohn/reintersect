@@ -3,12 +3,12 @@ import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/s
 import { Chat } from "@ai-sdk/svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/sveltekit";
-import { DefaultChatTransport } from "ai";
 import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
 import { AgentTailEvents } from "$lib/components/agents/model";
 import { API_URL } from "$lib/constants";
 import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
 import { dev } from "$lib/utils";
+import { ConversationTransport } from "./conversationTransport";
 
 type ModelVendor = (typeof ModelProviderSchema)["Type"];
 
@@ -48,6 +48,7 @@ export class ConversationSession {
   modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
   hasModelReasoningEffortOverride = $state(false);
   readonly #deps: ConversationSessionDeps;
+  readonly #transport: ConversationTransport;
   #disposed = false;
 
   constructor({ id, resetToken, seedMessages, deps }: ConversationSessionOptions) {
@@ -55,7 +56,7 @@ export class ConversationSession {
     this.routeId = id;
     this.resetToken = resetToken;
 
-    const serverTransport = new DefaultChatTransport<AgentUIMessage>({
+    this.#transport = new ConversationTransport({
       api: `${API_URL}/chat`,
       credentials: "include",
       prepareSendMessagesRequest: ({ id: requestId, messages, body }) => ({
@@ -79,8 +80,10 @@ export class ConversationSession {
       id,
       messages: seedMessages,
       generateId: () => createId(),
-      transport: dev ? new AgentDevtoolsSeamTransport(serverTransport) : serverTransport,
+      transport: dev ? new AgentDevtoolsSeamTransport(this.#transport) : this.#transport,
       onError: (error) => {
+        if (this.#disposed && error.name === "AbortError") return;
+
         captureException(error);
       },
     }) as Chat<AgentUIMessage>;
@@ -91,8 +94,17 @@ export class ConversationSession {
   }
 
   dispose = () => {
+    if (this.#disposed) return;
+
     this.#disposed = true;
+    this.#transport.dispose();
     void this.chat.stop();
+  };
+
+  stopReading = () => {
+    const stopped = this.chat.stop();
+    this.#transport.stop();
+    return stopped;
   };
 
   attachToStream = () => {
@@ -112,6 +124,8 @@ export class ConversationSession {
   };
 
   retryTransport = () => {
+    if (this.#disposed) return;
+
     this.chat.clearError();
     this.reconnects = { streamId: "", attempts: 0 };
 

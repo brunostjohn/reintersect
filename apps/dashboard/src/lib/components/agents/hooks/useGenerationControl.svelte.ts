@@ -14,6 +14,7 @@ const isStopRetryableError = (error: { _tag: string }) =>
 
 interface UseGenerationControlInputs {
   chat: Chat<AgentUIMessage> | undefined;
+  stopLocal: () => Promise<void>;
   conversationId: string | undefined;
   ongoingStreamId: string | null;
   isPendingGeneration: boolean;
@@ -62,11 +63,11 @@ export class GenerationControlState {
   }
 
   async stop() {
-    const { chat, conversationId } = this.#inputs();
+    const { stopLocal, conversationId } = this.#inputs();
 
     if (conversationId === undefined || this.#stopMutation.isPending) return;
 
-    await chat?.stop();
+    await stopLocal();
     await this.#stopMutation.mutateAsync(conversationId).catch(() => undefined);
   }
 }

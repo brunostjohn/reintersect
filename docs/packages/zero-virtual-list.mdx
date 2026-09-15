@@ -186,6 +186,10 @@ sizer and the scroller. Virtual-core's own end anchoring (`anchorTo: "end"`, `fo
 - An absolute pin to `scrollHeight - clientHeight` is idempotent and self-grounding; repeated
   deltas accumulate rounding drift against the true bottom.
 
+The keyboard gesture listener is nonpassive. Svelte dispatches child delegated handlers through
+that listener, so child disclosures must be able to prevent the browser's synthesized click after
+Enter or Space. Other gesture listeners remain passive.
+
 Two properties make `EndFollow` safe:
 
 - **Position decides whether to follow, gestures decide when to stop.** Growth moves the reader away

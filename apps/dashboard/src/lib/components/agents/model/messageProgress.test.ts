@@ -1,5 +1,5 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isMoreAdvanced,
   selectStreamTailMessage,
@@ -30,6 +30,14 @@ const textAssistant = (id: string, ...texts: string[]) =>
   }) as unknown as AgentUIMessage;
 
 describe("isMoreAdvanced", () => {
+  it("does not traverse a message when comparing it with the same publication", () => {
+    const readParts = vi.fn(() => assistant("input-available").parts);
+    const message = Object.defineProperty(assistant(), "parts", { get: readParts });
+
+    expect(isMoreAdvanced(message, message)).toBe(false);
+    expect(readParts).not.toHaveBeenCalled();
+  });
+
   it("prefers the copy that carries more parts", () => {
     expect(
       isMoreAdvanced(assistant("input-available", "input-available"), assistant("input-available")),
@@ -68,6 +76,14 @@ describe("isMoreAdvanced", () => {
 });
 
 describe("selectStreamTailMessage", () => {
+  it("uses an identical live and cached publication without scanning its parts", () => {
+    const readParts = vi.fn(() => textAssistant("message-1", "x".repeat(1_048_576)).parts);
+    const message = Object.defineProperty(textAssistant("message-1"), "parts", { get: readParts });
+
+    expect(selectStreamTailMessage({ live: message, cached: message })).toBe(message);
+    expect(readParts).not.toHaveBeenCalled();
+  });
+
   it("falls back to the defined side", () => {
     const cached = textAssistant("message-1", "hello");
 

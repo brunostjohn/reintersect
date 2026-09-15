@@ -1,8 +1,10 @@
 import type { FollowMotion } from "./props";
 import { recordedScrollTo, ScrollWriteLedger } from "@reintersect/virtual-svelte";
+import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test } from "vitest";
 import { createScroller, fireResize, installResizeObserver } from "#__test__/listHarness.svelte";
+import EndFollowKeyboard from "./EndFollowKeyboard.test.svelte";
 import { EndFollow } from "./endFollow.svelte";
 
 beforeEach(() => {
@@ -83,6 +85,26 @@ const settleLanding = (harness: ReturnType<typeof mountEndFollow>, landedAt: num
 };
 
 describe("EndFollow", () => {
+  test.each(["Enter", " "])(
+    "preserves delegated %j key cancellation and toggles once",
+    async (key) => {
+      const view = render(EndFollowKeyboard);
+      const trigger = view.getByRole("button");
+      const keydown = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+
+      trigger.focus();
+      trigger.dispatchEvent(keydown);
+      trigger.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+      if (!keydown.defaultPrevented) trigger.click();
+      flushSync();
+
+      expect(keydown.defaultPrevented).toBe(true);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+      await view.unmount();
+    },
+  );
+
   test("pins to the end on sizer growth and skips sub-pixel corrections", () => {
     const { scroller, list, cleanup } = mountEndFollow();
     scroller.setScrollHeight(2000);

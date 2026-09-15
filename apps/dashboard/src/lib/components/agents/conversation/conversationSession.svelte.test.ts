@@ -239,8 +239,9 @@ describe("ConversationSession", () => {
     expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
   });
 
-  it("sends the model selection and analytics session id with every message request", () => {
-    makeSession("convo-a");
+  it("sends the model selection and analytics session id with every message request", async () => {
+    const session = makeSession("convo-a");
+    await session.chat.sendMessage({ text: "hello" });
 
     const { prepareSendMessagesRequest } = replay.transportOptions as SendRequestOptions;
     const request = prepareSendMessagesRequest({

@@ -1,20 +1,11 @@
-import type { StackLease, StackLifecycle, StackProfile } from "#types";
+import type { StackLease, StackLifecycle } from "#types";
+import { Array, Order } from "effect";
 import { memoPort } from "#identity";
 
 const activeLifecycle = (lifecycle: StackLifecycle | undefined) =>
   lifecycle?._tag === "Stopping" ? lifecycle.previous : lifecycle;
 
-const PROFILE_ORDER: ReadonlyArray<StackProfile> = [
-  "connect",
-  "desktop",
-  "landing",
-  "memo",
-  "mobile",
-  "observability",
-];
-
-const sortedProfiles = (profiles: ReadonlyArray<StackProfile>) =>
-  PROFILE_ORDER.filter((profile) => profiles.includes(profile));
+const sortedProfiles = (profiles: ReadonlyArray<string>) => Array.sort(profiles, Order.string);
 
 const lifecycleProfiles = (lease: StackLease) =>
   sortedProfiles(activeLifecycle(lease.lifecycle)?.profiles ?? []);
@@ -45,7 +36,7 @@ const runtimeSummary = (lease: StackLease) => {
   const lifecycle = activeLifecycle(lease.lifecycle);
   if (!lifecycle) {
     return {
-      profiles: PROFILE_ORDER.slice(0, 0),
+      profiles: sortedProfiles([]),
       status: "prepared" as const,
     };
   }

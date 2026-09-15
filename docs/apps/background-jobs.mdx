@@ -511,3 +511,36 @@ entrypoints the dashboard imports at runtime:
 - BullMQ queue names use braces for Redis cluster slotting.
 - Instrumentation short-circuits under `VITEST` and `IN_PLAYWRIGHT`.
 - Vitest runs two global setups: the Zero PGlite snapshot (`packages/zero/src/__test__/dbSetup.ts`) for DB-backed tests such as the agent-tool authorization suite, and the Redis fixture. Local workers are capped at 2 because PGlite at `cpus - 1` concurrency is unstable.
+
+
+## Agent write pause prerequisite
+
+Deploy the schema-independent agent write gate before an assistant-storage migration. This version
+keeps the existing assistant message schema and stream transport. The later migration CLI is not
+required to pause acceptance.
+
+Use the existing authorized Redis console for the target environment and set the shared key:
+
+```text
+SET agent-conversation-writes-paused assistant-events-cutover
+GET agent-conversation-writes-paused
+```
+
+Any existing value pauses new AI Zero mutations, direct chat submissions, automatic coding-command
+continuations, and connection-answer continuations. Explicit Stop remains available. Already
+accepted queued generations and current workers can finish and persist their final messages.
+Coding continuations remain pending; connection continuations wait with bounded retries for up to
+30 minutes. The pause key has no expiry, so a migration failure cannot automatically reopen writes.
+
+Before the storage cutover, verify that conversations with `ongoingStreamId` or
+`generationRequestedAt` and queued messages with `Pending` or `Claimed` status have drained. Keep
+the gate set while stopping the old workers and applying the migration. Restore acceptance only
+after the new schema and runtime have been verified, using the same authorized Redis console:
+
+```text
+DEL agent-conversation-writes-paused
+```
+
+These commands describe an operator-controlled deployment prerequisite; installing or testing the
+code does not execute them. Ordinary local applications and service-backed validation continue to
+use `pnpm stack`.

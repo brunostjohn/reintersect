@@ -2,8 +2,8 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { Chat } from "@ai-sdk/svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/sveltekit";
-import { DefaultChatTransport } from "ai";
 import { untrack } from "svelte";
+import { ConversationTransport } from "$lib/components/agents/conversation/conversationTransport";
 import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
 import { selectStreamTailMessage } from "$lib/components/agents/model";
 import {
@@ -22,11 +22,12 @@ interface RunStreamWatcherOptions {
 
 export class RunStreamWatcher {
   readonly chat: Chat<AgentUIMessage>;
+  readonly #transport: ConversationTransport;
   #attached = $state(false);
   #disposed = false;
 
   constructor({ conversationId, seed }: RunStreamWatcherOptions) {
-    const serverTransport = new DefaultChatTransport<AgentUIMessage>({
+    this.#transport = new ConversationTransport({
       api: `${API_URL}/chat`,
       credentials: "include",
       prepareReconnectToStreamRequest: ({ id }) => ({
@@ -39,8 +40,10 @@ export class RunStreamWatcher {
       id: conversationId,
       messages: seed === undefined ? [] : [seed],
       generateId: () => createId(),
-      transport: dev ? new AgentDevtoolsSeamTransport(serverTransport) : serverTransport,
+      transport: dev ? new AgentDevtoolsSeamTransport(this.#transport) : this.#transport,
       onError: (error) => {
+        if (this.#disposed && error.name === "AbortError") return;
+
         captureException(error);
       },
     }) as Chat<AgentUIMessage>;
@@ -69,8 +72,17 @@ export class RunStreamWatcher {
     });
   };
 
+  stopReading = () => {
+    const stopped = this.chat.stop();
+    this.#transport.stop();
+    return stopped;
+  };
+
   dispose = () => {
+    if (this.#disposed) return;
+
     this.#disposed = true;
+    this.#transport.dispose();
     void this.chat.stop();
   };
 }
@@ -128,6 +140,8 @@ export class RunStreamWatch {
       chat: this.#watcher?.chat,
     }));
   }
+
+  stopReading = async () => this.#watcher?.stopReading();
 
   get chat() {
     return this.#watcher?.chat;

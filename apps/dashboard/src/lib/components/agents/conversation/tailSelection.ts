@@ -20,11 +20,6 @@ interface NewestMessagesOptions {
   chatRendered: ReadonlyMap<string, AgentUIMessage>;
 }
 
-interface LastMessageIdOptions {
-  messages: readonly AgentUIMessage[];
-  role: AgentUIMessage["role"];
-}
-
 export const shouldRenderLastFromChat = ({
   lastChatMessage,
   chatStatus,
@@ -57,15 +52,18 @@ export const shouldRenderPenultimateFromChat = ({
   );
 };
 
-export const mergeNewestMessages = ({ uiMessages, chatRendered }: NewestMessagesOptions) => [
-  ...uiMessages.filter((message) => !chatRendered.has(message.id)),
-  ...chatRendered.values(),
-];
+export const selectNewestMessages = ({ uiMessages, chatRendered }: NewestMessagesOptions) => {
+  const tail = Array.from(chatRendered.values());
+  const lastIdWithRole = (role: AgentUIMessage["role"]) =>
+    tail.findLast((message) => message.role === role)?.id ??
+    uiMessages.findLast((message) => message.role === role && !chatRendered.has(message.id))?.id;
 
-export const lastMessageIdWithRole = ({ messages, role }: LastMessageIdOptions) =>
-  messages.findLast((message) => message?.role === role)?.id;
-
-export const newestRenderedMessage = (messages: readonly AgentUIMessage[]) => messages.at(-1);
+  return {
+    lastUserMessageId: lastIdWithRole("user"),
+    lastAssistantMessageId: lastIdWithRole("assistant"),
+    lastRenderedMessage: tail.at(-1) ?? uiMessages.at(-1),
+  };
+};
 
 export const isAwaitingUserResponse = (lastRenderedMessage: AgentUIMessage | undefined) =>
   lastRenderedMessage?.role === "assistant" &&

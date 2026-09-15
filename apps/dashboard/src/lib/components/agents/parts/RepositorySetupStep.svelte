@@ -7,25 +7,15 @@
 
   interface Props {
     step: { command: string; output: string; state?: "running" | "completed" | "failed" };
-    onOpenChange?: (open: boolean) => void;
   }
 
-  const { step, onOpenChange }: Props = $props();
+  const { step }: Props = $props();
 
   let open = $state(false);
   const outputPresence = createCollapsiblePresence(() => open);
-
-  const handleOpenChange = (next: boolean) => {
-    open = next;
-    onOpenChange?.(next);
-  };
 </script>
 
-<Collapsible.Root
-  {open}
-  onOpenChange={handleOpenChange}
-  class="bg-background overflow-hidden rounded-md border"
->
+<Collapsible.Root bind:open class="bg-background overflow-hidden rounded-md border">
   <Collapsible.Trigger
     class="group/setup-step flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left"
   >

@@ -141,6 +141,11 @@ Code block UI lives in `src/svelte/nodes/codeBlock` and is shared between edit a
 - The shared lowlight instance and `isLanguageRegistered` come from `@reintersect/tiptap/isomorphic/codeBlock`. Unregistered languages (e.g. `svelte`) keep their attr value and fall back to `highlightAuto`.
 - Presets use `createCodeBlock(contexts)` instead of configuring `CodeBlockLowlight` directly.
 
+Short code blocks do not instantiate an unusable collapse tooltip or button. The shared action
+wrapper retains its existing geometry; wrapping, copying, full code text, and keyboard controls are
+unchanged. The collapse control mounts when a growing block exceeds the existing 20-line limit and
+is removed again if the content shrinks below it.
+
 ### Paste detection
 
 Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tiptap/extension-code-block`: pastes carrying the `vscode-editor-data` clipboard flavor (VS Code, Cursor) become a code block with the source buffer's language mode stored verbatim in the `language` attr. Modes without an hljs grammar (e.g. `svelte`) fall back to `highlightAuto` for rendering.

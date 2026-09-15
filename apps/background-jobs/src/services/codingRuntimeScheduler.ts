@@ -12,6 +12,7 @@ import {
   claimCodingCommandContinuation,
   releaseCodingCommandContinuation,
 } from "#exports/services/codingRuntime";
+import { AGENT_WRITES_PAUSED_KEY } from "#services/agentWriteGate";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
@@ -129,6 +130,9 @@ export const CodingRuntimeSchedulerLive = Layer.effect(
       const redisOption = yield* Effect.serviceOption(RedisClientService);
       if (Option.isNone(redisOption)) return;
       const redis = redisOption.value;
+
+      if ((yield* redis.get(AGENT_WRITES_PAUSED_KEY)) !== null) return;
+
       const pending = yield* db.memberAgentConversationCodingCommand.findUnique({
         where: { id: commandId },
         include: {

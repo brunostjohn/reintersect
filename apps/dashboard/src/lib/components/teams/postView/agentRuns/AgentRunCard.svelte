@@ -132,6 +132,7 @@
 
   const generation = useGenerationControl(() => ({
     chat: watch.chat,
+    stopLocal: watch.stopReading,
     conversationId: run.id,
     ongoingStreamId: run.ongoingStreamId,
     isPendingGeneration: phase === "queued",

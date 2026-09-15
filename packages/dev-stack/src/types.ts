@@ -61,13 +61,13 @@ export const StackProfile = Schema.Literal(
 
 export type StackProfile = typeof StackProfile.Type;
 
-const RuntimeIdentity = {
+const StoredRuntimeIdentity = {
   ownershipToken: Schema.String,
-  profiles: Schema.Array(StackProfile),
+  profiles: Schema.Array(Schema.String),
 };
 
 const TmuxIdentity = {
-  ...RuntimeIdentity,
+  ...StoredRuntimeIdentity,
   paneId: Schema.String,
   sessionId: Schema.String,
   sessionName: Schema.String,
@@ -75,19 +75,19 @@ const TmuxIdentity = {
 };
 
 export const ForegroundRuntime = Schema.TaggedStruct("Foreground", {
-  ...RuntimeIdentity,
+  ...StoredRuntimeIdentity,
   cwd: Schema.String,
   pid: Schema.Number,
   tokenPath: Schema.String,
 });
 
 export const PreparingRuntime = Schema.TaggedStruct("Preparing", {
-  ...RuntimeIdentity,
+  ...StoredRuntimeIdentity,
   ownerPid: Schema.Number,
 });
 
 export const TmuxClaimedRuntime = Schema.TaggedStruct("TmuxClaimed", {
-  ...RuntimeIdentity,
+  ...StoredRuntimeIdentity,
   ownerPid: Schema.Number,
   sessionName: Schema.String,
   windowName: Schema.String,

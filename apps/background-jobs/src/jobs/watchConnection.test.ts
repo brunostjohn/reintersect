@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { AnalyticsService, Composio, RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option, TestClock } from "effect";
+import { Duration, Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { AddJobError } from "#exports/errors/index";
 import {
   GenerationScheduler,
@@ -52,6 +52,7 @@ interface HarnessOptions {
   lockHeld?: boolean;
   messageInAnotherConversation?: boolean;
   scheduleFails?: boolean;
+  paused?: boolean;
 }
 
 interface ActivationRecord {
@@ -71,6 +72,7 @@ interface GenerationRequestUpdate {
 }
 
 interface Harness {
+  readonly gate: { paused: boolean };
   readonly layer: Layer.Layer<
     | AnalyticsService
     | Composio
@@ -97,6 +99,7 @@ const harness = ({
   lockHeld = false,
   messageInAnotherConversation = false,
   scheduleFails = false,
+  paused = false,
 }: HarnessOptions = {}): Harness => {
   const scheduled: ScheduleGenerationOptions[] = [];
   const persisted: AgentUIMessage[] = [];
@@ -107,6 +110,7 @@ const harness = ({
   const requests: GenerationRequest[] = [];
   const order: string[] = [];
 
+  const gate = { paused };
   const store = { message: messageWith(partState), polls: 0 };
 
   const layer = Layer.mergeAll(
@@ -164,6 +168,7 @@ const harness = ({
       },
     } as unknown as PrismaService),
     Layer.succeed(RedisClientService, {
+      get: () => Effect.sync(() => (gate.paused ? "1" : null)),
       synchronizedMutex: (id: string) => ({
         unsafeLock: lockHeld
           ? Effect.fail(new MutexLockAlreadyHeldError({ id, message: "held" }))
@@ -191,6 +196,7 @@ const harness = ({
   );
 
   return {
+    gate,
     layer,
     scheduled,
     persisted,
@@ -237,6 +243,23 @@ describe("WatchConnection", () => {
       ),
       Effect.provide(layer),
     );
+  });
+
+  it.effect("retains the pending connection answer while maintenance pauses acceptance", () => {
+    const fixture = harness({ paused: true });
+
+    return Effect.gen(function* () {
+      const fiber = yield* WatchConnection.run(payload, Option.none()).pipe(Effect.fork);
+
+      yield* TestClock.adjust("2 seconds");
+      expect(fixture.persisted).toHaveLength(0);
+      expect(fixture.scheduled).toHaveLength(0);
+      fixture.gate.paused = false;
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(fiber);
+      expect(fixture.persisted).toHaveLength(1);
+      expect(fixture.scheduled).toHaveLength(1);
+    }).pipe(Effect.provide(fixture.layer));
   });
 
   it.effect("marks the conversation as requesting a generation before scheduling it", () => {

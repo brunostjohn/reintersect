@@ -38,10 +38,8 @@ export const normalizeProfiles = Effect.fn("devStack.normalizeProfiles")(
   },
 );
 
-export const profilesMatch = (
-  left: ReadonlyArray<StackProfile>,
-  right: ReadonlyArray<StackProfile>,
-) => left.length === right.length && left.every((profile, index) => profile === right[index]);
+export const profilesMatch = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
+  left.length === right.length && left.every((profile, index) => profile === right[index]);
 
 export const watcherFilters = (profiles: ReadonlyArray<StackProfile>) => [
   "@reintersect/dashboard",

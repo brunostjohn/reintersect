@@ -4,7 +4,10 @@ const PENDING_TOOL_STATES: readonly string[] = ["input-available"];
 const SETTLED_TOOL_STATES: readonly string[] = ["output-available", "output-error"];
 
 const resolvedToolCallCount = (message: AgentUIMessage) =>
-  message.parts.filter((part) => "state" in part && part.state === "output-available").length;
+  message.parts.reduce(
+    (count, part) => count + Number("state" in part && part.state === "output-available"),
+    0,
+  );
 
 const toolCallIdsInState = (message: AgentUIMessage, states: readonly string[]) =>
   message.parts.flatMap((part) =>
@@ -20,6 +23,8 @@ const settlesPendingToolCall = (candidate: AgentUIMessage, against: AgentUIMessa
 };
 
 export const isMoreAdvanced = (candidate: AgentUIMessage, against: AgentUIMessage) => {
+  if (Object.is(candidate, against)) return false;
+
   if (settlesPendingToolCall(candidate, against)) return true;
   if (settlesPendingToolCall(against, candidate)) return false;
 
@@ -47,7 +52,7 @@ interface StreamTailCandidates {
 
 export const selectStreamTailMessage = ({ live, cached }: StreamTailCandidates) => {
   if (live === undefined) return cached;
-  if (cached === undefined || cached.id !== live.id) return live;
+  if (cached === undefined || Object.is(live, cached) || cached.id !== live.id) return live;
 
   return compareProgress(cached, live) > 0 ? cached : live;
 };

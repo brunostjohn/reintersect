@@ -11,14 +11,10 @@
   import CodingToolActivity from "$lib/components/agents/parts/CodingToolActivity.svelte";
   import CommandGroupActivity from "$lib/components/agents/parts/CommandGroupActivity.svelte";
   import { groupCodingChainParts } from "$lib/components/agents/parts/chainGroups";
-  import {
-    getCodingToolPart,
-    isOngoingCodingCommand,
-  } from "$lib/components/agents/parts/codingActivity";
+  import { getCodingToolPart } from "$lib/components/agents/parts/codingActivity";
   import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
   import ExplorationGroupActivity from "$lib/components/agents/parts/ExplorationGroupActivity.svelte";
   import FileChangeGroupActivity from "$lib/components/agents/parts/FileChangeGroupActivity.svelte";
-  import { getHeightPinContext } from "$lib/components/agents/parts/heightPin";
   import MultiChoicePart from "$lib/components/agents/parts/MultiChoicePart.svelte";
   import MultiExecutePart from "$lib/components/agents/parts/MultiExecutePart.svelte";
   import ReadGroupActivity from "$lib/components/agents/parts/ReadGroupActivity.svelte";
@@ -42,18 +38,12 @@
 
   const { segment, timing, turnActive, line, conversationId }: Props = $props();
 
-  const heightPin = getHeightPinContext();
-
   const chainActive = $derived(turnActive && !segment.complete);
-  const backgroundCommandActive = $derived(
-    segment.parts.some(({ part }) => isOngoingCodingCommand(part)),
-  );
   const hasContent = $derived(segment.parts.length > 0);
   const toolSlugs = $derived(getChainToolSlugs(segment.parts));
   const connectedSlugs = $derived(getChainConnectedSlugs(segment.parts));
   const needsAppNames = $derived(toolSlugs.length > 0 || connectedSlugs.length > 0);
 
-  let userExpanded = $state<boolean | null>(null);
   let nowMs = $state(Date.now());
   let latchedMs = $state(0);
 
@@ -91,7 +81,7 @@
 
   const displayedMs = $derived(Math.max(latchedMs, measuredMs));
 
-  const open = $derived(userExpanded ?? (chainActive || backgroundCommandActive));
+  let open = $derived(chainActive);
   const headerShimmer = $derived(chainActive && !(hasContent && open));
   const items = $derived(groupCodingChainParts(segment.parts));
 
@@ -100,8 +90,7 @@
   const handleOpenChange = (next: boolean) => {
     if (next === open) return;
 
-    heightPin?.release();
-    userExpanded = next;
+    open = next;
   };
 
   const facts = $derived({

@@ -8,6 +8,7 @@ import type {
 import { Effect, Either } from "effect";
 import { memoPort } from "#identity";
 import { commandExitCode, processIsAlive } from "#process";
+import { normalizeProfiles } from "#profiles";
 import { currentStackSource } from "#source";
 import { stackIsPrepared } from "#stack";
 import { inspectTmuxPane, verifyTmuxSession } from "#tmux-inspection";
@@ -105,7 +106,7 @@ export const inspectStackHealth = Effect.fn("devStack.inspectStackHealth")(funct
   lease: StackLease,
 ) {
   const lifecycle = activeLifecycle(lease);
-  const profiles = lifecycle?.profiles ?? [];
+  const profiles = yield* normalizeProfiles(lifecycle?.profiles ?? []);
   const [currentSource, infrastructurePrepared, hostServices] = yield* Effect.all([
     currentStackSource(runtime),
     stackIsPrepared(runtime, lease).pipe(

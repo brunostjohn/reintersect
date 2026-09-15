@@ -62,9 +62,11 @@ export class ClientToolsState {
   });
 
   readonly #pendingPart = $derived.by(() => {
+    if (this.#inputs().isGenerating) return undefined;
+
     const lastMessage = this.#lastMessage;
 
-    if (this.#inputs().isGenerating || lastMessage?.role !== "assistant") return undefined;
+    if (lastMessage?.role !== "assistant") return undefined;
 
     return lastMessage.parts.find(isPendingClientToolPart);
   });
@@ -75,9 +77,12 @@ export class ClientToolsState {
 
   get pending(): PendingClientTool | undefined {
     const part = this.#pendingPart;
+
+    if (part === undefined) return undefined;
+
     const messageId = this.#lastMessage?.id;
 
-    if (part === undefined || messageId === undefined) return undefined;
+    if (messageId === undefined) return undefined;
 
     const { chat, messagesFromZero } = this.#inputs();
     const toolName = part.type.slice(TOOL_PREFIX.length) as ClientToolName;
@@ -91,7 +96,7 @@ export class ClientToolsState {
       );
 
       if (!chatContainsPendingCall) {
-        chat.messages = structuredClone($state.snapshot(messagesFromZero)) as AgentUIMessage[];
+        chat.messages = $state.snapshot(messagesFromZero) as AgentUIMessage[];
       }
 
       await chat.addToolOutput({

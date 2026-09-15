@@ -2,6 +2,7 @@
   import type { StreamdownProps } from "svelte-streamdown";
   import { cn } from "@reintersect/ui";
   import { mode } from "mode-watcher";
+  import { onDestroy, untrack } from "svelte";
   import { Streamdown } from "svelte-streamdown";
   import Math from "svelte-streamdown/math";
   import Mermaid from "svelte-streamdown/mermaid";
@@ -14,6 +15,7 @@
     AGENT_MERMAID_THEME_VARIABLES,
   } from "./agentMarkdown";
   import { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
+  import { MarkdownRenderer } from "./markdownRenderer.svelte";
   import { AGENT_MDX_COMPONENTS } from "./registry";
 
   interface Props {
@@ -24,7 +26,16 @@
 
   const { content, class: className, animation }: Props = $props();
 
+  const renderer = untrack(() => new MarkdownRenderer(content));
   const imagePrefixes = [API_URL, "https://"];
+
+  $effect(() => {
+    const source = content;
+
+    untrack(() => renderer.update(source));
+  });
+
+  onDestroy(() => renderer.dispose());
 
   const mermaidConfig = $derived({
     theme: "base" as const,
@@ -32,20 +43,25 @@
   });
 </script>
 
-<Streamdown
-  {content}
-  baseTheme="shadcn"
-  theme={AGENT_MARKDOWN_THEME}
-  components={{ code: AgentCodeBlock, mermaid: Mermaid, math: Math }}
-  extensions={AGENT_MARKDOWN_EXTENSIONS}
-  mdxComponents={AGENT_MDX_COMPONENTS}
-  {mermaidConfig}
-  allowedImagePrefixes={imagePrefixes}
-  allowedLinkPrefixes={AGENT_LINK_PREFIXES}
-  class={cn(AGENT_MARKDOWN_CLASS, className)}
-  {animation}
->
-  {#snippet mdx({ children })}
-    {@render children()}
-  {/snippet}
-</Streamdown>
+{#if renderer.fallback}
+  <div class={cn(AGENT_MARKDOWN_CLASS, "whitespace-pre-wrap", className)}>{content}</div>
+{:else}
+  <Streamdown
+    {content}
+    parsedBlocks={renderer.blocks}
+    baseTheme="shadcn"
+    theme={AGENT_MARKDOWN_THEME}
+    components={{ code: AgentCodeBlock, mermaid: Mermaid, math: Math }}
+    extensions={AGENT_MARKDOWN_EXTENSIONS}
+    mdxComponents={AGENT_MDX_COMPONENTS}
+    {mermaidConfig}
+    allowedImagePrefixes={imagePrefixes}
+    allowedLinkPrefixes={AGENT_LINK_PREFIXES}
+    class={cn(AGENT_MARKDOWN_CLASS, className)}
+    {animation}
+  >
+    {#snippet mdx({ children })}
+      {@render children()}
+    {/snippet}
+  </Streamdown>
+{/if}

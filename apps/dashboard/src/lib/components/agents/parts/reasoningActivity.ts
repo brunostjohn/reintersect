@@ -54,7 +54,8 @@ export const getReasoningActivity = (part: PartByType<"reasoning">): PartActivit
     };
   }
 
-  const firstLine = part.text.split("\n").at(0)?.trim() ?? "";
+  const firstLineEnd = part.text.indexOf("\n");
+  const firstLine = (firstLineEnd === -1 ? part.text : part.text.slice(0, firstLineEnd)).trim();
   const isDescriptive = firstLine.startsWith("**") && firstLine.endsWith("**");
   const description = isDescriptive ? lowerFirst(firstLine.slice(2, -2).trim()) : "";
 

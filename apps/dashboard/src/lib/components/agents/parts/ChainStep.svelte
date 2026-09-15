@@ -3,7 +3,6 @@
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { Collapsible, cn } from "@reintersect/ui";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
-  import { getHeightPinContext } from "./heightPin";
 
   interface Props {
     children: Snippet;
@@ -23,8 +22,6 @@
     onOpenChange,
   }: Props = $props();
 
-  const heightPin = getHeightPinContext();
-
   const ROW = "grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 text-sm leading-5";
   const ICON_SWAP =
     "[&_[data-activity-icon]]:transition-opacity [&_[data-activity-icon]]:duration-150 [&:hover_[data-activity-icon]]:opacity-0 [&[data-state=open]_[data-activity-icon]]:opacity-0 [@media(hover:none)]:[&_[data-activity-icon]]:opacity-0";
@@ -32,8 +29,6 @@
   const detailPresence = createCollapsiblePresence(() => open ?? false);
 
   const handleOpenChange = (next: boolean) => {
-    heightPin?.release();
-
     if (onOpenChange) return onOpenChange(next);
 
     open = next;

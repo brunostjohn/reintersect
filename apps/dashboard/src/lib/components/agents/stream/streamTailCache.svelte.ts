@@ -29,23 +29,28 @@ class StreamTailCache {
   }
 
   write({ conversationId, streamId, message }: StreamTailWriteOptions) {
-    const existing = this.#entries.get(conversationId);
+    const existing = untrack(() => this.#entries.get(conversationId));
     const regressed =
       existing?.streamId === streamId &&
-      selectStreamTailMessage({ live: message, cached: existing.message }) === existing.message;
+      Object.is(
+        selectStreamTailMessage({ live: message, cached: existing.message }),
+        existing.message,
+      );
 
     if (regressed) return;
 
-    this.#entries.delete(conversationId);
-    this.#entries.set(conversationId, { streamId, message });
+    untrack(() => {
+      this.#entries.delete(conversationId);
+      this.#entries.set(conversationId, { streamId, message });
 
-    while (this.#entries.size > STREAM_TAIL_CACHE_LIMIT) {
-      const oldest = this.#entries.keys().next().value;
+      while (this.#entries.size > STREAM_TAIL_CACHE_LIMIT) {
+        const oldest = this.#entries.keys().next().value;
 
-      if (oldest === undefined) return;
+        if (oldest === undefined) return;
 
-      this.#entries.delete(oldest);
-    }
+        this.#entries.delete(oldest);
+      }
+    });
   }
 
   drop(conversationId: string) {
@@ -83,8 +88,6 @@ export const useStreamTailRecorder = (inputs: () => StreamTailRecorderInputs) =>
 
     if (last?.role !== "assistant") return;
 
-    const message = $state.snapshot(last) as AgentUIMessage;
-
-    untrack(() => streamTailCache.write({ conversationId, streamId, message }));
+    streamTailCache.write({ conversationId, streamId, message: last });
   });
 };

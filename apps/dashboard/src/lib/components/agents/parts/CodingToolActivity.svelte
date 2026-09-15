@@ -15,7 +15,6 @@
   } from "./codingActivity";
   import { getCodingActivityIcon, getCodingActivityLabelParts } from "./codingLabels";
   import FileChangeActivity from "./FileChangeActivity.svelte";
-  import { getHeightPinContext } from "./heightPin";
   import PartActivity from "./PartActivity.svelte";
   import PullRequestCard from "./PullRequestCard.svelte";
   import RepositorySetupStep from "./RepositorySetupStep.svelte";
@@ -30,8 +29,6 @@
   const SETUP_TICK_MS = 250;
 
   const { part, isLast, shimmer, conversationId }: Props = $props();
-
-  const heightPin = getHeightPinContext();
 
   const name = $derived(getCodingToolName(part));
   const fileMutation = $derived(
@@ -134,7 +131,7 @@
         {#if repository.setup}
           <div class="mt-2 space-y-1">
             {#each repository.setup.steps as step, index (`${index}-${step.command}`)}
-              <RepositorySetupStep {step} onOpenChange={() => heightPin?.release()} />
+              <RepositorySetupStep {step} />
             {/each}
           </div>
 

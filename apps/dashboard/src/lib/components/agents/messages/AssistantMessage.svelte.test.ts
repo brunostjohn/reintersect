@@ -1,13 +1,15 @@
 import type { AgentMessageTiming, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ConversationCore } from "$lib/components/agents/conversation";
+import type { CodingToolPart, CommandOutput } from "$lib/components/agents/parts/codingActivity";
 import type { AllParts } from "$lib/components/agents/parts/types";
 import { stepStart, textPart, toolInvocation } from "@reintersect/database/agentFixtures";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessage from "$lib/components/agents/messages/AssistantMessage.svelte";
+import { referencedAttachmentIds } from "$lib/components/agents/messages/messageAttachmentReferences";
 import { markSendReveal } from "$lib/components/agents/model/sendReveal";
-import { HEIGHT_PIN_REARM_MS } from "$lib/components/agents/parts/heightPin";
+import { COLLAPSIBLE_CLOSE_MS } from "$lib/components/agents/parts/collapsiblePresence.svelte";
 
 interface FlagResult {
   key: string;
@@ -32,6 +34,12 @@ const posthogMock = vi.hoisted(() => {
 
 vi.mock("$lib/posthog", () => ({ posthog: posthogMock }));
 
+vi.mock("$lib/components/agents/messages/messageAttachmentReferences", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./messageAttachmentReferences")>();
+
+  return { referencedAttachmentIds: vi.fn(actual.referencedAttachmentIds) };
+});
+
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
   useIsPhone: () => ({ current: false }),
@@ -54,28 +62,10 @@ vi.mock("$lib/components/agents/workingLines/workingLineCatalogue", async () => 
 });
 
 class TestResizeObserver {
-  static instances: TestResizeObserver[] = [];
-
   disconnect = vi.fn();
   observe = vi.fn();
   unobserve = vi.fn();
-
-  readonly callback: ResizeObserverCallback;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    TestResizeObserver.instances.push(this);
-  }
 }
-
-const rootHeight = { current: 0 };
-
-const resizeRootTo = (height: number) => {
-  rootHeight.current = height;
-
-  const [observer] = TestResizeObserver.instances;
-  observer?.callback([], observer as unknown as ResizeObserver);
-};
 
 class TestAnimation {
   currentTime = 0;
@@ -115,10 +105,13 @@ const searchPart = (state: "input-streaming" | "output-available" = "input-strea
     }),
   }) as AllParts;
 
-const reasoningPart = (state: "streaming" | "done") =>
+const reasoningPart = (
+  state: "streaming" | "done",
+  text = "**Weighing options**\nWe should check both paths.",
+) =>
   ({
     type: "reasoning",
-    text: "**Weighing options**\nWe should check both paths.",
+    text,
     state,
   }) as AllParts;
 
@@ -134,6 +127,25 @@ const progressUpdatePart = (update: string) =>
     }),
   }) as AllParts;
 
+const runningCommandPart = () =>
+  ({
+    type: "tool-StartCommand",
+    state: "output-available",
+    toolCallId: "running-command",
+    input: { command: "pnpm dev" },
+    output: {
+      commandId: "command-1",
+      command: "pnpm dev",
+      status: "running",
+      startedAt: "2026-09-10T12:00:00.000Z",
+      totalBytes: 0,
+      totalLines: 0,
+      omittedBytes: 0,
+      omittedLines: 0,
+      modelOutputTruncated: false,
+    } satisfies CommandOutput,
+  }) satisfies CodingToolPart;
+
 const workbenchPart = (state: "input-streaming" | "input-available" = "input-available") =>
   ({
     type: "tool-COMPOSIO_REMOTE_WORKBENCH" as const,
@@ -147,7 +159,7 @@ const workbenchPart = (state: "input-streaming" | "input-available" = "input-ava
   }) as AllParts;
 
 interface MessagePropsOptions {
-  parts: AllParts[];
+  parts: (AllParts | CodingToolPart)[];
   messageId?: string;
   status?: "submitted" | "streaming" | "ready" | "error";
   renderedFrom?: "chat" | "zero";
@@ -193,12 +205,8 @@ const messageProps = ({
 };
 
 beforeEach(() => {
-  TestResizeObserver.instances = [];
-  rootHeight.current = 0;
+  vi.mocked(referencedAttachmentIds).mockClear();
   vi.stubGlobal("ResizeObserver", TestResizeObserver);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-    () => rootHeight.current,
-  );
   Object.defineProperty(Element.prototype, "animate", {
     configurable: true,
     value: vi.fn(() => new TestAnimation()),
@@ -229,6 +237,32 @@ const messageRoot = () => document.querySelector(".group.w-full.flex-col") as HT
 const isHeld = () => messageRoot()?.classList.contains("opacity-0") === true;
 
 describe("AssistantMessage chain activity", () => {
+  it("skips attachment reference scans until persisted attachments arrive", async () => {
+    const initial = messageProps({ parts: [reasoningPart("streaming")] });
+    const view = render(AssistantMessage, initial);
+    const updated = messageProps({ parts: [reasoningPart("streaming", "More reasoning")] });
+
+    await view.rerender(updated);
+
+    expect(referencedAttachmentIds).not.toHaveBeenCalled();
+
+    await view.rerender({
+      ...updated,
+      meta: {
+        eventId: "event-1",
+        createdAt: 1000,
+        sortPath: "a",
+        attachments: [{ id: "attachment-1", position: 0, fileUpload: null }],
+      },
+    });
+
+    expect(referencedAttachmentIds).toHaveBeenCalledExactlyOnceWith(updated.message.parts);
+
+    await view.rerender({ ...updated, meta: undefined });
+
+    expect(referencedAttachmentIds).toHaveBeenCalledTimes(1);
+  });
+
   it("streams open beneath a working row, with no duplicated step", () => {
     render(
       AssistantMessage,
@@ -468,6 +502,189 @@ describe("AssistantMessage chain activity", () => {
     );
 
     expect(screen.getByRole("button", { name: "Worked for 12s." })).toBeTruthy();
+  });
+});
+
+describe("AssistantMessage completion transitions", () => {
+  const boundaries = [
+    { name: "normal text", part: () => textPart("The first phase is complete.") },
+    { name: "progress update", part: () => progressUpdatePart("The first phase is complete.") },
+  ];
+
+  it.each(["Enter", " "])("reopens and closes a completed chain with the %j key", async (key) => {
+    const parts = [stepStart(), reasoningPart("done"), textPart("The phase is complete.")];
+    const view = render(
+      AssistantMessage,
+      messageProps({ parts, status: "ready", turnSettled: true }),
+    );
+    const trigger = summaryTrigger() as HTMLElement;
+
+    trigger.focus();
+    await fireEvent.keyDown(trigger, { key });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    await view.rerender(messageProps({ parts: [...parts], status: "ready", turnSettled: true }));
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    await fireEvent.keyUp(trigger, { key });
+    await fireEvent.keyDown(trigger, { key });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it.each(boundaries)("closes a manually reopened active chain at $name", async ({ part }) => {
+    vi.useFakeTimers();
+
+    const parts = [stepStart(), workbenchPart()];
+    const view = render(AssistantMessage, messageProps({ parts }));
+    const trigger = summaryTrigger() as HTMLElement;
+
+    await fireEvent.click(trigger);
+    await fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    await view.rerender(messageProps({ parts: [...parts, part()] }));
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await vi.advanceTimersByTimeAsync(COLLAPSIBLE_CLOSE_MS);
+    expect(screen.queryByText("Using workbench to inspect the data…")).toBeNull();
+
+    await fireEvent.click(trigger);
+    await view.rerender(messageProps({ parts: [...parts, part(), textPart("More detail.")] }));
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each(boundaries)(
+    "closes a chain with a running command snapshot at $name",
+    async ({ part }) => {
+      const command = runningCommandPart();
+      const parts = [stepStart(), command];
+      const view = render(AssistantMessage, messageProps({ parts }));
+      const trigger = summaryTrigger() as HTMLElement;
+
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+      await view.rerender(
+        messageProps({ parts: [...parts, part(), stepStart(), workbenchPart()] }),
+      );
+
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        screen.getAllByRole("button", { name: CHAIN_ROW }).at(-1)?.getAttribute("aria-expanded"),
+      ).toBe("true");
+    },
+  );
+  it("keeps a manual collapse while new reasoning and tool parts arrive", async () => {
+    vi.useFakeTimers();
+
+    const parts = [stepStart(), reasoningPart("streaming")];
+    const view = render(AssistantMessage, messageProps({ parts }));
+    const trigger = summaryTrigger() as HTMLElement;
+
+    await fireEvent.click(trigger);
+    for (const length of [2, 4, 6]) {
+      await view.rerender(
+        messageProps({
+          parts: [
+            stepStart(),
+            reasoningPart(
+              "streaming",
+              `**Weighing options**\n${"More reasoning. ".repeat(length)}`,
+            ),
+            searchPart(),
+          ],
+        }),
+      );
+
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    }
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await vi.advanceTimersByTimeAsync(COLLAPSIBLE_CLOSE_MS);
+    expect(screen.queryByText("Searching for tools…")).toBeNull();
+
+    await fireEvent.click(trigger);
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Searching for tools…")).toBeTruthy();
+  });
+
+  it.each(boundaries)(
+    "preserves a manual reopen while the next chain streams after $name",
+    async ({ part }) => {
+      const parts = [stepStart(), reasoningPart("done")];
+      const view = render(AssistantMessage, messageProps({ parts }));
+      const first = summaryTrigger() as HTMLElement;
+      const nextParts = () => [
+        stepStart(),
+        reasoningPart("done"),
+        part(),
+        stepStart(),
+        searchPart(),
+      ];
+
+      await view.rerender(messageProps({ parts: nextParts() }));
+
+      expect(first.getAttribute("aria-expanded")).toBe("false");
+      await fireEvent.click(first);
+
+      for (const length of [2, 4, 6]) {
+        await view.rerender(
+          messageProps({
+            parts: [
+              ...nextParts(),
+              reasoningPart("streaming", `**Next phase**\n${"More reasoning. ".repeat(length)}`),
+            ],
+          }),
+        );
+
+        const [completed, active] = screen.getAllByRole("button", { name: CHAIN_ROW });
+        expect(completed).toBe(first);
+        expect(completed?.getAttribute("aria-expanded")).toBe("true");
+        expect(active?.getAttribute("aria-expanded")).toBe("true");
+      }
+    },
+  );
+
+  it.each([
+    { name: "text", part: () => textPart(" \n") },
+    { name: "progress", part: () => progressUpdatePart(" \n") },
+  ])("waits for visible $name content before closing the active chain", async ({ part }) => {
+    const parts = [stepStart(), reasoningPart("done")];
+    const view = render(AssistantMessage, messageProps({ parts }));
+    const trigger = summaryTrigger() as HTMLElement;
+
+    await view.rerender(messageProps({ parts: [...parts, part()] }));
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("button", { name: CHAIN_ROW })).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "reasoning", part: () => reasoningPart("done") },
+    { name: "a running command snapshot", part: runningCommandPart },
+  ])("closes $name at final settlement and lets it reopen again", async ({ part }) => {
+    vi.useFakeTimers();
+
+    const parts = [stepStart(), part()];
+    const view = render(AssistantMessage, messageProps({ parts }));
+    const trigger = summaryTrigger() as HTMLElement;
+
+    await fireEvent.click(trigger);
+    await fireEvent.click(trigger);
+    await view.rerender(messageProps({ parts, status: "ready", turnSettled: true }));
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await vi.advanceTimersByTimeAsync(COLLAPSIBLE_CLOSE_MS);
+    expect(document.querySelectorAll("[data-part-activity]")).toHaveLength(0);
+
+    await fireEvent.click(trigger);
+    await view.rerender(
+      messageProps({ parts, status: "ready", renderedFrom: "zero", turnSettled: true }),
+    );
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelectorAll("[data-part-activity]").length).toBeGreaterThan(0);
   });
 });
 
@@ -762,62 +979,6 @@ describe("AssistantMessage send reveal", () => {
     );
 
     expect(isHeld()).toBe(false);
-  });
-});
-
-describe("AssistantMessage height pin", () => {
-  const liveParts = () => [stepStart(), reasoningPart("done")];
-  const reasoningTrigger = () => screen.getByRole("button", { name: /weighing options/i });
-
-  it("ratchets the floor upward only", () => {
-    render(AssistantMessage, messageProps({ parts: liveParts() }));
-
-    resizeRootTo(94);
-    expect(messageRoot()?.style.minHeight).toBe("94px");
-
-    resizeRootTo(60);
-    expect(messageRoot()?.style.minHeight).toBe("94px");
-  });
-
-  it("releases the floor on a user toggle and re-arms at the settled height", async () => {
-    vi.useFakeTimers();
-    render(AssistantMessage, messageProps({ parts: liveParts() }));
-    resizeRootTo(94);
-
-    await fireEvent.click(reasoningTrigger());
-
-    expect(reasoningTrigger().getAttribute("aria-expanded")).toBe("true");
-    expect(messageRoot()?.style.minHeight).toBe("");
-
-    resizeRootTo(180);
-    expect(messageRoot()?.style.minHeight).toBe("");
-
-    await vi.advanceTimersByTimeAsync(HEIGHT_PIN_REARM_MS + 20);
-    expect(messageRoot()?.style.minHeight).toBe("180px");
-
-    await fireEvent.click(reasoningTrigger());
-
-    expect(reasoningTrigger().getAttribute("aria-expanded")).toBe("false");
-    expect(messageRoot()?.style.minHeight).toBe("");
-
-    resizeRootTo(120);
-    expect(messageRoot()?.style.minHeight).toBe("");
-
-    rootHeight.current = 94;
-    await vi.advanceTimersByTimeAsync(HEIGHT_PIN_REARM_MS + 20);
-    expect(messageRoot()?.style.minHeight).toBe("94px");
-  });
-
-  it("clears the floor and disconnects when the first visible text arrives", async () => {
-    const view = render(AssistantMessage, messageProps({ parts: liveParts() }));
-    resizeRootTo(94);
-
-    expect(messageRoot()?.style.minHeight).toBe("94px");
-
-    await view.rerender(messageProps({ parts: [textPart("Visible answer")] }));
-
-    expect(messageRoot()?.style.minHeight).toBe("");
-    expect(TestResizeObserver.instances[0]?.disconnect).toHaveBeenCalledOnce();
   });
 });
 

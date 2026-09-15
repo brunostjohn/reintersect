@@ -12,6 +12,34 @@ export interface CompactionRow {
   readonly state: { status: "pending" } | { status: "done"; durationMs: number };
 }
 
+interface CompactionRowVisibilityOptions {
+  row: CompactionRow | null | undefined;
+  working: boolean;
+  nowMs: number;
+}
+
+export const isCompactionRowVisible = ({ row, working, nowMs }: CompactionRowVisibilityOptions) =>
+  row != null &&
+  (row.state.status === "done" ||
+    (working && Math.max(0, nowMs - row.createdAt) < PENDING_COMPACTION_VISIBILITY_MAX_MS));
+
+interface PendingCompactionExpiryOptions {
+  rows: readonly (CompactionRow | null)[];
+  nowMs: number;
+}
+
+export const nextPendingCompactionExpiry = ({ rows, nowMs }: PendingCompactionExpiryOptions) => {
+  const expiry = rows.reduce((earliest, row) => {
+    if (row?.state.status !== "pending") return earliest;
+
+    const deadline = row.createdAt + PENDING_COMPACTION_VISIBILITY_MAX_MS;
+
+    return deadline > nowMs ? Math.min(earliest, deadline) : earliest;
+  }, Number.POSITIVE_INFINITY);
+
+  return Number.isFinite(expiry) ? expiry : null;
+};
+
 export const toCompactionRow = (event: ConversationEventRow): CompactionRow | null => {
   const { systemEvent } = event;
 

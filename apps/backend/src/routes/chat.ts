@@ -3,6 +3,7 @@ import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { getUserContent } from "@reintersect/background-jobs/ai";
+import { assertAgentWritesAllowed } from "@reintersect/background-jobs/services";
 import { PrismaService } from "@reintersect/database";
 import { toSSEStream } from "@reintersect/effect";
 import { GenericError, InvalidTiptapContentError, NotFoundError } from "@reintersect/effect/errors";
@@ -59,6 +60,13 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const { scheduleJob } = yield* BackgroundJobs;
         const redis = yield* RedisClientService;
         const db = yield* PrismaService;
+
+        yield* assertAgentWritesAllowed.pipe(
+          Effect.catchTags({
+            AgentWritesPaused: (error) => new GenericError({ message: error.message }),
+            RedisError: () => new GenericError({ message: "Failed to check agent availability" }),
+          }),
+        );
 
         const resumable = rs.forAI<AgentUIMessage>();
 

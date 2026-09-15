@@ -127,7 +127,7 @@ export class EndFollow {
             this.#gestureUntil = performance.now() + GESTURE_WINDOW_MS;
             glide.stop();
           },
-          { passive: true },
+          { passive: kind !== "keydown" },
         ),
       );
 

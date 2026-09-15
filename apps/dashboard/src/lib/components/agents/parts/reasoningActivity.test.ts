@@ -78,6 +78,20 @@ describe("getReasoningActivity", () => {
     });
   });
 
+  it.each(["\n", "\r\n"])(
+    "reads only the heading before a large body separated by %j",
+    (newline) => {
+      const body = `Later **headings** stay in the detail.${newline}`.repeat(25_000);
+      const part = reasoningPart(`  **The retry ladder**  ${newline}${body}`, "streaming");
+
+      expect(getReasoningActivity(part)).toEqual({
+        icon: { type: "brain" },
+        label: ongoingLabel("Thinking about the retry ladder"),
+      });
+      expect(getReasoningDetail(part)).toBe(body);
+    },
+  );
+
   it("keeps the wording a Codex heading with a body already had", () => {
     expect(getReasoningActivity(reasoningPart(CODEX_TEXT, "streaming"))).toEqual({
       icon: { type: "brain" },

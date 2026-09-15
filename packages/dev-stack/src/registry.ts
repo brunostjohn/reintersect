@@ -1,4 +1,4 @@
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { createStackLease, createStackPorts, createStackUrls } from "#identity";
 import { busyPorts, stackPortList } from "#ports";
 import { processIsAlive } from "#process";
@@ -9,14 +9,33 @@ import {
   STACK_REGISTRY_VERSION,
   STACK_SLOT_COUNT,
   StackConfigurationError,
+  type StackLease,
+  StackProfile,
   type StackSource,
 } from "#types";
+
+const validateSelectedLease = Effect.fn("devStack.validateSelectedLease")((lease: StackLease) => {
+  const lifecycle =
+    lease.lifecycle?._tag === "Stopping" ? lease.lifecycle.previous : lease.lifecycle;
+  const unsupported = (lifecycle?.profiles ?? []).filter(
+    (profile) => !Schema.is(StackProfile)(profile),
+  );
+
+  return unsupported.length === 0
+    ? Effect.succeed(lease)
+    : new StackConfigurationError({
+        message: `Stack at ${lease.worktreePath} uses profiles unsupported by this checkout: ${unsupported.join(", ")}. Run this command from a checkout that supports those profiles; use that checkout to stop or change the stack before retrying here.`,
+      });
+});
 
 export const findStackLease = Effect.fn("devStack.findStackLease")(
   (stateDirectory: string, worktreePath: string) =>
     readRegistry(stateDirectory).pipe(
       Effect.map((registry) =>
         registry.leases.find((lease) => lease.worktreePath === worktreePath),
+      ),
+      Effect.flatMap((lease) =>
+        lease === undefined ? Effect.succeed(lease) : validateSelectedLease(lease),
       ),
     ),
 );
@@ -53,6 +72,7 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
         (candidateLease) => candidateLease.worktreePath === worktreePath,
       );
       if (existing) {
+        yield* validateSelectedLease(existing);
         if (!preparationToken) return { lease: existing, created: false } satisfies LeaseResult;
         if (
           existing.lifecycle &&

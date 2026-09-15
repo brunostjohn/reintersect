@@ -10,7 +10,6 @@
   } from "$lib/components/agents/model";
   import { ProgressUpdate, TaskOutcomeCard, Text } from "$lib/components/agents/parts";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
-  import { HeightPin, setHeightPinContext } from "$lib/components/agents/parts/heightPin";
   import { useRowInteractive } from "$lib/hooks";
   import { useWorkingLine } from "$lib/hooks/useWorkingLine.svelte";
   import AgentMessageReactions from "./AgentMessageReactions.svelte";
@@ -61,30 +60,25 @@
   const citations = $derived(getMessageCitations(message.parts));
   const attachments = $derived(meta?.attachments ?? []);
   const attachmentViews = $derived(
-    messageAttachmentViews({
-      attachments,
-      pending: [],
-      exclude: referencedAttachmentIds(message.parts),
-    }),
+    attachments.length === 0
+      ? []
+      : messageAttachmentViews({
+          attachments,
+          pending: [],
+          exclude: referencedAttachmentIds(message.parts),
+        }),
   );
 
   setCitationContext(() => citations);
   setAttachmentContext(() => attachments);
 
   const segments = $derived(getAssistantMessageSegments(message.parts));
-  const hasVisibleText = $derived(segments.some((segment) => segment.type === "text"));
   const hasRenderedContent = $derived(
     segments.some((segment) => segment.type !== "chain" || segment.parts.length > 0),
   );
   const revealHeld = $derived(revealPending && !hasRenderedContent);
-  const live = $derived(
-    renderedFrom === "chat" &&
-      isLastMessage &&
-      (chat.status === "submitted" || chat.status === "streaming"),
-  );
   const turnActive = $derived(isLastMessage && !turnSettled);
   const chainsActive = $derived(turnActive && !core.isCompactionPending);
-  const shouldPinHeight = $derived(live && !hasVisibleText);
 
   const visibleSegments = $derived(chainsActive ? segments : dropDanglingChainSegment(segments));
   const chainOrdinalByKey = $derived(
@@ -94,16 +88,12 @@
         .map((segment, chainIndex) => [segment.key, chainIndex] as const),
     ),
   );
-
-  const heightPin = new HeightPin();
-  setHeightPinContext(heightPin);
 </script>
 
 <div
   bind:this={rowElement}
   class="group flex w-full flex-col transition-opacity duration-150 ease-out motion-reduce:transition-none"
   class:opacity-0={revealHeld}
-  {@attach shouldPinHeight ? heightPin.attachment : undefined}
 >
   {#each visibleSegments as segment (segment.key)}
     {#if segment.type === "chain"}

@@ -172,7 +172,7 @@
       )}
       aria-hidden={!showCollapseToggle}
     >
-      {#if interactive.current}
+      {#if collapsible && interactive.current}
         <Tooltip.Root>
           <Tooltip.Trigger>
             {#snippet child({ props: _collapseTriggerProps })}
@@ -190,7 +190,7 @@
           </Tooltip.Trigger>
           <Tooltip.Content side="bottom">Collapse</Tooltip.Content>
         </Tooltip.Root>
-      {:else}
+      {:else if collapsible}
         {@render inertToolButton(ChevronsDownUp)}
       {/if}
     </div>

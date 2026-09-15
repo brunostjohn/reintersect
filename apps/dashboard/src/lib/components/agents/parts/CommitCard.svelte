@@ -6,7 +6,6 @@
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import { Collapsible, cn } from "@reintersect/ui";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
-  import { getHeightPinContext } from "./heightPin";
 
   interface Props {
     commit: CommitOutput;
@@ -35,8 +34,6 @@
     modified: "text-amber-600 dark:text-amber-400",
     renamed: "text-blue-600 dark:text-blue-400",
   };
-
-  const heightPin = getHeightPinContext();
 
   const formatRelative = (value: Date) => {
     const elapsed = value.getTime() - Date.now();
@@ -86,11 +83,6 @@
 
   const filesPresence = createCollapsiblePresence(() => open);
 
-  const handleOpenChange = (next: boolean) => {
-    open = next;
-    heightPin?.release();
-  };
-
   $effect(() => {
     if (!copied) return;
 
@@ -127,8 +119,7 @@
 {/snippet}
 
 <Collapsible.Root
-  {open}
-  onOpenChange={handleOpenChange}
+  bind:open
   data-commit-card
   class="group/commit bg-muted/30 rounded-md border text-xs"
 >

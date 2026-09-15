@@ -16,6 +16,7 @@ const Dependencies = Layer.merge(BackgroundJobsTestLayer, PrismaLayer);
 const TestLayer = CodingRuntimeSchedulerLive.pipe(Layer.provideMerge(Dependencies));
 
 interface ContinuationRowOptions {
+  readonly paused?: boolean;
   readonly continuationState?: string;
   readonly continuationClaimedAt?: Date | null;
   readonly conversationDeletedAt?: Date | null;
@@ -67,6 +68,7 @@ const continuationFixture = (options: ContinuationRowOptions = {}) => {
           },
         } as unknown as PrismaService),
         Layer.succeed(RedisClientService, {
+          get: () => Effect.succeed(options.paused ? "maintenance" : null),
           synchronizedMutex: () => ({
             unsafeLock: Effect.void,
             passLock: () => Effect.void,
@@ -223,6 +225,19 @@ describe("CodingRuntimeScheduler", () => {
       yield* scheduler.schedulePendingContinuations("conversation-1");
 
       expect(yield* jobs.getScheduledJobs).toHaveLength(1);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+  it.effect("leaves automatic continuations pending while agent acceptance is paused", () => {
+    const fixture = continuationFixture({ paused: true });
+
+    return Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleContinuation("command-1");
+
+      expect(fixture.updates).toHaveLength(0);
+      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
     }).pipe(Effect.provide(fixture.layer));
   });
 });

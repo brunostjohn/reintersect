@@ -2,7 +2,10 @@ import type { ConversationEventRow } from "$lib/components/agents/model/eventsTo
 import { describe, expect, it } from "vitest";
 import {
   hasUncompactedHistory,
+  isCompactionRowVisible,
   isLatestTurnCompacted,
+  nextPendingCompactionExpiry,
+  PENDING_COMPACTION_VISIBILITY_MAX_MS,
   toCompactionRow,
 } from "$lib/components/agents/model/compactionRow";
 
@@ -86,5 +89,58 @@ describe("isLatestTurnCompacted", () => {
         compactionEvent("c1", { status: "pending" }),
       ]),
     ).toBe(false);
+  });
+});
+
+describe("compaction marker spacing visibility", () => {
+  const pending = toCompactionRow(compactionEvent("pending", { status: "pending" }));
+  const completed = toCompactionRow(
+    compactionEvent("done", { status: "done", summary: "s", durationMs: 5400 }),
+  );
+
+  it("keeps completed markers compact regardless of the turn phase or elapsed time", () => {
+    expect(isCompactionRowVisible({ row: completed, working: false, nowMs: 1_000_000 })).toBe(true);
+    expect(isCompactionRowVisible({ row: completed, working: true, nowMs: 1_000_000 })).toBe(true);
+  });
+
+  it("does not compact spacing for absent, stopped, or expired pending markers", () => {
+    expect(isCompactionRowVisible({ row: null, working: true, nowMs: 1 })).toBe(false);
+    expect(isCompactionRowVisible({ row: undefined, working: true, nowMs: 1 })).toBe(false);
+    expect(isCompactionRowVisible({ row: pending, working: false, nowMs: 1 })).toBe(false);
+    expect(
+      isCompactionRowVisible({
+        row: pending,
+        working: true,
+        nowMs: PENDING_COMPACTION_VISIBILITY_MAX_MS + 1,
+      }),
+    ).toBe(false);
+  });
+
+  it("retains the full pending window and tolerates a future event timestamp", () => {
+    expect(
+      isCompactionRowVisible({
+        row: pending,
+        working: true,
+        nowMs: PENDING_COMPACTION_VISIBILITY_MAX_MS,
+      }),
+    ).toBe(true);
+    expect(isCompactionRowVisible({ row: pending, working: true, nowMs: 0 })).toBe(true);
+  });
+
+  it("schedules only future pending expirations and advances to the next marker", () => {
+    const later = {
+      eventId: "later",
+      createdAt: 501,
+      manual: false,
+      state: { status: "pending" as const },
+    };
+    const rows = [null, completed, later, pending];
+    const pendingExpiry = PENDING_COMPACTION_VISIBILITY_MAX_MS + 1;
+    const laterExpiry = later.createdAt + PENDING_COMPACTION_VISIBILITY_MAX_MS;
+
+    expect(nextPendingCompactionExpiry({ rows, nowMs: 1 })).toBe(pendingExpiry);
+    expect(nextPendingCompactionExpiry({ rows, nowMs: pendingExpiry })).toBe(laterExpiry);
+    expect(nextPendingCompactionExpiry({ rows, nowMs: laterExpiry })).toBeNull();
+    expect(nextPendingCompactionExpiry({ rows: [], nowMs: 1 })).toBeNull();
   });
 });

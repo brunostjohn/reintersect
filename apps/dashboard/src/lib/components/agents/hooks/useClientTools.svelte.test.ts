@@ -1,7 +1,8 @@
 import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { toolInvocation } from "@reintersect/database/agentFixtures";
-import { describe, expect, it, vi } from "vitest";
+import { flushSync } from "svelte";
+import { assert, describe, expect, it, vi } from "vitest";
 import { useClientTools } from "./useClientTools.svelte";
 
 const MESSAGE_ID = "assistant-1";
@@ -74,20 +75,21 @@ const createState = ({
   messagesFromZero = [pendingQuestion],
   isGenerating = false,
 }: StateOptions) => {
+  const inputs = $state({ isGenerating });
   const holder: { state?: ReturnType<typeof useClientTools> } = {};
 
   const cleanup = $effect.root(() => {
     holder.state = useClientTools(() => ({
       chat: chat as unknown as Chat<AgentUIMessage>,
       messagesFromZero,
-      isGenerating,
+      isGenerating: inputs.isGenerating,
     }));
   });
 
   const { state } = holder;
   if (!state) throw new Error("Expected client tool state");
 
-  return { cleanup, state };
+  return { cleanup, inputs, state };
 };
 
 const createPending = (chat: ReturnType<typeof makeChat>) => {
@@ -132,6 +134,50 @@ describe("useClientTools", () => {
     expect(state.promptBlocked).toBe(false);
 
     cleanup();
+  });
+
+  it("defers inspecting chat and synced parts until generation finishes", () => {
+    const readParts = vi.fn(() => pendingQuestion.parts);
+    const message = Object.defineProperty({ ...pendingQuestion }, "parts", { get: readParts });
+    const { cleanup, inputs, state } = createState({
+      chat: makeChat([message]),
+      messagesFromZero: [message],
+      isGenerating: true,
+    });
+
+    expect(state.pending).toBeUndefined();
+    expect(state.promptBlocked).toBe(false);
+    expect(state.promptBlockedBy).toBeUndefined();
+    expect(readParts).not.toHaveBeenCalled();
+    inputs.isGenerating = false;
+    flushSync();
+    expect(state.pending?.toolCallId).toBe(TOOL_CALL_ID);
+    expect(state.promptBlocked).toBe(true);
+    expect(state.promptBlockedBy).toBe("multiChoice");
+    expect(readParts).toHaveBeenCalled();
+
+    cleanup();
+  });
+
+  it("seeds missing client-tool history once without cloning the resulting snapshot again", async () => {
+    const clone = vi.spyOn(globalThis, "structuredClone");
+    const chat = makeChat([]);
+    const { cleanup, pending } = createPending(chat);
+
+    try {
+      await pending.skip(declined as never);
+      expect(clone.mock.calls.filter(([value]) => Array.isArray(value))).toHaveLength(0);
+      expect(chat.messages[0]).not.toBe(pendingQuestion);
+      expect(chat.messages[0]?.parts).not.toBe(pendingQuestion.parts);
+      expect(chat.addToolOutput).toHaveBeenCalledOnce();
+      const [copied] = chat.messages;
+      assert(copied);
+      copied.parts.push({ type: "text", text: "Local-only change" });
+      expect(pendingQuestion.parts).toHaveLength(1);
+    } finally {
+      cleanup();
+      clone.mockRestore();
+    }
   });
 
   it("releases the asker once another participant answers the question", () => {

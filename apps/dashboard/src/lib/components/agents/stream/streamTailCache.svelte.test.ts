@@ -1,7 +1,7 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ChatStatus } from "ai";
 import { flushSync } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   STREAM_TAIL_CACHE_LIMIT,
   streamTailCache,
@@ -9,7 +9,7 @@ import {
 } from "./streamTailCache.svelte";
 
 const textAssistant = (id: string, text: string) =>
-  ({ id, role: "assistant", parts: [{ type: "text", text }] }) as unknown as AgentUIMessage;
+  ({ id, role: "assistant", parts: [{ type: "text", text }] }) satisfies AgentUIMessage;
 
 const usedConversationIds = new Set<string>();
 
@@ -44,6 +44,22 @@ describe("streamTailCache", () => {
 
     write("convo-1", "stream-1", textAssistant("a1", "hello world, again"));
     expect(textOf(streamTailCache.read("convo-1", "stream-1"))).toBe("hello world, again");
+  });
+
+  it("retains the accepted reference without copying or traversing large payloads", () => {
+    const readPayload = vi.fn(() => ({ content: "x".repeat(1_048_576) }));
+    const message = Object.defineProperty(textAssistant("a1", "hello"), "metadata", {
+      enumerable: true,
+      get: readPayload,
+    });
+
+    write("convo-reference", "stream-1", message);
+
+    const cached = streamTailCache.read("convo-reference", "stream-1");
+
+    expect(cached).toBe(message);
+    expect(cached?.parts).toBe(message.parts);
+    expect(readPayload).not.toHaveBeenCalled();
   });
 
   it("replaces the entry when a new stream begins", () => {
@@ -116,13 +132,164 @@ describe("useStreamTailRecorder", () => {
 
     expect(textOf(streamTailCache.read("convo-r1", "stream-1"))).toBe("hel");
 
-    const part = mounted.harness.chat?.messages[0]?.parts[0];
-    if (part !== undefined && "text" in part) part.text = "hello world";
+    if (mounted.harness.chat) {
+      mounted.harness.chat.messages[0] = textAssistant("a1", "hello world");
+    }
     flushSync();
 
     expect(textOf(streamTailCache.read("convo-r1", "stream-1"))).toBe("hello world");
+    expect(streamTailCache.read("convo-r1", "stream-1")).toBe(mounted.harness.chat?.messages[0]);
 
     mounted.cleanup();
+  });
+
+  it("skips stale replay and retains the latest reference when replay catches up", () => {
+    const completedText = "x".repeat(262_144);
+    write("convo-replay", "stream-1", textAssistant("a1", completedText));
+    const readPayload = vi.fn(() => ({ usage: { totalTokens: 64 } }));
+    const replay = (text: string) =>
+      Object.defineProperty(textAssistant("a1", text), "metadata", {
+        enumerable: true,
+        get: readPayload,
+      });
+    const mounted = mountRecorder({
+      conversationId: "convo-replay",
+      streamId: "stream-1",
+      chat: { status: "streaming", messages: [replay("x")] },
+    });
+
+    expect(textOf(streamTailCache.read("convo-replay", "stream-1"))).toBe(completedText);
+
+    for (const text of ["xx", completedText, `${completedText}new`]) {
+      if (mounted.harness.chat) mounted.harness.chat.messages[0] = replay(text);
+      flushSync();
+
+      expect(textOf(streamTailCache.read("convo-replay", "stream-1"))).toBe(
+        text.length < completedText.length ? completedText : text,
+      );
+      expect(readPayload).not.toHaveBeenCalled();
+    }
+
+    expect(streamTailCache.read("convo-replay", "stream-1")).toBe(
+      mounted.harness.chat?.messages[0],
+    );
+    mounted.cleanup();
+  });
+
+  it("accepts equal-progress published tool output changes", () => {
+    const message = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-bash",
+          toolCallId: "command-1",
+          state: "output-available",
+          input: { command: "pnpm test" },
+          output: { stdout: "starting", stderr: "", exitCode: null },
+          preliminary: true,
+        },
+      ],
+    } satisfies AgentUIMessage;
+    const mounted = mountRecorder({
+      conversationId: "convo-tool-output",
+      streamId: "stream-1",
+      chat: { status: "streaming", messages: [message] },
+    });
+
+    if (mounted.harness.chat) {
+      mounted.harness.chat.messages[0] = {
+        ...message,
+        parts: [
+          {
+            ...message.parts[0],
+            output: { stdout: "all tests passed", stderr: "", exitCode: 0 },
+            preliminary: false,
+          },
+        ],
+      };
+    }
+    flushSync();
+
+    expect(streamTailCache.read("convo-tool-output", "stream-1")).toBe(
+      mounted.harness.chat?.messages[0],
+    );
+    expect(streamTailCache.read("convo-tool-output", "stream-1")?.parts[0]).toMatchObject({
+      output: { stdout: "all tests passed", exitCode: 0 },
+      preliminary: false,
+    });
+
+    mounted.cleanup();
+  });
+
+  it("records a tool failure even when part and text counts do not change", () => {
+    const message = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-bash",
+          toolCallId: "command-1",
+          state: "input-available",
+          input: { command: "pnpm test" },
+        },
+      ],
+    } satisfies AgentUIMessage;
+    const mounted = mountRecorder({
+      conversationId: "convo-tool-failure",
+      streamId: "stream-1",
+      chat: { status: "streaming", messages: [message] },
+    });
+
+    if (mounted.harness.chat) {
+      mounted.harness.chat.messages[0] = {
+        ...message,
+        parts: [
+          {
+            type: "tool-bash",
+            toolCallId: "command-1",
+            state: "output-error",
+            input: { command: "pnpm test" },
+            errorText: "Command failed",
+          },
+        ],
+      };
+    }
+    flushSync();
+
+    expect(streamTailCache.read("convo-tool-failure", "stream-1")?.parts[0]).toMatchObject({
+      state: "output-error",
+      errorText: "Command failed",
+    });
+
+    mounted.cleanup();
+  });
+
+  it("keeps the latest accepted reference after its recorder is disposed", () => {
+    const mounted = mountRecorder({
+      conversationId: "convo-disposed",
+      streamId: "stream-1",
+      chat: { status: "streaming", messages: [textAssistant("a1", "initial")] },
+    });
+
+    if (mounted.harness.chat) {
+      mounted.harness.chat.messages[0] = textAssistant("a1", "latest accepted");
+    }
+    flushSync();
+    const latest = mounted.harness.chat?.messages[0];
+
+    mounted.cleanup();
+
+    if (mounted.harness.chat) {
+      mounted.harness.chat.messages[0] = textAssistant(
+        "a1",
+        "different publication after teardown",
+      );
+    }
+    flushSync();
+
+    expect(streamTailCache.read("convo-disposed", "stream-1")).toBe(latest);
+    expect(textOf(streamTailCache.read("convo-disposed", "stream-1"))).toBe("latest accepted");
   });
 
   it("drops the entry once the stream settles", () => {

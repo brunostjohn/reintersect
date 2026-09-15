@@ -176,3 +176,12 @@ state. See [iPhone setup](/development#testing-on-an-iphone-over-wi-fi) for the 
 certificate installation and phone access workflow.
 
 Explicit restarts reclaim leftover listeners on the leased backend, worker, and dashboard ports after stopping the watcher. Recovery verifies that each listener belongs to this worktree; unrelated listeners are rejected, and infrastructure data is preserved.
+
+### Shared registry profile compatibility
+
+Stored lifecycle profiles are strings so one checkout can retain profiles introduced by another
+worktree without corrupting or rejecting the shared registry. Reads and writes preserve foreign
+lease fields and profile order. Operations validate the selected worktree's profiles against the
+local controller's supported list before execution; an unsupported selected profile requires a
+checkout that implements it. This does not enable another worktree's applications or change its
+lease.

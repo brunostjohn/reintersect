@@ -11,6 +11,7 @@ import { Array, Clock, Duration, Effect, Fiber, Match, Option, Schedule, Schema 
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
+import { assertAgentWritesAllowed } from "#services/agentWriteGate";
 import { GenerationScheduler } from "#services/generationScheduling";
 import { MarketingScheduling } from "#services/marketingScheduling";
 
@@ -44,6 +45,16 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
   const db = yield* PrismaService;
   const redis = yield* RedisClientService;
   const { scheduleGeneration } = yield* GenerationScheduler;
+
+  yield* assertAgentWritesAllowed.pipe(
+    Effect.retry({
+      schedule: Schedule.spaced(Duration.seconds(1)).pipe(
+        Schedule.jittered,
+        Schedule.upTo(Duration.minutes(30)),
+      ),
+      while: (error) => error._tag === "AgentWritesPaused",
+    }),
+  );
 
   const conversation = yield* db.memberAgentConversation
     .findUnique({ where: { id: chatId } })
