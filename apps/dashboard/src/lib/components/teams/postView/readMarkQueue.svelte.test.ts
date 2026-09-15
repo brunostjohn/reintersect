@@ -107,6 +107,24 @@ describe("ReadMarkQueue", () => {
     cleanup();
   });
 
+  it("settles every observation covered by the newest watermark", async () => {
+    const rootSettled = [vi.fn(), vi.fn()];
+    const threadSettled = [vi.fn(), vi.fn()];
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null }, rootSettled[0]);
+    queue.report({ id: "reply-2", createdAt: 200, repliesToId: null }, rootSettled[1]);
+    queue.report({ id: "sub-a1", createdAt: 100, repliesToId: "thread-a" }, threadSettled[0]);
+    queue.report({ id: "sub-a2", createdAt: 200, repliesToId: "thread-a" }, threadSettled[1]);
+    queue.flush();
+    await Promise.resolve();
+
+    for (const callback of [...rootSettled, ...threadSettled]) {
+      expect(callback).toHaveBeenCalledExactlyOnceWith(true);
+    }
+    cleanup();
+  });
+
   it("flushes one combined mutation after the quiet period", () => {
     const { cleanup, queue } = createQueue();
 
@@ -189,12 +207,19 @@ describe("ReadMarkQueue", () => {
 
     queue.flush();
 
-    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(3);
     expect(flushedArgs(1)).toMatchObject({
       postId: "post-1",
       post: { seenReplyId: "reply-2" },
       threads: expect.arrayContaining([
         expect.objectContaining({ commentId: "thread-a", seenSubreplyId: "sub-a2" }),
+      ]),
+    });
+    expect(flushedArgs(2)).toMatchObject({
+      postId: "post-1",
+      post: { seenReplyId: "reply-1" },
+      threads: expect.arrayContaining([
+        expect.objectContaining({ commentId: "thread-a", seenSubreplyId: "sub-a1" }),
         expect.objectContaining({ commentId: "thread-b", seenSubreplyId: "sub-b1" }),
       ]),
     });
@@ -222,18 +247,22 @@ describe("ReadMarkQueue", () => {
     cleanup();
   });
 
-  it("restores a dropped batch for retry", () => {
+  it("restores a dropped batch for retry", async () => {
     mocks.tryMutate.mockReturnValueOnce(undefined);
     const { cleanup, queue } = createQueue();
+    const settled = vi.fn();
 
-    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null }, settled);
     queue.flush();
     expect(mocks.tryMutate).toHaveBeenCalledOnce();
+    expect(settled).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(1000);
+    await Promise.resolve();
 
     expect(mocks.tryMutate).toHaveBeenCalledTimes(2);
     expect(flushedArgs(1).post?.seenReplyId).toBe("reply-1");
+    expect(settled).toHaveBeenCalledExactlyOnceWith(true);
     cleanup();
   });
 
@@ -251,8 +280,13 @@ describe("ReadMarkQueue", () => {
     const second = flushedArgs(1);
     expect(first.threads).toHaveLength(200);
     expect(first.post?.seenReplyId).toBe("reply-1");
+    expect(first.threads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commentId: "thread-249", seenSubreplyId: "sub-249" }),
+      ]),
+    );
     expect(second.threads).toHaveLength(50);
-    expect(second.post).toEqual(first.post);
+    expect(second.post).toBeUndefined();
     const commentIds = new Set(
       [...first.threads, ...second.threads].map(({ commentId }) => commentId),
     );
@@ -280,6 +314,77 @@ describe("ReadMarkQueue", () => {
     await Promise.resolve();
     vi.advanceTimersByTime(60_000);
     expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it("settles callbacks false after a retry also fails", async () => {
+    mocks.tryMutate.mockReturnValue({
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.resolve({ type: "error", error: { type: "zero", message: "Offline" } }),
+    });
+    const settled = vi.fn();
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null }, settled);
+    queue.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mocks.tryMutate).toHaveBeenCalledTimes(2);
+    expect(settled).toHaveBeenCalledExactlyOnceWith(false);
+    vi.advanceTimersByTime(60_000);
+    expect(mocks.tryMutate).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it("keeps overlapping navigation batch retries independent", async () => {
+    const firstServer = Promise.withResolvers<MutatorResultDetails>();
+    const firstSettled = vi.fn();
+    const secondSettled = vi.fn();
+    mocks.tryMutate
+      .mockReturnValueOnce({
+        client: Promise.resolve({ type: "success" }),
+        server: firstServer.promise,
+      })
+      .mockReturnValueOnce({
+        client: Promise.resolve({ type: "success" }),
+        server: Promise.resolve({ type: "success" }),
+      })
+      .mockReturnValueOnce({
+        client: Promise.resolve({ type: "success" }),
+        server: Promise.resolve({ type: "success" }),
+      });
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "old-reply", createdAt: 100, repliesToId: null }, firstSettled);
+    queue.flush();
+    harness.postId = "post-2";
+    queue.report({ id: "new-reply", createdAt: 200, repliesToId: null }, secondSettled);
+    queue.flush();
+
+    await Promise.resolve();
+    expect(secondSettled).toHaveBeenCalledExactlyOnceWith(true);
+    expect(firstSettled).not.toHaveBeenCalled();
+
+    firstServer.resolve({ type: "error", error: { type: "zero", message: "Offline" } });
+    await firstServer.promise;
+    await Promise.resolve();
+    expect(firstSettled).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+
+    expect(mocks.tryMutate).toHaveBeenCalledTimes(3);
+    expect(firstSettled).toHaveBeenCalledExactlyOnceWith(true);
+    expect(flushedArgs(2)).toMatchObject({
+      postId: "post-1",
+      post: { seenReplyId: "old-reply" },
+    });
     cleanup();
   });
 

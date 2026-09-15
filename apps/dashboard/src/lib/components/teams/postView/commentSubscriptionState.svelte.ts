@@ -10,24 +10,16 @@ const COMMENT_SUBSCRIPTION_CTX_KEY = "commentSubscriptionState";
 
 type ThreadSubscriberRow = NonNullable<ConversationEventReply["subscribers"]>;
 
-interface PostWatermark {
-  lastSeenTime: number | null | undefined;
-  complete: boolean;
-}
-
 interface CommentSubscriptionStateOptions {
   events: readonly ConversationEvent[];
   complete: boolean;
-  postWatermark: PostWatermark;
 }
 
 class CommentSubscriptionState {
   #subscribersByReplyId = new SvelteMap<string, ThreadSubscriberRow | null>();
   #complete;
-  #postWatermark;
 
   constructor(options: () => CommentSubscriptionStateOptions) {
-    this.#postWatermark = $derived(options().postWatermark);
     this.#complete = $derived(options().complete);
 
     $effect(() => {
@@ -57,10 +49,6 @@ class CommentSubscriptionState {
 
   get complete() {
     return this.#complete;
-  }
-
-  get postWatermark() {
-    return this.#postWatermark;
   }
 }
 

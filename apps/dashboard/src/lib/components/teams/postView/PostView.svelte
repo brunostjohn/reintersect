@@ -32,6 +32,7 @@
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
+  import { floatingReplyPane } from "$lib/components/teams/postView/floatingReplyPane.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ConversationNudge from "$lib/components/teams/postView/nudges/ConversationNudge.svelte";
   import { useConversationNudges } from "$lib/components/teams/postView/nudges/useConversationNudges.svelte";
@@ -40,6 +41,7 @@
     type PostExecuteOpenOptions,
     providePostExecuteState,
   } from "$lib/components/teams/postView/postExecuteState.svelte";
+  import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
@@ -50,7 +52,6 @@
   import {
     type OverlayGeometry,
     useFollowSoft,
-    useZeroQuery,
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
@@ -69,6 +70,7 @@
 
   const auth = useAuthContext();
   const appShell = useAppShellContext();
+  const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
 
   provideThreadComposerState();
@@ -97,14 +99,14 @@
     enabled: () => stickyIntent,
   });
 
-  const postWatermarkQuery = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
+  const unread = providePostUnread(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    viewport: controller?.viewportRows ?? null,
+  }));
   provideCommentSubscriptionState(() => ({
     events: controller?.loadedRows ?? [],
     complete: controller?.complete ?? false,
-    postWatermark: {
-      lastSeenTime: postWatermarkQuery.current?.lastSeenReplyTime,
-      complete: postWatermarkQuery.details?.type === "complete",
-    },
   }));
 
   provideReadMarkQueue(() => post.id);
@@ -313,6 +315,8 @@
   pageSize={CONVERSATION_EVENTS_PAGE_SIZE}
   itemSize={200}
   overscan={replyOverscan}
+  viewportInsetTop={pane.viewportInsets.top}
+  viewportInsetBottom={pane.viewportInsets.bottom}
   class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, previousEvent, nextEvent)}

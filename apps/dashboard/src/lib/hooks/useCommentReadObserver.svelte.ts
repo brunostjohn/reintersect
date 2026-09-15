@@ -1,49 +1,21 @@
 import type { Attachment } from "svelte/attachments";
 import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-import { SvelteMap } from "svelte/reactivity";
-import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
+import { untrack } from "svelte";
+import { usePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
 import { useReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
 import { useRowVisibility } from "$lib/components/zero";
-import { invariant } from "$lib/utils";
-
-const latchedSeenByCommentId = new SvelteMap<string, boolean>();
-
-const commentWatermark = (comment: ConversationEventReply) => {
-  const subscriptionState = useCommentSubscriptionState();
-
-  if (comment.repliesToId === null) {
-    return {
-      get lastSeenTime() {
-        return subscriptionState?.postWatermark.lastSeenTime;
-      },
-      get complete() {
-        return subscriptionState?.postWatermark.complete === true;
-      },
-    };
-  }
-
-  const { repliesToId } = comment;
-  invariant(repliesToId, "Subreply must have a repliesToId");
-
-  return {
-    get lastSeenTime() {
-      return subscriptionState?.threadSubscriber(repliesToId)?.lastSeenSubreplyTime;
-    },
-    get complete() {
-      return subscriptionState?.complete === true;
-    },
-  };
-};
+import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
 class CommentReadObserverStore {
-  #readMarkQueue = useReadMarkQueue();
-  #rowVisibility = useRowVisibility();
+  readonly #unread = usePostUnread();
+  readonly #queue = useReadMarkQueue();
+  readonly #visibility = useRowVisibility();
+  readonly #shell = useAppShellContext();
+  readonly #comment;
+  #attempted = false;
   #inViewport = $state(false);
+  #threshold = $state(0.5);
   #target = $state<HTMLElement | null>(null);
-  #visibilityThreshold = $state(0.5);
-  #enabled;
-  #lastSeenTime;
-  #watermarkComplete;
 
   readonly #attachment: Attachment<HTMLElement> = (target) => {
     this.#target = target;
@@ -52,117 +24,87 @@ class CommentReadObserverStore {
     };
   };
 
-  /**
-   * Whether the reply was seen prior to page load (based on lastSeenReplyTime)
-   */
-  #seen = $state(false);
-
-  #loaded = $state(false);
-  #markedAsRead = $state(false);
-
-  #comment: ConversationEventReply;
-
-  get seen() {
-    return this.#seen;
-  }
-
-  get loaded() {
-    return this.#loaded;
-  }
-
-  get attachment() {
-    return this.#attachment;
-  }
-
   constructor(getComment: () => ConversationEventReply, getEnabled: () => boolean) {
-    this.#comment = getComment();
-    this.#enabled = $derived(getEnabled());
-
-    const watermark = commentWatermark(this.#comment);
-    this.#lastSeenTime = $derived(watermark.lastSeenTime);
-    this.#watermarkComplete = $derived(watermark.complete);
-
-    const latched = latchedSeenByCommentId.get(this.#comment.id);
-    if (latched !== undefined) {
-      this.#seen = latched;
-    }
+    this.#comment = getComment;
 
     $effect(() => {
-      if (!this.#watermarkComplete) {
-        return;
-      }
-      if (this.#loaded) return;
-
-      this.#loaded = true;
-
-      const alreadyLatched = latchedSeenByCommentId.get(this.#comment.id);
-      const seen = alreadyLatched ?? this.#comment.createdAt <= (this.#lastSeenTime ?? 0);
-      if (alreadyLatched === undefined) {
-        latchedSeenByCommentId.set(this.#comment.id, seen);
-      }
-
-      this.#seen = seen;
-    });
-
-    $effect(() => {
-      if (!this.#loaded) return;
-      if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
-      if (!this.#rowVisibility) return;
-
       const target = this.#target;
-      const root = this.#rowVisibility.root ?? target.ownerDocument.documentElement;
-      const updateThreshold = () => {
-        const { height } = target.getBoundingClientRect();
-        const viewportHeight = root.clientHeight;
-        this.#visibilityThreshold =
-          height > 0 && viewportHeight > 0 ? 0.5 * Math.min(1, viewportHeight / height) : 0.5;
-      };
-      const resizeObserver = new ResizeObserver(updateThreshold);
-      resizeObserver.observe(target);
-      resizeObserver.observe(root);
-      updateThreshold();
+      const root = this.#shell.mainContent;
+      if (!(target && root && this.#unread.ready && this.#unread.wasUnread(getComment().id)))
+        return;
 
-      return () => resizeObserver.disconnect();
+      const insets = this.#visibility?.viewportInsets ?? { top: 0, bottom: 0 };
+      const measure = () => {
+        const { height } = target.getBoundingClientRect();
+        const available = Math.max(0, root.clientHeight - insets.top - insets.bottom);
+        this.#threshold =
+          height > 0 && available > 0 ? (0.5 * Math.min(height, available)) / height : 0.5;
+      };
+      measure();
+      const resize = new ResizeObserver(measure);
+      resize.observe(target);
+      resize.observe(root);
+      return () => resize.disconnect();
     });
 
     $effect(() => {
-      if (!this.#loaded) return;
-      if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
-      if (!this.#rowVisibility) return;
+      const comment = getComment();
+      if (!(this.#unread.canObserve && this.#unread.wasUnread(comment.id))) return;
+      if (!(this.#target && getEnabled() && this.#visibility)) return;
 
-      const stopObserving = this.#rowVisibility.observe(
+      const insets = this.#visibility.viewportInsets;
+      const stopObserving = this.#visibility.observe(
         this.#target,
         (visible) => {
+          const entered = visible && !this.#inViewport;
           this.#inViewport = visible;
+          if (!visible) this.#attempted = false;
+          if (entered && this.#queue?.canMarkRead) this.#reportRead();
         },
-        { rootMargin: "0px", threshold: this.#visibilityThreshold },
+        {
+          rootMargin: `-${insets.top}px 0px -${insets.bottom}px 0px`,
+          threshold: this.#threshold,
+        },
       );
-
       return () => {
         this.#inViewport = false;
+        this.#attempted = false;
         stopObserving();
       };
     });
 
     $effect(() => {
-      if (this.#enabled && this.#inViewport && this.#readMarkQueue?.canMarkRead) {
-        this.#reportRead();
+      if (getEnabled() && this.#inViewport && this.#queue?.canMarkRead) {
+        untrack(() => this.#reportRead());
       }
     });
   }
 
   #reportRead() {
-    if (this.#markedAsRead) return;
-    this.#markedAsRead = true;
+    if (this.#attempted) return;
+    const comment = this.#comment();
+    const settle = untrack(() =>
+      this.#unread.canObserve ? this.#unread.observe(comment.id) : undefined,
+    );
+    if (!settle) return;
+    this.#attempted = true;
 
-    invariant(this.#comment.id, "Comment ID is required");
-    this.#seen = true;
-    latchedSeenByCommentId.set(this.#comment.id, true);
-    this.#readMarkQueue?.report({
-      id: this.#comment.id,
-      createdAt: this.#comment.createdAt,
-      repliesToId: this.#comment.repliesToId,
-    });
+    this.#queue?.report(
+      { id: comment.id, createdAt: comment.createdAt, repliesToId: comment.repliesToId },
+      settle,
+    );
+  }
+
+  get seen() {
+    return this.#unread.ready && !this.#unread.isUnread(this.#comment().id);
+  }
+
+  get loaded() {
+    return this.#unread.ready;
+  }
+
+  get attachment() {
+    return this.#attachment;
   }
 }
 

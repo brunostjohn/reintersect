@@ -1,6 +1,7 @@
 import type { MutatorResultDetails } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
+import { Array as EffectArray } from "effect";
 import { useDebounce } from "runed";
 import { getContext, setContext } from "svelte";
 import { on } from "svelte/events";
@@ -15,9 +16,15 @@ const FLUSH_DEBOUNCE_MS = 1000;
 const FLUSH_MAX_WAIT_MS = 5000;
 const THREADS_PER_MUTATION = 200;
 
-interface PendingWatermark {
+type ReadMarkSettled = (success: boolean) => void;
+
+interface SeenWatermark {
   seenId: string;
   seenTime: number;
+}
+
+interface PendingWatermark extends SeenWatermark {
+  callbacks: ReadonlyArray<ReadMarkSettled>;
 }
 
 interface PendingPostWatermark extends PendingWatermark {
@@ -33,7 +40,17 @@ interface ReportedComment {
 interface PendingReadMarks {
   postId: string;
   post: PendingPostWatermark | null;
-  threads: Map<string, PendingWatermark>;
+  threads: ReadonlyArray<readonly [string, PendingWatermark]>;
+  retryCount: number;
+}
+
+interface RecordWatermarkOptions {
+  seen: SeenWatermark;
+  callbacks: ReadonlyArray<ReadMarkSettled>;
+}
+
+interface RecordThreadWatermarkOptions extends RecordWatermarkOptions {
+  commentId: string;
 }
 
 class ReadMarkQueue {
@@ -46,8 +63,8 @@ class ReadMarkQueue {
   #pendingPostId: string | null = null;
   #post: PendingPostWatermark | null = null;
   readonly #threads = new Map<string, PendingWatermark>();
+  readonly #retryBatches: PendingReadMarks[] = [];
   #firstPendingAt: number | null = null;
-  #failedFlushes = 0;
 
   constructor(getPostId: () => string) {
     this.#getPostId = getPostId;
@@ -57,23 +74,18 @@ class ReadMarkQueue {
     return this.#windowFocus.value && !this.#idle.current;
   }
 
-  report(comment: ReportedComment) {
+  report(comment: ReportedComment, onSettled?: ReadMarkSettled) {
     if (this.#pendingPostId !== null && this.#pendingPostId !== this.#getPostId()) {
       this.flush();
     }
     this.#pendingPostId ??= this.#getPostId();
 
     const seen = { seenId: comment.id, seenTime: comment.createdAt };
+    const callbacks = EffectArray.fromNullable(onSettled);
     if (comment.repliesToId !== null) {
-      const current = this.#threads.get(comment.repliesToId);
-      if (current === undefined || current.seenTime < seen.seenTime) {
-        this.#threads.set(comment.repliesToId, seen);
-      }
-    } else if (this.#post === null || this.#post.seenTime < seen.seenTime) {
-      this.#post = {
-        ...seen,
-        subscriberId: this.#post?.subscriberId ?? createId(),
-      };
+      this.#recordThread({ commentId: comment.repliesToId, seen, callbacks });
+    } else {
+      this.#recordPost({ seen, callbacks });
     }
 
     this.#firstPendingAt ??= Date.now();
@@ -84,52 +96,71 @@ class ReadMarkQueue {
     this.#debouncedFlush();
   }
 
-  #restore({ postId, post, threads }: PendingReadMarks) {
-    if (this.#pendingPostId !== null && this.#pendingPostId !== postId) this.flush();
-
-    this.#pendingPostId = postId;
-    if (post !== null && (this.#post === null || this.#post.seenTime < post.seenTime)) {
-      this.#post = post;
+  #recordThread({ commentId, seen, callbacks }: RecordThreadWatermarkOptions) {
+    const current = this.#threads.get(commentId);
+    if (current === undefined) {
+      this.#threads.set(commentId, { ...seen, callbacks });
+      return;
     }
+    if (callbacks.length === 0 && current.seenTime >= seen.seenTime) return;
 
-    for (const [commentId, seen] of threads) {
-      const current = this.#threads.get(commentId);
-      if (current === undefined || current.seenTime < seen.seenTime) {
-        this.#threads.set(commentId, seen);
-      }
+    this.#threads.set(commentId, {
+      ...(current.seenTime < seen.seenTime ? seen : current),
+      callbacks: [...current.callbacks, ...callbacks],
+    });
+  }
+
+  #recordPost({ seen, callbacks }: RecordWatermarkOptions) {
+    if (this.#post === null) {
+      this.#post = { ...seen, subscriberId: createId(), callbacks };
+      return;
     }
+    if (callbacks.length === 0 && this.#post.seenTime >= seen.seenTime) return;
 
-    this.#firstPendingAt ??= Date.now();
+    this.#post = {
+      ...(this.#post.seenTime < seen.seenTime ? seen : this.#post),
+      subscriberId: this.#post.subscriberId,
+      callbacks: [...this.#post.callbacks, ...callbacks],
+    };
   }
 
   flush() {
-    if (this.#pendingPostId === null) return;
+    const retryBatches = this.#retryBatches.splice(0);
 
-    const postId = this.#pendingPostId;
-    const post = this.#post;
-    const threadEntries = [...this.#threads];
+    if (this.#pendingPostId !== null) {
+      const postId = this.#pendingPostId;
+      const post = this.#post;
+      const threadEntries = [...this.#threads].toSorted(
+        ([, left], [, right]) => right.seenTime - left.seenTime,
+      );
 
-    this.#pendingPostId = null;
-    this.#post = null;
-    this.#threads.clear();
-    this.#firstPendingAt = null;
+      this.#pendingPostId = null;
+      this.#post = null;
+      this.#threads.clear();
+      this.#firstPendingAt = null;
 
-    const chunkCount = Math.max(1, Math.ceil(threadEntries.length / THREADS_PER_MUTATION));
-    const chunks = Array.from({ length: chunkCount }, (_, index) =>
-      threadEntries.slice(index * THREADS_PER_MUTATION, (index + 1) * THREADS_PER_MUTATION),
-    );
+      const chunkCount = Math.max(1, Math.ceil(threadEntries.length / THREADS_PER_MUTATION));
+      const chunks = Array.from({ length: chunkCount }, (_, index) =>
+        threadEntries.slice(index * THREADS_PER_MUTATION, (index + 1) * THREADS_PER_MUTATION),
+      );
 
-    for (const chunk of chunks) {
-      this.#sendBatch({
-        postId,
-        post,
-        threads: new Map(chunk),
-      });
+      for (const [index, chunk] of chunks.entries()) {
+        this.#sendBatch({
+          postId,
+          post: index === 0 ? post : null,
+          threads: chunk,
+          retryCount: 0,
+        });
+      }
+    }
+
+    for (const pending of retryBatches) {
+      this.#sendBatch(pending);
     }
   }
 
   #sendBatch(pending: PendingReadMarks) {
-    const threads = [...pending.threads].map(([commentId, seen]) => ({
+    const threads = pending.threads.map(([commentId, seen]) => ({
       commentId,
       seenSubreplyId: seen.seenId,
       subscriberId: createId(),
@@ -151,22 +182,40 @@ class ReadMarkQueue {
     );
 
     if (mutation === undefined) {
-      this.#restoreForRetry(pending);
+      this.#handleBatchFailure(pending);
       return;
     }
 
-    const restoreFailedBatch = (settled: MutatorResultDetails) => {
-      if (settled.type === "error") this.#restoreForRetry(pending);
-      else this.#failedFlushes = 0;
+    const settleBatch = (settled: MutatorResultDetails) => {
+      if (settled.type === "error") {
+        this.#handleBatchFailure(pending);
+        return;
+      }
+      this.#settlePending(pending, true);
     };
 
-    void mutation.server.then(restoreFailedBatch, () => this.#restoreForRetry(pending));
+    void mutation.server.then(settleBatch, () => this.#handleBatchFailure(pending));
   }
 
-  #restoreForRetry(pending: PendingReadMarks) {
-    this.#failedFlushes += 1;
-    this.#restore(pending);
-    if (this.#failedFlushes === 1) this.#debouncedFlush();
+  #handleBatchFailure(pending: PendingReadMarks) {
+    if (pending.retryCount > 0) {
+      this.#settlePending(pending, false);
+      return;
+    }
+
+    this.#retryBatches.push({ ...pending, retryCount: 1 });
+    this.#debouncedFlush();
+  }
+
+  #settlePending({ post, threads }: PendingReadMarks, success: boolean) {
+    const callbacks = [
+      ...(post?.callbacks ?? []),
+      ...threads.flatMap(([, thread]) => thread.callbacks),
+    ];
+
+    for (const callback of callbacks) {
+      callback(success);
+    }
   }
 }
 

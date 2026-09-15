@@ -38,3 +38,24 @@ export interface DecisionRemovalTarget {
 export type DecisionResolution =
   | { mode: "resolve"; resolutionNote?: JSONContent }
   | { mode: "reply_and_resolve"; replyId: string };
+
+export interface UnreadReplyRef {
+  eventId: string;
+  sortPath: string;
+  replyId: string;
+  parentReplyId: string | null;
+  createdAt: number;
+}
+
+export interface PostReadBaseline {
+  postTime: number;
+  threadTimes: ReadonlyMap<string, number>;
+}
+
+export interface PostUnreadStateOptions {
+  ready: boolean;
+  refs: readonly UnreadReplyRef[];
+  postTime: number | null | undefined;
+  threads: readonly { commentId: string; lastSeenSubreplyTime: number | null }[];
+  viewport: { first: { sortPath: string }; last: { sortPath: string } } | null;
+}

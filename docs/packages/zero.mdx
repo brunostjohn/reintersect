@@ -29,11 +29,15 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 
 The `./test` and `./mutations` entrypoints re-export those two types so they activate the augmentation on their own. A consumer that reaches only one of those subpaths would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`, followed by an `unknown` mutator `ctx` in every mutation module. `apps/landing` reaches `./mutations` transitively through `@reintersect/background-jobs`.
 
-## Open-post unread reply queries
+## Open-post unread replies
 
-`events.replyReferences({ postId, teamId })` synchronizes reply event metadata and parent event references for one accessible post. It excludes the current member's replies and mention events, and never hydrates comment bodies. The event ULID encodes creation time; the parent event supplies the root reply ID.
+`events.replyReferences({ postId, teamId })` synchronizes reply event metadata and parent event references for one accessible post. It excludes the current member's replies and mention events, and never hydrates comment bodies. The event ULID encodes creation time; the parent event supplies the root reply ID. Creation, server timestamp clamping, and reply-event backfills preserve this timestamp invariant.
 
-`events.postReadWatermark` and `events.threadReadWatermarks` read the current active member's post and thread watermarks for the same authorized post. `events.parentReplyNeighbor` resolves the previous or next root reply relative to a sort path, including replies authored by the viewer.
+`events.postReadWatermark` and `events.threadReadWatermarks` read the current active member's post and thread watermarks for that same authorized post. The dashboard waits for all three queries to complete, captures the baseline once, and releases both watermark subscriptions with `ttl: "none"`. Only references stay live for the visit. This is a fixed set of queries, never one subscription per thread.
+
+The post view owns unread state above virtualized rows. Individually observed reply IDs remain seen for the whole visit, including after persistence succeeds; later timestamp advances cannot erase skipped gaps. A post/member/workspace change starts a fresh visit. Same-post reply links retain the baseline and land on the requested reply without marking skipped rows read. Reopening uses persisted range watermarks, so skipped gaps may disappear then; durable per-reply read history is intentionally not provided.
+
+Rows and counters use the same state. Batched watermark writes settle all covered observations together, retry once, and restore affected rows and counts on terminal failure. In a split batch, the newest thread watermark accompanies the post watermark so activity coverage is preserved. Late settlements remain bound to their original visit.
 
 ## Source layout
 

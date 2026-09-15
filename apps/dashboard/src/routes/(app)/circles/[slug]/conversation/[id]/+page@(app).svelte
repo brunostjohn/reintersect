@@ -5,6 +5,7 @@
   import Sticker from "@lucide/svelte/icons/sticker";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
@@ -13,6 +14,8 @@
   type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
   const { data }: PageProps = $props();
+
+  const auth = useAuthContext();
 
   const { postId, teamSlug } = $derived(data);
 
@@ -55,7 +58,9 @@
 </button> -->
 
 {#if thisPostQuery.current && post}
-  <PostView {post} {teamSlug} />
+  {#key `${auth.orgId}:${auth.memberId}:${post.id}`}
+    <PostView {post} {teamSlug} />
+  {/key}
 {:else if thisPostQuery?.details?.type === "complete" && !thisPostQuery.current}
   <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-x-hidden">
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
