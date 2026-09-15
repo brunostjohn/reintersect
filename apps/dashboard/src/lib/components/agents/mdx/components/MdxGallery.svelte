@@ -7,7 +7,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
   import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
-  import { ImageLightbox } from "$lib/components/agents/mdx/lightbox";
+  import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   const EDGE_THRESHOLD_PX = 2;
   const SCROLL_VIEWPORT_FRACTION = 0.9;
@@ -22,10 +22,6 @@
   let strip = $state<HTMLDivElement>();
   let canScrollBack = $state(false);
   let canScrollForward = $state(false);
-  let viewerOpen = $state(false);
-  let viewerIndex = $state(0);
-  let opener = $state<HTMLElement>();
-  let keyboard = $state(false);
 
   const failedUrls = new SvelteSet<string>();
 
@@ -45,17 +41,17 @@
           ? []
           : [
               {
-                url,
+                src: url,
                 alt,
-                width: intAttr(attributes.width),
-                height: intAttr(attributes.height),
+                width: intAttr(attributes.width) ?? 0,
+                height: intAttr(attributes.height) ?? 0,
                 external: stringAttr(attributes.assetId) === undefined,
               },
             ];
       })
       .map((image, index, entries) => ({
         ...image,
-        id: `${image.url}:${entries.slice(0, index).filter((entry) => entry.url === image.url).length}`,
+        id: `${image.src}:${entries.slice(0, index).filter((entry) => entry.src === image.src).length}`,
       })),
   );
 
@@ -93,83 +89,74 @@
       behavior: prefersReducedMotion.current ? "instant" : "smooth",
     });
   };
-
-  const openViewer = (index: number, event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-    opener = event.currentTarget;
-    keyboard = event.detail === 0;
-    viewerIndex = index;
-    viewerOpen = true;
-  };
 </script>
 
-{#if images.length > 0}
-  <div class="relative my-3">
-    <div
-      class="flex w-full min-w-0 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden"
-      {@attach trackOverflow}
-    >
-      {#each images as image, index (index)}
-        {#if failedUrls.has(image.url)}
-          <div
-            role="img"
-            data-gallery-image-id={image.id}
-            aria-label={image.alt}
-            class="bg-muted border-card-foreground/15 text-muted-foreground flex h-28 w-40 items-center justify-center rounded-lg border"
+<ImageGallery>
+  {#snippet children(gallery)}
+    {#if images.length > 0}
+      <div class="relative my-3">
+        <div
+          class="flex w-full min-w-0 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden"
+          {@attach trackOverflow}
+        >
+          {#each images as image, index (image.id)}
+            {@const imageAttachment = gallery.attach(
+              () => image,
+              { openOnClick: () => !failedUrls.has(image.src) },
+            )}
+            {#if failedUrls.has(image.src)}
+              <div
+                role="img"
+                aria-label={image.alt}
+                class="bg-muted border-card-foreground/15 text-muted-foreground flex h-28 w-40 items-center justify-center rounded-lg border"
+                {@attach imageAttachment}
+              >
+                <ImageOff class="size-5" />
+              </div>
+            {:else}
+              <button
+                type="button"
+                aria-label={`View image ${index + 1}${image.alt ? `: ${image.alt}` : ""}`}
+                class="focus-visible:ring-ring focus-visible:ring-offset-background block cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                {@attach imageAttachment}
+              >
+                <img
+                  src={image.src}
+                  alt={image.alt}
+                  loading="lazy"
+                  draggable="false"
+                  class="bg-muted border-card-foreground/15 h-28 w-40 rounded-lg border object-cover"
+                  onerror={() => failedUrls.add(image.src)}
+                >
+              </button>
+            {/if}
+          {/each}
+        </div>
+
+        {#if canScrollBack}
+          <Button
+            variant="secondary"
+            size="icon"
+            class="absolute left-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
+            aria-label="Scroll images left"
+            onclick={() => scrollStrip(-1)}
           >
-            <ImageOff class="size-5" />
-          </div>
-        {:else}
-          <button
-            type="button"
-            data-gallery-image-id={image.id}
-            aria-label={`View image ${index + 1}${image.alt ? `: ${image.alt}` : ""}`}
-            class="focus-visible:ring-ring focus-visible:ring-offset-background block cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-            onclick={(event) => openViewer(index, event)}
-          >
-            <img
-              src={image.url}
-              alt={image.alt}
-              loading="lazy"
-              draggable="false"
-              class="bg-muted border-card-foreground/15 h-28 w-40 rounded-lg border object-cover"
-              onerror={() => failedUrls.add(image.url)}
-            >
-          </button>
+            <ChevronLeft class="size-4" />
+          </Button>
         {/if}
-      {/each}
-    </div>
 
-    {#if canScrollBack}
-      <Button
-        variant="secondary"
-        size="icon"
-        class="absolute left-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
-        aria-label="Scroll images left"
-        onclick={() => scrollStrip(-1)}
-      >
-        <ChevronLeft class="size-4" />
-      </Button>
+        {#if canScrollForward}
+          <Button
+            variant="secondary"
+            size="icon"
+            class="absolute right-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
+            aria-label="Scroll images right"
+            onclick={() => scrollStrip(1)}
+          >
+            <ChevronRight class="size-4" />
+          </Button>
+        {/if}
+      </div>
     {/if}
-
-    {#if canScrollForward}
-      <Button
-        variant="secondary"
-        size="icon"
-        class="absolute right-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
-        aria-label="Scroll images right"
-        onclick={() => scrollStrip(1)}
-      >
-        <ChevronRight class="size-4" />
-      </Button>
-    {/if}
-  </div>
-
-  <ImageLightbox
-    {images}
-    bind:open={viewerOpen}
-    bind:index={viewerIndex}
-    container={strip}
-    {opener}
-    {keyboard}
-  />
-{/if}
+  {/snippet}
+</ImageGallery>

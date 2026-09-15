@@ -426,14 +426,38 @@ Dashboard root layout wraps the app with `RegistryProvider`.
 
 ## Image gallery
 
-`@reintersect/ui/image-gallery` exports `GalleryViewer`, its image/request types, and the
-analytics adapter. Tiptap documents and agent chat image rows use this same viewer.
-Callers supply stable occurrence keys, image URLs and dimensions, the opener element,
-and an optional actions snippet keyed to the current image. File authorization and
+`@reintersect/ui/image-gallery` exports `ImageGallery`, `GalleryViewer`, their image,
+attachment options, and request types, and the analytics adapter. Tiptap documents and agent chat image rows use this same viewer.
+Direct `GalleryViewer` callers supply stable occurrence keys, image URLs and dimensions,
+the opener element, and an optional actions snippet keyed to the current image. File authorization and
 application-specific download operations remain with the caller.
+
+`ImageGallery` owns registration, mounted occurrence keys, thumbnail dimensions, DOM
+ordering, and the active open request. Use `{@attach gallery.attach(() => image)}` on the
+existing thumbnail element. The attachment registers that occurrence, opens it on click,
+and unregisters it on cleanup. The image getter remains reactive and may return undefined
+while metadata is unavailable. Generic image types preserve caller-owned metadata for
+viewer actions. Custom gestures can disable automatic opening with `openOnClick: false`
+and call `gallery.open(event)` from a descendant trigger. A reactive `openOnClick` getter
+can gate clicks without unregistering the image. When static and interactive variants
+swap elements, create the attachment once outside that branch and pass it to both variants
+to preserve the occurrence key.
+
+Agent images and gallery groups reuse the nearest `ImageGallery` provider, creating one
+when none exists. Sibling galleries remain separate, even within the same message; nested
+images and galleries join their enclosing collection. Image tiles register through attachments; non-image
+downloads stay outside the viewer. Message attachment rows inherit an enclosing gallery
+when present and otherwise own their provider, so `FileDownload` needs no context branch.
+Standalone images retain their own collection. Only the provider that creates a gallery
+renders and closes its viewer. Tiptap uses
+the shared registration class through an adapter that resolves document image attributes.
+All agent groups retain the existing `agent_chat` gallery analytics.
 
 The viewer owns PhotoSwipe, pinch and click zoom, panning, preloading, blurhash fallback,
 light/dark styling, focus restoration, and swipe-synchronized thumbnails. Multi-image
 thumbnail rails are visible on mobile and desktop and eagerly render their sources; side arrows require a desktop pointer. Navigation wraps at either end. Missing dimensions are resolved only for the active slide and its immediate wrapped neighbors; completed measurements are reused for the same occurrence and source.
 Analytics identifies the source as `read_only`, `editor`, or `agent_chat` without recording
 image URLs or file names.
+
+Focus restoration retains the opener for the viewer session rather than reading the
+caller's reactive request during teardown, when that request may already be cleared.

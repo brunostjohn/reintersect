@@ -8,10 +8,14 @@ export interface GalleryImage {
   blurhash?: string | null;
 }
 
-export interface GalleryItem extends GalleryImage {
+export type GalleryItem<T extends GalleryImage = GalleryImage> = T & {
   key: string;
   element: HTMLElement;
   failed?: boolean;
+};
+
+export interface GalleryAttachmentOptions {
+  openOnClick?: boolean | (() => boolean);
 }
 
 export interface GalleryRequest {

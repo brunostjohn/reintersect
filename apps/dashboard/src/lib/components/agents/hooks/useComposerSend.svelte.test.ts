@@ -1,7 +1,7 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
+import { Chat } from "@ai-sdk/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createComposerSend } from "./useComposerSend.svelte";
 
@@ -391,4 +391,29 @@ test("reconciles a failed acknowledgement only after every attachment has a fina
 
   expect(send.pendingMessage("user-one")).toBeUndefined();
   expect(mocks.mutate).toHaveBeenCalledOnce();
+});
+
+test("keeps reactive message content readable when Zero freezes mutation arguments", async () => {
+  const chat = new Chat<AgentUIMessage>({ id: "conversation-one" });
+  const inputs = { ...createInputs(), chat };
+  const send = createComposerSend(() => inputs);
+  const document = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
+  };
+  const readContent = () => {
+    const part = chat.messages[0]?.parts.find((candidate) => candidate.type === "data-userContent");
+    return part?.data.content;
+  };
+
+  mocks.mutate.mockImplementationOnce(({ args }) => {
+    expect(readContent()).toEqual(document.content);
+    Object.freeze(args.userMessage.content.content);
+    Object.freeze(args.userMessage.content);
+  });
+
+  await send.send(document);
+
+  expect(readContent()).toEqual(document.content);
+  expect(Object.isFrozen(document)).toBe(false);
 });

@@ -7,7 +7,7 @@
 
   const props: Omit<
     ComponentProps<typeof InteractiveImage>,
-    "naturalWidth" | "naturalHeight" | "onNaturalSize" | "onView"
+    "naturalWidth" | "naturalHeight" | "onNaturalSize" | "attachment"
   > = $props();
 
   const interactive = useRichContentInteractive();
@@ -21,19 +21,25 @@
     naturalHeight = height;
   };
 
-  const galleryImage = gallery?.register(() => props);
+  const galleryAttachment = gallery?.attach(() => props, {
+    openOnClick: () => interactive.current,
+  });
 </script>
 
-<div class="contents" {@attach galleryImage?.attach}>
-  {#if interactive.current}
-    <InteractiveImage
-      {...props}
-      {naturalWidth}
-      {naturalHeight}
-      {onNaturalSize}
-      onView={(event) => galleryImage?.open(event)}
-    />
-  {:else}
-    <StaticImage {...props} {naturalWidth} {naturalHeight} {onNaturalSize} />
-  {/if}
-</div>
+{#if interactive.current}
+  <InteractiveImage
+    {...props}
+    {naturalWidth}
+    {naturalHeight}
+    {onNaturalSize}
+    attachment={galleryAttachment}
+  />
+{:else}
+  <StaticImage
+    {...props}
+    {naturalWidth}
+    {naturalHeight}
+    {onNaturalSize}
+    attachment={galleryAttachment}
+  />
+{/if}

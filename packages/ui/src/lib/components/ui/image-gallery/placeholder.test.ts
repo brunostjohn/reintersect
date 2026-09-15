@@ -41,27 +41,17 @@ const mockCanvas = () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("gallery placeholder cache", () => {
-  it.each([
-    { width: 1600, height: 1200, expectedWidth: 32, expectedHeight: 24 },
-    { width: 1200, height: 1600, expectedWidth: 24, expectedHeight: 32 },
-  ])(
-    "preserves loaded image proportions for $width by $height",
-    ({ width, height, expectedWidth, expectedHeight }) => {
-      const { item, thumbnail } = createImage();
-      Object.defineProperties(thumbnail, {
-        naturalWidth: { value: width },
-        naturalHeight: { value: height },
-      });
-      const { drawImage, encode } = mockCanvas();
+  it("uses the full loaded image even when a blurhash is available", () => {
+    const { item, thumbnail } = createImage();
+    const { drawImage, encode, putImageData } = mockCanvas();
 
-      galleryPlaceholder(item);
-      expect(drawImage).toHaveBeenCalledWith(thumbnail, 0, 0, expectedWidth, expectedHeight);
-      expect(encode.mock.contexts[0]).toMatchObject({
-        width: expectedWidth,
-        height: expectedHeight,
-      });
-    },
-  );
+    expect(galleryPlaceholder({ ...item, blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj" })).toBe(
+      thumbnail.src,
+    );
+    expect(drawImage).not.toHaveBeenCalled();
+    expect(encode).not.toHaveBeenCalled();
+    expect(putImageData).not.toHaveBeenCalled();
+  });
 
   it("decodes blurhashes at the image aspect ratio and invalidates after dimensions change", () => {
     const { item } = createImage();
@@ -80,40 +70,11 @@ describe("gallery placeholder cache", () => {
     expect(encode.mock.contexts[1]).toMatchObject({ width: 24, height: 32 });
   });
 
-  it("reuses a loaded thumbnail without drawing or encoding it again", () => {
-    const { item } = createImage();
-    const { drawImage, encode } = mockCanvas();
-
-    expect(galleryPlaceholder(item)).toBe("data:image/png;base64,first");
-    expect(galleryPlaceholder(item)).toBe("data:image/png;base64,first");
-    expect(drawImage).toHaveBeenCalledOnce();
-    expect(encode).toHaveBeenCalledOnce();
-  });
-
-  it("regenerates a placeholder when the browser-selected image source changes", () => {
+  it("uses the current browser-selected source after it changes", () => {
     const { item, thumbnail } = createImage();
-    const { drawImage, encode } = mockCanvas();
 
-    expect(galleryPlaceholder(item)).toBe("data:image/png;base64,first");
+    expect(galleryPlaceholder(item)).toBe(thumbnail.src);
     Object.defineProperty(thumbnail, "currentSrc", { value: "https://example.com/large.png" });
-    encode.mockReturnValue("data:image/png;base64,second");
-
-    expect(galleryPlaceholder(item)).toBe("data:image/png;base64,second");
-    expect(galleryPlaceholder(item)).toBe("data:image/png;base64,second");
-    expect(drawImage).toHaveBeenCalledTimes(2);
-    expect(encode).toHaveBeenCalledTimes(2);
-  });
-
-  it("caches the source fallback when a cross-origin thumbnail cannot be encoded", () => {
-    const { item, thumbnail } = createImage();
-    const { drawImage, encode } = mockCanvas();
-    encode.mockImplementation(() => {
-      throw new DOMException("Tainted canvas", "SecurityError");
-    });
-
-    expect(galleryPlaceholder(item)).toBe(thumbnail.src);
-    expect(galleryPlaceholder(item)).toBe(thumbnail.src);
-    expect(drawImage).toHaveBeenCalledOnce();
-    expect(encode).toHaveBeenCalledOnce();
+    expect(galleryPlaceholder(item)).toBe("https://example.com/large.png");
   });
 });

@@ -1,0 +1,52 @@
+<script lang="ts">
+  import type { ImageGallery as GalleryStore } from "@reintersect/ui/image-gallery";
+  import type { Snippet } from "svelte";
+  import type { AgentGalleryImage } from "./types";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import { Button } from "@reintersect/ui";
+  import { GalleryViewer } from "@reintersect/ui/image-gallery";
+  import { onDestroy } from "svelte";
+  import { provideImageGallery, useImageGallery } from "./context";
+
+  interface Props {
+    children: Snippet<[GalleryStore<AgentGalleryImage>]>;
+  }
+
+  const { children }: Props = $props();
+
+  const parentGallery = useImageGallery();
+  const gallery = parentGallery ?? provideImageGallery();
+
+  onDestroy(() => {
+    if (!parentGallery) gallery.close();
+  });
+</script>
+
+{@render children(gallery)}
+
+{#if !parentGallery && gallery.request}
+  <GalleryViewer
+    images={gallery.images}
+    request={gallery.request}
+    showCaption
+    onclose={() => gallery.close()}
+  >
+    {#snippet actions(key)}
+      {@const image = gallery.images.find((item) => item.key === key)}
+      {#if image?.external && image.src.startsWith("https://")}
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-11"
+          href={image.src}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open original"
+          title="Open original"
+        >
+          <ExternalLink aria-hidden="true" />
+        </Button>
+      {/if}
+    {/snippet}
+  </GalleryViewer>
+{/if}

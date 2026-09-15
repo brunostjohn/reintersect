@@ -138,4 +138,18 @@ describe("MessageAttachments", () => {
 
     await waitFor(() => expect(screen.getByRole("dialog")).not.toBeNull());
   });
+
+  it("keeps the active image when attachment wrappers reorder", async () => {
+    const first = imageView();
+    const second = imageView({ fileUploadId: "file_3", fileName: "second.png" });
+    const { rerender } = renderAttachments([first, second]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "View photo.png" }));
+
+    const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
+
+    await waitFor(() => expect(viewer.textContent).toContain("1 / 2"));
+    await rerender({ views: [second, first] });
+    await waitFor(() => expect(viewer.textContent).toContain("2 / 2"));
+  });
 });

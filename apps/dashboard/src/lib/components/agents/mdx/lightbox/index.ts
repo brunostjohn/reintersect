@@ -1,2 +1,1 @@
-export type { LightboxImage } from "./types";
-export { default as ImageLightbox } from "./ImageLightbox.svelte";
+export { default as ImageGallery } from "./ImageGallery.svelte";

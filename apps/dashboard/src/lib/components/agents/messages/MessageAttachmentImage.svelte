@@ -3,16 +3,26 @@
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import ImageOffIcon from "@lucide/svelte/icons/image-off";
+  import { useImageGallery } from "$lib/components/agents/mdx/lightbox/context";
   import { agentAttachmentContentUrl } from "$lib/effect";
 
   interface Props {
     view: MessageAttachmentView;
-    onopen: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     ondownload: () => void;
     onsettled?: (fileUploadId: string) => void;
   }
 
-  const { view, onopen, ondownload, onsettled }: Props = $props();
+  const { view, ondownload, onsettled }: Props = $props();
+
+  const gallery = useImageGallery();
+  const imageAttachment = gallery?.attach(() => ({
+    src:
+      view.previewUrl ??
+      agentAttachmentContentUrl(view.fileUploadId, view.downloadable ? "final" : undefined),
+    alt: view.fileName,
+    width: 0,
+    height: 0,
+  }));
 
   let loadedSource = $state<string>();
   let failedSource = $state<string>();
@@ -58,10 +68,9 @@
   <button
     type="button"
     title={view.fileName}
-    data-gallery-image-id={view.fileUploadId}
     aria-label={`View ${view.fileName}`}
     class="border-border/70 bg-muted/45 focus-visible:ring-ring relative block size-16 cursor-zoom-in overflow-hidden rounded-xl border focus-visible:ring-2 focus-visible:outline-none"
-    onclick={onopen}
+    {@attach imageAttachment}
   >
     {#if failed}
       <span

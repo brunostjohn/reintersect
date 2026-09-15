@@ -28,6 +28,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
   const session = {
     closeRequested: false,
     keyboardFocus: untrack(() => request.keyboard),
+    opener: untrack(() => request.opener),
     reportedZoom: false,
   };
 
@@ -70,7 +71,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     const activeButton = activeElement?.matches("button")
       ? activeElement
       : activeElement?.querySelector<HTMLElement>("button");
-    const opener = request.opener.isConnected ? request.opener : activeButton;
+    const opener = session.opener.isConnected ? session.opener : activeButton;
     if (!opener?.isConnected) return;
 
     if (!session.keyboardFocus) {
@@ -284,6 +285,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
 
   $effect(() => {
     const currentImages = sourceImages;
+    if (currentImages.length === 0) return untrack(onclose);
     if (!ready) return;
     untrack(() => updateImages(currentImages));
   });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { StaticImage } from "@reintersect/tiptap-svelte";
   import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
-  import { ImageLightbox } from "$lib/components/agents/mdx/lightbox";
+  import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   interface Props {
     props: Record<string, unknown>;
@@ -26,57 +26,46 @@
   let naturalWidth = $state<number>();
   let naturalHeight = $state<number>();
 
-  const viewerImages = $derived(
+  const image = $derived(
     viewerUrl === undefined
-      ? []
-      : [
-          {
-            id: "image",
-            url: viewerUrl,
-            alt,
-            width: naturalWidth ?? width,
-            height: naturalHeight ?? height,
-            external: assetId === undefined,
-          },
-        ],
+      ? undefined
+      : {
+          src: viewerUrl,
+          alt,
+          width: width ?? 0,
+          height: height ?? 0,
+          external: assetId === undefined,
+        },
   );
-
-  let viewerOpen = $state(false);
-  let opener = $state<HTMLElement>();
-  let keyboard = $state(false);
 
   const onNaturalSize = (loadedWidth: number, loadedHeight: number) => {
     naturalWidth = loadedWidth;
     naturalHeight = loadedHeight;
   };
-
-  const openViewer = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-    opener = event.currentTarget;
-    keyboard = event.detail === 0;
-    viewerOpen = true;
-  };
 </script>
 
-{#if resolvedSrc !== undefined}
-  <div class="my-3">
-    <button
-      type="button"
-      aria-label={alt ? `View image: ${alt}` : "View image"}
-      class="focus-visible:ring-ring focus-visible:ring-offset-background mx-auto block w-fit max-w-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-      onclick={openViewer}
-    >
-      <StaticImage
-        src={resolvedSrc}
-        {title}
-        {alt}
-        {width}
-        {height}
-        {naturalWidth}
-        {naturalHeight}
-        {onNaturalSize}
-      />
-    </button>
-  </div>
-
-  <ImageLightbox images={viewerImages} bind:open={viewerOpen} {opener} {keyboard} />
-{/if}
+<ImageGallery>
+  {#snippet children(gallery)}
+    {#if resolvedSrc !== undefined}
+      <div class="my-3">
+        <button
+          type="button"
+          aria-label={alt ? `View image: ${alt}` : "View image"}
+          class="focus-visible:ring-ring focus-visible:ring-offset-background mx-auto block w-fit max-w-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+          {@attach gallery.attach(() => image)}
+        >
+          <StaticImage
+            src={resolvedSrc}
+            {title}
+            {alt}
+            {width}
+            {height}
+            {naturalWidth}
+            {naturalHeight}
+            {onNaturalSize}
+          />
+        </button>
+      </div>
+    {/if}
+  {/snippet}
+</ImageGallery>

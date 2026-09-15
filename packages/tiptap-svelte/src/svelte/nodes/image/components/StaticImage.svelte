@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
   import Info from "@lucide/svelte/icons/info";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import { untrack } from "svelte";
@@ -23,6 +24,7 @@
     naturalWidth?: number | null;
     naturalHeight?: number | null;
     onNaturalSize?: (width: number, height: number) => void;
+    attachment?: Attachment<HTMLElement>;
   }
 
   const {
@@ -36,6 +38,7 @@
     naturalWidth,
     naturalHeight,
     onNaturalSize,
+    attachment,
   }: Props = $props();
 
   const imageWidth = $derived(Math.round(width ?? 0) || naturalWidth || MIN_IMAGE_WIDTH);
@@ -63,7 +66,7 @@
   };
 </script>
 
-<div class="flex justify-center">
+<div class="flex justify-center" {@attach attachment}>
   <div
     class="tiptap-image relative object-contain"
     contenteditable="false"

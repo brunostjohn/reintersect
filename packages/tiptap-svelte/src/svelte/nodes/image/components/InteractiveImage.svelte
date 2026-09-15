@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
   import type { ImageAttributes } from "#svelte/nodes/image/gallery/types.ts";
   import Info from "@lucide/svelte/icons/info";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
@@ -17,7 +18,7 @@
     naturalWidth?: number;
     naturalHeight?: number;
     onNaturalSize?: (width: number, height: number) => void;
-    onView: (event: MouseEvent) => void;
+    attachment?: Attachment<HTMLElement>;
   }
 
   const {
@@ -31,7 +32,7 @@
     naturalWidth,
     naturalHeight,
     onNaturalSize,
-    onView,
+    attachment,
   }: Props = $props();
 
   const imageWidth = $derived(Math.round(width ?? 0) || naturalWidth || MIN_IMAGE_WIDTH);
@@ -93,7 +94,7 @@
       class="image-gallery-trigger block size-full rounded"
       aria-label={alt ? `View image: ${alt}` : "View image"}
       disabled={imageStatus === "loading"}
-      onclick={onView}
+      {@attach attachment}
     >
       <img
         src={imageSrc}

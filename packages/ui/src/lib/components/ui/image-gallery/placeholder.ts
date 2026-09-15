@@ -28,19 +28,6 @@ const canvasSource = (
   return canvas.toDataURL();
 };
 
-const loadedImagePlaceholder = (
-  thumbnail: HTMLImageElement,
-  dimensions: Pick<GalleryItem, "width" | "height">,
-) => {
-  try {
-    return canvasSource(dimensions, (context) =>
-      context.drawImage(thumbnail, 0, 0, dimensions.width, dimensions.height),
-    );
-  } catch {
-    return undefined;
-  }
-};
-
 const blurhashPlaceholder = (
   hash: string | null | undefined,
   dimensions: Pick<GalleryItem, "width" | "height">,
@@ -59,29 +46,15 @@ const blurhashPlaceholder = (
 export const galleryPlaceholder = (image: GalleryItem) => {
   const thumbnail = image.element.querySelector("img");
   const loaded = thumbnail?.complete && thumbnail.naturalWidth > 0;
-  const dimensions = placeholderDimensions(
-    loaded ? thumbnail.naturalWidth : image.width,
-    loaded ? thumbnail.naturalHeight : image.height,
-  );
-  const source = loaded
-    ? `image:${thumbnail.currentSrc || thumbnail.src}`
-    : `blurhash:${image.blurhash}`;
-  const signature = `${source}:${dimensions.width}x${dimensions.height}`;
+  if (loaded) return thumbnail.currentSrc || thumbnail.src;
+
+  const dimensions = placeholderDimensions(image.width, image.height);
+  const signature = `blurhash:${image.blurhash}:${dimensions.width}x${dimensions.height}`;
   const cached = placeholders.get(image.element);
   if (cached?.signature === signature) return cached.src;
 
-  const loadedSource = loaded ? loadedImagePlaceholder(thumbnail, dimensions) : undefined;
-  if (loadedSource) {
-    placeholders.set(image.element, { signature, src: loadedSource });
-    return loadedSource;
-  }
-
   const src = blurhashPlaceholder(image.blurhash, dimensions);
-  if (!src) {
-    const fallback = thumbnail?.currentSrc || thumbnail?.src;
-    if (loaded && fallback) placeholders.set(image.element, { signature, src: fallback });
-    return fallback;
-  }
+  if (!src) return thumbnail?.currentSrc || thumbnail?.src;
   placeholders.set(image.element, { signature, src });
   return src;
 };

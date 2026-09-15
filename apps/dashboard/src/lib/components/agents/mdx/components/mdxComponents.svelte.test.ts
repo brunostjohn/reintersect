@@ -324,6 +324,36 @@ describe("MdxGallery", () => {
     expect(screen.queryByLabelText("Scroll images left")).toBeNull();
   });
 
+  it("keeps an open viewer when thumbnails fail", async () => {
+    render(Harness, { content: GALLERY });
+
+    const first = await screen.findByAltText("Desk A");
+    const second = screen.getByAltText("Desk B");
+
+    await fireEvent.click(screen.getByLabelText("View image 1: Desk A"));
+
+    const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
+
+    await fireEvent.error(first);
+    await fireEvent.error(second);
+    await waitFor(() => expect(viewer.isConnected).toBe(true));
+    expect(viewer.textContent).toContain("1 / 2");
+  });
+
+  it("keeps failed thumbnails registered without making their placeholder clickable", async () => {
+    render(Harness, { content: GALLERY });
+
+    await fireEvent.error(await screen.findByAltText("Desk B"));
+    await fireEvent.click(screen.getByRole("img", { name: "Desk B" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await fireEvent.click(screen.getByLabelText("View image 1: Desk A"));
+
+    const viewer = await screen.findByRole("dialog", { name: "Image viewer" });
+
+    await waitFor(() => expect(viewer.textContent).toContain("1 / 2"));
+  });
+
   it("renders only the forward control when the strip overflows at the start", async () => {
     stubStripWidths(400, 800);
 
@@ -405,6 +435,23 @@ describe("MdxGallery", () => {
 });
 
 describe("MdxImage", () => {
+  it("uses intrinsic dimensions for inline layout after an image loads", async () => {
+    render(Harness, {
+      content: '<Image src="https://images.example/portrait.png" alt="Portrait" />',
+    });
+
+    const image = await screen.findByAltText("Portrait");
+
+    Object.defineProperties(image, {
+      naturalWidth: { value: 600 },
+      naturalHeight: { value: 1200 },
+    });
+    await fireEvent.load(image);
+
+    expect(image.getAttribute("width")).toBe("600");
+    expect(image.getAttribute("height")).toBe("1200");
+  });
+
   it("renders a single https image with reserved dimensions", async () => {
     render(Harness, {
       content:

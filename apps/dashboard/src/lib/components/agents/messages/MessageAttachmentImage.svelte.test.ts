@@ -26,7 +26,6 @@ describe("MessageAttachmentImage", () => {
   it("loads a distinct final URL instead of a cached provisional redirect", () => {
     render(MessageAttachmentImage, {
       view: { ...view, previewUrl: undefined },
-      onopen: vi.fn(),
       ondownload: vi.fn(),
     });
 
@@ -40,7 +39,6 @@ describe("MessageAttachmentImage", () => {
     const onsettled = vi.fn();
     const component = render(MessageAttachmentImage, {
       view,
-      onopen: vi.fn(),
       ondownload: vi.fn(),
       onsettled,
     });
@@ -59,7 +57,6 @@ describe("MessageAttachmentImage", () => {
     const onsettled = vi.fn();
     const component = render(MessageAttachmentImage, {
       view,
-      onopen: vi.fn(),
       ondownload: vi.fn(),
       onsettled,
     });
@@ -76,7 +73,7 @@ describe("MessageAttachmentImage", () => {
   it("retains its local preview when the final image fails to decode", async () => {
     HTMLImageElement.prototype.decode = () => Promise.reject(new Error("unavailable"));
     const onsettled = vi.fn();
-    render(MessageAttachmentImage, { view, onopen: vi.fn(), ondownload: vi.fn(), onsettled });
+    render(MessageAttachmentImage, { view, ondownload: vi.fn(), onsettled });
 
     await Promise.resolve();
     await Promise.resolve();
@@ -88,7 +85,6 @@ describe("MessageAttachmentImage", () => {
   it("does not carry an image error into a replacement source", async () => {
     const component = render(MessageAttachmentImage, {
       view: { ...view, downloadable: false },
-      onopen: vi.fn(),
       ondownload: vi.fn(),
     });
     await fireEvent.error(screen.getByAltText("image.png"));

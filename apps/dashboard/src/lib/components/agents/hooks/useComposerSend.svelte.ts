@@ -122,11 +122,11 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     const { chat, chatId } = inputs();
     const { mutation } = item;
     if (mutation.kind === "queue") {
-      void enqueueMutation.mutate(mutation.args);
+      void enqueueMutation.mutate($state.snapshot(mutation.args));
       return;
     }
     if (mutation.kind === "steer") {
-      void steerMutation.mutate(mutation.args);
+      void steerMutation.mutate($state.snapshot(mutation.args));
       return;
     }
     if (item.conversationId === (chatId ?? chat.id)) {
@@ -143,7 +143,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
         startedAt: item.startedAt,
       });
     }
-    void startMutation.mutate(mutation.args);
+    void startMutation.mutate($state.snapshot(mutation.args));
   };
 
   const retry = (id: string) => {

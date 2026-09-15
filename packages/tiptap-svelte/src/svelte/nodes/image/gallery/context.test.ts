@@ -15,8 +15,7 @@ const registerImage = (gallery: ImageGallery) => {
   const element = document.createElement("div");
   document.body.append(element);
   const image = { src: "https://example.com/image.png", alt: "Image", width: 1600, height: 1200 };
-  const registration = gallery.register(() => image);
-  const remove = registration.attach(element);
+  const remove = gallery.attach(() => image)(element);
   flushSync();
   return { element, image, remove };
 };
@@ -38,7 +37,7 @@ describe("document image galleries", () => {
     const element = document.createElement("div");
     const thumbnail = loadedThumbnail("https://example.com/image.png");
     element.append(thumbnail);
-    gallery.register(() => ({ src: thumbnail.src, width: 20, height: 10 })).attach(element);
+    gallery.attach(() => ({ src: thumbnail.src, width: 20, height: 10 }))(element);
 
     expect(gallery.images[0]).toMatchObject({ src: thumbnail.src, width: 800, height: 600 });
   });
@@ -61,7 +60,7 @@ describe("document image galleries", () => {
     const element = document.createElement("div");
     const thumbnail = loadedThumbnail("https://example.com/image.png");
     element.append(thumbnail);
-    gallery.register(() => ({ src: sources.get("src"), width: 30, height: 20 })).attach(element);
+    gallery.attach(() => ({ src: sources.get("src"), width: 30, height: 20 }))(element);
     expect(gallery.images[0]).toMatchObject({ width: 800, height: 600 });
 
     sources.set("src", "https://example.com/replacement.png");
@@ -122,8 +121,8 @@ describe("document image galleries", () => {
     const second = document.createElement("div");
     document.body.append(first, second);
     const image = { src: "https://example.com/test.png", alt: "", width: 100, height: 100 };
-    gallery.register(() => image).attach(second);
-    gallery.register(() => image).attach(first);
+    gallery.attach(() => image)(second);
+    gallery.attach(() => image)(first);
     expect(gallery.images.map((item) => item.element)).toEqual([first, second]);
   });
 
@@ -138,9 +137,9 @@ describe("document image galleries", () => {
     const oldElement = document.createElement("div");
     const replacementElement = document.createElement("div");
     document.body.append(oldElement, replacementElement);
-    const registration = gallery.register(image);
-    const removeOld = registration.attach(oldElement);
-    registration.attach(replacementElement);
+    const registration = gallery.attach(image);
+    const removeOld = registration(oldElement);
+    registration(replacementElement);
     removeOld();
     flushSync();
     expect(gallery.images[0]?.element).toBe(replacementElement);

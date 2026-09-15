@@ -87,12 +87,12 @@
     }
   };
 
-  const galleryImage = gallery?.register(() => node.attrs);
+  const galleryAttachment = gallery?.attach(() => node.attrs, { openOnClick: false });
 
   const attachGalleryGesture = (element: HTMLImageElement) =>
     attachImageGesture(element, {
       canOpen: () => selected && imageStatus === "loaded",
-      open: (event) => galleryImage?.open(event),
+      open: (event) => gallery?.open(event),
       focus: () => editor.view.focus(),
     });
 </script>
@@ -103,7 +103,7 @@
   class="relative flex justify-center text-center leading-none"
 >
   <div
-    {@attach galleryImage?.attach}
+    {@attach galleryAttachment}
     class="group/node-image relative rounded-md object-contain"
     style={`width: min(${imageLayout.preferredWidth}px, ${boundedContainerWidth}px, 100%); min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
@@ -161,7 +161,7 @@
 
           {#if imageStatus === "loaded"}
             <ActionWrapper>
-              <ActionButton tooltip="View image" onclick={(event) => galleryImage?.open(event)}>
+              <ActionButton tooltip="View image" onclick={(event) => gallery?.open(event)}>
                 <Scaling class="size-4" />
               </ActionButton>
             </ActionWrapper>
