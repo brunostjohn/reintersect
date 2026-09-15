@@ -67,7 +67,9 @@ for (const theme of ["light", "dark"] as const) {
     page,
     galleryPost,
   }) => {
-    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript((mode) => {
+      localStorage.setItem("mode-watcher-mode", mode);
+    }, theme);
     await galleryPost.navigateTo({ page });
 
     const opener = page.getByRole("button", { name: "View image: First image", exact: true });
