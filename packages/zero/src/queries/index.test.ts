@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CIRCLE_FEED_PAGE_SIZE, getInitialCircleFeedQuery } from "#queries/index";
+import {
+  CIRCLE_FEED_PAGE_SIZE,
+  getConversationEventPageQuery,
+  getInitialCircleFeedQuery,
+} from "#queries/index";
 
 describe("getInitialCircleFeedQuery", () => {
   it("includes the activity baseline in the canonical first-page arguments", () => {
@@ -15,6 +19,23 @@ describe("getInitialCircleFeedQuery", () => {
       sort: "activity",
       start: null,
       teamId: "team-1",
+    });
+  });
+});
+
+describe("conversation navigation query identity", () => {
+  it("preserves ordinary page argument identity and forwards explicit inclusion", () => {
+    const args = {
+      postId: "post",
+      teamId: "team",
+      dir: "forward" as const,
+      limit: 25,
+      start: { id: "event", sortPath: "event" },
+    };
+    expect(JSON.stringify(getConversationEventPageQuery(args).args)).toBe(JSON.stringify(args));
+    expect(getConversationEventPageQuery({ ...args, inclusive: true }).args).toEqual({
+      ...args,
+      inclusive: true,
     });
   });
 });

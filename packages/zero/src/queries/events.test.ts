@@ -8,11 +8,14 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_TEAM_ID,
   FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid, sortPathDepth } from "@reintersect/database/ulid";
+import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { eventQueries } from "#queries/events";
@@ -408,6 +411,450 @@ describe("events.conversationEvents", () => {
         expect(afterMention).toEqual([]);
         expect(afterMentionCursors).toEqual([]);
         expect(revokedById).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("events.replyReferences", () => {
+  it("requests only compact event references", () => {
+    const query = eventQueries.replyReferences.fn({
+      args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+      ctx: brunoCtx,
+    });
+    const { ast } = asQueryInternals(query);
+
+    expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual(["parent"]);
+  });
+
+  it.effect(
+    "returns ordered non-self reply references and excludes mentions",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const mentionId = deterministicUlid(Date.UTC(2030, 0, 6), "reference-mention");
+
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: mentionId,
+            kind: "postMentioned",
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            sortPath: mentionId,
+            sourcePostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            actorMemberId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const expected = yield* db.teamMessageBoardPostEvent.findMany({
+          where: {
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            kind: "reply",
+            reply: { authorId: { not: BRUNO_MEMBER_ID } },
+          },
+          select: { id: true, replyId: true, parentId: true, sortPath: true },
+          orderBy: { sortPath: "asc" },
+        });
+        const references = yield* runZQL(
+          eventQueries.replyReferences.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+
+        expect(references.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
+        expect(references.map(({ sortPath }) => sortPath)).toEqual(
+          expected.map(({ sortPath }) => sortPath),
+        );
+        expect(references.every(({ kind }) => kind === "reply")).toBe(true);
+        expect(references.every((reference) => !("reply" in reference))).toBe(true);
+        expect(references.some(({ id }) => id === mentionId)).toBe(false);
+
+        const ownReply = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: {
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            kind: "reply",
+            reply: { authorId: BRUNO_MEMBER_ID },
+          },
+          select: { id: true },
+        });
+        expect(references.some(({ id }) => id === ownReply.id)).toBe(false);
+
+        const child = references.find(({ parentId }) => parentId !== null);
+        expect(child).toBeDefined();
+        if (child === undefined) return;
+        expect(child.parent?.id).toBe(child.parentId);
+        expect(child.parent).not.toHaveProperty("reply");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "denies references for the wrong member, workspace, team, post, and disabled membership",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          select: { id: true },
+        });
+
+        const query = (
+          ctx: typeof brunoCtx,
+          postId = ALL_HANDS_DISCUSSION_POST_ID,
+          teamId = ALL_HANDS_TEAM_ID,
+        ) => runZQL(eventQueries.replyReferences.fn({ args: { postId, teamId }, ctx }));
+
+        expect(
+          yield* query({
+            memberId: sandboxMember.id,
+            orgId: SANDBOX_ORG_ID,
+            userId: BRUNO_USER_ID,
+          }),
+        ).toEqual([]);
+        expect(yield* query(brunoCtx, ALL_HANDS_DISCUSSION_POST_ID, FABIA_TEAM_ID)).toEqual([]);
+        expect(yield* query(brunoCtx, FABIA_ONLY_MENTION_VISUAL_POST_ID)).toEqual([]);
+
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { disabled: true },
+        });
+        expect(yield* query(brunoCtx)).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("events.parentReplyNeighbor", () => {
+  it("requests a compact event without related rows", () => {
+    const query = eventQueries.parentReplyNeighbor.fn({
+      args: {
+        postId: ALL_HANDS_DISCUSSION_POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
+        sortPath: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        direction: "next",
+      },
+      ctx: brunoCtx,
+    });
+    const { ast } = asQueryInternals(query);
+
+    expect(ast.related ?? []).toEqual([]);
+  });
+
+  it.effect(
+    "returns adjacent root replies in either direction, including own replies",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const roots = yield* db.teamMessageBoardPostEvent.findMany({
+          where: {
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            kind: "reply",
+            parentId: null,
+            replyId: { not: null },
+          },
+          select: {
+            id: true,
+            sortPath: true,
+            parentId: true,
+            reply: { select: { authorId: true } },
+          },
+          orderBy: { sortPath: "asc" },
+        });
+        const ownIndex = roots.findIndex(({ reply }) => reply?.authorId === BRUNO_MEMBER_ID);
+        expect(ownIndex).toBeGreaterThan(0);
+        expect(ownIndex).toBeLessThan(roots.length - 1);
+        const own = roots[ownIndex];
+        const previous = roots[ownIndex - 1];
+        const next = roots[ownIndex + 1];
+        if (own === undefined || previous === undefined || next === undefined) return;
+
+        const mentionId = deterministicUlid(Date.UTC(2030, 0, 7), "neighbor-mention");
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: mentionId,
+            kind: "postMentioned",
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            sortPath: `${previous.sortPath}Z`,
+            sourcePostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            actorMemberId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const query = (direction: "previous" | "next", anchor: string) =>
+          runZQL(
+            eventQueries.parentReplyNeighbor.fn({
+              args: {
+                postId: ALL_HANDS_DISCUSSION_POST_ID,
+                teamId: ALL_HANDS_TEAM_ID,
+                sortPath: anchor,
+                direction,
+              },
+              ctx: brunoCtx,
+            }),
+          );
+        const previousNeighbor = yield* query("previous", own.sortPath);
+        const nextNeighbor = yield* query("next", own.sortPath);
+        const ownFromPrevious = yield* query("next", previous.sortPath);
+        const ownFromNext = yield* query("previous", next.sortPath);
+
+        expect(previousNeighbor?.id).toBe(previous.id);
+        expect(nextNeighbor?.id).toBe(next.id);
+        expect(ownFromPrevious?.id).toBe(own.id);
+        expect(ownFromNext?.id).toBe(own.id);
+        expect(ownFromPrevious?.parentId).toBeNull();
+        expect(ownFromPrevious).not.toHaveProperty("reply");
+        expect(ownFromPrevious?.id).not.toBe(mentionId);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "denies neighbors for inaccessible post and team contexts",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const root = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: {
+            rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            kind: "reply",
+            parentId: null,
+            replyId: { not: null },
+          },
+          select: { sortPath: true },
+        });
+        const query = (postId: string, teamId: string, ctx: typeof brunoCtx) =>
+          runZQL(
+            eventQueries.parentReplyNeighbor.fn({
+              args: { postId, teamId, sortPath: root.sortPath, direction: "next" },
+              ctx,
+            }),
+          );
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          select: { id: true },
+        });
+
+        expect(yield* query(ALL_HANDS_DISCUSSION_POST_ID, FABIA_TEAM_ID, brunoCtx)).toBeUndefined();
+        expect(
+          yield* query(ALL_HANDS_DISCUSSION_POST_ID, ALL_HANDS_TEAM_ID, {
+            memberId: sandboxMember.id,
+            orgId: SANDBOX_ORG_ID,
+            userId: BRUNO_USER_ID,
+          }),
+        ).toBeUndefined();
+        expect(
+          yield* query(FABIA_ONLY_MENTION_VISUAL_POST_ID, ALL_HANDS_TEAM_ID, brunoCtx),
+        ).toBeUndefined();
+
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { disabled: true },
+        });
+        expect(
+          yield* query(ALL_HANDS_DISCUSSION_POST_ID, ALL_HANDS_TEAM_ID, brunoCtx),
+        ).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("events read watermarks", () => {
+  it.effect(
+    "returns only the current member's authorized post and thread watermarks",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const [brunoTeamMember, fabiaTeamMember] = yield* Effect.all([
+          db.teamMember.findUniqueOrThrow({
+            where: {
+              teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+            },
+          }),
+          db.teamMember.findUniqueOrThrow({
+            where: {
+              teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+            },
+          }),
+        ]);
+        const roots = yield* db.teamMessageBoardPostComment.findMany({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID, repliesToId: null },
+          select: { id: true },
+          orderBy: { id: "asc" },
+          take: 2,
+        });
+        const [firstRoot, secondRoot] = roots;
+        expect(firstRoot).toBeDefined();
+        expect(secondRoot).toBeDefined();
+        if (firstRoot === undefined || secondRoot === undefined) return;
+
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: "read-watermark-post-bruno",
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: brunoTeamMember.id,
+            lastSeenReplyId: firstRoot.id,
+            lastSeenReplyTime: new Date("2030-01-01T00:00:00.000Z"),
+          },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: "read-watermark-post-fabia",
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: fabiaTeamMember.id,
+            lastSeenReplyId: secondRoot.id,
+            lastSeenReplyTime: new Date("2030-01-02T00:00:00.000Z"),
+          },
+        });
+        yield* db.teamMessageBoardPostCommentThreadSubscriber.createMany({
+          data: [
+            {
+              id: "read-watermark-thread-bruno-a",
+              commentId: firstRoot.id,
+              teamMemberId: brunoTeamMember.id,
+              lastSeenSubreplyId: firstRoot.id,
+              lastSeenSubreplyTime: new Date("2030-01-01T00:00:00.000Z"),
+            },
+            {
+              id: "read-watermark-thread-bruno-b",
+              commentId: secondRoot.id,
+              teamMemberId: brunoTeamMember.id,
+            },
+            {
+              id: "read-watermark-thread-fabia",
+              commentId: firstRoot.id,
+              teamMemberId: fabiaTeamMember.id,
+            },
+          ],
+        });
+
+        const post = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+        const threads = yield* runZQL(
+          eventQueries.threadReadWatermarks.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+
+        expect(post).toMatchObject({
+          id: "read-watermark-post-bruno",
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          teamMemberId: brunoTeamMember.id,
+          lastSeenReplyId: firstRoot.id,
+        });
+        expect(threads.map(({ id }) => id)).toEqual([
+          "read-watermark-thread-bruno-a",
+          "read-watermark-thread-bruno-b",
+        ]);
+        expect(threads.every(({ teamMemberId }) => teamMemberId === brunoTeamMember.id)).toBe(true);
+
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          select: { id: true },
+        });
+        const wrongWorkspace = {
+          memberId: sandboxMember.id,
+          orgId: SANDBOX_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+        const wrongMember = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+          }),
+        );
+        const wrongTeam = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: FABIA_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+        const wrongPost = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: FABIA_ONLY_MENTION_VISUAL_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+        const foreignPost = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: wrongWorkspace,
+          }),
+        );
+        expect(wrongMember?.id).toBe("read-watermark-post-fabia");
+        expect(wrongMember?.id).not.toBe(post?.id);
+        expect(wrongTeam).toBeUndefined();
+        expect(wrongPost).toBeUndefined();
+        expect(foreignPost).toBeUndefined();
+
+        yield* Effect.forEach(
+          [
+            {
+              args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: FABIA_TEAM_ID },
+              ctx: brunoCtx,
+            },
+            {
+              args: { postId: FABIA_ONLY_MENTION_VISUAL_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+              ctx: brunoCtx,
+            },
+            {
+              args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+              ctx: wrongWorkspace,
+            },
+            {
+              args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+              ctx: { ...brunoCtx, userId: FABIA_USER_ID },
+            },
+            {
+              args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+              ctx: { ...brunoCtx, orgId: SANDBOX_ORG_ID },
+            },
+          ],
+          (input) =>
+            Effect.gen(function* () {
+              const deniedPost = yield* runZQL(eventQueries.postReadWatermark.fn(input));
+              const deniedThreads = yield* runZQL(eventQueries.threadReadWatermarks.fn(input));
+              expect(deniedPost).toBeUndefined();
+              expect(deniedThreads).toEqual([]);
+            }),
+        );
+
+        yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+        const deactivatedInput = {
+          args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+          ctx: brunoCtx,
+        };
+        expect(yield* runZQL(eventQueries.postReadWatermark.fn(deactivatedInput))).toBeUndefined();
+        expect(yield* runZQL(eventQueries.threadReadWatermarks.fn(deactivatedInput))).toEqual([]);
+        yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: false } });
+
+        yield* db.teamMember.update({
+          where: { id: brunoTeamMember.id },
+          data: { disabled: true },
+        });
+        const disabledPost = yield* runZQL(
+          eventQueries.postReadWatermark.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+        const disabledThreads = yield* runZQL(
+          eventQueries.threadReadWatermarks.fn({
+            args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoCtx,
+          }),
+        );
+        expect(disabledPost).toBeUndefined();
+        expect(disabledThreads).toEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

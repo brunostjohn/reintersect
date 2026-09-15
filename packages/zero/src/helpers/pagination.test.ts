@@ -38,7 +38,7 @@ describe("paginate start cursor", () => {
       const firstPage = yield* queryPage(5, null);
       expect(firstPage).toHaveLength(5);
 
-      const anchor = firstPage[4];
+      const [, , , , anchor] = firstPage;
       const secondPage = yield* queryPage(5, { id: anchor.id, sortPath: anchor.sortPath });
 
       expect(secondPage).toHaveLength(5);
@@ -51,6 +51,28 @@ describe("paginate start cursor", () => {
       expect([...firstPage, ...secondPage].map(({ id }) => id)).toEqual(
         contiguous.map(({ id }) => id),
       );
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+  it.effect("includes the destination row when navigation supplies its cursor", () =>
+    Effect.gen(function* () {
+      const firstPage = yield* queryPage(5, null);
+      const [, , , , anchor] = firstPage;
+      const page = yield* runZQL(
+        eventQueries.conversationEvents.fn({
+          args: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            limit: 5,
+            dir: "forward",
+            start: { id: anchor.id, sortPath: anchor.sortPath },
+            inclusive: true,
+          },
+          ctx: brunoCtx,
+        }),
+      );
+      expect(page).toHaveLength(5);
+      expect(page[0].id).toBe(anchor.id);
+      expect(page[0].reply).toBeDefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

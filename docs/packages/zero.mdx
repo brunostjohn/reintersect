@@ -29,6 +29,12 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 
 The `./test` and `./mutations` entrypoints re-export those two types so they activate the augmentation on their own. A consumer that reaches only one of those subpaths would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`, followed by an `unknown` mutator `ctx` in every mutation module. `apps/landing` reaches `./mutations` transitively through `@reintersect/background-jobs`.
 
+## Open-post unread reply queries
+
+`events.replyReferences({ postId, teamId })` synchronizes reply event metadata and parent event references for one accessible post. It excludes the current member's replies and mention events, and never hydrates comment bodies. The event ULID encodes creation time; the parent event supplies the root reply ID.
+
+`events.postReadWatermark` and `events.threadReadWatermarks` read the current active member's post and thread watermarks for the same authorized post. `events.parentReplyNeighbor` resolves the previous or next root reply relative to a sort path, including replies authored by the viewer.
+
 ## Source layout
 
 | Path | Contents |

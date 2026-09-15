@@ -56,6 +56,7 @@ const toStartRow = (start: NonNullable<PaginationCursor>) =>
   );
 
 interface PaginateOptions {
+  inclusive?: boolean;
   limit: number;
   dir: PaginationDir;
   start?: PaginationCursor;
@@ -132,7 +133,7 @@ export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>
   const limited = query.orderBy(orderBy, order).limit(limit);
 
   if (start?.id) {
-    return limited.start(toStartRow(start)) as Q;
+    return limited.start(toStartRow(start), { inclusive: args.inclusive ?? false }) as Q;
   }
 
   return limited as Q;

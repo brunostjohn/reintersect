@@ -56,8 +56,16 @@ export const getConversationEventPageQuery = ({
   dir,
   limit,
   start,
+  inclusive,
 }: ConversationEventPageQueryOptions): ConversationEventPageQueryResult =>
-  queries.events.conversationEvents({ postId, teamId, dir, limit, start });
+  queries.events.conversationEvents({
+    postId,
+    teamId,
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
 
 type AgentConversationEventPageQuery = typeof queries.ai.conversationEvents;
 type AgentConversationEventPageQueryOptions = Parameters<AgentConversationEventPageQuery>[0];

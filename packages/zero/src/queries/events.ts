@@ -7,6 +7,7 @@ import {
   executeConversationsChip,
   hasAccessToTeam,
   inAccessibleTeamBySession,
+  isTeamMemberFull,
   myCommentSub,
   myPostSub,
   paginate,
@@ -38,7 +39,85 @@ const withVisibleEventKinds =
       ),
     );
 
+interface AccessiblePostOptions {
+  ctx: SessionCtx;
+  postId: string;
+  teamId: string;
+}
+
+const accessibleTeamMember =
+  (ctx: SessionCtx, teamId: string) =>
+  <T extends Query<"teamMember", LiveSchema>>(query: T) =>
+    isTeamMemberFull(ctx)(query.where("teamId", "=", teamId));
+
+const accessibleScalarPost =
+  ({ ctx, postId, teamId }: AccessiblePostOptions) =>
+  <T extends Query<"teamMessageBoardPost", LiveSchema>>(query: T) =>
+    query
+      .where("id", "=", postId)
+      .whereExists(
+        "team",
+        (team) =>
+          team
+            .where("id", "=", teamId)
+            .whereExists("teamMembers", accessibleTeamMember(ctx, teamId), { scalar: true }),
+        { scalar: true },
+      );
+
 export const eventQueries = {
+  replyReferences: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
+    ({ args: { postId, teamId }, ctx }) =>
+      builder.teamMessageBoardPostEvent
+        .where("rootPostId", "=", postId)
+        .where("kind", "=", "reply")
+        .whereExists("reply", (reply) => reply.where("authorId", "!=", ctx.memberId))
+        .whereExists("rootPost", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true })
+        .related("parent")
+        .orderBy("sortPath", "asc"),
+  ),
+  parentReplyNeighbor: defineQuery(
+    Schema.Struct({
+      postId: Schema.String,
+      teamId: Schema.String,
+      sortPath: Schema.String,
+      direction: Schema.Literal("previous", "next"),
+    }),
+    ({ args: { postId, teamId, sortPath, direction }, ctx }) => {
+      const rootReplies = builder.teamMessageBoardPostEvent
+        .where("rootPostId", "=", postId)
+        .where("kind", "=", "reply")
+        .where("parentId", "IS", null)
+        .whereExists("reply")
+        .whereExists("rootPost", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true });
+      const operator = direction === "previous" ? "<" : ">";
+      const order = direction === "previous" ? "desc" : "asc";
+
+      return rootReplies.where("sortPath", operator, sortPath).orderBy("sortPath", order).one();
+    },
+  ),
+  postReadWatermark: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
+    ({ args: { postId, teamId }, ctx }) =>
+      builder.teamMessageBoardPostSubscriber
+        .where("postId", "=", postId)
+        .whereExists("post", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true })
+        .whereExists("teamMember", accessibleTeamMember(ctx, teamId), { scalar: true })
+        .one(),
+  ),
+  threadReadWatermarks: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
+    ({ args: { postId, teamId }, ctx }) =>
+      builder.teamMessageBoardPostCommentThreadSubscriber
+        .whereExists("comment", (comment) =>
+          comment
+            .where("postId", "=", postId)
+            .whereExists("post", accessibleScalarPost({ ctx, postId, teamId }), {
+              scalar: true,
+            }),
+        )
+        .whereExists("teamMember", accessibleTeamMember(ctx, teamId), { scalar: true }),
+  ),
   conversationEventCursors: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
     ({ args: { limit, start, dir, postId, teamId }, ctx }) =>
@@ -69,8 +148,12 @@ export const eventQueries = {
       ),
   ),
   conversationEvents: defineQuery(
-    Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
-    ({ args: { limit, start, dir, postId, teamId }, ctx }) =>
+    Schema.Struct({
+      postId: Schema.String,
+      teamId: Schema.String,
+      inclusive: Schema.optional(Schema.Boolean),
+    }).pipe(WithPagination()),
+    ({ args: { limit, start, dir, postId, teamId, inclusive }, ctx }) =>
       paginate(
         withVisibleEventKinds(ctx)(
           builder.teamMessageBoardPostEvent.whereExists(
@@ -91,7 +174,7 @@ export const eventQueries = {
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
           .related("actorMember", (q) => q.related("user")),
-        { limit, dir, start, orderBy: "sortPath" },
+        { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
   ),
   circleFeed: defineQuery(
