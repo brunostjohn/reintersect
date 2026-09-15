@@ -44,7 +44,7 @@
 <!-- Must precede <Toaster />: ModeWatcher assigns darkClassNames when it is created, and
      Sonner reads mode.current, whose getter performs the class write. Created in the other
      order, the first read runs while the class list is still empty. -->
-<ModeWatcher defaultMode="system" disableHeadScriptInjection />
+<ModeWatcher defaultMode="dark" disableHeadScriptInjection />
 <Head />
 <Toaster />
 <UpdatePlease />
