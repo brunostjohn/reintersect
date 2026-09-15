@@ -12,9 +12,14 @@ export interface RowVisibilityOptions {
   threshold?: number;
 }
 
+interface VisibilityRegistration {
+  callback: RowVisibilityCallback;
+  token: symbol;
+}
+
 interface PooledObserver {
   observer: IntersectionObserver;
-  callbacks: Map<Element, RowVisibilityCallback>;
+  callbacks: Map<Element, VisibilityRegistration>;
   root: Element | null;
   rootMargin: string;
   threshold: number;
@@ -23,11 +28,21 @@ interface PooledObserver {
 export class RowVisibility {
   #defaultRootMargin: string;
   #getRoot: () => Element | null;
+  #getViewportInsets: () => { top: number; bottom: number };
   #pools = new Map<string, PooledObserver>();
 
-  constructor(defaultRootMargin: string, getRoot: () => Element | null = () => null) {
+  constructor(
+    defaultRootMargin: string,
+    getRoot: () => Element | null = () => null,
+    getViewportInsets = () => ({ top: 0, bottom: 0 }),
+  ) {
     this.#defaultRootMargin = defaultRootMargin;
     this.#getRoot = getRoot;
+    this.#getViewportInsets = getViewportInsets;
+  }
+
+  get viewportInsets() {
+    return this.#getViewportInsets();
   }
 
   get root() {
@@ -40,15 +55,15 @@ export class RowVisibility {
     const existing = this.#pools.get(key);
     if (existing?.root === root) return existing;
 
-    const callbacks = existing?.callbacks ?? new Map<Element, RowVisibilityCallback>();
+    const callbacks = existing?.callbacks ?? new Map<Element, VisibilityRegistration>();
     existing?.observer.disconnect();
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          callbacks.get(entry.target)?.(
-            entry.isIntersecting && entry.intersectionRatio >= threshold,
-          );
+          const visible =
+            entry.isIntersecting && (threshold === 0 || entry.intersectionRatio >= threshold);
+          callbacks.get(entry.target)?.callback(visible);
         }
       },
       { root, rootMargin, threshold },
@@ -71,26 +86,34 @@ export class RowVisibility {
   observe(target: Element, onChange: RowVisibilityCallback, options?: RowVisibilityOptions) {
     const rootMargin = options?.rootMargin ?? this.#defaultRootMargin;
     const threshold = options?.threshold ?? 0;
+    const key = `${rootMargin}|${threshold}`;
     const pool = this.#pool(rootMargin, threshold);
+    const token = Symbol();
 
-    pool.callbacks.set(target, onChange);
+    pool.callbacks.set(target, { callback: onChange, token });
     pool.observer.observe(target);
 
     return () => {
-      const key = `${rootMargin}|${threshold}`;
-      const current = this.#pools.get(key) ?? pool;
-      pool.callbacks.delete(target);
-      current.observer.unobserve(target);
-      if (pool.callbacks.size === 0) {
-        current.observer.disconnect();
-        this.#pools.delete(key);
-      }
+      const current = this.#pools.get(key);
+      const active = current?.callbacks.get(target)?.token === token ? current : pool;
+      if (active.callbacks.get(target)?.token !== token) return;
+
+      active.callbacks.delete(target);
+      active.observer.unobserve(target);
+      if (active.callbacks.size > 0) return;
+
+      active.observer.disconnect();
+      if (this.#pools.get(key) === active) this.#pools.delete(key);
     };
   }
 }
 
-export const provideRowVisibility = (rootMargin: string, getRoot?: () => Element | null) => {
-  const visibility = new RowVisibility(rootMargin, getRoot);
+export const provideRowVisibility = (
+  rootMargin: string,
+  getRoot?: () => Element | null,
+  getViewportInsets?: () => { top: number; bottom: number },
+) => {
+  const visibility = new RowVisibility(rootMargin, getRoot, getViewportInsets);
   if (getRoot) {
     $effect.pre(() => {
       getRoot();

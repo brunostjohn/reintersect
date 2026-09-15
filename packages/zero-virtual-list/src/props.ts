@@ -42,6 +42,7 @@ export interface PageQueryOptions<TStartRow> {
   limit: number;
   start: TStartRow | null;
   dir: PageDir;
+  inclusive?: boolean;
 }
 
 export type GetPageQuery<TRow, TStartRow> = (
@@ -64,10 +65,17 @@ export interface RowRefreshOptions {
   allowInsert?: boolean;
 }
 
-export interface ZeroVirtualListController<TRow> {
+export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   applyPendingStructuralChanges(): void;
   scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
   scrollToEnd(): void;
+  navigateToKey(key: RowKey, start?: TStartRow): void;
+  navigateToEnd(): void;
+  readonly navigationPending: boolean;
+  readonly navigationFailed: boolean;
+  readonly navigationInteraction: number;
+  readonly viewportPosition: "before" | "inside" | "after" | null;
+  readonly viewportInsets: { top: number; bottom: number };
   remove(keys: readonly RowKey[]): void;
   refresh(key: RowKey, options?: RowRefreshOptions): void;
   readonly loadedRows: readonly TRow[];
@@ -77,6 +85,7 @@ export interface ZeroVirtualListController<TRow> {
   readonly total: number;
   readonly provenStart: boolean;
   readonly provenEnd: boolean;
+  readonly viewportRows: { first: TRow; last: TRow; center: TRow } | null;
 }
 
 export interface OverlayGeometry {
@@ -99,6 +108,8 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   pageSize?: number;
   itemSize: number;
   overscan?: number;
+  viewportInsetTop?: number;
+  viewportInsetBottom?: number;
 
   permalinkID?: string | null;
   historyKey?: string;
@@ -106,7 +117,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   followMotion?: FollowMotion;
   stationaryReader?: boolean;
 
-  controller?: ZeroVirtualListController<TRow>;
+  controller?: ZeroVirtualListController<TRow, NoInfer<TStartRow>>;
   class?: string;
 
   children: Snippet<

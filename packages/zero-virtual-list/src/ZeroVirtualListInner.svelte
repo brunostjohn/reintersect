@@ -19,6 +19,7 @@
   import { EndFollow } from "./endFollow.svelte";
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
+  import { navigationOffset } from "./navigationOffset";
   import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
@@ -51,6 +52,8 @@
     pageSize,
     itemSize,
     overscan,
+    viewportInsetTop = 0,
+    viewportInsetBottom = 0,
     permalinkID,
     historyKey,
     initialAnchor,
@@ -71,6 +74,24 @@
   }: ZeroVirtualListInnerProps<TRow, TStartRow> = $props();
 
   let listElement = $state<HTMLElement | null>(null);
+  let navigationTarget = $state<RowKey | null>(null);
+  let navigationHighlight = $state<{ key: RowKey } | null>(null);
+  let hasNavigated = $state(false);
+  $effect(() => {
+    const request = navigationHighlight;
+    if (request === null) return;
+
+    const frame = requestAnimationFrame(() => {
+      navigationTarget = request.key;
+    });
+    const timeout = setTimeout(() => {
+      navigationTarget = null;
+    }, 2500);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
+  });
 
   const contextHash = $derived(JSON.stringify(canonicalJson(listContextParams ?? null)));
   const NO_TAIL: readonly TRow[] = [];
@@ -150,6 +171,9 @@
   });
 
   const sizeOfIndex = (index: number) => {
+    const measured = virtualizer.items.find((item) => item.index === index);
+    if (measured !== undefined) return measured.size;
+
     const start = virtualizer.startOfIndex(index);
     const next = virtualizer.startOfIndex(index + 1);
     if (start === null || next === null) return itemSize;
@@ -159,12 +183,15 @@
 
   const centerTargetOf = (index: number) => {
     const start = virtualizer.startOfIndex(index);
-    if (start === null) return null;
-
-    return viewport.centerOffset({
-      targetTop: start - viewport.scrollMargin,
-      targetHeight: sizeOfIndex(index),
-      totalSize: virtualizer.totalSize,
+    const scroller = getScrollElement();
+    if (start === null || scroller === null) return null;
+    return navigationOffset({
+      rowStart: start,
+      rowHeight: sizeOfIndex(index),
+      viewportHeight: scroller.clientHeight,
+      scrollHeight: scroller.scrollHeight,
+      insetTop: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
+      insetBottom: Math.max(viewport.scrollPaddingEnd, viewportInsetBottom),
     });
   };
 
@@ -207,7 +234,103 @@
     lander,
     centerTargetOf,
     offsetTargetOf,
+    toStartRow,
+    getPageQuery: () => getPageQuery,
+    listDir: () => listDir ?? "backward",
+    pageSize: () => pageSize ?? DEFAULT_PAGE_SIZE,
+    getScrollElement,
+    cancelLanding: () => lander.cancel(),
+    landEnd: () => {
+      target.abandon();
+      flushSync();
+      lander.land({
+        target: () => {
+          const scroller = getScrollElement();
+          return scroller === null
+            ? null
+            : Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        },
+      });
+    },
+    land: (key) => {
+      target.abandon();
+      navigationTarget = null;
+      navigationHighlight = { key };
+      hasNavigated = true;
+      flushSync();
+      const targetOf = () => {
+        const index = composite.indexOfKey(key);
+        if (index === undefined) return null;
+
+        return centerTargetOf(index);
+      };
+      const scroller = getScrollElement();
+      const offset = targetOf();
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (smooth && scroller !== null && offset !== null) {
+        const distance = offset - scroller.scrollTop;
+        if (Math.abs(distance) > scroller.clientHeight * 2) {
+          recordedScrollTo({
+            ledger: virtualizer.ledger,
+            element: scroller,
+            target: offset - Math.sign(distance) * Math.min(96, scroller.clientHeight * 0.15),
+          });
+        }
+      }
+      lander.land({ target: targetOf, smooth });
+    },
   });
+  $effect(() => {
+    void permalinkID;
+    untrack(() => {
+      navigationTarget = null;
+      navigationHighlight = null;
+      hasNavigated = false;
+    });
+  });
+
+  const viewportInsets = () => ({
+    top: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
+    bottom: Math.max(viewport.scrollPaddingEnd, viewportInsetBottom),
+  });
+  const viewportRows = () => {
+    if (target.veiled) return null;
+
+    const { range } = virtualizer;
+    const scroller = virtualizer.scrollElement;
+    if (range === null || scroller === null) return null;
+
+    const top = virtualizer.scrollOffset + viewportInsets().top;
+    const bottom = virtualizer.scrollOffset + scroller.clientHeight - viewportInsets().bottom;
+    if (top >= bottom) return null;
+
+    const visibleItems = virtualizer.items.filter(
+      (item) =>
+        item.index >= range.startIndex &&
+        item.index <= range.endIndex &&
+        item.end > top &&
+        item.start < bottom,
+    );
+    const [firstItem] = visibleItems;
+    const lastItem = visibleItems.at(-1);
+    if (firstItem === undefined || lastItem === undefined) return null;
+
+    const first = composite.at(firstItem.index);
+    const last = composite.at(lastItem.index);
+    if (first === undefined || last === undefined) return null;
+
+    const middle = (top + bottom) / 2;
+    const centered = visibleItems.reduce(
+      (best, item) =>
+        Math.abs((item.start + item.end) / 2 - middle) <
+        Math.abs((best.start + best.end) / 2 - middle)
+          ? item
+          : best,
+      firstItem,
+    );
+    const center = composite.at(centered.index) ?? first;
+    return { first, last, center };
+  };
 
   const composerPinHasAuthority = () => {
     const { heldKey } = composerAnchor;
@@ -324,6 +447,31 @@
         options?.align === undefined ? {} : { align: options.align },
       ),
     scrollToEnd,
+    navigateToKey: (key: RowKey, start?: TStartRow) => target.navigate(key, start),
+    navigateToEnd: () => target.navigateToEnd(),
+    get navigationPending() {
+      return target.navigationPending;
+    },
+    get navigationFailed() {
+      return target.failed;
+    },
+    get navigationInteraction() {
+      return target.interaction;
+    },
+    get viewportInsets() {
+      return viewportInsets();
+    },
+    get viewportPosition() {
+      const scroller = virtualizer.scrollElement;
+      const first = virtualizer.startOfIndex(0);
+      const last = virtualizer.startOfIndex(composite.length - 1);
+      if (scroller === null || first === null || last === null || target.veiled) return null;
+      const top = virtualizer.scrollOffset + viewportInsets().top;
+      const bottom = virtualizer.scrollOffset + scroller.clientHeight - viewportInsets().bottom;
+      if (bottom <= first) return "before";
+      if (top >= last + sizeOfIndex(composite.length - 1)) return "after";
+      return "inside";
+    },
     remove: (keys: readonly RowKey[]) => rowSync.remove(keys),
     refresh: (key: RowKey, options?: RowRefreshOptions) => rowSync.refresh(key, options),
     get loadedRows() {
@@ -346,6 +494,9 @@
     },
     get provenEnd() {
       return run.provenEnd;
+    },
+    get viewportRows() {
+      return viewportRows();
     },
   };
 
@@ -373,7 +524,7 @@
     parkMutate: clampedMutate,
   });
   provideRowUpgrades(() => target.veiled || scrollCalm.calm);
-  provideRowVisibility(ROW_INTERACTIVE_OVERSCAN, () => getScrollElement());
+  provideRowVisibility(ROW_INTERACTIVE_OVERSCAN, () => getScrollElement(), viewportInsets);
 
   $effect(() => {
     void run.rows;
@@ -444,7 +595,7 @@
 
   const isPermalinkTarget = (key: RowKey) => {
     const { targetKey } = target;
-    return targetKey !== null && String(key) === String(targetKey);
+    return !hasNavigated && targetKey !== null && String(key) === String(targetKey);
   };
 
   const overlayItemOf = (key: RowKey) =>
@@ -531,6 +682,7 @@
         <div
           data-vrow-index={item.index}
           data-vrow-key={String(item.key)}
+          data-navigation-target={navigationTarget === getRowKey(row) ? "" : undefined}
           data-permalink-target={isPermalinkTarget(getRowKey(row)) ? "" : undefined}
           style:position="absolute"
           style:top="{item.start - viewport.scrollMargin - virtualizer.pendingShift}px"

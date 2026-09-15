@@ -1,18 +1,14 @@
 import type { HistorySeed } from "./history.svelte";
 import type { Lander } from "./lander";
-import type { GetSingleQuery } from "./props";
-import type { RowRun } from "./run.svelte";
-import type { RowKey } from "./types";
+import type { ListDir, QueryResult } from "./props";
+import type { NavigationOptions, RowKey } from "./types";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { untrack } from "svelte";
 
-export interface TargetFlowOptions<TRow, TStartRow> {
-  run: RowRun<TRow>;
-  keyOf: (row: TRow) => RowKey;
-  getSingleQuery: () => GetSingleQuery<TRow>;
+export interface TargetFlowOptions<TRow, TStartRow> extends NavigationOptions<TRow, TStartRow> {
   permalinkID: () => string | null | undefined;
   initialSeed: HistorySeed<TStartRow> | null;
-  lander: Lander;
+  lander: Pick<Lander, "land" | "cancel">;
   centerTargetOf: (index: number) => number | null;
   offsetTargetOf: (index: number, offset: number) => number | null;
 }
@@ -20,15 +16,24 @@ export interface TargetFlowOptions<TRow, TStartRow> {
 export const UNVEIL_STABLE_FRAMES = 6;
 export const TARGET_RESOLVE_TIMEOUT_MS = 10_000;
 
-interface PendingTarget {
-  kind: "permalink" | "restore";
-  id: string;
-  offset: number;
+type PendingTarget<TStartRow> =
+  | { kind: "end" }
+  | { kind: "row"; key: RowKey; id: string; start?: TStartRow }
+  | { kind: "permalink" | "restore"; id: string; offset: number; start?: never; key?: never };
+
+interface DestinationWindow<TRow, TStartRow> {
+  pending: Exclude<PendingTarget<TStartRow>, { kind: "end" }>;
+  backward: readonly TRow[];
+  forward: readonly TRow[];
+  row: TRow | null;
+  limit: number;
 }
 
 export class TargetFlow<TRow, TStartRow> {
   readonly #options: TargetFlowOptions<TRow, TStartRow>;
-  #pending = $state<PendingTarget | null>(null);
+  #pending = $state<PendingTarget<TStartRow> | null>(null);
+  #failed = $state(false);
+  #interaction = $state(0);
   #missing = $state<string | null>(null);
   #targetKey = $state<RowKey | null>(null);
   #bracketOrigin = $state<RowKey | null>(null);
@@ -67,49 +72,150 @@ export class TargetFlow<TRow, TStartRow> {
       return () => options.lander.cancel();
     });
 
-    const built = $derived.by(() => {
+    const singleBuilt = $derived.by(() => {
       const pending = this.#pending;
-      if (pending === null) return null;
-
-      return options.getSingleQuery()({ id: pending.id });
+      return pending !== null && pending.kind !== "end" && pending.start === undefined
+        ? options.getSingleQuery()({ id: pending.id })
+        : null;
     });
-    const query = useZeroQuery(
-      () => (built === null || built.options?.enabled === false ? undefined : built.query),
-      () => (built?.options?.ttl === undefined ? {} : { ttl: built.options.ttl }),
+    const single = this.#bind(() => singleBuilt);
+    const row = $derived(
+      singleBuilt !== null && !single.stale && single.details?.type === "complete"
+        ? ((single.current ?? null) as TRow | null)
+        : null,
     );
+    const singleMissing = $derived(
+      singleBuilt !== null && !single.stale && single.details?.type === "complete" && row === null,
+    );
+    const loadedRouteRow = $derived(
+      this.#pending?.kind !== "row" && row !== null && options.run.hasKey(options.keyOf(row))
+        ? row
+        : null,
+    );
+    const start = $derived.by(() => {
+      if (this.#pending?.kind === "row" && this.#pending.start !== undefined)
+        return this.#pending.start;
+      return row === null ? null : options.toStartRow(row);
+    });
+    const limit = $derived(Math.max(2, Math.ceil(options.pageSize() / 2)));
+    const page = (dir: ListDir) => {
+      const built = $derived(
+        this.#pending === null ||
+          this.#pending.kind === "end" ||
+          start === null ||
+          loadedRouteRow !== null
+          ? null
+          : options.getPageQuery()({
+              start,
+              limit,
+              dir,
+              ...(this.#pending.start !== undefined && dir === "forward"
+                ? { inclusive: true }
+                : {}),
+            }),
+      );
+      return this.#bind(() => built);
+    };
+    const before = page("backward");
+    const after = page("forward");
+    const endBuilt = $derived.by(() => {
+      const pending = this.#pending;
+      return pending?.kind === "end"
+        ? options.getPageQuery()({
+            start: null,
+            limit: options.pageSize(),
+            dir: options.listDir() === "forward" ? "backward" : "forward",
+          })
+        : null;
+    });
+    const end = this.#bind(() => endBuilt);
+    $effect(() => {
+      const pending = this.#pending;
+      if (pending?.kind !== "end" || end.stale) return;
+      if (end.details?.type === "error") {
+        queueMicrotask(() => this.#fail(pending));
+        return;
+      }
+      if (end.details?.type !== "complete") return;
+
+      const rows = [...((end.current ?? []) as readonly TRow[])].reverse();
+      const complete = rows.length < options.pageSize();
+      queueMicrotask(() => {
+        if (this.#pending !== pending) return;
+
+        options.run.seed(rows, "end");
+        if (complete) options.run.proveStart();
+        this.#pending = null;
+        options.landEnd();
+      });
+    });
 
     $effect(() => {
       const pending = this.#pending;
-      if (pending === null || built === null) return;
-      if (query.stale) return;
-      if (query.details?.type === "error") {
-        queueMicrotask(() => this.#resolveMissing(pending));
+      if (pending === null || pending.kind === "end") return;
+      if (pending.kind !== "row" && loadedRouteRow !== null) {
+        const loaded = loadedRouteRow;
+        queueMicrotask(() => this.#place(loaded, pending));
         return;
       }
-      if (query.details?.type !== "complete") return;
 
-      const row = (query.current ?? null) as TRow | null;
-      queueMicrotask(() => {
-        if (row === null) this.#resolveMissing(pending);
-        else this.#place(row, pending);
-      });
+      const queries = pending.start === undefined ? [single, before, after] : [before, after];
+      const error = queries.some((query) => !query.stale && query.details?.type === "error");
+      if (error || singleMissing) {
+        queueMicrotask(() => this.#fail(pending));
+        return;
+      }
+      if (
+        start === null ||
+        queries.some((query) => query.stale || query.details?.type !== "complete")
+      )
+        return;
+
+      const backward = (before.current ?? []) as readonly TRow[];
+      const forward = (after.current ?? []) as readonly TRow[];
+      queueMicrotask(() => this.#installWindow({ pending, backward, forward, row, limit }));
     });
 
     $effect(() => {
       const pending = this.#pending;
       if (pending === null) return;
 
-      const timer = setTimeout(() => this.#resolveMissing(pending), TARGET_RESOLVE_TIMEOUT_MS);
+      const timer = setTimeout(() => this.#fail(pending), TARGET_RESOLVE_TIMEOUT_MS);
       return () => clearTimeout(timer);
+    });
+    $effect(() => {
+      const element = options.getScrollElement();
+      const cancel = (event: Event) => {
+        if (
+          event instanceof KeyboardEvent &&
+          (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(
+            event.key,
+          ) ||
+            (event.target instanceof Element &&
+              event.target.closest('input, textarea, button, [contenteditable="true"]')))
+        )
+          return;
+        if (event.type === "pointerdown" && event.target !== element) return;
+        this.#interaction += 1;
+        if (!this.pending) this.cancel();
+      };
+      const gestures = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+      for (const gesture of gestures) element?.addEventListener(gesture, cancel, { passive: true });
+      return () => {
+        for (const gesture of gestures) element?.removeEventListener(gesture, cancel);
+      };
     });
   }
 
   get pending() {
-    return this.#pending !== null;
+    return this.#pending !== null && this.#pending.kind !== "row" && this.#pending.kind !== "end";
   }
 
   get veiled() {
-    return this.#pending !== null || this.#landingVeil;
+    return (
+      (this.#pending !== null && this.#pending.kind !== "row" && this.#pending.kind !== "end") ||
+      this.#landingVeil
+    );
   }
 
   get missing() {
@@ -132,22 +238,41 @@ export class TargetFlow<TRow, TStartRow> {
     this.#options.lander.cancel();
   }
 
-  #resolveMissing(pending: PendingTarget) {
+  #resolveMissing(pending: PendingTarget<TStartRow>) {
     if (this.#pending !== pending) return;
 
     this.#pending = null;
     if (pending.kind === "permalink") this.#missing = pending.id;
   }
 
-  #place(row: TRow, pending: PendingTarget) {
+  #installWindow({ pending, backward, forward, row, limit }: DestinationWindow<TRow, TStartRow>) {
+    if (this.#pending !== pending) return;
+    const options = this.#options;
+    const chronological = [...backward].reverse().concat(row === null ? [] : [row], forward);
+    const rows = [...new Map(chronological.map((item) => [options.keyOf(item), item])).values()];
+    const destination = rows.find((item) => String(options.keyOf(item)) === pending.id);
+    if (destination === undefined) {
+      this.#fail(pending);
+      return;
+    }
+    const ascending = options.listDir() === "forward";
+    options.run.reset(ascending ? rows : rows.reverse());
+    if ((ascending ? backward : forward).length < limit) options.run.proveStart();
+    if ((ascending ? forward : backward).length < limit) options.run.proveEnd();
+    if (pending.kind === "row") {
+      this.#pending = null;
+      options.land(pending.key);
+    } else {
+      this.#bracketOrigin = pending.id;
+      this.#place(destination, pending);
+    }
+  }
+
+  #place(row: TRow, pending: Exclude<PendingTarget<TStartRow>, { kind: "end" } | { kind: "row" }>) {
     if (this.#pending !== pending) return;
 
     const { run, keyOf, lander } = this.#options;
     const key = keyOf(row);
-    if (!run.hasKey(key)) {
-      run.reset([row]);
-      this.#bracketOrigin = key;
-    }
     if (pending.kind === "permalink") this.#targetKey = key;
 
     this.#landingVeil = true;
@@ -169,5 +294,57 @@ export class TargetFlow<TRow, TStartRow> {
         this.#landingVeil = false;
       },
     });
+  }
+  get navigationPending() {
+    return this.#pending?.kind === "row" || this.#pending?.kind === "end";
+  }
+  get failed() {
+    return this.#failed;
+  }
+  get interaction() {
+    return this.#interaction;
+  }
+  navigate(key: RowKey, start?: TStartRow) {
+    this.abandon();
+    this.#failed = false;
+    if (this.#options.run.hasKey(key)) {
+      this.#options.land(key);
+      return;
+    }
+    this.#pending = {
+      kind: "row",
+      key,
+      id: String(key),
+      ...(start === undefined ? {} : { start }),
+    };
+  }
+  navigateToEnd() {
+    this.abandon();
+    this.#failed = false;
+    if (this.#options.run.provenEnd) {
+      this.#options.landEnd();
+      return;
+    }
+    this.#pending = { kind: "end" };
+  }
+  cancel() {
+    this.abandon();
+    this.#options.cancelLanding();
+  }
+  #fail(pending: PendingTarget<TStartRow>) {
+    if (this.#pending !== pending) return;
+    if (pending.kind === "row" || pending.kind === "end") this.#failed = true;
+    this.#resolveMissing(pending);
+  }
+  #bind<T>(built: () => QueryResult<T> | null) {
+    return useZeroQuery(
+      () => {
+        if (this.#pending === null) return undefined;
+
+        const value = built();
+        return value === null || value.options?.enabled === false ? undefined : value.query;
+      },
+      () => ({ ttl: built()?.options?.ttl ?? "none" }),
+    );
   }
 }

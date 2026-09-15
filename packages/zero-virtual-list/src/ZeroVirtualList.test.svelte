@@ -18,6 +18,7 @@
     count?: number;
     pageSize?: number;
     itemSize?: number;
+    viewportInsetTop?: number;
     listDir?: ListDir;
     permalinkID?: string | null;
     listContextParams?: unknown;
@@ -30,6 +31,7 @@
     scroller,
     pageSize = 10,
     itemSize = 24,
+    viewportInsetTop,
     listDir,
     permalinkID = null,
     listContextParams = { list: "harness" },
@@ -82,6 +84,7 @@
   {listDir}
   {pageSize}
   {itemSize}
+  {viewportInsetTop}
   {permalinkID}
   class="harness-tiles"
   overlay={overlayEnabled ? overlaySnippet : undefined}

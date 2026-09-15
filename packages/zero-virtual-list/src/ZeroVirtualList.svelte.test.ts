@@ -63,6 +63,174 @@ const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, 
 const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
 
 describe("ZeroVirtualList DOM contract", () => {
+  test("in-page navigation replaces the old permalink highlight and retriggers its destination", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const source = sourceOf(8);
+    serveFrom(source);
+    const scroller = createScroller(400);
+    scroller.setScrollHeight(800);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 8,
+      pageSize: 10,
+      listDir: "forward",
+      permalinkID: "r0",
+    });
+    await settle();
+    const controller = rendered.component.handle();
+    expect(
+      rendered.container.querySelector('[data-vrow-key="r0"][data-permalink-target]'),
+    ).not.toBeNull();
+
+    controller?.navigateToKey("r1");
+    await settle();
+    await vi.advanceTimersByTimeAsync(20);
+    flushSync();
+
+    expect(rendered.container.querySelector("[data-permalink-target]")).toBeNull();
+    expect(
+      rendered.container.querySelector('[data-vrow-key="r1"][data-navigation-target]'),
+    ).not.toBeNull();
+    controller?.navigateToKey("r1");
+    flushSync();
+    expect(rendered.container.querySelector("[data-navigation-target]")).toBeNull();
+    await vi.advanceTimersByTimeAsync(20);
+    flushSync();
+    expect(
+      rendered.container.querySelector('[data-vrow-key="r1"][data-navigation-target]'),
+    ).not.toBeNull();
+
+    rendered.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  test("far loaded destinations approach locally instead of gliding the full cached run", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const source = sourceOf(60);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 60,
+      listDir: "forward",
+    });
+    await settle();
+    expect(rendered.component.handle()?.loadedRows).toHaveLength(60);
+    rendered.component.handle()?.navigateToKey("r40");
+    expect(scroller.element.scrollTop).toBeGreaterThan(600);
+  });
+
+  test("a final permalink centers using trailing content outside the list", async () => {
+    vi.useFakeTimers();
+    const source = sourceOf(8);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(600);
+    render(Harness, {
+      scroller: scroller.element,
+      pageSize: 10,
+      listDir: "forward",
+      permalinkID: "r7",
+    });
+    await settle();
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
+    expect(scroller.element.scrollTop).toBeGreaterThan(8 * ROW_HEIGHT - 120);
+    vi.useRealTimers();
+  });
+
+  test("controller viewportRows uses the actual range without overscan rows", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 60,
+      pageSize: 50,
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(rendered.container.querySelector('[data-vrow-key="r5"]')).not.toBeNull();
+    expect(rendered.component.handle()?.viewportRows).toEqual({
+      first: source.rows[0],
+      last: source.rows[4],
+      center: source.rows[2],
+    });
+
+    scroller.gesture(96);
+    await settle();
+
+    expect(rendered.component.handle()?.viewportRows).toEqual({
+      first: source.rows[4],
+      last: source.rows[8],
+      center: source.rows[6],
+    });
+  });
+
+  test("viewportInsetTop excludes fully occluded rows and keeps partial intersections", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 60,
+      pageSize: 50,
+      listDir: "forward",
+      viewportInsetTop: 48,
+    });
+    await settle();
+
+    const rowZero = rendered.container.querySelector('[data-vrow-key="r0"]') as HTMLElement;
+    fireResize(rowZero, 48);
+    flushSync();
+
+    expect(rendered.container.querySelector('[data-vrow-key="r4"]')).not.toBeNull();
+    expect(rendered.component.handle()?.viewportRows).toEqual({
+      first: source.rows[1],
+      last: source.rows[3],
+      center: source.rows[2],
+    });
+
+    scroller.gesture(20);
+    await settle();
+
+    expect(rendered.component.handle()?.viewportRows?.first).toBe(source.rows[1]);
+  });
+
+  test("controller viewportRows is null before the viewport is resolved", () => {
+    const scroller = createScroller(120);
+    const rendered = render(Harness, { scroller: scroller.element, listDir: "forward" });
+
+    expect(rendered.component.handle()?.viewportRows).toBeNull();
+  });
+
+  test("controller viewportRows is null while a permalink landing is veiled", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 60,
+      pageSize: 50,
+      listDir: "forward",
+      permalinkID: "r30",
+    });
+    await Promise.resolve();
+    flushSync();
+
+    expect(rendered.component.handle()?.viewportRows).toBeNull();
+  });
+
   test("renders the sizer canvas and absolutely positioned keyed row wrappers", async () => {
     const source = sourceOf(60);
     serveFrom(source);
@@ -408,7 +576,7 @@ describe("ZeroVirtualList epochs and queries", () => {
 });
 
 describe("ZeroVirtualList park and row-sync liveness", () => {
-  test("park extends and refreshes a permalink bracket while the entry edge is unproven", async () => {
+  test("a cold permalink publishes only after both destination pages complete", async () => {
     const source = sourceOf(100);
     zeroQueryMock.autoServe = (marker: MockQueryMarker) => {
       if (marker.dir !== "single") return undefined;
@@ -432,32 +600,23 @@ describe("ZeroVirtualList park and row-sync liveness", () => {
     await settle();
 
     const before = rendered.component.handle();
-    expect(before?.loadedRows.map((row) => row.id)).toEqual(["r30"]);
-    expect(before?.provenStart).toBe(false);
-
+    expect(before?.loadedRows).toEqual([]);
     const anchor = source.rows[30] as Row;
-    const parkKey = pageKey("page", {
-      dir: "forward",
-      limit: 10,
-      start: { id: anchor.id, createdAt: anchor.createdAt },
-    });
-    const window = source
-      .page({
-        dir: "forward",
-        limit: 10,
-        start: { id: anchor.id, createdAt: anchor.createdAt },
-      })
-      .slice(0, 5)
-      .map((row) => ({ ...row, kind: "parked" }));
-    zeroQueryMock.complete(parkKey, window);
+    const cursor = { id: anchor.id, createdAt: anchor.createdAt };
+    zeroQueryMock.complete(
+      pageKey("page", { dir: "backward", limit: 5, start: cursor }),
+      source.page({ dir: "backward", limit: 5, start: cursor }),
+    );
     await settle();
-
-    const after = rendered.component.handle();
-    const afterRows = after?.loadedRows ?? [];
-    expect(after?.provenStart).toBe(false);
-    expect(afterRows.map((row) => row.id)).toEqual(["r30", "r31", "r32", "r33", "r34", "r35"]);
-    expect((afterRows[1] as Row).kind).toBe("parked");
-    expect(parked.length).toBeGreaterThan(0);
+    expect(rendered.component.handle()?.loadedRows).toEqual([]);
+    zeroQueryMock.complete(
+      pageKey("page", { dir: "forward", limit: 5, start: cursor }),
+      source.page({ dir: "forward", limit: 5, start: cursor }),
+    );
+    await settle();
+    expect(rendered.component.handle()?.loadedRows).toHaveLength(11);
+    expect(rendered.component.handle()?.loadedRows).toContainEqual(anchor);
+    expect(rendered.component.handle()?.provenStart).toBe(false);
   });
 
   test("removing the composer-held row falls back cleanly", async () => {

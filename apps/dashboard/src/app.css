@@ -36,12 +36,16 @@
  * layout; it pulses a few times, then fades out while the hash stays in the
  * URL.
  */
-[data-permalink-target] [data-permalink-ring] {
+:is([data-permalink-target], [data-navigation-target]) [data-permalink-ring] {
   --permalink-ring: #773aed;
   animation: permalink-ring-pulse 5s ease-in-out 1;
 }
 
-.dark [data-permalink-target] [data-permalink-ring] {
+[data-navigation-target] [data-permalink-ring] {
+  animation-duration: 2.5s;
+}
+
+.dark :is([data-permalink-target], [data-navigation-target]) [data-permalink-ring] {
   --permalink-ring: #a48bfa;
 }
 
@@ -65,7 +69,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-permalink-target] [data-permalink-ring] {
+  :is([data-permalink-target], [data-navigation-target]) [data-permalink-ring] {
     animation: none;
+    box-shadow: inset 0 0 0 2px var(--permalink-ring);
   }
 }

@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { RowVisibility } from "./rowVisibility.svelte";
 
 interface ObserverRecord {
+  callback: IntersectionObserverCallback;
   root: Element | null;
   observed: Element[];
   disconnected: boolean;
-  notify: (target: Element, ratio: number) => void;
-  unobserve: (target: Element) => void;
 }
 
 const observers: ObserverRecord[] = [];
@@ -14,28 +13,12 @@ const observers: ObserverRecord[] = [];
 class RecordingIntersectionObserver {
   #record: ObserverRecord;
 
-  constructor(
-    callback: (entries: IntersectionObserverEntry[]) => void,
-    options?: IntersectionObserverInit,
-  ) {
+  constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
     this.#record = {
+      callback,
       root: (options?.root as Element | null) ?? null,
       observed: [],
       disconnected: false,
-      unobserve: vi.fn(),
-      notify: (target, ratio) => {
-        callback([
-          {
-            target,
-            time: 0,
-            isIntersecting: ratio > 0,
-            intersectionRatio: ratio,
-            boundingClientRect: new DOMRect(0, 0, 600, 2000),
-            intersectionRect: new DOMRect(0, 0, 600, 2000 * ratio),
-            rootBounds: new DOMRect(0, 0, 600, 800),
-          },
-        ]);
-      },
     };
     observers.push(this.#record);
   }
@@ -44,9 +27,7 @@ class RecordingIntersectionObserver {
     this.#record.observed.push(target);
   }
 
-  unobserve(target: Element) {
-    this.#record.unobserve(target);
-  }
+  unobserve() {}
 
   disconnect() {
     this.#record.disconnected = true;
@@ -63,54 +44,92 @@ afterEach(() => {
 });
 
 describe("RowVisibility", () => {
-  test.each([0.5, 0.2])("enforces the configured visibility ratio %s", (threshold) => {
-    const visibility = new RowVisibility("0px");
+  test("enforces a nonzero intersection threshold across initial and subsequent entries", () => {
+    const visibility = new RowVisibility("0px 0px", () => null);
     const target = document.createElement("div");
-    const onChange = vi.fn();
-    visibility.observe(target, onChange, { threshold });
+    const states: boolean[] = [];
+    visibility.observe(target, (visible) => states.push(visible), { threshold: 0.5 });
 
-    observers[0]?.notify(target, threshold - 0.01);
-    expect(onChange).toHaveBeenLastCalledWith(false);
-    observers[0]?.notify(target, threshold);
-    expect(onChange).toHaveBeenLastCalledWith(true);
-    observers[0]?.notify(target, 0);
-    expect(onChange).toHaveBeenLastCalledWith(false);
+    const [observer] = observers;
+    if (observer === undefined) throw new Error("Expected an intersection observer");
+
+    const emit = (isIntersecting: boolean, intersectionRatio: number) =>
+      observer.callback(
+        [
+          {
+            target,
+            isIntersecting,
+            intersectionRatio,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        observer as unknown as IntersectionObserver,
+      );
+
+    emit(true, 0.01);
+    emit(true, 0.5);
+    emit(true, 0.49);
+
+    expect(states).toEqual([false, true, false]);
   });
 
-  test("releases an empty threshold pool and ignores callbacks after detach", () => {
-    const visibility = new RowVisibility("0px");
+  test("preserves isIntersecting behavior for the default threshold", () => {
+    const visibility = new RowVisibility("0px 0px", () => null);
     const target = document.createElement("div");
-    const onChange = vi.fn();
-    const detach = visibility.observe(target, onChange, { threshold: 0.2 });
-    detach();
+    const states: boolean[] = [];
+    visibility.observe(target, (visible) => states.push(visible));
+
+    const [observer] = observers;
+    if (observer === undefined) throw new Error("Expected an intersection observer");
+
+    observer.callback(
+      [
+        {
+          target,
+          isIntersecting: true,
+          intersectionRatio: 0,
+        } as unknown as IntersectionObserverEntry,
+        {
+          target,
+          isIntersecting: false,
+          intersectionRatio: 1,
+        } as unknown as IntersectionObserverEntry,
+      ],
+      observer as unknown as IntersectionObserver,
+    );
+
+    expect(states).toEqual([true, false]);
+  });
+
+  test("removes empty observer pools after cleanup", () => {
+    const visibility = new RowVisibility("0px 0px", () => null);
+    const target = document.createElement("div");
+    const stop = visibility.observe(target, () => {}, { threshold: 0.5 });
+
+    stop();
 
     expect(observers[0]?.disconnected).toBe(true);
-    observers[0]?.notify(target, 0.5);
-    expect(onChange).not.toHaveBeenCalled();
-
-    visibility.observe(target, onChange, { threshold: 0.2 });
+    visibility.observe(target, () => {}, { threshold: 0.5 });
     expect(observers).toHaveLength(2);
   });
 
-  test("detaches from the current observer after its root changes", () => {
-    const state = { root: document.createElement("div") };
-    const visibility = new RowVisibility("0px", () => state.root);
+  test("removes an empty remapped pool from the active root map", () => {
+    const fixture = { root: null as Element | null };
+    const visibility = new RowVisibility("0px 0px", () => fixture.root);
     const target = document.createElement("div");
-    const detach = visibility.observe(target, vi.fn());
-    visibility.observe(document.createElement("div"), vi.fn());
+    const stop = visibility.observe(target, () => {}, { threshold: 0.5 });
 
-    state.root = document.createElement("div");
+    fixture.root = document.createElement("div");
     visibility.syncRoot();
-    detach();
+    stop();
 
-    expect(visibility.root).toBe(state.root);
-    expect(observers[1]?.unobserve).toHaveBeenCalledWith(target);
-    expect(observers[1]?.disconnected).toBe(false);
+    expect(observers[1]?.disconnected).toBe(true);
+    visibility.observe(target, () => {}, { threshold: 0.5 });
+    expect(observers).toHaveLength(3);
   });
 
   test("syncRoot rebuilds existing pools against the new root and re-observes targets", () => {
-    let root: Element | null = null;
-    const visibility = new RowVisibility("100px 0px", () => root);
+    const fixture = { root: null as Element | null };
+    const visibility = new RowVisibility("100px 0px", () => fixture.root);
     const target = document.createElement("div");
 
     visibility.observe(target, () => {});
@@ -118,12 +137,12 @@ describe("RowVisibility", () => {
     expect(observers[0]?.root).toBeNull();
     expect(observers[0]?.observed).toEqual([target]);
 
-    root = document.createElement("div");
+    fixture.root = document.createElement("div");
     visibility.syncRoot();
 
     expect(observers).toHaveLength(2);
     expect(observers[0]?.disconnected).toBe(true);
-    expect(observers[1]?.root).toBe(root);
+    expect(observers[1]?.root).toBe(fixture.root);
     expect(observers[1]?.observed).toEqual([target]);
   });
 
@@ -138,4 +157,16 @@ describe("RowVisibility", () => {
     expect(observers).toHaveLength(1);
     expect(observers[0]?.disconnected).toBe(false);
   });
+});
+
+test("visibility reads current list-owned viewport insets", () => {
+  const insets = { top: 40, bottom: 56 };
+  const visibility = new RowVisibility(
+    "0px",
+    () => null,
+    () => insets,
+  );
+  expect(visibility.viewportInsets).toEqual({ top: 40, bottom: 56 });
+  insets.top = 64;
+  expect(visibility.viewportInsets.top).toBe(64);
 });

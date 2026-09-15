@@ -12,16 +12,19 @@ const mountLander = () => {
   scroller.setScrollHeight(5000);
   const ledger = new ScrollWriteLedger();
   const queue: Array<() => void> = [];
+  const clock = { now: 0 };
   const lander = new Lander({
     getScrollElement: () => scroller.element,
     ledger,
     schedule: (step) => queue.push(step),
+    now: () => clock.now,
   });
   const drain = (steps = 200) => {
     for (const _ of Array.from({ length: steps }).keys()) {
       const step = queue.shift();
       if (step === undefined) return;
 
+      clock.now += 16;
       step();
     }
   };
@@ -38,6 +41,22 @@ describe("Lander", () => {
     expect(scroller.element.scrollTop).toBe(1200);
     expect(outcomes).toEqual(["landed"]);
     expect(lander.active).toBe(false);
+  });
+
+  test("smooth landings approach nearby targets and settle without exhausting write budget", () => {
+    const { scroller, lander, drain } = mountLander();
+    const outcomes: LandingOutcome[] = [];
+    lander.land({ target: () => 600, smooth: true, onDone: (outcome) => outcomes.push(outcome) });
+
+    drain(1);
+    expect(scroller.element.scrollTop).toBeGreaterThan(0);
+    expect(scroller.element.scrollTop).toBeLessThan(600);
+    drain(5);
+    expect(scroller.element.scrollTop).toBeLessThan(550);
+    drain();
+
+    expect(Math.abs(scroller.element.scrollTop - 600)).toBeLessThanOrEqual(1);
+    expect(outcomes).toEqual(["landed"]);
   });
 
   test("reports each stable frame while parked on the target", () => {

@@ -5,6 +5,7 @@ export const LANDER_TOLERANCE_PX = 1;
 export const LANDER_MAX_WRITES = 16;
 export const LANDER_MAX_FRAMES = 600;
 export const LANDER_STABLE_FRAMES = 120;
+export const LANDER_MOTION_MS = 280;
 
 const PREEMPT_GESTURES = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
@@ -12,6 +13,7 @@ export type LandingOutcome = "landed" | "capped" | "preempted" | "cancelled";
 
 export interface LandingRequest {
   target: () => number | null;
+  smooth?: boolean;
   onStable?: ((stableFrames: number) => void) | undefined;
   onDone?: ((outcome: LandingOutcome) => void) | undefined;
 }
@@ -20,6 +22,7 @@ export interface LanderOptions {
   getScrollElement: () => HTMLElement | null;
   ledger: ScrollWriteLedger;
   schedule?: (step: () => void) => void;
+  now?: () => number;
 }
 
 interface ActiveLanding {
@@ -28,6 +31,8 @@ interface ActiveLanding {
   frames: number;
   stableFrames: number;
   lastTarget: number | null;
+  motionStart: number | null;
+  motionFrom: number | null;
 }
 
 export class Lander {
@@ -45,7 +50,15 @@ export class Lander {
 
   land(request: LandingRequest) {
     this.#finish("cancelled");
-    this.#active = { request, writes: 0, frames: 0, stableFrames: 0, lastTarget: null };
+    this.#active = {
+      request,
+      writes: 0,
+      frames: 0,
+      stableFrames: 0,
+      lastTarget: null,
+      motionStart: null,
+      motionFrom: null,
+    };
     this.#attachGestures();
     this.#step();
   }
@@ -106,11 +119,34 @@ export class Lander {
         return;
       }
 
-      active.writes += 1;
-      recordedScrollTo({ ledger: this.#options.ledger, element, target: clamped });
+      this.#write({ active, element, target: clamped });
     }
 
     this.#advance(active);
+  }
+
+  #write({
+    active,
+    element,
+    target,
+  }: {
+    active: ActiveLanding;
+    element: HTMLElement;
+    target: number;
+  }) {
+    const now = this.#options.now?.() ?? performance.now();
+    active.motionStart ??= now;
+    active.motionFrom ??= element.scrollTop;
+    const progress = Math.min(1, Math.max(0, (now - active.motionStart) / LANDER_MOTION_MS));
+    const moving = active.request.smooth === true && progress < 1;
+    const eased = 1 - (1 - progress) ** 3;
+    if (!moving) active.writes += 1;
+
+    recordedScrollTo({
+      ledger: this.#options.ledger,
+      element,
+      target: moving ? active.motionFrom + (target - active.motionFrom) * eased : target,
+    });
   }
 
   #advance(active: ActiveLanding) {
@@ -122,7 +158,9 @@ export class Lander {
 
     const schedule =
       this.#options.schedule ?? ((step: () => void) => requestAnimationFrame(() => step()));
-    schedule(() => this.#step());
+    schedule(() => {
+      if (this.#active === active) this.#step();
+    });
   }
 
   #finish(outcome: LandingOutcome) {

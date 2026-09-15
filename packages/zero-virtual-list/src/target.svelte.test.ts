@@ -40,6 +40,7 @@ const settle = async () => {
 
 const serveSingles = (rows: Record<string, Row | null>) => {
   zeroQueryMock.autoServe = (marker: MockQueryMarker) => {
+    if (marker.dir !== "single") return [];
     const { id } = marker.start as { id: string };
     return rows[id] ?? null;
   };
@@ -68,6 +69,16 @@ const mountTarget = (options?: {
     holder.flow = new TargetFlow<Row, StartRow>({
       run,
       keyOf: (r) => r.id,
+      toStartRow: (r) => r,
+      getPageQuery: () => (args) => ({
+        query: pageMarker("page", args) as unknown as GetQueryReturnType<Row>,
+      }),
+      listDir: () => "forward",
+      pageSize: () => 4,
+      getScrollElement: () => null,
+      cancelLanding: () => lander.cancel(),
+      land: () => {},
+      landEnd: () => {},
       getSingleQuery:
         () =>
         ({ id }) => ({
@@ -106,7 +117,7 @@ describe("TargetFlow", () => {
 
     expect(mounted.flow.pending).toBe(false);
     expect(mounted.run.rows.map((r) => r.id)).toEqual(["t1"]);
-    expect(mounted.run.provenStart).toBe(false);
+    expect(mounted.run.provenStart).toBe(true);
     expect(mounted.flow.bracketOriginKey).toBe("t1");
     expect(mounted.flow.targetKey).toBe("t1");
     expect(mounted.landings).toHaveLength(1);

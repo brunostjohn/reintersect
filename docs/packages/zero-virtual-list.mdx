@@ -15,7 +15,8 @@ There is exactly one contiguous run of loaded rows. It never has holes, and the 
 - **Position is relative, not absolute.** The list does not know a row's index in the underlying
   collection, so it never synthesizes placeholder rows for unloaded regions and never interpolates a
   scroll position from a cursor value. A jump into the middle of an unloaded collection is a
-  *reset*: resolve the target row, seed a one-row run around it, and page outward.
+  *reset*: direct permalinks seed a one-row run and page outward; in-page navigation preloads a
+  surrounding window before replacing the run.
 - **Edges are proven or unproven.** `provenStart` / `provenEnd` mean a page query came back short,
   so that end of the run is the end of the collection. An unproven edge carries a one-row inset so
   the scrollbar leaves room to grow.
@@ -30,6 +31,44 @@ There is exactly one contiguous run of loaded rows. It never has holes, and the 
 This is deliberately smaller than what it replaced. A model that tracks absolute indices has to keep
 estimated and measured space reconciled across regions it has never seen, and every landing becomes
 a negotiation between two coordinate systems.
+
+## Navigation within an open list
+
+Use `controller.navigateToKey(rowKey)` for in-page controls. It does not change the URL or run the
+permalink veil. Nearby targets use a continuous 280ms interruptible glide unless reduced motion is
+enabled. Distant targets move within 96px of their destination, regardless of cache residency, and then
+use the same bounded glide. Short replies center between the floating controls; taller replies start below the top control.
+The destination receives a transient `data-navigation-target` marker, retriggered on repeated jumps.
+The initial permalink marker stops highlighting once in-page navigation begins.
+
+For an unloaded target, the list resolves its authorized single-row query and waits for complete
+pages on both sides (half the configured page size per side). The current rows stay visible while
+this window loads. Once complete, the list replaces its contiguous run and centers the target.
+These temporary queries unsubscribe after completion or cancellation; idle navigation adds no
+queries. Permalinks and history restores use the same complete destination-window loader, with
+veiled centering or the saved offset instead of the in-page glide. A warm route target reuses its run.
+
+`navigateToKey(key, cursor)` skips the single-row lookup when a reference already identifies the
+cursor. The page factory must honor `inclusive` so the forward page includes the actual destination
+row. A missing destination fails without installing the surrounding rows. Reference metadata is never
+published as a full row.
+
+Navigation query definitions read pending class state inside explicit `$derived.by` callbacks.
+This preserves reactive activation when query options are eagerly evaluated while navigation is idle.
+
+Read `navigationPending` / `navigationFailed` for loading and retry feedback.
+Missing rows, query errors, and the ten-second timeout preserve the current content. Another
+navigation replaces the pending request; wheel, touch, pointer, or keyboard input cancels pending
+preloading so a late result cannot move a reader who resumed interacting.
+
+`viewportInsetTop` and `viewportInsetBottom` exclude floating controls from `viewportRows` geometry.
+Partly exposed rows still count as visible. `viewportRows` includes the first, last, and center-nearest
+visible row. `viewportPosition` reports before/inside/after the loaded run, or null when geometry is
+unavailable. `viewportInsets` and the row-visibility context expose the same effective occlusion.
+`navigationInteraction` advances on user scroll intent so domain controls can cancel pending neighbor
+resolution without installing their own scroll listeners. `scrollToEnd()` continues to mean the end of the loaded
+run. Use `navigateToEnd()` to load the actual final page before scrolling to a post composer;
+this uses one temporary page query and the same cancellation and failure behavior.
 
 ## Export surface
 
@@ -77,7 +116,8 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `permalinkID` | no | Must equal a **row key**. |
 | `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
 | `overscan` | no | Defaults to `DEFAULT_OVERSCAN` (5), **not** `@tanstack/virtual-core`'s 1. A surface only sets it to buy more prepared rows, or to trim the first paint. |
-| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
+| `viewportInsetTop` | no | Pixels at the top of the scroller occupied by sticky chrome. Defaults to `0`; rows fully above `scrollOffset + viewportInsetTop` are excluded from `viewportRows`, while partially intersecting rows remain included. |
+| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`, and `viewportRows`. `viewportRows` is the first, last, and center-nearest row intersecting the actual viewport, excluding overscan, or `null` while landing is veiled, the viewport is unresolved, or no row intersects. |
 
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`, `overlay(geometry)`.
