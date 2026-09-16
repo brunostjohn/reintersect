@@ -424,6 +424,19 @@ export const RunGeneration = createJob({
               Effect.logWarning("Failed to schedule coding sandbox stop", { cause, chatId }),
             ),
           );
+        yield* codingRuntimeScheduling
+          .scheduleCacheSave({
+            conversationId: chatId,
+            memberId,
+            orgId: userData.orgId,
+            userId: userData.userId,
+          })
+          .pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.logWarning("Failed to schedule the coding cache save", { cause, chatId }),
+            ),
+            Effect.when(() => codingEnabled),
+          );
         yield* codingRuntimeScheduling.schedulePendingContinuations(chatId).pipe(Effect.ignore);
         yield* queuedMessageScheduling.scheduleQueueDrain(chatId).pipe(
           Effect.ignore,

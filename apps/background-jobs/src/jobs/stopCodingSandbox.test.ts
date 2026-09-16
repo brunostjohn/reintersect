@@ -86,6 +86,7 @@ const fixture = (options: FixtureOptions = {}) =>
         deferSandboxStop: ({ deadline }) =>
           Ref.update(deferrals, (values) => [...values, deadline]),
         scheduleSandboxStop: () => Effect.void,
+        scheduleCacheSave: () => Effect.void,
         scheduleCommandWatch: () => Effect.void,
         resumeCommandWatches: () => Effect.void,
         scheduleContinuation: () => Effect.void,

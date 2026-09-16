@@ -64,6 +64,7 @@ const SchedulingTestLayer = Layer.mergeAll(
     scheduleCommandWatch: () => Effect.void,
     deferSandboxStop: () => Effect.void,
     scheduleSandboxStop: () => Effect.void,
+    scheduleCacheSave: () => Effect.void,
     resumeCommandWatches: () => Effect.void,
     scheduleContinuation: () => Effect.void,
     schedulePendingContinuations: () => Effect.void,

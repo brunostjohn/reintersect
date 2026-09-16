@@ -8,6 +8,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Layer, Option } from "effect";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
+  CODING_CACHE_SAVE_DELAY,
   CODING_SANDBOX_STOP_DELAY,
   claimCodingCommandContinuation,
   releaseCodingCommandContinuation,
@@ -236,6 +237,24 @@ export const CodingRuntimeSchedulerLive = Layer.effect(
           payload: { conversationId, lifecycleRevision: sandbox.value.lifecycleRevision },
           idempotencyKey: `${conversationId}-${sandbox.value.lifecycleRevision}`,
           delay: Duration.toMillis(CODING_SANDBOX_STOP_DELAY),
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+        });
+      }),
+      scheduleCacheSave: Effect.fn("codingRuntime.scheduleCacheSave")(function* (options) {
+        const now = yield* Clock.currentTimeMillis;
+        const delay = Duration.toMillis(CODING_CACHE_SAVE_DELAY);
+
+        yield* schedule("save-coding-caches", {
+          payload: options,
+          idempotencyKey: `${options.conversationId}-${now}`,
+          delay,
+          deduplication: {
+            id: `save-coding-caches-${options.conversationId}`,
+            ttl: delay,
+            replace: true,
+            extend: true,
+          },
           attempts: 3,
           backoff: { type: "exponential", delay: 1000 },
         });

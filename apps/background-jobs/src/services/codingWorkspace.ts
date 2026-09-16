@@ -161,17 +161,6 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         ) => withServices(openRepository(options, onSetupProgress)),
         saveRepositoryCaches: (repositoryId: string) =>
           withServices(saveRepositoryCaches(repositoryId)),
-        saveCaches: () =>
-          Effect.gen(function* () {
-            const { conversationId } = yield* CodingConversationContext;
-            const conversations = yield* Ref.get(touchedRepositories);
-
-            yield* Effect.forEach(
-              [...(conversations.get(conversationId) ?? [])],
-              (repositoryId) => withServices(saveRepositoryCaches(repositoryId)),
-              { discard: true },
-            );
-          }),
         readFile: (options: Parameters<typeof readFile>[0]) => withServices(readFile(options)),
         writeFile: (options: Parameters<typeof writeFile>[0]) => withServices(writeFile(options)),
         deleteFile: (options: Parameters<typeof deleteFile>[0]) =>

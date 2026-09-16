@@ -16,7 +16,7 @@ import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { startCommand } from "./codingWorkspaceCommands";
-import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
+import { CodingTouchedRepositories, SANDBOX_BASE_ENVIRONMENT } from "./codingWorkspaceTypes";
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 const SANDBOX_TOKEN = "ghs_sandbox";
@@ -69,6 +69,7 @@ const startFixture = (options: FixtureOptions = {}) => {
   const scopes: Array<ReadonlyArray<string>> = [];
   const launches: Array<CommandLaunch> = [];
   const created: Array<Record<string, unknown>> = [];
+  const creations: Array<Record<string, unknown>> = [];
   const repositories = options.repositories ?? [repositoryRow];
   const touched = Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const wrapper = {
@@ -136,7 +137,12 @@ const startFixture = (options: FixtureOptions = {}) => {
       memberAgentConversationCodingCommandEnvironment: { create: () => Effect.void },
     } as unknown as PrismaService),
     Layer.succeed(VercelSandbox, {
-      createSandbox: () => Effect.succeed(wrapper),
+      createSandbox: (creation: Record<string, unknown>) =>
+        Effect.sync(() => {
+          creations.push(creation);
+
+          return wrapper;
+        }),
     } as unknown as VercelSandbox),
     Layer.succeed(CodingEnvironmentVariables, {
       personalAvailable: () => Effect.succeed(true),
@@ -169,7 +175,7 @@ const startFixture = (options: FixtureOptions = {}) => {
     Layer.succeed(CodingTouchedRepositories, touched),
   );
 
-  return { created, launches, scopes, touched, layer };
+  return { created, creations, launches, scopes, touched, layer };
 };
 
 describe("startCommand", () => {
@@ -191,6 +197,18 @@ describe("startCommand", () => {
           Buffer.from(environment.REINTERSECT_SENSITIVE_VALUES ?? "", "base64").toString("utf8"),
         ),
       ).toContain(SANDBOX_TOKEN);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("starts every sandbox with the Reintersect marker in its environment", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "env", background: false });
+
+      expect(fixture.creations).toHaveLength(1);
+      expect(fixture.creations[0]?.environment).toStrictEqual(SANDBOX_BASE_ENVIRONMENT);
+      expect(SANDBOX_BASE_ENVIRONMENT).toStrictEqual({ REINTERSECT: "1" });
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 

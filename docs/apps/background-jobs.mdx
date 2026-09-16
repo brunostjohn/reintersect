@@ -79,6 +79,7 @@ iterations with the production span processor, alongside tests for trace links a
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
 - `RunGeneration`
+- `SaveCodingCaches`
 - `StopCodingSandbox`
 - `WatchCodingCommand`
 - `WatchConnection`
@@ -160,8 +161,10 @@ relevant test files or cases before broader validation. Publish matching PostHog
 after deploying the supporting worker code; changing the hosted prompt does not update tool schemas.
 
 Every enabled agent turn receives the coding tools. The worker binds one persistent Vercel Sandbox
-name to each conversation, stores repositories under `/vercel/sandbox/repositories`, and launches
-every user-visible process through the detached Reintersect command runner. The runner records one
+name to each conversation, creates it with `REINTERSECT=1` in the sandbox environment
+(`SANDBOX_BASE_ENVIRONMENT`) so every process inside can tell it runs in a Reintersect sandbox,
+stores repositories under `/vercel/sandbox/repositories`, and launches every user-visible process
+through the detached Reintersect command runner. The runner records one
 ordered stdout/stderr stream, exposes a private Unix socket for input, and owns the complete child
 process group. `WatchCodingCommand` copies new framed output into bounded database chunks for the
 authorized SSE route and schedules at most one ordinary completion continuation.
@@ -174,6 +177,17 @@ sandbox so Vercel snapshots it. Renewal and shutdown use the same database state
 generation makes the older stop job inert. Failed provider stops retry from `Stopping`. Provider
 lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
 commits, and draft pull requests remain visible in chat.
+
+`RunGeneration` also schedules `SaveCodingCaches` for coding conversations. The job is debounced per
+conversation through BullMQ deduplication (`replace` plus `extend` on a five-minute TTL), so a
+burst of turns publishes the build caches of every open, non-bypassed repository once, five minutes
+after the last turn ends. It skips a conversation that is generating again or whose sandbox is no
+longer running, and it never takes the conversation mutex: `runGeneration` holds that mutex for the
+whole job, so anything slow after the reply is persisted blocks `startGeneration` with
+`GenerationInProgressException` while the row already reads idle. Two accepted ceilings follow from
+that: the skip check is not atomic with a turn start, so a save can overlap agent commands and
+produce an archive the next restore rejects (a cold setup, not lost data), and each repository
+reopens the running sandbox once because background sandbox access does not cache the lease.
 
 `SubmitDraftPullRequest` upserts the pull request: its result carries
 `status: "created" | "updated" | "recreated"`, `draft`, `state`, and, after a recreate,

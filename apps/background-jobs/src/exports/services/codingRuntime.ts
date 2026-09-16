@@ -11,6 +11,7 @@ import { visibleRuntimeText } from "#services/codingWorkspaceHelpers";
 
 export const CODING_SANDBOX_RETENTION = Duration.days(30);
 export const CODING_SANDBOX_STOP_DELAY = Duration.minutes(30);
+export const CODING_CACHE_SAVE_DELAY = Duration.minutes(5);
 export const CODING_COMMAND_OUTPUT_BYTE_LIMIT = 16 * 1024 * 1024;
 export const CODING_COMMAND_OUTPUT_LINE_LIMIT = 100_000;
 

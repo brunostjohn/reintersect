@@ -3,7 +3,10 @@ import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/backgr
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
-import { CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
+import {
+  CODING_CACHE_SAVE_DELAY,
+  CODING_SANDBOX_STOP_DELAY,
+} from "#exports/services/codingRuntime";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingRuntimeSchedulerLive } from "./codingRuntimeScheduler";
 
@@ -97,6 +100,43 @@ describe("CodingRuntimeScheduler", () => {
           idempotencyKey: "conversation-1-7",
           options: {
             delay: Duration.toMillis(CODING_SANDBOX_STOP_DELAY),
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000 },
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("debounces the cache save five minutes past the latest turn", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      const payload = {
+        conversationId: "conversation-1",
+        memberId: "member-1",
+        orgId: "organization-1",
+        userId: "user-1",
+      };
+
+      yield* scheduler.scheduleCacheSave(payload);
+
+      const delay = Duration.toMillis(CODING_CACHE_SAVE_DELAY);
+
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([
+        {
+          jobId: "save-coding-caches",
+          payload,
+          idempotencyKey: "conversation-1-0",
+          options: {
+            delay,
+            deduplication: {
+              id: "save-coding-caches-conversation-1",
+              ttl: delay,
+              replace: true,
+              extend: true,
+            },
             attempts: 3,
             backoff: { type: "exponential", delay: 1000 },
           },

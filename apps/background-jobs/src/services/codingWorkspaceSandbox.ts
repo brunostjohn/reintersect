@@ -38,6 +38,7 @@ import { synchronizeCodingRuntimeSession } from "./codingWorkspaceSession";
 import {
   type CodingSandboxLease,
   CodingSandboxLeaseCache,
+  SANDBOX_BASE_ENVIRONMENT,
   SANDBOX_WORKSPACE_DIR,
 } from "./codingWorkspaceTypes";
 
@@ -212,6 +213,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const wrapper = yield* vercel
     .createSandbox({
       name: row.vercelSandboxName,
+      environment: SANDBOX_BASE_ENVIRONMENT,
       networkPolicy: "allow-all",
       ports: [PREVIEW_GATEWAY_PORT],
     })

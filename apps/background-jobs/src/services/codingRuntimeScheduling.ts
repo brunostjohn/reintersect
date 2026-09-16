@@ -17,6 +17,12 @@ export interface CodingRuntimeSchedulingService {
   readonly scheduleSandboxStop: (
     conversationId: string,
   ) => Effect.Effect<void, unknown, PrismaService>;
+  readonly scheduleCacheSave: (options: {
+    readonly conversationId: string;
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  }) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly resumeCommandWatches: (
     conversationId: string,
   ) => Effect.Effect<void, unknown, PrismaService>;

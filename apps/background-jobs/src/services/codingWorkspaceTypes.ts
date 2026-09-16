@@ -5,6 +5,7 @@ import { Context } from "effect";
 
 export const SANDBOX_WORKSPACE_DIR = "/vercel/sandbox";
 export const SANDBOX_DISPLAY_DIR = "/reintersect/sandbox";
+export const SANDBOX_BASE_ENVIRONMENT: Readonly<Record<string, string>> = { REINTERSECT: "1" };
 export const OUTPUT_LIMIT = 64 * 1024;
 export const SETUP_STEP_RESULT_OUTPUT_LIMIT = 8 * 1024;
 

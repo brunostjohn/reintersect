@@ -130,6 +130,7 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
         }),
       deferSandboxStop: () => Effect.void,
       scheduleSandboxStop: () => Effect.void,
+      scheduleCacheSave: () => Effect.void,
       resumeCommandWatches: () => Effect.void,
       scheduleContinuation: (commandId: string) =>
         Effect.sync(() => {

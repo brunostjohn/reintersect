@@ -676,16 +676,4 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   yield* Stream.run(resumableStream, clientToolsSink);
   yield* Deferred.await(persisted);
-  yield* codingWorkspace.saveCaches().pipe(
-    Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-    Effect.provideService(CodingConversationContext, codingConversationContext),
-    Effect.timeout("5 minutes"),
-    Effect.catchAllCause((cause) =>
-      Effect.logWarning("Failed to publish coding workspace caches", {
-        cause,
-        conversationId: chatId,
-      }),
-    ),
-    Effect.when(() => codingEnabled),
-  );
 }, Effect.scoped);
