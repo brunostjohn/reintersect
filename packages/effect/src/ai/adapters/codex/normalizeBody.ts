@@ -12,12 +12,17 @@ export type ResponsesBody = Record<string, unknown>;
 
 const recordOrEmpty = (value: unknown) => (Predicate.isRecord(value) ? value : {});
 
-const stripServerIds = (input: ReadonlyArray<unknown>) =>
-  pipe(
-    input,
-    Array.filter((item) => !(Predicate.isRecord(item) && item.type === "item_reference")),
-    Array.map((item) => (Predicate.isRecord(item) ? Struct.omit(item, "id") : item)),
-  );
+const ITEM_REFERENCE_REJECTION =
+  "Codex responses request carries item references; the SDK must run with store: false so assistant history is sent inline";
+
+const isItemReference = (item: unknown) =>
+  Predicate.isRecord(item) && item.type === "item_reference";
+
+const stripServerIds = (input: ReadonlyArray<unknown>) => {
+  if (Array.some(input, isItemReference)) throw new Error(ITEM_REFERENCE_REJECTION);
+
+  return Array.map(input, (item) => (Predicate.isRecord(item) ? Struct.omit(item, "id") : item));
+};
 
 const buildReasoning = (body: ResponsesBody, options: CreateCodexOptions) => {
   const { summary, ...reasoning } = {

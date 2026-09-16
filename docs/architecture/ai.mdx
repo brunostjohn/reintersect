@@ -789,7 +789,11 @@ and the backend hides every model whose minimum client version is above the pin,
 never shows in the picker means `CODEX_CLIENT_VERSION` needs a bump, not that the account lacks it.
 Requests send `reasoning.summary` and `text.verbosity` only when the catalog says the model accepts
 them (`supports_reasoning_summary_parameter`, `support_verbosity`), and agent turns ask for
-`detailed` summaries so reasoning steps carry more than a heading.
+`detailed` summaries so reasoning steps carry more than a heading. The loop passes
+`codexProviderOptions(chatId)` (`promptCacheKey` plus `store: false`) to every Codex request, including
+the live compaction request: the OpenAI provider otherwise assumes stored responses and sends earlier
+assistant text and reasoning as `item_reference` stubs, which a stateless backend cannot resolve, so the
+model would answer without its own prior replies and repeat itself.
 
 ## LLM analytics
 

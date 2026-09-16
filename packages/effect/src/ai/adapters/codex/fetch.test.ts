@@ -109,7 +109,7 @@ describe("createCodexFetch", () => {
       RESPONSES_URL,
       responsesInit({
         input: [
-          { type: "item_reference", id: "rs_1" },
+          { type: "reasoning", id: "rs_1", encrypted_content: "ENC_1", summary: [] },
           { type: "message", id: "msg_1", role: "user", content: [] },
         ],
       }),
@@ -119,7 +119,10 @@ describe("createCodexFetch", () => {
 
     expect(body).toStrictEqual({
       model: "gpt-5.6-sol",
-      input: [{ type: "message", role: "user", content: [] }],
+      input: [
+        { type: "reasoning", encrypted_content: "ENC_1", summary: [] },
+        { type: "message", role: "user", content: [] },
+      ],
       store: false,
       instructions: "Be brief.",
       reasoning: { effort: "max", summary: "detailed" },

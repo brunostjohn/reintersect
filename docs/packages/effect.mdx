@@ -381,7 +381,11 @@ dashboard decide between "fix your paste" and "start over".
 and injects a `fetch` that resolves credentials per request through `getCredentials` (so the
 refresh token never reaches the SDK), refuses any other origin, and rewrites the body the way the
 Codex CLI does: `store: false`, `reasoning.encrypted_content` in `include`, `prompt_cache_key` set to the conversation id by the agent loop through `providerOptions.openai.promptCacheKey` (the normaliser passes it through) together with a `session-id` header carrying the same id, because the ChatGPT backend derives cache affinity from that header rather than from the body field (observed 2026-09-14: without it, roughly a third of steps missed the cache entirely and others matched an older, shorter prefix), server ids stripped
-from input items, `max_output_tokens` dropped. Two fields follow the model catalog instead of being
+from input items, `max_output_tokens` dropped. The agent loop must pass `codexProviderOptions`
+(`store: false` next to the cache key): without it the SDK assumes stored responses and replaces
+every earlier assistant text and reasoning item with an `item_reference`, so the model never sees
+its own prose. The normaliser rejects a request that carries item references rather than dropping
+them, and `providerOptions.test.ts` pins the inline replay against the real provider. Two fields follow the model catalog instead of being
 sent blindly: `reasoning.summary` is omitted when the model reports
 `supports_reasoning_summary_parameter: false`, and `text.verbosity` is omitted when
 `support_verbosity` is false. `CodexAdapter.listModels` carries those flags plus

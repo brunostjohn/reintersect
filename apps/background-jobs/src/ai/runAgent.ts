@@ -10,6 +10,7 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
+  codexProviderOptions,
   createClaudeCode,
   createCodex,
   createUIMessageStream,
@@ -462,7 +463,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
         };
   const reasoning = reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse;
-  const providerOptions = { openai: { promptCacheKey: chatId } };
+  const providerOptions = codexProviderOptions(chatId);
   const liveCompactionRequest: LiveCompactionRequest = {
     modelProvider,
     model: adapter(modelId),

@@ -69,18 +69,37 @@ describe("normalizeResponsesBody", () => {
     expect(withFormat.text).toStrictEqual({ format: { type: "text" } });
   });
 
-  it("strips server ids and item references from the input", () => {
+  it("omits server ids from input items and keeps their content", () => {
     const body = normalizeResponsesBody(
       sdkBody({
         input: [
-          { type: "item_reference", id: "rs_1" },
-          { type: "message", id: "msg_1", role: "user", content: [] },
+          { type: "reasoning", id: "rs_1", encrypted_content: "ENC_1", summary: [] },
+          { role: "assistant", id: "msg_1", content: [{ type: "output_text", text: "hi" }] },
+          { type: "message", id: "msg_2", role: "user", content: [] },
         ],
       }),
       {},
     );
 
-    expect(body.input).toStrictEqual([{ type: "message", role: "user", content: [] }]);
+    expect(body.input).toStrictEqual([
+      { type: "reasoning", encrypted_content: "ENC_1", summary: [] },
+      { role: "assistant", content: [{ type: "output_text", text: "hi" }] },
+      { type: "message", role: "user", content: [] },
+    ]);
+  });
+
+  it("rejects item references instead of silently dropping history", () => {
+    expect(() =>
+      normalizeResponsesBody(
+        sdkBody({
+          input: [
+            { type: "item_reference", id: "rs_1" },
+            { type: "message", id: "msg_1", role: "user", content: [] },
+          ],
+        }),
+        {},
+      ),
+    ).toThrow("item references");
   });
 
   it("keeps caller instructions, include entries, and service tier", () => {
