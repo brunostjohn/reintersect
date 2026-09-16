@@ -1,4 +1,5 @@
 import type { MemberAgentConversationQueuedMessage } from "@reintersect/database";
+import type { NativeAttachmentCandidate } from "#ai/nativeAttachments";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -14,6 +15,12 @@ export interface ClaimedSteerRow {
   readonly eventId: string | null;
   readonly content: PrismaJson.TiptapDocument;
   readonly author: { readonly user: { firstName: string | null; lastName: string | null } };
+  readonly event: {
+    readonly userMessage: {
+      readonly id: string;
+      readonly attachments: ReadonlyArray<NativeAttachmentCandidate>;
+    } | null;
+  } | null;
 }
 
 export class QueuedAttachmentsUnavailableError extends Schema.TaggedError<QueuedAttachmentsUnavailableError>()(
@@ -191,6 +198,16 @@ export const claimPendingSteers = Effect.fn("messageQueue.claimPendingSteers")(f
           eventId: true,
           content: true,
           author: { select: { user: { select: { firstName: true, lastName: true } } } },
+          event: {
+            select: {
+              userMessage: {
+                select: {
+                  id: true,
+                  attachments: { orderBy: { position: "asc" }, include: { fileUpload: true } },
+                },
+              },
+            },
+          },
         },
       });
 

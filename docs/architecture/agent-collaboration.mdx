@@ -196,7 +196,11 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   placeholder message and event) before emitting, so the transcript reads A, then the steer bubble,
   then a new assistant message B with a fresh reasoning chain, all in one run and one resumable
   stream. Steers already present when `upsertChatAndGetMessages` reads events are claimed there
-  with `{streamId}-context` so they are never double-injected. `settleClaimedSteers` consumes both
+  with `{streamId}-context` so they are never double-injected. `claimPendingSteers` loads each
+  steer's committed attachments through its event's user message, and the injection runs them
+  through the same `nativeAttachmentParts` modality and size rules as the trigger turn, so a
+  steered image or PDF reaches the model in the same run; a storage read failure degrades that
+  steer to its text instead of losing the claimed row. `settleClaimedSteers` consumes both
   claim suffixes when the run ends (success or failure: an injected steer is in the transcript
   either way) and releases them on a `responseAlreadyPersisted` replay so the drain can answer them
   as a fresh turn.

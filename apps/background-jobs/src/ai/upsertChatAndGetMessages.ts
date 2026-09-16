@@ -10,15 +10,15 @@ import {
 import { Prisma } from "@reintersect/database/generatedClient";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { AnalyticsService, captureFirstForeignTurn, S3Service } from "@reintersect/effect/services";
+import { captureFirstForeignTurn } from "@reintersect/effect/services";
 import {
   containsSystemMetadataSentinel,
-  neutralizeSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "#ai/compaction/index";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
+import { captureNativeAttachmentsIncluded, nativeAttachmentParts } from "#ai/nativeAttachments";
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
 import { getUserContent } from "#exports/ai/index";
 import {
@@ -73,48 +73,6 @@ export interface UpsertChatAndGetMessagesOptions {
   modelDetails?: ModelDetails;
 }
 
-const MAX_NATIVE_ATTACHMENT_COUNT = 20;
-const MAX_NATIVE_ATTACHMENT_BYTES = 32 * 1024 * 1024;
-const MAX_NATIVE_TEXT_ATTACHMENT_BYTES = 256 * 1024;
-
-const NATIVE_TEXT_MIME_TYPES: ReadonlyArray<string> = [
-  "application/json",
-  "application/xml",
-  "application/x-yaml",
-  "application/yaml",
-  "application/toml",
-  "application/javascript",
-  "application/typescript",
-  "application/x-sh",
-];
-
-const attachmentTextDecoder = new TextDecoder("utf-8", { fatal: false });
-
-interface NativeAttachmentFile {
-  fileName: string;
-  fileSize: number;
-  mimeType: string;
-}
-
-const isNativeTextAttachment = ({ fileSize, mimeType }: NativeAttachmentFile) =>
-  fileSize <= MAX_NATIVE_TEXT_ATTACHMENT_BYTES &&
-  (mimeType.startsWith("text/") || NATIVE_TEXT_MIME_TYPES.includes(mimeType));
-
-const nativeAttachmentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Array) => {
-  const { fileName, mimeType } = fileUpload;
-
-  if (isNativeTextAttachment(fileUpload)) {
-    return {
-      type: "text" as const,
-      text: `<attachment name="${fileName}" type="${mimeType}">\n${neutralizeSystemMetadataSentinel(attachmentTextDecoder.decode(bytes))}\n</attachment>`,
-    };
-  }
-
-  return mimeType === "application/pdf"
-    ? { type: "file" as const, data: bytes, mediaType: mimeType, filename: fileName }
-    : { type: "image" as const, image: bytes, mediaType: mimeType };
-};
-
 const userTurnOf = (message: AgentUIMessage | undefined) =>
   Option.fromNullable(message).pipe(
     Option.flatMap((turn) =>
@@ -142,7 +100,6 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   modelDetails,
 }: UpsertChatAndGetMessagesOptions) {
   const db = yield* PrismaService;
-  const s3 = yield* S3Service;
 
   const userTurn = userTurnOf(newUiMessage);
 
@@ -379,70 +336,36 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     ...triggerAttachments,
     ...postCompactionAttachments.filter(({ id }) => !triggerAttachmentIds.has(id)),
   ];
-  const supportsImage = modelDetails?.inputModalities?.includes("image") === true;
-  const supportsPdf = modelDetails?.inputModalities?.includes("pdf") === true;
-  const supportedAttachments = attachmentCandidates
-    .filter(
-      ({ fileUpload }) =>
-        (supportsImage && fileUpload.mimeType.startsWith("image/")) ||
-        (supportsPdf && fileUpload.mimeType === "application/pdf") ||
-        isNativeTextAttachment(fileUpload),
-    )
-    .slice(0, MAX_NATIVE_ATTACHMENT_COUNT);
-  const runningBytes = Array.drop(
-    Array.scan(supportedAttachments, 0, (total, { fileUpload }) => total + fileUpload.fileSize),
-    1,
-  );
-  const selectedAttachments = Array.take(
-    supportedAttachments,
-    Array.takeWhile(runningBytes, (total) => total <= MAX_NATIVE_ATTACHMENT_BYTES).length,
-  );
-
-  const nativeParts = yield* Effect.forEach(selectedAttachments, ({ fileUpload }) =>
-    s3
-      .readAgentAttachment(fileUpload.objectUrl)
-      .pipe(Effect.map((bytes) => nativeAttachmentPart(fileUpload, bytes))),
-  );
-  const [mediaParts, textParts] = Array.partition(nativeParts, ({ type }) => type === "text");
+  const { selected: selectedAttachments, parts: nativeParts } = yield* nativeAttachmentParts({
+    candidates: attachmentCandidates,
+    modelDetails,
+  });
   const lastUserIndex = convertedModelMessages.map(({ role }) => role).lastIndexOf("user");
   const modelMessages = convertedModelMessages.map((message, index): ModelMessage => {
     if (index !== lastUserIndex || message.role !== "user" || nativeParts.length === 0)
       return message;
     const content: UserContent =
       typeof message.content === "string"
-        ? [{ type: "text", text: message.content }, ...textParts, ...mediaParts]
-        : [...message.content, ...textParts, ...mediaParts];
+        ? [{ type: "text", text: message.content }, ...nativeParts]
+        : [...message.content, ...nativeParts];
     return { ...message, content };
   });
   const attachedAttachments = lastUserIndex === -1 ? [] : selectedAttachments;
 
-  if (attachmentCandidates.length > 0 && attachmentContextUserMessageId !== undefined) {
-    const analytics = yield* Effect.serviceOption(AnalyticsService);
-    yield* Option.match(analytics, {
-      onNone: () => Effect.void,
-      onSome: (service) =>
-        service
-          .sessionFromCtx({ memberId, orgId: organizationId, userId })
-          .capture("agent_attachments_included_in_model_input", {
-            conversation_id: chatId,
-            user_message_id: attachmentContextUserMessageId,
-            model_provider: modelProvider,
-            model_id: modelId,
-            native_image_count: attachedAttachments.filter(({ fileUpload }) =>
-              fileUpload.mimeType.startsWith("image/"),
-            ).length,
-            native_pdf_count: attachedAttachments.filter(
-              ({ fileUpload }) => fileUpload.mimeType === "application/pdf",
-            ).length,
-            native_text_count: attachedAttachments.filter(({ fileUpload }) =>
-              isNativeTextAttachment(fileUpload),
-            ).length,
-            omitted_count: attachmentCandidates.length - attachedAttachments.length,
-            selection_after_compaction: Option.isSome(checkpoint),
-          })
-          .pipe(Effect.ignore),
-    });
-  }
+  yield* Effect.transposeMapOption(
+    Option.fromNullable(attachmentContextUserMessageId),
+    (userMessageId) =>
+      captureNativeAttachmentsIncluded({
+        user: { memberId, orgId: organizationId, userId },
+        conversationId: chatId,
+        userMessageId,
+        modelProvider,
+        modelId,
+        candidates: attachmentCandidates,
+        attached: attachedAttachments,
+        selectionAfterCompaction: Option.isSome(checkpoint),
+      }).pipe(Effect.when(() => attachmentCandidates.length > 0)),
+  );
 
   yield* Effect.annotateCurrentSpan("cancelledClientToolCalls", cancelled.length);
   yield* Effect.forEach(

@@ -552,6 +552,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             conversationId: chatId,
             streamId,
             attributeSenders,
+            codingEnabled,
+            modelDetails,
+            user: { memberId, orgId, userId },
           }).pipe(
             Effect.tap(({ attributionMemberId: sender }) =>
               Ref.update(commitInitiator, (current) => sender ?? current),
