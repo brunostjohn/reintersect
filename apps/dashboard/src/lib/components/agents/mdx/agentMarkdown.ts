@@ -15,9 +15,12 @@ export const AGENT_MARKDOWN_THEME = {
   ol: { base: "ml-0 list-outside pl-6 whitespace-normal text-foreground" },
   ul: { base: "ml-0 list-outside list-disc pl-6 whitespace-normal text-foreground" },
   link: { base: "font-normal" },
-  table: { base: "border-card-foreground/15" },
-  td: { base: "px-3 py-2 min-w-0" },
-  th: { base: "px-3 py-2 min-w-0" },
+  table: {
+    base: "border-card-foreground/15 max-w-full overflow-x-auto",
+    table: "min-w-full w-max",
+  },
+  td: { base: "min-w-[12rem] max-w-[32rem] px-3 py-2 align-top break-words" },
+  th: { base: "min-w-[12rem] max-w-[32rem] px-3 py-2 align-top break-words" },
   math: { block: "max-w-full overflow-x-auto" },
   mermaid: { base: "border-card-foreground/15 min-h-0" },
 } satisfies StreamdownProps["theme"];
