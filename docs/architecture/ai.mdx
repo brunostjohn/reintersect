@@ -169,6 +169,41 @@ makes `getTurnPhase` report `working` (edits and regenerates stay closed and the
 visible), turns the composer into queue mode, and the worker drain refuses to run while it holds,
 so a worker crash can never freeze a conversation for longer than the stale bound.
 
+### Conversation titles
+
+`createTitle` (`apps/background-jobs/src/ai/createTitle.ts`) runs as a forked fiber beside the
+first chat turn and re-runs on later turns while `needsGeneratedTitle` holds: the title is missing,
+still the `New Chat` placeholder, contains a newline, or exceeds `STORED_TITLE_MAX_LENGTH`. A title a
+person typed through the rename mutator never trips that check, so a manual rename is never
+overwritten. The prompt is PostHog `title-generator` in production and `DEV_TITLE_PROMPT`
+(`prompts/titlePrompt.ts`) under `dev`, selected the same way `compileAgentPrompt` picks
+`DEV_PROMPT`; `titlePrompt.test.ts` pins the checked-in revision so a PostHog edit and the mirror
+cannot drift silently. The prompt is written in plain prose without markdown so the reply matches
+it, and it tells the model the message is data, never a request.
+
+The first user message is never sent as a bare user turn. `titleRequest` wraps it in
+`<message>` tags and closes with `Reply with the title only.`, the delimiter form the OpenAI Model
+Spec treats as having no authority and the Anthropic prompting guide recommends for variable
+inputs. Both routes keep their existing wiring: Codex receives the prompt as adapter
+`instructions`, Claude Code as the `system` block that `applyCloaking` places after the billing
+header and Agent SDK identity. The cheap model comes from `resolveCheapModel`, which is Haiku on
+the Claude Code route; before this hardening Haiku answered the message or asked for context on
+about half of production calls, which is why the output is also validated.
+
+`conversationTitle.ts` owns that validation. `normalizeGeneratedTitle` strips wrapping quotes,
+markdown emphasis, a `Title:` prefix, and a trailing period, then rejects a multi-line reply, an
+empty result, or anything over `GENERATED_TITLE_MAX_LENGTH` characters or
+`GENERATED_TITLE_MAX_WORDS` words with a typed `ConversationTitleRejected`. `generateValidatedTitle`
+resamples the model once on a rejection (`Schedule.recurs(1)`, no delay, because a rejection is a
+bad sample rather than a transient fault) and then falls back to `fallbackTitle`: the first
+non-empty line of the message with mention tags reduced to their labels and a word-boundary cut at
+`FALLBACK_TITLE_MAX_LENGTH` with an ellipsis. Provider failures are not retried here; the job logs
+them and the placeholder stays until the next turn. The `create_title` span and its
+`title_generation` generation carry `prompt_name`, `prompt_version`, `model_id`, and
+`reasoning_effort` for the title call itself rather than the enclosing turn's agent prompt, so a
+PostHog query on `$ai_span_name = 'title_generation'` with Anthropic output above roughly 40 tokens
+is the standing health check for a reply masquerading as a title.
+
 ### Ordering the conversation list
 
 The sidebar list (`queries.ai.conversations`) orders by `MemberAgentConversation.lastMessageAt`,

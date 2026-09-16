@@ -3,13 +3,16 @@ import type { AiPromptRef } from "@reintersect/effect/services";
 import type { UIMessage } from "ai";
 import type { LayersProvidedByMainLive } from "#layers";
 import { ModelProvider, PrismaService } from "@reintersect/database";
+import { dev } from "@reintersect/effect";
 import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
 import { PosthogService, withAiSpan } from "@reintersect/effect/services";
-import { stripSystemMetadata } from "@reintersect/effect/utils";
-import { Array, Effect, Match, Option, pipe } from "effect";
+import { Effect, Match } from "effect";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
+import { firstMessageText, generateValidatedTitle } from "./conversationTitle";
+import { DEV_TITLE_PROMPT, titleRequest } from "./prompts";
 
 const TITLE_PROMPT_NAME = "title-generator";
+const DEV_TITLE_PROMPT_REF: AiPromptRef = { name: "dev-title-prompt" };
 const TITLE_PROPERTIES = { purpose: "title" } as const;
 
 export interface CreateTitleOptions {
@@ -31,47 +34,54 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
   const db = yield* PrismaService;
   const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
 
-  const firstMessage = pipe(
-    Array.head(uiMessages),
-    Option.map(({ parts }) =>
-      pipe(
-        parts,
-        Array.map((part) => (part.type === "text" ? part.text : "")),
-        Array.join(""),
-        stripSystemMetadata,
+  const message = firstMessageText(uiMessages);
+
+  if (message.length === 0) return;
+
+  const { compiledPrompt, promptRef } = yield* Effect.if(dev, {
+    onTrue: () =>
+      Effect.succeed({ compiledPrompt: DEV_TITLE_PROMPT, promptRef: DEV_TITLE_PROMPT_REF }),
+    onFalse: () =>
+      posthog.prompts.get(TITLE_PROMPT_NAME).pipe(
+        Effect.map(({ compiledPrompt: published, prompt }) => ({
+          compiledPrompt: published,
+          promptRef: { name: prompt.name ?? TITLE_PROMPT_NAME, version: prompt.version },
+        })),
       ),
-    ),
-    Option.getOrElse(() => ""),
-  );
+  });
+  const { adapter, reasoningEffort } = yield* Match.value(modelProvider).pipe(
+    Match.when(Match.is(ModelProvider.OpenAICodex), () => {
+      const effort = cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium";
 
-  const { compiledPrompt, prompt } = yield* posthog.prompts.get(TITLE_PROMPT_NAME);
-  const promptRef: AiPromptRef = {
-    name: prompt.name ?? TITLE_PROMPT_NAME,
-    version: prompt.version,
-  };
-
-  const adapter = yield* Match.value(modelProvider).pipe(
-    Match.when(Match.is(ModelProvider.OpenAICodex), () =>
-      createCodex(userId, {
+      return createCodex(userId, {
         instructions: compiledPrompt,
-        reasoningEffort: cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium",
+        reasoningEffort: effort,
         reasoningSummary: "auto",
         model: cheapModel,
-      }),
-    ),
+      }).pipe(Effect.map((codex) => ({ adapter: codex, reasoningEffort: effort })));
+    }),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-      createClaudeCode(userId, { runtime }),
+      createClaudeCode(userId, { runtime }).pipe(
+        Effect.map((claude) => ({ adapter: claude, reasoningEffort: undefined })),
+      ),
     ),
     Match.option,
     Effect.flatten,
   );
+  const titleProperties = {
+    ...TITLE_PROPERTIES,
+    prompt_name: promptRef.name,
+    prompt_version: promptRef.version,
+    model_id: cheapModel.id,
+    reasoning_effort: reasoningEffort,
+  };
 
-  const title = yield* Effect.gen(function* () {
+  const generate = Effect.gen(function* () {
     const integrations = yield* agentTelemetryIntegrations({
       modelProvider,
       prompt: promptRef,
       spanName: "title_generation",
-      properties: TITLE_PROPERTIES,
+      properties: titleProperties,
     });
 
     const { text } = yield* streamText({
@@ -85,27 +95,18 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
       },
       instructions:
         modelProvider === ModelProvider.AnthropicClaudeCode ? compiledPrompt : undefined,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: firstMessage,
-            },
-          ],
-        },
-      ],
+      messages: [{ role: "user", content: [{ type: "text", text: titleRequest(message) }] }],
     });
 
     return yield* text;
-  }).pipe(
-    Effect.scoped,
+  }).pipe(Effect.scoped);
+
+  const title = yield* generateValidatedTitle({ generate, message }).pipe(
     withAiSpan({
       name: "create_title",
       input: { conversation_id: chatId },
       output: (generated) => ({ title: generated }),
-      properties: TITLE_PROPERTIES,
+      properties: titleProperties,
     }),
   );
 

@@ -24,6 +24,7 @@ import {
   compileAgentPrompt,
   createTitle,
   loadAgentPromptContext,
+  needsGeneratedTitle,
   runAgent,
   upsertChatAndGetMessages,
   validateOptions,
@@ -519,11 +520,7 @@ export const RunGeneration = createJob({
         chatId,
       }).pipe(
         Effect.when(
-          () =>
-            purpose === "chat" &&
-            (uiMessages.length <= 1 ||
-              !chat?.title ||
-              (!!chat?.title && chat.title === "New Chat")),
+          () => purpose === "chat" && (uiMessages.length <= 1 || needsGeneratedTitle(chat.title)),
         ),
         Effect.catchAll((error) =>
           Effect.logError("Failed to generate a conversation title", {
