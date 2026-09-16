@@ -12,6 +12,7 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
   FileHandler,
@@ -51,6 +52,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       placeholder: () => placeholder,
     }),
     richTextStarterKit(),
+    PasteMarkdown,
     richTextLink(),
     createCodeBlock(contexts),
     typography(),

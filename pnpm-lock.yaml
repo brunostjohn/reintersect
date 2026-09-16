@@ -499,6 +499,9 @@ catalogs:
     '@tiptap/html':
       specifier: 3.23.1
       version: 3.23.1
+    '@tiptap/markdown':
+      specifier: 3.23.1
+      version: 3.23.1
     '@tiptap/pm':
       specifier: 3.23.1
       version: 3.23.1
@@ -4945,6 +4948,9 @@ importers:
       '@tiptap/html':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(happy-dom@20.10.6)
+      '@tiptap/markdown':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)
       '@tiptap/static-renderer':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
@@ -17313,6 +17319,12 @@ packages:
       '@tiptap/pm': 3.23.1
       happy-dom: ^20.8.9
 
+  '@tiptap/markdown@3.23.1':
+    resolution: {integrity: sha512-xJNP8HPJhq5spCnr5I+TY7cnU4bdsKkxc28KxGHkFar054TsakBesii0XiahD+c7zODQ8gIlfr3EGzw41Hcz1g==}
+    peerDependencies:
+      '@tiptap/core': 3.23.1
+      '@tiptap/pm': 3.23.1
+
   '@tiptap/pm@3.23.1':
     resolution: {integrity: sha512-8G+TkNsUHHAAJYREpA6fw+Dw/m2Y3Go4/QMQM8RYepid+wTeE1wSv7sBA/CBrphhYmJSWeTyCPtgQIxnTJXMCA==}
 
@@ -24171,6 +24183,11 @@ packages:
 
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@17.0.6:
+    resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -48635,6 +48652,12 @@ snapshots:
       '@tiptap/pm': 3.23.1
       happy-dom: 20.10.6
 
+  '@tiptap/markdown@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)':
+    dependencies:
+      '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
+      '@tiptap/pm': 3.23.1
+      marked: 17.0.6
+
   '@tiptap/pm@3.23.1':
     dependencies:
       prosemirror-changeset: 2.3.1
@@ -58783,6 +58806,8 @@ snapshots:
   marked@15.0.12: {}
 
   marked@16.4.2: {}
+
+  marked@17.0.6: {}
 
   marked@18.0.5: {}
 

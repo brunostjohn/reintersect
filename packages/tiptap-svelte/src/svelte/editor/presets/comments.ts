@@ -8,6 +8,7 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
@@ -47,6 +48,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
       placeholder: () => placeholder,
     }),
     richTextStarterKit(),
+    PasteMarkdown,
     richTextLink(),
     createCodeBlock(contexts),
     typography(),

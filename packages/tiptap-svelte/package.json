@@ -61,6 +61,7 @@
     "@tiptap/extension-placeholder": "catalog:",
     "@tiptap/extension-typography": "catalog:",
     "@tiptap/html": "catalog:",
+    "@tiptap/markdown": "catalog:",
     "@tiptap/static-renderer": "catalog:",
     "bits-ui": "catalog:",
     "blurhash": "^2.0.5",
