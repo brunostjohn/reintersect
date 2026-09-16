@@ -9,6 +9,8 @@ export const HOMEPAGE_DESCRIPTION =
   "Reintersect is where teams building ambitious things turn conversations into decisions, and decisions into work done by agents. Get early access.";
 export const ORGANIZATION_DESCRIPTION =
   "Reintersect is where teams building ambitious things turn conversations into decisions, and decisions into work done by agents.";
+export const HOMEPAGE_CONTENT_REVISION = "2026-09-16T18:53:57Z";
+export const HOMEPAGE_MARKDOWN_URL = `${SITE_URL}/agents/homepage-2026-09.md`;
 const OG_IMAGE_PATH = "/homepage-og.png";
 const OG_IMAGE_WIDTH = 2400;
 const OG_IMAGE_HEIGHT = 1260;

@@ -13,25 +13,25 @@ a static product preview, and four independently played product demonstrations.
 | `/` | `Homepage.svelte`: locked hero copy, shared waitlist, static `HeroPreview`, Discuss, Decide, Remember, and Build together chapters, supplied testimonial after Decide, practical capabilities, closing waitlist, and footer. |
 | `+error.svelte` | `ErrorPage.svelte` in `src/lib/components/error/`: shared header and footer, scattered-mark composition, 404 and generic copy, `landing_error_viewed`. |
 | `/robots.txt` | Prerendered `+server.ts`: allows every crawler, states the `Content-Signal` line, and points at the sitemap. |
-| `/sitemap.xml` | Prerendered `+server.ts`: one `<loc>` for the homepage, no `lastmod`. |
-| `/llms.txt` | Prerendered `+server.ts`: `renderLlmsTxt()`, the site summary and its page list. |
-| `/index.md` | Prerendered `+server.ts`: `renderHomepageMarkdown()` as `text/markdown`. |
+| `/sitemap.xml` | Prerendered `+server.ts`: one `<loc>` for the homepage with `HOMEPAGE_CONTENT_REVISION` as its `<lastmod>`. |
+| `/llms.txt` | ISR `+server.ts`: `renderLlmsTxt()`, the site summary and its page list. |
+| `/agents/homepage-2026-09.md` | ISR `+server.ts`: `renderHomepageMarkdown()` as `text/markdown`. |
 | `/__og` | `OgCard.svelte`, the source of the sharing image. `+page.ts` calls `error(404)` outside `dev`, so the card exists only on a development server. |
 
 The four endpoints read their content from `src/lib/seo`, so the served files and the page head
-cannot drift apart.
+cannot drift apart. `robots.txt` and `sitemap.xml` are prerendered; `llms.txt` and the markdown
+alternate export the same `config.isr` as `/` (`expiration: 3600`, `allowQuery: []`), so they are
+rendered on the server and refreshed from Vercel's durable cache rather than frozen at build time.
 
 The homepage and the error page share `HomeHeader.svelte`, so both carry the same header and
 early-access action. `src/hooks.server.ts` runs ahead of every route and answers `/about` and
-`/manifesto` with a 301 to `/`. Markdown negotiation on `/` lives in `vercel.json` as a `rewrites`
-entry (an `Accept` header containing `text/markdown` rewrites `/` to the prerendered `/index.md`),
-not in the hook, because `/` is served through Vercel ISR: `src/routes/+page.ts` exports
-`config.isr` with `expiration: 3600` and `allowQuery: []`, so the HTML comes from Vercel's durable
-cache and the 57 MB serverless function only regenerates it in the background. The ISR cache is keyed
-by path alone, so any negotiation that ran inside the function would let the first response, HTML or
-markdown, be served to everyone; the router rewrite runs before the cache. The remote functions keep
-their own non-ISR route (`/_app/remote/*`, `cache-control: private, no-store`), so the waitlist
-count and signup are unaffected.
+`/manifesto` with a 301 to `/`. There is no content negotiation on `/`: every client receives the
+same HTML, because `/` is served through Vercel ISR: `src/routes/+page.ts` exports `config.isr`
+with `expiration: 3600` and `allowQuery: []`, so the HTML comes from Vercel's durable cache and the
+57 MB serverless function only regenerates it in the background. The ISR cache is keyed by path
+alone, so any negotiation inside the function would let the first response, HTML or markdown, be
+served to everyone. The remote functions keep their own non-ISR route (`/_app/remote/*`,
+`cache-control: private, no-store`), so the waitlist count and signup are unaffected.
 
 `src/lib/seo/index.ts` owns every site-wide SEO constant.
 `src/lib/components/SiteHead.svelte` renders `MetaTags` and `JsonLd` from those constants, preloads
@@ -93,7 +93,7 @@ replicas included, which is why the markdown alternate exists: one plain-text re
 page in reading order, with the demonstration copy labelled as narration.
 
 `src/lib/seo/markdown.ts` renders `renderHomepageMarkdown()` and `renderLlmsTxt()` from the page's
-own text, so `/index.md` is the whole homepage rather than a summary. It opens with the title, the
+own text, so the markdown alternate is the whole homepage rather than a summary. It opens with the title, the
 organization description and the hero paragraph's tail, the early-access invitation, a sentence
 naming the animated demonstrations as the core experience and pointing at the homepage, and the
 hero's sr-only figcaption as `Screen reader narration of the opening demonstration`. Each chapter
@@ -108,14 +108,17 @@ documents, and `markdown.test.ts` asserts it: the fictional workspace name "Fath
 to a real company an engine could otherwise associate with Reintersect, and the full names Sam
 Rivera and Leo Park. `renderLlmsTxt()` keeps the llmstxt.org shape, a heading, the organization
 description as a blockquote, a short paragraph on who the product is for and its pre-launch status,
-and a page list that names the homepage as the core experience and `/index.md` as its complete text.
+and a page list that names the homepage as the core experience and the markdown alternate as its
+complete text.
 
-`renderHomepageMarkdown()` reaches clients three ways: at `/index.md`, through the
-`/llms.txt` page list, and through the `vercel.json` rewrite that sends a request for `/` whose
-`Accept` header names `text/markdown` to `/index.md`. Browsers never send that media type, so the
-regex match on the header is enough; the rewrite runs in Vercel's router ahead of the ISR cache, and
-the development server does not apply it, so `curl -H 'Accept: text/markdown' /` returns HTML
-locally and the markdown document is checked at `/index.md` instead.
+`renderHomepageMarkdown()` reaches clients two ways: at `HOMEPAGE_MARKDOWN_URL`, the absolute
+`<link rel="alternate" type="text/markdown">` in the homepage head, and through the `/llms.txt` page
+list. The path is `/agents/homepage-2026-09.md` and must never end in `index.md`: Vercel treats an
+emitted `index.md` as the directory index for `/`, answers the markdown URL with the HTML 404, and
+agents then keep serving an old cached copy. `HOMEPAGE_CONTENT_REVISION` in `src/lib/seo/index.ts`
+is the sitemap `<lastmod>`; update it when the homepage copy materially changes, and bump the date in
+`HOMEPAGE_MARKDOWN_URL` and the route directory with it so agents that cached the old document fetch
+the new one.
 
 `HOMEPAGE_INTRODUCTION_TAIL`, the hero narration, and the testimonial quote and attribution are
 plain string constants in `markdown.ts` that duplicate copy the page renders. Change them together
@@ -382,8 +385,8 @@ with the assertion that the workspace name and the two full names stay out of th
 error route. `src/hooks.server.test.ts` covers the two legacy redirects and that `/` passes through
 untouched whatever the `Accept` header says.
 
-After the production build, confirm that `robots.txt`, `sitemap.xml`, `llms.txt`, `index.md`,
-`site.webmanifest`, the six icons, and `homepage-og.png` are all in `.vercel/output/static/`, and
+After the production build, confirm that `robots.txt`, `sitemap.xml`, `site.webmanifest`, the six
+icons, and `homepage-og.png` are all in `.vercel/output/static/`, that no `index.md` is emitted, and
 that the `geist-latin-wght-normal` hash in the emitted CSS equals the `href` of the preload link, so
 the preload warms the file the font face actually requests.
 
@@ -406,10 +409,8 @@ Against the running landing profile, with `P` set from `pnpm stack status --json
 curl -s http://127.0.0.1:$P/robots.txt
 curl -s http://127.0.0.1:$P/sitemap.xml
 curl -s http://127.0.0.1:$P/llms.txt
-curl -s http://127.0.0.1:$P/index.md
+curl -sI http://127.0.0.1:$P/agents/homepage-2026-09.md | grep -i 'content-type'  # text/markdown; charset=utf-8
 curl -sI http://127.0.0.1:$P/about | grep -i '^HTTP\|^location'                    # 301, /
-curl -sI -H 'Accept: text/markdown, text/html, */*' http://127.0.0.1:$P/ \
-  | grep -i 'content-type'                                                         # text/html locally; the Vercel rewrite serves /index.md in production
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$P/__og                  # 200 in dev, 404 in production
 ```
 

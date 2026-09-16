@@ -3,11 +3,11 @@ import type { ChapterDefinition } from "$lib/components/homepage/types";
 import { CHAPTERS } from "$lib/components/homepage/chapters";
 import { FEATURES } from "$lib/components/homepage/features";
 import {
+  HOMEPAGE_MARKDOWN_URL,
   HOMEPAGE_TITLE,
   HOMEPAGE_URL,
   ORGANIZATION_DESCRIPTION,
   SITE_NAME,
-  SITE_URL,
 } from "./index";
 
 const HOMEPAGE_INTRODUCTION_TAIL =
@@ -26,7 +26,6 @@ const FOOTER_LINE = "Made by humans, together. With unreasonable care.";
 const CONTACT_EMAIL = "hello@reintersect.com";
 const X_URL = "https://x.com/reintersect";
 const LINKEDIN_URL = "https://linkedin.com/company/reintersect";
-const MARKDOWN_URL = `${SITE_URL}/index.md`;
 
 const joinBlocks = (blocks: readonly string[]) => `${blocks.join("\n\n")}\n`;
 
@@ -74,6 +73,6 @@ export const renderLlmsTxt = () =>
     "## Pages",
     [
       `- [Homepage](${HOMEPAGE_URL}): ${HOMEPAGE_TITLE}. The core experience, where the product plays as animated demonstrations, with every feature and the early access form.`,
-      `- [Homepage as Markdown](${MARKDOWN_URL}): The complete text of that page, including each feature in full and the screen reader narration of every demonstration.`,
+      `- [Homepage as Markdown](${HOMEPAGE_MARKDOWN_URL}): Complete current product positioning, feature descriptions, and demonstration narration.`,
     ].join("\n"),
   ]);

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTERS } from "$lib/components/homepage/chapters";
 import { FEATURES } from "$lib/components/homepage/features";
-import { HOMEPAGE_TITLE, HOMEPAGE_URL, ORGANIZATION_DESCRIPTION } from "./index";
+import {
+  HOMEPAGE_MARKDOWN_URL,
+  HOMEPAGE_TITLE,
+  HOMEPAGE_URL,
+  ORGANIZATION_DESCRIPTION,
+} from "./index";
 import { renderHomepageMarkdown, renderLlmsTxt } from "./markdown";
 
 const TESTIMONIAL_QUOTE =
@@ -76,6 +81,11 @@ describe("homepage markdown", () => {
     expect(body).toContain("- Email: hello@reintersect.com");
     expect(body).toContain("Made by humans, together. With unreasonable care.");
   });
+
+  it("is served from a path that never mentions index", () => {
+    expect(HOMEPAGE_MARKDOWN_URL).toBe("https://reintersect.com/agents/homepage-2026-09.md");
+    expect(HOMEPAGE_MARKDOWN_URL).not.toContain("index");
+  });
 });
 
 describe("llms.txt", () => {
@@ -88,7 +98,8 @@ describe("llms.txt", () => {
   it("links the homepage and its markdown alternate", () => {
     expect(body).toContain("## Pages");
     expect(body).toContain(`- [Homepage](${HOMEPAGE_URL}): `);
-    expect(body).toContain("- [Homepage as Markdown](https://reintersect.com/index.md): ");
+    expect(body).toContain(`- [Homepage as Markdown](${HOMEPAGE_MARKDOWN_URL}): `);
+    expect(body).not.toContain("index.md");
   });
 
   it("names the homepage as the core experience", () => {
