@@ -4,7 +4,6 @@
   import Bell from "@lucide/svelte/icons/bell";
   import { FacehashAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
-  import { Debounced } from "runed";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
@@ -35,11 +34,7 @@
 
   const getToastParent = () => toastParent?.parentElement;
 
-  const isParentSwiping = () => getToastParent()?.dataset.swiping === "true";
-
-  let swiping = $state(false);
-
-  const isParentSwipingRef = new Debounced(() => swiping, 20);
+  let swiped = $state(false);
 </script>
 
 {#snippet contents()}
@@ -115,7 +110,7 @@
         redirectUrl: notification.redirectUrl,
       })}
       onclick={(event) => {
-        if (isParentSwipingRef.current) {
+        if (event.detail !== 0 && swiped) {
           event.preventDefault();
           event.stopPropagation();
           return;
@@ -123,11 +118,11 @@
 
         closeToast?.();
       }}
-      onmousedown={() => {
-        swiping = isParentSwiping();
+      onpointerdown={() => {
+        swiped = false;
       }}
-      onmouseup={() => {
-        swiping = isParentSwiping();
+      onpointerup={() => {
+        swiped = getToastParent()?.dataset.swiped === "true";
       }}
     >
       {@render contents()}

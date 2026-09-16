@@ -69,7 +69,7 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
       ? getConversationEventPageQuery({
           ...window,
           dir: "backward",
-          limit: Math.floor(CONVERSATION_EVENTS_PAGE_SIZE / 2) + 1,
+          limit: Math.floor(CONVERSATION_EVENTS_PAGE_SIZE / 2),
         })
       : undefined,
     ttl: options.ttl,

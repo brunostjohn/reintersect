@@ -57,7 +57,7 @@ test("matches the destination query identities and warms windows from a cached t
   flushSync();
   const destinationWindows = [
     getConversationEventPageQuery({
-      limit: 26,
+      limit: 25,
       start: state.row,
       dir: "backward",
       postId: "post-1",

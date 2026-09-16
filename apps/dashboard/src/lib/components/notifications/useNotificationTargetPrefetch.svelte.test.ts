@@ -194,7 +194,7 @@ test("prefetches the permalink single and its window halves for reply targets", 
       teamId: "team-4",
       start: { id: "event-4", sortPath: "sort-4" },
       dir: "backward",
-      limit: 26,
+      limit: 25,
     },
     ttl: "1m",
   });
