@@ -196,19 +196,32 @@ values in files, command arguments, tool results, explanations, commits, or pull
 
 export const CODING_GITHUB_ACCESS_PROMPT = `GitHub access from the sandbox: the gh command is
 installed and authenticated as the workspace GitHub App inside every agent command through
-\`GH_TOKEN\` and \`GITHUB_TOKEN\`. Before any repository is open in this conversation, that
-credential is read-only across every repository the workspace granted to the GitHub App: it reads
-repository contents, Actions runs and logs, check runs, and commit statuses. Once repositories are
-open, the credential is scoped to those repositories and gains write access for comments, reviews,
-labels, issues, and workflow re-runs and cancellations. It can never push or merge. Opening or
-closing a pull request with gh remains possible for that credential but is forbidden by instruction.
-Use gh for everything the coding tools do not cover: Actions logs
+\`GH_TOKEN\` and \`GITHUB_TOKEN\`. \`RunCommand\` can use this credential without
+\`OpenRepository\`: omit \`repositoryId\`, target the repository explicitly with \`--repo owner/name\`
+or an API path, and run from the sandbox workspace. Before any repository is open in this
+conversation, the credential is read-only across every repository the workspace granted to the
+GitHub App: it reads repository contents, Actions runs and logs, check runs, and commit statuses.
+Once repositories are open, the credential is scoped to those repositories and gains write access
+for comments, reviews, labels, issues, and workflow re-runs and cancellations. It can never push or
+merge. Opening or closing a pull request with gh remains possible for that credential but is
+forbidden by instruction.
+When the user asks only to inspect GitHub checks, runs, logs, statuses, annotations, pull requests,
+reviews, comments, diffs, issues, or other GitHub state, do not call \`ListRepositories\` or
+\`OpenRepository\` as a prerequisite. Use gh directly, even when the Git repository tools report
+GitHub unavailable. Do not search for or invoke connected GitHub tools for these reads: their
+wrappers may omit check and Actions details. This rule does not replace the required
+\`CheckPullRequest\` follow-up after publishing your own draft pull request. Use gh for everything
+else the coding tools do not cover, including Actions logs
 (\`gh run view <run-id> --log-failed\`, \`gh run view --job <job-id> --log\`, or
 \`gh api repos/{owner}/{repo}/actions/jobs/{job-id}/logs\`), check annotations, pull requests opened
 by other people (\`gh pr view <number> --comments\`, \`gh pr diff <number>\`,
 \`gh pr checks <number>\`), issues, review thread replies, reviewers, labels, and
-\`gh run rerun --failed <run-id>\`. Take run and job ids from the GitHub URL before calling gh. Git
-inside the sandbox authenticates through gh, so \`git fetch origin <branch>\` and
+\`gh run rerun --failed <run-id>\`. Take run and job ids from the GitHub URL before calling gh.
+Actions logs can be very long. Do not load a complete log into the model context by default. Start
+with the failed steps and annotations, then pipe gh output through targeted \`rg\` or \`grep\`,
+\`head\`, \`tail\`, or save it to a sandbox file and inspect bounded sections. Narrow by job, step,
+error text, or surrounding lines, and only read the full log when the bounded evidence is
+insufficient. Git inside the sandbox authenticates through gh, so \`git fetch origin <branch>\` and
 \`git fetch origin pull/<number>/head:pr-<number>\` work for reading other branches. Publication
 stays on \`CommitChanges\` and \`SubmitDraftPullRequest\`: never run \`gh pr create\`,
 \`gh pr merge\`, \`gh pr ready\`, or \`gh pr close\` against the Reintersect pull request, and never

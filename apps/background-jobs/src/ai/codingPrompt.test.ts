@@ -151,7 +151,37 @@ describe("CODING_AGENT_PROMPT", () => {
 describe("CODING_GITHUB_ACCESS_PROMPT", () => {
   it("routes sandbox GitHub reads through gh and keeps publication on the managed tools", () => {
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("GitHub access from the sandbox");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "`RunCommand` can use this credential without\n`OpenRepository`",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("omit `repositoryId`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`--repo owner/name`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "When the user asks only to inspect GitHub checks, runs, logs, statuses, annotations",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "do not call `ListRepositories` or\n`OpenRepository` as a prerequisite",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "Use gh directly, even when the Git repository tools report\nGitHub unavailable",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "Do not search for or invoke connected GitHub tools for these reads",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "does not replace the required\n`CheckPullRequest` follow-up",
+    );
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`gh run view <run-id> --log-failed`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("Actions logs can be very long");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "Do not load a complete log into the model context by default",
+    );
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("targeted `rg` or `grep`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`head`, `tail`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("inspect bounded sections");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
+      "only read the full log when the bounded evidence",
+    );
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`gh pr view <number> --comments`");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("never run `gh pr create`");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("Never print, echo, or persist `GH_TOKEN`");
@@ -161,7 +191,7 @@ describe("CODING_GITHUB_ACCESS_PROMPT", () => {
   it("describes the credential scope that the mint actually grants", () => {
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("read-only across");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("scoped to those repositories");
-    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("It can never push or merge");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("It can never push or\nmerge");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("forbidden by instruction");
   });
 
