@@ -227,7 +227,7 @@
 
     <TypersWrapper
       typers={typing.activeTypers}
-      containerClass="border-muted-foreground/10 bg-muted/30 mx-6 rounded-t-2xl border border-b-0 px-3 py-1.5 backdrop-blur-lg"
+      containerClass="border-muted-foreground/10 bg-muted/30 mx-6 first:rounded-t-2xl border border-b-0 px-3 py-1.5 backdrop-blur-lg"
     />
 
     <BottomAccessories

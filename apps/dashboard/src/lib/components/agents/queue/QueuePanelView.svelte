@@ -155,6 +155,10 @@
           </QueuePanelSection>
         {/if}
 
+        {#if presence.showQueue && presence.showTodos}
+          <hr class="border-muted-foreground/10 -mx-2 my-1.5 border-t">
+        {/if}
+
         {#if presence.showTodos}
           <QueuePanelSection count={todos.length} label="Todos" defaultOpen={!compact}>
             {@render todoRows("max-h-24", todos.length > 3)}
