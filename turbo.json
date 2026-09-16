@@ -156,6 +156,8 @@
         "POSTHOG_AI_PRIVACY_MODE",
         "POSTHOG_AI_SOURCE",
         "PWA_DEV",
+        "PREVIEW_PROXY_*",
+        "STACK_PREVIEW_PROXY_*",
         "REDIS_URL",
         "STACK_BACKEND_PORT",
         "STACK_BACKEND_URL",

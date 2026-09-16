@@ -165,8 +165,10 @@ authorized SSE route and schedules at most one ordinary completion continuation.
 
 `RunGeneration` advances the sandbox lifecycle revision at turn start and schedules
 `StopCodingSandbox` when the generation finishes. The revision-fenced stop runs 30 minutes later,
+first waits for any authorized preview idle lease, atomically claims `Running -> Stopping`,
 disables continuations for remaining commands, marks them timed out, and stops the persistent
-sandbox so Vercel snapshots it. A newer generation makes the older stop job inert. Provider
+sandbox so Vercel snapshots it. Renewal and shutdown use the same database state fence; a newer
+generation makes the older stop job inert. Failed provider stops retry from `Stopping`. Provider
 lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
 commits, and draft pull requests remain visible in chat.
 
@@ -268,7 +270,50 @@ pull request in the repository when given `pullRequestNumber`, returning check r
 statuses with failing-check summaries and annotations, review decisions with clipped bodies, the
 latest review comments, mergeability, and `ownPullRequest`, and writing the stored pull request
 state back only for the task's own pull request; and `GetWorkStatus` returns one snapshot of
-repositories, active commands, and todos.
+repositories, active commands, previews, and todos.
+
+### Authenticated previews
+
+`StartPreview` reserves a stable hostname for one sandbox port without starting an app. Both
+`repositoryId` and `commandId` are optional. Omit `commandId` to obtain a `waiting_for_server` URL,
+launch the app through `StartCommand`, then call `StartPreview` with that command ID. When omitted,
+the repository is inferred from the command; commands without a repository can publish previews
+directly. A reservation without a repository retains its URL when associated with a repository
+command. Existing repository-owned ports cannot be reassigned to another repository or a command
+without a repository. Activation checks the current provider session, repository association,
+personal-environment visibility, and an HTTP response. Both optional IDs accept missing, `null`,
+empty and whitespace-only inputs, normalized by Effect Schema to absence. Nonempty IDs are trimmed
+and validated before reaching the handler.
+`ListPreviews` reads the registry without resuming a stopped sandbox. `StopPreview` only unpublishes;
+`StopCommand` owns process termination. The hostname survives stops, command exits and rebuilds.
+The coding prompt hands every active preview to the person as a `Preview` tag; the dashboard has
+no separate preview list.
+
+With `PREVIEW_PROXY_ROOT` configured, command launches default
+`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to that controlled preview domain and its subdomains.
+Explicit command/environment values take precedence. Vite apps receive the preview host allowance
+without source edits; a server started before this default must be restarted through `StartCommand`.
+
+The managed gateway pins Caddy 2.11.4 and verifies the official Linux amd64 release SHA-256 before
+installation. Vercel exposes only port 3199. Caddy has no admin listener or persisted expanded
+configuration, accepts an opaque ingress credential in a private header,
+validates routing headers, and connects only to an allowed loopback port. The worker owns browser
+authorization; registry changes require no gateway reload. HTTP and HTTPS loopback apps work;
+self-signed upstream TLS is allowed only on loopback. Native streaming preserves SSE and WebSockets.
+Request-associated Caddy error logs are excluded so original request headers cannot leak credentials.
+
+The first preview activation creates the server-only one-to-one sandbox secret with an
+insert-if-absent write and reads the stored value. The random 32-byte credential remains immutable
+for the logical sandbox row. Only Caddy's command-scoped environment receives it; it never enters
+app environments, argv, model results or the Zero schema. The backend reads the same row after
+authorization.
+
+Authorized preview traffic renews a 30-minute idle lease, bounded by eight hours from the actual
+provider session creation time. The existing stop job requeues at the renewed deadline rather
+than adding a job for every request. Browsers cannot restart sandboxes. Every new provider session
+invalidates previous processes and active previews until the agent restarts the app. Activation,
+unpublication and terminal activation failure emit the corresponding typed `agent_coding_preview_*`
+event at the committed outcome boundary, with IDs and protocol only.
 
 Repositories may define a versioned `reintersect.toml` for clone-time toolchain preparation,
 workspace initialization, Docker image pulls, and local cache paths. Setup commands use the same

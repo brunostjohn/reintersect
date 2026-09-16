@@ -36,8 +36,9 @@ worker image -----+
 dashboard output -+--> Prisma --> Meilisearch -+--> dashboard
 landing output ---+                            +--> landing
 memo output ------+                            +--> memo
-optional SDK -----+                            +--> backend
-                                               +--> worker ----> SDK
+preview Worker ---+                            +--> backend --> preview proxy
+optional SDK -----+                            +--> worker
+                                               +--> all runtime jobs --> SDK
 ```
 
 A failure in any preparation job prevents Prisma from running. Dashboard, landing, and memo outputs pass a
@@ -51,12 +52,13 @@ multi-platform manifest digest as an immutable `ghcr.io/...@sha256:...` referenc
 and Meilisearch succeed, `.github/scripts/railway-deploy.mjs` updates Railway to that exact image and
 triggers a redeploy in parallel with dashboard, landing, and memo activation.
 
-The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml` — a replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
+The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml`. A replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
 
-The helper returns after Railway accepts the deployment request. GitHub Actions does not poll for a
-terminal Railway state, so Railway health checks and failed/crashed deployment notifications are
-release prerequisites. A green GitHub job means the immutable image was accepted, not that the new
-container has completed rollout.
+The Railway trigger jobs return after Railway accepts the deployment request. Preview proxy
+activation then polls the exact backend deployment ID to `SUCCESS` and checks the backend control
+contract before deployment. The background worker trigger still reports acceptance without waiting
+for rollout, so its health checks and failed/crashed deployment notifications remain release
+prerequisites.
 
 ## Vercel projects
 
@@ -92,11 +94,85 @@ vercel remove <exact-deployment-url> --safe --yes
 Each web project pins its own build command in `vercel.json` rather than letting Vercel fall back to
 its Turborepo default of `turbo run build --filter=<app>...`. The trailing `...` widens the package
 selection to every workspace dependency, which makes Vercel cross-compile the Railway Bun binaries
-owned by `apps/backend` and `apps/background-jobs` — artifacts Vercel can never deploy. Turbo
+owned by `apps/backend` and `apps/background-jobs`, artifacts Vercel can never deploy. Turbo
 follows `dependsOn` edges regardless of `--filter`, so the un-suffixed filter still builds every
 prerequisite the SvelteKit apps actually consume.
 
 Both commands use `pnpm -w` so they resolve the workspace root regardless of each project's Vercel root directory.
+
+## Preview URL proxy
+
+`apps/preview-url-proxy` is an Effect 3 module Worker deployed with the Wrangler version in the
+workspace catalog. Its compatibility date is explicitly pinned in `wrangler.jsonc`. `dev` prepares staging for
+`*.staging.previews.corp.reintersect.com`; `main` prepares production for
+`*.previews.reintersect.com`. The local `previews` stack profile uses Portless and the worktree's
+existing cookie domain. Local stacks do not provision Cloudflare resources.
+
+One helper, `.github/scripts/preview-url-release.mjs`, owns the deployment phase.
+
+The `prepare-preview-url-proxy` job runs focused validation, then bundles the Worker without cloud
+credentials with `wrangler deploy --env <env> --dry-run --outdir dist`. That command bakes the
+release SHA into the bundle as a `--define` build-time constant, the same technique as the backend's
+`COMMIT_SHORT_SHA` Bun define, so the deployed code carries its own release identity. The artifact is
+the single bundled file `dist/entrypoint.js`. GitHub keys that artifact by the source commit, so
+activation can restore only the bundle prepared for this release. Preparation must succeed before
+database migration starts.
+
+`deploy-preview-url-proxy` downloads that bundle after migration and backend activation. It waits for
+the exact Railway deployment ID to reach `SUCCESS`, and requires `/internal/previews/ready` to return
+the expected release SHA and control contract version. It then supplies the service secret through
+Wrangler stdin with `wrangler secret bulk --env <env>` and deploys the downloaded bundle with
+`wrangler deploy dist/entrypoint.js --no-bundle --env <env>`. Both commands read the checked-in
+`wrangler.jsonc` for the Worker name, routes, vars, and placement. No application build runs during
+activation.
+Backend readiness uses the full commit SHA embedded in its Bun binary during image preparation;
+Railway's runtime Git metadata is not the release authority for an image deployment.
+
+The helper then checks the public HTTPS health endpoint for the same release SHA and makes one
+credential-free request to an unregistered hostname under the environment's wildcard root. That
+request must come back as the backend's `not_found` result through the Worker, which proves live
+TLS, routing, and the Worker-to-backend round trip without any stored session. SDK
+publication also waits for this job. A green Railway trigger alone is insufficient for preview
+activation.
+
+Configure only these values under the `/preview-url-proxy` folder in the matching Infisical
+environment (`staging` or `prod`). The `deploy-preview-url-proxy` job exports these exact names
+inline from that folder, with imported and personal secret overrides disabled, before it runs the
+helper. Nothing injects the full environment:
+
+| Variable | Purpose |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Deployment token scoped to Workers Scripts edit, Workers Routes edit, and Zone read for the owning account and zone |
+| `CLOUDFLARE_ACCOUNT_ID` | Account owning the two Worker services |
+| `PREVIEW_PROXY_SERVICE_SECRET` | Same service credential configured on the owning backend; never a sandbox credential |
+
+The deployed backend's runtime configuration must also receive `PREVIEW_PROXY_SERVICE_SECRET`
+with the same value and `PREVIEW_PROXY_ROOT` with the exact environment root above. Add these to
+the matching runtime Infisical environment; the release folder is only read by the
+`deploy-preview-url-proxy` job. Set `PREVIEW_PROXY_ROOT` on the background worker as well, so registration and authorization
+use the same domain. Leave `PREVIEW_PROXY_PUBLIC_PORT` unset in both cloud services. Local stacks
+provide their own root, port, and service credential through `pnpm stack`.
+
+The deployment helper receives the accepted Railway deployment ID and its project token through
+GitHub Actions, not the artifact.
+
+Before the first deployment to an environment root, prepare its wildcard by hand: in the Cloudflare
+dashboard create a proxied `A` record for `*.<root>` pointing at `192.0.2.1`, then order an Advanced
+Certificate Manager certificate covering `reintersect.com` and `*.<root>`. Universal SSL does not
+cover these nested wildcards, so check Advanced Certificate Manager cost and entitlement for the
+zone before ordering.
+
+The proxy reserves `/__reintersect/preview-health` for its nonsecret release identity. It strips
+platform cookies and private headers before app traffic, retains app cookies and Authorization,
+blocks parent-domain/platform response cookies and `Clear-Site-Data`, and disables shared caching.
+It streams bodies, and an open connection keeps its authorization until it closes. Redirects to
+registered loopback ports use their stored preview origins; unregistered local destinations and
+hardcoded URLs in JavaScript require repository configuration. Responses are never body-rewritten.
+
+Before production promotion, complete staging browser and protocol acceptance with a running app:
+deep links, uploads, app cookies, HTTP and HTTPS loopback origins, incremental SSE, binary/text
+WebSockets, HMR, sharing changes and cancellation. CI's credential-free edge check does not prove
+those live application behaviors.
 
 ## Desktop publishing
 
@@ -105,7 +181,7 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 ## Database migrations
 
 GitHub Actions owns deployed database migrations. The `migrate-monorepo` job cannot start until both
-container images, all three validated Vercel outputs, and any required SDK package have completed
+container images, all three validated Vercel outputs, the preview Worker artifact, and any required SDK package have completed
 preparation. It runs `prisma migrate deploy` and reconciles Meilisearch without activating an
 application. Dashboard, landing, memo, backend, and worker activation jobs all depend on that job and
 start independently after it succeeds.
@@ -123,9 +199,10 @@ migration checks and backward compatibility with the previously running applicat
   landing, memo, backend, or worker jobs may already be current. Repair or rerun the exact release before
   starting another release.
 - Railway API failure: retrying the helper with the same digest is safe after diagnosing the request.
-- Railway rollout failure after API acceptance: use Railway health/alert evidence; GitHub does not
-  wait or automatically roll back another provider.
-- SDK publication runs only after dashboard, landing, memo, backend, and worker jobs all succeed.
+- Railway rollout failure after API acceptance: the preview job waits for backend success; use
+  Railway health/alert evidence for other services. GitHub does not automatically roll back another
+  provider.
+- SDK publication runs only after dashboard, landing, memo, backend, background worker, and preview proxy jobs all succeed.
 
 ## Gotchas
 

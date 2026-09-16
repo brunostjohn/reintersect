@@ -126,6 +126,7 @@ describe("stack environment", () => {
         memo: null,
         mobile: null,
         postgres: "127.0.0.1:20210",
+        previews: null,
         redis: "redis://127.0.0.1:20211",
         toxiproxy: "http://127.0.0.1:20214",
         worker: "http://127.0.0.1:20201",

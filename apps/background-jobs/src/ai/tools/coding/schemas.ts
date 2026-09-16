@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { TodoListSchema } from "#ai/tools/todoState";
+import { PreviewSummary } from "./previewSchemas";
 
 export const RepositoryId = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256));
 export const RepositoryPath = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1024));
@@ -232,6 +233,7 @@ export const PullRequestStatusResult = Schema.Struct({
 });
 
 export const WorkStatusResult = Schema.Struct({
+  previews: Schema.Array(PreviewSummary),
   repositories: Schema.Array(
     Schema.Struct({
       repositoryId: RepositoryId,

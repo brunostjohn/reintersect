@@ -69,8 +69,21 @@ model MemberAgentConversation {
 enum AgentCodingSandboxState {
   Provisioning
   Running
+  Stopping
   Stopped
   Expired
+}
+
+enum AgentCodingPreviewState {
+  WaitingForServer
+  Active
+  Stopped
+  Unavailable
+}
+
+enum AgentCodingPreviewProtocol {
+  http
+  https
 }
 
 enum AgentCodingCommandMode {
@@ -110,16 +123,51 @@ model MemberAgentConversationCodingSandbox {
   state                     AgentCodingSandboxState                                 @default(Provisioning)
   lifecycleRevision         Int                                                     @default(0)
   leaseCommittedAt          DateTime?
+  runtimeSessionId          String?
+  previewIdleUntil          DateTime?
+  previewMaxUntil           DateTime?
+  previewGatewayOrigin      String?
   lastTurnAt                DateTime
   expiresAt                 DateTime
   repositories              MemberAgentConversationCodingRepository[]
   configurationPullRequests MemberAgentConversationCodingConfigurationPullRequest[]
   commands                  MemberAgentConversationCodingCommand[]
+  previews                  MemberAgentConversationCodingPreview[]
+  secret                    MemberAgentConversationCodingSandboxSecret?
   createdAt                 DateTime                                                @default(now())
   updatedAt                 DateTime                                                @updatedAt
 
   @@index([expiresAt])
   @@index([state, lastTurnAt])
+}
+
+model MemberAgentConversationCodingSandboxSecret {
+  sandboxId     String                               @id
+  sandbox       MemberAgentConversationCodingSandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingSandboxSecret_sandboxId_fkey")
+  ingressSecret String
+  createdAt     DateTime                             @default(now())
+}
+
+model MemberAgentConversationCodingPreview {
+  id               String                                  @id @default(cuid())
+  sandboxId        String
+  sandbox          MemberAgentConversationCodingSandbox    @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingPreview_sandboxId_fkey")
+  repositoryId     String?
+  repository       MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: Cascade, map: "CodingPreview_repositoryId_fkey")
+  commandId        String?
+  command          MemberAgentConversationCodingCommand?   @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "CodingPreview_commandId_fkey")
+  port             Int
+  protocol         AgentCodingPreviewProtocol              @default(http)
+  hostname         String                                  @unique(map: "CodingPreview_hostname_key")
+  name             String?
+  runtimeSessionId String?
+  state            AgentCodingPreviewState                 @default(WaitingForServer)
+  createdAt        DateTime                                @default(now())
+  updatedAt        DateTime                                @updatedAt
+
+  @@unique([sandboxId, port], map: "CodingPreview_sandboxId_port_key")
+  @@index([repositoryId], map: "CodingPreview_repositoryId_idx")
+  @@index([commandId], map: "CodingPreview_commandId_idx")
 }
 
 model MemberAgentConversationCodingRepository {
@@ -142,6 +190,7 @@ model MemberAgentConversationCodingRepository {
   cacheBypassed          Boolean                                @default(false)
   configurationOfferedAt DateTime?
   commands               MemberAgentConversationCodingCommand[]
+  previews               MemberAgentConversationCodingPreview[]
   createdAt              DateTime                               @default(now())
   updatedAt              DateTime                               @updatedAt
 
@@ -202,6 +251,7 @@ model MemberAgentConversationCodingCommand {
   updatedAt                   DateTime                                          @updatedAt
   environmentSnapshot         MemberAgentConversationCodingCommandEnvironment?
   outputChunks                MemberAgentConversationCodingCommandOutputChunk[]
+  previews                    MemberAgentConversationCodingPreview[]
 
   @@unique([sandboxId, vercelSessionId, vercelCommandId], map: "CodingCommand_sandboxId_vercelSessionId_vercelCommandId_key")
   @@index([repositoryId, createdAt])

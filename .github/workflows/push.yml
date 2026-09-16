@@ -401,11 +401,53 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  prepare-preview-url-proxy:
+    name: Prepare preview URL proxy 📦
+    timeout-minutes: 15
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate service-free database clients
+        run: pnpm --filter @reintersect/database db:generate
+      - name: Validate preview URL proxy
+        run: |
+          pnpm --filter @reintersect/preview-url-proxy test:ci
+          pnpm --filter @reintersect/preview-url-proxy typecheck:ci
+          pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts
+          pnpm --filter @reintersect/backend test:previews
+          node --test .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.test.mjs .github/scripts/railway-deploy.test.mjs
+      - name: Bundle Worker
+        env:
+          PREVIEW_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          RELEASE_SHA: ${{ github.sha }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env "$PREVIEW_ENVIRONMENT" --dry-run --outdir dist --define "PREVIEW_RELEASE_SHA:\"$RELEASE_SHA\""
+      - name: Upload preview Worker artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-url-proxy-${{ github.sha }}
+          path: apps/preview-url-proxy/dist/entrypoint.js
+          if-no-files-found: error
+          retention-days: 1
+
   migrate-monorepo:
     name: Migrate monorepo 🗄️
     timeout-minutes: 30
     needs:
-      [optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web]
+      [optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web, prepare-preview-url-proxy]
     if: |
       always() &&
       needs.optimize_ci.outputs.skip == 'false' &&
@@ -413,6 +455,7 @@ jobs:
       needs.prepare-backend.result == 'success' &&
       needs.prepare-worker.result == 'success' &&
       needs.prepare-web.result == 'success' &&
+      needs.prepare-preview-url-proxy.result == 'success' &&
       (needs.sdk-release-policy.outputs.release_required != 'true' || needs.prepare-sdk.result == 'success')
     runs-on: blacksmith-8vcpu-ubuntu-2404
     steps:
@@ -526,6 +569,8 @@ jobs:
       needs.prepare-backend.result == 'success' &&
       needs.migrate-monorepo.result == 'success'
     runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      deployment_id: ${{ steps.railway.outputs.deployment_id }}
     permissions:
       contents: read
     steps:
@@ -540,6 +585,7 @@ jobs:
       - name: Install release helper runtime 📦
         run: pnpm --filter reintersect install --prod --frozen-lockfile
       - name: Trigger Railway backend deployment 🚀
+        id: railway
         env:
           ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
           IMAGE_REF: ${{ needs.prepare-backend.outputs.image_ref }}
@@ -605,11 +651,54 @@ jobs:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
 
+  deploy-preview-url-proxy:
+    name: Deploy preview URL proxy 🚀
+    timeout-minutes: 25
+    needs: [prepare-preview-url-proxy, migrate-monorepo, deploy-backend]
+    if: |
+      always() &&
+      needs.prepare-preview-url-proxy.result == 'success' &&
+      needs.migrate-monorepo.result == 'success' &&
+      needs.deploy-backend.result == 'success'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install release dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download exact preview Worker artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: preview-url-proxy-${{ github.sha }}
+          path: apps/preview-url-proxy/dist
+      - name: Deploy bundle after backend readiness and verify the edge
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          PREVIEW_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          RELEASE_SHA: ${{ github.sha }}
+          RAILWAY_DEPLOYMENT_ID: ${{ needs.deploy-backend.outputs.deployment_id }}
+          RAILWAY_PROJECT_TOKEN: ${{ github.ref_name == 'main' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PREVIEW_PROXY_SERVICE_SECRET; do
+            export "$name"="$(pnpm infisical secrets get "$name" --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --path=/preview-url-proxy --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --include-imports=false --secret-overriding=false --silent --plain)"
+          done
+          node .github/scripts/preview-url-release.mjs
+
   publish-sdk:
     name: Publish SDK to npm 📦
     timeout-minutes: 10
     needs:
-      [sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker]
+      [sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker, deploy-preview-url-proxy]
     if: |
       always() &&
       needs.sdk-release-policy.outputs.release_required == 'true' &&
@@ -618,7 +707,8 @@ jobs:
       needs.migrate-monorepo.result == 'success' &&
       needs.deploy-web.result == 'success' &&
       needs.deploy-backend.result == 'success' &&
-      needs.deploy-worker.result == 'success'
+      needs.deploy-worker.result == 'success' &&
+      needs.deploy-preview-url-proxy.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read

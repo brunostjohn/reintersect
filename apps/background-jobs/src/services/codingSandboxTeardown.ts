@@ -34,12 +34,16 @@ export const teardownCodingSandbox = Effect.fn("codingRuntime.teardownSandbox")(
     ({ id }) => markCodingCommandTerminal({ commandId: id, state: "Cancelled" }),
     { discard: true },
   );
+  yield* db.memberAgentConversationCodingPreview.updateMany({
+    where: { sandboxId: sandbox.value.id, state: { in: ["Active", "WaitingForServer"] } },
+    data: { state: "Unavailable" },
+  });
   yield* runtime.stopSandbox(sandbox.value.vercelSandboxName).pipe(Effect.ignore);
   yield* vercel
     .deleteSandbox(sandbox.value.vercelSandboxName)
     .pipe(Effect.catchTag("VercelSandboxNotFoundError", () => Effect.void));
   yield* db.memberAgentConversationCodingSandbox.updateMany({
     where: { id: sandbox.value.id },
-    data: { state: "Expired" },
+    data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
   });
 });

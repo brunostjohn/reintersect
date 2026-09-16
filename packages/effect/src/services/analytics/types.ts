@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { ModelOauthError } from "#errors/index";
+import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { NotificationAnalyticsType } from "#schema/notification";
 
@@ -34,6 +35,14 @@ export type AgentAttachmentSource =
   | "long_text"
   | "screenshot"
   | "agent";
+
+export interface PreviewOutcomeProperties {
+  conversation_id: string;
+  preview_id: string;
+  repository_id?: string;
+  command_id?: string;
+  protocol: PreviewProtocol;
+}
 
 export interface BackendAnalyticsEventProperties {
   agent_attachment_upload_completed: {
@@ -355,6 +364,9 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_pull_request_merged: CodingPullRequestProperties;
   agent_coding_configuration_pull_request_opened: CodingPullRequestProperties &
     CodingCommitAttributionProperties;
+  agent_coding_preview_activated: PreviewOutcomeProperties;
+  agent_coding_preview_unpublished: PreviewOutcomeProperties;
+  agent_coding_preview_activation_failed: PreviewOutcomeProperties;
   agent_coding_command_completed: {
     conversation_id: string;
     command_id: string;

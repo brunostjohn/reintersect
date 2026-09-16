@@ -18,6 +18,7 @@ describe("coding runtime persistence", () => {
     const chunks: Record<string, unknown>[] = [];
     const layer = Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findUnique: () =>
           Effect.succeed({
@@ -80,6 +81,7 @@ describe("coding runtime persistence", () => {
     const chunks: Record<string, unknown>[] = [];
     const layer = Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findUnique: () =>
           Effect.succeed({
@@ -140,6 +142,7 @@ describe("coding runtime persistence", () => {
   it.effect("allows only one continuation claim and consumes that exact claim", () => {
     const state = { continuation: "Pending", claimId: null as string | null };
     const layer = Layer.succeed(PrismaService, {
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         updateMany: ({
           where,
@@ -186,6 +189,7 @@ describe("coding runtime persistence", () => {
     const conversationUpdates: Record<string, unknown>[] = [];
     const layer = Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         updateMany: ({ where }: { where: { continuationState: string } }) =>
           Effect.succeed({ count: where.continuationState === "AwaitingCompletion" ? 1 : 0 }),
@@ -236,6 +240,7 @@ describe("coding runtime persistence", () => {
   it.effect("parks only pending continuations for a conversation", () => {
     const updates: Array<Record<string, unknown>> = [];
     const layer = Layer.succeed(PrismaService, {
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         updateMany: (request: Record<string, unknown>) => {
           updates.push(request);

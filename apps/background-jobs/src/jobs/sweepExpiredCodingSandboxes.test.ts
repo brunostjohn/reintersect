@@ -11,6 +11,7 @@ describe("SweepExpiredCodingSandboxes", () => {
     const sandboxUpdates: Array<Record<string, unknown>> = [];
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
+        memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
         memberAgentConversationCodingSandbox: {
           findMany: (request: Record<string, unknown>) => {
             selections.push(request);
@@ -74,7 +75,10 @@ describe("SweepExpiredCodingSandboxes", () => {
         take: 50,
       });
       expect(sandboxUpdates).toStrictEqual([
-        { where: { id: "sandbox-conversation-due" }, data: { state: "Expired" } },
+        {
+          where: { id: "sandbox-conversation-due" },
+          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+        },
       ]);
     });
   });

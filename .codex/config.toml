@@ -44,3 +44,10 @@ url = "https://21st.dev/api/mcp"
 http_headers = {
     "Authorization" = "Bearer 21st_sk_279520b82eee4976c9d6a8ef484d223991833da2e2c4ad65ee10b10b816b41b2"
 }
+
+[marketplaces.ponytail]
+source_type = "git"
+source = "https://github.com/DietrichGebert/ponytail.git"
+
+[plugins."ponytail@ponytail"]
+enabled = true

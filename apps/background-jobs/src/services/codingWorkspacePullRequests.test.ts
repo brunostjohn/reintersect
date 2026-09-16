@@ -21,6 +21,7 @@ const sandboxRow = {
   conversationId: "conversation-1",
   vercelSandboxName: "vercel-sandbox-1",
   state: "Running",
+  runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
   lastTurnAt: new Date(0),
@@ -102,6 +103,12 @@ const workspaceLayer = (options: WorkspaceOptions = {}) => {
   const commands = options.commands ?? [];
   const sandbox = {
     id: "vercel-sandbox-1",
+    runtimeSession: Effect.succeed({
+      id: "vercel-session-1",
+      status: "running",
+      createdAt: new Date(0),
+      expiresAt: new Date(3_600_000),
+    }),
     start: Effect.void,
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,

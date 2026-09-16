@@ -62,6 +62,7 @@ const activations: ActivationRecord[] = [];
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(CodingRuntimeScheduling, {
     scheduleCommandWatch: () => Effect.void,
+    deferSandboxStop: () => Effect.void,
     scheduleSandboxStop: () => Effect.void,
     resumeCommandWatches: () => Effect.void,
     scheduleContinuation: () => Effect.void,

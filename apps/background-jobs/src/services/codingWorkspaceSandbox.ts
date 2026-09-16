@@ -1,5 +1,7 @@
+import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
+import { PREVIEW_GATEWAY_PORT } from "@reintersect/effect/previewUrls";
 import {
   CurrentUser,
   VercelSandbox,
@@ -32,6 +34,7 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
 import { environmentFailure, hash, shellQuote } from "./codingWorkspaceHelpers";
+import { synchronizeCodingRuntimeSession } from "./codingWorkspaceSession";
 import {
   type CodingSandboxLease,
   CodingSandboxLeaseCache,
@@ -147,6 +150,20 @@ const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositories")(fun
   );
 });
 
+const finishStoppingSandbox = Effect.fn("codingWorkspace.finishStoppingSandbox")(function* (
+  row: Pick<MemberAgentConversationCodingSandbox, "id" | "lifecycleRevision" | "vercelSandboxName">,
+) {
+  const db = yield* PrismaService;
+  const vercel = yield* VercelSandbox;
+
+  const previous = yield* vercel.getSandboxWithoutResume(row.vercelSandboxName);
+  yield* previous.stop;
+  yield* db.memberAgentConversationCodingSandbox.updateMany({
+    where: { id: row.id, lifecycleRevision: row.lifecycleRevision, state: "Stopping" },
+    data: { state: "Stopped", previewIdleUntil: null, previewGatewayOrigin: null },
+  });
+});
+
 export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   options: { readonly touchTurn?: boolean } = {},
 ) {
@@ -190,8 +207,14 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       suggestedRecovery: "Open a repository to start it, then try again.",
     });
   }
+  yield* finishStoppingSandbox(row).pipe(Effect.when(() => row.state === "Stopping"));
+
   const wrapper = yield* vercel
-    .createSandbox({ name: row.vercelSandboxName, networkPolicy: "allow-all" })
+    .createSandbox({
+      name: row.vercelSandboxName,
+      networkPolicy: "allow-all",
+      ports: [PREVIEW_GATEWAY_PORT],
+    })
     .pipe(environmentFailure("reopen"));
   yield* wrapper.start.pipe(environmentFailure("start up"));
   if (options.touchTurn === false) {
@@ -327,6 +350,8 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
     onSome: (service) =>
       service.resumeCommandWatches(conversationId).pipe(Effect.unless(() => rebuilt)),
   });
+
+  yield* synchronizeCodingRuntimeSession(row, wrapper);
 
   const currentRow = yield* db.memberAgentConversationCodingSandbox
     .findUniqueOrThrow({ where: { id: row.id } })

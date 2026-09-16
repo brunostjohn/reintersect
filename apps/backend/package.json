@@ -11,7 +11,7 @@
     "deploy:dev": "exit 0",
     "deploy:prod": "exit 0",
     "db:backfill:post-mentions": "bun run scripts/backfillPostMentionEvents.ts",
-    "dev": "APP_ENV=development AXIOM_DATASET=dev-reintersect-backend APP_STAGE=local-dev infisical run --env=dev -- sh -c 'env PORT=\"${STACK_BACKEND_PORT:-3000}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-$DASHBOARD_URL}\" BACKEND_URL=\"${STACK_BACKEND_URL:-$BACKEND_URL}\" bun run --watch src/index.ts'",
+    "dev": "APP_ENV=development AXIOM_DATASET=dev-reintersect-backend APP_STAGE=local-dev infisical run --env=dev -- sh -c 'env PORT=\"${STACK_BACKEND_PORT:-3000}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-$DASHBOARD_URL}\" BACKEND_URL=\"${STACK_BACKEND_URL:-$BACKEND_URL}\" PREVIEW_PROXY_SERVICE_SECRET=\"${STACK_PREVIEW_PROXY_SERVICE_SECRET:-$PREVIEW_PROXY_SERVICE_SECRET}\" PREVIEW_PROXY_ROOT=\"${STACK_PREVIEW_PROXY_ROOT:-$PREVIEW_PROXY_ROOT}\" PREVIEW_PROXY_PUBLIC_PORT=\"${STACK_PREVIEW_PROXY_PUBLIC_PORT:-$PREVIEW_PROXY_PUBLIC_PORT}\" bun run --watch src/index.ts'",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "mcp:inspector": "NODE_EXTRA_CA_CERTS=\"${NODE_EXTRA_CA_CERTS:-$HOME/.portless/ca.pem}\" mcp-inspect --url \"${STACK_BACKEND_URL:-$BACKEND_URL}/mcp\" --port \"${STACK_MCP_PORT:-8080}\" --no-open",
@@ -22,7 +22,8 @@
     "test": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest",
     "test:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest --retry 2",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsgo --noEmit"
+    "typecheck:ci": "tsgo --noEmit",
+    "test:previews": "vitest run --config vitest.preview.config.ts"
   },
   "dependencies": {
     "@better-auth/core": "catalog:",

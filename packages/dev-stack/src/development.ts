@@ -3,6 +3,8 @@ import { Cause, Clock, Duration, Effect, Exit, Option, Schedule } from "effect";
 import { compose, requireLease } from "#compose";
 import { createStackEnvironment } from "#environment";
 import { ownershipToken } from "#ownership";
+import { monitorPreviewAliases } from "#preview-aliases";
+import { preparePreviewRuntime } from "#preview-runtime";
 import { runCommand } from "#process";
 import { normalizeProfiles, watcherFilters } from "#profiles";
 import { findStackLease } from "#registry";
@@ -159,6 +161,19 @@ export const devStack = Effect.fn("devStack.devStack")(function* (
             });
 
       const watch = Effect.gen(function* () {
+        const previewRuntime = profiles.includes("previews")
+          ? yield* preparePreviewRuntime(runtime, lease)
+          : undefined;
+        const environment = previewRuntime ?? createStackEnvironment(lease, runtime.environment);
+
+        if (previewRuntime !== undefined) {
+          yield* monitorPreviewAliases({
+            runtime,
+            lease,
+            serviceSecret: previewRuntime.STACK_PREVIEW_PROXY_SERVICE_SECRET,
+          }).pipe(Effect.forkScoped);
+        }
+
         if (profiles.includes("observability")) {
           yield* compose(runtime, lease, ["up", "-d", "jaeger"]);
         }
@@ -174,7 +189,7 @@ export const devStack = Effect.fn("devStack.devStack")(function* (
             ...watcherFilters(profiles).map((filter) => `--filter=${filter}`),
           ],
           cwd: runtime.cwd,
-          environment: createStackEnvironment(lease, runtime.environment),
+          environment,
         });
       });
 

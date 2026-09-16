@@ -49,7 +49,7 @@ export const CodingSandboxRuntimeLive = Layer.effect(
 
     return {
       stopSandbox: (sandboxName: string) =>
-        vercel.getSandbox(sandboxName).pipe(
+        vercel.getSandboxWithoutResume(sandboxName).pipe(
           Effect.flatMap((sandbox) => sandbox.stop),
           runtimeFailure("stopSandbox", sandboxName),
           Effect.scoped,
@@ -57,7 +57,7 @@ export const CodingSandboxRuntimeLive = Layer.effect(
       inspectCommand: Effect.fn("codingSandboxRuntime.inspectCommand")(
         ({ sandboxName, commandId, runtimeCommandId, cursor }) =>
           Effect.gen(function* () {
-            const sandbox = yield* vercel.getSandbox(sandboxName);
+            const sandbox = yield* vercel.getSandboxWithoutResume(sandboxName);
             const providerCommand = yield* sandbox.getCommand(commandId);
             const observation = yield* observeCommandSnapshot(sandbox, runtimeCommandId, cursor);
             const state = commandState(observation.status, providerCommand.status === "finished");
@@ -73,7 +73,7 @@ export const CodingSandboxRuntimeLive = Layer.effect(
       ),
       sendCommandInput: Effect.fn("codingSandboxRuntime.sendCommandInput")(
         ({ sandboxName, runtimeCommandId, input }) =>
-          vercel.getSandbox(sandboxName).pipe(
+          vercel.getSandboxWithoutResume(sandboxName).pipe(
             Effect.flatMap((sandbox) =>
               sandbox.executeCommand({
                 command: `node ${shellQuote(COMMAND_INPUT_PATH)} ${shellQuote(`${commandDirectory(runtimeCommandId)}/stdin.sock`)} ${shellQuote(Buffer.from(input).toString("base64"))}`,
@@ -95,7 +95,7 @@ export const CodingSandboxRuntimeLive = Layer.effect(
           ),
       ),
       stopCommand: Effect.fn("codingSandboxRuntime.stopCommand")(({ sandboxName, commandId }) =>
-        vercel.getSandbox(sandboxName).pipe(
+        vercel.getSandboxWithoutResume(sandboxName).pipe(
           Effect.flatMap((sandbox) => sandbox.getCommand(commandId)),
           Effect.flatMap((command) => command.stop),
           runtimeFailure("stopCommand", sandboxName),

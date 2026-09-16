@@ -24,6 +24,59 @@ const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
 });
 
 describe("CORS middleware", () => {
+  it.effect("rejects preview requests before internal reads, writes and WebSocket upgrades", () =>
+    Effect.gen(function* () {
+      const responses = yield* Effect.forEach(
+        [
+          { path: "/auth/get-session", method: "GET" },
+          { path: "/rpc", method: "POST" },
+          { path: "/wsrpc/activity", method: "GET" },
+        ],
+        ({ path, method }) =>
+          runRequest(
+            new Request(`https://api.reintersect.com${path}`, {
+              method,
+              headers: {
+                origin: "https://3000-app-team-abc123.previews.reintersect.com",
+                cookie: "better-auth.session_token=test",
+              },
+            }),
+          ),
+      );
+
+      for (const response of responses) {
+        expect(response.status).toBe(403);
+        expect(response.headers.get("access-control-allow-origin")).toBeNull();
+        expect(response.headers.get("test-product")).toBeNull();
+      }
+    }),
+  );
+
+  it.effect("blocks local and staging previews while retaining token-based public API CORS", () =>
+    Effect.gen(function* () {
+      const responses = yield* Effect.forEach(
+        [
+          "https://3000-app-team-abc123.staging.previews.corp.reintersect.com",
+          "https://3000-app-team-abc123.previews.feature-a1b2c3.reintersect.local:1355",
+        ],
+        (origin) =>
+          runRequest(
+            new Request("https://api.reintersect.com/rpc", { method: "POST", headers: { origin } }),
+          ),
+      );
+      const publicResponse = yield* runRequest(
+        new Request("https://api.reintersect.com/v0/posts", {
+          headers: { origin: "https://3000-app-team-abc123.previews.reintersect.com" },
+        }),
+      );
+
+      expect(responses.map(({ status }) => status)).toStrictEqual([403, 403]);
+      expect(publicResponse.status).toBe(204);
+      expect(publicResponse.headers.get("access-control-allow-origin")).toBe("*");
+      expect(publicResponse.headers.get("access-control-allow-credentials")).toBeNull();
+    }),
+  );
+
   it.effect("resolves products per request and gives MCP server attribution precedence", () =>
     Effect.gen(function* () {
       const products = yield* Effect.forEach(

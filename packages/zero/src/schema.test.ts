@@ -28,6 +28,11 @@ describe("dashboard Zero schema", () => {
     expect(decisionColumns).toHaveProperty("summaryText");
   });
 
+  it("keeps the sandbox ingress credential out of the client schema", () => {
+    expect(schema.tables).not.toHaveProperty("memberAgentConversationCodingSandboxSecret");
+    expect(schema.tables).toHaveProperty("memberAgentConversationCodingPreview");
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");

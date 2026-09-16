@@ -207,6 +207,19 @@ export const CodingRuntimeSchedulerLive = Layer.effect(
     });
 
     return {
+      deferSandboxStop: Effect.fn("codingRuntime.deferSandboxStop")(function* (options) {
+        const now = yield* Clock.currentTimeMillis;
+        yield* schedule("stop-coding-sandbox", {
+          payload: {
+            conversationId: options.conversationId,
+            lifecycleRevision: options.lifecycleRevision,
+          },
+          idempotencyKey: `${options.conversationId}-${options.lifecycleRevision}-${options.deadline}`,
+          delay: Math.max(0, options.deadline - now),
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+        });
+      }),
       scheduleCommandWatch,
       scheduleSandboxStop: Effect.fn("codingRuntime.scheduleSandboxStop")(function* (
         conversationId: string,

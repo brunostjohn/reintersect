@@ -5,6 +5,8 @@ export {
   AgentCodingCommandContinuationState,
   AgentCodingCommandMode,
   AgentCodingCommandState,
+  AgentCodingPreviewProtocol,
+  AgentCodingPreviewState,
   AgentCodingSandboxState,
   ModelProvider,
   PostNotificationPreference,

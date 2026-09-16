@@ -8,6 +8,8 @@ export {
   type CardAttrs,
   DETAILS_META,
   type DetailsAttrs,
+  PREVIEW_META,
+  type PreviewAttrs,
   STAT_META,
   STATS_META,
   STEP_META,

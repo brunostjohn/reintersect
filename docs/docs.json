@@ -62,6 +62,7 @@
               "apps/backend",
               "apps/dashboard",
               "apps/background-jobs",
+              "apps/preview-url-proxy",
               "apps/mobile",
               "apps/desktop-todesktop",
               "apps/desktop",

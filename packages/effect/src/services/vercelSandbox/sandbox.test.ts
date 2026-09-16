@@ -38,7 +38,10 @@ const finishedCommand = (exitCode: number, stdout: string) => ({
 
 const makeInstance = (sdkSandbox: SdkSandbox, deleteUntilLeaseCommitted: boolean) =>
   Effect.gen(function* () {
-    const sandbox = yield* Ref.make(sdkSandbox);
+    const sandbox = yield* Ref.make({
+      ...sdkSandbox,
+      currentSession: sdkSandbox.currentSession ?? (() => sdkSandbox),
+    } as SdkSandbox);
     const leaseCommitted = yield* Ref.make(false);
 
     return new VercelSandboxInstance({
@@ -51,6 +54,107 @@ const makeInstance = (sdkSandbox: SdkSandbox, deleteUntilLeaseCommitted: boolean
   });
 
 describe("VercelSandboxInstance", () => {
+  it.scoped(
+    "runs foreground and background commands against the current session without resuming",
+    () =>
+      Effect.gen(function* () {
+        const requests: RunCommandRequest[] = [];
+        const sdkSandbox = {
+          name: "sandbox",
+          runCommand: () => Promise.reject(new Error("SDK auto-resume wrapper must not run")),
+          currentSession: () => ({
+            runCommand: (request: RunCommandRequest) => {
+              requests.push(request);
+
+              return Promise.resolve(finishedCommand(0, "snapshot"));
+            },
+          }),
+        } as unknown as SdkSandbox;
+        const sandbox = yield* makeInstance(sdkSandbox, false);
+
+        yield* sandbox.executeCommand({ command: "read-command-snapshot" });
+        yield* sandbox.startCommand({ command: "managed-caddy", ownership: "background" });
+
+        expect(requests).toHaveLength(2);
+        expect(requests[0]?.detached).toBeUndefined();
+        expect(requests[1]?.detached).toBe(true);
+      }),
+  );
+
+  it.scoped("removes secret-bearing SDK command errors before returning or logging them", () =>
+    Effect.gen(function* () {
+      const secret = "gateway-private-environment-secret";
+      const logs: CapturedLog[] = [];
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: () => Promise.reject(new Error(`Rejected environment: ${secret}`)),
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+      const failure = yield* sandbox
+        .startCommand({
+          command: "/managed/caddy",
+          environment: { REINTERSECT_PREVIEW_SECRET: secret },
+          ownership: "background",
+        })
+        .pipe(
+          Effect.tapErrorCause((cause) => Effect.logWarning("Command start failed", cause)),
+          Effect.flip,
+          Effect.provide(captureLogs(logs)),
+        );
+      expect(failure._tag).toBe("VercelSandboxOperationFailedError");
+      expect(JSON.stringify({ failure, logs })).not.toContain(secret);
+    }),
+  );
+
+  it.effect(
+    "renews the current session directly without invoking the SDK auto-resume wrapper",
+    () =>
+      Effect.gen(function* () {
+        const calls = { count: 0 };
+        const sdkSandbox = {
+          name: "sandbox",
+          extendTimeout: () => Promise.reject(new Error("The auto-resume wrapper must never run")),
+          currentSession: () => ({
+            extendTimeout: () => {
+              calls.count += 1;
+              return Promise.resolve();
+            },
+          }),
+        } as unknown as SdkSandbox;
+        const sandbox = yield* makeInstance(sdkSandbox, false);
+        yield* sandbox.extendTimeout(30 * 60 * 1000);
+        expect(calls.count).toBe(1);
+      }),
+  );
+
+  it.effect("uses actual VM identity and updates the single gateway ingress configuration", () =>
+    Effect.gen(function* () {
+      const calls: Array<unknown> = [];
+      const createdAt = new Date(1234);
+      const sdkSandbox = {
+        name: "logical-sandbox",
+        expiresAt: new Date(5678),
+        currentSession: () => ({ sessionId: "actual-vm-session", status: "running", createdAt }),
+        domain: (port: number) => `https://gateway-${port}.example`,
+        update: (data: unknown, options: { signal: AbortSignal }) => {
+          calls.push(data);
+          expect(options.signal).toBeInstanceOf(AbortSignal);
+          return Promise.resolve();
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+      expect(yield* sandbox.runtimeSession).toEqual({
+        id: "actual-vm-session",
+        status: "running",
+        createdAt,
+        expiresAt: new Date(5678),
+      });
+      yield* sandbox.updatePorts([3199]);
+      expect(calls).toEqual([{ ports: [3199] }]);
+      expect(yield* sandbox.domain(3199)).toBe("https://gateway-3199.example");
+    }),
+  );
+
   it.effect("deletes an uncommitted newly-created sandbox on release", () =>
     Effect.gen(function* () {
       const deleted = { count: 0 };
@@ -346,12 +450,14 @@ describe("VercelSandboxInstance", () => {
     Effect.gen(function* () {
       const received = { duration: 0, signal: undefined as AbortSignal | undefined };
       const sdkSandbox = {
-        extendTimeout: (duration: number, options: { signal?: AbortSignal }) => {
-          received.duration = duration;
-          received.signal = options.signal;
+        currentSession: () => ({
+          extendTimeout: (duration: number, options: { signal?: AbortSignal }) => {
+            received.duration = duration;
+            received.signal = options.signal;
 
-          return Promise.resolve();
-        },
+            return Promise.resolve();
+          },
+        }),
         name: "sandbox",
       } as unknown as SdkSandbox;
       const sandbox = yield* makeInstance(sdkSandbox, false);
@@ -368,11 +474,13 @@ describe("VercelSandboxInstance", () => {
       const received = { duration: 0 };
       const sdkSandbox = {
         expiresAt: new Date(20 * 60 * 1000),
-        extendTimeout: (duration: number) => {
-          received.duration = duration;
+        currentSession: () => ({
+          extendTimeout: (duration: number) => {
+            received.duration = duration;
 
-          return Promise.resolve();
-        },
+            return Promise.resolve();
+          },
+        }),
         name: "sandbox",
       } as unknown as SdkSandbox;
       const sandbox = yield* makeInstance(sdkSandbox, false);
@@ -389,11 +497,13 @@ describe("VercelSandboxInstance", () => {
       const received = { count: 0 };
       const sdkSandbox = {
         expiresAt: new Date(29 * 60 * 1000 + 30_000),
-        extendTimeout: () => {
-          received.count += 1;
+        currentSession: () => ({
+          extendTimeout: () => {
+            received.count += 1;
 
-          return Promise.resolve();
-        },
+            return Promise.resolve();
+          },
+        }),
         name: "sandbox",
       } as unknown as SdkSandbox;
       const sandbox = yield* makeInstance(sdkSandbox, false);

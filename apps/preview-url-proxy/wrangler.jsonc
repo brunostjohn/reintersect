@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reintersect-preview-url-proxy",
+  "main": "src/entrypoint.ts",
+  "compatibility_date": "2025-09-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "placement": {
+    "region": "aws:us-east-1"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "env": {
+    "staging": {
+      "name": "reintersect-preview-url-proxy-staging",
+      "routes": [
+        {
+          "pattern": "*.staging.previews.corp.reintersect.com/*",
+          "zone_name": "reintersect.com"
+        }
+      ],
+      "vars": {
+        "PREVIEW_PROXY_ROOT": "staging.previews.corp.reintersect.com",
+        "PREVIEW_PROXY_BACKEND_URL": "https://dev.api-internal.corp.reintersect.com",
+        "PREVIEW_PROXY_DASHBOARD_URL": "https://dev.dashboard-internal.corp.reintersect.com",
+        "PREVIEW_PROXY_PUBLIC_PORT": ""
+      }
+    },
+    "production": {
+      "name": "reintersect-preview-url-proxy-production",
+      "routes": [
+        {
+          "pattern": "*.previews.reintersect.com/*",
+          "zone_name": "reintersect.com"
+        }
+      ],
+      "vars": {
+        "PREVIEW_PROXY_ROOT": "previews.reintersect.com",
+        "PREVIEW_PROXY_BACKEND_URL": "https://api.reintersect.com",
+        "PREVIEW_PROXY_DASHBOARD_URL": "https://app.reintersect.com",
+        "PREVIEW_PROXY_PUBLIC_PORT": ""
+      }
+    }
+  }
+}

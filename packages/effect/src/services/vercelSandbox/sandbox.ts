@@ -63,6 +63,51 @@ export class VercelSandboxInstance {
     return Ref.get(this.sandbox).pipe(Effect.map((sandbox) => sandbox.cwd));
   }
 
+  get runtimeSession() {
+    return Ref.get(this.sandbox).pipe(
+      Effect.flatMap((sandbox) =>
+        vercelSandboxSdkEffect({
+          operation: "sandbox.inspectSession",
+          resourceId: sandbox.name,
+          try: () => {
+            const session = sandbox.currentSession();
+
+            return Promise.resolve({
+              id: session.sessionId,
+              status: session.status,
+              createdAt: session.createdAt,
+              expiresAt: sandbox.expiresAt,
+            });
+          },
+        }),
+      ),
+    );
+  }
+
+  readonly domain = (port: number) =>
+    Ref.get(this.sandbox).pipe(
+      Effect.flatMap((sandbox) =>
+        vercelSandboxSdkEffect({
+          operation: "sandbox.domain",
+          resourceId: sandbox.name,
+          try: () => Promise.resolve(sandbox.domain(port)),
+        }),
+      ),
+    );
+
+  readonly updatePorts = Effect.fn("vercelSandbox.instance.updatePorts")(
+    (ports: ReadonlyArray<number>) =>
+      Ref.get(this.sandbox).pipe(
+        Effect.flatMap((sandbox) =>
+          vercelSandboxSdkEffect({
+            operation: "sandbox.updatePorts",
+            resourceId: sandbox.name,
+            try: (signal) => sandbox.update({ ports: [...ports] }, { signal }),
+          }),
+        ),
+      ),
+  );
+
   get start() {
     return Effect.gen(this, function* () {
       const current = yield* Ref.get(this.sandbox);
@@ -87,11 +132,13 @@ export class VercelSandboxInstance {
   get stop() {
     return Ref.get(this.sandbox).pipe(
       Effect.flatMap((sandbox) =>
-        vercelSandboxSdkEffect({
-          operation: "sandbox.stop",
-          resourceId: sandbox.name,
-          try: (signal) => sandbox.stop({ signal }),
-        }),
+        sandbox.status === "stopped"
+          ? Effect.void
+          : vercelSandboxSdkEffect({
+              operation: "sandbox.stop",
+              resourceId: sandbox.name,
+              try: (signal) => sandbox.stop({ signal }),
+            }),
       ),
       Effect.asVoid,
     );
@@ -116,7 +163,7 @@ export class VercelSandboxInstance {
     yield* vercelSandboxSdkEffect({
       operation: "sandbox.extendTimeout",
       resourceId: sandbox.name,
-      try: (signal) => sandbox.extendTimeout(extension, { signal }),
+      try: (signal) => sandbox.currentSession().extendTimeout(extension, { signal }),
     });
   });
 
@@ -234,7 +281,7 @@ export class VercelSandboxInstance {
             operation: "command.run",
             resourceId: sandbox.name,
             try: async (signal) => {
-              const commandResult = await sandbox.runCommand({
+              const commandResult = await sandbox.currentSession().runCommand({
                 args: args === undefined ? undefined : [...args],
                 cmd: command,
                 cwd,
@@ -271,7 +318,7 @@ export class VercelSandboxInstance {
         operation: "command.start",
         resourceId: sandbox.name,
         try: (signal) =>
-          sandbox.runCommand({
+          sandbox.currentSession().runCommand({
             args: args === undefined ? undefined : [...args],
             cmd: command,
             cwd,
@@ -298,7 +345,7 @@ export class VercelSandboxInstance {
     const sdkCommand = yield* vercelSandboxSdkEffect({
       operation: "command.get",
       resourceId: commandId,
-      try: (signal) => sandbox.getCommand(commandId, { signal }),
+      try: (signal) => sandbox.currentSession().getCommand(commandId, { signal }),
     });
     const backgroundOwnership = yield* Ref.make(true);
 

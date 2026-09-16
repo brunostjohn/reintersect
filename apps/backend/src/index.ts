@@ -93,6 +93,7 @@ import {
   WorkspaceRPCLive,
   ZeroApiLive,
 } from "#routes/index";
+import { PreviewRoutes } from "#routes/previews";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
 import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#services/index";
@@ -169,6 +170,7 @@ const DevRoutes =
 
 const AdditionalRoutes = HttpLayerRouter.addAll([
   ...AgentAttachmentRoutes,
+  ...PreviewRoutes,
   BetterAuth,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
@@ -261,6 +263,7 @@ const LayersLive = Layer.mergeAll(
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   BackgroundJobs.Default,
+  VercelSandbox.Default,
   CodingSandboxRuntimeLive.pipe(Layer.provide(VercelSandbox.Default)),
   Notifications.Default,
   BetterAuthService.Default,

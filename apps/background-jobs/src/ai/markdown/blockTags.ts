@@ -21,6 +21,26 @@ export const BUTTON_META = {
   },
 } as const satisfies AgentMdxTagMeta<ButtonAttrs>;
 
+export interface PreviewAttrs {
+  url: string;
+  name?: string;
+}
+
+export const PREVIEW_META = {
+  name: "Preview",
+  placement: "block",
+  selfClosing: true,
+  description: "Opens an app preview published from the coding sandbox in a new tab.",
+  example:
+    '<Preview url="https://3000-main-acme-clx123abc456.previews.reintersect.com" name="Storefront" />',
+  whenToUse:
+    "Every time StartPreview, ListPreviews, or GetWorkStatus reports a preview with status active, and whenever the user asks where to open the app. It is the only place a preview URL appears: never repeat it as prose or a markdown link, never type or guess a preview hostname, and never present a waiting_for_server preview as live.",
+  propDescriptions: {
+    url: "The preview url exactly as the tool returned it.",
+    name: "Optional short app name for the card, like the name passed to StartPreview. The hostname renders underneath.",
+  },
+} as const satisfies AgentMdxTagMeta<PreviewAttrs>;
+
 export interface CardAttrs {
   title?: string;
   description?: string;

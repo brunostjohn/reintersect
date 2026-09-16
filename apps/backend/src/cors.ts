@@ -1,7 +1,13 @@
-import { HttpLayerRouter, HttpMiddleware, HttpServerRequest } from "@effect/platform";
+import {
+  HttpLayerRouter,
+  HttpMiddleware,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "@effect/platform";
 import { CurrentProduct, normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import { dev } from "@reintersect/effect/utils";
 import { Effect } from "effect";
+import { isPlatformPreviewOrigin } from "#previews/platformOrigin";
 
 const CORS_MAX_AGE_SECONDS = 7200;
 const devAllowedOrigin = (origin: string) => {
@@ -23,7 +29,7 @@ const devAllowedOrigin = (origin: string) => {
 };
 
 const productionAllowedOrigin = (origin: string) =>
-  /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
+  !isPlatformPreviewOrigin(origin) && /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
 
 const internalCors = HttpMiddleware.cors({
   allowedOrigins: dev ? devAllowedOrigin : productionAllowedOrigin,
@@ -85,16 +91,25 @@ const corsForUrl = (url: string) => {
 export const CorsMiddleware = HttpLayerRouter.middleware(
   (httpEffect) =>
     HttpServerRequest.HttpServerRequest.pipe(
-      Effect.flatMap((request) =>
-        corsForUrl(request.url)(httpEffect).pipe(
+      Effect.flatMap((request) => {
+        const publicPath =
+          isPublicApiPath(request.url) || isMcpPath(request.url) || isMcpAuthPath(request.url);
+
+        if (!publicPath && isPlatformPreviewOrigin(request.headers.origin)) {
+          return Effect.succeed(
+            HttpServerResponse.empty({ status: 403, headers: { "cache-control": "no-store" } }),
+          );
+        }
+
+        return corsForUrl(request.url)(httpEffect).pipe(
           Effect.locally(
             CurrentProduct,
             isMcpPath(request.url) || isMcpAuthPath(request.url)
               ? "mcp"
               : normalizeProduct(request.headers[PRODUCT_HEADER]),
           ),
-        ),
-      ),
+        );
+      }),
     ),
   { global: true },
 );

@@ -312,7 +312,7 @@ catalog:
   vite-plugin-devtools-json: ^0.1.0
   vitest: 4.1.0
   virtua: 0.48.6
-  wrangler: 4.40.2
+  wrangler: 4.53.0
   y-prosemirror: ^1.2.16
   y-protocols: ^1.0.6
   yjs: ^13.6.23

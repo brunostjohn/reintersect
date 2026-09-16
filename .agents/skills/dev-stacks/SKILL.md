@@ -85,7 +85,7 @@ lifecycle controls, not alternative ways to begin routine work.
 | Preview or destroy stale stacks, state litter, and orphan projects | `pnpm stack gc --dry-run`, then `pnpm stack gc` |
 | Preview or destroy every registered stack | `pnpm stack destroy --all --dry-run`, then `pnpm stack destroy --all` |
 
-Profiles are `connect`, `landing`, `memo`, `desktop`, `mobile`, and `observability`. Pass every
+Profiles are `connect`, `landing`, `memo`, `previews`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
 service to an active stack.
 
@@ -170,7 +170,7 @@ fresh seeded database is intended.
 ## Configuration loaded only at startup
 
 Watchers hold the Tailwind JS config from process start. Edits to
-`config/tailwind-config/index.js` — `theme.extend.keyframes`, `animation`, colors, spacing — never
+`config/tailwind-config/index.js` (`theme.extend.keyframes`, `animation`, colors, spacing) never
 reach the served CSS until the stack restarts, and touching `apps/dashboard/tailwind.config.ts`
 does not invalidate it. Edits to `config/tailwind-config/styles.css` do hot-reload.
 
@@ -193,7 +193,7 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
 - `pnpm stack destroy` destroys only the current worktree's verified session, aliases, containers,
   volumes, and lease.
 - Teardown and reset drop the Postgres volume, so they destroy every row the seed does not
-  recreate — OAuth integration connections and their stored tokens included. Say that explicitly
+  recreate, OAuth integration connections and their stored tokens included. Say that explicitly
   when asking for approval; "reseeds the database" reads as seed-owned data only.
 - `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
   keeping the same lease, slot, ports, and aliases.

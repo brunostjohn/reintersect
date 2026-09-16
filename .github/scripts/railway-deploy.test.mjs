@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { HttpClient, HttpClientResponse } from "@effect/platform";
 import { ConfigProvider, Effect, Redacted } from "effect";
-import { runCli, triggerRailwayDeploy } from "./railway-deploy.mjs";
+import { runCli, triggerRailwayDeploy, waitForRailwayDeployment } from "./railway-deploy.mjs";
 
 const RELEASE_SHA = "a".repeat(40);
 const IMAGE = `ghcr.io/reintersect/server:sha-${RELEASE_SHA}`;
@@ -49,6 +49,23 @@ const withEnv = (entries) =>
 
 const runWithHttpClient = (effect, httpClient) =>
   effect.pipe(Effect.provideService(HttpClient.HttpClient, httpClient), Effect.runPromise);
+
+test("preview activation waits for its exact Railway deployment and rejects a failed deployment", async () => {
+  const ready = makeHttpClient([{ data: { deployment: { id: "expected", status: "SUCCESS" } } }]);
+  await runWithHttpClient(
+    waitForRailwayDeployment({ deploymentId: "expected", projectToken: Redacted.make(TOKEN) }),
+    ready.httpClient,
+  );
+  assert.deepEqual(ready.calls[0].body.variables, { id: "expected" });
+  const failed = makeHttpClient([{ data: { deployment: { id: "expected", status: "FAILED" } } }]);
+  await assert.rejects(
+    runWithHttpClient(
+      waitForRailwayDeployment({ deploymentId: "expected", projectToken: Redacted.make(TOKEN) }),
+      failed.httpClient,
+    ),
+    /failed before preview/u,
+  );
+});
 
 test("immutable images accept digests and full release SHA tags", async () => {
   const tagged = makeHttpClient([

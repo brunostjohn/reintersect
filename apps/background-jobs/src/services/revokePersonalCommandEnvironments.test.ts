@@ -10,6 +10,7 @@ const revokeFixture = (commands: ReadonlyArray<Record<string, unknown>>) => {
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findMany: () => Effect.succeed(commands),
         findUniqueOrThrow: () =>

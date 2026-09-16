@@ -15,14 +15,21 @@ Use this as a high-level release checklist. App-specific deployment details live
 
 ## Branch deploys
 
-| Branch | Environment | Workflow deployment substep |
+| Branch | Environment | Release entrypoint |
 | --- | --- | --- |
-| `dev` | Development/staging-style environment | `pnpm run deploy:dev` |
-| `main` | Production | `pnpm run deploy:prod` |
+| `dev` | Staging | `.github/workflows/push.yml` |
+| `main` | Production | `.github/workflows/push.yml` |
 
-`.github/workflows/push.yml` is the complete deployment entrypoint for `dev` and `main`. It migrates the environment-specific database before invoking the root task and before backend or worker deployment can proceed. Do not run the root tasks as standalone releases because they do not apply database migrations.
+The workflow prepares immutable container, Vercel, and preview Worker artifacts before applying
+Prisma migrations and Meilisearch configuration. Runtime activation follows those gates. The
+preview Worker additionally waits for the exact backend deployment and its control contract to be
+ready. Its public TLS, release identity, and edge routing checks must pass before SDK publication.
+See [deployment details](/operations/deployment#preview-url-proxy) for the wildcard DNS and
+certificate prerequisites.
 
-The workflow also builds and deploys backend, worker, monorepo resources, and desktop publish jobs.
+Do not use the root `deploy:dev` or `deploy:prod` Turbo tasks as standalone releases; they do not
+apply the migration or preview readiness gates. Every merge and production promotion still
+requires the approval specified by `pr-flow`.
 
 ## Event backfill deployment (one-shot)
 
@@ -36,14 +43,14 @@ duration:
    no concurrent traffic.
 2. Apply migrations (`push.yml` does this on deploy, or `pnpm --filter @reintersect/database
    db:deploy` manually).
-3. `DATABASE_URL=<target> pnpm --filter @reintersect/database db:backfill:events` — derives
+3. `DATABASE_URL=<target> pnpm --filter @reintersect/database db:backfill:events`. It derives
    missing post/feed events and materializes `eventCount`/`postCount`/`messageCount`. Safe to
    rerun: event inserts use `skipDuplicates` and counters are absolute overwrites.
-4. `DATABASE_URL=<target> pnpm --filter @reintersect/database db:verify:events` — exits non-zero
+4. `DATABASE_URL=<target> pnpm --filter @reintersect/database db:verify:events`. It exits non-zero
    and prints every failure when counters or events disagree with the row-level truth. Do not
    reopen access until it passes.
 5. Reopen access. Stale tabs still running the previous bundle fail every create mutation (new
-   required args) until they reload — confirm the dashboard version check forces a reload before
+   required args) until they reload. Confirm the dashboard version check forces a reload before
    calling the deployment done.
 
 ## After deploy

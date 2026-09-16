@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createStackLease, createStackPorts, createStackSlug } from "#identity";
+import { createStackLease, createStackPorts, createStackSlug, previewRoot } from "#identity";
 
 describe("stack identity", () => {
   it("creates readable stable slugs with path collision resistance", () => {
@@ -32,5 +32,16 @@ describe("stack identity", () => {
     expect(lease.urls.api).toBe(`https://api.${lease.slug}.reintersect.local:1355`);
     expect(lease.projectName).toBe(`rei-${lease.slug}`);
     expect(lease.e2eProjectName).toBe(`rei-${lease.slug}-e2e`);
+  });
+
+  it("roots previews beneath a previews label on the dashboard host", () => {
+    const lease = createStackLease({
+      createdAt: 1,
+      ownerPid: 100,
+      slot: 0,
+      worktreePath: "/tmp/rei-auth-work",
+    });
+
+    expect(previewRoot(lease)).toBe(`previews.${lease.slug}.reintersect.local`);
   });
 });

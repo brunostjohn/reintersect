@@ -28,7 +28,7 @@ const foreignLease = {
       _tag: "Preparing" as const,
       ownershipToken: "foreign",
       ownerPid: 2,
-      profiles: ["previews", "connect", "previews"],
+      profiles: ["future", "connect", "future"],
       futureField: { retained: true },
     },
   },
@@ -60,11 +60,7 @@ describe("stored lifecycle profile compatibility", () => {
       expect(JSON.parse(yield* fs.readFileString(`${stateDirectory}/registry.json`))).toEqual(
         registry,
       );
-      expect(stackSummary(foreignLease).runtime.profiles).toEqual([
-        "connect",
-        "previews",
-        "previews",
-      ]);
+      expect(stackSummary(foreignLease).runtime.profiles).toEqual(["connect", "future", "future"]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
@@ -109,7 +105,7 @@ describe("stored lifecycle profile compatibility", () => {
 
         expect(commandError._tag).toBe("StackConfigurationError");
         expect(commandError.message).toContain(foreignLease.worktreePath);
-        expect(commandError.message).toContain("previews");
+        expect(commandError.message).toContain("future");
         expect(commandError.message).toContain("checkout that supports those profiles");
         expect(mocks.runCommand).not.toHaveBeenCalled();
 

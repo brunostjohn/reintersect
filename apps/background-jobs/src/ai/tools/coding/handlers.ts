@@ -558,6 +558,20 @@ export const normalizeCodingToolFailure = <A, E, R>(
 
 export const CodingToolkitLive = CodingToolkit.toLayer(
   Effect.succeed({
+    StartPreview: (input) =>
+      normalizeCodingToolFailure(
+        Effect.flatMap(CodingWorkspace, (workspace) => workspace.startPreview(input)),
+      ),
+    ListPreviews: () =>
+      normalizeCodingToolFailure(
+        Effect.flatMap(CodingWorkspace, (workspace) => workspace.listPreviews()).pipe(
+          Effect.map((previews) => ({ previews })),
+        ),
+      ),
+    StopPreview: (input) =>
+      normalizeCodingToolFailure(
+        Effect.flatMap(CodingWorkspace, (workspace) => workspace.stopPreview(input.previewId)),
+      ),
     ListRepositories: () => normalizeCodingToolFailure(ListRepositoriesLive()),
     OpenRepository: (input) => normalizeCodingToolFailure(OpenRepositoryLive(input)),
     GetWorkStatus: (input) => normalizeCodingToolFailure(GetWorkStatusLive(input)),

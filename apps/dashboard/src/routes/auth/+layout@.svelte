@@ -5,10 +5,13 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { getOnboardingFlowId } from "$lib/analytics/onboardingFlow";
+  import { auth } from "$lib/authClient";
+  import { previewContinuation } from "$lib/components/agents/previewLink";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { getAuthRouteDecision } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { useTitleOverride } from "$lib/hooks";
+  import { leaveAppForUrl } from "$lib/utils";
 
   interface Props {
     children: Snippet;
@@ -21,6 +24,16 @@
 
   const checkRedirect = async () => {
     try {
+      const continueTo = previewContinuation(page.url.searchParams.get("preview"), page.url);
+
+      if (page.url.pathname === "/auth" && continueTo) {
+        const session = await auth.getSession({ query: { disableCookieCache: true } });
+
+        if (session.data?.user.id) await leaveAppForUrl(continueTo);
+        else redirectChecked = true;
+        return;
+      }
+
       const result = await authQuery.refetch();
       const decision = getAuthRouteDecision(result.data, page.url.pathname);
 

@@ -1,0 +1,11 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": { "dependsOn": [], "outputs": ["dist/**"] },
+    "typecheck": { "dependsOn": [] },
+    "typecheck:ci": { "dependsOn": [] },
+    "test": { "dependsOn": [] },
+    "test:ci": { "dependsOn": [] },
+    "dev": { "dependsOn": [], "cache": false, "persistent": true }
+  }
+}

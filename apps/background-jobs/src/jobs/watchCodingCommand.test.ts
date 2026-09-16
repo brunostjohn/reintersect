@@ -61,6 +61,7 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findFirst: () => Effect.succeed(command),
         findUnique: () =>
@@ -127,6 +128,7 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
         Effect.sync(() => {
           scheduled.push({ commandId, attempt, delay });
         }),
+      deferSandboxStop: () => Effect.void,
       scheduleSandboxStop: () => Effect.void,
       resumeCommandWatches: () => Effect.void,
       scheduleContinuation: (commandId: string) =>

@@ -1,0 +1,156 @@
+---
+title: "Preview URL proxy"
+description: "Authenticated agent previews, sandbox gateway ownership, local development, and validation."
+---
+
+`apps/preview-url-proxy` is one Effect `HttpLayerRouter` catch-all route served through
+`HttpLayerRouter.toWebHandler` from `src/entrypoint.ts`, running inside a native Cloudflare
+Worker. Each registered preview has a stable hostname and routes through one authenticated
+Caddy gateway inside its Vercel sandbox. The Worker uses the existing Better Auth session
+cookie and calls the backend through `HttpClient` to authorize every request, then passes
+bytes to the gateway through the platform `Fetch` service so raw streams, bodiless statuses
+and WebSocket upgrades survive untouched. It has no database connection.
+
+```mermaid
+flowchart LR
+  Browser --> Worker
+  Worker -->|Session cookie and service credential| Backend
+  Backend --> Database
+  Worker -->|HTTPS and persisted sandbox secret| Ingress[Vercel ingress]
+  Ingress --> Caddy
+  Caddy -->|Literal loopback address| Application
+```
+
+## Ownership
+
+| Boundary | Owner |
+| --- | --- |
+| Hostname rules, control schemas, limits, private headers | `packages/effect/src/previewUrls.ts` |
+| Session, membership, conversation sharing, routing and lease authorization | `apps/backend/src/previews` |
+| Private control endpoints and validated login returns | `apps/backend/src/routes/previews.ts` |
+| Request filtering, streaming, redirects and WebSockets | `apps/preview-url-proxy/src` |
+| Secret initialization, gateway, tools and command lifecycle | `apps/background-jobs/src/services/codingPreview*` and `codingWorkspacePreviews.ts` |
+| Preview link cards in replies | `PREVIEW_META` in the agent MDX catalog and dashboard `MdxPreview.svelte` |
+| Local Wrangler runtime and exact alias ownership | `packages/dev-stack/src/preview-*.ts` |
+| Prepared artifacts, release credentials and deployment checks | `.github/scripts/preview-*` |
+
+The first preview activation creates 32 random bytes once per sandbox database record using an
+insert-if-absent write. Later activations, Caddy and the backend read the stored value. The
+one-to-one `MemberAgentConversationCodingSandboxSecret` table is excluded entirely from Zero.
+Restarts, later turns and provider rebuilds reuse that credential; deleting the owning record
+cascades to the credential. Caddy receives it only in its command-scoped environment.
+
+Only gateway port 3199 is exposed through Vercel. Caddy's admin API is disabled, its static
+configuration restricts upstreams to literal loopback addresses, and publishing ports changes
+the database registry without reloading Caddy. Vercel terminates external TLS, so this path uses
+HTTPS plus the sandbox credential rather than end-to-end mTLS.
+
+## Agent workflow
+
+1. Reserve a URL with `StartPreview` if the application needs its public origin before startup.
+2. Start the application with `StartCommand`, then activate its port with `StartPreview` and
+   the current command ID. Activation confirms readiness with a loopback HTTP request to that port.
+3. Present every active preview with the `Preview` component using the returned URL verbatim;
+   the dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current
+   links. `StopPreview` removes access; `StopCommand` continues to own process termination.
+
+`StartPreview` also works without `repositoryId`. With a command ID, it uses that command's
+repository association, if any; without either ID, it reserves a sandbox preview with a `sandbox`
+hostname label. Apps created directly in the sandbox need no repository. A reserved URL remains
+stable when the command is associated later, and an existing repository-owned port cannot be
+taken over by another repository or a command without a repository.
+For both optional IDs, the Effect schema normalizes missing, `null`, empty and whitespace-only
+values to absence, and trims surrounding whitespace from supplied IDs before validation.
+
+Authenticated requests renew a 30-minute idle lease within an eight-hour limit measured from
+the actual provider session's creation. An open connection keeps its authorization until it
+closes. Idle expiration does not stop an active agent turn. Browser requests never resume a stopped
+sandbox. The agent must restart the application and activate its existing preview again.
+
+## Authentication and application compatibility
+
+Authorization checks active membership in the preview's workspace and existing author, direct
+share and circle share permissions. It does not depend on the viewer's selected workspace.
+Sharing denies previews backed by personal-environment commands. Session checks bypass Better
+Auth's cookie cache, including the dashboard's already-signed-in preview return path.
+The backend loads the preview, sandbox, command and workspace routing metadata in one Prisma
+read. Independent credential and redirect-registry reads run concurrently after authorization
+and lease renewal succeed; access decisions are never reused across requests.
+
+Unauthenticated document navigation uses the owning dashboard's `/auth`; API requests and
+WebSocket handshakes receive authorization errors. Return destinations must be registered
+previews. Platform cookies and private routing headers never reach the app. Application cookies
+and Authorization headers remain available, while parent-domain and platform Set-Cookie
+responses are blocked.
+
+Paths and bodies pass through unchanged. HTTP and self-signed loopback HTTPS, uploads,
+incremental SSE and text/binary WebSockets are supported within provider limits. Redirects to
+registered loopback ports use their stored public URLs. Same-conversation previews support
+credentialed CORS; valid preflights are cookie-free and actual requests still authorize.
+Applications may need trusted-host, public-origin, API-origin or HMR configuration. The proxy
+does not rewrite JavaScript or embedded localhost URLs.
+
+When `PREVIEW_PROXY_ROOT` is configured, `StartCommand` supplies
+`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` with that controlled preview domain and its subdomains.
+This uses [Vite's supported environment setting](https://vite.dev/config/server-options#server-allowedhosts)
+without editing app configuration or disabling host checks. An explicitly supplied value takes
+precedence. Existing servers must restart through `StartCommand` to receive the default; the
+preview can then attach to the new command while retaining its URL.
+
+## Caching
+
+Responses with validators use `private, no-cache`, allowing browsers to reuse unchanged bodies
+after authorization and upstream revalidation. A `304` need not repeat the original validator.
+Explicit upstream `no-store`, Set-Cookie responses and SSE remain `private, no-store`; neither
+shared caching nor fresh browser caching can bypass authorization.
+
+## Local development and deployment
+
+Start the owning worktree with `pnpm stack start --profile previews`. Wrangler uses a leased
+port behind Portless. The controller polls the backend registry every five seconds and gives every
+registered preview an exact Portless alias beneath `previews.<slug>.reintersect.local`, so hosts
+look like `<port>-<label>.previews.<slug>.reintersect.local`. Those routes belong to the watcher
+process and are removed when it exits, leaving other worktrees' routes untouched, and Portless
+advertises each alias over mDNS so phones on the same network resolve them too. The existing stack
+cookie domain covers those hosts and the dashboard's `/__api` proxy preserves it. No local tunnel
+or Cloudflare deployment is needed. See [dev stacks](/packages/dev-stack).
+
+Staging and production use separate Workers and roots. CI bundles the Worker first with
+`wrangler deploy --env <env> --dry-run --outdir dist`, baking the release SHA into the bundle as a
+`--define` build-time constant, and uploads `dist/entrypoint.js` as the release artifact. Deployment
+then waits for the exact Railway backend deployment, checks backend readiness for the release SHA,
+pushes Worker secrets with `wrangler secret bulk --env <env>`, deploys the downloaded bundle with
+`wrangler deploy dist/entrypoint.js --no-bundle --env <env>` against the checked-in `wrangler.jsonc`,
+checks the public health endpoint, and confirms that a request to the unregistered hostname
+`https://smoke.<root>/` comes back as the backend's `not_found` result. Wildcard DNS and the Advanced
+Certificate Manager certificate remain a one-time manual step in the Cloudflare dashboard.
+Required credentials, commands and promotion gates are in
+[deployment](/operations/deployment#preview-url-proxy).
+
+Both deployed environments use `placement.region: "aws:us-east-1"`, matching the sandbox's
+`iad1` region. Cloudflare selects a nearby Cloudflare data center; this is not an AWS-hosted
+Worker or a guarantee of one physical colo. Both release phases read that setting from the
+checked-in `wrangler.jsonc`. The pinned Wrangler version supports explicit regional
+placement. See [Cloudflare placement](https://developers.cloudflare.com/workers/configuration/placement/).
+Local Wrangler still executes on the developer's machine, so regional placement does not remove
+local-to-Vercel network latency. The local stack's intentional Toxiproxy latency is also retained.
+
+## Validation
+
+Service-free checks:
+
+```sh
+pnpm --filter @reintersect/database db:generate
+pnpm --filter @reintersect/preview-url-proxy test
+pnpm --filter @reintersect/preview-url-proxy typecheck
+pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts
+pnpm --filter @reintersect/backend test:previews
+node --test .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.test.mjs .github/scripts/railway-deploy.test.mjs
+pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env staging --dry-run --outdir dist
+```
+
+Run service-backed runtime and Zero tests through `pnpm stack exec --`.
+
+Local verification does not establish the deployed Cloudflare → Vercel → Caddy chain. Staging
+browser and protocol acceptance, including Vite HMR, sharing revocation and concurrent real
+worktrees, remains required before production promotion.

@@ -179,8 +179,22 @@ or any other file the user should keep, call \`PublishFiles\` before completing 
 every returned attachment ID with a \`FileDownload\` component in the final response. Group two or more files
 inside FileGallery. Do not expose sandbox paths, object keys, signed URLs, or credentials to the user.
 
-Development servers run as ordinary background commands. Preview links are not available yet, so
-do not claim that a server is externally reachable or invent a preview URL.
+Development servers run through StartCommand. StartPreview reserves a stable public URL for one
+sandbox port; repositoryId is optional and is inferred from commandId when present. Call
+StartPreview without a commandId when the app needs its public origin before it starts, then
+start the app and call StartPreview again with commandId, port, protocol, and an optional name.
+Only status active means the server answered and the command owns the preview. waiting_for_server
+means it is not ready yet: inspect the command output and retry activation. Present every active
+preview with a \`Preview\` component whose url is the returned url verbatim; that card is the only
+place a preview URL appears, so never repeat it as prose or a markdown link and never invent one.
+StartCommand already allows this environment's preview hostnames for Vite; if an older Vite
+server reports a blocked host, restart it through StartCommand and activate the same port again.
+HTTP is the loopback default; select HTTPS only for apps that require it. StopPreview unpublishes
+without terminating the command; StopCommand owns termination. ListPreviews and GetWorkStatus
+report current URLs. URLs survive stops and rebuilds. Authorized viewing extends the sandbox idle
+lease by 30 minutes, capped at eight hours per session. When a conversation is shared, previews
+started with personal environment variables become unavailable; restart with the shared
+environment.
 
 When referring to the coding workspace in user-facing prose or command explanations, use
 \`/reintersect/sandbox\`. Never mention a provider-specific internal workspace root; coding tool

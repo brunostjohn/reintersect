@@ -2,7 +2,17 @@ import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform";
-import { Array, Config, Effect, Option, ParseResult, pipe, Redacted, Schema } from "effect";
+import {
+  Array,
+  Config,
+  Effect,
+  Option,
+  ParseResult,
+  pipe,
+  Redacted,
+  Schedule,
+  Schema,
+} from "effect";
 
 const RAILWAY_ENDPOINT = "https://backboard.railway.com/graphql/v2";
 
@@ -69,6 +79,11 @@ const RAILWAY_CONFIG = Config.all({
 export class RailwayDeployError extends Schema.TaggedError("RailwayDeployError")(
   "RailwayDeployError",
   { message: Schema.String },
+) {}
+
+class RailwayDeploymentPending extends Schema.TaggedError("RailwayDeploymentPending")(
+  "RailwayDeploymentPending",
+  {},
 ) {}
 
 const decodeDeployInput = (input) =>
@@ -172,6 +187,55 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
         new RailwayDeployError({
           message: error.message.replaceAll(tokenValue, "[redacted]"),
         }),
+    ),
+  );
+});
+
+export const waitForRailwayDeployment = Effect.fn("railway.waitForDeployment")(function* ({
+  deploymentId,
+  projectToken,
+}) {
+  yield* Schema.decodeUnknown(NON_EMPTY_STRING_SCHEMA)(deploymentId);
+  const responseSchema = graphQLResponseSchema(
+    Schema.Struct({
+      deployment: Schema.Struct({ id: NON_EMPTY_STRING_SCHEMA, status: Schema.String }),
+    }),
+  );
+  const probe = Effect.gen(function* () {
+    const result = yield* requestRailway({
+      projectToken,
+      responseSchema,
+      query: "query PreviewDeployment($id: String!) { deployment(id: $id) { id status } }",
+      variables: { id: deploymentId },
+    }).pipe(
+      Effect.timeoutFail({
+        duration: "15 seconds",
+        onTimeout: () =>
+          new RailwayDeployError({ message: "Railway readiness request timed out." }),
+      }),
+    );
+    if (result.deployment.id !== deploymentId)
+      return yield* new RailwayDeployError({ message: "Railway returned a different deployment." });
+    if (result.deployment.status === "SUCCESS") return result.deployment;
+    if (["FAILED", "CRASHED", "REMOVED", "REMOVING", "SKIPPED"].includes(result.deployment.status))
+      return yield* new RailwayDeployError({
+        message: "The exact backend deployment failed before preview activation.",
+      });
+    return yield* new RailwayDeploymentPending();
+  });
+
+  return yield* probe.pipe(
+    Effect.retry({
+      while: (error) => error._tag === "RailwayDeploymentPending",
+      schedule: Schedule.spaced("5 seconds").pipe(
+        Schedule.jittered,
+        Schedule.intersect(Schedule.recurs(120)),
+      ),
+    }),
+    Effect.catchTag("RailwayDeploymentPending", () =>
+      Effect.fail(
+        new RailwayDeployError({ message: "Timed out waiting for the exact backend deployment." }),
+      ),
     ),
   );
 });

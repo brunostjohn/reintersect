@@ -5,10 +5,11 @@ import { beforeEach, vi } from "vitest";
 import { VercelSandbox } from "./service";
 
 const getOrCreate = vi.hoisted(() => vi.fn());
+const get = vi.hoisted(() => vi.fn());
 
 vi.mock("@vercel/sandbox", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/sandbox")>()),
-  Sandbox: { getOrCreate },
+  Sandbox: { getOrCreate, get },
 }));
 
 const CONFIG = ConfigProvider.fromMap(
@@ -27,8 +28,22 @@ const CUSTOM_POLICY: NetworkPolicy = {
 };
 
 describe("VercelSandbox", () => {
+  it.scoped("loads existing preview sessions without resuming the VM", () =>
+    Effect.gen(function* () {
+      get.mockResolvedValue({ name: "preview-sandbox", status: "stopped" });
+      const service = yield* VercelSandbox;
+      const sandbox = yield* service.getSandboxWithoutResume("preview-sandbox");
+      expect(sandbox.id).toBe("preview-sandbox");
+      expect(get).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "preview-sandbox", resume: false }),
+      );
+      expect(getOrCreate).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(VercelSandbox.Default), Effect.withConfigProvider(CONFIG)),
+  );
+
   beforeEach(() => {
     getOrCreate.mockReset();
+    get.mockReset();
   });
 
   it.effect("creates a persistent iad1 sandbox with the requested retention and resources", () => {

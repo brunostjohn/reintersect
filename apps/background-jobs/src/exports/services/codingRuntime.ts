@@ -231,6 +231,10 @@ export const markCodingCommandTerminal = Effect.fn("codingRuntime.markCommandTer
 
   return yield* db.$transaction(
     Effect.gen(function* () {
+      yield* db.memberAgentConversationCodingPreview.updateMany({
+        where: { commandId, state: { in: ["Active", "WaitingForServer"] } },
+        data: { state: "Unavailable" },
+      });
       if (state === "Cancelled") {
         const cancelled = yield* db.memberAgentConversationCodingCommand.updateMany({
           where: { id: commandId, state: { in: [...ACTIVE_COMMAND_STATES, "Failed"] } },

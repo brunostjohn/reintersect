@@ -57,6 +57,7 @@ export const StackProfile = Schema.Literal(
   "desktop",
   "mobile",
   "observability",
+  "previews",
 );
 
 export type StackProfile = typeof StackProfile.Type;

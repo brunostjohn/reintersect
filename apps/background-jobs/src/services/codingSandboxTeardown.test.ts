@@ -39,6 +39,7 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
           return Effect.succeed({ count: 1 });
         },
       },
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findMany: () => Effect.succeed(options.activeCommands ?? []),
         findUniqueOrThrow: () =>
@@ -132,7 +133,10 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.stops).toStrictEqual(["vercel-1"]);
       expect(fixture.deletions).toStrictEqual(["vercel-1"]);
       expect(fixture.sandboxUpdates).toStrictEqual([
-        { where: { id: "sandbox-row" }, data: { state: "Expired" } },
+        {
+          where: { id: "sandbox-row" },
+          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+        },
       ]);
     });
   });
@@ -170,7 +174,10 @@ describe("teardownCodingSandbox", () => {
       yield* runTeardown(fixture);
 
       expect(fixture.sandboxUpdates).toStrictEqual([
-        { where: { id: "sandbox-row" }, data: { state: "Expired" } },
+        {
+          where: { id: "sandbox-row" },
+          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+        },
       ]);
     });
   });
@@ -182,7 +189,10 @@ describe("teardownCodingSandbox", () => {
       yield* runTeardown(fixture);
 
       expect(fixture.sandboxUpdates).toStrictEqual([
-        { where: { id: "sandbox-row" }, data: { state: "Expired" } },
+        {
+          where: { id: "sandbox-row" },
+          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+        },
       ]);
     });
   });

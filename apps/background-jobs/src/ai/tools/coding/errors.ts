@@ -28,6 +28,8 @@ export const CodingErrorCode = Schema.Literal(
   "PROTECTED_BRANCH",
   "GITHUB_UNAVAILABLE",
   "INTERNAL_FAILURE",
+  "PREVIEW_NOT_FOUND",
+  "PREVIEW_UNAVAILABLE",
 );
 export type CodingErrorCode = Schema.Schema.Type<typeof CodingErrorCode>;
 

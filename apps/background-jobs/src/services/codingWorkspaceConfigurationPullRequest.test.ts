@@ -178,6 +178,12 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
   );
   const sandbox = {
     id: "sandbox-instance",
+    runtimeSession: Effect.succeed({
+      id: "vercel-session-1",
+      status: "running",
+      createdAt: new Date(0),
+      expiresAt: new Date(3_600_000),
+    }),
     start: Effect.void,
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
@@ -236,6 +242,7 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
     conversationId: CONVERSATION_ID,
     vercelSandboxName: "vercel-sandbox-1",
     state: "Running",
+    runtimeSessionId: "vercel-session-1",
     lifecycleRevision: 1,
     leaseCommittedAt: new Date(0),
     lastTurnAt: new Date(0),
@@ -251,6 +258,13 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
       },
       memberAgentConversationEvent: {
         findFirst: () => Effect.succeed({ assistantMessage: { message: APPROVAL_MESSAGE } }),
+      },
+      memberAgentConversationCodingSandboxSecret: {
+        findUnique: () => Effect.succeed({ sandboxId: "sandbox-row" }),
+      },
+      memberAgentConversationCodingPreview: {
+        findMany: () => Effect.succeed([]),
+        updateMany: () => Effect.succeed({ count: 0 }),
       },
       memberAgentConversationCodingSandbox: {
         upsert: () => Effect.succeed(sandboxRow),

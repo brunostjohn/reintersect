@@ -129,12 +129,14 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
         );
       });
 
-      const getSandbox = Effect.fn("vercelSandbox.get")(function* (sandboxId: string) {
+      const getSandbox = Effect.fn("vercelSandbox.get")(function* (
+        sandboxId: string,
+        resume = true,
+      ) {
         const sdkSandbox = yield* vercelSandboxSdkEffect({
           operation: "sandbox.get",
           resourceId: sandboxId,
-          try: (signal) =>
-            SdkSandbox.get({ ...credentials, name: sandboxId, resume: true, signal }),
+          try: (signal) => SdkSandbox.get({ ...credentials, name: sandboxId, resume, signal }),
         });
         const sandboxRef = yield* Ref.make(sdkSandbox);
         const leaseCommitted = yield* Ref.make(true);
@@ -165,7 +167,12 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
         });
       });
 
-      return { createSandbox, deleteSandbox, getSandbox };
+      return {
+        createSandbox,
+        deleteSandbox,
+        getSandbox,
+        getSandboxWithoutResume: (sandboxId: string) => getSandbox(sandboxId, false),
+      };
     }),
   },
 ) {}

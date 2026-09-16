@@ -280,7 +280,8 @@ compact wrapping layout. Document cards fit their content, show the actual filen
 size beneath it, and retain individual download controls. Published images render inline through
 `FileDownload`; anything published but never referenced is shown as a plain card after the reply. The coding prompt (`codingPrompt.ts`)
 carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path with
-no `repositoryId`.
+no `repositoryId`, and an active app preview reaches the person only through a `Preview` tag
+carrying the tool's URL verbatim.
 
 `## Attribution` is the one section built from a runtime value rather than a constant. It embeds
 `agentSessionUrl`, so the agent can sign what it creates with a link back to the run that wrote it:

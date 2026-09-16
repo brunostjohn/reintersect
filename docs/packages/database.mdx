@@ -23,10 +23,10 @@ Package exports include:
 - `@reintersect/database/drizzle/pg`
 - `@reintersect/database/effect`
 - `@reintersect/database/locking`
-- `@reintersect/database/seedIds` — seeded organization, member, circle, and post ids as a
+- `@reintersect/database/seedIds`: seeded organization, member, circle, and post ids as a
   Prisma-free leaf, so fixtures and browser tests can import them without pulling `PrismaClient`
-- `@reintersect/database/loadtestContent` — shared Tiptap document builders for the load generators
-- `@reintersect/database/agentFixtures` — agent message, prompt, error, and row-size builders plus
+- `@reintersect/database/loadtestContent`: shared Tiptap document builders for the load generators
+- `@reintersect/database/agentFixtures`: agent message, prompt, error, and row-size builders plus
   the kitchen-sink variant manifest, shared by `prisma db seed` and the load generators; also the
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
   serialization (`scriptToSSEBody`, `drainScriptChunks`) and positional transcript alignment
@@ -34,6 +34,21 @@ Package exports include:
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
+
+## Preview identity and credentials
+
+`MemberAgentConversationCodingPreview` persists the hostname, optional repository and command,
+loopback port, `AgentCodingPreviewProtocol` (`http` or `https`) and activation state. Its `(sandboxId, port)` uniqueness keeps a URL
+stable across server restarts. Command deletion clears the association; authorization requires
+a running command in the current sandbox session. Sandbox runtime fields track the provider
+session, gateway origin and idle/maximum preview deadlines.
+
+`MemberAgentConversationCodingSandboxSecret` is a server-only one-to-one table with cascading
+deletion. It is excluded entirely from the Zero generator. The first preview activation
+initializes it with 32 random bytes using an insert-if-absent write; consumers read the database
+winner. The value does not rotate across retries, later turns, provider resumes or rebuilds of
+that logical sandbox. Only a new sandbox database record gets a new value. Never synchronize or
+expose this table in browser data, logs, tools or deployment artifacts.
 
 ## Coding cache preference
 
@@ -48,7 +63,7 @@ The root schema is `prisma/schema.prisma`, with domain model files under `prisma
 
 Important domains:
 
-- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads — a system event stores only `kind` plus references such as a post id, never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
+- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id, never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: reactions.

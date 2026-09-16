@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { waitFor } from "#compose";
-import { memoPort } from "#identity";
+import { memoPort, previewPort } from "#identity";
 import {
   StackConfigurationError,
   type StackLease,
@@ -15,6 +15,7 @@ const SUPPORTED_PROFILES: ReadonlyArray<StackProfile> = [
   "memo",
   "mobile",
   "observability",
+  "previews",
 ];
 
 const profileFilters: Record<Exclude<StackProfile, "observability">, string> = {
@@ -23,6 +24,7 @@ const profileFilters: Record<Exclude<StackProfile, "observability">, string> = {
   landing: "@reintersect/landing",
   memo: "@reintersect/memo",
   mobile: "@reintersect/mobile",
+  previews: "@reintersect/preview-url-proxy",
 };
 
 export const normalizeProfiles = Effect.fn("devStack.normalizeProfiles")(
@@ -58,6 +60,7 @@ export const waitForHostServices = Effect.fn("devStack.waitForHostServices")(
       ...(profiles.includes("landing") ? [`tcp:127.0.0.1:${lease.ports.dev.landing}`] : []),
       ...(profiles.includes("memo") ? [`tcp:127.0.0.1:${memoPort(lease.ports.dev)}`] : []),
       ...(profiles.includes("mobile") ? [`tcp:127.0.0.1:${lease.ports.dev.mobile}`] : []),
+      ...(profiles.includes("previews") ? [`tcp:127.0.0.1:${previewPort(lease.ports.dev)}`] : []),
       ...(profiles.includes("observability")
         ? [`http-get://127.0.0.1:${lease.ports.dev.jaeger}`]
         : []),

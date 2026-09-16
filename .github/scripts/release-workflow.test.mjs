@@ -45,11 +45,12 @@ test("all runtime preparation completes before migration or activation", async (
   const migration = jobSection(workflow, "migrate-monorepo");
   assert.match(
     migration,
-    /\[optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web\]/u,
+    /\[optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web, prepare-preview-url-proxy\]/u,
   );
   assert.match(migration, /needs\.prepare-backend\.result == 'success'/u);
   assert.match(migration, /needs\.prepare-worker\.result == 'success'/u);
   assert.match(migration, /needs\.prepare-web\.result == 'success'/u);
+  assert.match(migration, /needs\.prepare-preview-url-proxy\.result == 'success'/u);
   assertOrdered(migration, ["Apply Prisma migrations", "Reconcile Meilisearch configuration"]);
   assert.doesNotMatch(migration, /download-artifact|VERCEL_PHASE|railway-deploy/u);
   assert.doesNotMatch(workflow, /echo "INFISICAL_TOKEN=/u);
@@ -64,9 +65,14 @@ test("all runtime preparation completes before migration or activation", async (
   assert.match(webPreparation, /tar -C "\.vercel" -czf/u);
   assert.doesNotMatch(webPreparation, /infisical run.*vercel-release/u);
 
-  for (const jobId of ["prepare-backend", "prepare-worker", "prepare-web"]) {
+  for (const jobId of [
+    "prepare-backend",
+    "prepare-worker",
+    "prepare-web",
+    "prepare-preview-url-proxy",
+  ]) {
     const preparation = jobSection(workflow, jobId);
-    assert.doesNotMatch(preparation, /prisma migrate deploy|meiliConfigure|railway-deploy/u);
+    assert.doesNotMatch(preparation, /prisma migrate deploy|meiliConfigure|railway-deploy\.mjs/u);
     assert.doesNotMatch(preparation, /VERCEL_PHASE: deploy/u);
   }
 
@@ -86,6 +92,7 @@ test("runtime activation tolerates a skipped optional SDK preparation", async ()
     ["deploy-web", "prepare-web"],
     ["deploy-backend", "prepare-backend"],
     ["deploy-worker", "prepare-worker"],
+    ["deploy-preview-url-proxy", "prepare-preview-url-proxy"],
   ];
   for (const [jobId, preparationJobId] of activations) {
     const activation = jobSection(workflow, jobId);
@@ -198,12 +205,13 @@ test("SDK publication waits for all runtime activation", async () => {
   const publishSdk = jobSection(workflow, "publish-sdk");
   assert.match(
     publishSdk,
-    /\[sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker\]/u,
+    /\[sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker, deploy-preview-url-proxy\]/u,
   );
   assert.match(publishSdk, /needs\.migrate-monorepo\.result == 'success'/u);
   assert.match(publishSdk, /needs\.deploy-web\.result == 'success'/u);
   assert.match(publishSdk, /needs\.deploy-backend\.result == 'success'/u);
   assert.match(publishSdk, /needs\.deploy-worker\.result == 'success'/u);
+  assert.match(publishSdk, /needs\.deploy-preview-url-proxy\.result == 'success'/u);
 });
 
 test("Vercel disables only dev and main Git deployments", async () => {
@@ -213,4 +221,43 @@ test("Vercel disables only dev and main Git deployments", async () => {
   for (const config of configs) {
     assert.deepEqual(config.git.deploymentEnabled, { dev: false, main: false });
   }
+});
+
+test("preview activation restores the artifact and waits for the accepted backend deployment", async () => {
+  const workflow = await readWorkflow();
+  const preparation = jobSection(workflow, "prepare-preview-url-proxy");
+  const deployment = jobSection(workflow, "deploy-preview-url-proxy");
+  const backend = jobSection(workflow, "deploy-backend");
+  const pr = await readFile(new URL("../workflows/pr.yml", import.meta.url), "utf8");
+  assertOrdered(jobSection(pr, "preview-url-proxy"), [
+    "Install dependencies",
+    "Generate service-free database clients",
+    "Validate preview contracts and release graph",
+  ]);
+  assertOrdered(preparation, [
+    "Install dependencies",
+    "Generate service-free database clients",
+    "Validate preview URL proxy",
+  ]);
+  assert.match(preparation, /--define "PREVIEW_RELEASE_SHA/u);
+  assert.match(preparation, /--dry-run --outdir dist/u);
+  assert.doesNotMatch(preparation, /INFISICAL_|CLOUDFLARE_API_TOKEN|PREVIEW_PROXY_SERVICE_SECRET/u);
+  assert.match(
+    deployment,
+    /needs: \[prepare-preview-url-proxy, migrate-monorepo, deploy-backend\]/u,
+  );
+  assert.match(deployment, /needs\.deploy-backend\.result == 'success'/u);
+  assert.match(
+    deployment,
+    /RAILWAY_DEPLOYMENT_ID: \$\{\{ needs\.deploy-backend\.outputs\.deployment_id \}\}/u,
+  );
+  assert.match(backend, /deployment_id: \$\{\{ steps\.railway\.outputs\.deployment_id \}\}/u);
+  assert.doesNotMatch(deployment, /--dry-run|--define/u);
+  assertOrdered(deployment, [
+    "Download exact preview Worker artifact",
+    "Deploy bundle after backend readiness and verify the edge",
+  ]);
+  assert.match(deployment, /--path=\/preview-url-proxy/u);
+  assert.doesNotMatch(deployment, /SMOKE|preview-release-credentials/u);
+  assert.doesNotMatch(deployment, /pnpm.* build/u);
 });

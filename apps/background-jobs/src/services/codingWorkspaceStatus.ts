@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { readTodos } from "#ai/tools/todoState";
+import { listPreviews } from "./codingPreviewRegistry";
 import { commandStatus } from "./codingWorkspaceCommands";
 import {
   repositoryPublicationIsCurrent,
@@ -110,6 +111,7 @@ export const workStatus = Effect.fn("codingWorkspace.workStatus")(function* () {
 
   return {
     repositories: repositoryStatuses,
+    previews: yield* listPreviews(),
     commands: commands.map(({ id, command, state, mode }) => ({
       commandId: id,
       command,

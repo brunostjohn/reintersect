@@ -30,6 +30,7 @@ import {
   withSystemEnvironment,
 } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { previewCommandEnvironment } from "./codingPreviewRegistry";
 import {
   resolveCommandCwd,
   resolveSandboxCwd,
@@ -101,6 +102,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const runtime = yield* CodingSandboxRuntime;
   const { conversationId } = yield* CodingConversationContext;
 
+  const previewEnvironment = yield* previewCommandEnvironment;
   const lease = yield* sandbox();
   const { row, wrapper } = lease;
 
@@ -140,6 +142,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     command: "node",
     args: [COMMAND_RUNNER_PATH, commandRowId, commandCwd, encodedCommand],
     environment: {
+      ...previewEnvironment,
       ...environment.values,
       REINTERSECT_SENSITIVE_VALUES: Buffer.from(
         JSON.stringify(environment.sensitiveValues),
@@ -164,7 +167,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
               initiatedByMemberId: currentUser.memberId,
               personalEnvironmentIncluded,
               repositoryId: opened?.repo.id,
-              vercelSessionId: wrapper.id,
+              vercelSessionId: (yield* wrapper.runtimeSession).id,
               vercelCommandId: execution.id,
               command: visibleRuntimeText(
                 options.displayCommand ?? options.command,

@@ -95,7 +95,6 @@ export default defineConfig({
             target: `http://127.0.0.1:${process.env.STACK_BACKEND_PORT}`,
             changeOrigin: true,
             ws: true,
-            cookieDomainRewrite: "",
             rewrite: (path) => path.replace(/^\/__api/u, ""),
           },
           "/__zero": {

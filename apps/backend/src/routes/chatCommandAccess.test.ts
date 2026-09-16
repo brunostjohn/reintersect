@@ -183,6 +183,7 @@ describe("chat coding command access", () => {
     const updates: unknown[] = [];
     const db = Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findFirst: () => Effect.succeed(command),
         updateMany: (request: unknown) => {

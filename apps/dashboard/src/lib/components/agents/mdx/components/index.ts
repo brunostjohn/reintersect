@@ -14,6 +14,7 @@ export { default as MdxGallery } from "./MdxGallery.svelte";
 export { default as MdxImage } from "./MdxImage.svelte";
 export { default as MdxKbd } from "./MdxKbd.svelte";
 export { default as MdxPoint } from "./MdxPoint.svelte";
+export { default as MdxPreview } from "./MdxPreview.svelte";
 export { default as MdxStat } from "./MdxStat.svelte";
 export { default as MdxStats } from "./MdxStats.svelte";
 export { default as MdxStep } from "./MdxStep.svelte";

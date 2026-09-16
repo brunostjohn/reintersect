@@ -17,6 +17,14 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/test`
+- `@reintersect/effect/previewUrls`
+
+The `previewUrls` entrypoint contains the Effect 3 control request/response schemas, gateway
+header names, reserved-port validation, lease durations and stable hostname construction.
+It imports no backend services and can be consumed by the Cloudflare Worker. Secrets in an
+authorized control response are server-only and must never enter browser or analytics output.
+`PREVIEW_ROOTS` names the production and staging preview roots. Run its service-free checks with
+`pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts`.
 
 Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
@@ -114,6 +122,20 @@ ownership survive the originating turn scope. `listFiles` runs a single `find` c
 instead of one SDK filesystem request per entry; directory names passed as `prune` are reported
 but not descended, `include` and `exclude` are `find -path` globs relative to the listed directory,
 and `limit` caps the records and reports `truncated`.
+
+Preview callers use `getSandboxWithoutResume(name)` for inspection or renewal so browser traffic
+cannot resurrect a stopped VM. Renewal calls `Session.extendTimeout` directly: the SDK's
+`Sandbox.extendTimeout` automatically resumes even after `get({ resume: false })`.
+Command lookup and execution also target the current `Session` directly, so watcher snapshots,
+input delivery and helper starts cannot silently create another VM after a stop race. Agent work
+resumes explicitly when acquiring the sandbox through the normal service entrypoint.
+`runtimeSession` reports the actual provider session ID, creation
+time, status and expiry; `domain(port)` resolves its ingress origin; `updatePorts([port])` changes
+existing named-sandbox ingress configuration (creation options do not update existing sandboxes).
+Commands store the real session ID for generation fencing. Preview analytics expose
+`agent_coding_preview_activated`, `agent_coding_preview_unpublished`, and
+`agent_coding_preview_activation_failed`; payloads contain scoped IDs and protocol, never URLs,
+headers, environment values or application content.
 
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.

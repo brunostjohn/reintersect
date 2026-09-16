@@ -1,6 +1,6 @@
 import type { StackLease, StackLifecycle } from "#types";
 import { Array, Order } from "effect";
-import { memoPort } from "#identity";
+import { memoPort, previewPort } from "#identity";
 
 const activeLifecycle = (lifecycle: StackLifecycle | undefined) =>
   lifecycle?._tag === "Stopping" ? lifecycle.previous : lifecycle;
@@ -97,6 +97,7 @@ export const stackEndpoints = (lease: StackLease) => {
       memo: profiles.includes("memo") ? `http://127.0.0.1:${memoPort(ports)}` : null,
       mobile: profiles.includes("mobile") ? `http://127.0.0.1:${ports.mobile}` : null,
       postgres: `127.0.0.1:${ports.postgres}`,
+      previews: profiles.includes("previews") ? `http://127.0.0.1:${previewPort(ports)}` : null,
       redis: `redis://127.0.0.1:${ports.redis}`,
       toxiproxy: `http://127.0.0.1:${ports.toxiproxy}`,
       worker: `http://127.0.0.1:${ports.worker}`,

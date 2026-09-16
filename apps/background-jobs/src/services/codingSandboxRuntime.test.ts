@@ -36,7 +36,7 @@ const runtimeLayer = (options: RuntimeLayerOptions) => {
     },
   } as unknown as VercelSandboxInstance;
   const vercel = Layer.succeed(VercelSandbox, {
-    getSandbox: () => Effect.succeed(sandbox),
+    getSandboxWithoutResume: () => Effect.succeed(sandbox),
   } as unknown as VercelSandbox);
 
   return CodingSandboxRuntimeLive.pipe(Layer.provide(vercel));

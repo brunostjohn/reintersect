@@ -174,11 +174,13 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
         session: {
           get: Effect.fn("betterAuth.session.get")(function* (
             headersMaybe?: EffectHeaders.Headers,
+            disableCookieCache = false,
           ) {
             const headers = yield* extractHeaders(headersMaybe);
 
             const { session, user } = yield* Effect.tryPromise({
-              try: async () => await auth.api.getSession({ headers }),
+              try: async () =>
+                await auth.api.getSession({ headers, query: { disableCookieCache } }),
               catch: (error) =>
                 new BetterAuthError({ message: "Failed to get session", originalError: error }),
             }).pipe(Effect.map((res) => res ?? { session: null, user: null }));

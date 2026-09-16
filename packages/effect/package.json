@@ -8,6 +8,10 @@
   "version": "1.0.0",
   "description": "",
   "exports": {
+    "./previewUrls": {
+      "types": "./src/previewUrls.ts",
+      "default": "./src/previewUrls.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"

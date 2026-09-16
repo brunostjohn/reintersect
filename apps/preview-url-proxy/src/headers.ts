@@ -1,0 +1,124 @@
+import type { AuthorizedPreview } from "#types";
+import { Cookies, Headers } from "@effect/platform";
+import {
+  PREVIEW_HOST_HEADER,
+  PREVIEW_PORT_HEADER,
+  PREVIEW_PROTOCOL_HEADER,
+  PREVIEW_SECRET_HEADER,
+} from "@reintersect/effect/previewUrls";
+import { Option, pipe } from "effect";
+import { applicationCookieHeader } from "#cookies";
+import { redirectLocation } from "#redirects";
+
+const PRIVATE_HEADER = /^(?:x-reintersect-preview-|x-forwarded-|cf-)/u;
+const CORS_ALLOW_HEADER = /^access-control-allow-/u;
+const NO_STORE = /(?:^|,)\s*no-store(?:\s*(?:=|,|$))/iu;
+const HOP_HEADERS = [
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "forwarded",
+];
+
+const forwardable = (headers: Headers.Headers) => {
+  const nominated = Option.getOrElse(Headers.get(headers, "connection"), () => "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter((name) => name !== "" && name !== "upgrade");
+
+  return Headers.remove(headers, [...HOP_HEADERS, ...nominated, PRIVATE_HEADER]);
+};
+
+interface UpstreamHeadersOptions {
+  readonly headers: Headers.Headers;
+  readonly publicUrl: URL;
+  readonly target: AuthorizedPreview["target"];
+}
+
+export const upstreamHeaders = ({ headers, publicUrl, target }: UpstreamHeadersOptions) => {
+  const cookie = applicationCookieHeader(headers);
+
+  return pipe(
+    forwardable(headers),
+    Headers.remove(["sec-websocket-extensions", "cookie"]),
+    Headers.setAll({
+      cookie: cookie === "" ? undefined : cookie,
+      host: new URL(target.origin).host,
+      [PREVIEW_SECRET_HEADER]: target.secret,
+      [PREVIEW_PORT_HEADER]: String(target.port),
+      [PREVIEW_PROTOCOL_HEADER]: target.protocol,
+      [PREVIEW_HOST_HEADER]: publicUrl.host,
+      "x-forwarded-proto": publicUrl.protocol.slice(0, -1),
+    }),
+  );
+};
+
+interface ResponseHeadersOptions {
+  readonly status: number;
+  readonly headers: Headers.Headers;
+  readonly publicUrl: URL;
+  readonly target: AuthorizedPreview["target"];
+  readonly redirectOrigins: AuthorizedPreview["redirectOrigins"];
+  readonly allowedOrigin: string | null;
+}
+
+export const responseHeaders = ({
+  status,
+  headers,
+  publicUrl,
+  target,
+  redirectOrigins,
+  allowedOrigin,
+}: ResponseHeadersOptions) => {
+  const canRevalidate =
+    status === 304 || Headers.has(headers, "etag") || Headers.has(headers, "last-modified");
+  const preventsStorage =
+    Option.exists(Headers.get(headers, "cache-control"), (value) => NO_STORE.test(value)) ||
+    Headers.has(headers, "set-cookie") ||
+    Option.exists(
+      Headers.get(headers, "content-type"),
+      (value) => value.split(";")[0].trim().toLowerCase() === "text/event-stream",
+    );
+
+  return pipe(
+    forwardable(headers),
+    Headers.remove([
+      "clear-site-data",
+      "sec-websocket-accept",
+      "sec-websocket-extensions",
+      "set-cookie",
+      CORS_ALLOW_HEADER,
+    ]),
+    Headers.setAll({
+      "cache-control":
+        canRevalidate && !preventsStorage ? "private, no-cache" : "private, no-store",
+      "referrer-policy": "same-origin",
+      vary: Headers.get(headers, "vary").pipe(
+        Option.map((value) => `${value}, Cookie, Origin`),
+        Option.getOrElse(() => "Cookie, Origin"),
+      ),
+      "access-control-allow-origin": allowedOrigin ?? undefined,
+      "access-control-allow-credentials": allowedOrigin === null ? undefined : "true",
+      location: Headers.get(headers, "location").pipe(
+        Option.map((location) =>
+          redirectLocation({ location, publicUrl, target, redirectOrigins }),
+        ),
+        Option.getOrUndefined,
+      ),
+    }),
+  );
+};
+
+interface WebHeadersOptions {
+  readonly headers: Headers.Headers;
+  readonly cookies: Cookies.Cookies;
+}
+
+export const webHeaders = ({ headers, cookies }: WebHeadersOptions) => [
+  ...Object.entries(headers),
+  ...Cookies.toSetCookieHeaders(cookies).map((value) => ["set-cookie", value]),
+];

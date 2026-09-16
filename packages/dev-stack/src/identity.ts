@@ -47,6 +47,11 @@ const createPortSet = (base: number): PortSet => ({
 
 export const memoPort = (ports: PortSet) => ports.mobile + 1;
 
+export const previewPort = (ports: PortSet) => ports.mobile + 2;
+
+export const previewRoot = (lease: StackLease) =>
+  new URL(lease.urls.dashboard).hostname.replace(/^dashboard\./u, "previews.");
+
 export const createStackPorts = (slot: number): StackPorts => {
   const base = STACK_PORT_BASE + slot * STACK_PORT_BLOCK_SIZE;
   return {

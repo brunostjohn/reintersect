@@ -190,6 +190,30 @@ describe("MdxButton", () => {
   });
 });
 
+describe("MdxPreview", () => {
+  it("renders the preview url as a new-tab card with the app name and host", async () => {
+    render(Harness, {
+      content:
+        '<Preview url="https://3000-main-acme-clx123abc456.previews.reintersect.com" name="Storefront" />',
+    });
+
+    const link = await screen.findByRole("link", { name: /Storefront/ });
+
+    expect(link.getAttribute("href")).toBe(
+      "https://3000-main-acme-clx123abc456.previews.reintersect.com",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.textContent).toContain("3000-main-acme-clx123abc456.previews.reintersect.com");
+  });
+
+  it("degrades a disallowed url to plain text", () => {
+    render(Harness, { content: '<Preview url="javascript:alert(1)" name="Never a link" />' });
+
+    expect(document.body.textContent).toContain("Never a link");
+    expect(document.querySelector("a")).toBeNull();
+  });
+});
+
 describe("MdxCard", () => {
   it("renders title, description, and markdown children", async () => {
     render(Harness, {

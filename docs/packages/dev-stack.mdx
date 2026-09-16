@@ -30,6 +30,18 @@ pnpm stack start --profile connect --profile observability
 
 An active stack with a different profile set fails rather than silently replacing its watcher.
 
+The `previews` profile adds the native Cloudflare Worker through local Wrangler. Its listener
+uses the reserved offset after the memo port in each leased block. The controller derives the
+preview root from the saved dashboard URL, writes ignored local Worker configuration plus a scoped
+service credential, and polls the backend's local registry every five seconds for exact preview
+aliases beneath `previews.<slug>.reintersect.local`. Portless route ownership uses the watcher PID;
+reconciliation never forces takeover, and cleanup on watcher exit removes only routes that still
+match, so another worktree's routes are untouched. Portless advertises each alias over mDNS, so
+phones on the same network resolve preview hosts too.
+
+Local requests use the existing stack-scoped Better Auth cookie through the dashboard `/__api`
+proxy. No tunnel, Cloudflare deployment, preview cookie or shared proxy suffix change is required.
+
 Use the remaining lifecycle commands only for a specific reason:
 
 | Need | Command |

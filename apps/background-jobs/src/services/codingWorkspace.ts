@@ -8,6 +8,7 @@ import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { decodeWorkspaceConfiguration } from "#services/codingWorkspaceConfiguration";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { listPreviews, stopPreview } from "./codingPreviewRegistry";
 import {
   command,
   commandResult,
@@ -25,6 +26,7 @@ import {
   submitDraftPullRequest,
 } from "./codingWorkspaceGit";
 import { filePath } from "./codingWorkspacePaths";
+import { startPreview } from "./codingWorkspacePreviews";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
 import { diff, listRepositories, openRepository, repository } from "./codingWorkspaceRepositories";
 import { sandbox } from "./codingWorkspaceSandbox";
@@ -211,6 +213,10 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         checkPullRequest: (options: Parameters<typeof checkPullRequest>[0]) =>
           withServices(checkPullRequest(options)),
         workStatus: () => withServices(workStatus()),
+        startPreview: (options: Parameters<typeof startPreview>[0]) =>
+          withServices(startPreview(options)),
+        listPreviews: () => withServices(listPreviews()),
+        stopPreview: (previewId: string) => withServices(stopPreview(previewId)),
         submitWorkspaceConfigurationPullRequest: (
           options: Parameters<typeof submitWorkspaceConfigurationPullRequest>[0],
         ) => withServices(submitWorkspaceConfigurationPullRequest(options)),

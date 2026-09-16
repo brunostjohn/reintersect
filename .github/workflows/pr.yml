@@ -53,6 +53,40 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/sdk-release-policy.mjs check-pr "$BASE_SHA" "$HEAD_SHA"
 
+  preview-url-proxy:
+    name: Validate preview URL proxy 🧪
+    timeout-minutes: 15
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate service-free database clients
+        run: pnpm --filter @reintersect/database db:generate
+      - name: Validate preview contracts and release graph
+        run: |
+          pnpm --filter @reintersect/preview-url-proxy test:ci
+          pnpm --filter @reintersect/preview-url-proxy typecheck:ci
+          pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts
+          pnpm --filter @reintersect/backend test:previews
+          node --test .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.test.mjs .github/scripts/railway-deploy.test.mjs
+      - name: Dry-run staging and production without credentials
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env staging --dry-run --outdir dist
+          pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env production --dry-run --outdir dist
+
   warn-prod:
     name: Warn prod 🔔
     timeout-minutes: 5
@@ -785,7 +819,7 @@ jobs:
           test-command: pnpm stack e2e --project='perf chromium'
           footer:
             "Budgets run at `PERF_BUDGET_MULTIPLIER=3` on CI hardware. A failure here is a mount or
-            interaction budget breach — not the E2E suite."
+            interaction budget breach, not the E2E suite."
           create-comment: false
       - name: Create perf comment on PR 🔔
         if: ${{ !cancelled() && steps.perf-report-summary.outputs.summary != '' }}
@@ -1027,7 +1061,7 @@ jobs:
           filterChanges: false
           paths: ${{ steps.detect.outputs.svelte_paths }}
           # TypeScript diagnostics from tsgo rather than the TypeScript JS API.
-          # Same diagnostics — diffed file by file against the classic engine —
+          # Same diagnostics (diffed file by file against the classic engine)
           # at roughly a quarter of the wall clock on the dashboard.
           tsgo: true
       - name: Set up reviewdog 🐶

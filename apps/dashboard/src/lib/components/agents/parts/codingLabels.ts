@@ -81,6 +81,9 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   ReadCommandOutput: "read the command output",
   SendCommandInput: "send input to the command",
   StopCommand: "stop the command",
+  StartPreview: "prepare the preview",
+  ListPreviews: "check the previews",
+  StopPreview: "unpublish the preview",
   RunCode: "run the code",
   PublishFiles: "publish the files",
   CommitChanges: "commit the changes",
@@ -339,6 +342,15 @@ const CODING_ACTIVITY_LABELS: Record<
   ],
   StopCommand: ({ settled }) => [
     textSegment(settled ? "Stopped the command." : ongoingLabel("Stopping the command")),
+  ],
+  StartPreview: ({ settled }) => [
+    textSegment(settled ? "Prepared the preview." : ongoingLabel("Preparing the preview")),
+  ],
+  ListPreviews: ({ settled }) => [
+    textSegment(settled ? "Checked the previews." : ongoingLabel("Checking the previews")),
+  ],
+  StopPreview: ({ settled }) => [
+    textSegment(settled ? "Unpublished the preview." : ongoingLabel("Unpublishing the preview")),
   ],
   RunCode: ({ settled }) => [
     textSegment(settled ? "Ran command." : ongoingLabel("Running command")),

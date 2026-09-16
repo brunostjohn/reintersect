@@ -4,6 +4,11 @@ import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { Context } from "effect";
 
 export interface CodingRuntimeSchedulingService {
+  readonly deferSandboxStop: (options: {
+    readonly conversationId: string;
+    readonly lifecycleRevision: number;
+    readonly deadline: number;
+  }) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleCommandWatch: (
     commandId: string,
     attempt: number,

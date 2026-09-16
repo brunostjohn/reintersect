@@ -1,11 +1,38 @@
+import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { createJob } from "#lib/jobs/index";
+import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
-const IDLE_TIMEOUT_MESSAGE = "Stopped after 30 minutes without a new turn.\n";
+const IDLE_TIMEOUT_MESSAGE =
+  "Stopped after 30 minutes without an agent turn or authorized preview activity.\n";
+
+const codingSandboxStopDeadline = (
+  sandbox: Pick<MemberAgentConversationCodingSandbox, "lastTurnAt" | "previewIdleUntil">,
+) =>
+  Math.max(
+    sandbox.lastTurnAt.getTime() + Duration.toMillis(CODING_SANDBOX_STOP_DELAY),
+    sandbox.previewIdleUntil?.getTime() ?? 0,
+  );
+
+const deferCodingSandboxStop = Effect.fn("codingPreview.deferSandboxStop")(function* (
+  sandbox: MemberAgentConversationCodingSandbox,
+) {
+  const schedule = yield* CodingRuntimeScheduling;
+  const now = yield* Clock.currentTimeMillis;
+
+  const deadline = Math.max(codingSandboxStopDeadline(sandbox), now + 1000);
+
+  yield* schedule.deferSandboxStop({
+    conversationId: sandbox.conversationId,
+    lifecycleRevision: sandbox.lifecycleRevision,
+    deadline,
+  });
+});
 
 export const StopCodingSandbox = createJob({
   id: "stop-coding-sandbox",
@@ -33,12 +60,40 @@ export const StopCodingSandbox = createJob({
         where: {
           conversationId,
           lifecycleRevision,
-          state: "Running",
+          state: { in: ["Running", "Stopping"] },
         },
       })
       .pipe(Effect.map(Option.fromNullable));
 
     if (Option.isNone(sandbox)) return;
+
+    const now = yield* Clock.currentTimeMillis;
+    if (sandbox.value.state === "Running") {
+      if (codingSandboxStopDeadline(sandbox.value) > now) {
+        yield* deferCodingSandboxStop(sandbox.value);
+        return;
+      }
+      const claimed = yield* db.memberAgentConversationCodingSandbox.updateMany({
+        where: {
+          id: sandbox.value.id,
+          lifecycleRevision,
+          state: "Running",
+          OR: [{ previewIdleUntil: null }, { previewIdleUntil: { lte: new Date(now) } }],
+        },
+        data: { state: "Stopping" },
+      });
+      if (claimed.count === 0) {
+        const renewed = yield* db.memberAgentConversationCodingSandbox.findFirst({
+          where: { id: sandbox.value.id, lifecycleRevision, state: "Running" },
+        });
+        if (renewed !== null) yield* deferCodingSandboxStop(renewed);
+        return;
+      }
+    }
+    yield* db.memberAgentConversationCodingPreview.updateMany({
+      where: { sandboxId: sandbox.value.id, state: { in: ["Active", "WaitingForServer"] } },
+      data: { state: "Unavailable" },
+    });
 
     const commands = yield* db.memberAgentConversationCodingCommand.findMany({
       where: { sandboxId: sandbox.value.id, state: { in: ["Queued", "Running"] } },
@@ -110,8 +165,8 @@ export const StopCodingSandbox = createJob({
 
     yield* runtime.stopSandbox(sandbox.value.vercelSandboxName);
     yield* db.memberAgentConversationCodingSandbox.updateMany({
-      where: { id: sandbox.value.id, lifecycleRevision, state: "Running" },
-      data: { state: "Stopped" },
+      where: { id: sandbox.value.id, lifecycleRevision, state: "Stopping" },
+      data: { state: "Stopped", previewIdleUntil: null, previewGatewayOrigin: null },
     });
   }, Effect.scoped),
 });
