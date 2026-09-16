@@ -1,4 +1,20 @@
-import type { AgentErrorData } from "@reintersect/background-jobs/ai";
+import {
+  type AgentErrorData,
+  type AgentUIMessage,
+  isAgentErrorPart,
+} from "@reintersect/background-jobs/ai";
+
+export type TransportErrorReason =
+  | "simulated"
+  | "send_rejected"
+  | "lost_connection"
+  | "network"
+  | "server";
+
+export interface TransportError {
+  data: AgentErrorData;
+  reason: TransportErrorReason;
+}
 
 interface LostConnectionErrorOptions {
   hasExhaustedReconnects: boolean;
@@ -17,14 +33,52 @@ interface VisibleChatErrorOptions {
   chatError: Error | undefined;
   ongoingStreamId: string | null;
   hasExhaustedReconnects: boolean;
+  errorFollowsLandedReply: boolean;
 }
+
+interface LandedReplyOptions {
+  trailing: AgentUIMessage | undefined;
+  uiMessages: readonly AgentUIMessage[];
+}
+
+const GENERIC_STREAM_ERROR_TEXT = "An error occurred.";
+
+const isSettledReply = (message: AgentUIMessage) =>
+  message.metadata?.timing?.finishedAt !== undefined ||
+  message.parts.some((part) => isAgentErrorPart(part) && part.data.phase === "failed");
+
+export const hasLandedReply = ({ trailing, uiMessages }: LandedReplyOptions) => {
+  if (trailing?.role !== "assistant") return false;
+  if (isSettledReply(trailing)) return true;
+
+  const persisted = uiMessages.find(({ id }) => id === trailing.id);
+
+  return persisted !== undefined && isSettledReply(persisted);
+};
+
+export const isNetworkError = (error: Error) =>
+  error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
+
+export const readableErrorDetail = (error: Error) => {
+  const text = error.message.trim();
+
+  if (isNetworkError(error) || text === "" || text === GENERIC_STREAM_ERROR_TEXT) return undefined;
+  if (/^[{[<]/.test(text)) return undefined;
+
+  return text;
+};
 
 export const resolveVisibleChatError = ({
   chatError,
   ongoingStreamId,
   hasExhaustedReconnects,
-}: VisibleChatErrorOptions) =>
-  ongoingStreamId !== null && !hasExhaustedReconnects ? undefined : chatError;
+  errorFollowsLandedReply,
+}: VisibleChatErrorOptions) => {
+  if (errorFollowsLandedReply) return undefined;
+  if (ongoingStreamId !== null && !hasExhaustedReconnects) return undefined;
+
+  return chatError;
+};
 
 export const resolveLostConnectionError = ({
   hasExhaustedReconnects,
@@ -41,23 +95,47 @@ export const resolveLostConnectionError = ({
       }
     : undefined;
 
-export const resolveTransportError = ({
-  devSimulatedError,
-  sendRejection,
-  lostConnectionError,
-  chatError,
-  agentNoun,
-}: TransportErrorOptions): AgentErrorData | undefined =>
-  devSimulatedError ??
-  sendRejection ??
-  lostConnectionError ??
-  (chatError
-    ? {
+const chatErrorCard = (chatError: Error, agentNoun: string): TransportError => {
+  if (isNetworkError(chatError)) {
+    return {
+      reason: "network",
+      data: {
         kind: "internal",
         phase: "failed",
         provider: null,
         title: `Reintersect couldn't reach the ${agentNoun}`,
         detail: "The request never made it through. Nothing was charged against your plan.",
         retryable: true,
-      }
-    : undefined);
+      },
+    };
+  }
+
+  return {
+    reason: "server",
+    data: {
+      kind: "internal",
+      phase: "failed",
+      provider: null,
+      title: `The ${agentNoun} stopped before finishing`,
+      detail: readableErrorDetail(chatError) ?? "Try again to regenerate the reply.",
+      retryable: true,
+    },
+  };
+};
+
+export const resolveTransportError = ({
+  devSimulatedError,
+  sendRejection,
+  lostConnectionError,
+  chatError,
+  agentNoun,
+}: TransportErrorOptions): TransportError | undefined => {
+  if (devSimulatedError !== null) return { data: devSimulatedError, reason: "simulated" };
+  if (sendRejection !== undefined) return { data: sendRejection, reason: "send_rejected" };
+  if (lostConnectionError !== undefined) {
+    return { data: lostConnectionError, reason: "lost_connection" };
+  }
+  if (chatError === undefined) return undefined;
+
+  return chatErrorCard(chatError, agentNoun);
+};

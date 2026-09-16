@@ -7,6 +7,7 @@
   import { type ConversationMessageMeta, getMessageText } from "$lib/components/agents/model";
   import { testIdProps } from "$lib/utils";
   import AddReactionAction from "./AddReactionAction.svelte";
+  import { canRegenerateMessage } from "./canRegenerate";
   import MessageCopyButton from "./MessageCopyButton.svelte";
   import MessageFeedbackActions from "./MessageFeedbackActions.svelte";
 
@@ -21,9 +22,7 @@
 
   const chat = $derived(core.session.chat);
   const isLastMessage = $derived(message.id === core.tail.lastRenderedMessage?.id);
-  const isLastAssistantMessage = $derived(message.id === core.tail.lastAssistantMessageId);
   const turnSettled = $derived(core.turnSettled);
-  const latestTurnCompacted = $derived(core.latestTurnCompacted);
   const feedbackApi = $derived(core.feedbackApi);
   const onRegenerate = $derived(core.turnRewrite.regenerate);
   const conversationId = $derived(core.conversationId);
@@ -45,9 +44,13 @@
     message.parts.length === 1 && message.parts[0]?.type === "step-start",
   );
   const isAwaitingUser = $derived(message.parts.some(isPendingClientToolPart));
-
   const canRegenerate = $derived(
-    isLastAssistantMessage && turnSettled && !isAwaitingUser && !latestTurnCompacted,
+    canRegenerateMessage({
+      message,
+      lastAssistantMessageId: core.tail.lastAssistantMessageId,
+      turnSettled,
+      latestTurnCompacted: core.latestTurnCompacted,
+    }),
   );
 
   const copyText = () => getMessageText(message);

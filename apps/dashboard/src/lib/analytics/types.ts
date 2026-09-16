@@ -153,6 +153,10 @@ export interface FrontendAnalyticsEventProperties {
     send_kind: "start" | "queue" | "steer";
     elapsed_ms: number;
   };
+  agent_transport_error_shown: {
+    conversation_id?: string;
+    reason: "lost_connection" | "network" | "server";
+  };
   agent_attachment_added: {
     conversation_id: string;
     source: AgentAttachmentSource;

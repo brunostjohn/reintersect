@@ -2,7 +2,12 @@ import type { AgentMessageTiming, AgentUIMessage } from "@reintersect/background
 import type { ConversationCore } from "$lib/components/agents/conversation";
 import type { CodingToolPart, CommandOutput } from "$lib/components/agents/parts/codingActivity";
 import type { AllParts } from "$lib/components/agents/parts/types";
-import { stepStart, textPart, toolInvocation } from "@reintersect/database/agentFixtures";
+import {
+  agentErrorPart,
+  stepStart,
+  textPart,
+  toolInvocation,
+} from "@reintersect/database/agentFixtures";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -165,6 +170,7 @@ interface MessagePropsOptions {
   renderedFrom?: "chat" | "zero";
   timing?: AgentMessageTiming;
   isLastMessage?: boolean;
+  isLastAssistantMessage?: boolean;
   turnSettled?: boolean;
   isCompactionPending?: boolean;
 }
@@ -176,6 +182,7 @@ const messageProps = ({
   renderedFrom = "chat",
   timing,
   isLastMessage = true,
+  isLastAssistantMessage = false,
   turnSettled = false,
   isCompactionPending = false,
 }: MessagePropsOptions) => {
@@ -191,7 +198,7 @@ const messageProps = ({
     uiMessages: [message],
     tail: {
       lastRenderedMessage: isLastMessage ? message : undefined,
-      lastAssistantMessageId: undefined,
+      lastAssistantMessageId: isLastAssistantMessage ? message.id : undefined,
     },
     turnSettled,
     isCompactionPending,
@@ -261,6 +268,35 @@ describe("AssistantMessage chain activity", () => {
     await view.rerender({ ...updated, meta: undefined });
 
     expect(referencedAttachmentIds).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes the in-message error card retry through the rewrite path", async () => {
+    const props = messageProps({
+      parts: [stepStart(), agentErrorPart({ kind: "provider-overloaded", phase: "failed" })],
+      status: "ready",
+      renderedFrom: "zero",
+      turnSettled: true,
+      isLastAssistantMessage: true,
+    });
+    render(AssistantMessage, props);
+
+    await fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(props.core.turnRewrite.regenerate).toHaveBeenCalledExactlyOnceWith("message-1");
+  });
+
+  it("offers no retry on an error card that is not the last reply", () => {
+    render(
+      AssistantMessage,
+      messageProps({
+        parts: [stepStart(), agentErrorPart({ kind: "provider-overloaded", phase: "failed" })],
+        status: "ready",
+        renderedFrom: "zero",
+        turnSettled: true,
+      }),
+    );
+
+    expect(screen.getByTestId("agent-error-card")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
   });
 
   it("streams open beneath a working row, with no duplicated step", () => {

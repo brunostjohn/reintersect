@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { ConversationCore } from "./conversationCore.svelte";
   import { ScrollButton } from "@reintersect/ui";
+  import { untrack } from "svelte";
   import { fade } from "svelte/transition";
+  import { analytics } from "$lib/analytics";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
 
   const SCROLL_BUTTON_GAP_PX = 12;
@@ -16,7 +18,25 @@
   const { core, bottomInset, awayFromBottom, onScrollToEnd }: Props = $props();
 
   let errorCardHeight = $state(0);
-  const errorCardOffset = $derived(core.transportError ? errorCardHeight : 0);
+  const transportError = $derived(core.transportError);
+  const errorCardOffset = $derived(transportError ? errorCardHeight : 0);
+  const retryable = $derived(
+    transportError !== undefined &&
+      transportError.reason !== "send_rejected" &&
+      core.transportRetryable,
+  );
+
+  $effect(() => {
+    const shown = transportError;
+
+    if (shown === undefined) return;
+    if (shown.reason === "simulated" || shown.reason === "send_rejected") return;
+
+    analytics.capture("agent_transport_error_shown", {
+      conversation_id: untrack(() => core.conversationId),
+      reason: shown.reason,
+    });
+  });
 </script>
 
 <div
@@ -34,7 +54,7 @@
   </div>
 </div>
 
-{#if core.transportError}
+{#if transportError}
   <div
     bind:clientHeight={errorCardHeight}
     class="absolute left-0 right-0 z-10 px-3 md:px-5"
@@ -43,8 +63,9 @@
   >
     <div class="bg-background/80 mx-auto max-w-3xl rounded-2xl backdrop-blur-xl">
       <AgentErrorCard
-        data={core.transportError}
-        onRetry={core.session.retryTransport}
+        data={transportError.data}
+        onRetry={retryable ? core.session.retryTransport : undefined}
+        onDismiss={retryable ? undefined : core.session.dismissTransportError}
         class="my-0"
       />
     </div>

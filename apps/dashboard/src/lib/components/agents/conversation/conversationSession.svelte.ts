@@ -8,7 +8,7 @@ import { AgentTailEvents } from "$lib/components/agents/model";
 import { API_URL } from "$lib/constants";
 import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
 import { dev } from "$lib/utils";
-import { ConversationTransport } from "./conversationTransport";
+import { type ConversationRequestKind, ConversationTransport } from "./conversationTransport";
 
 type ModelVendor = (typeof ModelProviderSchema)["Type"];
 
@@ -19,6 +19,8 @@ export interface ConversationSessionDeps {
   analyticsSessionId: () => string | undefined;
   resumeSeed: () => AgentUIMessage[] | undefined;
   ongoingStreamId: () => string | null;
+  trailingReplyLanded: () => boolean;
+  regenerateReply: (assistantMessageId: string) => void;
 }
 
 interface ConversationSessionOptions {
@@ -43,6 +45,7 @@ export class ConversationSession {
   isAttachedToStream = $state(false);
   waitForOwnStream = $state(false);
   reconnects = $state<ReconnectRecord>({ streamId: "", attempts: 0 });
+  lastRequest = $state<ConversationRequestKind | null>(null);
   modelIdOverride = $state<string | null>(null);
   modelVendorOverride = $state<ModelVendor | null>(null);
   modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
@@ -74,6 +77,9 @@ export class ConversationSession {
         api: `${API_URL}/chat/stream/${requestId}${this.waitForOwnStream ? "?wait=1" : ""}`,
         credentials: "include",
       }),
+      onRequest: (kind) => {
+        this.lastRequest = kind;
+      },
     });
 
     this.chat = new Chat<AgentUIMessage>({
@@ -134,12 +140,22 @@ export class ConversationSession {
       return;
     }
 
-    if (this.chat.messages.at(-1)?.role === "assistant") {
-      void this.chat.regenerate();
+    const trailing = this.chat.messages.at(-1);
+
+    if (trailing?.role !== "assistant") {
+      this.attachToStream();
       return;
     }
+    if (this.#deps.trailingReplyLanded()) return;
 
-    this.attachToStream();
+    this.#deps.regenerateReply(trailing.id);
+  };
+
+  dismissTransportError = () => {
+    if (this.#disposed) return;
+
+    this.chat.clearError();
+    this.sendRejection = undefined;
   };
 
   handleConversationCreated = (id: string) => {

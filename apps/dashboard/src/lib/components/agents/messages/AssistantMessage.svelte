@@ -15,6 +15,7 @@
   import AgentMessageReactions from "./AgentMessageReactions.svelte";
   import AssistantMessageActions from "./AssistantMessageActions.svelte";
   import AssistantMessageChain from "./AssistantMessageChain.svelte";
+  import { canRegenerateMessage } from "./canRegenerate";
   import { toTaskOutcome } from "./executeParts";
   import MessageAttachments from "./MessageAttachments.svelte";
   import { referencedAttachmentIds } from "./messageAttachmentReferences";
@@ -36,6 +37,14 @@
   const turnSettled = $derived(core.turnSettled);
   const conversationId = $derived(core.conversationId);
   const reactionsEnabled = $derived(core.reactionsEnabled);
+  const canRegenerate = $derived(
+    canRegenerateMessage({
+      message,
+      lastAssistantMessageId: core.tail.lastAssistantMessageId,
+      turnSettled,
+      latestTurnCompacted: core.latestTurnCompacted,
+    }),
+  );
 
   const workingLine = useWorkingLine(() => ({
     messageId: message.id,
@@ -105,7 +114,10 @@
         {conversationId}
       />
     {:else if segment.type === "error"}
-      <AgentErrorCard data={segment.part.data} onRetry={() => chat.regenerate()} />
+      <AgentErrorCard
+        data={segment.part.data}
+        onRetry={canRegenerate ? () => core.turnRewrite.regenerate(message.id) : undefined}
+      />
     {:else if segment.type === "update"}
       <ProgressUpdate part={segment.part} {chat} {renderedFrom} />
     {:else if segment.type === "outcome"}

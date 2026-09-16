@@ -15,14 +15,16 @@
   interface Props {
     data: AgentErrorData;
     onRetry?: () => void;
+    onDismiss?: () => void;
     class?: string;
   }
 
-  const { data, onRetry, class: className }: Props = $props();
+  const { data, onRetry, onDismiss, class: className }: Props = $props();
 
   const isRetrying = $derived(data.phase === "retrying");
   const isRecovered = $derived(data.phase === "recovered");
   const actions = $derived(errorActions(data));
+  const canRetry = $derived(actions.retry && onRetry !== undefined);
   const progress = $derived(retryProgress(data));
 
   const resetsIn = $derived(
@@ -84,13 +86,16 @@
         </div>
       </div>
 
-      {#if actions.retry || actions.reconnect}
+      {#if canRetry || actions.reconnect || onDismiss}
         <div class="flex shrink-0 items-center gap-2 @md:self-center">
-          {#if actions.retry}
+          {#if canRetry}
             <Button variant={actions.reconnect ? "ghost" : "outline"} size="sm" onclick={onRetry}>
               <RotateCcw class="size-3.5" />
               Try again
             </Button>
+          {/if}
+          {#if onDismiss}
+            <Button variant="ghost" size="sm" onclick={onDismiss}>Dismiss</Button>
           {/if}
           {#if actions.reconnect}
             <Button variant="outline" size="sm" href={resolve("/settings/agents")}>

@@ -37,6 +37,7 @@ import { ConversationReconnect } from "./conversationReconnect.svelte";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 import { ConversationTail } from "./conversationTail.svelte";
 import {
+  hasLandedReply,
   resolveLostConnectionError,
   resolveTransportError,
   resolveVisibleChatError,
@@ -60,6 +61,10 @@ export class ConversationCore {
     analyticsSessionId: currentAnalyticsSessionId,
     resumeSeed: () => this.#zeroSeed(),
     ongoingStreamId: () => this.#ongoingStreamId,
+    trailingReplyLanded: () => this.#trailingReplyLanded,
+    regenerateReply: (assistantMessageId) => {
+      void this.#turnRewrite.regenerate(assistantMessageId);
+    },
   };
   #session: ConversationSession;
   readonly #conversationId;
@@ -112,6 +117,9 @@ export class ConversationCore {
   readonly #feedbackApi;
   readonly #lostConnectionError;
   readonly #devSimulatedError;
+  readonly #trailingReplyLanded;
+  readonly #errorFollowsLandedReply;
+  readonly #transportRetryable;
   readonly #transportError;
   readonly #tail;
   readonly #turnPhase;
@@ -304,6 +312,28 @@ export class ConversationCore {
       dev ? (agentDevtoolsSeam.store?.simulatedError ?? null) : null,
     );
 
+    this.#trailingReplyLanded = $derived(
+      hasLandedReply({
+        trailing: this.#session.chat.messages.at(-1),
+        uiMessages: this.#uiMessages,
+      }),
+    );
+    this.#errorFollowsLandedReply = $derived(
+      this.#session.lastRequest === "resume" && this.#trailingReplyLanded,
+    );
+    this.#transportRetryable = $derived(
+      this.#ongoingStreamId !== null ||
+        this.#session.chat.messages.at(-1)?.role !== "assistant" ||
+        !this.#trailingReplyLanded,
+    );
+
+    $effect(() => {
+      if (this.#session.chat.error === undefined) return;
+      if (this.#ongoingStreamId !== null || !this.#errorFollowsLandedReply) return;
+
+      this.#session.chat.clearError();
+    });
+
     this.#transportError = $derived(
       resolveTransportError({
         devSimulatedError: this.#devSimulatedError,
@@ -313,6 +343,7 @@ export class ConversationCore {
           chatError: this.#session.chat.error,
           ongoingStreamId: this.#ongoingStreamId,
           hasExhaustedReconnects: this.#reconnect.hasExhaustedReconnects,
+          errorFollowsLandedReply: this.#errorFollowsLandedReply,
         }),
         agentNoun: this.#agentNoun.lower,
       }),
@@ -495,6 +526,10 @@ export class ConversationCore {
 
   get transportError() {
     return this.#transportError;
+  }
+
+  get transportRetryable() {
+    return this.#transportRetryable;
   }
 
   get tail() {

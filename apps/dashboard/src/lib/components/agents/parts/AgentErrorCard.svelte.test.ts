@@ -41,6 +41,7 @@ describe("AgentErrorCard", () => {
           title: "Anthropic rejected your connection",
           retryable: false,
         }),
+        onRetry: vi.fn(),
       },
     });
 
@@ -58,6 +59,22 @@ describe("AgentErrorCard", () => {
 
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Reconnect" })).toBeNull();
+  });
+
+  it("hides Try again when nothing can be retried", () => {
+    render(AgentErrorCard, { props: { data: error() } });
+
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+
+  it("offers Dismiss instead of Try again when the card can only be dismissed", async () => {
+    const onDismiss = vi.fn();
+    render(AgentErrorCard, { props: { data: error(), onDismiss } });
+
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   it("shows the attempt counter while a retry is in flight, and no retry button", () => {
