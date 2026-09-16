@@ -1,17 +1,15 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import { type NotificationDelivery, normalizeNotificationType } from "@reintersect/effect/schema";
-  import { Result, useAtom } from "@reintersect/effect-atom-svelte";
   import { mutators, type queries } from "@reintersect/zero";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
   import { Effect } from "effect";
-  import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { analytics } from "$lib/analytics";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
-  import { notificationSubscriptionAtom } from "$lib/components/notifications/subscription";
+  import { useNotificationSubscription } from "$lib/components/notifications/useNotificationSubscription.svelte";
   import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
@@ -23,13 +21,11 @@
     toBrowserNotificationArgs,
     usePushNotifications,
   } from "$lib/pushNotifications";
-  import { useRealtimeActivity } from "$lib/realtimeActivity";
 
   const isDesktop = useIsDesktop();
   const focus = useWindowFocus();
   const notificationReadContext = useNotificationReadContext();
   const pushNotifications = usePushNotifications();
-  const realtimeActivity = useRealtimeActivity();
   const z = useZero();
 
   const sendLocalNotification = (delivery: NotificationDelivery) => {
@@ -93,9 +89,10 @@
   };
 
   const handleNotification = (delivery: NotificationDelivery) => {
-    z.wakeUp();
-
     if (focus.value) {
+      if (!isEphemeralNotificationData(delivery.data)) {
+        notificationReadContext.notifyReceived(delivery.readKeys);
+      }
       if (!notificationReadContext.isReading(delivery.readKeys)) {
         sendLocalNotification(delivery);
       }
@@ -133,21 +130,5 @@
     });
   });
 
-  const [events, startSubscription] = useAtom(notificationSubscriptionAtom);
-
-  onMount(() => {
-    startSubscription();
-
-    const unsubscribe = events.subscribe((event) => {
-      realtimeActivity.setNotificationStreamReady(event._tag === "Success" && event.waiting);
-
-      const streamEvent = Result.getOrElse(event, () => undefined);
-      if (streamEvent && !("kind" in streamEvent)) handleNotification(streamEvent);
-    });
-
-    return () => {
-      realtimeActivity.setNotificationStreamReady(false);
-      unsubscribe();
-    };
-  });
+  useNotificationSubscription(handleNotification);
 </script>

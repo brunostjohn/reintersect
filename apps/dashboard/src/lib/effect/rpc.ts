@@ -25,11 +25,18 @@ import { httpProtocol } from "$lib/effect/httpProtocol";
 import { BrowserTracerLayer } from "$lib/effect/tracer";
 import { productHeaders } from "$lib/product";
 
+interface SocketProtocolOptions {
+  retryTransientErrors?: boolean;
+}
+
 /** NDJSON-over-WebSocket protocol, for streaming RPC groups. */
-const socketProtocol = (path: string) =>
+const socketProtocol = (
+  path: string,
+  { retryTransientErrors = true }: SocketProtocolOptions = {},
+) =>
   Layer.mergeAll(
     Layer.locallyScoped(RpcClient.currentHeaders, Headers.fromInput(productHeaders())),
-    RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+    RpcClient.layerProtocolSocket({ retryTransientErrors }).pipe(
       Layer.provide([
         BrowserSocket.layerWebSocket(`${API_URL}${path}`),
         RpcSerialization.layerNdjson,
@@ -139,7 +146,7 @@ export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>(
   {
     disableTracing: true,
     group: NotificationsRPC,
-    protocol: socketProtocol("/wsrpc/notifications"),
+    protocol: socketProtocol("/wsrpc/notifications", { retryTransientErrors: false }),
   },
 ) {}
 

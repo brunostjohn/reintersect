@@ -25,4 +25,26 @@ describe("NotificationReadContext", () => {
     context.clearActiveReadKey(activePost);
     expect(context.activeReadKey).toBeUndefined();
   });
+
+  it("advances the read revision only for deliveries matching the active key", () => {
+    const context = new NotificationReadContext();
+    const activePost = NotificationKeys.post("post-1");
+    const otherPost = NotificationKeys.post("post-2");
+
+    context.setActiveReadKey(activePost);
+    expect(context.readRevision).toBe(0);
+
+    context.notifyReceived([otherPost]);
+    expect(context.readRevision).toBe(0);
+
+    context.notifyReceived([activePost]);
+    expect(context.readRevision).toBe(1);
+
+    context.refreshActiveReadKey();
+    expect(context.readRevision).toBe(2);
+
+    context.clearActiveReadKey(activePost);
+    context.refreshActiveReadKey();
+    expect(context.readRevision).toBe(2);
+  });
 });

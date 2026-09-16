@@ -1,3 +1,4 @@
+import type { NotificationSubscriptionOptions } from "$lib/components/notifications/types";
 import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,27 +17,25 @@ const mocks = vi.hoisted(() => ({
   lastBrowserNotification: undefined as { onclick: (() => void) | null } | undefined,
   mutate: vi.fn(),
   notification: vi.fn(),
+  notifyReceived: vi.fn(),
   order: [] as string[],
   pushSubscribed: false,
   reconcilePushNotifications: vi.fn(),
+  refreshActiveReadKey: vi.fn(),
   setNotificationStreamReady: vi.fn(),
   startSubscription: vi.fn(),
-  subscriber: undefined as ((event: unknown) => void) | undefined,
+  streamWaiting: true,
+  callbacks: undefined as NotificationSubscriptionOptions | undefined,
   toast: vi.fn(),
-  unsubscribe: vi.fn(),
   wakeUp: vi.fn(),
 }));
 
 vi.mock("@reintersect/effect-atom-svelte", () => ({
-  Result: {
-    getOrElse: (event: { _tag?: string; value?: unknown }) =>
-      event?._tag === "Success" ? event.value : undefined,
-  },
+  Atom: { Interrupt: Symbol.for("notification-test-interrupt") },
   useAtom: () => [
     {
-      subscribe: (subscriber: (event: unknown) => void) => {
-        mocks.subscriber = subscriber;
-        return mocks.unsubscribe;
+      get current() {
+        return { waiting: mocks.streamWaiting };
       },
     },
     mocks.startSubscription,
@@ -68,6 +67,8 @@ vi.mock("$lib/components/notifications/GlobalNotificationDisplay.svelte", () => 
 vi.mock("$lib/components/notifications/readContext.svelte", () => ({
   useNotificationReadContext: () => ({
     isReading: () => mocks.isReading,
+    notifyReceived: mocks.notifyReceived,
+    refreshActiveReadKey: mocks.refreshActiveReadKey,
   }),
 }));
 vi.mock("$lib/components/notifications/subscription", () => ({
@@ -134,7 +135,7 @@ const notification = {
 const delivery = { ...notification, organizationId: "organization-1" };
 
 const emitStreamEvent = (value: unknown) => {
-  mocks.subscriber?.({ _tag: "Success", value, waiting: true });
+  mocks.callbacks?.onEvent(value as Parameters<NotificationSubscriptionOptions["onEvent"]>[0]);
 };
 
 describe("FallbackNotificationStream", () => {
@@ -145,7 +146,13 @@ describe("FallbackNotificationStream", () => {
     mocks.lastBrowserNotification = undefined;
     mocks.order.length = 0;
     mocks.pushSubscribed = false;
-    mocks.subscriber = undefined;
+    mocks.callbacks = undefined;
+    mocks.startSubscription.mockImplementation(
+      (callbacks: NotificationSubscriptionOptions | symbol) => {
+        if (typeof callbacks !== "symbol") mocks.callbacks = callbacks;
+      },
+    );
+    mocks.streamWaiting = true;
     mocks.getBrowserNotificationIds.mockResolvedValue([]);
     mocks.reconcilePushNotifications.mockResolvedValue({ activeIds: [] });
     TestNotification.permission = "granted";
@@ -170,7 +177,7 @@ describe("FallbackNotificationStream", () => {
     emitStreamEvent({ kind: "notificationReady" });
     expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(true);
 
-    mocks.subscriber?.({ _tag: "Failure", waiting: false });
+    mocks.callbacks?.onDisconnect();
     expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(false);
   });
 
@@ -181,7 +188,7 @@ describe("FallbackNotificationStream", () => {
 
     emitStreamEvent(delivery);
     mocks.focus = true;
-    emitStreamEvent(delivery);
+    emitStreamEvent({ ...delivery });
 
     expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.notification).not.toHaveBeenCalled();
@@ -272,7 +279,7 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.toast).toHaveBeenCalledOnce();
   });
 
-  it("wakes Zero after delivering a browser notification", async () => {
+  it("wakes Zero before delivering a browser notification", async () => {
     render(FallbackNotificationStream);
     await tick();
 
@@ -342,4 +349,81 @@ describe("FallbackNotificationStream", () => {
       "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=browser&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
     );
   });
+
+  it("wakes desktop Zero when the stream returns even without a replayed notification", async () => {
+    mocks.isDesktop = true;
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent({ kind: "notificationReady" });
+    mocks.callbacks?.onDisconnect();
+    expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(false);
+    emitStreamEvent({ kind: "notificationReady" });
+    expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it.each(["focus", "online"])("recovers a stopped desktop stream on %s", async (eventName) => {
+    mocks.isDesktop = true;
+    const { unmount } = render(FallbackNotificationStream);
+    await tick();
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event(eventName));
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(1);
+    mocks.streamWaiting = false;
+    window.dispatchEvent(new Event(eventName));
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(2);
+    expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
+    unmount();
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(3);
+    window.dispatchEvent(new Event(eventName));
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(3);
+    expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers on becoming visible, without waking a newly hidden page", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+    mocks.streamWaiting = false;
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mocks.startSubscription).toHaveBeenCalledTimes(2);
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+    visibility.mockRestore();
+  });
+
+  it("asks the active read context to reconcile a late notification", async () => {
+    mocks.focus = true;
+    mocks.isReading = true;
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent(delivery);
+    expect(mocks.notifyReceived).toHaveBeenCalledExactlyOnceWith(delivery.readKeys);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("reconciles the active destination after notifications were missed during a gap", async () => {
+    mocks.focus = true;
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent({ kind: "notificationReady" });
+    expect(mocks.refreshActiveReadKey).toHaveBeenCalledOnce();
+    mocks.focus = false;
+    emitStreamEvent({ kind: "notificationReady" });
+    expect(mocks.refreshActiveReadKey).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])(
+    "does not mark background or ephemeral deliveries read (ephemeral=%s)",
+    async (ephemeral) => {
+      mocks.focus = ephemeral;
+      render(FallbackNotificationStream);
+      await tick();
+      emitStreamEvent({ ...delivery, data: { ephemeral } });
+      expect(mocks.notifyReceived).not.toHaveBeenCalled();
+    },
+  );
 });

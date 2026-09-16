@@ -3,9 +3,11 @@ import type {
   NotificationDelivery,
   NotificationStreamEvent,
 } from "@reintersect/effect/schema";
-import { Atom, Registry, Result } from "@reintersect/effect-atom-svelte";
+import { Socket } from "@effect/platform";
+import { RpcClientError } from "@effect/rpc/RpcClientError";
+import { Atom, Registry } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer, Mailbox, type Stream } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { NotificationsRPCClient } from "$lib/effect/rpc";
 import { notificationSubscriptionAtom } from "./subscription";
 
@@ -34,54 +36,155 @@ const makeDelivery = (id: string): NotificationDelivery => ({
   organizationId: "organization-1",
 });
 
-describe("notificationSubscriptionAtom", () => {
-  it("emits each new notification instead of repeating the first one", async () => {
-    const first = makeDelivery("notification-1");
-    const second = makeDelivery("notification-2");
-    const mailbox = await Effect.runPromise(Mailbox.make<NotificationStreamEvent>());
-    function client(
-      _tag: "ListenNotifications",
-      _payload: ListenNotificationsPayload,
-      options: { readonly asMailbox: true },
-    ): Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent>>;
-    function client(
-      _tag: "ListenNotifications",
-      _payload: ListenNotificationsPayload,
-      options?: { readonly asMailbox?: false },
-    ): Stream.Stream<NotificationStreamEvent>;
-    function client(
-      _tag: "ListenNotifications",
-      _payload: ListenNotificationsPayload,
-      options?: { readonly asMailbox?: boolean },
-    ):
-      | Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent>>
-      | Stream.Stream<NotificationStreamEvent> {
-      return options?.asMailbox ? Effect.succeed(mailbox) : Mailbox.toStream(mailbox);
-    }
-    const registry = Registry.make({
-      initialValues: [
-        Atom.initialValue(
-          NotificationsRPCClient.runtime.layer,
-          Layer.succeed(NotificationsRPCClient, client),
-        ),
-      ],
-    });
-    const received: NotificationDelivery[] = [];
-    const unsubscribe = registry.subscribe(notificationSubscriptionAtom, (event) => {
-      const streamEvent = Result.getOrElse(event, () => undefined);
-      if (streamEvent && !("kind" in streamEvent)) received.push(streamEvent);
-    });
+const disposers: Array<() => void> = [];
 
-    registry.set(notificationSubscriptionAtom, void 0);
+afterEach(() => {
+  for (const dispose of disposers) dispose();
+  disposers.length = 0;
+});
 
-    await Effect.runPromise(mailbox.offer(first));
-    await expect.poll(() => received).toEqual([first]);
-
-    await Effect.runPromise(mailbox.offer(second));
-    await expect.poll(() => received).toEqual([first, second]);
-
-    await Effect.runPromise(mailbox.end);
-    unsubscribe();
+const createFixture = (
+  mailboxes: Array<Mailbox.Mailbox<NotificationStreamEvent, RpcClientError>>,
+) => {
+  const requests: number[] = [];
+  function client(
+    _tag: "ListenNotifications",
+    _payload: ListenNotificationsPayload,
+    options: { readonly asMailbox: true },
+  ): Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent, RpcClientError>>;
+  function client(
+    _tag: "ListenNotifications",
+    _payload: ListenNotificationsPayload,
+    options?: { readonly asMailbox?: false },
+  ): Stream.Stream<NotificationStreamEvent, RpcClientError>;
+  function client(
+    _tag: "ListenNotifications",
+    _payload: ListenNotificationsPayload,
+    options?: { readonly asMailbox?: boolean },
+  ):
+    | Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent, RpcClientError>>
+    | Stream.Stream<NotificationStreamEvent, RpcClientError> {
+    const mailbox = mailboxes[Math.min(requests.length, mailboxes.length - 1)];
+    if (!mailbox) throw new Error("Missing mailbox");
+    requests.push(requests.length);
+    return options?.asMailbox ? Effect.succeed(mailbox) : Mailbox.toStream(mailbox);
+  }
+  const registry = Registry.make({
+    initialValues: [
+      Atom.initialValue(
+        NotificationsRPCClient.runtime.layer,
+        Layer.succeed(NotificationsRPCClient, client),
+      ),
+    ],
+  });
+  const received: NotificationDelivery[] = [];
+  const ready: boolean[] = [];
+  const unmount = registry.mount(notificationSubscriptionAtom);
+  disposers.push(() => {
+    registry.set(notificationSubscriptionAtom, Atom.Interrupt);
+    unmount();
     registry.dispose();
   });
+  registry.set(notificationSubscriptionAtom, {
+    onEvent: (event) => {
+      ready.push(true);
+      if (!("kind" in event)) received.push(event);
+    },
+    onDisconnect: () => ready.push(false),
+  });
+  return { received, ready, registry, requests };
+};
+
+const makeMailbox = () =>
+  Effect.runPromise(Mailbox.make<NotificationStreamEvent, RpcClientError>());
+
+const closedSocket = () =>
+  new RpcClientError({
+    reason: "Protocol",
+    message: "Socket closed",
+    cause: new Socket.SocketCloseError({ reason: "Close", code: 1000 }),
+  });
+
+describe("notificationSubscriptionAtom", () => {
+  it("delivers every notification in a batch exactly once", async () => {
+    const first = makeDelivery("notification-1");
+    const second = makeDelivery("notification-2");
+    const mailbox = await makeMailbox();
+    const { received } = createFixture([mailbox]);
+
+    await Effect.runPromise(mailbox.offerAll([first, second]));
+    await expect.poll(() => received).toEqual([first, second]);
+  });
+
+  it("resubscribes after socket closure and drops ready presence while reconnecting", async () => {
+    const first = await makeMailbox();
+    const second = await makeMailbox();
+    const { received, ready, requests } = createFixture([first, second]);
+    await Effect.runPromise(first.offer({ kind: "notificationReady" }));
+    await expect.poll(() => ready.at(-1)).toBe(true);
+
+    await Effect.runPromise(first.fail(closedSocket()));
+    await expect.poll(() => ready.at(-1)).toBe(false);
+    await expect.poll(() => requests.length).toBe(2);
+    await Effect.runPromise(second.offer({ kind: "notificationReady" }));
+    await expect.poll(() => ready.at(-1)).toBe(true);
+    const delivery = makeDelivery("after-reconnect");
+    await Effect.runPromise(second.offer(delivery));
+    await expect.poll(() => received).toEqual([delivery]);
+  });
+
+  it("resubscribes when the server ends the stream normally", async () => {
+    const first = await makeMailbox();
+    const second = await makeMailbox();
+    const { ready, requests } = createFixture([first, second]);
+    await Effect.runPromise(first.offer({ kind: "notificationReady" }));
+    await expect.poll(() => ready.at(-1)).toBe(true);
+    await Effect.runPromise(first.end);
+    await expect.poll(() => ready.at(-1)).toBe(false);
+    await expect.poll(() => requests.length).toBe(2);
+    await Effect.runPromise(second.offer({ kind: "notificationReady" }));
+    await expect.poll(() => ready.at(-1)).toBe(true);
+  });
+
+  it("interrupts delivery and clears presence when its owner stops", async () => {
+    const mailbox = await makeMailbox();
+    const { received, ready, registry } = createFixture([mailbox]);
+    await Effect.runPromise(mailbox.offer({ kind: "notificationReady" }));
+    await expect.poll(() => ready.at(-1)).toBe(true);
+
+    registry.set(notificationSubscriptionAtom, Atom.Interrupt);
+    await expect.poll(() => ready.at(-1)).toBe(false);
+    await Effect.runPromise(mailbox.offer(makeDelivery("after-unmount")));
+    expect(received).toEqual([]);
+  });
+
+  it("does not retry protocol decoding failures", async () => {
+    const mailbox = await makeMailbox();
+    const { registry, requests } = createFixture([mailbox]);
+    await Effect.runPromise(
+      mailbox.fail(
+        new RpcClientError({
+          reason: "Protocol",
+          message: "Invalid payload",
+          cause: new Error("decode failed"),
+        }),
+      ),
+    );
+    await expect.poll(() => registry.get(notificationSubscriptionAtom)._tag).toBe("Failure");
+    expect(registry.get(notificationSubscriptionAtom).waiting).toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("stops after five reconnect attempts when the transport never recovers", async () => {
+    const mailbox = await makeMailbox();
+    const { registry, requests } = createFixture([mailbox]);
+    await Effect.runPromise(mailbox.fail(closedSocket()));
+    await expect
+      .poll(() => registry.get(notificationSubscriptionAtom).waiting, {
+        timeout: 20_000,
+      })
+      .toBe(false);
+    expect(registry.get(notificationSubscriptionAtom)._tag).toBe("Failure");
+    expect(requests).toHaveLength(6);
+  }, 25_000);
 });

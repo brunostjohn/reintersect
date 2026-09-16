@@ -52,7 +52,24 @@ The `Notifications` service in `apps/background-jobs/src/exports/services/notifi
 
 ## Realtime endpoint
 
-The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationSchema` with `superjson`, and emits a stream mailbox to connected clients.
+The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationDeliveryEnvelopeSchema` with `superjson`, and emits a stream mailbox to connected clients.
+
+Reconnecting the WebSocket does not restore an ended RPC subscription. The dashboard retries
+socket failures and normally ended subscriptions with a jittered backoff and five retry attempts.
+The subscription invokes delivery callbacks directly instead of caching notifications as Atom
+values, so restarting cannot replay the last delivery. The dashboard hook owns browser lifecycle
+listeners and explicitly interrupts its subscription on unmount. Each attempt clears stream-ready
+presence on completion, failure, or interruption. Focus, visibility restoration, and browser
+`online` events restart a stopped subscription after its retry budget is exhausted.
+The notification socket forwards open and ping-timeout failures to its RPC consumer, so a new
+socket cannot leave the old subscription waiting for a request that the server no longer owns.
+
+Each fresh `notificationReady` event and notification delivery wakes the contextual Zero client.
+Focus and connectivity restoration also wake Zero. The ready event covers changes missed while
+Redis delivery was disconnected; Redis pub/sub does not replay those notifications. A phone's
+Push handler wakes only its own runnable window clients, so desktop recovery depends on the
+desktop's stream and lifecycle signals. Waking Zero resumes synchronization; it does not promise
+that query updates have arrived before a notification is displayed.
 
 ## Web Push
 
@@ -121,6 +138,12 @@ Notification definitions use shared `NotificationKeys` from `@reintersect/effect
 Set `readKeys` explicitly on every notification definition. Use `[]` only when no page or destination should auto-read the notification.
 
 Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the post conversation page is their read boundary. Direct-message notifications use `NotificationKeys.conversation(otherMemberId)` so opening that member conversation marks them read.
+
+A durable notification arriving while its destination is actively being read triggers another
+read-by-key mutation, even when the route has not changed. Automatic post reads remain gated on
+focus and recent input. Read failures receive bounded recovery, and a later focus or connection
+cycle can retry a previously attempted activity boundary. Tray badges count unread post activity
+and direct messages separately from Home's durable notification rows.
 
 Entity deletion removes every notification carrying its delete key. Circle access revocation is a
 separate operation: `remove-circle-member-notifications` combines the notification row's

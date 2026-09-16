@@ -12,18 +12,30 @@ interface ClearUnreadActivityArgs {
 interface StubMutationOptions<TArgs> {
   mutator: (args: TArgs) => unknown;
   onError?: (failure: ZeroMutationFailure, args: TArgs, context: undefined) => void | Promise<void>;
+  onServerFailure?: (
+    failure: ZeroMutationFailure,
+    args: TArgs,
+    context: undefined,
+  ) => void | Promise<void>;
 }
 
 const zeroMock = vi.hoisted(() => ({
   clearUnreadActivity: vi.fn((args: Record<string, unknown>) => args),
   definition: vi.fn(),
+  definitions: [] as StubMutationOptions<unknown>[],
+  focus: undefined as { value: boolean } | undefined,
   mutate: vi.fn(),
   zero: undefined as { connected: boolean } | undefined,
 }));
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
 
-vi.mock("./useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ value: true }) }));
+vi.mock("./useWindowFocus.svelte", () => ({
+  useWindowFocus: () => {
+    if (zeroMock.focus === undefined) throw new Error("Focus mock was not initialized");
+    return zeroMock.focus;
+  },
+}));
 vi.mock("./useNotificationRead.svelte", () => ({ useNotificationRead: () => {} }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -42,8 +54,10 @@ vi.mock("$lib/components/zero", () => ({
       isPending: false,
       isPendingFor: () => false,
       mutate: (args: TArgs) => {
+        const config = definition();
+        zeroMock.definitions.push(config as StubMutationOptions<unknown>);
         zeroMock.mutate(args);
-        definition().mutator(args);
+        config.mutator(args);
         return Promise.resolve();
       },
     };
@@ -52,16 +66,20 @@ vi.mock("$lib/components/zero", () => ({
 
 const mount = (options: Parameters<typeof usePostUnreadActivity>[0], connected = true) => {
   const connection = $state({ connected });
+  const focus = $state({ value: true });
   zeroMock.zero = connection;
+  zeroMock.focus = focus;
   const cleanup = $effect.root(() => usePostUnreadActivity(options));
 
   flushSync();
-  return { cleanup, connection };
+  return { cleanup, connection, focus };
 };
 
 describe("usePostUnreadActivity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    zeroMock.definitions.length = 0;
+    zeroMock.focus = undefined;
     zeroMock.zero = undefined;
   });
 
@@ -112,11 +130,10 @@ describe("usePostUnreadActivity", () => {
     flushSync(() => {
       state.activityId = "activity-1";
     });
-    const definition =
-      zeroMock.definition as unknown as () => StubMutationOptions<ClearUnreadActivityArgs>;
+    const definition = zeroMock.definitions[0] as StubMutationOptions<ClearUnreadActivityArgs>;
     const firstArgs = zeroMock.mutate.mock.calls[0]?.[0] as ClearUnreadActivityArgs;
 
-    await definition().onError?.(
+    await definition.onError?.(
       { error: new Error("offline"), phase: "client" },
       firstArgs,
       undefined,
@@ -125,7 +142,8 @@ describe("usePostUnreadActivity", () => {
     expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
 
     const secondArgs = zeroMock.mutate.mock.calls[1]?.[0] as ClearUnreadActivityArgs;
-    await definition().onError?.(
+    const retryDefinition = zeroMock.definitions[1] as StubMutationOptions<ClearUnreadActivityArgs>;
+    await retryDefinition.onError?.(
       { error: new Error("still offline"), phase: "client" },
       secondArgs,
       undefined,
@@ -134,6 +152,90 @@ describe("usePostUnreadActivity", () => {
     expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
     cleanup();
   });
+
+  it("retries one server failure without creating a mutation loop", async () => {
+    const state = $state<{ activityId?: string }>({ activityId: "activity-1" });
+    const { cleanup } = mount(() => ({
+      post: { feedEvent: { activitySortPath: state.activityId ?? null }, id: "post-1" },
+      postId: "post-1",
+    }));
+    const definition = zeroMock.definitions[0] as StubMutationOptions<ClearUnreadActivityArgs>;
+    const args = zeroMock.mutate.mock.calls[0]?.[0] as ClearUnreadActivityArgs;
+
+    await definition.onServerFailure?.(
+      { error: new Error("server failed"), phase: "server" },
+      args,
+      undefined,
+    );
+    flushSync();
+    expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+
+    const retryDefinition = zeroMock.definitions[1] as StubMutationOptions<ClearUnreadActivityArgs>;
+    await retryDefinition.onServerFailure?.(
+      { error: new Error("server failed again"), phase: "server" },
+      args,
+      undefined,
+    );
+    flushSync();
+    expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it("retries the same activity after focus returns", () => {
+    const { cleanup, focus } = mount(() => ({
+      post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
+      postId: "post-1",
+    }));
+    expect(zeroMock.mutate).toHaveBeenCalledTimes(1);
+
+    flushSync(() => {
+      focus.value = false;
+    });
+    flushSync(() => {
+      focus.value = true;
+    });
+
+    expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it.each(["activity change", "focus cycle"] as const)(
+    "ignores an old failure after a %s",
+    async (transition) => {
+      const state = $state<{ activityId: string }>({ activityId: "activity-1" });
+      const { cleanup, focus } = mount(() => ({
+        post: { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
+        postId: "post-1",
+      }));
+      const firstDefinition = zeroMock
+        .definitions[0] as StubMutationOptions<ClearUnreadActivityArgs>;
+      const firstArgs = zeroMock.mutate.mock.calls[0]?.[0] as ClearUnreadActivityArgs;
+
+      if (transition === "activity change") {
+        flushSync(() => {
+          state.activityId = "activity-2";
+        });
+      } else {
+        flushSync(() => {
+          focus.value = false;
+        });
+        flushSync(() => {
+          focus.value = true;
+        });
+      }
+      expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+
+      await firstDefinition.onServerFailure?.(
+        { error: new Error("stale server failure"), phase: "server" },
+        firstArgs,
+        undefined,
+      );
+      flushSync();
+
+      expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+      cleanup();
+    },
+  );
 
   it("does not opt into a production toast", () => {
     const { cleanup } = mount(() => ({

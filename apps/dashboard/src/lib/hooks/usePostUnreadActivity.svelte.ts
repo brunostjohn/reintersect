@@ -34,27 +34,63 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
 
   useNotificationRead(() => (canRead ? NotificationKeys.post(options().postId) : undefined));
 
-  let requested = $state<PostUnreadActivityBoundary>();
-  let retried = $state<PostUnreadActivityBoundary>();
-  const clearUnreadActivity = useZeroMutation(() => ({
-    mutator: mutators.post.clearUnreadActivity,
-    onError: ({ phase }, { postId, throughActivityId }) => {
-      if (phase !== "client") return;
+  let requested = $state.raw<PostUnreadActivityBoundary>();
+  let retried = $state.raw<PostUnreadActivityBoundary>();
 
-      const current = { activityId: throughActivityId, postId };
-      if (!isSameBoundary(requested, current) || isSameBoundary(retried, current)) return;
+  const recover = (request: PostUnreadActivityBoundary) => {
+    const { post, postId } = options();
+    const currentActivityId = post?.feedEvent?.activitySortPath;
+    if (
+      !(canRead && z.connected) ||
+      post?.id !== postId ||
+      currentActivityId !== request.activityId ||
+      requested !== request ||
+      isSameBoundary(retried, request)
+    ) {
+      return;
+    }
 
-      retried = current;
-      requested = undefined;
-    },
-  }));
+    retried = request;
+    requested = undefined;
+  };
+
+  const clearUnreadActivity = useZeroMutation(() => {
+    const request = requested;
+
+    return {
+      mutator: mutators.post.clearUnreadActivity,
+      onError: ({ phase }, { postId, throughActivityId }) => {
+        if (
+          phase !== "client" ||
+          request === undefined ||
+          request.postId !== postId ||
+          request.activityId !== throughActivityId
+        ) {
+          return;
+        }
+        recover(request);
+      },
+      onServerFailure: (_, { postId, throughActivityId }) => {
+        if (
+          request === undefined ||
+          request.postId !== postId ||
+          request.activityId !== throughActivityId
+        ) {
+          return;
+        }
+        recover(request);
+      },
+    };
+  });
 
   $effect(() => {
     const { post, postId } = options();
-    if (!(canRead && z.connected) || post?.id !== postId) return;
-
-    const activityId = post.feedEvent?.activitySortPath;
-    if (!activityId) return;
+    const activityId = post?.feedEvent?.activitySortPath;
+    if (!(canRead && z.connected) || post?.id !== postId || !activityId) {
+      requested = undefined;
+      retried = undefined;
+      return;
+    }
 
     const current = { activityId, postId };
     if (isSameBoundary(requested, current)) return;
