@@ -60,6 +60,13 @@ export const StartGenerationArgsSchema = Schema.Struct({
   attachmentIds: Schema.optional(Schema.Array(Cuid2Schema)),
 });
 
+export const ContinueGenerationArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  assistantMessageId: Cuid2Schema,
+  streamId: Cuid2Schema,
+  posthogSessionId: Schema.optional(PosthogSessionIdSchema),
+});
+
 export const EnqueueMessageArgsSchema = Schema.Struct({
   conversationId: Cuid2Schema,
   id: Cuid2Schema,

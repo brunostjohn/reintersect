@@ -28,7 +28,7 @@ const deps: ConversationSessionDeps = {
   ongoingStreamId: () => "stream-a",
   resumeSeed: () => undefined,
   trailingReplyLanded: () => false,
-  regenerateReply: () => {},
+  continueReply: () => {},
 };
 
 const session = (overrides: Partial<ConversationSessionDeps> = {}) => {

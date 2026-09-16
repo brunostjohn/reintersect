@@ -142,6 +142,133 @@ const startGenerationArgs = (conversationId: string) => ({
   userMessage: { id: createId(), content: validParagraphContent },
 });
 
+describe("[zero.client] ai.continueGeneration", () => {
+  it.effect(
+    "stages a continuation of the trailing reply and clears the error flag",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: turn.conversationId },
+          data: { hasError: true },
+        });
+
+        const result = yield* runMutator(aiClientMutators.continueGeneration, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+            streamId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: turn.conversationId },
+        });
+
+        expect(conversation.generationRequestedAt).not.toBeNull();
+        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.hasError).toBe(false);
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to continue while a generation is running",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: turn.conversationId },
+          data: { ongoingStreamId: "stream-owned-by-the-job" },
+        });
+
+        const result = yield* runMutator(aiClientMutators.continueGeneration, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+            streamId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to continue a reply that something else already followed",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const laterMessageId = createId();
+        const laterEventId = createUlid(Date.now() + 5000);
+
+        yield* db.memberAgentConversationUserMessage.create({
+          data: {
+            id: laterMessageId,
+            conversationId: turn.conversationId,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        yield* db.memberAgentConversationEvent.create({
+          data: {
+            id: laterEventId,
+            conversationId: turn.conversationId,
+            sortPath: laterEventId,
+            userMessageId: laterMessageId,
+          },
+        });
+
+        const result = yield* runMutator(aiClientMutators.continueGeneration, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+            streamId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "Only the latest reply can be continued." }),
+          ),
+        );
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: turn.conversationId },
+        });
+
+        expect(conversation.generationRequestedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] ai turn rewrite mutators", () => {
   it.effect(
     "drops the assistant turn so the next run regenerates it",

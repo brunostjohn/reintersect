@@ -1,6 +1,11 @@
 import type { AgentErrorData } from "@reintersect/background-jobs/ai";
 import { describe, expect, it } from "vitest";
-import { errorActions, formatResetIn, retryProgress } from "./agentErrorPresentation";
+import {
+  errorActions,
+  errorRecovery,
+  formatResetIn,
+  retryProgress,
+} from "./agentErrorPresentation";
 
 const NOW_SECONDS = 1_700_000_000;
 
@@ -52,6 +57,23 @@ describe("errorActions", () => {
       retry: true,
       reconnect: true,
     });
+  });
+});
+
+describe("errorRecovery", () => {
+  it("continues the failed reply for provider and internal failures", () => {
+    expect(errorRecovery("provider-billing")).toBe("continue");
+    expect(errorRecovery("provider-rate-limit")).toBe("continue");
+    expect(errorRecovery("provider-usage-limit")).toBe("continue");
+    expect(errorRecovery("provider-credentials")).toBe("continue");
+    expect(errorRecovery("provider-overloaded")).toBe("continue");
+    expect(errorRecovery("provider-unavailable")).toBe("continue");
+    expect(errorRecovery("internal")).toBe("continue");
+  });
+
+  it("throws the partial reply away only when resending it would fail the same way", () => {
+    expect(errorRecovery("provider-declined")).toBe("regenerate");
+    expect(errorRecovery("provider-rejected")).toBe("regenerate");
   });
 });
 

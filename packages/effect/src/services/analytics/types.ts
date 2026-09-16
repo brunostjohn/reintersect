@@ -96,6 +96,10 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     message_id: string;
   };
+  agent_reply_continued: {
+    conversation_id: string;
+    message_id: string;
+  };
   agent_message_edited: {
     conversation_id: string;
     message_id: string;

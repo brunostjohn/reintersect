@@ -12,7 +12,7 @@ import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
 import { upsertMessageAttachments } from "./attachments.ts";
-import { StartGenerationArgsSchema } from "./schemas.ts";
+import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
 export const GENERATION_REQUEST_STALE_MS = 30_000;
@@ -283,6 +283,64 @@ export const aiGenerationClientMutators = {
         conversationId,
         sortPath: assistantEventId,
         assistantMessageId,
+      });
+    }),
+  ),
+
+  continueGeneration: defineEffectMutator(
+    ContinueGenerationArgsSchema,
+    Effect.fn("ai.continueGeneration.client")(function* ({
+      args: { conversationId, assistantMessageId },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const conversation = yield* tx
+        .run(
+          writableAgentConversationById(
+            { memberId },
+            conversationId,
+          )(builder.memberAgentConversation).one(),
+        )
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.flatMap(
+            Option.match({
+              onNone: () =>
+                new NotAllowedException({
+                  message: "You don't have access to this conversation.",
+                }),
+              onSome: Effect.succeed,
+            }),
+          ),
+        );
+
+      if (isGenerationActive(conversation, now)) {
+        return yield* new GenerationInProgressException({
+          message: "A generation is already running for this conversation.",
+        });
+      }
+
+      const lastEvent = yield* tx.run(
+        builder.memberAgentConversationEvent
+          .where("conversationId", "=", conversationId)
+          .orderBy("sortPath", "desc")
+          .one(),
+      );
+
+      if (lastEvent?.assistantMessageId !== assistantMessageId) {
+        return yield* new NotAllowedException({
+          message: "Only the latest reply can be continued.",
+        });
+      }
+
+      yield* tx.mutate.memberAgentConversation.update({
+        id: conversationId,
+        generationRequestedAt: now,
+        generationRequestedById: memberId,
+        hasError: false,
+        updatedAt: now,
       });
     }),
   ),

@@ -1,11 +1,13 @@
 import type { Chat } from "@ai-sdk/svelte";
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { JSONContent } from "@tiptap/core";
 import type { ConversationMessageMeta } from "$lib/components/agents/model";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { captureException } from "@sentry/sveltekit";
+import { currentAnalyticsSessionId } from "$lib/analytics/session";
+import { errorRecovery } from "$lib/components/agents/parts/agentErrorPresentation";
 
 interface UseTurnRewriteInputs {
   chat: Chat<AgentUIMessage>;
@@ -14,6 +16,8 @@ interface UseTurnRewriteInputs {
   messageMeta: ReadonlyMap<string, ConversationMessageMeta>;
   turnSettled: boolean;
   uiMessages: AgentUIMessage[];
+  onGenerationQueued: () => void;
+  onGenerationRejected: (error: unknown) => void;
 }
 
 interface ResendEditedMessageOptions {
@@ -69,6 +73,40 @@ export class TurnRewriteState {
       this.#inFlight = false;
     }
   };
+
+  continueReply = async (assistantMessageId: string) => {
+    const { conversationId, onGenerationQueued, onGenerationRejected } = this.#inputs();
+
+    if (!this.canRewrite || conversationId === undefined) return;
+
+    this.#inFlight = true;
+
+    try {
+      const { server } = this.#z.mutate(
+        mutators.ai.continueGeneration({
+          conversationId,
+          assistantMessageId,
+          streamId: createId(),
+          posthogSessionId: currentAnalyticsSessionId(),
+        }),
+      );
+      const staged = await server.catch((error: unknown) => ({ type: "error" as const, error }));
+
+      if (staged.type === "error") {
+        onGenerationRejected(staged.error);
+        return;
+      }
+
+      onGenerationQueued();
+    } finally {
+      this.#inFlight = false;
+    }
+  };
+
+  retryReply = (assistantMessageId: string, error: AgentErrorData) =>
+    errorRecovery(error.kind) === "regenerate"
+      ? this.regenerate(assistantMessageId)
+      : this.continueReply(assistantMessageId);
 
   resendEditedMessage = async ({ content, userMessageId }: ResendEditedMessageOptions) => {
     const { chat, conversationId, messageMeta, uiMessages } = this.#inputs();

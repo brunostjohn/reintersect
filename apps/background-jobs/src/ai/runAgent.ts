@@ -81,6 +81,7 @@ import {
 import { parkCodingContinuations } from "#exports/services/codingRuntime";
 import { releaseSteerInjectClaims } from "#exports/services/messageQueue";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { priorReplyFailure } from "./agentError";
 import { routeAgentInstructions } from "./agentInstructions";
 import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
@@ -621,7 +622,12 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     generateId: () => replyMessageId,
     onError: streamErrorMessage,
     execute: (writer) =>
-      runAgentStream({ writer, provider: modelProvider, openStream: openModelStream }).pipe(
+      runAgentStream({
+        writer,
+        provider: modelProvider,
+        priorFailure: priorReplyFailure(seedMessage),
+        openStream: openModelStream,
+      }).pipe(
         Effect.andThen(
           codingEnabled
             ? codingWorkspace.assertTouchedRepositoriesPublished().pipe(

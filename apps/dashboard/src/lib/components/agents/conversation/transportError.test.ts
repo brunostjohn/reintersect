@@ -233,6 +233,6 @@ describe("resolveTransportError", () => {
     expect(
       resolveTransportError({ ...transportOptions, chatError: new Error("An error occurred.") })
         ?.data.detail,
-    ).toBe("Try again to regenerate the reply.");
+    ).toBe("Try again to pick the reply back up.");
   });
 });

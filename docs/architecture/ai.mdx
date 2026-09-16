@@ -904,6 +904,28 @@ sidebar can flag a conversation without opening it. It is written alongside the 
 in `runAgent`'s `onEnd`, backstopped by the `runGeneration` finalizer when the job dies outright,
 and cleared when the member sends the next message.
 
+### Recovery
+
+Try again on a failed reply continues that reply; it never regenerates it. The card and the
+transport card both route through `TurnRewriteState.retryReply`, which picks the recovery from
+`errorRecovery` in `apps/dashboard/src/lib/components/agents/parts/agentErrorPresentation.ts`: only
+`provider-declined` and `provider-rejected` regenerate, because resending the same content would
+fail the same way, and everything else continues. Continuing calls `ai.continueGeneration`
+(`packages/zero/src/mutations/ai/generation.ts`, server override in
+`apps/backend/src/mutations/server/ai/generation.ts`). The mutator requires the reply to be the
+conversation's latest event, refuses while a generation is active, stages `generationRequestedAt`,
+clears `hasError`, claims the conversation lock, and schedules `run-generation` with the
+conversation's stored model and neither a user message nor a placeholder id. The worker then takes
+the continuation path it already uses for client-tool answers: `prepareReplyMessage` reuses the
+trailing assistant message, `settleContinuedTail` in `eventsToModelMessages` turns tool calls that
+never received a result into interrupted `output-error` results and drops reasoning that no output
+followed (Codex rejects a reasoning item with no following item), and `runAgentStream` receives
+the reply's failed part as `priorFailure` so a clean continuation rewrites it as `recovered` under
+the same part id. That rewrite is what clears the card in the client's local copy, which otherwise
+outranks the persisted copy, and lets `endedInFailure` clear `hasError` on persist. While the
+continuation runs, the trailing message hides its `failed` card; a second failure replaces the part
+again. The server override captures `agent_reply_continued` after the transaction commits.
+
 Pre-flight failures are typed too: `validateModelSelection` fails with
 `ModelCredentialsMissingError`, `ModelNotAvailableError`, or `ReasoningEffortUnsupportedError`
 rather than one opaque error.

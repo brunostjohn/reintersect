@@ -117,7 +117,7 @@ const chatErrorCard = (chatError: Error, agentNoun: string): TransportError => {
       phase: "failed",
       provider: null,
       title: `The ${agentNoun} stopped before finishing`,
-      detail: readableErrorDetail(chatError) ?? "Try again to regenerate the reply.",
+      detail: readableErrorDetail(chatError) ?? "Try again to pick the reply back up.",
       retryable: true,
     },
   };

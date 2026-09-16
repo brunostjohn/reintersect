@@ -73,6 +73,7 @@ export { aiReadStateClientMutators } from "./readState.ts";
 export {
   AddMessageReactionArgsSchema,
   CompactConversationArgsSchema,
+  ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
   EnqueueCompactionArgsSchema,
   EnqueueMessageArgsSchema,

@@ -3,6 +3,7 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import { convertToModelMessages, validateUIMessages } from "@reintersect/effect/ai";
 import { Effect, Option } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
+import { settleContinuedTail } from "#ai/continuedReply";
 import { type AgentConversationUserMessageRow, eventsToUiMessages } from "#ai/eventsToUiMessages";
 import { renderSystemEvent } from "#ai/renderSystemEvent";
 
@@ -44,7 +45,9 @@ export const eventsToModelMessages = Effect.fn("ai.eventsToModelMessages")(funct
     }),
   );
 
-  const uiMessages = yield* validateUIMessages<AgentUIMessage>({ messages });
+  const uiMessages = yield* validateUIMessages<AgentUIMessage>({
+    messages: settleContinuedTail(messages),
+  });
   const modelMessages = yield* convertToModelMessages(uiMessages);
 
   return { uiMessages, modelMessages, cancelled };

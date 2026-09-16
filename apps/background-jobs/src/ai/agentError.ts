@@ -2,11 +2,12 @@ import type { AIProviderCause, AIProviderLimitWindow } from "@reintersect/effect
 import type {
   AgentErrorData,
   AgentErrorKind,
+  AgentErrorPart,
   AgentErrorPhase,
   AgentUIMessage,
 } from "#exports/ai/index";
 import { ModelProvider } from "@reintersect/database";
-import { Match, Option } from "effect";
+import { Array, Match, Option, pipe } from "effect";
 import { isAgentErrorPart } from "#exports/ai/index";
 
 export interface ToAgentErrorDataOptions {
@@ -144,6 +145,17 @@ export const toAgentErrorData = ({
 
 export const endedInFailure = (message: AgentUIMessage) =>
   message.parts.some((part) => isAgentErrorPart(part) && part.data.phase === "failed");
+
+const isFailedErrorPart = (part: AgentUIMessage["parts"][number]): part is AgentErrorPart =>
+  isAgentErrorPart(part) && part.data.phase === "failed";
+
+export const priorReplyFailure = (message: AgentUIMessage | undefined) =>
+  pipe(
+    Option.fromNullable(message),
+    Option.flatMap((reply) => Array.findFirst(reply.parts, isFailedErrorPart)),
+    Option.map((part) => part.data),
+    Option.getOrUndefined,
+  );
 
 export const declinedAgentError = (provider: ModelProvider): AgentErrorData => ({
   kind: "provider-declined",

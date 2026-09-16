@@ -203,7 +203,7 @@ const messageProps = ({
     turnSettled,
     isCompactionPending,
     feedbackApi: { clear: vi.fn(() => Promise.resolve()), set: vi.fn(() => Promise.resolve()) },
-    turnRewrite: { regenerate: vi.fn() },
+    turnRewrite: { regenerate: vi.fn(), retryReply: vi.fn() },
     conversationId: undefined,
     reactionsEnabled: false,
   } as unknown as ConversationCore;
@@ -281,7 +281,11 @@ describe("AssistantMessage chain activity", () => {
     render(AssistantMessage, props);
 
     await fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
-    expect(props.core.turnRewrite.regenerate).toHaveBeenCalledExactlyOnceWith("message-1");
+    expect(props.core.turnRewrite.retryReply).toHaveBeenCalledExactlyOnceWith(
+      "message-1",
+      expect.objectContaining({ kind: "provider-overloaded", phase: "failed" }),
+    );
+    expect(props.core.turnRewrite.regenerate).not.toHaveBeenCalled();
   });
 
   it("offers no retry on an error card that is not the last reply", () => {

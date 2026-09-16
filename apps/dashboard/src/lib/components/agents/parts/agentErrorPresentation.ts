@@ -6,6 +6,10 @@ export interface AgentErrorActions {
 }
 
 const RECONNECT_KINDS: readonly AgentErrorKind[] = ["provider-credentials", "provider-billing"];
+const REGENERATE_KINDS: readonly AgentErrorKind[] = ["provider-declined", "provider-rejected"];
+
+export const errorRecovery = (kind: AgentErrorKind) =>
+  REGENERATE_KINDS.includes(kind) ? ("regenerate" as const) : ("continue" as const);
 
 /**
  * `retryable` decides whether the worker retries on its own; it never hides the manual button. A

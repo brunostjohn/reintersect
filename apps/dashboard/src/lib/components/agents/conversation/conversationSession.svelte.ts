@@ -20,7 +20,7 @@ export interface ConversationSessionDeps {
   resumeSeed: () => AgentUIMessage[] | undefined;
   ongoingStreamId: () => string | null;
   trailingReplyLanded: () => boolean;
-  regenerateReply: (assistantMessageId: string) => void;
+  continueReply: (assistantMessageId: string) => void;
 }
 
 interface ConversationSessionOptions {
@@ -148,7 +148,7 @@ export class ConversationSession {
     }
     if (this.#deps.trailingReplyLanded()) return;
 
-    this.#deps.regenerateReply(trailing.id);
+    this.#deps.continueReply(trailing.id);
   };
 
   dismissTransportError = () => {

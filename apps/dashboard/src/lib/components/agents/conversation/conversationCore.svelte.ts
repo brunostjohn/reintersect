@@ -62,8 +62,8 @@ export class ConversationCore {
     resumeSeed: () => this.#zeroSeed(),
     ongoingStreamId: () => this.#ongoingStreamId,
     trailingReplyLanded: () => this.#trailingReplyLanded,
-    regenerateReply: (assistantMessageId) => {
-      void this.#turnRewrite.regenerate(assistantMessageId);
+    continueReply: (assistantMessageId) => {
+      void this.#turnRewrite.continueReply(assistantMessageId);
     },
   };
   #session: ConversationSession;
@@ -387,6 +387,8 @@ export class ConversationCore {
       messageMeta: this.#messageMeta,
       turnSettled: this.#turnSettled,
       uiMessages: this.#uiMessages,
+      onGenerationQueued: () => this.#session.handleGenerationQueued(),
+      onGenerationRejected: (error) => this.#session.handleGenerationRejected(error),
     }));
 
     useConversationDevtools(this);

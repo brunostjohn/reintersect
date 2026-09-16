@@ -132,6 +132,7 @@ export const failOnProviderErrorParts = <PART extends { readonly type: string }>
 export interface RunAgentStreamOptions {
   readonly writer: UIMessageStreamWriter<AgentUIMessage>;
   readonly provider: ModelProvider;
+  readonly priorFailure?: AgentErrorData;
   readonly openStream: (
     attempt: number,
   ) => Effect.Effect<
@@ -156,10 +157,12 @@ const writeErrorPart = (writer: UIMessageStreamWriter<AgentUIMessage>, data: Age
 export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
   writer,
   provider,
+  priorFailure,
   openStream,
 }: RunAgentStreamOptions) {
   const turnScope = yield* Effect.scope;
   const emitted = yield* Ref.make(false);
+  const declined = yield* Ref.make(false);
   const attempts = yield* Ref.make(0);
   const lastCause = yield* Ref.make(Option.none<AIProviderCause>());
 
@@ -170,8 +173,11 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
       const stream = yield* openStream(attemptNumber);
 
       yield* Stream.runForEach(stream, (chunk) =>
-        Effect.when(writeErrorPart(writer, declinedAgentError(provider)), () =>
-          isDeclinedFinish(chunk),
+        Effect.when(
+          writeErrorPart(writer, declinedAgentError(provider)).pipe(
+            Effect.zipRight(Ref.set(declined, true)),
+          ),
+          () => isDeclinedFinish(chunk),
         ).pipe(
           Effect.zipRight(Effect.sync(() => writer.write(chunk))),
           Effect.zipRight(
@@ -251,10 +257,19 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
       ),
     );
 
+  const announcePriorRecovery = Option.match(Option.fromNullable(priorFailure), {
+    onNone: () => Effect.void,
+    onSome: (prior) =>
+      Effect.unlessEffect(
+        writeErrorPart(writer, { ...prior, phase: "recovered" }),
+        Ref.get(declined),
+      ),
+  });
+
   const announceRecovery = Effect.all([Ref.get(attempts), Ref.get(lastCause)]).pipe(
     Effect.flatMap(([count, cause]) =>
       Option.match(cause, {
-        onNone: () => Effect.void,
+        onNone: () => announcePriorRecovery,
         onSome: (recovered) =>
           writeErrorPart(
             writer,

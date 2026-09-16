@@ -114,10 +114,14 @@
         {conversationId}
       />
     {:else if segment.type === "error"}
-      <AgentErrorCard
-        data={segment.part.data}
-        onRetry={canRegenerate ? () => core.turnRewrite.regenerate(message.id) : undefined}
-      />
+      {#if !(turnActive && segment.part.data.phase === "failed")}
+        <AgentErrorCard
+          data={segment.part.data}
+          onRetry={canRegenerate
+            ? () => core.turnRewrite.retryReply(message.id, segment.part.data)
+            : undefined}
+        />
+      {/if}
     {:else if segment.type === "update"}
       <ProgressUpdate part={segment.part} {chat} {renderedFrom} />
     {:else if segment.type === "outcome"}

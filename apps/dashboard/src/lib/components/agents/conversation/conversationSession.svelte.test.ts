@@ -47,7 +47,7 @@ const deps: ConversationSessionDeps = {
   resumeSeed: () => undefined,
   ongoingStreamId: () => null,
   trailingReplyLanded: () => false,
-  regenerateReply: () => {},
+  continueReply: () => {},
 };
 
 interface SendRequestOptions {
@@ -227,16 +227,16 @@ describe("ConversationSession", () => {
     expect(session.sendRejection?.retryable).toBe(false);
   });
 
-  it("retryTransport regenerates a dead trailing reply through the rewrite path and reattaches otherwise", () => {
-    const regenerateReply = vi.fn();
-    const session = makeSessionWith({ regenerateReply });
+  it("retryTransport continues a dead trailing reply through the rewrite path and reattaches otherwise", () => {
+    const continueReply = vi.fn();
+    const session = makeSessionWith({ continueReply });
     session.chat.resumeStream = vi.fn(async () => {});
     session.chat.regenerate = vi.fn(async () => {});
     session.reconnects = { streamId: "s1", attempts: 4 };
 
     session.chat.messages = [userMessage("m1"), assistantMessage("m2")];
     session.retryTransport();
-    expect(regenerateReply).toHaveBeenCalledExactlyOnceWith("m2");
+    expect(continueReply).toHaveBeenCalledExactlyOnceWith("m2");
     expect(session.chat.regenerate).not.toHaveBeenCalled();
     expect(session.chat.resumeStream).not.toHaveBeenCalled();
     expect(session.reconnects).toEqual({ streamId: "", attempts: 0 });
@@ -244,12 +244,12 @@ describe("ConversationSession", () => {
     session.chat.messages = [userMessage("m1")];
     session.retryTransport();
     expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
-    expect(regenerateReply).toHaveBeenCalledTimes(1);
+    expect(continueReply).toHaveBeenCalledTimes(1);
   });
 
   it("retryTransport only clears the error when the trailing reply already landed", () => {
-    const regenerateReply = vi.fn();
-    const session = makeSessionWith({ regenerateReply, trailingReplyLanded: () => true });
+    const continueReply = vi.fn();
+    const session = makeSessionWith({ continueReply, trailingReplyLanded: () => true });
     session.chat.resumeStream = vi.fn(async () => {});
     session.chat.clearError = vi.fn();
     session.reconnects = { streamId: "s1", attempts: 4 };
@@ -257,7 +257,7 @@ describe("ConversationSession", () => {
     session.chat.messages = [userMessage("m1"), assistantMessage("m2")];
     session.retryTransport();
     expect(session.chat.clearError).toHaveBeenCalledTimes(1);
-    expect(regenerateReply).not.toHaveBeenCalled();
+    expect(continueReply).not.toHaveBeenCalled();
     expect(session.chat.resumeStream).not.toHaveBeenCalled();
     expect(session.reconnects).toEqual({ streamId: "", attempts: 0 });
   });
@@ -311,9 +311,9 @@ describe("ConversationSession", () => {
     });
   });
 
-  it("retryTransport resumes a still-live stream instead of regenerating", () => {
-    const regenerateReply = vi.fn();
-    const session = makeSessionWith({ ongoingStreamId: () => "stream-1", regenerateReply });
+  it("retryTransport resumes a still-live stream instead of continuing", () => {
+    const continueReply = vi.fn();
+    const session = makeSessionWith({ ongoingStreamId: () => "stream-1", continueReply });
     session.chat.resumeStream = vi.fn(async () => {});
     session.chat.regenerate = vi.fn(async () => {});
     session.reconnects = { streamId: "stream-1", attempts: 8 };
@@ -322,7 +322,7 @@ describe("ConversationSession", () => {
     session.retryTransport();
     expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
     expect(session.chat.regenerate).not.toHaveBeenCalled();
-    expect(regenerateReply).not.toHaveBeenCalled();
+    expect(continueReply).not.toHaveBeenCalled();
     expect(session.reconnects).toEqual({ streamId: "", attempts: 0 });
   });
 

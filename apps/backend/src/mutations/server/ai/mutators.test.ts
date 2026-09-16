@@ -1056,6 +1056,202 @@ describe("[zero.server] ai.startGeneration", () => {
   );
 });
 
+const seedFailedTurn = Effect.fn("test.seedFailedTurn")(function* () {
+  const db = yield* PrismaService;
+  const conversationId = createId();
+  const userMessageId = createId();
+  const assistantMessageId = createId();
+  const userEventId = createUlid(Date.now());
+  const assistantEventId = createUlid(Date.now() + 1);
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: conversationId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "New Chat",
+      modelProvider: "OpenAICodex",
+      modelId: "gpt-5.5",
+      hasError: true,
+      eventCount: 2,
+      messageCount: 2,
+    },
+  });
+  yield* db.memberAgentConversationUserMessage.create({
+    data: {
+      id: userMessageId,
+      conversationId,
+      authorId: BRUNO_MEMBER_ID,
+      content: validParagraphContent,
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: userEventId, conversationId, sortPath: userEventId, userMessageId },
+  });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: assistantMessageId,
+      conversationId,
+      triggeredById: BRUNO_MEMBER_ID,
+      message: {
+        id: assistantMessageId,
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          {
+            type: "data-agentError",
+            id: "agent-error",
+            data: {
+              kind: "provider-billing",
+              phase: "failed",
+              provider: "OpenAICodex",
+              title: "OpenAI needs billing attention",
+              retryable: false,
+            },
+          },
+        ],
+      },
+      modelProvider: "OpenAICodex",
+      modelId: "gpt-5.5",
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: assistantEventId, conversationId, sortPath: assistantEventId, assistantMessageId },
+  });
+
+  return { conversationId, assistantMessageId };
+});
+
+describe("[zero.server] ai.continueGeneration", () => {
+  it.effect(
+    "stages the continuation, locks the mutex, and schedules a run without a new message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const { conversationId, assistantMessageId } = yield* seedFailedTurn();
+        const streamId = createId();
+
+        const result = yield* runMutator(aiServerMutators.continueGeneration, {
+          args: { conversationId, assistantMessageId, streamId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.generationRequestedAt).not.toBeNull();
+        expect(conversation.hasError).toBe(false);
+        expect(conversation.eventCount).toBe(2);
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const generationJobs = jobs.filter((job) => job.jobId === "run-generation");
+
+        expect(generationJobs).toHaveLength(1);
+        expect(generationJobs[0]?.idempotencyKey).toBe(streamId);
+        expect(generationJobs[0]?.payload).toMatchObject({
+          chatId: conversationId,
+          streamId,
+          memberId: BRUNO_MEMBER_ID,
+          modelProvider: "OpenAICodex",
+          modelId: "gpt-5.5",
+        });
+        expect(generationJobs[0]?.payload).not.toHaveProperty("newUiMessage");
+        expect(generationJobs[0]?.payload).not.toHaveProperty("assistantMessageId");
+
+        const { unlockId } = (generationJobs[0]?.payload ?? {}) as { unlockId: string };
+
+        expect(yield* redis.synchronizedMutex(conversationId).isLocked).toBe(true);
+
+        yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.live(
+    "refuses to continue while the previous run still holds the conversation mutex",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const { conversationId, assistantMessageId } = yield* seedFailedTurn();
+        const mutex = redis.synchronizedMutex(conversationId);
+
+        yield* mutex.unsafeLock;
+
+        const result = yield* runMutator(aiServerMutators.continueGeneration, {
+          args: { conversationId, assistantMessageId, streamId: createId() },
+          ctx: brunoContext,
+        }).pipe(Effect.exit, Effect.ensuring(mutex.forceRelease.pipe(Effect.ignore)));
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+        expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses to continue a reply that a later message already followed",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const { conversationId, assistantMessageId } = yield* seedFailedTurn();
+        const laterMessageId = createId();
+        const laterEventId = createUlid(Date.now() + 5000);
+
+        yield* db.memberAgentConversationUserMessage.create({
+          data: {
+            id: laterMessageId,
+            conversationId,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        yield* db.memberAgentConversationEvent.create({
+          data: {
+            id: laterEventId,
+            conversationId,
+            sortPath: laterEventId,
+            userMessageId: laterMessageId,
+          },
+        });
+
+        const result = yield* runMutator(aiServerMutators.continueGeneration, {
+          args: { conversationId, assistantMessageId, streamId: createId() },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "Only the latest reply can be continued." }),
+          ),
+        );
+        expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 describe("[zero.server] ai.steerGeneration attachments", () => {
   it.effect(
     "attributes a queued send-now steer to its original product and author",

@@ -15,6 +15,7 @@ import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   assistantPlaceholderMessage,
+  ContinueGenerationArgsSchema,
   isGenerationActive,
   StartGenerationArgsSchema,
 } from "@reintersect/zero/mutations";
@@ -28,6 +29,24 @@ import {
 } from "./contentSchemas.ts";
 import { acquireGenerationLock } from "./generationLock.ts";
 import { withScheduleRollback } from "./scheduleGeneration.ts";
+
+const validateSelectableModel = (options: Parameters<typeof validateModelSelection>[0]) =>
+  validateModelSelection(options).pipe(
+    Effect.catchTags({
+      ModelCredentialsMissingError: () =>
+        new NotAllowedException({
+          message: "Connect this model provider before sending.",
+        }),
+      ModelNotAvailableError: () =>
+        new NotAllowedException({
+          message: "This model isn't available on your subscription.",
+        }),
+      ReasoningEffortUnsupportedError: () =>
+        new NotAllowedException({
+          message: "This model doesn't support the selected reasoning effort.",
+        }),
+    }),
+  );
 
 export const aiGenerationServerMutators = {
   createConversation: defineServerEffectMutator(
@@ -146,22 +165,7 @@ export const aiGenerationServerMutators = {
         (event) => event.id === assistantEventId,
       );
 
-      yield* validateModelSelection({ modelProvider, userId, modelId, reasoningEffort }).pipe(
-        Effect.catchTags({
-          ModelCredentialsMissingError: () =>
-            new NotAllowedException({
-              message: "Connect this model provider before sending.",
-            }),
-          ModelNotAvailableError: () =>
-            new NotAllowedException({
-              message: "This model isn't available on your subscription.",
-            }),
-          ReasoningEffortUnsupportedError: () =>
-            new NotAllowedException({
-              message: "This model doesn't support the selected reasoning effort.",
-            }),
-        }),
-      );
+      yield* validateSelectableModel({ modelProvider, userId, modelId, reasoningEffort });
 
       const conversation = yield* tx
         .run(
@@ -391,6 +395,71 @@ export const aiGenerationServerMutators = {
           }),
           { conversationId, unlockId },
         ),
+      );
+    }),
+  ),
+
+  continueGeneration: defineServerEffectMutator(
+    ContinueGenerationArgsSchema,
+    Effect.fn("ai.continueGeneration.server")(function* ({ args, ctx }) {
+      const tx = yield* TransactionService;
+      const scheduleJob = yield* BackgroundJobs;
+      const analytics = yield* AnalyticsService;
+
+      const { conversationId, assistantMessageId, streamId, posthogSessionId } = args;
+
+      yield* Effect.annotateCurrentSpan({
+        "chat.stream_id": streamId,
+        "gen_ai.conversation.id": conversationId,
+      });
+
+      yield* aiClientMutators.continueGeneration.effect({ args, ctx });
+
+      const conversation = yield* tx
+        .run(builder.memberAgentConversation.where("id", "=", conversationId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+      const model = yield* Option.match(
+        Option.all({
+          modelProvider: Option.fromNullable(conversation.modelProvider),
+          modelId: Option.fromNullable(conversation.modelId),
+        }),
+        {
+          onNone: () =>
+            new NotAllowedException({ message: "Pick a model before continuing this reply." }),
+          onSome: Effect.succeed,
+        },
+      );
+      const reasoningEffort = conversation.reasoningEffort ?? undefined;
+
+      yield* validateSelectableModel({ ...model, userId: ctx.userId, reasoningEffort });
+
+      const unlockId = yield* acquireGenerationLock(conversationId);
+
+      yield* defer(
+        withScheduleRollback(
+          scheduleJob("run-generation", {
+            idempotencyKey: streamId,
+            payload: {
+              memberId: ctx.memberId,
+              chatId: conversationId,
+              ...model,
+              reasoningEffort,
+              streamId,
+              unlockId,
+              posthogSessionId,
+            },
+          }),
+          { conversationId, unlockId },
+        ),
+      );
+
+      const session = analytics.sessionFromCtx(ctx);
+
+      yield* defer(
+        session.capture("agent_reply_continued", {
+          conversation_id: conversationId,
+          message_id: assistantMessageId,
+        }),
       );
     }),
   ),

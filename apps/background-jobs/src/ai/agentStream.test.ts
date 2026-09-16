@@ -217,6 +217,58 @@ it.effect("keeps one reconciled part rather than stacking a new one per attempt"
   }),
 );
 
+const priorBillingFailure: AgentErrorData = {
+  kind: "provider-billing",
+  phase: "failed",
+  provider: ModelProvider.OpenAICodex,
+  title: "OpenAI needs billing attention",
+  retryable: false,
+};
+
+const continuationScenario = (stream: Stream.Stream<Chunk, AiGenerationError>) =>
+  Effect.gen(function* () {
+    const writes: Chunk[] = [];
+
+    yield* runAgentStream({
+      writer: collectingWriter(writes),
+      provider: ModelProvider.OpenAICodex,
+      priorFailure: priorBillingFailure,
+      openStream: () => Effect.succeed(stream),
+    });
+
+    return errorParts(writes);
+  }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
+
+it.effect("rewrites a prior failure as recovered once the continuation streams cleanly", () =>
+  Effect.gen(function* () {
+    const errors = yield* continuationScenario(Stream.make(textChunk("ok")));
+
+    expect(errors).toStrictEqual([{ ...priorBillingFailure, phase: "recovered" }]);
+  }),
+);
+
+it.effect("keeps a declined continuation failed instead of calling it recovered", () =>
+  Effect.gen(function* () {
+    const declinedFinish = {
+      type: "finish",
+      finishReason: "content-filter" satisfies FinishReason,
+    } as Chunk;
+    const errors = yield* continuationScenario(Stream.make(declinedFinish));
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ kind: "provider-declined", phase: "failed" });
+  }),
+);
+
+it.effect("keeps the new failure when a continuation fails again", () =>
+  Effect.gen(function* () {
+    const errors = yield* continuationScenario(Stream.fail(providerFailure(401)));
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ kind: "provider-credentials", phase: "failed" });
+  }),
+);
+
 const apiCallError = (status: number) =>
   new APICallError({
     message: "call failed",
