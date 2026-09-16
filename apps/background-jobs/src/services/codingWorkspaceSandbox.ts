@@ -1,5 +1,6 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
+import { posix } from "node:path";
 import { PrismaService } from "@reintersect/database";
 import { PREVIEW_GATEWAY_PORT } from "@reintersect/effect/previewUrls";
 import {
@@ -39,10 +40,12 @@ import {
   type CodingSandboxLease,
   CodingSandboxLeaseCache,
   SANDBOX_BASE_ENVIRONMENT,
+  SANDBOX_DISPLAY_DIR,
   SANDBOX_WORKSPACE_DIR,
 } from "./codingWorkspaceTypes";
 
 const CODING_SANDBOX_SESSION_TIMEOUT = Duration.minutes(35);
+const DISPLAY_LINK_COMMAND = `[ -L ${shellQuote(SANDBOX_DISPLAY_DIR)} ] || { mkdir -p -- ${shellQuote(posix.dirname(SANDBOX_DISPLAY_DIR))} && ln -s -- ${shellQuote(SANDBOX_WORKSPACE_DIR)} ${shellQuote(SANDBOX_DISPLAY_DIR)}; }`;
 
 const credentialKey = (repositoryIds: ReadonlyArray<string>) =>
   pipe(repositoryIds, Array.dedupe, Array.sort(Order.string), Array.join(","));
@@ -249,7 +252,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const runnerBundleHash = hash(`${COMMAND_RUNNER_SOURCE}${COMMAND_INPUT_SOURCE}`).slice(0, 32);
   const probe = yield* wrapper
     .executeCommand({
-      command: `test -f ${shellQuote(COMMAND_RUNNER_PATH)}; echo "runner=$?"; mkdir -p -- ${shellQuote(`${SANDBOX_WORKSPACE_DIR}/repositories`)} ${shellQuote(COMMAND_RUNTIME_DIR)} && { test "$(cat ${shellQuote(COMMAND_RUNNER_HASH_PATH)} 2>/dev/null)" = ${shellQuote(runnerBundleHash)}; echo "current=$?"; command -v rg >/dev/null 2>&1; echo "rg=$?"; command -v gh >/dev/null 2>&1; echo "gh=$?"; ${GIT_CREDENTIAL_HELPER_COMMAND} >/dev/null 2>&1; echo "helper=$?"; }`,
+      command: `test -f ${shellQuote(COMMAND_RUNNER_PATH)}; echo "runner=$?"; mkdir -p -- ${shellQuote(`${SANDBOX_WORKSPACE_DIR}/repositories`)} ${shellQuote(COMMAND_RUNTIME_DIR)} && { test "$(cat ${shellQuote(COMMAND_RUNNER_HASH_PATH)} 2>/dev/null)" = ${shellQuote(runnerBundleHash)}; echo "current=$?"; command -v rg >/dev/null 2>&1; echo "rg=$?"; command -v gh >/dev/null 2>&1; echo "gh=$?"; ${GIT_CREDENTIAL_HELPER_COMMAND} >/dev/null 2>&1; echo "helper=$?"; ${DISPLAY_LINK_COMMAND} >/dev/null 2>&1; echo "link=$?"; }`,
     })
     .pipe(environmentFailure("check its own state"));
   if (probe.exitCode !== 0) {
@@ -262,6 +265,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const searchToolPresent = /(?:^|\n)rg=0(?:\n|$)/.test(probe.stdout);
   const githubCliPresent = /(?:^|\n)gh=0(?:\n|$)/.test(probe.stdout);
   const credentialHelperConfigured = /(?:^|\n)helper=0(?:\n|$)/.test(probe.stdout);
+  const displayPathLinked = /(?:^|\n)link=0(?:\n|$)/.test(probe.stdout);
   const rebuilt = row.leaseCommittedAt !== null && !runnerPresent;
   yield* Effect.all(
     [
@@ -292,6 +296,9 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   );
   yield* Effect.logWarning("The sandbox git credential helper could not be configured").pipe(
     Effect.unless(() => credentialHelperConfigured),
+  );
+  yield* Effect.logWarning("The sandbox display path could not be linked to the workspace").pipe(
+    Effect.unless(() => displayPathLinked),
   );
 
   const scheduling = yield* Effect.serviceOption(CodingRuntimeScheduling);

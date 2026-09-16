@@ -80,7 +80,7 @@ interface WorkspaceOptions {
   readonly updateFailure?: boolean;
 }
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
 
 const connectionFailure = new PrismaConnectionError({
   cause: new Prisma.PrismaClientKnownRequestError("Timed out fetching a connection", {

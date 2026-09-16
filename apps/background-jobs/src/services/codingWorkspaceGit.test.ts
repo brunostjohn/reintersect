@@ -61,7 +61,7 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
     },
   }) as unknown as VercelSandboxInstance;
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
 const BOT_EMAIL = "123+reintersect-dev[bot]@users.noreply.github.com";
 
 const sandboxRow = {

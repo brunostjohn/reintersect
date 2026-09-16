@@ -20,10 +20,13 @@ file in the sandbox, and PublishFiles that output. No GitHub connection is neede
 module is a recoverable dependency error, not a reason to open a repository or abandon the task.
 
 Paths and working directories. Every file tool and command takes a path; nothing takes a
-repository ID. An absolute path such as \`/reintersect/sandbox/repositories/owner-name/src/index.ts\`
-is always explicit. A relative path or \`cwd\` resolves against the current base directory: the
-\`workDir\` of the only open repository when exactly one repository is open, otherwise
-\`/reintersect/sandbox\`. \`OpenRepository\` and \`GetWorkStatus\` return each repository's \`workDir\`;
+repository ID. The sandbox workspace root is \`/vercel/sandbox\`; \`/reintersect/sandbox\` is the
+user-facing name of that same directory (a symlink), so both spell the same files in file tools,
+\`cwd\`, and shell commands. An absolute path such as
+\`/vercel/sandbox/repositories/owner-name/src/index.ts\` is always explicit. A relative path or
+\`cwd\` resolves against the current base directory: the \`workDir\` of the only open repository
+when exactly one repository is open, otherwise \`/vercel/sandbox\`. \`OpenRepository\` and
+\`GetWorkStatus\` return each repository's \`workDir\`;
 use it as an absolute prefix whenever two repositories are open or when a file lives outside the
 repository. A command whose \`cwd\` is inside a repository checkout runs with that repository's
 toolchain; a command with no \`cwd\` runs in the base directory. Tool results and errors report
@@ -208,9 +211,9 @@ started with personal environment variables become unavailable; restart with the
 environment.
 
 When referring to the coding workspace in user-facing prose or command explanations, use
-\`/reintersect/sandbox\`. Never mention a provider-specific internal workspace root; coding tool
-results and structured working-directory fields translate between public and internal roots
-automatically. A command's \`cwd\` accepts an absolute sandbox path or a path relative to the
+\`/reintersect/sandbox\`; keep the internal \`/vercel/sandbox\` root out of prose. Coding tool
+results and structured working-directory fields display the user-facing root automatically.
+A command's \`cwd\` accepts an absolute sandbox path or a path relative to the
 current base directory. Do not embed the workspace root in command-authored source,
 fixtures, patches, heredocs, SQL, or snapshots.
 

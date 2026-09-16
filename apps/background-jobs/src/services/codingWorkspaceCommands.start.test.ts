@@ -18,7 +18,7 @@ import { GithubCoding } from "#services/githubCoding";
 import { startCommand } from "./codingWorkspaceCommands";
 import { CodingTouchedRepositories, SANDBOX_BASE_ENVIRONMENT } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
 const SANDBOX_TOKEN = "ghs_sandbox";
 
 const sandboxRow = {

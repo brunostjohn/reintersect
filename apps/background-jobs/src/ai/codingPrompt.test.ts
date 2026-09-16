@@ -92,16 +92,14 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).not.toContain("Read those paths directly");
   });
 
-  it("uses the public coding workspace path in user-facing prose", () => {
+  it("names both coding workspace roots and keeps the internal one out of prose", () => {
     expect(CODING_AGENT_PROMPT).toContain("use\n`/reintersect/sandbox`");
-    expect(CODING_AGENT_PROMPT).toContain(
-      "Never mention a provider-specific internal workspace root",
-    );
+    expect(CODING_AGENT_PROMPT).toContain("The sandbox workspace root is `/vercel/sandbox`");
+    expect(CODING_AGENT_PROMPT).toContain("keep the internal `/vercel/sandbox` root out of prose");
     expect(CODING_AGENT_PROMPT).toContain(
       "A command's `cwd` accepts an absolute sandbox path or a path relative to the",
     );
     expect(CODING_AGENT_PROMPT).toContain("current base directory");
-    expect(CODING_AGENT_PROMPT).not.toContain("/vercel/sandbox");
   });
 
   it("resolves paths and working directories without a repository ID", () => {

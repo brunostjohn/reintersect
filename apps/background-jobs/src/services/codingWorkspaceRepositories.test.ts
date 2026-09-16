@@ -19,7 +19,7 @@ import { diff, openRepository } from "./codingWorkspaceRepositories";
 import { repository, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -706,7 +706,7 @@ it.effect("publishes the runner hash only after both concurrent file writes fini
     const written = yield* Ref.make<ReadonlyArray<string>>([]);
 
     const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\n",
+      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\nlink=0\n",
       writeFile: (path) =>
         Effect.gen(function* () {
           if (path.endsWith("command-runner.mjs")) {
@@ -734,7 +734,7 @@ it.effect("does not publish a runner hash after an interrupted file write", () =
   Effect.gen(function* () {
     const hashWritten = yield* Ref.make(false);
     const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\n",
+      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\nlink=0\n",
       writeFile: (path) => (path.endsWith(".hash") ? Ref.set(hashWritten, true) : Effect.interrupt),
     });
 
@@ -749,7 +749,7 @@ it.effect("does not publish a runner hash after an interrupted file write", () =
 
 describe("sandbox bootstrap", () => {
   it.effect("installs each missing system package on its own", () => {
-    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=0\ngh=1\nhelper=0\n" });
+    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=0\ngh=1\nhelper=0\nlink=0\n" });
 
     return Effect.gen(function* () {
       yield* openRepository({
@@ -765,7 +765,7 @@ describe("sandbox bootstrap", () => {
   });
 
   it.effect("issues one install command per missing package", () => {
-    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=1\ngh=1\nhelper=0\n" });
+    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=1\ngh=1\nhelper=0\nlink=0\n" });
 
     return Effect.gen(function* () {
       yield* openRepository({
@@ -792,6 +792,22 @@ describe("sandbox bootstrap", () => {
       const probe = fixture.commands.find((command) => command.includes("runner=$?"));
       expect(probe).toContain("command -v gh");
       expect(probe).toContain("gh auth git-credential");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("links the display workspace path to the runtime root", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      const probe = fixture.commands.find((command) => command.includes("runner=$?"));
+      expect(probe).toContain("[ -L '/reintersect/sandbox' ]");
+      expect(probe).toContain("ln -s -- '/vercel/sandbox' '/reintersect/sandbox'");
+      expect(probe).toContain('echo "link=$?"');
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 });

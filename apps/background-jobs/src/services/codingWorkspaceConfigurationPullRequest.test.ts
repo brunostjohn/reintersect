@@ -78,7 +78,7 @@ const CONFIGURATION_BASE64 = Buffer.from("version = 1\n").toString("base64");
 const CONFIGURATION_COMMIT_LOG = `Ada Lovelace\u0000ada@example.com\u00002026-09-04T10:15:30Z\u0000Reintersect Agent\u0000${BOT_EMAIL}\u00002026-09-04T10:15:30Z\u0000chore(agent): configure workspace setup\n\nCo-authored-by: Reintersect Agent <${BOT_EMAIL}>\n`;
 
 const commandOutput = (command: string) => {
-  if (command.includes("runner=$?")) return "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+  if (command.includes("runner=$?")) return "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
   if (command.includes("git rev-parse HEAD")) return `${BASE_SHA}\n`;
   if (command.includes("git status --porcelain=v1")) {
     return `?? ${WORKSPACE_CONFIGURATION_FILENAME}\n`;

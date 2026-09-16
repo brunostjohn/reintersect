@@ -22,7 +22,7 @@ import { hash } from "./codingWorkspaceHelpers";
 import { filePath, regularFileSize } from "./codingWorkspacePaths";
 import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
+const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
 const MOUNTED_PATH = `${AGENT_ATTACHMENTS_MOUNT_PATH}/user-1/file-1-shot.png`;
 const REPOSITORY_PATH = "/vercel/sandbox/repositories/acme-widget";
 

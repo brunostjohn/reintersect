@@ -163,7 +163,9 @@ after deploying the supporting worker code; changing the hosted prompt does not 
 Every enabled agent turn receives the coding tools. The worker binds one persistent Vercel Sandbox
 name to each conversation, creates it with `REINTERSECT=1` in the sandbox environment
 (`SANDBOX_BASE_ENVIRONMENT`) so every process inside can tell it runs in a Reintersect sandbox,
-stores repositories under `/vercel/sandbox/repositories`, and launches every user-visible process
+stores repositories under `/vercel/sandbox/repositories`, links the user-facing
+`/reintersect/sandbox` alias to that root on every lease so a literal alias inside a shell command
+reaches the same files the file tools see, and launches every user-visible process
 through the detached Reintersect command runner. The runner records one
 ordered stdout/stderr stream, exposes a private Unix socket for input, and owns the complete child
 process group. `WatchCodingCommand` copies new framed output into bounded database chunks for the
