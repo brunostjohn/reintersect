@@ -76,6 +76,7 @@ interface WorkspaceOptions {
   readonly commands?: Array<string>;
   readonly updates?: Array<UpdateCall>;
   readonly numbers?: Array<number>;
+  readonly repositoryIds?: Array<string>;
   readonly updateFailure?: boolean;
 }
 
@@ -158,8 +159,15 @@ const workspaceLayer = (options: WorkspaceOptions = {}) => {
     Layer.succeed(GithubCoding, {
       accessRepository: () => Effect.succeed({}),
       sandboxCredential: () => Effect.succeed(Option.none()),
-      readPullRequest: ({ pullRequestNumber }: { readonly pullRequestNumber: number }) => {
+      readPullRequest: ({
+        pullRequestNumber,
+        repositoryId,
+      }: {
+        readonly pullRequestNumber: number;
+        readonly repositoryId: string;
+      }) => {
         options.numbers?.push(pullRequestNumber);
+        options.repositoryIds?.push(repositoryId);
 
         return Effect.succeed(pullRequestStatus(options.status));
       },
@@ -203,6 +211,32 @@ describe("checkPullRequest", () => {
         },
       ]);
     }).pipe(Effect.scoped, Effect.provide(workspaceLayer({ commands, updates, numbers })));
+  });
+
+  it.effect("resolves the only open repository when no repositoryId is given", () => {
+    const numbers: Array<number> = [];
+    const repositoryIds: Array<string> = [];
+
+    return Effect.gen(function* () {
+      const status = yield* checkPullRequest({});
+
+      expect(status).toMatchObject({ number: 42, ownPullRequest: true });
+      expect(numbers).toEqual([42]);
+      expect(repositoryIds).toEqual(["123"]);
+    }).pipe(Effect.scoped, Effect.provide(workspaceLayer({ numbers, repositoryIds })));
+  });
+
+  it.effect("reads the pull request of the repository a workDir selector points at", () => {
+    const repositoryIds: Array<string> = [];
+
+    return Effect.gen(function* () {
+      const status = yield* checkPullRequest({
+        repositoryId: "/reintersect/sandbox/repositories/acme-widget",
+      });
+
+      expect(status).toMatchObject({ number: 42, ownPullRequest: true });
+      expect(repositoryIds).toEqual(["123"]);
+    }).pipe(Effect.scoped, Effect.provide(workspaceLayer({ repositoryIds })));
   });
 
   it.effect("reads another person's pull request without touching the stored state", () => {

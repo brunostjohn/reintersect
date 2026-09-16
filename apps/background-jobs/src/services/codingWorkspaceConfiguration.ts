@@ -58,7 +58,13 @@ const ToolchainSchema = Schema.Struct({
   ),
   versions: Schema.optional(ToolVersionsSchema),
   system_packages: Schema.optional(
-    Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128))).pipe(
+    Schema.Array(
+      Schema.String.pipe(
+        Schema.minLength(1),
+        Schema.maxLength(128),
+        Schema.annotations({ description: "APT package name, such as libvips or graphicsmagick." }),
+      ),
+    ).pipe(
       Schema.maxItems(32),
       Schema.annotations({ description: "System packages installed with APT before setup." }),
     ),
@@ -142,7 +148,13 @@ export const WorkspaceConfigurationSchema = Schema.Struct({
   docker: Schema.optional(DockerSchema),
   workspace: Schema.optional(WorkspaceSchema),
   cache: Schema.optional(
-    Schema.Array(CacheSchema).pipe(Schema.maxItems(MAX_WORKSPACE_CONFIGURATION_CACHES)),
+    Schema.Array(CacheSchema).pipe(
+      Schema.maxItems(MAX_WORKSPACE_CONFIGURATION_CACHES),
+      Schema.annotations({
+        description:
+          "Repository-local caches restored before workspace initialization and saved after setup succeeds.",
+      }),
+    ),
   ),
 }).pipe(
   Schema.annotations({

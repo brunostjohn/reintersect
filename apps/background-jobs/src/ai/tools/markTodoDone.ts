@@ -17,7 +17,10 @@ export const MarkTodoDone = Tool.make("MarkTodoDone", {
   description:
     "Mark one todo as completed the moment you finish it. Never wait and batch completions at the end of the turn. When nothing is left in_progress afterwards, the first pending item is promoted to in_progress automatically, so one call per finished item keeps the list current.",
   parameters: {
-    id: EntityId.pipe(Schema.annotations({ description: "The id of the todo you just finished." })),
+    id: Schema.propertySignature(EntityId).annotations({
+      description:
+        "The id of the todo you just finished, as sent to SetTodos or returned by AddTodo.",
+    }),
   },
   success: TodoToolResultSchema,
   failure: Schema.Any,

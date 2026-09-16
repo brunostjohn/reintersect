@@ -1,11 +1,13 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import type { FileMutationResult } from "#ai/tools/coding/schemas";
 import type { FileOptions } from "./codingWorkspaceTypes";
+import { posix } from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Option } from "effect";
 import { CodingActionableError } from "#ai/tools/coding/errors";
-import { fileChangeSet, hash, shellQuote } from "./codingWorkspaceHelpers";
+import { fileChangeSet, hash, shellQuote, visibleRuntimeText } from "./codingWorkspaceHelpers";
 import { filePath, regularFileSize } from "./codingWorkspacePaths";
+import { markRepositoryTouched } from "./codingWorkspaceRepositoryResolution";
 
 const SIMILAR_PATH_LIMIT = 5;
 const SIBLING_PATH_LIMIT = 10;
@@ -51,17 +53,26 @@ export const suggestSimilarPaths = Effect.fn("codingWorkspace.suggestSimilarPath
   return suggestions.length === 0 ? undefined : suggestions;
 });
 
-const pathNotFound = (located: Effect.Effect.Success<ReturnType<typeof filePath>>, path: string) =>
+export const suggestSimilarDisplayPaths = (
+  located: Effect.Effect.Success<ReturnType<typeof filePath>>,
+) =>
   suggestSimilarPaths({
     sandbox: located.sandbox,
     localPath: located.root,
     relative: located.relative,
   }).pipe(
+    Effect.map((suggestions) =>
+      suggestions?.map((suggestion) => visibleRuntimeText(posix.resolve(located.root, suggestion))),
+    ),
+  );
+
+const pathNotFound = (located: Effect.Effect.Success<ReturnType<typeof filePath>>) =>
+  suggestSimilarDisplayPaths(located).pipe(
     Effect.flatMap((similarPaths) =>
       Effect.fail(
         new CodingActionableError({
           code: "PATH_NOT_FOUND",
-          path,
+          path: located.display,
           message: "The file was not found.",
           similarPaths,
           suggestedRecovery:
@@ -80,7 +91,7 @@ const rejectSymlinkMutation = Effect.fn("codingWorkspace.rejectSymlinkMutation")
 
   return yield* new CodingActionableError({
     code: "INVALID_PATH",
-    path: located.relative,
+    path: located.display,
     message: "Symbolic links can't be edited here.",
     suggestedRecovery: "Edit the canonical sandbox file directly.",
   });
@@ -129,7 +140,7 @@ const readMutationTarget = (sandbox: VercelSandboxInstance, path: string, displa
             code: "PERMISSION_DENIED",
             path: displayPath,
             message: "The file couldn't be opened.",
-            suggestedRecovery: "Choose an accessible repository path.",
+            suggestedRecovery: "Choose an accessible sandbox path.",
           }),
         ),
     }),
@@ -201,16 +212,20 @@ export const readFile = Effect.fn("codingWorkspace.readFile")(function* (options
       suggestedRecovery: "Use a command to extract the relevant portion into a smaller file.",
     });
   }
-  const content = yield* readMutationTarget(located.sandbox, located.absolute, options.path).pipe(
+  const content = yield* readMutationTarget(
+    located.sandbox,
+    located.absolute,
+    located.display,
+  ).pipe(
     Effect.flatMap(
       Option.match({
-        onNone: () => pathNotFound(located, options.path),
+        onNone: () => pathNotFound(located),
         onSome: Effect.succeed,
       }),
     ),
   );
 
-  return { content, relative: located.relative, hash: hash(content) };
+  return { content, display: located.display, hash: hash(content) };
 });
 
 export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
@@ -224,12 +239,12 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
   const located = yield* filePath(options);
   yield* rejectSymlinkMutation(located);
   yield* checkMutationTarget(located);
-  const before = yield* readMutationTarget(located.sandbox, located.absolute, options.path);
+  const before = yield* readMutationTarget(located.sandbox, located.absolute, located.display);
 
   if (options.createOnly && Option.isSome(before)) {
     return yield* new CodingActionableError({
       code: "FILE_ALREADY_EXISTS",
-      path: options.path,
+      path: located.display,
       message: "The file already exists.",
       currentHash: hash(before.value),
       suggestedRecovery: "Read the existing file and edit it instead.",
@@ -241,7 +256,7 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
   ) {
     return yield* new CodingActionableError({
       code: "STALE_FILE",
-      path: options.path,
+      path: located.display,
       message: "The file changed since it was read.",
       expectedHash: options.expectedHash,
       currentHash: Option.isSome(before) ? hash(before.value) : undefined,
@@ -282,12 +297,16 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
     const liveHash = Option.map(live, hash);
     if (Option.getOrUndefined(beforeHash) !== Option.getOrUndefined(liveHash)) {
       return yield* staleFile({
-        path: located.relative,
+        path: located.display,
         expectedHash: Option.getOrUndefined(beforeHash),
         currentHash: Option.getOrUndefined(liveHash),
       });
     }
     yield* located.sandbox.writeFile({ path: located.absolute, content: options.content });
+    yield* Option.match(located.repository, {
+      onNone: () => Effect.void,
+      onSome: (repo) => markRepositoryTouched(repo.githubRepositoryId),
+    });
 
     return result;
   }).pipe(
@@ -305,10 +324,14 @@ export const deleteFile = Effect.fn("codingWorkspace.deleteFile")(function* (
   const located = yield* filePath(options);
   yield* rejectSymlinkMutation(located);
   yield* checkMutationTarget(located);
-  const current = yield* readMutationTarget(located.sandbox, located.absolute, options.path).pipe(
+  const current = yield* readMutationTarget(
+    located.sandbox,
+    located.absolute,
+    located.display,
+  ).pipe(
     Effect.flatMap(
       Option.match({
-        onNone: () => pathNotFound(located, options.path),
+        onNone: () => pathNotFound(located),
         onSome: Effect.succeed,
       }),
     ),
@@ -317,7 +340,7 @@ export const deleteFile = Effect.fn("codingWorkspace.deleteFile")(function* (
   if (currentHash !== options.expectedHash) {
     return yield* new CodingActionableError({
       code: "STALE_FILE",
-      path: options.path,
+      path: located.display,
       message: "The file changed since it was read.",
       expectedHash: options.expectedHash,
       currentHash,
@@ -351,12 +374,16 @@ export const deleteFile = Effect.fn("codingWorkspace.deleteFile")(function* (
     const live = yield* readOptionalFile(located.sandbox, located.absolute);
     if (Option.isNone(live) || hash(live.value) !== currentHash) {
       return yield* staleFile({
-        path: located.relative,
+        path: located.display,
         expectedHash: currentHash,
         currentHash: Option.isSome(live) ? hash(live.value) : undefined,
       });
     }
     yield* located.sandbox.deleteFile({ path: located.absolute, recursive: false });
+    yield* Option.match(located.repository, {
+      onNone: () => Effect.void,
+      onSome: (repo) => markRepositoryTouched(repo.githubRepositoryId),
+    });
 
     return result;
   }).pipe(

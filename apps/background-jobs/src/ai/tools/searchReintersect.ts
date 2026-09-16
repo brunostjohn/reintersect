@@ -62,17 +62,34 @@ const SearchResult = Schema.Union(
   }),
 );
 
+const CIRCLE_ID_DESCRIPTION =
+  "Circle ID returned by GetCircles, or the circle id carried on a result from this tool.";
+
+const CircleId = Schema.Trim.pipe(
+  Schema.nonEmptyString(),
+  Schema.maxLength(128),
+  Schema.annotations({
+    description: CIRCLE_ID_DESCRIPTION,
+    jsonSchema: { type: "string", description: CIRCLE_ID_DESCRIPTION },
+  }),
+);
+
 export const SearchReintersect = Tool.make("SearchReintersect", {
   parameters: {
-    query: Schema.Trim.pipe(
-      Schema.nonEmptyString(),
-      Schema.maxLength(500),
-      Schema.annotations({
-        description:
-          "What to find in Reintersect. Natural-language topics, names, phrases, and questions are accepted.",
-      }),
-    ),
-    kinds: Schema.Array(ReintersectSearchKind).pipe(
+    query: Schema.propertySignature(
+      Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(500)),
+    ).annotations({
+      description:
+        "What to find in Reintersect. Natural-language topics, names, phrases, and questions are accepted.",
+    }),
+    kinds: Schema.Array(
+      ReintersectSearchKind.pipe(
+        Schema.annotations({
+          description:
+            "One result kind to include: circle, conversation, decision, person, or reply.",
+        }),
+      ),
+    ).pipe(
       Schema.maxItems(5),
       Schema.annotations({
         description:
@@ -80,7 +97,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       }),
       Schema.optional,
     ),
-    circleIds: Schema.Array(Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128))).pipe(
+    circleIds: Schema.Array(CircleId).pipe(
       Schema.maxItems(50),
       Schema.annotations({
         description:

@@ -4,6 +4,14 @@ import { PreviewSummary } from "./previewSchemas";
 
 export const RepositoryId = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256));
 export const RepositoryPath = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1024));
+export const SANDBOX_PATH_DESCRIPTION =
+  "Absolute sandbox path such as /reintersect/sandbox/repositories/owner-name/src/index.ts, or a path relative to the current base directory: the workDir of the only open repository when exactly one is open, otherwise /reintersect/sandbox.";
+
+export const SandboxPath = Schema.String.pipe(
+  Schema.minLength(1),
+  Schema.maxLength(1024),
+  Schema.annotations({ description: SANDBOX_PATH_DESCRIPTION }),
+);
 
 export const FileChangeStatus = Schema.Literal("created", "modified", "deleted", "renamed");
 

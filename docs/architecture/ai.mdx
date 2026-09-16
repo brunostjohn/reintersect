@@ -314,8 +314,8 @@ sandbox mount, and that produced files reach the person only through `PublishFil
 compact wrapping layout. Document cards fit their content, show the actual filename once with
 size beneath it, and retain individual download controls. Published images render inline through
 `FileDownload`; anything published but never referenced is shown as a plain card after the reply. The coding prompt (`codingPrompt.ts`)
-carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path with
-no `repositoryId`, and an active app preview reaches the person only through a `Preview` tag
+carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path,
+and an active app preview reaches the person only through a `Preview` tag
 carrying the tool's URL verbatim.
 
 `## Attribution` is the one section built from a runtime value rather than a constant. It embeds

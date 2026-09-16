@@ -16,7 +16,14 @@ export const CheckConnections = Tool.make("CheckConnections", {
   description:
     'Check which third-party apps you can actually use for this user, with the live status of each. Call this before using any app tool. An app is usable when isActive is true, or when isNoAuth is true (those need no sign-in at all). Anything else, absent from the results or present with isActive false, means you cannot use it yet, so call createConnection to ask the user to sign in; never paste a sign-in link into your reply. authType tells you which credential an app uses: "user" is a personal connection, "workspace" is a workspace-wide connection (pass auth: "workspace" when executing its tools), and "both" means you MUST pass auth: "user" or auth: "workspace" on every executed tool for that app. Pass toolkitSlugs to check specific apps, or omit it to list the apps that are already connected.',
   parameters: {
-    toolkitSlugs: Schema.Array(Schema.String).pipe(
+    toolkitSlugs: Schema.Array(
+      Schema.String.pipe(
+        Schema.annotations({
+          description:
+            'Slug of one app to check, lowercase, for example "gmail". The toolkitSlug field of an earlier CheckConnections result is always a valid value.',
+        }),
+      ),
+    ).pipe(
       Schema.annotations({
         description:
           'Optional toolkit slugs to restrict the results to, for example ["gmail", "linear"]. Omit to list every app that is already connected.',

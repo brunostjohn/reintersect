@@ -1,11 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
 import {
   fileChangeSet,
   pullRequestPresentation,
   repositoryPublicationIsCurrent,
-  resolveCommandCwd,
-  resolveSandboxCwd,
   runtimeSandboxText,
   storedPullRequestState,
   visibleErrorMessage,
@@ -148,55 +145,5 @@ describe("pull request state storage", () => {
     expect(pullRequestPresentation("open")).toStrictEqual({ draft: false, state: "open" });
     expect(pullRequestPresentation("closed")).toStrictEqual({ draft: false, state: "closed" });
     expect(pullRequestPresentation("merged")).toStrictEqual({ draft: false, state: "merged" });
-  });
-});
-
-describe("resolveCommandCwd", () => {
-  const localPath = "/vercel/sandbox/repositories/acme-widget";
-  const resolve = (cwd: string | undefined) => Effect.runSync(resolveCommandCwd(localPath, cwd));
-  const rejection = (cwd: string) =>
-    Effect.runSync(resolveCommandCwd(localPath, cwd).pipe(Effect.flip));
-
-  it("defaults to the repository root without a trailing dot segment", () => {
-    expect(resolve(undefined)).toBe(localPath);
-    expect(resolve(".")).toBe(localPath);
-    expect(resolve("./")).toBe(localPath);
-  });
-
-  it("keeps repository-relative paths inside the checkout", () => {
-    expect(resolve("apps/dashboard")).toBe(`${localPath}/apps/dashboard`);
-    expect(resolve("./apps/dashboard/")).toBe(`${localPath}/apps/dashboard`);
-    expect(rejection("../other")).toMatchObject({ code: "PATH_OUTSIDE_REPOSITORY" });
-  });
-
-  it("accepts the public and internal forms of the OpenRepository work directory", () => {
-    expect(resolve("/reintersect/sandbox/repositories/acme-widget")).toBe(localPath);
-    expect(resolve("/reintersect/sandbox/repositories/acme-widget/")).toBe(localPath);
-    expect(resolve(`${localPath}/packages/core`)).toBe(`${localPath}/packages/core`);
-    expect(resolve("/reintersect/sandbox/repositories/acme-widget/apps/web")).toBe(
-      `${localPath}/apps/web`,
-    );
-  });
-
-  it("accepts absolute sandbox directories outside the repository", () => {
-    expect(resolve("/tmp/output")).toBe("/tmp/output");
-    expect(resolve("/reintersect/sandbox/repositories/other")).toBe(
-      "/vercel/sandbox/repositories/other",
-    );
-  });
-});
-
-describe("resolveSandboxCwd", () => {
-  it("anchors relative working directories at the sandbox root", () => {
-    expect(resolveSandboxCwd(undefined)).toBe("/vercel/sandbox");
-    expect(resolveSandboxCwd("")).toBe("/vercel/sandbox");
-    expect(resolveSandboxCwd(".")).toBe("/vercel/sandbox");
-    expect(resolveSandboxCwd("./")).toBe("/vercel/sandbox");
-    expect(resolveSandboxCwd("tmp/work")).toBe("/vercel/sandbox/tmp/work");
-  });
-
-  it("keeps absolute paths and maps the public sandbox prefix to the runtime one", () => {
-    expect(resolveSandboxCwd("/tmp")).toBe("/tmp");
-    expect(resolveSandboxCwd("/reintersect/sandbox/scratch/")).toBe("/vercel/sandbox/scratch");
   });
 });

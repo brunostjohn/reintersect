@@ -23,12 +23,12 @@ export const RepositoryInput = {
   ),
 };
 
-export const OptionalRepositoryInput = {
+export const RepositorySelectorInput = {
   repositoryId: Schema.optional(
     RepositoryId.pipe(
       Schema.annotations({
         description:
-          "Omit for sandbox files, including relative sandbox paths: the sandbox itself is not a repository and has no ID. Pass only the repository ID that ListRepositories or OpenRepository returned, and only when a relative path should resolve from that already-open repository's root.",
+          "Repository ID or workDir that OpenRepository returned. Omit when exactly one repository is open.",
       }),
     ),
   ),
@@ -37,40 +37,68 @@ export const OptionalRepositoryInput = {
 export const isAttachmentMountPath = (path: string) =>
   path === AGENT_ATTACHMENTS_MOUNT_PATH || path.startsWith(`${AGENT_ATTACHMENTS_MOUNT_PATH}/`);
 
+export const CommandCwd = Schema.optional(
+  Schema.String.pipe(
+    Schema.maxLength(1024),
+    Schema.annotations({
+      description:
+        "Working directory. Absolute sandbox path, or relative to the current base directory: the workDir of the only open repository when exactly one is open, otherwise /reintersect/sandbox. Omit to run in that base directory; a command inside a repository checkout runs with that repository's toolchain.",
+    }),
+  ),
+);
+
+export const CommandWait = Schema.optional(
+  Schema.Int.pipe(
+    Schema.between(250, 120_000),
+    Schema.annotations({
+      description:
+        "How long to wait for completion, in milliseconds (250 to 120000). A still-running command continues in the background.",
+    }),
+  ),
+);
+
 export const CommandParameters = {
-  command: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(20_000)),
-  repositoryId: Schema.optional(
-    RepositoryId.pipe(
-      Schema.annotations({
-        description:
-          "Omit for sandbox commands. The sandbox itself is not a repository and has no ID. Pass the repositoryId that OpenRepository returned to run inside that repository with its toolchain on PATH.",
-      }),
-    ),
+  command: Schema.String.pipe(
+    Schema.minLength(1),
+    Schema.maxLength(20_000),
+    Schema.annotations({ description: "Shell command run with bash in the working directory." }),
   ),
-  cwd: Schema.optional(
-    Schema.String.pipe(
-      Schema.maxLength(1024),
-      Schema.annotations({
-        description:
-          "Working directory inside the sandbox. Absolute paths are accepted. Relative paths use the selected repository or the sandbox workspace when repositoryId is omitted.",
-      }),
-    ),
-  ),
+  cwd: CommandCwd,
   env: Schema.optional(
     Schema.Record({
-      key: Schema.String.pipe(Schema.maxLength(128), Schema.pattern(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+      key: Schema.String.pipe(
+        Schema.maxLength(128),
+        Schema.pattern(/^[A-Za-z_][A-Za-z0-9_]*$/),
+        Schema.annotations({
+          description:
+            "Environment variable name. Letters, digits, and underscores only, never starting with a digit.",
+        }),
+      ),
       value: Schema.String.pipe(
         Schema.maxLength(32 * 1024),
         Schema.filter((value) => !value.includes("\0"), {
           message: () => "Environment values can't contain the null character.",
         }),
+        Schema.annotations({
+          description: "Environment variable value. The null character is not accepted.",
+          jsonSchema: {},
+        }),
       ),
-    }),
+    }).pipe(
+      Schema.annotations({
+        description:
+          "Extra environment variables for this command only. Values are never shown to the user.",
+      }),
+    ),
   ),
 };
 
 export const ExistingCommandParameters = {
-  commandId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256)),
+  commandId: Schema.String.pipe(
+    Schema.minLength(1),
+    Schema.maxLength(256),
+    Schema.annotations({ description: "Command ID returned by RunCommand or StartCommand." }),
+  ),
 };
 
 export { CodingToolFailure };

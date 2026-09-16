@@ -54,13 +54,14 @@ HTTPS plus the sandbox credential rather than end-to-end mTLS.
    the dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current
    links. `StopPreview` removes access; `StopCommand` continues to own process termination.
 
-`StartPreview` also works without `repositoryId`. With a command ID, it uses that command's
-repository association, if any; without either ID, it reserves a sandbox preview with a `sandbox`
-hostname label. Apps created directly in the sandbox need no repository. A reserved URL remains
-stable when the command is associated later, and an existing repository-owned port cannot be
-taken over by another repository or a command without a repository.
-For both optional IDs, the Effect schema normalizes missing, `null`, empty and whitespace-only
-values to absence, and trims surrounding whitespace from supplied IDs before validation.
+`StartPreview` takes no `repositoryId`. With a command ID, it uses that command's repository
+association, if any; without a command ID, it uses the only open repository. When no repository
+is open, or several are, it reserves a sandbox preview with a `sandbox` hostname label. Apps
+created directly in the sandbox need no repository. A reserved URL remains stable when the command
+is associated later, and an existing repository-owned port cannot be taken over by another
+repository or a command without a repository.
+For `commandId`, the Effect schema normalizes missing, `null`, empty and whitespace-only values to
+absence, and trims surrounding whitespace from a supplied ID before validation.
 
 Authenticated requests renew a 30-minute idle lease within an eight-hour limit measured from
 the actual provider session's creation. An open connection keeps its authorization until it

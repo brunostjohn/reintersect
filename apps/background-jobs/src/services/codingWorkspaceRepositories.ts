@@ -3,33 +3,30 @@ import type { GitDiffMode, GitDiffResult, OpenedRepository } from "#ai/tools/cod
 import type { OpenRepositoryOptions, RepositoryOptions } from "./codingWorkspaceTypes";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Clock, Effect, Match, Option, Ref, Schema } from "effect";
+import { CurrentUser } from "@reintersect/effect/services";
+import { Array, Clock, Effect, Match, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import {
-  CodingActionableError,
-  CodingEnvironmentUnavailableError,
-  CodingRepositoryNotOpenError,
-} from "#ai/tools/coding/errors";
+import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import {
   CodingWorkspaceSetup,
   CodingWorkspaceSetupError,
   type WorkspaceSetupStep,
 } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import { captureCacheBypassChanged } from "./codingWorkspaceCacheAnalytics";
+import {
+  captureCacheBypassChanged,
+  captureRepositoryOpened,
+  captureSetupFailed,
+} from "./codingWorkspaceCacheAnalytics";
 import {
   environmentFailure,
   fileChangeSet,
   shellQuote,
   visibleRuntimeText,
 } from "./codingWorkspaceHelpers";
+import { assertRepositoryAccess, repository } from "./codingWorkspaceRepositoryResolution";
 import { sandbox } from "./codingWorkspaceSandbox";
-import {
-  CodingRepositoryAccessCache,
-  SANDBOX_WORKSPACE_DIR,
-  SETUP_STEP_RESULT_OUTPUT_LIMIT,
-} from "./codingWorkspaceTypes";
+import { SANDBOX_WORKSPACE_DIR, SETUP_STEP_RESULT_OUTPUT_LIMIT } from "./codingWorkspaceTypes";
 
 const diffCommand = (mode: GitDiffMode, baseSha: string) =>
   Match.value(mode).pipe(
@@ -86,56 +83,6 @@ const setupFailure = (error: CodingWorkspaceSetupError) =>
       "Read the setup output above, then fix reintersect.toml or the failing command and open the repository again.",
   });
 
-interface CaptureSetupFailedOptions {
-  readonly conversationId: string;
-  readonly repositoryId: string;
-  readonly failingStage: AgentCodingSetupStage;
-}
-
-const captureSetupFailed = Effect.fn("codingWorkspace.captureSetupFailed")(
-  function* (options: CaptureSetupFailedOptions) {
-    const analytics = yield* AnalyticsService;
-    const { memberId, orgId, userId } = yield* CurrentUser;
-
-    yield* analytics.forSubject({ memberId, orgId, userId }).capture("agent_coding_setup_failed", {
-      conversation_id: options.conversationId,
-      repository_id: options.repositoryId,
-      failing_stage: options.failingStage,
-    });
-  },
-  Effect.catchAllCause((cause) =>
-    Effect.logWarning("Failed to record analytics for a repository setup failure", { cause }),
-  ),
-);
-
-interface CaptureRepositoryOpenedOptions {
-  readonly conversationId: string;
-  readonly repositoryId: string;
-  readonly repositoryFullName: string;
-  readonly branchName: string;
-  readonly setupDurationMilliseconds: number;
-  readonly setupWarningCount: number;
-}
-
-const captureRepositoryOpened = Effect.fn("codingWorkspace.captureRepositoryOpened")(
-  function* (options: CaptureRepositoryOpenedOptions) {
-    const analytics = yield* AnalyticsService;
-    const { memberId, orgId, userId } = yield* CurrentUser;
-
-    yield* analytics
-      .forSubject({ memberId, orgId, userId })
-      .capture("agent_coding_repository_opened", {
-        conversation_id: options.conversationId,
-        repository_id: options.repositoryId,
-        setup_duration_ms: options.setupDurationMilliseconds,
-        setup_warning_count: options.setupWarningCount,
-      });
-  },
-  Effect.catchAllCause((cause) =>
-    Effect.logWarning("Failed to record analytics for an opened repository", { cause }),
-  ),
-);
-
 const streamedSetupStep = ({ command, output, state }: WorkspaceSetupStep) => ({
   command,
   output,
@@ -146,68 +93,6 @@ const settledSetupStep = ({ command, output, state }: WorkspaceSetupStep) => ({
   command,
   output: output.slice(-SETUP_STEP_RESULT_OUTPUT_LIMIT),
   state,
-});
-
-const assertRepositoryAccess = Effect.fn("codingWorkspace.assertRepositoryAccess")(function* (
-  repositoryId: string,
-) {
-  const { conversationId } = yield* CodingConversationContext;
-  const currentUser = yield* CurrentUser;
-  const github = yield* GithubCoding;
-  const accessCache = yield* Effect.serviceOption(CodingRepositoryAccessCache);
-
-  const revalidated = yield* Option.match(accessCache, {
-    onNone: () => Effect.succeed(false),
-    onSome: (cache) =>
-      Ref.get(cache).pipe(
-        Effect.map((current) => current.get(conversationId)?.has(repositoryId) === true),
-      ),
-  });
-  if (revalidated) return;
-
-  yield* github.accessRepository({ orgId: currentUser.orgId, repositoryId });
-
-  yield* Option.match(accessCache, {
-    onNone: () => Effect.void,
-    onSome: (cache) =>
-      Ref.update(cache, (current) => {
-        const updated = new Map(current);
-        updated.set(
-          conversationId,
-          new Set([...(current.get(conversationId) ?? []), repositoryId]),
-        );
-
-        return updated;
-      }),
-  });
-});
-
-export const repository = Effect.fn("codingWorkspace.repository")(function* (
-  options: RepositoryOptions,
-  touchTurn = true,
-) {
-  const db = yield* PrismaService;
-  const { row, wrapper } = yield* sandbox({ touchTurn });
-  const found = yield* db.memberAgentConversationCodingRepository.findUnique({
-    where: {
-      sandboxId_githubRepositoryId: {
-        sandboxId: row.id,
-        githubRepositoryId: options.repositoryId,
-      },
-    },
-  });
-
-  return yield* Option.match(Option.fromNullable(found), {
-    onNone: () =>
-      Effect.fail(
-        new CodingRepositoryNotOpenError({
-          repositoryId: options.repositoryId,
-          message: `No open repository has the ID "${options.repositoryId}".`,
-        }),
-      ),
-    onSome: (repo) =>
-      assertRepositoryAccess(options.repositoryId).pipe(Effect.as({ repo, sandbox: wrapper })),
-  });
 });
 
 export const diff = Effect.fn("codingWorkspace.diff")(function* (
@@ -416,10 +301,9 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
         ...claimedBranches.map(({ branchName: claimedBranch }) => claimedBranch ?? ""),
       ]);
       const branch =
-        [
-          branchName,
-          ...Array.from({ length: 99 }, (_, index) => `${branchName}-${index + 2}`),
-        ].find((candidate) => !occupied.has(candidate)) ?? `${branchName}-101`;
+        [branchName, ...Array.makeBy(99, (index) => `${branchName}-${index + 2}`)].find(
+          (candidate) => !occupied.has(candidate),
+        ) ?? `${branchName}-101`;
       const prepared = yield* wrapper
         .executeCommand({
           cwd: localPath,

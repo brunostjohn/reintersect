@@ -11,17 +11,12 @@ export const AddTodo = Tool.make("AddTodo", {
   description:
     "Append one new item to your todo list for this conversation. Use it when new work appears while you are already working through your todo list. The item starts as pending; the result carries its minted id and the current list.",
   parameters: {
-    title: SentenceText.pipe(
-      Schema.annotations({ description: "Short imperative label for the item, a few words." }),
-    ),
-    description: Schema.optional(
-      SentenceText.pipe(
-        Schema.annotations({
-          description:
-            "Optional one-line detail shown under the title. Omit when the title is enough.",
-        }),
-      ),
-    ),
+    title: Schema.propertySignature(SentenceText).annotations({
+      description: "Short imperative label for the item, a few words.",
+    }),
+    description: Schema.optional(SentenceText).annotations({
+      description: "Optional one-line detail shown under the title. Omit when the title is enough.",
+    }),
   },
   success: TodoToolResultSchema,
   failure: Schema.Any,

@@ -78,6 +78,7 @@ export const latestWorkspaceConfigurationApproval = Effect.fn(
 });
 
 interface WorkspaceConfigurationPullRequestOptions extends RepositoryOptions {
+  readonly repositoryId: string;
   readonly configuration: WorkspaceConfiguration;
   readonly title: string;
   readonly description: string;

@@ -16,9 +16,9 @@ const output = {
   bytes: 3,
 };
 const mediaFixture = (failure?: "missing" | "defect") => {
-  const calls: Array<{ path: string; repositoryId?: string }> = [];
+  const calls: Array<{ path: string }> = [];
   const layer = Layer.succeed(CodingWorkspace, {
-    filePath: (input: { path: string; repositoryId?: string }) => {
+    filePath: (input: { path: string }) => {
       calls.push(input);
       return Effect.succeed({
         absolute: input.path,
@@ -51,9 +51,9 @@ const mediaFixture = (failure?: "missing" | "defect") => {
 };
 
 describe("ReadFile native result conversion", () => {
-  it.scoped("uses sandbox paths for an attachment even when repository context is supplied", () => {
+  it.scoped("reads a mounted attachment at its exact path", () => {
     const fixture = mediaFixture();
-    const input = { path: "/mnt/reintersect-attachments/file.png", repositoryId: "repo-1" };
+    const input = { path: "/mnt/reintersect-attachments/file.png" };
     return Effect.gen(function* () {
       const result = yield* readFileModelOutput({ input, output, inputModalities: ["image"] });
       expect(result.type).toBe("content");

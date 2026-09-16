@@ -1,12 +1,14 @@
-import type { CommandOutputPage, CommandResult } from "#ai/tools/coding/schemas";
+import type { CommandResult } from "#ai/tools/coding/schemas";
 import type { CommandOptions } from "./codingWorkspaceTypes";
 import { Buffer } from "node:buffer";
+import { posix } from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
+  CodingActionableError,
   CodingCommandNotFoundError,
   CodingEnvironmentUnavailableError,
 } from "#ai/tools/coding/errors";
@@ -15,15 +17,6 @@ import {
   markCodingCommandTerminal,
 } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
-import {
-  decodeOutputCursor,
-  encodeOutputCursor,
-  foldRepeatedLines,
-  keyLinesOf,
-  utf8Page,
-  utf8Prefix,
-  utf8Suffix,
-} from "#services/codingCommandOutput";
 import { COMMAND_RUNNER_PATH } from "#services/codingCommandRunner";
 import {
   CodingEnvironmentVariables,
@@ -31,20 +24,14 @@ import {
 } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { previewCommandEnvironment } from "./codingPreviewRegistry";
-import {
-  resolveCommandCwd,
-  resolveSandboxCwd,
-  visibleRuntimeText,
-  withRepositoryToolchain,
-} from "./codingWorkspaceHelpers";
-import { repository } from "./codingWorkspaceRepositories";
+import { suggestSimilarPaths } from "./codingWorkspaceFiles";
+import { shellQuote, visibleRuntimeText, withRepositoryToolchain } from "./codingWorkspaceHelpers";
+import { markRepositoryTouched, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { sandbox } from "./codingWorkspaceSandbox";
 
 const COMMAND_WATCH_UNAVAILABLE_MESSAGE = "The command couldn't be watched, so it was stopped.";
 const COMMAND_WATCH_UNAVAILABLE_RECOVERY = "Run the command again.";
-const MODEL_OUTPUT_HEAD_LIMIT = 4 * 1024;
-const MODEL_OUTPUT_TAIL_LIMIT = 12 * 1024;
-const COMMAND_OUTPUT_PAGE_LIMIT = 32 * 1024;
+
 export const commandStatus = (state: string): CommandResult["status"] => {
   if (state === "Completed") return "completed";
   if (state === "Failed") return "failed";
@@ -106,22 +93,39 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const lease = yield* sandbox();
   const { row, wrapper } = lease;
 
-  const opened =
-    options.repositoryId === undefined
-      ? undefined
-      : yield* repository({ repositoryId: options.repositoryId });
-  const commandCwd = yield* opened === undefined
-    ? Effect.succeed(resolveSandboxCwd(options.cwd))
-    : resolveCommandCwd(opened.repo.localPath, options.cwd);
+  const {
+    absolute: commandCwd,
+    root,
+    repository,
+    repositories,
+  } = yield* resolveWorkspacePath({ sandboxId: row.id, requested: options.cwd ?? "." });
+  const directory = yield* wrapper.executeCommand({
+    command: `[ -d ${shellQuote(commandCwd)} ]`,
+  });
+
+  if (directory.exitCode !== 0) {
+    const suggestions = yield* suggestSimilarPaths({
+      sandbox: wrapper,
+      localPath: root,
+      relative: posix.relative(root, commandCwd),
+    });
+
+    return yield* new CodingActionableError({
+      code: "PATH_NOT_FOUND",
+      path: visibleRuntimeText(commandCwd),
+      message: "The working directory was not found.",
+      similarPaths: suggestions?.map((suggestion) =>
+        visibleRuntimeText(posix.resolve(root, suggestion)),
+      ),
+      suggestedRecovery: "List the parent directory and pass an existing cwd.",
+    });
+  }
+
   const commandRowId = createId();
   const includePersonal = yield* environmentVariables.personalAvailable(conversationId);
   const configured = yield* environmentVariables.effective(options.env, includePersonal);
-  const openedRepositories = yield* db.memberAgentConversationCodingRepository.findMany({
-    where: { sandboxId: row.id },
-    select: { githubRepositoryId: true },
-  });
   const githubCredential = yield* lease.githubCredential(
-    openedRepositories.map(({ githubRepositoryId }) => githubRepositoryId),
+    repositories.map(({ githubRepositoryId }) => githubRepositoryId),
   );
   const environment = Option.match(githubCredential, {
     onNone: () => configured,
@@ -131,12 +135,10 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const personalEnvironmentIncluded = includePersonal && environment.personalIncluded;
   const displayCwd = visibleRuntimeText(commandCwd);
   const encodedCommand = Buffer.from(
-    opened === undefined
-      ? options.command
-      : withRepositoryToolchain(
-          options.repositoryId ?? opened.repo.githubRepositoryId,
-          options.command,
-        ),
+    Option.match(repository, {
+      onNone: () => options.command,
+      onSome: (repo) => withRepositoryToolchain(repo.githubRepositoryId, options.command),
+    }),
   ).toString("base64");
   const execution = yield* wrapper.startCommand({
     command: "node",
@@ -166,7 +168,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
               sandboxId: row.id,
               initiatedByMemberId: currentUser.memberId,
               personalEnvironmentIncluded,
-              repositoryId: opened?.repo.id,
+              repositoryId: Option.getOrUndefined(Option.map(repository, (repo) => repo.id)),
               vercelSessionId: (yield* wrapper.runtimeSession).id,
               vercelCommandId: execution.id,
               command: visibleRuntimeText(
@@ -188,6 +190,10 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
           return commandRow;
         }),
       );
+      yield* Option.match(repository, {
+        onNone: () => Effect.void,
+        onSome: (repo) => markRepositoryTouched(repo.githubRepositoryId),
+      });
       const personalEnvironmentStillAvailable =
         !personalEnvironmentIncluded ||
         (yield* environmentVariables.personalAvailable(conversationId));
@@ -253,149 +259,4 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     omittedLines: 0,
     modelOutputTruncated: false,
   } satisfies CommandResult;
-});
-
-export const commandResult = Effect.fn("codingWorkspace.commandResult")(function* (
-  commandId: string,
-) {
-  const db = yield* PrismaService;
-  const found = yield* command(commandId);
-  const headChunks = yield* db.memberAgentConversationCodingCommandOutputChunk.findMany({
-    where: { commandId },
-    orderBy: { cursor: "asc" },
-    select: { content: true },
-    take: 128,
-  });
-  const tailChunks = yield* db.memberAgentConversationCodingCommandOutputChunk.findMany({
-    where: { commandId },
-    orderBy: { cursor: "desc" },
-    select: { content: true },
-    take: 256,
-  });
-  const headSource = headChunks.map(({ content }) => content).join("");
-  const tailSource = [...tailChunks]
-    .reverse()
-    .map(({ content }) => content)
-    .join("");
-  const completeFits = found.outputBytes <= MODEL_OUTPUT_HEAD_LIMIT + MODEL_OUTPUT_TAIL_LIMIT;
-  const head = utf8Prefix(headSource, completeFits ? found.outputBytes : MODEL_OUTPUT_HEAD_LIMIT);
-  const tail = completeFits ? "" : utf8Suffix(tailSource, MODEL_OUTPUT_TAIL_LIMIT);
-  const visibleBytes = Buffer.byteLength(head) + Buffer.byteLength(tail);
-  const visibleLines = (head.match(/\n/gu)?.length ?? 0) + (tail.match(/\n/gu)?.length ?? 0);
-  const keyLines = keyLinesOf(tailSource);
-
-  return {
-    commandId,
-    command: found.command,
-    cwd: found.cwd,
-    status: commandStatus(found.state),
-    startedAt: (found.startedAt ?? found.createdAt).toISOString(),
-    finishedAt: found.finishedAt?.toISOString(),
-    exitCode: found.exitCode ?? undefined,
-    totalBytes: found.outputBytes,
-    totalLines: found.outputLines,
-    head: foldRepeatedLines(head) || undefined,
-    tail: foldRepeatedLines(tail) || undefined,
-    diagnostic: found.firstDiagnostic ?? undefined,
-    keyLines: keyLines.length > 0 ? keyLines : undefined,
-    omittedBytes: Math.max(0, found.outputBytes - visibleBytes),
-    omittedLines: Math.max(0, found.outputLines - visibleLines),
-    modelOutputTruncated: found.outputBytes > visibleBytes,
-  } satisfies CommandResult;
-});
-
-export const readCommandOutput = Effect.fn("codingWorkspace.readCommandOutput")(function* (
-  commandId: string,
-  options: { readonly cursor?: string; readonly query?: string },
-) {
-  const db = yield* PrismaService;
-  const found = yield* command(commandId);
-  const position = decodeOutputCursor(options.cursor);
-  const stored = yield* db.memberAgentConversationCodingCommandOutputChunk.findMany({
-    where: { commandId, cursor: { gte: position.cursor } },
-    orderBy: { cursor: "asc" },
-    take: 512,
-  });
-  const page = stored.reduce(
-    (state, chunk) => {
-      if (state.done) return state;
-
-      const offset = chunk.cursor === position.cursor ? position.offset : 0;
-      const capacity = COMMAND_OUTPUT_PAGE_LIMIT - state.bytes;
-      const selected = utf8Page(chunk.content, offset, capacity);
-      const content =
-        options.query === undefined || selected.content.includes(options.query)
-          ? selected.content
-          : "";
-      const bytes = Buffer.byteLength(content);
-
-      return {
-        chunks: content
-          ? [
-              ...state.chunks,
-              {
-                cursor: chunk.cursor,
-                stream: chunk.stream === "Stdout" ? ("stdout" as const) : ("stderr" as const),
-                content,
-              },
-            ]
-          : state.chunks,
-        bytes: state.bytes + bytes,
-        done: !selected.complete || state.bytes + bytes >= COMMAND_OUTPUT_PAGE_LIMIT,
-        next: selected.complete
-          ? { cursor: chunk.cursor + 1, offset: 0 }
-          : { cursor: chunk.cursor, offset: selected.nextOffset },
-      };
-    },
-    {
-      chunks: [] as Array<{ cursor: number; stream: "stdout" | "stderr"; content: string }>,
-      bytes: 0,
-      done: false,
-      next: position,
-    },
-  );
-  const complete = !["Queued", "Running"].includes(found.state);
-  const scannedCursor = {
-    cursor: (stored.at(-1)?.cursor ?? position.cursor - 1) + 1,
-    offset: 0,
-  };
-  const next = page.done ? page.next : scannedCursor;
-  const hasMore = page.done || stored.length === 512 || !complete;
-
-  return {
-    commandId,
-    chunks: page.chunks,
-    nextCursor: hasMore ? encodeOutputCursor(next) : undefined,
-    totalBytes: found.outputBytes,
-    totalLines: found.outputLines,
-    complete,
-  } satisfies CommandOutputPage;
-});
-
-export const sendCommandInput = Effect.fn("codingWorkspace.sendCommandInput")(function* (
-  commandId: string,
-  input: string,
-) {
-  const runtime = yield* CodingSandboxRuntime;
-  const found = yield* command(commandId);
-  yield* runtime.sendCommandInput({
-    sandboxName: found.sandbox.vercelSandboxName,
-    runtimeCommandId: found.id,
-    input,
-  });
-
-  return yield* commandResult(commandId);
-});
-
-export const stopCommand = Effect.fn("codingWorkspace.stopCommand")(function* (commandId: string) {
-  const runtime = yield* CodingSandboxRuntime;
-  const found = yield* command(commandId);
-  yield* disableCodingCommandContinuation(commandId);
-  yield* runtime.stopCommand({
-    sandboxName: found.sandbox.vercelSandboxName,
-    commandId: found.vercelCommandId,
-  });
-  yield* markCodingCommandTerminal({ commandId, state: "Cancelled" });
-
-  return yield* commandResult(commandId);
 });

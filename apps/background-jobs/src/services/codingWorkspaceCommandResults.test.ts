@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { commandResult, readCommandOutput } from "./codingWorkspaceCommands";
+import { commandResult, readCommandOutput } from "./codingWorkspaceCommandResults";
 
 const commandRow = (content: string) => ({
   id: "command-1",

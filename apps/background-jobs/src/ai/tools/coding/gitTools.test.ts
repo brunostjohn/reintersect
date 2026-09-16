@@ -4,7 +4,47 @@ import {
   WORKSPACE_CONFIGURATION_APPROVAL_REPLY,
   workspaceConfigurationApprovalQuestion,
 } from "#services/codingWorkspaceConfigurationPullRequest";
-import { SubmitWorkspaceConfigurationPullRequest } from "./gitTools";
+import { CommitChanges, GitStatus, SubmitWorkspaceConfigurationPullRequest } from "./gitTools";
+
+const WORK_DIR = "/reintersect/sandbox/repositories/acme-widget";
+
+describe("Git repository selector", () => {
+  it("accepts an omitted repositoryId and a workDir selector", () => {
+    const status = GitStatus.parametersSchema;
+    const changes = CommitChanges.parametersSchema;
+
+    expect(Schema.is(status)({})).toBe(true);
+    expect(Schema.is(status)({ repositoryId: WORK_DIR })).toBe(true);
+    expect(Schema.is(status)({ repositoryId: "123" })).toBe(true);
+    expect(Schema.is(changes)({ message: "fix(agent): keep output visible" })).toBe(true);
+    expect(
+      Schema.is(changes)({ repositoryId: WORK_DIR, message: "fix(agent): keep output visible" }),
+    ).toBe(true);
+  });
+
+  it("describes the selector and the commit message without requiring either identity", () => {
+    const schema = JSONSchema.make(GitStatus.parametersSchema) as unknown as {
+      required?: ReadonlyArray<string>;
+      properties: Record<string, { description?: string }>;
+    };
+    const message = JSONSchema.make(CommitChanges.parametersSchema) as unknown as {
+      properties: Record<string, { description?: string }>;
+    };
+
+    expect(schema.required ?? []).not.toContain("repositoryId");
+    expect(schema.properties.repositoryId?.description).toMatch(/Omit when exactly one repository/);
+    expect(message.properties.message?.description).toMatch(/^Conventional Commit summary/);
+  });
+
+  it("keeps the repository required where the tool works on a repository that is not open", () => {
+    const schema = JSONSchema.make(
+      SubmitWorkspaceConfigurationPullRequest.parametersSchema,
+    ) as unknown as { required?: ReadonlyArray<string> };
+
+    expect(schema.required).toContain("repositoryId");
+    expect(Schema.is(SubmitWorkspaceConfigurationPullRequest.parametersSchema)({})).toBe(false);
+  });
+});
 
 describe("SubmitWorkspaceConfigurationPullRequest", () => {
   it("describes the approval prompt the service actually enforces", () => {

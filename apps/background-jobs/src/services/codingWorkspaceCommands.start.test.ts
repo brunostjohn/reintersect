@@ -7,14 +7,16 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { ConfigProvider, Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
+import { CodingActionableError } from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { startCommand } from "./codingWorkspaceCommands";
+import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 const SANDBOX_TOKEN = "ghs_sandbox";
@@ -31,14 +33,44 @@ const sandboxRow = {
   expiresAt: new Date(0),
 };
 
+const repositoryRow = {
+  id: "repository-row",
+  sandboxId: "sandbox-row",
+  githubRepositoryId: "123",
+  owner: "acme",
+  name: "widget",
+  localPath: "/vercel/sandbox/repositories/acme-widget",
+};
+
+const secondRepositoryRow = {
+  ...repositoryRow,
+  id: "repository-row-2",
+  githubRepositoryId: "456",
+  name: "widget2",
+  localPath: "/vercel/sandbox/repositories/acme-widget2",
+};
+
+interface CommandLaunch {
+  readonly args: ReadonlyArray<string>;
+  readonly environment: Record<string, string>;
+}
+
+const launchedCommand = (launch: CommandLaunch | undefined) =>
+  Buffer.from(launch?.args[3] ?? "", "base64").toString("utf8");
+
 interface FixtureOptions {
   readonly previewRoot?: string;
   readonly environment?: Readonly<Record<string, string>>;
+  readonly repositories?: ReadonlyArray<typeof repositoryRow>;
+  readonly directoryExitCode?: number;
 }
 
 const startFixture = (options: FixtureOptions = {}) => {
   const scopes: Array<ReadonlyArray<string>> = [];
-  const launches: Array<Record<string, string>> = [];
+  const launches: Array<CommandLaunch> = [];
+  const created: Array<Record<string, unknown>> = [];
+  const repositories = options.repositories ?? [repositoryRow];
+  const touched = Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const wrapper = {
     id: "vercel-sandbox-1",
     runtimeSession: Effect.succeed({
@@ -51,17 +83,20 @@ const startFixture = (options: FixtureOptions = {}) => {
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
-    executeCommand: () =>
-      Effect.succeed({
+    executeCommand: ({ command }: { readonly command: string }) => {
+      const stdout = command.includes("runner=$?") ? PROBE_STDOUT : "";
+
+      return Effect.succeed({
         commandId: "probe",
-        exitCode: 0,
-        output: PROBE_STDOUT,
+        exitCode: command.startsWith("[ -d ") ? (options.directoryExitCode ?? 0) : 0,
+        output: stdout,
         stderr: "",
-        stdout: PROBE_STDOUT,
-      }),
-    startCommand: ({ environment }: { readonly environment: Record<string, string> }) =>
+        stdout,
+      });
+    },
+    startCommand: ({ args, environment }: CommandLaunch) =>
       Effect.sync(() => {
-        launches.push(environment);
+        launches.push({ args, environment });
 
         return { id: "vercel-command-1", transferToBackground: Effect.void };
       }),
@@ -88,11 +123,15 @@ const startFixture = (options: FixtureOptions = {}) => {
         findUniqueOrThrow: () => Effect.succeed(sandboxRow),
       },
       memberAgentConversationCodingRepository: {
-        findMany: () =>
-          Effect.succeed([{ githubRepositoryId: "456" }, { githubRepositoryId: "123" }]),
+        findMany: () => Effect.succeed(repositories),
       },
       memberAgentConversationCodingCommand: {
-        create: ({ data }: { readonly data: Record<string, unknown> }) => Effect.succeed(data),
+        create: ({ data }: { readonly data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            created.push(data);
+
+            return data;
+          }),
       },
       memberAgentConversationCodingCommandEnvironment: { create: () => Effect.void },
     } as unknown as PrismaService),
@@ -127,14 +166,15 @@ const startFixture = (options: FixtureOptions = {}) => {
     CodingSandboxRuntime.Unavailable,
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
+    Layer.succeed(CodingTouchedRepositories, touched),
   );
 
-  return { launches, scopes, layer };
+  return { created, launches, scopes, touched, layer };
 };
 
 describe("startCommand", () => {
   it.effect("runs the command with a credential scoped to the open repositories", () => {
-    const fixture = startFixture();
+    const fixture = startFixture({ repositories: [secondRepositoryRow, repositoryRow] });
 
     return Effect.gen(function* () {
       const result = yield* startCommand({ command: "gh pr list", background: false });
@@ -142,7 +182,7 @@ describe("startCommand", () => {
       expect(result.status).toBe("running");
       expect(fixture.scopes).toStrictEqual([["123", "456"]]);
 
-      const environment = fixture.launches[0] ?? {};
+      const environment = fixture.launches[0]?.environment ?? {};
       expect(environment.GH_TOKEN).toBe(SANDBOX_TOKEN);
       expect(environment.GITHUB_TOKEN).toBe(SANDBOX_TOKEN);
       expect(environment).not.toHaveProperty("__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS");
@@ -160,7 +200,7 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "pnpm dev", background: true });
 
-      expect(fixture.launches[0]?.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
+      expect(fixture.launches[0]?.environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
         ".own-stack.reintersect.local",
       );
     }).pipe(Effect.provide(fixture.layer));
@@ -175,9 +215,80 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "pnpm dev", background: true });
 
-      expect(fixture.launches[0]?.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
+      expect(fixture.launches[0]?.environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
         "custom.example.test",
       );
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("runs in the only open repository with its toolchain on PATH", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "pnpm test", background: false });
+
+      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox/repositories/acme-widget");
+      expect(launchedCommand(fixture.launches[0])).toMatch(/^export PATH=/u);
+      expect(fixture.created[0]).toMatchObject({ repositoryId: "repository-row" });
+      expect(yield* Ref.get(fixture.touched)).toStrictEqual(
+        new Map([["conversation-1", new Set(["123"])]]),
+      );
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("runs at the sandbox root when the cwd leaves the open repository", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "ls", cwd: "/reintersect/sandbox", background: false });
+
+      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+      expect(launchedCommand(fixture.launches[0])).toBe("ls");
+      expect(fixture.created[0]).toMatchObject({ repositoryId: undefined });
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("trims a padded cwd before resolving it", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "ls", cwd: "  /reintersect/sandbox  ", background: false });
+
+      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("runs at the sandbox root while several repositories are open", () => {
+    const fixture = startFixture({ repositories: [repositoryRow, secondRepositoryRow] });
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "ls", background: false });
+
+      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+      expect(launchedCommand(fixture.launches[0])).toBe("ls");
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("fails before creating a command when the working directory is missing", () => {
+    const fixture = startFixture({ directoryExitCode: 2 });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        startCommand({ command: "ls", cwd: "missing", background: false }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "PATH_NOT_FOUND",
+            path: "/reintersect/sandbox/repositories/acme-widget/missing",
+            message: "The working directory was not found.",
+            similarPaths: undefined,
+            suggestedRecovery: "List the parent directory and pass an existing cwd.",
+          }),
+        ),
+      );
+      expect(fixture.created).toStrictEqual([]);
     }).pipe(Effect.provide(fixture.layer));
   });
 });

@@ -63,6 +63,7 @@ const collect = Effect.gen(function* () {
 });
 
 const fileContent = "const a = 1;\nconst b = 2;\n";
+const EDITED_PATH = "/reintersect/sandbox/repositories/acme-widget/src/a.ts";
 
 const editWorkspaceLayer = (
   written: Array<{ readonly content: string; readonly expectedHash?: string }>,
@@ -70,7 +71,7 @@ const editWorkspaceLayer = (
   Layer.mergeAll(
     Layer.succeed(CodingWorkspace, {
       readFile: () =>
-        Effect.succeed({ content: fileContent, relative: "src/a.ts", hash: "hash-1" }),
+        Effect.succeed({ content: fileContent, display: EDITED_PATH, hash: "hash-1" }),
       writeFile: (options: { readonly content: string; readonly expectedHash?: string }) =>
         Effect.sync(() => {
           written.push({ content: options.content, expectedHash: options.expectedHash });
@@ -88,7 +89,6 @@ describe("EditFileLive", () => {
       const written: Array<{ readonly content: string; readonly expectedHash?: string }> = [];
 
       yield* EditFileLive({
-        repositoryId: "123",
         path: "src/a.ts",
         expectedHash: "hash-1",
         edits: [
@@ -107,7 +107,6 @@ describe("EditFileLive", () => {
     Effect.gen(function* () {
       const written: Array<{ readonly content: string; readonly expectedHash?: string }> = [];
       const error = yield* EditFileLive({
-        repositoryId: "123",
         path: "src/a.ts",
         expectedHash: "hash-1",
         edits: [
@@ -123,6 +122,18 @@ describe("EditFileLive", () => {
         currentHash: "hash-1",
       });
       expect(written).toHaveLength(0);
+    }),
+  );
+
+  it.effect("reports the display path of the file the edit was planned against", () =>
+    Effect.gen(function* () {
+      const error = yield* EditFileLive({
+        path: "src/a.ts",
+        expectedHash: "hash-1",
+        edits: [{ oldText: "const z = 9;", newText: "" }],
+      }).pipe(Effect.scoped, Effect.provide(editWorkspaceLayer([])), Effect.flip);
+
+      expect(error).toMatchObject({ code: "EDIT_TARGET_NOT_FOUND", path: EDITED_PATH });
     }),
   );
 });
@@ -250,9 +261,11 @@ const attachmentWorkspaceLayer = (content: string) =>
           },
           absolute: path,
           canonical: path,
+          display: path,
           relative: path.slice(`${ATTACHMENT_ROOT}/`.length),
         }),
-      readFile: () => Effect.succeed({ content, relative: "src/a.ts", hash: "hash-1" }),
+      readFile: () =>
+        Effect.succeed({ content, display: "/reintersect/sandbox/src/a.ts", hash: "hash-1" }),
     } as unknown as CodingWorkspace),
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
@@ -270,7 +283,7 @@ describe("ReadFileLive on a mounted attachment", () => {
       });
 
       expect(result).toMatchObject({
-        path: "user-1/file-1-notes.md",
+        path: `${ATTACHMENT_ROOT}/user-1/file-1-notes.md`,
         content: "second",
         mediaType: "text/markdown",
         totalLines: 3,
@@ -315,11 +328,14 @@ describe("ReadFileLive on a mounted attachment", () => {
     }).pipe(Effect.scoped, Effect.provide(attachmentWorkspaceLayer("ignored"))),
   );
 
-  it.effect("reads a workspace file without a repository id", () =>
+  it.effect("reads a workspace file and returns its display path", () =>
     Effect.gen(function* () {
       const result = yield* readAttachment("src/a.ts");
 
-      expect(result).toMatchObject({ path: "src/a.ts", content: "ignored" });
+      expect(result).toMatchObject({
+        path: "/reintersect/sandbox/src/a.ts",
+        content: "ignored",
+      });
     }).pipe(Effect.scoped, Effect.provide(attachmentWorkspaceLayer("ignored"))),
   );
 });

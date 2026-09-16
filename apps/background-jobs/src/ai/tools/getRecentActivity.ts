@@ -34,7 +34,14 @@ export const GetRecentActivity = Tool.make("GetRecentActivity", {
       }),
       Schema.optional,
     ),
-    kinds: Schema.Array(RecentActivityOutputKind).pipe(
+    kinds: Schema.Array(
+      RecentActivityOutputKind.pipe(
+        Schema.annotations({
+          description:
+            "One activity kind to include, matching the kind field carried on the entries this tool returns.",
+        }),
+      ),
+    ).pipe(
       Schema.annotations({
         description: "Only return these kinds of activity. Omit to get everything.",
       }),

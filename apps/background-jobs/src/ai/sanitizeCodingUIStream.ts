@@ -17,7 +17,7 @@ const SOURCE_FAITHFUL_TOOLS = new Set([
   "DeleteFile",
   "GitDiff",
 ]);
-const RUNTIME_PATH_INPUT_TOOLS = new Set(["RunCommand", "StartCommand"]);
+const RUNTIME_PATH_INPUT_TOOLS = new Set(["RunCommand", "StartCommand", "RunCode", "PublishFiles"]);
 
 interface SanitizerContext {
   readonly codingToolNames: ReadonlySet<string>;

@@ -105,7 +105,7 @@ export const RunCodeLive = Effect.fn("ai.RunCodeLive")(function* (
     {
       command,
       displayCommand: `Run ${input.language} code`,
-      repositoryId: input.repositoryId,
+      cwd: input.cwd,
     },
     false,
   );

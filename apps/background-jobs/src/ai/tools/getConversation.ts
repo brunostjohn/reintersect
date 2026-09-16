@@ -42,13 +42,21 @@ const Reply = Schema.Struct({
   url: Schema.String,
 });
 
+const REPLY_CURSOR_DESCRIPTION =
+  "A reply id from SearchReintersect, or the nextReplyCursor returned by the previous page of this conversation.";
+
+const ReplyCursor = EntityId.pipe(
+  Schema.annotations({
+    description: REPLY_CURSOR_DESCRIPTION,
+    jsonSchema: { type: "string", description: REPLY_CURSOR_DESCRIPTION },
+  }),
+);
+
 export const GetConversation = Tool.make("GetConversation", {
   parameters: {
-    conversationId: EntityId.pipe(
-      Schema.annotations({
-        description: "Exact conversation ID returned by SearchReintersect or GetConversations.",
-      }),
-    ),
+    conversationId: Schema.propertySignature(EntityId).annotations({
+      description: "Exact conversation ID returned by SearchReintersect or GetConversations.",
+    }),
     includeReplies: Schema.Boolean.pipe(
       Schema.annotations({
         description:
@@ -56,7 +64,14 @@ export const GetConversation = Tool.make("GetConversation", {
       }),
       Schema.optional,
     ),
-    replyCursor: Schema.NullOr(EntityId).pipe(
+    replyCursor: Schema.Union(
+      ReplyCursor,
+      Schema.Null.pipe(
+        Schema.annotations({
+          description: "Null, which starts from the first reply exactly like omitting the cursor.",
+        }),
+      ),
+    ).pipe(
       Schema.annotations({
         description:
           "Inclusive reply cursor: the identified reply is returned first. Pass a reply id from SearchReintersect to open that result, or nextReplyCursor, which identifies the first unseen reply, to continue pagination. Omit for the first replies page.",

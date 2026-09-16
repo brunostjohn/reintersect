@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -14,8 +14,14 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import { commit, salvage, withAgentAttribution } from "./codingWorkspaceGit";
+import {
+  commit,
+  salvage,
+  submitDraftPullRequest,
+  withAgentAttribution,
+} from "./codingWorkspaceGit";
 import { repositoryPublicationIsCurrent } from "./codingWorkspaceHelpers";
+import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
 interface CommandResponse {
   readonly exitCode?: number;
@@ -117,9 +123,13 @@ const prismaLayer = (repository: Record<string, unknown> = repositoryRow) =>
     },
   } as unknown as PrismaService);
 
+const touchedRepositories = () =>
+  Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+
 const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
   Layer.mergeAll(
     prismaLayer(),
+    Layer.succeed(CodingTouchedRepositories, touchedRepositories()),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(commandSandbox(route, commands)),
     } as unknown as VercelSandbox),
@@ -263,6 +273,21 @@ describe("commit", () => {
         },
       ]);
       expect(commands.some((command) => command.includes("git add -A"))).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("commits the only open repository and marks it touched without a repositoryId", () => {
+    const touched = touchedRepositories();
+    const layer = Layer.mergeAll(
+      workspaceLayer(commitRoute({ numstat: "1\t0\tsrc/a.ts\n", nameStatus: "M\tsrc/a.ts\n" })),
+      Layer.succeed(CodingTouchedRepositories, touched),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* commit({ message: commitOptions.message });
+
+      expect(result).toMatchObject({ repository: "acme/widget", sha: "commit-sha" });
+      expect((yield* Ref.get(touched)).get("conversation-1")).toStrictEqual(new Set(["123"]));
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
@@ -427,6 +452,66 @@ describe("commit", () => {
       ),
     ),
   );
+});
+
+describe("submitDraftPullRequest", () => {
+  it.effect("sends the resolved repository id to GitHub for a workDir selector", () => {
+    const accesses: Array<string> = [];
+    const bases: Array<string> = [];
+    const touched = touchedRepositories();
+    const layer = Layer.mergeAll(
+      workspaceLayer(
+        routed((command) => {
+          if (command.includes("git rev-parse HEAD")) return { stdout: "head-sha\n" };
+          if (command.includes("git rev-list")) return { stdout: "" };
+
+          return undefined;
+        }),
+      ),
+      Layer.succeed(CodingTouchedRepositories, touched),
+      Layer.succeed(GithubCoding, {
+        accessRepository: ({ repositoryId }: { readonly repositoryId: string }) =>
+          Effect.sync(() => {
+            accesses.push(repositoryId);
+
+            return { repository: { fullName: "acme/widget" } };
+          }),
+        agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        inspectDefaultBranch: ({ repositoryId }: { readonly repositoryId: string }) =>
+          Effect.sync(() => {
+            bases.push(repositoryId);
+
+            return { baseSha: "base-sha", configurationPresent: false };
+          }),
+        publishBranch: () => Effect.succeed("remote-head"),
+        submitDraftPullRequest: () =>
+          Effect.succeed({
+            repository: "acme/widget",
+            number: 7,
+            title: "Fix command streaming",
+            url: "https://github.com/acme/widget/pull/7",
+            draft: true,
+            state: "open",
+            branch: "reintersect/fix-command-streaming",
+            status: "created",
+          }),
+      } as unknown as GithubCoding),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* submitDraftPullRequest({
+        repositoryId: "/reintersect/sandbox/repositories/acme-widget",
+        title: "Fix command streaming",
+        body: "## Summary\n\nShips the requested change.",
+      });
+
+      expect(bases).toEqual(["123"]);
+      expect(new Set(accesses)).toStrictEqual(new Set(["123"]));
+      expect(result.workspaceConfigurationOffer).toMatchObject({ repositoryId: "123" });
+      expect((yield* Ref.get(touched)).get("conversation-1")).toStrictEqual(new Set(["123"]));
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
 });
 
 describe("repositoryPublicationIsCurrent", () => {

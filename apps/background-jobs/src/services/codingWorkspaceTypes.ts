@@ -29,24 +29,27 @@ export class CodingRepositoryAccessCache extends Context.Tag(
   "@reintersect/background-jobs/CodingRepositoryAccessCache",
 )<CodingRepositoryAccessCache, Ref.Ref<ReadonlyMap<string, ReadonlySet<string>>>>() {}
 
+export class CodingTouchedRepositories extends Context.Tag(
+  "@reintersect/background-jobs/CodingTouchedRepositories",
+)<CodingTouchedRepositories, Ref.Ref<ReadonlyMap<string, ReadonlySet<string>>>>() {}
+
 export interface RepositoryOptions {
-  readonly repositoryId: string;
+  readonly repositoryId?: string;
 }
 
 export interface OpenRepositoryOptions extends RepositoryOptions {
+  readonly repositoryId: string;
   readonly bypassCache?: boolean;
   readonly branchName: string;
 }
 
 export interface FileOptions {
-  readonly repositoryId?: string;
   readonly path: string;
 }
 
 export interface CommandOptions {
   readonly command: string;
   readonly displayCommand?: string;
-  readonly repositoryId?: string;
   readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly background: boolean;

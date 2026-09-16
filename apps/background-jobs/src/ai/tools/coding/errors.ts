@@ -23,6 +23,7 @@ export const CodingErrorCode = Schema.Literal(
   "OUTPUT_LIMIT_EXCEEDED",
   "ENVIRONMENT_UNAVAILABLE",
   "REPOSITORY_NOT_OPEN",
+  "REPOSITORY_AMBIGUOUS",
   "COMMAND_NOT_FOUND",
   "BRANCH_REJECTED",
   "PROTECTED_BRANCH",
@@ -64,15 +65,6 @@ export class CodingEnvironmentUnavailableError extends Schema.TaggedError<Coding
 
 export class CodingRepositoryNotFoundError extends Schema.TaggedError<CodingRepositoryNotFoundError>()(
   "CodingRepositoryNotFoundError",
-  {
-    repositoryId: Schema.String,
-    message: Schema.String,
-    suggestedRecovery: Schema.optional(Schema.String),
-  },
-) {}
-
-export class CodingRepositoryNotOpenError extends Schema.TaggedError<CodingRepositoryNotOpenError>()(
-  "CodingRepositoryNotOpenError",
   {
     repositoryId: Schema.String,
     message: Schema.String,
@@ -143,7 +135,6 @@ export class CodingTurnIncompleteError extends Schema.TaggedError<CodingTurnInco
 export const CodingSemanticFailure = Schema.Union(
   CodingEnvironmentUnavailableError,
   CodingRepositoryNotFoundError,
-  CodingRepositoryNotOpenError,
   CodingPathRejectedError,
   CodingCommandNotFoundError,
   CodingBranchRejectedError,

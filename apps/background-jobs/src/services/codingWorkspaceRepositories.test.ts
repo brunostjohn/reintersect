@@ -8,7 +8,7 @@ import {
 } from "@reintersect/effect/services";
 import { Deferred, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
+import { CodingActionableError, CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
@@ -16,6 +16,7 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { CodingWorkspace } from "./codingWorkspace";
 import { diff, openRepository } from "./codingWorkspaceRepositories";
+import { repository, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
@@ -46,12 +47,29 @@ const repositoryRow = {
   cacheBypassed: false,
 };
 
+const secondRepositoryRow = {
+  ...repositoryRow,
+  id: "repository-row-2",
+  githubRepositoryId: "456",
+  owner: "acme",
+  name: "widget2",
+  localPath: "/vercel/sandbox/repositories/acme-widget2",
+  branchName: "reintersect/second-repository",
+};
+
+interface RepositoryLookup {
+  readonly where: {
+    readonly sandboxId_githubRepositoryId: { readonly githubRepositoryId: string };
+  };
+}
+
 interface FixtureOptions {
   readonly accessCache?: Ref.Ref<ReadonlyMap<string, ReadonlySet<string>>>;
   readonly accessRevoked?: boolean;
   readonly cacheBypassed?: boolean;
   readonly analyticsFails?: boolean;
   readonly initiallyOpen?: boolean;
+  readonly repositories?: ReadonlyArray<typeof repositoryRow>;
   readonly beforeClone?: Effect.Effect<void>;
   readonly beforeIdentity?: Effect.Effect<void>;
   readonly probe?: string;
@@ -67,6 +85,7 @@ const openFixture = (options: FixtureOptions = {}) => {
   const saves: Array<string> = [];
   const prepared: Array<boolean | undefined> = [];
   const exists = Ref.unsafeMake(options.initiallyOpen ?? true);
+  const repositories = options.repositories ?? [repositoryRow];
   const persisted = Ref.unsafeMake({
     ...repositoryRow,
     cacheBypassed: options.cacheBypassed ?? false,
@@ -166,11 +185,18 @@ const openFixture = (options: FixtureOptions = {}) => {
         findUniqueOrThrow: () => Effect.succeed(sandboxRow),
       },
       memberAgentConversationCodingRepository: {
-        findUnique: () =>
-          Ref.get(exists).pipe(
-            Effect.flatMap((open) => (open ? Ref.get(persisted) : Effect.succeed(null))),
-          ),
-        findMany: () => Effect.succeed([]),
+        findUnique: ({ where }: RepositoryLookup) =>
+          Effect.gen(function* () {
+            const open = yield* Ref.get(exists);
+            if (!open) return null;
+
+            const current = yield* Ref.get(persisted);
+            const requested = where.sandboxId_githubRepositoryId.githubRepositoryId;
+            if (requested === current.githubRepositoryId) return current;
+
+            return repositories.find((row) => row.githubRepositoryId === requested) ?? null;
+          }),
+        findMany: () => Effect.succeed(repositories),
         create: ({ data }: { readonly data: { readonly cacheBypassed: boolean } }) =>
           Ref.updateAndGet(persisted, (row) => ({ ...row, ...data })).pipe(
             Effect.tap(() => Ref.set(exists, true)),
@@ -231,6 +257,226 @@ const openFixture = (options: FixtureOptions = {}) => {
 
   return { accessed, clones, commands, events, updates, saves, prepared, persisted, layer };
 };
+
+describe("resolveWorkspacePath", () => {
+  it.effect("resolves a relative path against the only open repository", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const resolved = yield* resolveWorkspacePath({
+        sandboxId: "sandbox-row",
+        requested: "src/index.ts",
+      });
+
+      expect(resolved.absolute).toBe("/vercel/sandbox/repositories/acme-widget/src/index.ts");
+      expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
+        Option.some("123"),
+      );
+      expect(resolved.root).toBe("/vercel/sandbox/repositories/acme-widget");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("resolves a relative path from the workspace root when several are open", () => {
+    const fixture = openFixture({ repositories: [repositoryRow, secondRepositoryRow] });
+
+    return Effect.gen(function* () {
+      const resolved = yield* resolveWorkspacePath({
+        sandboxId: "sandbox-row",
+        requested: "src/index.ts",
+      });
+
+      expect(resolved.absolute).toBe("/vercel/sandbox/src/index.ts");
+      expect(resolved.repository).toStrictEqual(Option.none());
+      expect(resolved.root).toBe("/vercel/sandbox");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("matches the repository whose workDir owns the path, not a shared prefix", () => {
+    const fixture = openFixture({ repositories: [repositoryRow, secondRepositoryRow] });
+
+    return Effect.gen(function* () {
+      const resolved = yield* resolveWorkspacePath({
+        sandboxId: "sandbox-row",
+        requested: "/reintersect/sandbox/repositories/acme-widget2/README.md",
+      });
+
+      expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
+        Option.some("456"),
+      );
+      expect(resolved.root).toBe("/vercel/sandbox/repositories/acme-widget2");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("matches a repository workDir itself", () => {
+    const fixture = openFixture({ repositories: [repositoryRow, secondRepositoryRow] });
+
+    return Effect.gen(function* () {
+      const resolved = yield* resolveWorkspacePath({
+        sandboxId: "sandbox-row",
+        requested: "/reintersect/sandbox/repositories/acme-widget",
+      });
+
+      expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
+        Option.some("123"),
+      );
+      expect(resolved.absolute).toBe("/vercel/sandbox/repositories/acme-widget");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves a path outside every repository at the workspace root", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const resolved = yield* resolveWorkspacePath({
+        sandboxId: "sandbox-row",
+        requested: "/tmp/out.pdf",
+      });
+
+      expect(resolved.repository).toStrictEqual(Option.none());
+      expect(resolved.root).toBe("/vercel/sandbox");
+      expect(resolved.absolute).toBe("/tmp/out.pdf");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+});
+
+describe("repository selector", () => {
+  it.effect("returns the only open repository when the selector is omitted", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const opened = yield* repository({});
+
+      expect(opened.repo.githubRepositoryId).toBe("123");
+      expect(fixture.accessed).toStrictEqual(["123"]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("fails when the selector is omitted and nothing is open", () => {
+    const fixture = openFixture({ repositories: [] });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(repository({}));
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "REPOSITORY_NOT_OPEN",
+            message: "No repository is open.",
+            suggestedRecovery: "Call OpenRepository first.",
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("asks for a selector when several repositories are open", () => {
+    const fixture = openFixture({ repositories: [repositoryRow, secondRepositoryRow] });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(repository({}));
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "REPOSITORY_AMBIGUOUS",
+            message: "Several repositories are open, so repositoryId is required.",
+            acceptedForms: [
+              "123 (acme/widget, /reintersect/sandbox/repositories/acme-widget)",
+              "456 (acme/widget2, /reintersect/sandbox/repositories/acme-widget2)",
+            ],
+            suggestedRecovery: "Pass the repository ID or its workDir from OpenRepository.",
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("accepts a path inside an open repository", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const opened = yield* repository({
+        repositoryId: "/reintersect/sandbox/repositories/acme-widget/apps/x",
+      });
+
+      expect(opened.repo.githubRepositoryId).toBe("123");
+      expect(fixture.accessed).toStrictEqual(["123"]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("lists the open repositories when no workDir contains the path", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        repository({ repositoryId: "/reintersect/sandbox/repositories/nope" }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "REPOSITORY_NOT_OPEN",
+            message:
+              'No open repository contains the path "/reintersect/sandbox/repositories/nope".',
+            acceptedForms: ["123 (acme/widget, /reintersect/sandbox/repositories/acme-widget)"],
+            suggestedRecovery:
+              "Pass the repository ID or a path inside its workDir, or open the repository first.",
+          }),
+        ),
+      );
+      expect(fixture.accessed).toStrictEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("offers no accepted forms when nothing is open", () => {
+    const fixture = openFixture({ repositories: [], initiallyOpen: false });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(repository({ repositoryId: "999" }));
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "REPOSITORY_NOT_OPEN",
+            message: 'No open repository has the ID "999".',
+            suggestedRecovery: "Call OpenRepository first.",
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("accepts a GitHub repository ID", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const opened = yield* repository({ repositoryId: "123" });
+
+      expect(opened.repo.githubRepositoryId).toBe("123");
+      expect(fixture.accessed).toStrictEqual(["123"]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("lists the open repositories when the ID is not open", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(repository({ repositoryId: "999" }));
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingActionableError({
+            code: "REPOSITORY_NOT_OPEN",
+            message: 'No open repository has the ID "999".',
+            acceptedForms: ["123 (acme/widget, /reintersect/sandbox/repositories/acme-widget)"],
+            suggestedRecovery:
+              "Pass the repository ID or a path inside its workDir, or open the repository first.",
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+});
 
 describe("diff", () => {
   it.effect("compares the semantic branch against its base in branch mode", () => {

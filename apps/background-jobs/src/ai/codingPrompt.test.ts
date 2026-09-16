@@ -81,9 +81,9 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain("continue without Context7 if the user declines");
   });
 
-  it("routes mounted attachments through ReadFile without a repositoryId", () => {
+  it("routes mounted attachments through ReadFile at their mounted path", () => {
     expect(CODING_AGENT_PROMPT).toContain("Read them with `ReadFile`");
-    expect(CODING_AGENT_PROMPT).toContain("using the exact mounted path and no `repositoryId`");
+    expect(CODING_AGENT_PROMPT).toContain("using the exact mounted path;");
     expect(CODING_AGENT_PROMPT).toContain("images and PDFs reach you natively when the");
     expect(CODING_AGENT_PROMPT).toContain("`content` field is empty by design");
     expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
@@ -97,9 +97,20 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain(
       "Never mention a provider-specific internal workspace root",
     );
-    expect(CODING_AGENT_PROMPT).toContain("A command's `cwd` accepts an absolute sandbox path");
-    expect(CODING_AGENT_PROMPT).toContain("No repository is required");
+    expect(CODING_AGENT_PROMPT).toContain(
+      "A command's `cwd` accepts an absolute sandbox path or a path relative to the",
+    );
+    expect(CODING_AGENT_PROMPT).toContain("current base directory");
     expect(CODING_AGENT_PROMPT).not.toContain("/vercel/sandbox");
+  });
+
+  it("resolves paths and working directories without a repository ID", () => {
+    expect(CODING_AGENT_PROMPT).toContain("nothing takes a");
+    expect(CODING_AGENT_PROMPT).toContain("only open repository");
+    expect(CODING_AGENT_PROMPT).toContain("workDir");
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "Git and pull request tools take `repositoryId` only when more than one repository is open",
+    );
   });
 
   it("replays every logical commit into the draft pull request", () => {
@@ -154,7 +165,7 @@ describe("CODING_GITHUB_ACCESS_PROMPT", () => {
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
       "`RunCommand` can use this credential without\n`OpenRepository`",
     );
-    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("omit `repositoryId`");
+    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("target the repository explicitly with");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`--repo owner/name`");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain(
       "When the user asks only to inspect GitHub checks, runs, logs, statuses, annotations",

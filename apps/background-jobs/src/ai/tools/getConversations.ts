@@ -20,9 +20,29 @@ export class InvalidGetConversationsCursorError extends Schema.TaggedError<Inval
   },
 ) {}
 
+const CIRCLE_ID_DESCRIPTION =
+  "Circle ID returned by GetCircles, or the circle id carried on a SearchReintersect result.";
+
+const CircleId = EntityId.pipe(
+  Schema.annotations({
+    description: CIRCLE_ID_DESCRIPTION,
+    jsonSchema: { type: "string", description: CIRCLE_ID_DESCRIPTION },
+  }),
+);
+
+const CURSOR_DESCRIPTION =
+  "The nextCursor value returned by the previous GetConversations call with the same circle selection.";
+
+const Cursor = EntityId.pipe(
+  Schema.annotations({
+    description: CURSOR_DESCRIPTION,
+    jsonSchema: { type: "string", description: CURSOR_DESCRIPTION },
+  }),
+);
+
 export const GetConversations = Tool.make("GetConversations", {
   parameters: {
-    circleIds: Schema.Array(EntityId).pipe(
+    circleIds: Schema.Array(CircleId).pipe(
       Schema.maxItems(50),
       Schema.annotations({
         description:
@@ -30,7 +50,15 @@ export const GetConversations = Tool.make("GetConversations", {
       }),
       Schema.optional,
     ),
-    cursor: Schema.NullOr(EntityId).pipe(
+    cursor: Schema.Union(
+      Cursor,
+      Schema.Null.pipe(
+        Schema.annotations({
+          description:
+            "Null, which starts from the newest conversation exactly like omitting the cursor.",
+        }),
+      ),
+    ).pipe(
       Schema.annotations({
         description:
           "Pagination cursor: pass the nextCursor from the previous call to fetch the next page. Omit for the first page.",

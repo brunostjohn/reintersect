@@ -1,8 +1,16 @@
 import { PreviewPort, PreviewProtocol } from "@reintersect/effect/previewUrls";
 import { Option, Schema } from "effect";
 
+const COMMAND_ID_DESCRIPTION =
+  "Optional command ID returned by StartCommand. Missing, null, or blank reserves a URL without attaching a command.";
+
 const OptionalPreviewIdentifier = Schema.optionalToOptional(
-  Schema.NullishOr(Schema.Trim),
+  Schema.NullishOr(
+    Schema.Trim.annotations({
+      description: COMMAND_ID_DESCRIPTION,
+      jsonSchema: { type: "string", description: COMMAND_ID_DESCRIPTION },
+    }),
+  ),
   Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
   {
     decode: (value) =>
@@ -27,15 +35,26 @@ export const PreviewSummary = Schema.Struct({
 export type PreviewSummary = typeof PreviewSummary.Type;
 
 export const StartPreviewParameters = {
-  repositoryId: OptionalPreviewIdentifier.annotations({
-    description:
-      "Optional repository ID returned by ListRepositories for an already-open repository. Missing, null, or blank means no repository. Omit for sandbox apps; do not pass an app name, project slug, or filesystem path. With commandId, omission infers the command's repository association.",
-  }),
-  port: PreviewPort,
-  protocol: Schema.optionalWith(PreviewProtocol, { default: () => "http" as const }),
-  commandId: OptionalPreviewIdentifier.annotations({
-    description:
-      "Optional command ID returned by StartCommand. Missing, null, or blank reserves a URL without attaching a command.",
-  }),
-  name: Schema.optional(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(80))),
+  port: PreviewPort.pipe(
+    Schema.annotations({
+      description: "Sandbox port the app listens on, 1024 to 65535.",
+      jsonSchema: {},
+    }),
+  ),
+  protocol: Schema.optionalWith(
+    PreviewProtocol.pipe(
+      Schema.annotations({
+        description: "http (default) or https; choose https only for apps that require it.",
+      }),
+    ),
+    { default: () => "http" as const },
+  ),
+  commandId: OptionalPreviewIdentifier.annotations({ description: COMMAND_ID_DESCRIPTION }),
+  name: Schema.optional(
+    Schema.String.pipe(
+      Schema.minLength(1),
+      Schema.maxLength(80),
+      Schema.annotations({ description: "Short label shown on the preview card." }),
+    ),
+  ),
 };

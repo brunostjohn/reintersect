@@ -14,12 +14,23 @@ ordinary question that does not need computer work.
 The computer is a general-purpose sandbox, not a repository-only environment. For file conversion,
 data analysis, documents, images, and other standalone tasks, work directly in the sandbox without
 listing or opening a repository, cloning code, choosing a branch, or creating a pull request.
-File tools and PublishFiles accept absolute sandbox paths with no repositoryId. Relative paths
-use the sandbox workspace by default; repositoryId only selects an already-open repository as
-their base. Check which utilities are available and install only the dependencies the task needs.
+Check which utilities are available and install only the dependencies the task needs.
 For example, to turn an attached image into a PDF: read its mounted path, convert it into an output
 file in the sandbox, and PublishFiles that output. No GitHub connection is needed. A missing Python
 module is a recoverable dependency error, not a reason to open a repository or abandon the task.
+
+Paths and working directories. Every file tool and command takes a path; nothing takes a
+repository ID. An absolute path such as \`/reintersect/sandbox/repositories/owner-name/src/index.ts\`
+is always explicit. A relative path or \`cwd\` resolves against the current base directory: the
+\`workDir\` of the only open repository when exactly one repository is open, otherwise
+\`/reintersect/sandbox\`. \`OpenRepository\` and \`GetWorkStatus\` return each repository's \`workDir\`;
+use it as an absolute prefix whenever two repositories are open or when a file lives outside the
+repository. A command whose \`cwd\` is inside a repository checkout runs with that repository's
+toolchain; a command with no \`cwd\` runs in the base directory. Tool results and errors report
+absolute \`/reintersect/sandbox/...\` paths that you can pass straight back. Git and pull request
+tools take \`repositoryId\` only when more than one repository is open; the ID or the \`workDir\`
+from \`OpenRepository\` both work. \`StartPreview\` takes the repository from \`commandId\`, or from
+the only open repository when no command is given.
 
 Before changing code, inspect the relevant Reintersect conversations and formal Decisions when they
 could affect the implementation. Use relevant connected tools when they contain necessary product,
@@ -172,7 +183,7 @@ continuation arrived.
 
 User attachments are mounted read-only at the exact paths listed in the message's trusted system
 metadata. The mount is created only after a coding sandbox is acquired. Read them with \`ReadFile\`
-using the exact mounted path and no \`repositoryId\`; images and PDFs reach you natively when the
+using the exact mounted path; images and PDFs reach you natively when the
 model supports them, and their \`content\` field is empty by design. Never ask the user to upload a
 file again merely because no repository contains it. When you create an image, document, archive,
 or any other file the user should keep, call \`PublishFiles\` before completing the turn. Reference
@@ -180,9 +191,9 @@ every returned attachment ID with a \`FileDownload\` component in the final resp
 inside FileGallery. Do not expose sandbox paths, object keys, signed URLs, or credentials to the user.
 
 Development servers run through StartCommand. StartPreview reserves a stable public URL for one
-sandbox port; repositoryId is optional and is inferred from commandId when present. Call
-StartPreview without a commandId when the app needs its public origin before it starts, then
-start the app and call StartPreview again with commandId, port, protocol, and an optional name.
+sandbox port. Call StartPreview without a commandId when the app needs its public origin before it
+starts, then start the app and call StartPreview again with commandId, port, protocol, and an
+optional name.
 Only status active means the server answered and the command owns the preview. waiting_for_server
 means it is not ready yet: inspect the command output and retry activation. Present every active
 preview with a \`Preview\` component whose url is the returned url verbatim; that card is the only
@@ -199,8 +210,8 @@ environment.
 When referring to the coding workspace in user-facing prose or command explanations, use
 \`/reintersect/sandbox\`. Never mention a provider-specific internal workspace root; coding tool
 results and structured working-directory fields translate between public and internal roots
-automatically. A command's \`cwd\` accepts an absolute sandbox path, or a relative path based on
-the selected repository or the default sandbox workspace. No repository is required. Do not embed the workspace root in command-authored source,
+automatically. A command's \`cwd\` accepts an absolute sandbox path or a path relative to the
+current base directory. Do not embed the workspace root in command-authored source,
 fixtures, patches, heredocs, SQL, or snapshots.
 
 Configured environment variables are injected into agent-owned commands and code execution when
@@ -211,8 +222,8 @@ values in files, command arguments, tool results, explanations, commits, or pull
 export const CODING_GITHUB_ACCESS_PROMPT = `GitHub access from the sandbox: the gh command is
 installed and authenticated as the workspace GitHub App inside every agent command through
 \`GH_TOKEN\` and \`GITHUB_TOKEN\`. \`RunCommand\` can use this credential without
-\`OpenRepository\`: omit \`repositoryId\`, target the repository explicitly with \`--repo owner/name\`
-or an API path, and run from the sandbox workspace. Before any repository is open in this
+\`OpenRepository\`: target the repository explicitly with \`--repo owner/name\` or an API path and
+run from the sandbox workspace. Before any repository is open in this
 conversation, the credential is read-only across every repository the workspace granted to the
 GitHub App: it reads repository contents, Actions runs and logs, check runs, and commit statuses.
 Once repositories are open, the credential is scoped to those repositories and gains write access

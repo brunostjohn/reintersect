@@ -7,7 +7,7 @@ export const StartPreview = Tool.make("StartPreview", {
   dependencies: CodingToolDependencies,
   parameters: StartPreviewParameters,
   description:
-    "Reserve a stable authenticated preview URL for a sandbox port. repositoryId is optional; with commandId its repository association is inferred unless explicitly supplied. Repositoryless commands are supported. Without commandId returns a reservation: launch the app with StartCommand, then call again with its commandId to verify listener ownership and readiness before activation. Never claim a waiting URL is live. Does not start the app or modify its configuration.",
+    "Reserve a stable authenticated preview URL for a sandbox port. Without commandId it returns a reservation: launch the app with StartCommand, then call again with its commandId to verify listener ownership and readiness before activation. The repository comes from the command, or from the only open repository when no command is given. Never claim a waiting URL is live. Does not start the app or modify its configuration.",
   success: PreviewSummary,
   failure: CodingToolFailure,
 })
@@ -33,7 +33,13 @@ export const ListPreviews = Tool.make("ListPreviews", {
 
 export const StopPreview = Tool.make("StopPreview", {
   dependencies: CodingToolDependencies,
-  parameters: { previewId: Schema.String },
+  parameters: {
+    previewId: Schema.String.pipe(
+      Schema.annotations({
+        description: "Preview ID returned by StartPreview or ListPreviews.",
+      }),
+    ),
+  },
   description:
     "Unpublish a preview immediately, preserving its URL for later reuse. The app continues running; use StopCommand to terminate it.",
   success: PreviewSummary,

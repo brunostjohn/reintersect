@@ -3,16 +3,18 @@ import { Schema } from "effect";
 import {
   CodingToolDependencies,
   CodingToolFailure,
+  CommandCwd,
   CommandParameters,
+  CommandWait,
   ExistingCommandParameters,
 } from "./common";
-import { CommandOutputPage, CommandResult, RepositoryId } from "./schemas";
+import { CommandOutputPage, CommandResult } from "./schemas";
 
 export const RunCommand = Tool.make("RunCommand", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...CommandParameters,
-    waitMilliseconds: Schema.optional(Schema.Int.pipe(Schema.between(250, 120_000))),
+    waitMilliseconds: CommandWait,
   },
   description:
     "Run a command visibly, stream its current output, and wait for completion for a bounded interval. A still-running result continues in the background.",
@@ -43,7 +45,7 @@ export const WaitCommand = Tool.make("WaitCommand", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...ExistingCommandParameters,
-    waitMilliseconds: Schema.optional(Schema.Int.pipe(Schema.between(250, 120_000))),
+    waitMilliseconds: CommandWait,
   },
   description:
     "Wait for more output or completion from an existing command for a bounded interval.",
@@ -73,8 +75,24 @@ export const ReadCommandOutput = Tool.make("ReadCommandOutput", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...ExistingCommandParameters,
-    cursor: Schema.optional(Schema.String.pipe(Schema.maxLength(512))),
-    query: Schema.optional(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1000))),
+    cursor: Schema.optional(
+      Schema.String.pipe(
+        Schema.maxLength(512),
+        Schema.annotations({
+          description:
+            "Opaque continuation cursor from a previous ReadCommandOutput result. Omit to start from the beginning.",
+        }),
+      ),
+    ),
+    query: Schema.optional(
+      Schema.String.pipe(
+        Schema.minLength(1),
+        Schema.maxLength(1000),
+        Schema.annotations({
+          description: "Text to search for in the complete output; returns the surrounding chunk.",
+        }),
+      ),
+    ),
   },
   description:
     "Read another bounded page of a command's complete ordered output. Use the opaque continuation cursor, or search for specific diagnostic text, when the compact command result is insufficient.",
@@ -91,7 +109,12 @@ export const SendCommandInput = Tool.make("SendCommandInput", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...ExistingCommandParameters,
-    input: Schema.String.pipe(Schema.maxLength(100_000)),
+    input: Schema.String.pipe(
+      Schema.maxLength(100_000),
+      Schema.annotations({
+        description: "Text written to the command's stdin, including any trailing newline.",
+      }),
+    ),
   },
   description: "Send stdin to an interactive command.",
   success: CommandResult,
@@ -119,9 +142,17 @@ export const StopCommand = Tool.make("StopCommand", {
 export const RunCode = Tool.make("RunCode", {
   dependencies: CodingToolDependencies,
   parameters: {
-    language: Schema.Literal("python", "typescript", "javascript"),
-    code: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500_000)),
-    repositoryId: Schema.optional(RepositoryId),
+    language: Schema.Literal("python", "typescript", "javascript").pipe(
+      Schema.annotations({ description: "Runtime for the program." }),
+    ),
+    code: Schema.String.pipe(
+      Schema.minLength(1),
+      Schema.maxLength(500_000),
+      Schema.annotations({
+        description: "Complete program source; it runs once from a temporary file.",
+      }),
+    ),
+    cwd: CommandCwd,
   },
   description: "Run a visible ephemeral Python, TypeScript, or JavaScript program in the sandbox.",
   success: CommandResult,

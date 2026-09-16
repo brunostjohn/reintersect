@@ -26,6 +26,7 @@ interface FixtureOptions {
   readonly commandRepositoryId?: string | null;
   readonly commandAvailable?: boolean;
   readonly sessionStartedAt?: number;
+  readonly openRepositoryIds?: ReadonlyArray<string>;
 }
 
 const fixture = (options: FixtureOptions = {}) =>
@@ -51,6 +52,24 @@ const fixture = (options: FixtureOptions = {}) =>
     const repositories = [
       repo,
       { ...repo, id: "other-repository-row", githubRepositoryId: "other-github-repo" },
+    ];
+    const openRepositoryIds = options.openRepositoryIds ?? [repo.id];
+    const openRepositories = repositories.filter(({ id }) => openRepositoryIds.includes(id));
+    const runningCommand = {
+      sandboxId: sandbox.id,
+      vercelSessionId: options.commandSession ?? "session",
+      mode: "Background",
+      state: "Running",
+      sandbox,
+    };
+    const commands = [
+      {
+        ...runningCommand,
+        id: "command",
+        repositoryId:
+          options.commandRepositoryId === undefined ? repo.id : options.commandRepositoryId,
+      },
+      { ...runningCommand, id: "other-command", repositoryId: "other-repository-row" },
     ];
     const wrapper = {
       runtimeSession: Effect.succeed({
@@ -103,37 +122,16 @@ const fixture = (options: FixtureOptions = {}) =>
             Effect.succeed({ ingressSecret: "test-private-gateway-credential" }),
         },
         memberAgentConversationCodingRepository: {
-          findUnique: ({
-            where,
-          }: {
-            where: { sandboxId_githubRepositoryId: { githubRepositoryId: string } };
-          }) =>
-            Effect.succeed(
-              repositories.find(
-                ({ githubRepositoryId }) =>
-                  githubRepositoryId === where.sandboxId_githubRepositoryId.githubRepositoryId,
-              ) ?? null,
-            ),
+          findMany: () => Effect.succeed(openRepositories),
           findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
             Effect.succeed(repositories.find(({ id }) => id === where.id)),
         },
         memberAgentConversationCodingCommand: {
-          findFirst: () =>
+          findFirst: ({ where }: { where: { id: string } }) =>
             Effect.succeed(
               options.commandAvailable === false
                 ? null
-                : {
-                    id: "command",
-                    repositoryId:
-                      options.commandRepositoryId === undefined
-                        ? repo.id
-                        : options.commandRepositoryId,
-                    sandboxId: sandbox.id,
-                    vercelSessionId: options.commandSession ?? "session",
-                    mode: "Background",
-                    state: "Running",
-                    sandbox,
-                  },
+                : (commands.find(({ id }) => id === where.id) ?? null),
             ),
         },
         memberAgentConversationCodingPreview: {
@@ -208,17 +206,15 @@ const fixture = (options: FixtureOptions = {}) =>
     return { layer, stored, invocations, events, sandboxUpdates };
   });
 
-const input = { repositoryId: "github-repo", port: 5173, protocol: "http" as const };
-const sandboxInput = { port: 5173, protocol: "http" as const };
+const input = { port: 5173, protocol: "http" as const };
 
 describe("coding preview tools", () => {
   it.scoped("reserves, activates, lists, and stops a sandbox app without IDs", () =>
     Effect.gen(function* () {
-      const test = yield* fixture({ commandRepositoryId: null });
+      const test = yield* fixture({ commandRepositoryId: null, openRepositoryIds: [] });
       yield* Effect.gen(function* () {
         const options = yield* Schema.decodeUnknown(Schema.Struct(StartPreviewParameters))({
           port: 5173,
-          repositoryId: undefined,
           commandId: undefined,
         });
         expect(options).not.toHaveProperty("repositoryId");
@@ -230,7 +226,6 @@ describe("coding preview tools", () => {
         expect(yield* Ref.get(test.invocations)).toEqual([]);
         const activation = yield* Schema.decodeUnknown(Schema.Struct(StartPreviewParameters))({
           port: 5173,
-          repositoryId: undefined,
           commandId: "command",
         });
         const active = yield* startPreview(activation);
@@ -250,76 +245,64 @@ describe("coding preview tools", () => {
     "infers a command's repository and adopts an unbound reservation, stopped=%s, without changing its URL",
     (stopped) =>
       Effect.gen(function* () {
-        const test = yield* fixture();
+        const test = yield* fixture({ openRepositoryIds: [] });
         yield* Effect.gen(function* () {
-          const reserved = yield* startPreview(sandboxInput);
+          const reserved = yield* startPreview(input);
           if (stopped) yield* stopPreview(reserved.previewId);
-          const active = yield* startPreview({ ...sandboxInput, commandId: "command" });
+          const active = yield* startPreview({ ...input, commandId: "command" });
           expect(active.repositoryId).toBe("github-repo");
           expect(active.status).toBe("active");
           expect(active.url).toBe(reserved.url);
           expect((yield* Ref.get(test.stored))?.repositoryId).toBe("repository-row");
           expect((yield* listPreviews())[0]?.repositoryId).toBe("github-repo");
-          expect(yield* startPreview(sandboxInput).pipe(Effect.flip)).toMatchObject({
+          expect(yield* startPreview(input).pipe(Effect.flip)).toMatchObject({
             code: "PREVIEW_UNAVAILABLE",
           });
         }).pipe(Effect.provide(test.layer));
       }),
   );
 
+  it.scoped("prevents repository-owned preview takeover by another repository's command", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      yield* Effect.gen(function* () {
+        const active = yield* startPreview({ ...input, commandId: "command" });
+        const probes = yield* Ref.get(test.invocations);
+        const error = yield* startPreview({ ...input, commandId: "other-command" }).pipe(
+          Effect.flip,
+        );
+
+        expect(error).toMatchObject({ _tag: "CodingActionableError", code: "PREVIEW_UNAVAILABLE" });
+        expect((yield* Ref.get(test.stored))?.repositoryId).toBe("repository-row");
+        expect((yield* listPreviews())[0]?.url).toBe(active.url);
+        expect(yield* Ref.get(test.invocations)).toEqual(probes);
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
   it.scoped.each([
     {
-      fixture: {},
-      input: { ...input, repositoryId: "other-github-repo", commandId: "command" },
-      expected: { _tag: "CodingActionableError", code: "PREVIEW_UNAVAILABLE" },
+      openRepositoryIds: ["repository-row"],
+      reservedRepositoryId: "github-repo",
+      hostname:
+        /^https:\/\/5173-add-preview-feature-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
     },
     {
-      fixture: { commandRepositoryId: null },
-      input: { ...sandboxInput, repositoryId: "tanstack-sqlite-todos", commandId: "command" },
-      expected: { _tag: "CodingRepositoryNotOpenError" },
+      openRepositoryIds: [],
+      reservedRepositoryId: undefined,
+      hostname:
+        /^https:\/\/5173-sandbox-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
     },
   ])(
-    "rejects an explicit repository that differs from the command or is not open %#",
-    ({ fixture: options, input: parameters, expected }) =>
+    "labels a command-less reservation from the open repositories, activates after readiness, and reuses its URL after unpublishing %#",
+    ({ openRepositoryIds, reservedRepositoryId, hostname }) =>
       Effect.gen(function* () {
-        const test = yield* fixture(options);
-        const error = yield* startPreview(parameters).pipe(Effect.provide(test.layer), Effect.flip);
-        expect(error).toMatchObject(expected);
-        expect(yield* Ref.get(test.stored)).toBeNull();
-        expect(yield* Ref.get(test.invocations)).toEqual([]);
-      }),
-  );
-
-  it.scoped.each([null, "other-repository-row"])(
-    "prevents repository-owned preview takeover by command repository %s",
-    (commandRepositoryId) =>
-      Effect.gen(function* () {
-        const test = yield* fixture({ commandRepositoryId });
-        yield* Effect.gen(function* () {
-          const reserved = yield* startPreview(input);
-          const error = yield* startPreview({ ...sandboxInput, commandId: "command" }).pipe(
-            Effect.flip,
-          );
-          expect(error).toMatchObject({ _tag: "CodingActionableError" });
-          expect((yield* Ref.get(test.stored))?.repositoryId).toBe("repository-row");
-          expect((yield* listPreviews())[0]?.url).toBe(reserved.url);
-          expect(yield* Ref.get(test.invocations)).toEqual([]);
-        }).pipe(Effect.provide(test.layer));
-      }),
-  );
-
-  it.scoped(
-    "reserves without commands, activates after readiness, and reuses its URL after unpublishing",
-    () =>
-      Effect.gen(function* () {
-        const test = yield* fixture();
+        const test = yield* fixture({ openRepositoryIds });
         yield* Effect.gen(function* () {
           const reserved = yield* startPreview(input);
           expect(reserved.status).toBe("waiting_for_server");
-          expect(reserved.repositoryId).toBe("github-repo");
-          expect(reserved.url).toMatch(
-            /^https:\/\/5173-add-preview-feature-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
-          );
+          expect(reserved.repositoryId).toBe(reservedRepositoryId);
+          expect(reserved.url).toMatch(hostname);
           expect(yield* Ref.get(test.invocations)).toEqual([]);
           const active = yield* startPreview({ ...input, commandId: "command" });
           expect(active.status).toBe("active");

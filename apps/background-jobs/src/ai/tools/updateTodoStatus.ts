@@ -19,7 +19,9 @@ export const UpdateTodoStatus = Tool.make("UpdateTodoStatus", {
   description:
     "Change the status of one existing todo without resending the whole list. Use it to reopen a completed item as pending or in_progress, or to switch which item is in_progress. Exactly one item stays in_progress: starting an item demotes the previous active item to pending, and completing or reopening the active item promotes the next pending one. To finish the active item, MarkTodoDone is the shorter call.",
   parameters: {
-    id: EntityId.pipe(Schema.annotations({ description: "The id of the todo to update." })),
+    id: Schema.propertySignature(EntityId).annotations({
+      description: "The id of the todo to update, as sent to SetTodos or returned by AddTodo.",
+    }),
     status: TodoStatus.pipe(
       Schema.annotations({ description: "The status the todo should have from now on." }),
     ),

@@ -1,9 +1,15 @@
 import type { Tool } from "@effect/ai";
 import type { CreateFile, DeleteFile, EditFile, ListFiles, ReadFile, SearchFiles } from "./tools";
+import { posix } from "node:path";
 import { Effect, Either } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { suggestSimilarPaths } from "#services/codingWorkspaceFiles";
-import { environmentFailure, hash, shellQuote } from "#services/codingWorkspaceHelpers";
+import { suggestSimilarDisplayPaths } from "#services/codingWorkspaceFiles";
+import {
+  environmentFailure,
+  hash,
+  shellQuote,
+  visibleRuntimeText,
+} from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
 import { isAttachmentMountPath } from "./common";
 import { type EditPlanFailure, planEdits } from "./editPlan";
@@ -53,10 +59,7 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
   input: Tool.Parameters<typeof ListFiles>,
 ) {
   const workspace = yield* CodingWorkspace;
-  const located = yield* workspace.filePath({
-    repositoryId: input.repositoryId,
-    path: input.path ?? ".",
-  });
+  const located = yield* workspace.filePath({ path: input.path ?? "." });
   const listing = yield* located.sandbox
     .listFiles({
       path: located.absolute,
@@ -70,16 +73,12 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
     .pipe(
       Effect.catchTags({
         VercelSandboxFileNotFoundError: () =>
-          suggestSimilarPaths({
-            sandbox: located.sandbox,
-            localPath: located.root,
-            relative: located.relative,
-          }).pipe(
+          suggestSimilarDisplayPaths(located).pipe(
             Effect.flatMap((similarPaths) =>
               Effect.fail(
                 new CodingActionableError({
                   code: "PATH_NOT_FOUND",
-                  path: input.path ?? ".",
+                  path: located.display,
                   message: "The requested path was not found.",
                   similarPaths,
                   suggestedRecovery: "List the nearest existing directory.",
@@ -91,7 +90,7 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
           Effect.fail(
             new CodingActionableError({
               code: "NOT_A_DIRECTORY",
-              path: input.path ?? ".",
+              path: located.display,
               message: "The requested path is not a directory.",
               suggestedRecovery: "Read the file or list its parent directory instead.",
             }),
@@ -100,22 +99,21 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
           Effect.fail(
             new CodingActionableError({
               code: "PERMISSION_DENIED",
-              path: input.path ?? ".",
+              path: located.display,
               message: "The directory couldn't be opened.",
-              suggestedRecovery: "Choose an accessible repository path.",
+              suggestedRecovery: "Choose an accessible sandbox path.",
             }),
           ),
       }),
     );
 
   return {
-    path: located.relative,
+    path: located.display,
     entries: listing.entries.map((entry) => {
       const entryPath = entry.path ?? entry.name;
-      const path =
-        !located.relative.startsWith("/") && entryPath.startsWith(`${located.root}/`)
-          ? entryPath.slice(located.root.length + 1)
-          : entryPath;
+      const path = entryPath.startsWith(`${located.absolute}/`)
+        ? entryPath.slice(located.absolute.length + 1)
+        : visibleRuntimeText(entryPath);
       return {
         path,
         kind: listedFileKind(entry),
@@ -202,7 +200,7 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
 
   if (nativeMediaType !== undefined) {
     return {
-      path: located.relative,
+      path: located.display,
       content: "",
       hash: hash(located.canonical),
       totalLines: 0,
@@ -214,7 +212,7 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
   if (textMediaType === undefined) {
     return yield* new CodingActionableError({
       code: "UNSUPPORTED_MEDIA",
-      path: input.path,
+      path: located.display,
       message: "That attached file isn't text, an image, or a PDF.",
       suggestedRecovery: "Inspect the file with a shell command instead.",
     });
@@ -230,14 +228,14 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
 
   const content = yield* located.sandbox.readFile({ path: located.absolute }).pipe(
     Effect.catchTag("VercelSandboxFileNotFoundError", () =>
-      Effect.fail(attachmentNotFound(located.relative)),
+      Effect.fail(attachmentNotFound(located.display)),
     ),
     environmentFailure("read an attachment"),
   );
 
   return {
     ...readFileResult({
-      path: located.relative,
+      path: located.display,
       content,
       hash: hash(content),
       startLine: input.startLine,
@@ -261,7 +259,7 @@ export const ReadFileLive = Effect.fn("ai.ReadFileLive")(function* (
   const file = yield* workspace.readFile(input);
 
   return readFileResult({
-    path: file.relative,
+    path: file.display,
     content: file.content,
     hash: file.hash,
     startLine: input.startLine,
@@ -273,10 +271,7 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
   input: Tool.Parameters<typeof SearchFiles>,
 ) {
   const workspace = yield* CodingWorkspace;
-  const located = yield* workspace.filePath({
-    repositoryId: input.repositoryId,
-    path: input.path ?? ".",
-  });
+  const located = yield* workspace.filePath({ path: input.path ?? "." });
   const path = located.relative;
   const glob = input.glob === undefined ? "" : ` --glob ${shellQuote(input.glob)}`;
   const exclusions =
@@ -318,17 +313,11 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
   if (result.exitCode > 1 && result.exitCode !== 141) {
     const code = searchPathErrorCode(result.output);
     const similarPaths =
-      code === "PATH_NOT_FOUND"
-        ? yield* suggestSimilarPaths({
-            sandbox: located.sandbox,
-            localPath: located.root,
-            relative: path,
-          })
-        : undefined;
+      code === "PATH_NOT_FOUND" ? yield* suggestSimilarDisplayPaths(located) : undefined;
 
     return yield* new CodingActionableError({
       code,
-      path,
+      path: located.display,
       message: "The search path couldn't be read.",
       similarPaths,
       suggestedRecovery: "List the nearest existing directory and correct the search path.",
@@ -340,8 +329,15 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
     .filter(Boolean)
     .flatMap((line) => {
       const match = /^(.+?):(\d+):(.*)$/.exec(line);
+      if (match === null) return [];
 
-      return match === null ? [] : [{ path: match[1], line: Number(match[2]), text: match[3] }];
+      return [
+        {
+          path: visibleRuntimeText(posix.resolve(located.root, match[1])),
+          line: Number(match[2]),
+          text: match[3],
+        },
+      ];
     });
 
   return {
@@ -402,11 +398,13 @@ export const EditFileLive = Effect.fn("ai.EditFileLive")(function* (
   const current = yield* workspace.readFile(input);
   const planned = planEdits(current.content, input.edits);
   if (Either.isLeft(planned)) {
-    return yield* editPlanFailure(planned.left, { path: input.path, currentHash: current.hash });
+    return yield* editPlanFailure(planned.left, {
+      path: current.display,
+      currentHash: current.hash,
+    });
   }
 
   return yield* workspace.writeFile({
-    repositoryId: input.repositoryId,
     path: input.path,
     expectedHash: input.expectedHash,
     operation: "edit",

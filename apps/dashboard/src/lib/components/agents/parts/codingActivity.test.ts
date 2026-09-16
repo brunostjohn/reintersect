@@ -165,6 +165,24 @@ describe("coding activity", () => {
     );
   });
 
+  it("drops the sandbox root from absolute tool paths", () => {
+    expect(displayPath("/reintersect/sandbox/repositories/acme-widget/src/index.ts")).toBe(
+      "src/index.ts",
+    );
+    expect(displayPath("/reintersect/sandbox/tanstack-todos/package.json")).toBe(
+      "tanstack-todos/package.json",
+    );
+    expect(displayPath("/reintersect/sandbox")).toBe("/reintersect/sandbox");
+    expect(displayPath("/reintersect/sandbox/repositories/acme-widget")).toBe(
+      "/reintersect/sandbox/repositories/acme-widget",
+    );
+    expect(
+      displayPath(
+        "/mnt/reintersect-attachments/nk7q2m0lb8xw4c1jd93hfz6v/tz9wq3k1m7x5c0bd82jvhr4n-notes.md",
+      ),
+    ).toBe("notes.md");
+  });
+
   it("names the publish step by the files it delivered", () => {
     const publishing = codingPart({
       type: "tool-PublishFiles",
@@ -212,6 +230,22 @@ describe("coding activity", () => {
 
     expect(getCodingActivityLabel(notOpen)).toBe(
       "Couldn't publish the files. That repository isn't open.",
+    );
+  });
+
+  it("explains a Git status that did not say which repository it meant", () => {
+    const ambiguous = codingPart({
+      type: "tool-GitStatus",
+      state: "output-error",
+      toolCallId: "status-ambiguous",
+      errorText: structuredError({
+        code: "REPOSITORY_AMBIGUOUS",
+        message: "Several repositories are open.",
+      }),
+    });
+
+    expect(getCodingActivityLabel(ambiguous)).toBe(
+      "Couldn't check Git status. Several repositories are open.",
     );
   });
 

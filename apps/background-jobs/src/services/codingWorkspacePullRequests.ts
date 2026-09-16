@@ -6,7 +6,7 @@ import { Effect, Option } from "effect";
 import { CodingActionableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";
 import { storedPullRequestState } from "./codingWorkspaceHelpers";
-import { repository } from "./codingWorkspaceRepositories";
+import { repository } from "./codingWorkspaceRepositoryResolution";
 
 interface CheckPullRequestOptions extends RepositoryOptions {
   readonly pullRequestNumber?: number;
@@ -38,7 +38,7 @@ export const checkPullRequest = Effect.fn("codingWorkspace.checkPullRequest")(fu
   });
   const status = yield* github.readPullRequest({
     orgId: currentUser.orgId,
-    repositoryId: options.repositoryId,
+    repositoryId: opened.repo.githubRepositoryId,
     pullRequestNumber,
   });
   const ownPullRequest = opened.repo.pullRequestNumber === status.number;
@@ -64,7 +64,10 @@ export const checkPullRequest = Effect.fn("codingWorkspace.checkPullRequest")(fu
     .pipe(
       Effect.catchTag("PrismaConnectionError", () =>
         Effect.logWarning("Could not store the pull request state").pipe(
-          Effect.annotateLogs({ repositoryId: options.repositoryId, pullRequestNumber }),
+          Effect.annotateLogs({
+            repositoryId: opened.repo.githubRepositoryId,
+            pullRequestNumber,
+          }),
         ),
       ),
       Effect.when(() => ownPullRequest),

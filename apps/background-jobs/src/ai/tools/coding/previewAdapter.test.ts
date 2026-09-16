@@ -41,26 +41,24 @@ const fixture = Effect.gen(function* () {
 });
 
 describe("StartPreview AI adapter and registered handler", () => {
-  it.effect("normalizes absent optional IDs and keeps present ones", () =>
+  it.effect("normalizes a missing, blank, or padded commandId and keeps a real one", () =>
     Effect.gen(function* () {
       const { startPreview, tool } = yield* fixture;
       const schema = asSchema(tool.inputSchema);
       const jsonSchema = yield* Effect.promise(async () => schema.jsonSchema);
 
-      expect(jsonSchema.required).not.toContain("repositoryId");
+      expect(Object.keys(jsonSchema.properties ?? {})).not.toContain("repositoryId");
       expect(jsonSchema.required).not.toContain("commandId");
 
       const reserved = { port: 3000, protocol: "http" } as const;
       const cases = [
         { input: { port: 3000 }, expected: reserved },
-        { input: { port: 3000, repositoryId: null, commandId: " \t\n " }, expected: reserved },
+        { input: { port: 3000, commandId: null }, expected: reserved },
+        { input: { port: 3000, commandId: "" }, expected: reserved },
+        { input: { port: 3000, commandId: " \t\n " }, expected: reserved },
         {
-          input: { port: 3000, repositoryId: "", commandId: "command-1" },
+          input: { port: 3000, commandId: "  command-1  " },
           expected: { ...reserved, commandId: "command-1" },
-        },
-        {
-          input: { port: 3000, repositoryId: "repository-1", commandId: "command-1" },
-          expected: { ...reserved, repositoryId: "repository-1", commandId: "command-1" },
         },
       ] as const;
 

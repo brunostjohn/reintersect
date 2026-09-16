@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
@@ -6,8 +7,11 @@ import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
 import { PublishFilesLive } from "./handlers";
 
+const REPOSITORY_WORK_DIR = "/vercel/sandbox/repositories/acme-widget";
+
 const fixture = (byteSize = 4) => {
-  const paths: Array<{ path: string; repositoryId?: string }> = [];
+  const paths: Array<{ path: string }> = [];
+  const reads: Array<string> = [];
   const uploaded: Array<{ key: string; file: Uint8Array }> = [];
   const events: Array<{ name: string; properties: unknown }> = [];
   const attachments: Array<{ data: Record<string, unknown> }> = [];
@@ -19,14 +23,19 @@ const fixture = (byteSize = 4) => {
       assistantMessageId: replyMessageId,
     }),
     Layer.succeed(CodingWorkspace, {
-      filePath: (input: { path: string; repositoryId?: string }) =>
+      filePath: (input: { path: string }) =>
         Effect.sync(() => {
           paths.push(input);
           return {
-            absolute: input.path,
+            absolute: posix.resolve(REPOSITORY_WORK_DIR, input.path),
             sandbox: {
               executeCommand: () => Effect.succeed({ exitCode: 0, stdout: String(byteSize) }),
-              readBinaryFile: () => Effect.succeed(new Uint8Array([37, 80, 68, 70])),
+              readBinaryFile: ({ path }: { path: string }) =>
+                Effect.sync(() => {
+                  reads.push(path);
+
+                  return new Uint8Array([37, 80, 68, 70]);
+                }),
             },
           };
         }),
@@ -59,7 +68,7 @@ const fixture = (byteSize = 4) => {
       }),
     } as unknown as AnalyticsService),
   );
-  return { layer, paths, uploaded, events, attachments, replyMessageId };
+  return { layer, paths, reads, uploaded, events, attachments, replyMessageId };
 };
 
 describe("PublishFiles", () => {
@@ -69,7 +78,7 @@ describe("PublishFiles", () => {
       const test = fixture();
       return Effect.gen(function* () {
         const result = yield* PublishFilesLive({ paths: ["/tmp/result.pdf"] });
-        expect(test.paths).toEqual([{ path: "/tmp/result.pdf", repositoryId: undefined }]);
+        expect(test.paths).toEqual([{ path: "/tmp/result.pdf" }]);
         expect(result.files[0]).toMatchObject({
           fileName: "result.pdf",
           mimeType: "application/pdf",
@@ -91,6 +100,17 @@ describe("PublishFiles", () => {
       expect(test.uploaded[0]?.key).toMatch(/^org\/conversation\/segment-2\//);
       expect(test.attachments[0]?.data).toMatchObject({ assistantMessageId: "segment-2" });
       expect(test.events[0]?.properties).toMatchObject({ assistant_message_id: "segment-2" });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("publishes a relative path from inside the only open repository", () => {
+    const test = fixture();
+    return Effect.gen(function* () {
+      const result = yield* PublishFilesLive({ paths: ["report.pdf"] });
+
+      expect(test.paths).toEqual([{ path: "report.pdf" }]);
+      expect(test.reads).toEqual([`${REPOSITORY_WORK_DIR}/report.pdf`]);
+      expect(result.files[0]).toMatchObject({ fileName: "report.pdf" });
     }).pipe(Effect.provide(test.layer));
   });
 

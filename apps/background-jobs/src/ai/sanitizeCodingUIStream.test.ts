@@ -9,7 +9,7 @@ type UIChunk = InferUIMessageChunk<AgentUIMessage>;
 const collect = (chunks: ReadonlyArray<UIChunk>, sensitiveValues: ReadonlyArray<string> = []) =>
   sanitizeCodingUIStream(
     Stream.fromIterable(chunks),
-    new Set(["CreateFile", "RunCommand"]),
+    new Set(["CreateFile", "RunCommand", "RunCode", "PublishFiles"]),
     sensitiveValues,
   )
     .pipe(Stream.runCollect, Effect.runPromise)
@@ -150,6 +150,32 @@ describe("sanitizeCodingUIStream", () => {
     expect(chunks[1]).toMatchObject({
       input: { content: 'export const root = "/vercel/sandbox";' },
     });
+  });
+
+  it("aliases the sandbox paths every runtime tool accepts", async () => {
+    const chunks = await collect([
+      {
+        type: "tool-input-available",
+        toolCallId: "code-1",
+        toolName: "RunCode",
+        input: {
+          language: "python",
+          code: "print(1)",
+          cwd: "/vercel/sandbox/repositories/example",
+        },
+      },
+      {
+        type: "tool-input-available",
+        toolCallId: "publish-1",
+        toolName: "PublishFiles",
+        input: { paths: ["/vercel/sandbox/report.pdf"] },
+      },
+    ]);
+
+    expect(chunks[0]).toMatchObject({
+      input: { cwd: "/reintersect/sandbox/repositories/example" },
+    });
+    expect(chunks[1]).toMatchObject({ input: { paths: ["/reintersect/sandbox/report.pdf"] } });
   });
 
   it("masks command environment values when input validation fails", async () => {

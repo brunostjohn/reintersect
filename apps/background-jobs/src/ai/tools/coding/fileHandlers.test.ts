@@ -1,13 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
-import { ListFilesLive, SearchFilesLive } from "./fileHandlers";
+import { ListFilesLive, ReadFileLive, SearchFilesLive } from "./fileHandlers";
 
 const callerLayer = Layer.mergeAll(
   Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
@@ -47,7 +47,8 @@ const workspaceLayer = (directory: string) =>
       Effect.succeed({
         root: directory,
         relative: path,
-        absolute: join(directory, path),
+        absolute: resolve(directory, path),
+        display: resolve(directory, path),
         sandbox: {
           executeCommand: ({ command }: { command: string }) =>
             Effect.sync(() => {
@@ -80,7 +81,7 @@ describe("SearchFilesLive", () => {
       ]);
     }),
   );
-  it.scoped("searches a non-Git workspace without a repository id", () =>
+  it.scoped("searches a non-Git workspace and returns absolute match paths", () =>
     Effect.gen(function* () {
       const directory = yield* fixture;
       rmSync(join(directory, ".git"), { recursive: true });
@@ -90,25 +91,25 @@ describe("SearchFilesLive", () => {
       const result = yield* SearchFilesLive({ path: ".", query: "needle" }).pipe(
         Effect.provide(workspaceLayer(plain)),
       );
-      expect(result.matches.map(({ path }) => path)).toEqual(["./notes.txt"]);
+      expect(result.matches.map(({ path }) => path)).toEqual([join(plain, "notes.txt")]);
     }),
   );
   it.scoped("keeps ignores and negations when an ignored path is requested explicitly", () =>
     Effect.gen(function* () {
       const directory = yield* fixture;
       const result = yield* SearchFilesLive({
-        repositoryId: "repo",
         query: "needle",
         path: "generated",
         glob: "*",
       }).pipe(Effect.provide(workspaceLayer(directory)));
       const ignoredFile = yield* SearchFilesLive({
-        repositoryId: "repo",
         query: "needle",
         path: "generated/ignored.ts",
       }).pipe(Effect.provide(workspaceLayer(directory)));
 
-      expect(result.matches.map(({ path }) => path)).toEqual(["generated/keep.ts"]);
+      expect(result.matches.map(({ path }) => path)).toEqual([
+        join(directory, "generated/keep.ts"),
+      ]);
       expect(ignoredFile.matches).toEqual([]);
     }),
   );
@@ -116,37 +117,31 @@ describe("SearchFilesLive", () => {
   it.scoped("preserves ripgrep brace and negative glob semantics", () =>
     Effect.gen(function* () {
       const directory = yield* fixture;
-      const braces = yield* SearchFilesLive({
-        repositoryId: "repo",
-        query: "needle",
-        glob: "*.{ts,tsx}",
-      }).pipe(Effect.provide(workspaceLayer(directory)));
-      const negative = yield* SearchFilesLive({
-        repositoryId: "repo",
-        query: "needle",
-        glob: "!*.ts",
-      }).pipe(Effect.provide(workspaceLayer(directory)));
+      const braces = yield* SearchFilesLive({ query: "needle", glob: "*.{ts,tsx}" }).pipe(
+        Effect.provide(workspaceLayer(directory)),
+      );
+      const negative = yield* SearchFilesLive({ query: "needle", glob: "!*.ts" }).pipe(
+        Effect.provide(workspaceLayer(directory)),
+      );
 
       expect(braces.matches.map(({ path }) => path).sort()).toEqual([
-        "./generated/keep.ts",
-        "./src/visible.ts",
+        join(directory, "generated/keep.ts"),
+        join(directory, "src/visible.ts"),
       ]);
-      expect(negative.matches.map(({ path }) => path)).toEqual(["./AGENTS.md"]);
+      expect(negative.matches.map(({ path }) => path)).toEqual([join(directory, "AGENTS.md")]);
     }),
   );
   it.scoped("honors root and nested ignores and negations even with an explicit wildcard", () =>
     Effect.gen(function* () {
       const directory = yield* fixture;
-      const result = yield* SearchFilesLive({
-        repositoryId: "repo",
-        query: "needle",
-        glob: "*",
-      }).pipe(Effect.provide(workspaceLayer(directory)));
+      const result = yield* SearchFilesLive({ query: "needle", glob: "*" }).pipe(
+        Effect.provide(workspaceLayer(directory)),
+      );
 
       expect(result.matches.map(({ path }) => path).sort()).toEqual([
-        "./AGENTS.md",
-        "./generated/keep.ts",
-        "./src/visible.ts",
+        join(directory, "AGENTS.md"),
+        join(directory, "generated/keep.ts"),
+        join(directory, "src/visible.ts"),
       ]);
       expect(result.truncated).toBe(false);
     }),
@@ -156,7 +151,6 @@ describe("SearchFilesLive", () => {
     Effect.gen(function* () {
       const directory = yield* fixture;
       const result = yield* SearchFilesLive({
-        repositoryId: "repo",
         path: "node_modules",
         query: "needle",
         glob: "*.map",
@@ -164,7 +158,7 @@ describe("SearchFilesLive", () => {
       }).pipe(Effect.provide(workspaceLayer(directory)));
 
       expect(result.matches).toHaveLength(1);
-      expect(result.matches[0]?.path).toBe("node_modules/huge.js.map");
+      expect(result.matches[0]?.path).toBe(join(directory, "node_modules/huge.js.map"));
       expect(result.matches[0]?.text.length).toBeLessThan(1000);
       expect(result.truncated).toBe(true);
     }),
@@ -174,11 +168,9 @@ describe("SearchFilesLive", () => {
     Effect.gen(function* () {
       const directory = yield* fixture;
       writeFileSync(join(directory, "many.ts"), `needle ${"x".repeat(450)}\n`.repeat(200));
-      const result = yield* SearchFilesLive({
-        repositoryId: "repo",
-        query: "needle",
-        limit: 200,
-      }).pipe(Effect.provide(workspaceLayer(directory)));
+      const result = yield* SearchFilesLive({ query: "needle", limit: 200 }).pipe(
+        Effect.provide(workspaceLayer(directory)),
+      );
 
       expect(JSON.stringify(result).length).toBeLessThan(40_000);
       expect(result.truncated).toBe(true);
@@ -187,13 +179,57 @@ describe("SearchFilesLive", () => {
 });
 
 describe("ListFilesLive", () => {
-  it.scoped("preserves absolute entry paths outside a repository", () =>
+  it.scoped("returns a display directory with entries relative to it", () =>
+    Effect.gen(function* () {
+      const layer = Layer.succeed(CodingWorkspace, {
+        filePath: () =>
+          Effect.succeed({
+            relative: "src",
+            absolute: "/vercel/sandbox/repositories/acme-widget/src",
+            display: "/reintersect/sandbox/repositories/acme-widget/src",
+            root: "/vercel/sandbox/repositories/acme-widget",
+            sandbox: {
+              listFiles: () =>
+                Effect.succeed({
+                  entries: [
+                    {
+                      path: "/vercel/sandbox/repositories/acme-widget/src/nested/index.ts",
+                      name: "index.ts",
+                      isDirectory: false,
+                      isSymbolicLink: false,
+                      size: 123,
+                    },
+                    {
+                      path: "/vercel/sandbox/repositories/acme-widget/README.md",
+                      name: "README.md",
+                      isDirectory: false,
+                      isSymbolicLink: false,
+                      size: 12,
+                    },
+                  ],
+                  truncated: false,
+                }),
+            },
+          }),
+      } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
+      const result = yield* ListFilesLive({ path: "src" }).pipe(Effect.provide(layer));
+
+      expect(result.path).toBe("/reintersect/sandbox/repositories/acme-widget/src");
+      expect(result.entries.map(({ path }) => path)).toEqual([
+        "nested/index.ts",
+        "/reintersect/sandbox/repositories/acme-widget/README.md",
+      ]);
+    }),
+  );
+
+  it.scoped("relativizes entries of a directory outside the sandbox workspace", () =>
     Effect.gen(function* () {
       const layer = Layer.succeed(CodingWorkspace, {
         filePath: () =>
           Effect.succeed({
             relative: "/tmp/results",
             absolute: "/tmp/results",
+            display: "/tmp/results",
             root: "/vercel/sandbox",
             sandbox: {
               listFiles: () =>
@@ -214,7 +250,7 @@ describe("ListFilesLive", () => {
       } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
       const result = yield* ListFilesLive({ path: "/tmp/results" }).pipe(Effect.provide(layer));
 
-      expect(result.entries[0]?.path).toBe("/tmp/results/nested/output.pdf");
+      expect(result.entries[0]?.path).toBe("nested/output.pdf");
     }),
   );
 
@@ -225,8 +261,9 @@ describe("ListFilesLive", () => {
         filePath: () =>
           Effect.succeed({
             relative: ".",
-            absolute: "/repo",
-            root: "/repo",
+            absolute: "/vercel/sandbox",
+            display: "/reintersect/sandbox",
+            root: "/vercel/sandbox",
             sandbox: {
               listFiles: (options: (typeof calls)[number]) =>
                 Effect.sync(() => {
@@ -237,14 +274,31 @@ describe("ListFilesLive", () => {
           }),
       } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
 
-      yield* ListFilesLive({ repositoryId: "repo" }).pipe(Effect.provide(layer));
-      yield* ListFilesLive({ repositoryId: "repo", includeIgnored: true }).pipe(
-        Effect.provide(layer),
-      );
+      yield* ListFilesLive({}).pipe(Effect.provide(layer));
+      yield* ListFilesLive({ includeIgnored: true }).pipe(Effect.provide(layer));
       expect(calls[0]?.respectGitIgnore).toBe(true);
       expect(calls[0]?.prune).toContain("node_modules");
       expect(calls[1]?.respectGitIgnore).toBe(false);
       expect(calls[1]?.prune).toEqual([]);
+    }),
+  );
+});
+
+describe("ReadFileLive", () => {
+  it.scoped("returns the display path of the file it read", () =>
+    Effect.gen(function* () {
+      const layer = Layer.succeed(CodingWorkspace, {
+        readFile: () =>
+          Effect.succeed({
+            content: "const a = 1;\n",
+            display: "/reintersect/sandbox/repositories/acme-widget/src/index.ts",
+            hash: "hash-1",
+          }),
+      } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
+      const result = yield* ReadFileLive({ path: "src/index.ts" }).pipe(Effect.provide(layer));
+
+      expect(result.path).toBe("/reintersect/sandbox/repositories/acme-widget/src/index.ts");
+      expect(result.hash).toBe("hash-1");
     }),
   );
 });

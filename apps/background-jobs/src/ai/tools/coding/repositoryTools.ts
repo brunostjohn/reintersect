@@ -1,12 +1,13 @@
 import { Tool } from "@effect/ai";
 import { Schema } from "effect";
+import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
-  CodingToolDependencies,
-  CodingToolFailure,
-  OptionalRepositoryInput,
-  RepositoryInput,
-} from "./common";
-import { OpenedRepository, RepositoryPath, RepositorySummary, WorkStatusResult } from "./schemas";
+  OpenedRepository,
+  RepositorySummary,
+  SANDBOX_PATH_DESCRIPTION,
+  SandboxPath,
+  WorkStatusResult,
+} from "./schemas";
 
 export const ListRepositories = Tool.make("ListRepositories", {
   dependencies: CodingToolDependencies,
@@ -78,8 +79,9 @@ export const ListFiles = Tool.make("ListFiles", {
         }),
       ),
     ),
-    ...OptionalRepositoryInput,
-    path: Schema.optional(RepositoryPath),
+    path: Schema.optional(SandboxPath).annotations({
+      description: `${SANDBOX_PATH_DESCRIPTION} Omit to list the base directory.`,
+    }),
     depth: Schema.optional(
       Schema.Int.pipe(
         Schema.between(1, 8),
@@ -89,7 +91,13 @@ export const ListFiles = Tool.make("ListFiles", {
       ),
     ),
     include: Schema.optional(
-      Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256))).pipe(
+      Schema.Array(
+        Schema.String.pipe(
+          Schema.minLength(1),
+          Schema.maxLength(256),
+          Schema.annotations({ description: "Shell glob relative to path." }),
+        ),
+      ).pipe(
         Schema.maxItems(20),
         Schema.annotations({
           description:
@@ -98,7 +106,13 @@ export const ListFiles = Tool.make("ListFiles", {
       ),
     ),
     exclude: Schema.optional(
-      Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256))).pipe(
+      Schema.Array(
+        Schema.String.pipe(
+          Schema.minLength(1),
+          Schema.maxLength(256),
+          Schema.annotations({ description: "Shell glob relative to path." }),
+        ),
+      ).pipe(
         Schema.maxItems(20),
         Schema.annotations({
           description:
@@ -116,12 +130,16 @@ export const ListFiles = Tool.make("ListFiles", {
     ),
   },
   description:
-    "List sandbox files without reading their contents. No repository is required. Respects Git ignore rules where available and skips dependency/build/cache directories by default. Set includeIgnored: true for this call to intentionally inspect ignored files or node_modules.",
+    "List sandbox files without reading their contents. Respects Git ignore rules where available and skips dependency/build/cache directories by default. Set includeIgnored: true for this call to intentionally inspect ignored files or node_modules.",
   success: Schema.Struct({
-    path: Schema.String,
+    path: Schema.String.pipe(
+      Schema.annotations({
+        description: "Absolute /reintersect/sandbox/... path of the listed directory.",
+      }),
+    ),
     entries: Schema.Array(
       Schema.Struct({
-        path: Schema.String,
+        path: Schema.String.pipe(Schema.annotations({ description: "Relative to path." })),
         kind: Schema.Literal("file", "directory", "symlink"),
         size: Schema.optional(Schema.NonNegativeInt),
       }),
@@ -139,15 +157,31 @@ export const ListFiles = Tool.make("ListFiles", {
 export const ReadFile = Tool.make("ReadFile", {
   dependencies: CodingToolDependencies,
   parameters: {
-    ...OptionalRepositoryInput,
-    path: RepositoryPath,
-    startLine: Schema.optional(Schema.Positive.pipe(Schema.int())),
-    endLine: Schema.optional(Schema.Positive.pipe(Schema.int())),
+    path: SandboxPath,
+    startLine: Schema.optional(
+      Schema.Positive.pipe(
+        Schema.int(),
+        Schema.annotations({
+          description:
+            "First line to return, 1-based and inclusive. Omit both to read the whole file.",
+        }),
+      ),
+    ),
+    endLine: Schema.optional(
+      Schema.Positive.pipe(
+        Schema.int(),
+        Schema.annotations({ description: "Last line to return, inclusive." }),
+      ),
+    ),
   },
   description:
-    "Read a sandbox file or a bounded inclusive text line range. Absolute paths, including mounted attachments, require no repository. Images and PDFs come back as native content when the model accepts them, with an empty content field.",
+    "Read a sandbox file or a bounded inclusive line range. Mounted attachments use their exact mounted path. Images and PDFs come back as native content when the model accepts them, with an empty content field.",
   success: Schema.Struct({
-    path: Schema.String,
+    path: Schema.String.pipe(
+      Schema.annotations({
+        description: "Absolute path of the file; pass it back to any file tool.",
+      }),
+    ),
     content: Schema.String,
     hash: Schema.String,
     totalLines: Schema.NonNegativeInt,
@@ -166,18 +200,17 @@ export const ReadFile = Tool.make("ReadFile", {
 export const PublishFiles = Tool.make("PublishFiles", {
   dependencies: CodingToolDependencies,
   parameters: {
-    ...OptionalRepositoryInput,
-    paths: Schema.Array(RepositoryPath).pipe(
+    paths: Schema.Array(SandboxPath).pipe(
       Schema.minItems(1),
       Schema.maxItems(20),
       Schema.annotations({
         description:
-          "Sandbox files to publish: absolute paths such as /reintersect/sandbox/report.pdf, or paths relative to the sandbox workspace. A relative path resolves from a repository root only when repositoryId names an open repository.",
+          "Sandbox files to publish, absolute /reintersect/sandbox/... paths or paths relative to the current base directory.",
       }),
     ),
   },
   description:
-    "Publish completed sandbox files into this conversation so the user can download them. No repository, GitHub connection, or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery.",
+    "Publish completed sandbox files into this conversation so the user can download them. No GitHub connection or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery.",
   success: Schema.Struct({
     files: Schema.Array(
       Schema.Struct({
@@ -207,17 +240,40 @@ export const SearchFiles = Tool.make("SearchFiles", {
         }),
       ),
     ),
-    ...OptionalRepositoryInput,
-    query: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
-    path: Schema.optional(RepositoryPath),
-    glob: Schema.optional(Schema.String.pipe(Schema.maxLength(256))),
-    limit: Schema.optional(Schema.Int.pipe(Schema.between(1, 200))),
+    query: Schema.String.pipe(
+      Schema.minLength(1),
+      Schema.maxLength(500),
+      Schema.annotations({ description: "Ripgrep regular expression." }),
+    ),
+    path: Schema.optional(SandboxPath).annotations({
+      description: `${SANDBOX_PATH_DESCRIPTION} Omit to search the base directory.`,
+    }),
+    glob: Schema.optional(
+      Schema.String.pipe(
+        Schema.maxLength(256),
+        Schema.annotations({
+          description: "Ripgrep glob such as *.ts or src/**; ignore rules still apply.",
+        }),
+      ),
+    ),
+    limit: Schema.optional(
+      Schema.Int.pipe(
+        Schema.between(1, 200),
+        Schema.annotations({ description: "Maximum matching lines, default 100." }),
+      ),
+    ),
   },
   description:
-    "Search sandbox text with ripgrep and return matching lines with exact paths. No repository is required. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
+    "Search sandbox text with ripgrep and return matching lines with exact paths. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
   success: Schema.Struct({
     matches: Schema.Array(
-      Schema.Struct({ path: Schema.String, line: Schema.Positive, text: Schema.String }),
+      Schema.Struct({
+        path: Schema.String.pipe(
+          Schema.annotations({ description: "Absolute path of the matching file." }),
+        ),
+        line: Schema.Positive,
+        text: Schema.String,
+      }),
     ),
     truncated: Schema.Boolean,
   }),

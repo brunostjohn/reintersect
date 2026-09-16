@@ -1,7 +1,7 @@
 import { Tool } from "@effect/ai";
 import { Schema } from "effect";
-import { CodingToolDependencies, CodingToolFailure, OptionalRepositoryInput } from "./common";
-import { FileMutationResult, RepositoryPath } from "./schemas";
+import { CodingToolDependencies, CodingToolFailure } from "./common";
+import { FileMutationResult, SandboxPath } from "./schemas";
 
 const EditOperation = Schema.Struct({
   oldText: Schema.String.pipe(
@@ -10,14 +10,15 @@ const EditOperation = Schema.Struct({
       description: "Exact text to replace. It must occur exactly once in the file as last read.",
     }),
   ),
-  newText: Schema.String,
-});
+  newText: Schema.String.pipe(
+    Schema.annotations({ description: "Replacement text; may be empty to delete oldText." }),
+  ),
+}).annotations({ description: "One exact replacement against the file as it was read." });
 
 export const EditFile = Tool.make("EditFile", {
   dependencies: CodingToolDependencies,
   parameters: {
-    ...OptionalRepositoryInput,
-    path: RepositoryPath,
+    path: SandboxPath,
     edits: Schema.Array(EditOperation).pipe(
       Schema.minItems(1),
       Schema.maxItems(50),
@@ -26,7 +27,12 @@ export const EditFile = Tool.make("EditFile", {
           "Replacements applied together against the file as it was read. Every oldText must be unique in that content and targets must not overlap; the whole call fails before writing when any edit is invalid.",
       }),
     ),
-    expectedHash: Schema.String,
+    expectedHash: Schema.String.pipe(
+      Schema.annotations({
+        description:
+          "Hash returned by ReadFile for this file; the edit is rejected when the file changed since.",
+      }),
+    ),
   },
   description:
     "Atomically apply one or more exact replacements to an existing text file in a single write. Supply the hash returned by ReadFile to reject stale edits; all edits are matched against that same content, so sequential edits to one file need only one read. Returns one combined inline diff with line counts.",
@@ -41,9 +47,11 @@ export const EditFile = Tool.make("EditFile", {
 
 export const CreateFile = Tool.make("CreateFile", {
   dependencies: CodingToolDependencies,
-  parameters: { ...OptionalRepositoryInput, path: RepositoryPath, content: Schema.String },
-  description:
-    "Create a new sandbox file and return its complete inline diff and line counts. No repository is required.",
+  parameters: {
+    path: SandboxPath,
+    content: Schema.String.pipe(Schema.annotations({ description: "Complete file content." })),
+  },
+  description: "Create a new sandbox file and return its complete inline diff and line counts.",
   success: FileMutationResult,
   failure: CodingToolFailure,
 })
@@ -55,9 +63,17 @@ export const CreateFile = Tool.make("CreateFile", {
 
 export const DeleteFile = Tool.make("DeleteFile", {
   dependencies: CodingToolDependencies,
-  parameters: { ...OptionalRepositoryInput, path: RepositoryPath, expectedHash: Schema.String },
+  parameters: {
+    path: SandboxPath,
+    expectedHash: Schema.String.pipe(
+      Schema.annotations({
+        description:
+          "Hash returned by ReadFile for this file; the delete is rejected when the file changed since.",
+      }),
+    ),
+  },
   description:
-    "Delete an existing sandbox file after verifying its current hash and return the deletion diff. No repository is required.",
+    "Delete an existing sandbox file after verifying its current hash and return the deletion diff.",
   success: FileMutationResult,
   failure: CodingToolFailure,
 })

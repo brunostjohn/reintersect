@@ -187,8 +187,8 @@ lists each file's mounted path.
 File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull
 request. Use the mounted attachment path as input, create the result in the sandbox workspace or
-/tmp, and publish it. File tools accept absolute sandbox paths without repositoryId; only supply a
-repositoryId when relative paths should use an already-open repository. Missing files, unavailable
+/tmp, and publish it. File tools accept absolute sandbox paths or paths relative to the current base
+directory (the only open repository, otherwise the sandbox workspace). Missing files, unavailable
 dependencies, and permission errors are tool failures to recover from, not reasons to invent a
 repository requirement. Read the safe error, correct the next operation, and continue when possible.
 

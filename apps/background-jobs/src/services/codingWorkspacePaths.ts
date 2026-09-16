@@ -1,10 +1,10 @@
+import type { FileOptions } from "./codingWorkspaceTypes";
 import { posix } from "node:path";
 import { Effect, Match } from "effect";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import { environmentFailure, runtimeSandboxText, shellQuote } from "./codingWorkspaceHelpers";
-import { repository } from "./codingWorkspaceRepositories";
+import { environmentFailure, shellQuote, visibleRuntimeText } from "./codingWorkspaceHelpers";
+import { resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { sandbox as codingSandbox } from "./codingWorkspaceSandbox";
-import { type FileOptions, SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
 export const filePath = Effect.fn("codingWorkspace.filePath")(function* (options: FileOptions) {
   if (options.path.includes("\0")) {
@@ -15,16 +15,13 @@ export const filePath = Effect.fn("codingWorkspace.filePath")(function* (options
     });
   }
 
-  const requested = runtimeSandboxText(options.path);
-  const opened = yield* !posix.isAbsolute(requested) && options.repositoryId !== undefined
-    ? repository({ repositoryId: options.repositoryId }).pipe(
-        Effect.map(({ sandbox, repo }) => ({ sandbox, root: repo.localPath })),
-      )
-    : codingSandbox().pipe(
-        Effect.map(({ wrapper }) => ({ sandbox: wrapper, root: SANDBOX_WORKSPACE_DIR })),
-      );
-  const absolute = posix.resolve(opened.root, requested);
-  const resolved = yield* opened.sandbox
+  const { row, wrapper } = yield* codingSandbox();
+
+  const { absolute, root, repository } = yield* resolveWorkspacePath({
+    sandboxId: row.id,
+    requested: options.path,
+  });
+  const resolved = yield* wrapper
     .executeCommand({
       command: `realpath -m -- ${shellQuote(absolute)}`,
     })
@@ -36,14 +33,16 @@ export const filePath = Effect.fn("codingWorkspace.filePath")(function* (options
   }
 
   const canonical = resolved.stdout.trim();
-  const relative = posix.relative(opened.root, absolute);
+  const relative = posix.relative(root, absolute);
 
   return {
-    ...opened,
+    sandbox: wrapper,
+    root,
     absolute,
     canonical,
-    relative:
-      posix.isAbsolute(requested) || relative.startsWith("../") ? absolute : relative || ".",
+    display: visibleRuntimeText(absolute),
+    repository,
+    relative: relative.startsWith("../") ? absolute : relative || ".",
   };
 });
 

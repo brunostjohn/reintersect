@@ -27,7 +27,16 @@ export const GetComponentDetails = Tool.make("GetComponentDetails", {
   description:
     "Fetch the exact contract for one or more rich-response components from the Component index: placement, whether the tag is self-closing, every attribute with its meaning, a complete example, when to use it, and the child tags it composes. Call it with every component you intend to use in a reply whose contract is not already in your context. Unknown names come back in unknown alongside the available names; the call never fails.",
   parameters: {
-    names: Schema.Array(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64))).pipe(
+    names: Schema.Array(
+      Schema.String.pipe(
+        Schema.minLength(1),
+        Schema.maxLength(64),
+        Schema.annotations({
+          description:
+            'One component name exactly as the Component index spells it, for example "Steps".',
+        }),
+      ),
+    ).pipe(
       Schema.minItems(1),
       Schema.maxItems(12),
       Schema.annotations({

@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { CODING_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { CodingToolkit } from "./tools";
 
+interface ToolJsonSchema {
+  readonly required?: ReadonlyArray<string>;
+  readonly properties: Record<string, { readonly description?: string } | undefined>;
+}
+
+const toolJsonSchema = (schema: Schema.Schema.AnyNoContext) =>
+  JSONSchema.make(schema) as unknown as ToolJsonSchema;
+
 describe("CodingToolkit", () => {
   it("exposes exactly the tool names the dashboard renders", () => {
     expect([...CODING_TOOL_NAMES].sort()).toEqual(Object.keys(CodingToolkit.tools).sort());
@@ -37,7 +45,41 @@ describe("CodingToolkit", () => {
     expect(Schema.is(CodingToolkit.tools.PublishFiles.parametersSchema)(inputs.PublishFiles)).toBe(
       true,
     );
-    expect(Schema.is(CodingToolkit.tools.GitStatus.parametersSchema)({})).toBe(false);
+    expect(Schema.is(CodingToolkit.tools.GitStatus.parametersSchema)({})).toBe(true);
+    expect(Schema.is(CodingToolkit.tools.OpenRepository.parametersSchema)({})).toBe(false);
+  });
+
+  it("drops repositoryId from every file tool while OpenRepository still requires it", () => {
+    const fileTools = [
+      CodingToolkit.tools.ReadFile,
+      CodingToolkit.tools.ListFiles,
+      CodingToolkit.tools.SearchFiles,
+      CodingToolkit.tools.CreateFile,
+      CodingToolkit.tools.EditFile,
+      CodingToolkit.tools.DeleteFile,
+      CodingToolkit.tools.PublishFiles,
+    ];
+
+    for (const tool of fileTools) {
+      expect(toolJsonSchema(tool.parametersSchema).properties.repositoryId).toBeUndefined();
+    }
+    expect(toolJsonSchema(CodingToolkit.tools.OpenRepository.parametersSchema).required).toContain(
+      "repositoryId",
+    );
+  });
+
+  it("points the model at absolute sandbox paths and an explicit working directory", () => {
+    const read = toolJsonSchema(CodingToolkit.tools.ReadFile.parametersSchema);
+    const run = toolJsonSchema(CodingToolkit.tools.RunCode.parametersSchema);
+    const list = toolJsonSchema(CodingToolkit.tools.ListFiles.parametersSchema);
+    const search = toolJsonSchema(CodingToolkit.tools.SearchFiles.parametersSchema);
+
+    expect(read.properties.path?.description).toMatch(/^Absolute sandbox path/);
+    expect(run.properties.cwd).toBeDefined();
+    expect(list.properties.path?.description).toMatch(/^Absolute sandbox path/);
+    expect(list.properties.path?.description).toMatch(/Omit to list the base directory\.$/);
+    expect(search.properties.path?.description).toMatch(/^Absolute sandbox path/);
+    expect(search.properties.path?.description).toMatch(/Omit to search the base directory\.$/);
   });
 });
 
@@ -54,17 +96,10 @@ describe("OpenRepository cache contract", () => {
 
 describe("PublishFiles contract", () => {
   it("tells the model that the sandbox is not a repository and which paths to publish", () => {
-    const schema = JSONSchema.make(
-      CodingToolkit.tools.PublishFiles.parametersSchema,
-    ) as unknown as {
-      required?: ReadonlyArray<string>;
-      properties: Record<string, { description?: string }>;
-    };
+    const schema = toolJsonSchema(CodingToolkit.tools.PublishFiles.parametersSchema);
 
     expect(schema.required).toContain("paths");
-    expect(schema.required).not.toContain("repositoryId");
-    expect(schema.properties.repositoryId?.description).toMatch(/^Omit for sandbox files/);
-    expect(schema.properties.repositoryId?.description).toContain("not a repository");
-    expect(schema.properties.paths?.description).toContain("/reintersect/sandbox/");
+    expect(schema.properties.repositoryId).toBeUndefined();
+    expect(schema.properties.paths?.description).toMatch(/\/reintersect\/sandbox/);
   });
 });

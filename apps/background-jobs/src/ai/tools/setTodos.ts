@@ -8,25 +8,23 @@ import { EntityId, SentenceText, withSafeToolFailure } from "#ai/tools/lib";
 import { captureCompletedTodos, TodoToolResultSchema, writeTodos } from "#ai/tools/todoState";
 
 const TodoItem = Schema.Struct({
-  id: EntityId.pipe(
+  id: Schema.propertySignature(EntityId).annotations({
+    description:
+      "Stable identifier for this item, either one you mint or the id AddTodo returned. Reuse the same id across updates so progress tracks correctly.",
+  }),
+  title: Schema.propertySignature(SentenceText).annotations({
+    description: "Short imperative label for the item, a few words.",
+  }),
+  description: Schema.optional(SentenceText).annotations({
+    description: "Optional one-line detail shown under the title. Omit when the title is enough.",
+  }),
+  status: Schema.Literal("pending", "in_progress", "completed").pipe(
     Schema.annotations({
       description:
-        "Stable identifier for this item. Reuse the same id across updates so progress tracks correctly.",
+        "State of this item right now. Keep exactly one item in_progress across the whole list.",
     }),
   ),
-  title: SentenceText.pipe(
-    Schema.annotations({ description: "Short imperative label for the item, a few words." }),
-  ),
-  description: Schema.optional(
-    SentenceText.pipe(
-      Schema.annotations({
-        description:
-          "Optional one-line detail shown under the title. Omit when the title is enough.",
-      }),
-    ),
-  ),
-  status: Schema.Literal("pending", "in_progress", "completed"),
-});
+}).annotations({ description: "One todo item, in the order you intend to work through it." });
 
 export const SetTodos = Tool.make("SetTodos", {
   description:

@@ -10,13 +10,12 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { listPreviews, stopPreview } from "./codingPreviewRegistry";
 import {
-  command,
   commandResult,
   readCommandOutput,
   sendCommandInput,
-  startCommand,
   stopCommand,
-} from "./codingWorkspaceCommands";
+} from "./codingWorkspaceCommandResults";
+import { command, startCommand } from "./codingWorkspaceCommands";
 import { submitWorkspaceConfigurationPullRequest } from "./codingWorkspaceConfigurationPullRequest";
 import { deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
 import {
@@ -28,13 +27,15 @@ import {
 import { filePath } from "./codingWorkspacePaths";
 import { startPreview } from "./codingWorkspacePreviews";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
-import { diff, listRepositories, openRepository, repository } from "./codingWorkspaceRepositories";
+import { diff, listRepositories, openRepository } from "./codingWorkspaceRepositories";
+import { repository } from "./codingWorkspaceRepositoryResolution";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { workStatus } from "./codingWorkspaceStatus";
 import {
   CodingRepositoryAccessCache,
   type CodingSandboxLease,
   CodingSandboxLeaseCache,
+  CodingTouchedRepositories,
 } from "./codingWorkspaceTypes";
 
 export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
@@ -66,6 +67,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         Layer.succeed(CodingSandboxRuntime, runtime),
         Layer.succeed(CodingSandboxLeaseCache, sandboxLeases),
         Layer.succeed(CodingRepositoryAccessCache, repositoryAccess),
+        Layer.succeed(CodingTouchedRepositories, touchedRepositories),
         Layer.succeed(AnalyticsService, analytics),
       );
       const dropSandboxLease = (conversationId: string) =>
@@ -96,20 +98,6 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
 
         return updated;
       };
-      const markTouched = (repositoryId: string | undefined) =>
-        repositoryId === undefined
-          ? Effect.void
-          : Effect.gen(function* () {
-              const { conversationId } = yield* CodingConversationContext;
-
-              yield* Ref.update(touchedRepositories, (current) =>
-                updateConversation(
-                  current,
-                  conversationId,
-                  new Set([...(current.get(conversationId) ?? []), repositoryId]),
-                ),
-              );
-            });
 
       const saveRepositoryCaches = Effect.fn("codingWorkspace.saveRepositoryCaches")(function* (
         repositoryId: string,
@@ -185,31 +173,21 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
             );
           }),
         readFile: (options: Parameters<typeof readFile>[0]) => withServices(readFile(options)),
-        writeFile: (options: Parameters<typeof writeFile>[0]) =>
-          withServices(writeFile(options)).pipe(
-            Effect.tap(() => markTouched(options.repositoryId)),
-          ),
+        writeFile: (options: Parameters<typeof writeFile>[0]) => withServices(writeFile(options)),
         deleteFile: (options: Parameters<typeof deleteFile>[0]) =>
-          withServices(deleteFile(options)).pipe(
-            Effect.tap(() => markTouched(options.repositoryId)),
-          ),
+          withServices(deleteFile(options)),
         diff: (options: Parameters<typeof diff>[0]) => withServices(diff(options)),
         startCommand: (options: Parameters<typeof startCommand>[0]) =>
-          withServices(startCommand(options)).pipe(
-            Effect.tap(() => markTouched(options.repositoryId)),
-          ),
+          withServices(startCommand(options)),
         commandResult: (commandId: string) => withServices(commandResult(commandId)),
         readCommandOutput: (commandId: string, options: Parameters<typeof readCommandOutput>[1]) =>
           withServices(readCommandOutput(commandId, options)),
         sendCommandInput: (commandId: string, input: string) =>
           withServices(sendCommandInput(commandId, input)),
         stopCommand: (commandId: string) => withServices(stopCommand(commandId)),
-        commit: (options: Parameters<typeof commit>[0]) =>
-          withServices(commit(options)).pipe(Effect.tap(() => markTouched(options.repositoryId))),
+        commit: (options: Parameters<typeof commit>[0]) => withServices(commit(options)),
         submitDraftPullRequest: (options: Parameters<typeof submitDraftPullRequest>[0]) =>
-          withServices(submitDraftPullRequest(options)).pipe(
-            Effect.tap(() => markTouched(options.repositoryId)),
-          ),
+          withServices(submitDraftPullRequest(options)),
         checkPullRequest: (options: Parameters<typeof checkPullRequest>[0]) =>
           withServices(checkPullRequest(options)),
         workStatus: () => withServices(workStatus()),

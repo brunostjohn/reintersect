@@ -14,6 +14,10 @@ export const WorkspaceToolNameSchema = Schema.Literal(...WORKSPACE_TOOL_NAMES).p
 export const WorkspaceDockerImageSchema = Schema.String.pipe(
   Schema.minLength(1),
   Schema.maxLength(256),
+  Schema.annotations({
+    description:
+      "Docker image reference such as postgres:17. Setup pulls it; scripts still start their own containers.",
+  }),
 );
 
 const ShellCommandSchema = Schema.String.pipe(
@@ -22,14 +26,28 @@ const ShellCommandSchema = Schema.String.pipe(
   Schema.annotations({ description: "Shell command run from the repository root." }),
 );
 
-const ScriptIdSchema = Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/));
+const ScriptIdSchema = Schema.String.pipe(
+  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+  Schema.annotations({ description: "ID of a command declared in the same phase." }),
+);
 
 const ScriptRequirementsSchema = Schema.Struct({
   tools: Schema.optional(
-    Schema.Array(WorkspaceToolNameSchema).pipe(Schema.maxItems(WORKSPACE_TOOL_NAMES.length)),
+    Schema.Array(WorkspaceToolNameSchema).pipe(
+      Schema.maxItems(WORKSPACE_TOOL_NAMES.length),
+      Schema.annotations({
+        description: "Tools this command waits for. An empty array waits for none.",
+      }),
+    ),
   ),
   images: Schema.optional(
-    Schema.Array(WorkspaceDockerImageSchema).pipe(Schema.maxItems(MAX_WORKSPACE_DOCKER_IMAGES)),
+    Schema.Array(WorkspaceDockerImageSchema).pipe(
+      Schema.maxItems(MAX_WORKSPACE_DOCKER_IMAGES),
+      Schema.annotations({
+        description:
+          "Docker images this command waits for. Declaring one pulls it. An empty array waits for none.",
+      }),
+    ),
   ),
 }).pipe(
   Schema.annotations({
@@ -57,10 +75,27 @@ export const WorkspaceScriptSchema = Schema.Union(
       ),
     ),
     requires: Schema.optional(ScriptRequirementsSchema),
-  }),
+  }).pipe(
+    Schema.annotations({
+      description:
+        "Single command with an optional ID, explicit dependencies, and required resources.",
+    }),
+  ),
   Schema.Struct({
-    parallel: Schema.Array(ShellCommandSchema).pipe(Schema.minItems(1), Schema.maxItems(32)),
+    parallel: Schema.Array(ShellCommandSchema).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(32),
+      Schema.annotations({
+        description:
+          "Commands that start together. Every one of them finishes before later ordered entries run.",
+      }),
+    ),
     requires: Schema.optional(ScriptRequirementsSchema),
+  }).pipe(Schema.annotations({ description: "Group of commands run in parallel." })),
+).pipe(
+  Schema.annotations({
+    description:
+      "Setup command: a shell command string, a command object, or a parallel group. Strings and entries without after wait for every preceding entry in the phase.",
   }),
 );
 

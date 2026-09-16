@@ -131,12 +131,15 @@ job that schedules work means depending on such a narrow scheduler service, not 
 ## Coding sandbox runtime
 
 The sandbox is a general-purpose computer. Reading, listing, searching, creating, editing,
-deleting, and publishing files does not require GitHub or an open repository. Absolute paths refer
-to this conversation's sandbox. Relative paths use the default workspace unless `repositoryId`
-selects an already-open repository. A `repositoryId` that matches no repository opened in this
-conversation's sandbox fails with `REPOSITORY_NOT_OPEN`, naming the rejected ID and saying that the
-sandbox itself is not a repository: models otherwise send values such as `sandbox` with relative
-paths and read the failure as a reason to open a repository. Managed Git operations use the
+deleting, and publishing files does not require GitHub or an open repository, and no file or
+command tool accepts a `repositoryId`. Absolute paths refer to this conversation's sandbox. A
+relative path or command `cwd` resolves against the current base directory: the `workDir` of the
+only open repository when exactly one repository is open, otherwise `/reintersect/sandbox`. Tool
+results and errors report absolute `/reintersect/sandbox/...` paths that the model can pass back
+unchanged. Git and pull request tools keep `repositoryId` as an optional selector that accepts the
+GitHub repository ID or any path inside that repository's `workDir`. Omitting it selects the only
+open repository; several open repositories fail with `REPOSITORY_AMBIGUOUS` and the `acceptedForms`
+the model may send, and none open fails with `REPOSITORY_NOT_OPEN`. Managed Git operations use the
 workspace installation token from the worker; agent-run git and gh authenticate through the
 per-command sandbox credential described below.
 
@@ -257,11 +260,15 @@ emails, or commit messages.
 
 The coding toolkit (`apps/background-jobs/src/ai/tools/coding`) exposes one tool per operation and
 mirrors its names in `exports/ai/codingToolNames.ts`, which the dashboard imports so a new tool
-can never be silently dropped from the chat chain. Every failure is a `CodingActionableError` with
-a stable code plus recovery data: `PATH_NOT_FOUND` carries `similarPaths`, `PATH_OUTSIDE_REPOSITORY`
-carries the `acceptedForms` for a command `cwd` (`.`, a repository-relative path, or the exact
-`workDir` from `OpenRepository`), `SETUP_FAILED` carries the failing setup command and its output
-tail as `context`, and edit failures carry the offending `editIndex`. `EditFile` applies a list of
+can never be silently dropped from the chat chain. `ai/tools/toolDescriptions.test.ts` is the
+matching guard for what the model reads: it walks the JSON schema of every coding and Reintersect
+tool and fails when a tool, parameter, nested field, array item, union member, or record key has no
+description or only Effect's generated text. Every failure is a `CodingActionableError` with
+a stable code plus recovery data: `PATH_NOT_FOUND` carries `similarPaths`, `SETUP_FAILED` carries
+the failing setup command and its output tail as `context`, and edit failures carry the offending
+`editIndex`. A command `cwd` that does not exist fails with `PATH_NOT_FOUND` and `similarPaths`
+before the command row is created, so the dashboard never shows an activity row for it. `EditFile`
+applies a list of
 replacements atomically against one `expectedHash`; `ListFiles` prunes VCS, dependency, build, and
 cache directories by default and accepts `include`, `exclude`, and `maxEntries`; `GitDiff` reads the
 working tree, the index, or the whole branch against its base; command results fold repeated lines
@@ -274,15 +281,16 @@ repositories, active commands, previews, and todos.
 
 ### Authenticated previews
 
-`StartPreview` reserves a stable hostname for one sandbox port without starting an app. Both
-`repositoryId` and `commandId` are optional. Omit `commandId` to obtain a `waiting_for_server` URL,
-launch the app through `StartCommand`, then call `StartPreview` with that command ID. When omitted,
-the repository is inferred from the command; commands without a repository can publish previews
-directly. A reservation without a repository retains its URL when associated with a repository
-command. Existing repository-owned ports cannot be reassigned to another repository or a command
+`StartPreview` reserves a stable hostname for one sandbox port without starting an app. Only
+`commandId` is optional; the tool takes no repository argument. Omit `commandId` to obtain a
+`waiting_for_server` URL, launch the app through `StartCommand`, then call `StartPreview` with that
+command ID. The repository comes from that command, or from the only open repository when no
+command is given; commands without a repository can publish previews directly. A reservation
+without a repository retains its URL when associated with a repository command. Existing
+repository-owned ports cannot be reassigned to another repository or a command
 without a repository. Activation checks the current provider session, repository association,
-personal-environment visibility, and an HTTP response. Both optional IDs accept missing, `null`,
-empty and whitespace-only inputs, normalized by Effect Schema to absence. Nonempty IDs are trimmed
+personal-environment visibility, and an HTTP response. `commandId` accepts missing, `null`,
+empty and whitespace-only inputs, normalized by Effect Schema to absence. A nonempty ID is trimmed
 and validated before reaching the handler.
 `ListPreviews` reads the registry without resuming a stopped sandbox. `StopPreview` only unpublishes;
 `StopCommand` owns process termination. The hostname survives stops, command exits and rebuilds.

@@ -1,6 +1,5 @@
 import type { FileChangeSet } from "#ai/tools/coding/schemas";
 import { createHash } from "node:crypto";
-import { posix } from "node:path";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
@@ -109,51 +108,6 @@ export const fileChangeSet = (patch: string): FileChangeSet => {
     changes,
     summary: changes.length === 0 ? "No changes." : `+${additions} -${deletions}`,
   };
-};
-
-export const validatePath = (path: string): Effect.Effect<string, CodingActionableError> => {
-  const segments = path.split("/");
-
-  if (path.includes("\0")) {
-    return Effect.fail(
-      new CodingActionableError({
-        code: "INVALID_PATH",
-        path: visibleRuntimeText(path),
-        message: "Repository paths can't contain the null character.",
-        suggestedRecovery: "Use a valid repository-relative path.",
-      }),
-    );
-  }
-  if (path.startsWith("/") || segments.includes("..")) {
-    return Effect.fail(
-      new CodingActionableError({
-        code: "PATH_OUTSIDE_REPOSITORY",
-        path: visibleRuntimeText(path),
-        message: "Use a repository-relative path that stays inside the open repository.",
-        suggestedRecovery: "Remove absolute or parent-directory path segments.",
-      }),
-    );
-  }
-
-  const normalized = segments.filter((segment) => segment !== "" && segment !== ".").join("/");
-
-  return Effect.succeed(normalized === "" ? "." : normalized);
-};
-
-const stripTrailingSlashes = (path: string) => path.replace(/\/+$/, "");
-
-export const resolveSandboxCwd = (cwd: string | undefined) =>
-  posix.resolve(SANDBOX_WORKSPACE_DIR, runtimeSandboxText((cwd ?? ".").trim()));
-
-export const resolveCommandCwd = (localPath: string, cwd: string | undefined) => {
-  const requested = cwd === undefined ? "." : stripTrailingSlashes(runtimeSandboxText(cwd.trim()));
-  if (requested === "" || requested === ".") return Effect.succeed(localPath);
-  if (!requested.startsWith("/")) {
-    return validatePath(requested).pipe(
-      Effect.map((relative) => (relative === "." ? localPath : `${localPath}/${relative}`)),
-    );
-  }
-  return Effect.succeed(posix.resolve(requested));
 };
 
 export const environmentFailure =

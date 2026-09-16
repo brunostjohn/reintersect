@@ -6,7 +6,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -17,11 +17,28 @@ import {
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import { readFile } from "./codingWorkspaceFiles";
+import { deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
+import { hash } from "./codingWorkspaceHelpers";
 import { filePath, regularFileSize } from "./codingWorkspacePaths";
+import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\n";
 const MOUNTED_PATH = `${AGENT_ATTACHMENTS_MOUNT_PATH}/user-1/file-1-shot.png`;
+const REPOSITORY_PATH = "/vercel/sandbox/repositories/acme-widget";
+
+const repositoryRow = {
+  id: "repository-row",
+  sandboxId: "sandbox-row",
+  githubInstallationId: "installation-1",
+  githubRepositoryId: "123",
+  owner: "acme",
+  name: "widget",
+  localPath: REPOSITORY_PATH,
+  defaultBranch: "main",
+  baseSha: "base-sha",
+  branchName: "reintersect/fix-command-streaming",
+  cacheBypassed: false,
+};
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -39,18 +56,41 @@ interface FixtureOptions {
   readonly resolved?: string;
   readonly mounted?: boolean;
   readonly fileExitCode?: number;
+  readonly repositories?: ReadonlyArray<typeof repositoryRow>;
 }
 
 const makeFixture = ({
   resolved = MOUNTED_PATH,
   mounted = true,
   fileExitCode = 0,
+  repositories = [],
 }: FixtureOptions = {}) => {
   const commands: Array<string> = [];
+  const writes: Array<string> = [];
+  const touched = Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+  const snapshotPatch = (command: string) => {
+    const roots = /-- '([^']+)' '([^']+)'/u.exec(command);
+    const staged = roots === null ? undefined : writes.find((path) => path.startsWith(roots[2]));
+    if (roots === null || staged === undefined) return "";
+
+    const relative = staged.slice(roots[2].length + 1);
+
+    return [
+      `diff --git a/${roots[1].slice(1)}/${relative} b/${roots[2].slice(1)}/${relative}`,
+      "index 1111111..2222222 100644",
+      `--- a/${roots[1].slice(1)}/${relative}`,
+      `+++ b/${roots[2].slice(1)}/${relative}`,
+      "@@ -1 +1 @@",
+      "-hello",
+      "+goodbye",
+      "",
+    ].join("\n");
+  };
   const commandStdout = (command: string) => {
     if (command.startsWith("realpath")) return `${resolved}\n`;
     if (command.includes("runner=$?")) return PROBE_STDOUT;
     if (command.includes("stat -Lc")) return "2048";
+    if (command.includes("git diff --no-index")) return snapshotPatch(command);
 
     return "";
   };
@@ -65,8 +105,12 @@ const makeFixture = ({
     start: Effect.void,
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
+    deleteFile: () => Effect.void,
     writeFile: () => Effect.void,
-    writeFiles: () => Effect.void,
+    writeFiles: (files: ReadonlyArray<{ readonly path: string }>) =>
+      Effect.sync(() => {
+        writes.push(...files.map(({ path }) => path));
+      }),
     readFile: () => Effect.succeed("hello"),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
@@ -88,7 +132,10 @@ const makeFixture = ({
         findUnique: () => Effect.succeed(sandboxRow),
         findUniqueOrThrow: () => Effect.succeed(sandboxRow),
       },
-      memberAgentConversationCodingRepository: { findUnique: () => Effect.succeed(null) },
+      memberAgentConversationCodingRepository: {
+        findUnique: () => Effect.succeed(null),
+        findMany: () => Effect.succeed(repositories),
+      },
     } as unknown as PrismaService),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(sandbox),
@@ -104,6 +151,7 @@ const makeFixture = ({
       sandboxCredential: () => Effect.succeed(Option.none()),
     } as unknown as GithubCoding),
     CodingSandboxRuntime.Unavailable,
+    Layer.succeed(CodingTouchedRepositories, touched),
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
     Layer.succeed(AnalyticsService, {
@@ -120,16 +168,38 @@ const makeFixture = ({
       : Layer.empty,
   );
 
-  return { commands, layer };
+  return { commands, layer, touched, writes };
 };
 
 describe("general sandbox file paths", () => {
-  it.effect("accepts an absolute attachment path with an unrelated repository id", () => {
-    const fixture = makeFixture();
+  it.effect("keeps a display path inside the repository that owns it", () => {
+    const fixture = makeFixture({
+      repositories: [repositoryRow],
+      resolved: `${REPOSITORY_PATH}/src/index.ts`,
+    });
     return Effect.gen(function* () {
-      const located = yield* filePath({ path: MOUNTED_PATH, repositoryId: "not-open" });
-      expect(located.absolute).toBe(MOUNTED_PATH);
-      expect(located.relative).toBe(MOUNTED_PATH);
+      const located = yield* filePath({
+        path: "/reintersect/sandbox/repositories/acme-widget/src/index.ts",
+      });
+      expect(located.root).toBe(REPOSITORY_PATH);
+      expect(located.relative).toBe("src/index.ts");
+      expect(located.display).toBe("/reintersect/sandbox/repositories/acme-widget/src/index.ts");
+      expect(Option.map(located.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
+        Option.some("123"),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("resolves a relative path inside the only open repository", () => {
+    const fixture = makeFixture({
+      repositories: [repositoryRow],
+      resolved: `${REPOSITORY_PATH}/output.pdf`,
+    });
+    return Effect.gen(function* () {
+      const located = yield* filePath({ path: "output.pdf" });
+      expect(located.absolute).toBe(`${REPOSITORY_PATH}/output.pdf`);
+      expect(located.relative).toBe("output.pdf");
+      expect(located.display).toBe("/reintersect/sandbox/repositories/acme-widget/output.pdf");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -139,6 +209,8 @@ describe("general sandbox file paths", () => {
       const located = yield* filePath({ path: "output.pdf" });
       expect(located.absolute).toBe("/vercel/sandbox/output.pdf");
       expect(located.relative).toBe("output.pdf");
+      expect(located.display).toBe("/reintersect/sandbox/output.pdf");
+      expect(located.repository).toStrictEqual(Option.none());
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -149,20 +221,6 @@ describe("general sandbox file paths", () => {
       const alias = yield* filePath({ path: "/reintersect/sandbox/output.pdf" });
       expect(absolute.absolute).toBe("/tmp/output.pdf");
       expect(alias.absolute).toBe("/vercel/sandbox/output.pdf");
-    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
-  });
-
-  it.effect("names an unopened repository id and points relative paths back at the sandbox", () => {
-    const fixture = makeFixture();
-    return Effect.gen(function* () {
-      const error = yield* filePath({ path: "output.pdf", repositoryId: "sandbox" }).pipe(
-        Effect.flip,
-      );
-      expect(error).toMatchObject({
-        _tag: "CodingRepositoryNotOpenError",
-        repositoryId: "sandbox",
-        message: 'No open repository has the ID "sandbox".',
-      });
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -182,6 +240,7 @@ describe("sandbox file reads", () => {
     return Effect.gen(function* () {
       const result = yield* readFile({ path: "/tmp/link.txt" });
       expect(result.content).toBe("hello");
+      expect(result.display).toBe("/tmp/link.txt");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -199,4 +258,49 @@ describe("sandbox file reads", () => {
       }).pipe(Effect.scoped, Effect.provide(fixture.layer));
     });
   }
+});
+
+describe("sandbox file writes", () => {
+  it.effect("diffs an absolute repository path relative to the repository and marks it", () => {
+    const fixture = makeFixture({
+      repositories: [repositoryRow],
+      resolved: `${REPOSITORY_PATH}/src/index.ts`,
+    });
+    return Effect.gen(function* () {
+      const result = yield* writeFile({
+        path: "/reintersect/sandbox/repositories/acme-widget/src/index.ts",
+        content: "goodbye\n",
+      });
+      const touched = yield* Ref.get(fixture.touched);
+
+      expect(result.changes.map(({ path }) => path)).toEqual(["src/index.ts"]);
+      expect(touched.get("conversation-1")).toStrictEqual(new Set(["123"]));
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("marks nothing when the written file sits outside every checkout", () => {
+    const fixture = makeFixture({ repositories: [repositoryRow], resolved: "/tmp/output.txt" });
+    return Effect.gen(function* () {
+      yield* writeFile({ path: "/tmp/output.txt", content: "goodbye\n" });
+
+      expect(yield* Ref.get(fixture.touched)).toStrictEqual(new Map());
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("marks the repository that owns a deleted file", () => {
+    const fixture = makeFixture({
+      repositories: [repositoryRow],
+      resolved: `${REPOSITORY_PATH}/src/index.ts`,
+    });
+    return Effect.gen(function* () {
+      yield* deleteFile({
+        path: "/reintersect/sandbox/repositories/acme-widget/src/index.ts",
+        expectedHash: hash("hello"),
+      });
+
+      expect(yield* Ref.get(fixture.touched)).toStrictEqual(
+        new Map([["conversation-1", new Set(["123"])]]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
 });

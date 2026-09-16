@@ -73,7 +73,6 @@ const STATIC_FAILURE_CODES: Partial<Record<CodingToolFailure["_tag"], CodingErro
   CodingGithubUnavailableError: "GITHUB_UNAVAILABLE",
   CodingProtectedBranchError: "PROTECTED_BRANCH",
   CodingRepositoryNotFoundError: "REPOSITORY_NOT_FOUND",
-  CodingRepositoryNotOpenError: "REPOSITORY_NOT_OPEN",
 };
 
 const RECOVERY_BY_CODE: Partial<Record<CodingErrorCode, string>> = {
@@ -86,9 +85,10 @@ const RECOVERY_BY_CODE: Partial<Record<CodingErrorCode, string>> = {
   INVALID_PATH: "Use a repository-relative path, then try again.",
   PATH_OUTSIDE_REPOSITORY: "Use a path inside the open repository, then try again.",
   PROTECTED_BRANCH: "Open a pull request instead of pushing to this branch.",
+  REPOSITORY_AMBIGUOUS: "Pass the repository ID or its workDir from OpenRepository.",
   REPOSITORY_NOT_FOUND: "Check that the GitHub connection includes this repository.",
   REPOSITORY_NOT_OPEN:
-    "The sandbox itself is not a repository: only an ID that OpenRepository returned names an open one. Omit repositoryId for sandbox files and commands, or open the repository first.",
+    "Only a repository ID or workDir that OpenRepository returned names an open repository. Open it first, or omit repositoryId when one repository is open.",
 };
 
 const legacyFailureCode = (failure: CodingToolFailure): CodingErrorCode => {
@@ -201,7 +201,7 @@ export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
   });
   const prepared = yield* Effect.forEach(input.paths, (path, position) =>
     Effect.gen(function* () {
-      const located = yield* workspace.filePath({ repositoryId: input.repositoryId, path });
+      const located = yield* workspace.filePath({ path });
       const byteSize = yield* regularFileSize(located);
       return {
         id: createId(),

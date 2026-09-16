@@ -130,6 +130,7 @@ const FAILURE_REASONS: Record<string, string> = {
   NOTHING_TO_COMMIT: "Nothing has changed since the last commit.",
   NO_PULL_REQUEST: "There's no draft pull request yet.",
   OUTPUT_LIMIT_EXCEEDED: "It produced too much output.",
+  REPOSITORY_AMBIGUOUS: "Several repositories are open.",
   REPOSITORY_NOT_FOUND: "That repository wasn't found.",
   REPOSITORY_NOT_OPEN: "That repository isn't open.",
   SETUP_FAILED: "The setup commands failed.",

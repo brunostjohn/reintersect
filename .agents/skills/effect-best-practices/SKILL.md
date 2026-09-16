@@ -155,6 +155,16 @@ Read [errors.md](references/errors.md) before defining or translating errors.
 - Apply a one-use decoder inline, such as
   `Schema.decodeUnknownSync(MySchema)(value)`. Do not introduce a curry-only `decodeX` alias.
 - Prefer schema-derived encoded and decoded types over parallel handwritten wire types.
+- Give every tool parameter an explicit `description`, including nested struct fields, array items,
+  union members, and record keys and values. `ai/tools/toolDescriptions.test.ts` fails on a missing
+  description and on Effect's generated text such as "a string at most 256 character(s) long".
+- `JSONSchema.make` follows a transformation to its encoded side, so an outer `Schema.annotations`
+  over `Schema.Trim`, `Schema.NumberFromString`, or `Schema.optionalToOptional` never reaches the
+  emitted schema. Annotate the property signature instead, with
+  `Schema.propertySignature(X).annotations(...)` or `Schema.optional(X).annotations(...)`, and give
+  an array item or union member a `jsonSchema` override that repeats the description.
+- A schema ending in a bare `Schema.filter` drops its own annotations the same way. Add
+  `jsonSchema: {}` beside the description so the refinement merges into the emitted schema.
 - Test Effects with `@effect/vitest`, fixture layers, `Effect.exit`, and Effect equality conventions.
 - Test registered RPC behavior through the group/layer, such as
   `RpcGroup.accessHandler("Operation")`, instead of exporting a detached implementation solely for
