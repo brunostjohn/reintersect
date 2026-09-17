@@ -60,7 +60,13 @@ export {
   getWebSearchActivity,
   presentToolProvider,
 } from "./multiExecuteActivity";
-export { getReasoningActivity, getReasoningDetail } from "./reasoningActivity";
+export {
+  getReasoningActivity,
+  getReasoningDetail,
+  getReasoningHeading,
+  splitReasoningSentences,
+  startsWithReasoningHeading,
+} from "./reasoningActivity";
 
 export type TodoToolPart = PartByType<"tool-SetTodos"> | PartByType<"tool-TodoWrite">;
 

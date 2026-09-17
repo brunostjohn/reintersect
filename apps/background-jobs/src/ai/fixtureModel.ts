@@ -93,6 +93,35 @@ const reasoningParts = (id: string, text: string): LanguageModelV4StreamPart[] =
   { type: "reasoning-end", id },
 ];
 
+const CODEX_SUMMARIES = [
+  "**Scoping the change**\n\nThe retry ladder lives in the worker and only the backoff constants differ between the two callers. Nothing else in the pipeline reads them.",
+  "**Checking the token ramp**\n\nEach attempt doubles the delay and jitters it. That keeps a provider outage from synchronising every open conversation at once.",
+  "**Confirming the override order**\n\nThe caller's explicit schedule wins over the default. A missing schedule falls back to the bounded ladder.",
+  "**Wrapping up**\n\nThe parked reader is the only case worth compensating and the anchor already handles it.",
+];
+
+const waitingParts = (id: string, ticks: number): LanguageModelV4StreamPart[] =>
+  Array.makeBy(ticks, () => ({ type: "reasoning-delta" as const, id, delta: "" }));
+
+const claudeThinkingParts = () =>
+  Array.makeBy(5, (block) =>
+    reasoningParts(`fixturethinking${block}`, prose({ paragraphs: 10, seed: 11 + block })),
+  ).flat();
+
+const codexSummaryParts = () => [
+  { type: "reasoning-start" as const, id: "fixturesummary0" },
+  ...waitingParts("fixturesummary0", 40),
+  ...CODEX_SUMMARIES[0].split(/(?<= )/).map((delta) => ({
+    type: "reasoning-delta" as const,
+    id: "fixturesummary0",
+    delta,
+  })),
+  { type: "reasoning-end" as const, id: "fixturesummary0" },
+  ...Array.drop(CODEX_SUMMARIES, 1).flatMap((summary, index) =>
+    reasoningParts(`fixturesummary${index + 1}`, summary),
+  ),
+];
+
 const COMPACTION_REQUEST_OPEN_TAG = `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_REQUEST_KIND}"`;
 
 const isCompactionRequest = (text: string) => text.startsWith(COMPACTION_REQUEST_OPEN_TAG);
@@ -129,6 +158,69 @@ const failingStream = () =>
 
 const flakyState = { failNext: true };
 
+interface FixtureScript {
+  chunkDelayInMs: number;
+  chunks: LanguageModelV4StreamPart[];
+}
+
+const SCRIPTED_FIXTURES: Record<string, () => FixtureScript> = {
+  "fixture:kitchen-sink": () => ({
+    chunkDelayInMs: 20,
+    chunks: [
+      STREAM_START,
+      ...reasoningParts(
+        "fixturereasoning",
+        "**Composing the kitchen sink**\nStreaming a long markdown answer through the whole pipeline.",
+      ),
+      ...textParts("fixturetext", `${heading(1)}\n\n${prose({ paragraphs: 8, seed: 5 })}`),
+      FINISH,
+    ],
+  }),
+  "fixture:slow": () => ({
+    chunkDelayInMs: 150,
+    chunks: [
+      STREAM_START,
+      ...reasoningParts(
+        "fixturereasoning",
+        "**Taking it slow**\nThis stream is deliberately long so you can stop or resume it.",
+      ),
+      ...textParts("fixturetext", prose({ paragraphs: 10, seed: 7 })),
+      FINISH,
+    ],
+  }),
+  "fixture:claude-thinking": () => ({
+    chunkDelayInMs: 15,
+    chunks: [
+      STREAM_START,
+      ...claudeThinkingParts(),
+      ...textParts("fixturetext", prose({ paragraphs: 6, seed: 3 })),
+      FINISH,
+    ],
+  }),
+  "fixture:codex-summary": () => ({
+    chunkDelayInMs: 25,
+    chunks: [
+      STREAM_START,
+      ...codexSummaryParts(),
+      ...textParts("fixturetext", prose({ paragraphs: 3, seed: 9 })),
+      FINISH,
+    ],
+  }),
+  "fixture:question": () => ({
+    chunkDelayInMs: 20,
+    chunks: [
+      STREAM_START,
+      ...reasoningParts(
+        "fixturereasoning",
+        "**Pausing for input**\nThis fixture asks one question and waits for the user's answer.",
+      ),
+      ...textParts("fixturetext", "Before I continue, one quick question."),
+      QUESTION_TOOL_CALL,
+      QUESTION_FINISH,
+    ],
+  }),
+};
+
 interface FixtureStreamOptions {
   modelId: string;
   options: LanguageModelV4CallOptions;
@@ -145,51 +237,9 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
     if (failNext) return null;
   }
 
-  if (modelId === "fixture:kitchen-sink") {
-    return {
-      chunkDelayInMs: 20,
-      chunks: [
-        STREAM_START,
-        ...reasoningParts(
-          "fixturereasoning",
-          "**Composing the kitchen sink**\nStreaming a long markdown answer through the whole pipeline.",
-        ),
-        ...textParts("fixturetext", `${heading(1)}\n\n${prose({ paragraphs: 8, seed: 5 })}`),
-        FINISH,
-      ],
-    };
-  }
+  const scripted = SCRIPTED_FIXTURES[modelId];
 
-  if (modelId === "fixture:slow") {
-    return {
-      chunkDelayInMs: 150,
-      chunks: [
-        STREAM_START,
-        ...reasoningParts(
-          "fixturereasoning",
-          "**Taking it slow**\nThis stream is deliberately long so you can stop or resume it.",
-        ),
-        ...textParts("fixturetext", prose({ paragraphs: 10, seed: 7 })),
-        FINISH,
-      ],
-    };
-  }
-
-  if (modelId === "fixture:question") {
-    return {
-      chunkDelayInMs: 20,
-      chunks: [
-        STREAM_START,
-        ...reasoningParts(
-          "fixturereasoning",
-          "**Pausing for input**\nThis fixture asks one question and waits for the user's answer.",
-        ),
-        ...textParts("fixturetext", "Before I continue, one quick question."),
-        QUESTION_TOOL_CALL,
-        QUESTION_FINISH,
-      ],
-    };
-  }
+  if (scripted) return scripted();
 
   if (modelId === "fixture:execute-run") {
     if (!hasToolResult(options.prompt, "ReportProgress")) {

@@ -50,16 +50,38 @@
   setComposerSendContext(core.composerSend);
 
   let containerRef = $state<HTMLDivElement | null>(null);
+  let endSentinel = $state<HTMLDivElement | null>(null);
   let bottomInset = $state(176);
   let awayFromBottom = $state(false);
   let listController = $state.raw<ZeroVirtualListController<AgentEventRow>>();
 
-  const measureAwayFromBottom = () => {
-    if (containerRef === null) return;
+  $effect(() => {
+    const container = containerRef;
+    const sentinel = endSentinel;
+    if (container === null || sentinel === null) return;
 
-    const distance = containerRef.scrollHeight - containerRef.scrollTop - containerRef.clientHeight;
-    awayFromBottom = distance > Math.max(BOTTOM_THRESHOLD_PX, containerRef.clientHeight / 2);
-  };
+    const tracked: { observer: IntersectionObserver | null } = { observer: null };
+    const rebuild = new ResizeObserver(() => {
+      const threshold = Math.max(BOTTOM_THRESHOLD_PX, container.clientHeight / 2);
+      tracked.observer?.disconnect();
+      tracked.observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1);
+          if (entry === undefined) return;
+
+          awayFromBottom = !entry.isIntersecting;
+        },
+        { root: container, rootMargin: `0px 0px ${threshold}px 0px` },
+      );
+      tracked.observer.observe(sentinel);
+    });
+    rebuild.observe(container);
+
+    return () => {
+      rebuild.disconnect();
+      tracked.observer?.disconnect();
+    };
+  });
 </script>
 
 <main class="bg-background flex h-full w-full flex-col relative">
@@ -72,7 +94,6 @@
       {#if core.conversationId === undefined && core.composerSend.pendingMessages.length === 0}
         <div
           bind:this={containerRef}
-          onscroll={measureAwayFromBottom}
           class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
         >
           <div
@@ -84,12 +105,12 @@
           <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
             <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
           </div>
+          <div bind:this={endSentinel} class="h-px shrink-0"></div>
         </div>
       {:else}
         <div
           bind:this={containerRef}
           role="log"
-          onscroll={measureAwayFromBottom}
           class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
         >
           <AgentMessageList
@@ -103,6 +124,7 @@
               <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
             </div>
           {/if}
+          <div bind:this={endSentinel} class="h-px shrink-0"></div>
         </div>
       {/if}
 

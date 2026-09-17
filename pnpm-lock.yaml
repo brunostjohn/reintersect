@@ -1288,12 +1288,12 @@ patchedDependencies:
   '@egoist/tipc': bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.8.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
-  ai: ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba
+  ai: 750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b
   better-auth: 74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6
-  bits-ui: 481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019
+  bits-ui: 9dc5636c39883855f62bdd8b85b00fd8e3d0b26ede5a00dfeba218a25b7d6d79
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
   svelte-sonner@1.1.1: 1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1
-  svelte-streamdown@3.1.2: a7ad04c98da754fcf00eaf5469ca1f2f7bb121631c1dfa557e121e4b146c5e6a
+  svelte-streamdown@3.1.2: 9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff
 
 importers:
 
@@ -1540,7 +1540,7 @@ importers:
         version: 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3)
       '@composio/vercel':
         specifier: catalog:ai
-        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))
+        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))
       '@effect/ai':
         specifier: catalog:effect
         version: 0.37.0(patch_hash=782686772f92aff0a0cc1a43da2c8d1f22ff18d2fe680265b301b9f5eff1b845)(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)
@@ -1582,7 +1582,7 @@ importers:
         version: 20.2.3(class-variance-authority@0.7.1)(clsx@2.1.1)(express@5.2.1(supports-color@10.2.2))(motion@12.38.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(tailwind-merge@3.5.0)
       '@openrouter/ai-sdk-provider':
         specifier: catalog:ai
-        version: 3.0.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))(zod@4.4.3)
+        version: 3.0.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))(zod@4.4.3)
       '@opentelemetry/api':
         specifier: 'catalog:'
         version: 1.9.1
@@ -1726,7 +1726,7 @@ importers:
         version: 4.1.0(@vitest/browser@4.1.0(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0))(vitest@4.1.0)
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       ai-sdk-provider-codex-cli:
         specifier: catalog:ai
         version: 1.2.2(zod@4.4.3)
@@ -1919,7 +1919,7 @@ importers:
         version: 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3)
       '@composio/vercel':
         specifier: catalog:ai
-        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))
+        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))
       '@effect/ai':
         specifier: catalog:effect
         version: 0.37.0(patch_hash=782686772f92aff0a0cc1a43da2c8d1f22ff18d2fe680265b301b9f5eff1b845)(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)
@@ -2045,7 +2045,7 @@ importers:
         version: 4.1.0(@vitest/browser@4.1.0(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0))(vitest@4.1.0)
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       ai-sdk-provider-codex-cli:
         specifier: catalog:ai
         version: 1.2.2(zod@4.4.3)
@@ -2263,7 +2263,7 @@ importers:
         version: 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3)
       '@composio/vercel':
         specifier: catalog:ai
-        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))
+        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))
       '@effect/experimental':
         specifier: 0.61.1
         version: 0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2))
@@ -2299,7 +2299,7 @@ importers:
         version: 0.1.82
       '@openrouter/ai-sdk-provider':
         specifier: catalog:ai
-        version: 3.0.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))(zod@4.4.3)
+        version: 3.0.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))(zod@4.4.3)
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
@@ -2509,7 +2509,7 @@ importers:
         version: 6.0.0
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       ai-sdk-provider-codex-cli:
         specifier: catalog:ai
         version: 1.2.2(zod@4.4.3)
@@ -2659,7 +2659,7 @@ importers:
         version: 1.1.1(patch_hash=1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       svelte-streamdown:
         specifier: 'catalog:'
-        version: 3.1.2(patch_hash=a7ad04c98da754fcf00eaf5469ca1f2f7bb121631c1dfa557e121e4b146c5e6a)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 3.1.2(patch_hash=9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       sveltekit-superforms:
         specifier: 'catalog:'
         version: 2.30.0(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@1.21.7)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@1.21.7)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@types/json-schema@7.0.15)(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -3738,13 +3738,13 @@ importers:
         version: 1.3.0(@prisma/client@7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))
       '@shadcn/helpers':
         specifier: catalog:ai
-        version: 0.2.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))
+        version: 0.2.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08)
@@ -3978,7 +3978,7 @@ importers:
         version: 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3)
       '@composio/vercel':
         specifier: catalog:ai
-        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))
+        version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))
       '@effect/experimental':
         specifier: 0.61.1
         version: 0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2))
@@ -3999,7 +3999,7 @@ importers:
         version: 6.0.0
       '@openrouter/ai-sdk-provider':
         specifier: catalog:ai
-        version: 3.0.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))(zod@4.4.3)
+        version: 3.0.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))(zod@4.4.3)
       '@posthog/ai':
         specifier: 'catalog:'
         version: 7.18.10(@ai-sdk/provider@4.0.2)(@aws-sdk/credential-provider-node@3.972.71)(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-http@0.218.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(@smithy/signature-v4@5.7.3)(posthog-node@5.49.4(rxjs@7.8.2))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(supports-color@10.2.2)(ws@8.21.1)(zod-to-json-schema@3.25.2(zod@4.4.3))
@@ -4020,7 +4020,7 @@ importers:
         version: 2.8.0
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       ai-sdk-provider-codex-cli:
         specifier: catalog:ai
         version: 1.2.2(zod@4.4.3)
@@ -5001,7 +5001,7 @@ importers:
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=9dc5636c39883855f62bdd8b85b00fd8e3d0b26ede5a00dfeba218a25b7d6d79)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -5179,7 +5179,7 @@ importers:
         version: 1.6.2(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       ai:
         specifier: catalog:ai
-        version: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+        version: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       arktype:
         specifier: 'catalog:'
         version: 2.1.25
@@ -5297,7 +5297,7 @@ importers:
         version: 10.4.22(postcss@8.5.13)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=9dc5636c39883855f62bdd8b85b00fd8e3d0b26ede5a00dfeba218a25b7d6d79)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       class-validator:
         specifier: 'catalog:'
         version: 0.14.3
@@ -30130,7 +30130,7 @@ snapshots:
     dependencies:
       '@ai-sdk/provider': 4.0.2
       '@ai-sdk/provider-utils': 5.0.5(zod@4.4.3)
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
       ws: 8.21.1
@@ -30152,7 +30152,7 @@ snapshots:
     dependencies:
       '@ai-sdk/provider': 4.0.2
       '@opentelemetry/api': 1.9.1
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
     transitivePeerDependencies:
       - zod
 
@@ -30207,7 +30207,7 @@ snapshots:
   '@ai-sdk/svelte@5.0.16(svelte@5.56.8(@typescript-eslint/types@8.64.0))(zod@4.4.3)':
     dependencies:
       '@ai-sdk/provider-utils': 5.0.5(zod@4.4.3)
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       svelte: 5.56.8(@typescript-eslint/types@8.64.0)
     transitivePeerDependencies:
       - zod
@@ -34133,10 +34133,10 @@ snapshots:
     dependencies:
       zod: 4.4.3
 
-  '@composio/vercel@0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))':
+  '@composio/vercel@0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))':
     dependencies:
       '@composio/core': 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.7.3)(ws@8.21.1)(zod@4.4.3)
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -38535,9 +38535,9 @@ snapshots:
   '@openai/codex@0.130.0-win32-x64':
     optional: true
 
-  '@openrouter/ai-sdk-provider@3.0.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))(zod@4.4.3)':
+  '@openrouter/ai-sdk-provider@3.0.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))(zod@4.4.3)':
     dependencies:
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
       zod: 4.4.3
 
   '@opentelemetry/api-logs@0.202.0':
@@ -46724,9 +46724,9 @@ snapshots:
       - rollup
       - supports-color
 
-  '@shadcn/helpers@0.2.0(ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3))':
+  '@shadcn/helpers@0.2.0(ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3))':
     optionalDependencies:
-      ai: 7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3)
+      ai: 7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3)
 
   '@shikijs/core@3.23.0':
     dependencies:
@@ -50533,7 +50533,7 @@ snapshots:
     optionalDependencies:
       '@openai/codex': 0.130.0
 
-  ai@7.0.16(patch_hash=ceb49966cb76adf8dbd59c884f96fb8740d274dd7ce556569017211c0459d5ba)(zod@4.4.3):
+  ai@7.0.16(patch_hash=750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b)(zod@4.4.3):
     dependencies:
       '@ai-sdk/gateway': 4.0.12(zod@4.4.3)
       '@ai-sdk/provider': 4.0.2
@@ -51573,7 +51573,7 @@ snapshots:
 
   birpc@4.0.0: {}
 
-  bits-ui@1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
+  bits-ui@1.8.0(patch_hash=9dc5636c39883855f62bdd8b85b00fd8e3d0b26ede5a00dfeba218a25b7d6d79)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
     dependencies:
       '@floating-ui/core': 1.7.5
       '@floating-ui/dom': 1.7.6
@@ -64483,7 +64483,7 @@ snapshots:
       runed: 0.28.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       svelte: 5.56.8(@typescript-eslint/types@8.64.0)
 
-  svelte-streamdown@3.1.2(patch_hash=a7ad04c98da754fcf00eaf5469ca1f2f7bb121631c1dfa557e121e4b146c5e6a)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
+  svelte-streamdown@3.1.2(patch_hash=9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
     dependencies:
       '@floating-ui/dom': 1.7.6
       '@shikijs/langs': 3.23.0

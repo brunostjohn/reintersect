@@ -1,8 +1,17 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index b8156ed97e425bce803daf77f6b3ed64c20af9a6..408455bcf84b38ed9238b82fb0e4f56961812458 100644
+index b8156ed97e425bce803daf77f6b3ed64c20af9a6..714b178026b43c5bf4e7687c6080ff6b85a221d7 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -1956,6 +1956,7 @@ type ReasoningFileUIPart = {
+@@ -1870,6 +1870,8 @@ type ReasoningUIPart = {
+      * The provider metadata.
+      */
+     providerMetadata?: ProviderMetadata;
++    startedAt?: number;
++    finishedAt?: number;
+ };
+ /**
+  * A source part of a message.
+@@ -1956,6 +1958,7 @@ type ReasoningFileUIPart = {
   */
  type StepStartUIPart = {
      type: 'step-start';
@@ -11,10 +20,28 @@ index b8156ed97e425bce803daf77f6b3ed64c20af9a6..408455bcf84b38ed9238b82fb0e4f569
  type DataUIPart<DATA_TYPES extends UIDataTypes> = ValueOf<{
      [NAME in keyof DATA_TYPES & string]: {
 diff --git a/dist/index.js b/dist/index.js
-index 698260352a07823d787ae7716a510e43c6bc1a85..55832bbd525e6a71d0810b7cb4cb05f6c6ccecbe 100644
+index 698260352a07823d787ae7716a510e43c6bc1a85..c257d95046dcb23f1b2074482fbc16515eb9fe60 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -6997,7 +6997,7 @@ function processUIMessageStream({
+@@ -6692,7 +6692,8 @@ function processUIMessageStream({
+                 type: "reasoning",
+                 text: "",
+                 providerMetadata: chunk.providerMetadata,
+-                state: "streaming"
++                state: "streaming",
++                startedAt: Date.now()
+               };
+               state.activeReasoningParts[chunk.id] = reasoningPart;
+               state.message.parts.push(reasoningPart);
+@@ -6724,6 +6725,7 @@ function processUIMessageStream({
+               }
+               reasoningPart.providerMetadata = (_d = chunk.providerMetadata) != null ? _d : reasoningPart.providerMetadata;
+               reasoningPart.state = "done";
++              reasoningPart.finishedAt = Date.now();
+               delete state.activeReasoningParts[chunk.id];
+               write();
+               break;
+@@ -6997,7 +6999,7 @@ function processUIMessageStream({
                break;
              }
              case "start-step": {
@@ -23,7 +50,7 @@ index 698260352a07823d787ae7716a510e43c6bc1a85..55832bbd525e6a71d0810b7cb4cb05f6
                break;
              }
              case "finish-step": {
-@@ -7007,7 +7007,19 @@ function processUIMessageStream({
+@@ -7007,7 +7009,19 @@ function processUIMessageStream({
              }
              case "start": {
                if (chunk.messageId != null) {
@@ -44,7 +71,18 @@ index 698260352a07823d787ae7716a510e43c6bc1a85..55832bbd525e6a71d0810b7cb4cb05f6
                }
                await updateMessageMetadata(chunk.messageMetadata);
                if (chunk.messageId != null || chunk.messageMetadata != null) {
-@@ -10620,7 +10632,8 @@ var uiMessagesSchema = lazySchema2(
+@@ -10583,7 +10597,9 @@ var uiMessagesSchema = lazySchema2(
+               type: z7.literal("reasoning"),
+               text: z7.string(),
+               state: z7.enum(["streaming", "done"]).optional(),
+-              providerMetadata: providerMetadataSchema.optional()
++              providerMetadata: providerMetadataSchema.optional(),
++              startedAt: z7.number().optional(),
++              finishedAt: z7.number().optional()
+             }),
+             z7.object({
+               type: z7.literal("custom"),
+@@ -10620,7 +10636,8 @@ var uiMessagesSchema = lazySchema2(
                providerMetadata: providerMetadataSchema.optional()
              }),
              z7.object({

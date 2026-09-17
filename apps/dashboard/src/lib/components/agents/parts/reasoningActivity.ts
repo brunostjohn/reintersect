@@ -1,7 +1,15 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { PartActivity } from "./activity";
-import { Option } from "effect";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
+
+const SENTENCE_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+const firstMeaningfulLine = (text: string) => {
+  const started = text.trimStart();
+  const end = started.indexOf("\n");
+
+  return end === -1 ? started : started.slice(0, end);
+};
 
 const getProvisionalReasoningHeading = (text: string) => {
   const normalized = text.trim();
@@ -23,51 +31,82 @@ const getProvisionalReasoningHeading = (text: string) => {
   return normalized.slice(2, closingIndex).trim();
 };
 
-const getSummaryDetail = (text: string) =>
-  Option.match(Option.fromNullable(getProvisionalReasoningHeading(text)), {
-    onNone: () => text.trim(),
-    onSome: () => "",
-  });
+export const getReasoningHeading = (text: string) =>
+  getProvisionalReasoningHeading(firstMeaningfulLine(text));
+
+export const startsWithReasoningHeading = (text: string) => getReasoningHeading(text) !== undefined;
+
+export const getClosedReasoningHeading = (text: string) => {
+  const line = firstMeaningfulLine(text).trim();
+
+  if (line.length <= 4 || !line.endsWith("**")) return;
+
+  return getProvisionalReasoningHeading(line);
+};
 
 export const getReasoningDetail = (part: PartByType<"reasoning">) => {
-  const firstLineEnd = part.text.indexOf("\n");
+  const text = part.text.trimStart();
 
-  if (firstLineEnd === -1) return getSummaryDetail(part.text);
+  if (!startsWithReasoningHeading(text)) return text.trim();
 
-  const detail = part.text.slice(firstLineEnd + 1);
-  return detail.trim().length > 0 ? detail : "";
+  const headingEnd = text.indexOf("\n");
+
+  return headingEnd === -1 ? "" : text.slice(headingEnd + 1).trim();
 };
 
-const getHeadingLabel = (heading: string | undefined, streaming: boolean) => {
-  if (!heading) return ongoingLabel("Thinking");
+export const splitReasoningSentences = (text: string) =>
+  text
+    .split("\n")
+    .flatMap((line) =>
+      line.trim().length === 0
+        ? []
+        : [...SENTENCE_SEGMENTER.segment(line)].map(({ segment }) => segment.trim()),
+    )
+    .filter((sentence) => sentence.length > 0);
 
-  return streaming ? ongoingLabel(heading) : settledLabel(heading);
+const getHeadingLabel = (heading: string, streaming: boolean) =>
+  streaming ? ongoingLabel(heading) : settledLabel(heading);
+
+interface ReasoningLabelOptions {
+  description?: string;
+  streaming: boolean;
+  duration?: string;
+}
+
+const getReasoningLabel = ({ description, streaming, duration }: ReasoningLabelOptions) => {
+  if (description) {
+    return streaming
+      ? ongoingLabel(`Thinking about ${description}`)
+      : settledLabel(`Thought about ${description}`);
+  }
+
+  if (streaming) {
+    return duration ? `${ongoingLabel("Thinking")} (${duration})` : ongoingLabel("Thinking");
+  }
+
+  return duration ? `Thought for ${duration}.` : "Reasoned.";
 };
 
-export const getReasoningActivity = (part: PartByType<"reasoning">): PartActivity => {
+export const getReasoningActivity = (
+  part: PartByType<"reasoning">,
+  duration?: string,
+): PartActivity => {
+  const icon = { type: "brain" } as const;
   const streaming = part.state === "streaming";
+  const heading = getReasoningHeading(part.text);
 
   if (getReasoningDetail(part).length === 0) {
     return {
-      icon: { type: "dot" },
-      label: getHeadingLabel(getProvisionalReasoningHeading(part.text), streaming),
-    };
-  }
-
-  const firstLineEnd = part.text.indexOf("\n");
-  const firstLine = (firstLineEnd === -1 ? part.text : part.text.slice(0, firstLineEnd)).trim();
-  const isDescriptive = firstLine.startsWith("**") && firstLine.endsWith("**");
-  const description = isDescriptive ? lowerFirst(firstLine.slice(2, -2).trim()) : "";
-
-  if (streaming) {
-    return {
-      icon: { type: "brain" },
-      label: description ? ongoingLabel(`Thinking about ${description}`) : ongoingLabel("Thinking"),
+      icon,
+      label:
+        heading === undefined
+          ? getReasoningLabel({ streaming, duration })
+          : getHeadingLabel(heading, streaming),
     };
   }
 
   return {
-    icon: { type: "brain" },
-    label: description ? settledLabel(`Thought about ${description}`) : "Reasoned.",
+    icon,
+    label: getReasoningLabel({ description: heading && lowerFirst(heading), streaming, duration }),
   };
 };

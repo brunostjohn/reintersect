@@ -4,7 +4,6 @@
     getAddTodoActivity,
     getMarkTodoDoneActivity,
     getMultiChoiceActivity,
-    getReasoningActivity,
     getSearchToolsActivity,
     getTodoActivity,
     getUpdateTodoStatusActivity,
@@ -22,8 +21,6 @@
 
   const activity = $derived.by(() => {
     switch (part.type) {
-      case "reasoning":
-        return getReasoningActivity(part);
       case "tool-multiChoice":
         return getMultiChoiceActivity(part);
       case "tool-SetTodos":

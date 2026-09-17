@@ -18,11 +18,13 @@ export type {
 } from "./props";
 export type { ZeroVirtualListTailedProps } from "./tailedProps";
 export type { RowKey } from "./types";
+export { ScrollWriteLedger } from "@reintersect/virtual-svelte";
 export { canonicalJson } from "./canonicalJson";
 export { ComposerAnchor, provideComposerAnchor, useComposerAnchor } from "./composerAnchor.svelte";
 export { CompositeRows, type CompositeRowsOptions } from "./composite.svelte";
 export { ContentStable, useContentStable } from "./contentStable.svelte";
 export { default as DelayedShow } from "./DelayedShow.svelte";
+export { END_FOLLOW_REENGAGE_PX, EndFollow, type EndFollowOptions } from "./endFollow.svelte";
 export {
   DEFAULT_FOLLOW_SLACK,
   FollowSoft,

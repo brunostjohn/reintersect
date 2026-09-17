@@ -16,7 +16,7 @@ export const REASONING_TEXT: Record<ReasoningShape, string> = {
   plainNoDetail: "Weighing the options.",
   provisionalHeading: "**Planning the retry ladder",
   closedHeadingOnly: "**Planning the retry ladder**",
-  descriptiveWithDetail: `**The retry ladder**\n${DETAIL}`,
+  descriptiveWithDetail: `**The retry ladder**\n\n${DETAIL}`,
   plainWithDetail: `First pass over the failure modes.\n${DETAIL}`,
   empty: "",
 };

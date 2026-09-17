@@ -133,7 +133,7 @@ const config = {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "caret-blink": "caret-blink 1.25s ease-out infinite",
-        "chain-step-reveal": "chain-step-reveal 500ms ease-out both",
+        "chain-step-reveal": "chain-step-reveal 500ms ease-out",
         "collapsible-down": "collapsible-down 0.2s ease-out",
         "collapsible-up": "collapsible-up 0.2s ease-out",
         "message-reveal": "message-reveal 200ms ease-out both",

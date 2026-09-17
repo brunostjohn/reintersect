@@ -21,7 +21,7 @@ export const happyPathScript = () =>
     .assistant(({ writer }) => {
       writer
         .reasoning(
-          "**The billing changes**\nThree merged branches touch invoicing, and only one of them changes behaviour.",
+          "**The billing changes**\n\nThree merged branches touch invoicing, and only one of them changes behaviour.",
         )
         .text(
           "Two of the three merged branches were refactors. The behavioural change is that failed card retries now back off over four hours instead of forty minutes.\n\nNothing else in the pipeline changed shape.",
@@ -37,7 +37,7 @@ export const toolCallScript = () =>
     .user("What am I supposed to be working on today?")
     .assistant(({ writer }) => {
       writer.reasoning(
-        "**Checking your tracker**\nThe sprint board is the source of truth here, so the tracker connection comes first.",
+        "**Checking your tracker**\n\nThe sprint board is the source of truth here, so the tracker connection comes first.",
       );
       writer.tool("createConnection", {
         input: { toolkitSlug: "linear", purpose: "read the issues assigned to you this sprint" },
@@ -128,7 +128,7 @@ export const slowStreamScript = () =>
     .assistant(({ writer }) => {
       writer
         .reasoning(
-          "**The retry ladder**\nEach attempt doubles the backoff and jitters it, which keeps a provider outage from synchronising every open conversation.",
+          "**The retry ladder**\n\nEach attempt doubles the backoff and jitters it, which keeps a provider outage from synchronising every open conversation.",
         )
         .text(prose({ paragraphs: 6, seed: 3 }));
     });

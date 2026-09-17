@@ -69,6 +69,56 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
   };
 };
 
+interface LayoutReads {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+}
+
+const countLayoutReads = (element: HTMLElement) => {
+  const reads: LayoutReads = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+  for (const key of Object.keys(reads) as Array<keyof LayoutReads>) {
+    const descriptor = Object.getOwnPropertyDescriptor(element, key);
+    const read = descriptor?.get;
+    if (descriptor === undefined || read === undefined) continue;
+
+    Object.defineProperty(element, key, {
+      ...descriptor,
+      get: () => {
+        reads[key] += 1;
+        return read.call(element);
+      },
+    });
+  }
+
+  return reads;
+};
+
+const mountCounted = () => {
+  const scroller = createScroller();
+  const list = document.createElement("div");
+  scroller.element.append(list);
+  const ledger = new ScrollWriteLedger();
+  const cleanup = $effect.root(() => {
+    new EndFollow({
+      getScrollElement: () => scroller.element,
+      getListElement: () => list,
+      ledger: () => ledger,
+      enabled: () => true,
+    });
+  });
+  flushSync();
+
+  return { scroller, list, ledger, reads: countLayoutReads(scroller.element), cleanup };
+};
+
+const settleRecordedWrite = (harness: ReturnType<typeof mountCounted>, target: number) => {
+  harness.scroller.setScrollHeight(2000);
+  harness.scroller.element.scrollTop = target;
+  harness.ledger.record(target);
+  harness.ledger.classify(target);
+};
+
 const pinToEnd = (harness: ReturnType<typeof mountEndFollow>) => {
   harness.scroller.setScrollHeight(2000);
   fireResize(harness.list, 2000);
@@ -392,6 +442,35 @@ describe("EndFollow", () => {
     harness.scroller.setScrollHeight(2150);
     fireResize(harness.list, 2150);
     harness.frame();
+
+    expect(harness.scroller.writes).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("a recorded write reads no layout on its own scroll event", () => {
+    const harness = mountCounted();
+    settleRecordedWrite(harness, 1600);
+    const reads = { ...harness.reads };
+
+    harness.scroller.element.dispatchEvent(new Event("scroll"));
+
+    expect(harness.reads).toEqual(reads);
+    harness.cleanup();
+  });
+
+  test("a reader scroll after a recorded write measures and releases the pin", () => {
+    const harness = mountCounted();
+    settleRecordedWrite(harness, 1600);
+    harness.scroller.element.dispatchEvent(new Event("scroll"));
+    const measured = harness.reads.scrollTop;
+
+    harness.scroller.element.dispatchEvent(new Event("wheel"));
+    harness.scroller.gesture(900);
+
+    expect(harness.reads.scrollTop).toBeGreaterThan(measured);
+
+    harness.scroller.setScrollHeight(2600);
+    fireResize(harness.list, 2600);
 
     expect(harness.scroller.writes).toHaveLength(0);
     harness.cleanup();

@@ -1163,10 +1163,13 @@ only correlate a chain segment to its steps positionally, by counting `step-star
 and an optimistic placeholder has no metadata at all, so it has no start time to count from.
 
 `patches/ai.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
-the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The schema edit
-is not cosmetic: zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages`
-over messages read back from Postgres, so without it every continuation run silently erases the
-timestamps the previous run wrote.
+the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The same patch
+stamps `startedAt` on `reasoning-start` and `finishedAt` on `reasoning-end` in the same three
+places (`ReasoningUIPart`), which is what lets a reasoning row read `Thinking… (12s)` and settle
+to `Thought for 24s.` without any per-part timing in metadata. The schema edit is not cosmetic:
+zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages` over messages
+read back from Postgres, so without it every continuation run silently erases the timestamps the
+previous run wrote.
 
 `@ai-sdk/svelte` depends on the same `ai` copy rather than bundling its own reducer, so one patch
 covers the browser's live stream and the worker's persisted `responseMessage`. Each process stamps
@@ -1175,6 +1178,38 @@ from is the turn anchor below. `startedAt` is optional because assistant message
 the patch carry bare `step-start` parts; every reader tolerates its absence and falls back to
 `metadata.timing`. The patch is registered under the unversioned `ai` key in
 `pnpm-workspace.yaml`, so an SDK bump fails to apply loudly instead of dropping the field.
+`pnpm patch-commit` writes a versioned key and a second patch file; move that file over
+`patches/ai.patch`, restore the `ai` key, and run `pnpm install` again.
+
+### One reasoning row per thought
+
+Anthropic returns one reasoning part per `thinking` content block, and the summarized adaptive
+thinking that `claudeCode/thinkingDisplay.ts` requests arrives as several short blocks per turn,
+plus an empty part per `redacted_thinking` block. `getAssistantMessageSegments` in the dashboard
+folds an incoming reasoning part into the trailing reasoning row when its first line is not a bold
+heading, keeping the first part's index so the row's key and expanded state survive. The merge only
+ever joins two heading-less parts, so Claude's blocks concatenate while a Codex summary, which
+arrives as `**Heading**\n\n<body>` in one part, always keeps its own row. The row's duration
+subtracts same-clock stamps: browser `nowMs` against the browser-stamped `startedAt` while live,
+worker `finishedAt` against worker `startedAt` once Zero delivers the persisted row. Rows persisted
+before the patch read `Reasoned.`, and so does a stream that died mid-thought, since
+`settleStreamingParts` closes the part without a finish time. The body always sits in a
+height-capped scrollable box that keeps that height when the chain is expanded. While the row is
+live the box follows its own end through the same `EndFollow` the conversation uses, so a reader who
+scrolls up releases it and re-engages by scrolling back, and its top and bottom edges fade with the
+background token only where content is hidden. The page height stops changing per token, so the
+conversation's end-follow has nothing to chase.
+
+Codex summaries fold the other way. `groupHeadedReasoning` runs after `groupCodingChainParts` and
+turns every maximal run of adjacent heading-led parts into one expandable row, down to a run of
+one, so a Codex thought is never a timed row. `reasoningGroupTitle` titles the row with the latest
+heading whose closing stars have arrived, ongoing while that part streams and settled once it
+closes, so `PopInLine` cascades a finished sentence exactly once per heading. The empty part
+opened at `reasoning-start` joins the run rather
+than taking a row of its own: it reads `Thinking…` until its heading arrives, and the cascade
+fires then. Expanded, `reasoningGroupLines` lists one dot per sentence across the whole run, the
+heading sentence first and then the body sentences. The row always carries the brain icon, so
+nothing swaps underneath it as the summary grows.
 
 ### The turn anchor
 

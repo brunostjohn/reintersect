@@ -88,7 +88,7 @@
   {/if}
 </span>
 <span class="flex min-w-0 items-baseline gap-1.5 leading-5">
-  <Shimmer as="span" active={shimmer} class="block min-w-0 truncate text-sm leading-5">
+  <Shimmer as="span" active={shimmer} class="block min-w-0 truncate text-sm leading-5 tabular-nums">
     {#if activity.labelParts}
       {#each activity.labelParts as segment, index (index)}
         {#if segment.kind === "subject"}

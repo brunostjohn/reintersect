@@ -5,6 +5,7 @@ import type {
   PartByType,
 } from "$lib/components/agents/parts/types";
 import type { ProgressUpdatePart, TaskOutcomePart } from "./executeParts";
+import { startsWithReasoningHeading } from "$lib/components/agents/parts/activity";
 import {
   getCodingToolName,
   getCodingToolPart,
@@ -121,7 +122,7 @@ export const isChainPart = (part: AllParts): part is ChainPart => {
 
   switch (part.type) {
     case "reasoning":
-      return part.text.length > 0 || part.state === "streaming";
+      return part.text.trim().length > 0 || part.state === "streaming";
     case "tool-multiChoice":
     case "tool-createConnection":
     case "tool-SetTodos":
@@ -151,6 +152,36 @@ const getStepIndexes = (parts: AllParts[]) => {
   return indexes;
 };
 
+const mergeReasoning = (previous: PartByType<"reasoning">, next: PartByType<"reasoning">) => ({
+  ...previous,
+  text: [previous.text, next.text].filter((text) => text.trim().length > 0).join("\n\n"),
+  state: next.state,
+  finishedAt: next.finishedAt,
+});
+
+const appendChainPart = (segment: AssistantChainSegment, incoming: IndexedChainPart) => {
+  const previous = segment.parts.at(-1);
+  const previousPart = previous?.part;
+  const incomingPart = incoming.part;
+
+  const mergeable =
+    previous !== undefined &&
+    previousPart?.type === "reasoning" &&
+    incomingPart.type === "reasoning" &&
+    !startsWithReasoningHeading(previousPart.text) &&
+    !startsWithReasoningHeading(incomingPart.text);
+
+  if (!mergeable) {
+    segment.parts.push(incoming);
+    return;
+  }
+
+  segment.parts[segment.parts.length - 1] = {
+    part: mergeReasoning(previousPart, incomingPart),
+    partIndex: previous.partIndex,
+  };
+};
+
 const appendChainSegment = (
   segments: AssistantMessageSegment[],
   segment: AssistantChainSegment,
@@ -162,7 +193,7 @@ const appendChainSegment = (
     return;
   }
 
-  for (const part of segment.parts) lastSegment.parts.push(part);
+  for (const part of segment.parts) appendChainPart(lastSegment, part);
   lastSegment.startedAt = lastSegment.startedAt ?? segment.startedAt;
   lastSegment.lastStepIndex = segment.lastStepIndex;
 };

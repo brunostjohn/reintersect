@@ -19,6 +19,8 @@
   import MultiExecutePart from "$lib/components/agents/parts/MultiExecutePart.svelte";
   import ReadGroupActivity from "$lib/components/agents/parts/ReadGroupActivity.svelte";
   import Reasoning from "$lib/components/agents/parts/Reasoning.svelte";
+  import ReasoningGroupActivity from "$lib/components/agents/parts/ReasoningGroupActivity.svelte";
+  import { groupHeadedReasoning } from "$lib/components/agents/parts/reasoningGroups";
   import ChainSummary from "./ChainSummary.svelte";
   import { getChainConnectedSlugs, getChainQuestionCount, getChainToolSlugs } from "./chainFacts";
   import {
@@ -83,7 +85,7 @@
 
   let open = $derived(chainActive);
   const headerShimmer = $derived(chainActive && !(hasContent && open));
-  const items = $derived(groupCodingChainParts(segment.parts));
+  const items = $derived(groupHeadedReasoning(groupCodingChainParts(segment.parts)));
 
   const contentPresence = createCollapsiblePresence(() => open);
 
@@ -107,7 +109,7 @@
   {@const part = row.part}
   {@const codingPart = getCodingToolPart(part)}
   {#if part.type === "reasoning"}
-    <Reasoning {part} {isLast} {shimmer} />
+    <Reasoning {part} {isLast} {shimmer} {nowMs} />
   {:else if part.type === "tool-multiChoice"}
     <MultiChoicePart {part} {isLast} {shimmer} />
   {:else if part.type === "tool-COMPOSIO_MULTI_EXECUTE_TOOL"}
@@ -165,6 +167,8 @@
                 <ExplorationGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else if item.kind === "commands"}
                 <CommandGroupActivity parts={item.parts} {isLast} {shimmer} {conversationId} />
+              {:else if item.kind === "reasoning"}
+                <ReasoningGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else}
                 {@render chainPartStep(item, isLast, shimmer)}
               {/if}

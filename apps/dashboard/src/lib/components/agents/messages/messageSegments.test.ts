@@ -428,3 +428,154 @@ describe("dropDanglingChainSegment", () => {
     expect(dropDanglingChainSegment(getAssistantMessageSegments(messageParts))).toHaveLength(1);
   });
 });
+
+describe("getAssistantMessageSegments reasoning rows", () => {
+  const chainParts = (messageParts: AllParts[]) => {
+    const [segment] = getAssistantMessageSegments(messageParts);
+
+    return segment?.type === "chain" ? segment.parts : [];
+  };
+
+  it("folds adjacent headingless thoughts into one row keyed by the first", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      {
+        type: "reasoning",
+        state: "done",
+        text: "First thought.",
+        startedAt: 1000,
+        finishedAt: 3000,
+      },
+      { type: "reasoning", state: "streaming", text: "Second thought.", startedAt: 3200 },
+    );
+
+    expect(chainParts(messageParts)).toEqual([
+      {
+        part: {
+          type: "reasoning",
+          state: "streaming",
+          text: "First thought.\n\nSecond thought.",
+          startedAt: 1000,
+          finishedAt: undefined,
+        },
+        partIndex: 1,
+      },
+    ]);
+  });
+
+  it("keeps the finish time of the last thought once the row settles", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      {
+        type: "reasoning",
+        state: "done",
+        text: "First thought.",
+        startedAt: 1000,
+        finishedAt: 3000,
+      },
+      { type: "reasoning", state: "done", text: "", startedAt: 3000, finishedAt: 3000 },
+      {
+        type: "reasoning",
+        state: "done",
+        text: "Third thought.",
+        startedAt: 3200,
+        finishedAt: 9000,
+      },
+    );
+
+    expect(chainParts(messageParts)).toEqual([
+      {
+        part: {
+          type: "reasoning",
+          state: "done",
+          text: "First thought.\n\nThird thought.",
+          startedAt: 1000,
+          finishedAt: 9000,
+        },
+        partIndex: 1,
+      },
+    ]);
+  });
+
+  it("lets an empty streaming tail join the previous thought", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      {
+        type: "reasoning",
+        state: "done",
+        text: "First thought.",
+        startedAt: 1000,
+        finishedAt: 3000,
+      },
+      { type: "reasoning", state: "streaming", text: "", startedAt: 3200 },
+    );
+
+    expect(chainParts(messageParts)).toEqual([
+      {
+        part: {
+          type: "reasoning",
+          state: "streaming",
+          text: "First thought.",
+          startedAt: 1000,
+          finishedAt: undefined,
+        },
+        partIndex: 1,
+      },
+    ]);
+  });
+
+  it("drops a settled thought that is only whitespace", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "\n" },
+    );
+
+    expect(chainParts(messageParts)).toEqual([]);
+  });
+
+  it("keeps Codex heading summaries as separate rows", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**\nFirst body." },
+      { type: "reasoning", state: "done", text: "**Regrouping**\nSecond body." },
+    );
+
+    expect(chainParts(messageParts).map(({ partIndex }) => partIndex)).toEqual([1, 2]);
+  });
+
+  it("keeps the empty part Codex opens out of the summary before it", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**\n\nFirst body." },
+      { type: "reasoning", state: "streaming", text: "", startedAt: 3200 },
+    );
+
+    expect(chainParts(messageParts).map(({ partIndex }) => partIndex)).toEqual([1, 2]);
+  });
+
+  it("starts a new row where a heading follows plain prose", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "First thought." },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+    );
+
+    expect(chainParts(messageParts).map(({ partIndex }) => partIndex)).toEqual([1, 2]);
+  });
+
+  it("keeps thoughts apart when a visible tool call sits between them", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "First thought." },
+      {
+        type: "tool-SetTodos",
+        state: "output-available",
+        toolCallId: "todos-1",
+        input: { todos: [] },
+      },
+      { type: "reasoning", state: "done", text: "Second thought." },
+    );
+
+    expect(chainParts(messageParts).map(({ partIndex }) => partIndex)).toEqual([1, 2, 3]);
+  });
+});

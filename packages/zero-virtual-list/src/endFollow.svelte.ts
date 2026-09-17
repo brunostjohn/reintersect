@@ -6,7 +6,6 @@ import { EndGlide } from "./endGlide";
 
 export const END_FOLLOW_REENGAGE_PX = 80;
 const GESTURE_WINDOW_MS = 700;
-const RECORDED_MATCH_PX = 1;
 const GESTURES = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -78,13 +77,16 @@ export class EndFollow {
        * attributes to the reader may re-engage it.
        */
       const measure = (now: number) => {
+        const recorded = this.#recordedOffset;
+        if (recorded !== null) {
+          this.#recordedOffset = null;
+          this.#offset = recorded;
+          return;
+        }
+
         const offset = scroller.scrollTop;
         const rose = offset < this.#offset - 0.5;
-        const recorded =
-          this.#recordedOffset !== null &&
-          Math.abs(offset - this.#recordedOffset) < RECORDED_MATCH_PX;
         this.#offset = offset;
-        if (recorded) return;
 
         if (atEnd()) {
           this.#away = false;

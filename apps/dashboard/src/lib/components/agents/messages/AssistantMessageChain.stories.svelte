@@ -88,19 +88,48 @@ That last one is counterintuitive enough that I want to write it down before I f
   const REASONING_BLOCKS: Block[] = [
     {
       title: "Reasoning, with a body",
-      note: "Expandable. The detail renders as compact prose, subordinate to its own label.",
-      parts: [reasoning(`**Reading the terminal surface**\n${REASONING_BODY}`)],
+      note: "One Codex summary is still a group row: the heading titles it, and every sentence of the body takes its own dot.",
+      parts: [reasoning(`**Reading the terminal surface**\n\n${REASONING_BODY}`)],
     },
     {
       title: "Reasoning, heading only",
-      note: "No body, so the step is not expandable and falls back to the dot icon.",
+      note: "A summary that never grew a body opens to its heading sentence alone.",
       parts: [reasoning("**Checking the token ramp**")],
+    },
+    {
+      title: "Reasoning, one-liners grouped",
+      note: "Adjacent heading-only summaries fold into one row titled by the latest. Expand for all of them.",
+      parts: [
+        reasoning("**Scoping the change**"),
+        reasoning("**Checking the token ramp**"),
+        reasoning("**Confirming the override order**"),
+      ],
+    },
+    {
+      title: "Reasoning, one-liners streaming",
+      note: "The tail is still arriving, so the title cascades as each heading lands and the row never reads a duration.",
+      parts: [
+        reasoning("**Scoping the change**"),
+        reasoning("**Checking the token ramp**"),
+        reasoning("**Confirming the override", "streaming"),
+      ],
+      active: true,
+    },
+    {
+      title: "Reasoning, Codex summaries with bodies",
+      note: "Two adjacent summaries, each with a body: one row, and a dot per sentence across both of them.",
+      parts: [
+        reasoning(
+          "**Scoping the change**\n\nThe rail draws one row per summary today. A run of them should read as one thought.",
+        ),
+        reasoning(`**Reading the terminal surface**\n\n${REASONING_BODY}`),
+      ],
     },
     {
       title: "Reasoning, streaming",
       note: "Mid-thought: the chain is open and the step shimmers.",
       parts: [
-        reasoning(`**Weighing the reflow cost**\n${REASONING_BODY.slice(0, 240)}`, "streaming"),
+        reasoning(`**Weighing the reflow cost**\n\n${REASONING_BODY.slice(0, 240)}`, "streaming"),
       ],
       active: true,
     },
@@ -109,9 +138,31 @@ That last one is counterintuitive enough that I want to write it down before I f
       note: "A heading that outruns one line, where truncation meets the rail.",
       parts: [
         reasoning(
-          "**Deciding whether the scrollbar slider should be styled through the overview ruler width option or through author-important CSS overrides**\nBoth reach the same pixels.",
+          "**Deciding whether the scrollbar slider should be styled through the overview ruler width option or through author-important CSS overrides**\n\nBoth reach the same pixels.",
         ),
       ],
+    },
+    {
+      title: "Reasoning, plain prose, settled",
+      note: "Claude's summarized thinking has no heading, so the settled row reads the time it took.",
+      parts: [
+        {
+          ...reasoning(REASONING_BODY),
+          startedAt: Date.now() - 44_000,
+          finishedAt: Date.now() - 20_000,
+        } as ChainPart,
+      ],
+    },
+    {
+      title: "Reasoning, plain prose, streaming",
+      note: "The same row mid-thought: the label counts up beside the shimmer.",
+      parts: [
+        {
+          ...reasoning(REASONING_BODY.slice(0, 240), "streaming"),
+          startedAt: Date.now() - 12_000,
+        } as ChainPart,
+      ],
+      active: true,
     },
   ];
 

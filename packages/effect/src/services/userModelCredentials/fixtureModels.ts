@@ -46,6 +46,21 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
   },
   {
     provider: "AnthropicClaudeCode",
+    id: "fixture:claude-thinking",
+    displayName: "Fixture: Claude thinking",
+    description:
+      "Streams four long prose thinking blocks the way summarized Claude thinking arrives.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:codex-summary",
+    displayName: "Fixture: Codex summary",
+    description: "Waits, then streams headed summary parts the way Codex reasoning arrives.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
     id: "fixture:flaky",
     displayName: "Fixture: Flaky",
     description: "Alternates between an overload failure and a recovery, so retry flows land.",

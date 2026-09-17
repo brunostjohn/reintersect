@@ -14,11 +14,29 @@ index 7c1e9dde325b14cb3a34aa468d6df425e5e37b92..0c8d4a14bf0eac28f7a01390967b773d
      }
      handleOpen = () => {
          this.#timerFn.stop();
+diff --git a/dist/bits/utilities/presence-layer/use-presence.svelte.js b/dist/bits/utilities/presence-layer/use-presence.svelte.js
+index 488b06a59f6c9454151c152ef3712a666e47e050..56b88ec0625caf304414ff88cb4a82b05cd4f18b 100644
+--- a/dist/bits/utilities/presence-layer/use-presence.svelte.js
++++ b/dist/bits/utilities/presence-layer/use-presence.svelte.js
+@@ -73,9 +73,11 @@ export function usePresence(present, id) {
+             node = document.getElementById(id.current);
+         if (!node)
+             return;
++        if (event.target !== node)
++            return;
+         const currAnimationName = getAnimationName(node);
+         const isCurrentAnimation = currAnimationName.includes(event.animationName) || currAnimationName === "none";
+-        if (event.target === node && isCurrentAnimation) {
++        if (isCurrentAnimation) {
+             dispatch("ANIMATION_END");
+         }
+     }
 diff --git a/dist/internal/floating-svelte/use-floating.svelte.js b/dist/internal/floating-svelte/use-floating.svelte.js
-index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc9d49dde8 100644
+index 3024d0c57ac55c845518496bc37b1b60bf484057..34430b9416aca4e0376b485f26c9d07458f4bb8b 100644
 --- a/dist/internal/floating-svelte/use-floating.svelte.js
 +++ b/dist/internal/floating-svelte/use-floating.svelte.js
-@@ -48,43 +48,44 @@ export function useFloating(options) {
+@@ -46,14 +46,18 @@ export function useFloating(options) {
+     });
      /** Effects */
      let whileElementsMountedCleanup;
 +    let positioningRequest = 0;
@@ -37,9 +55,7 @@ index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc
              x = position.x;
              y = position.y;
              strategy = position.strategy;
-             placement = position.placement;
-             middlewareData = position.middlewareData;
-             isPositioned = true;
+@@ -63,6 +67,7 @@ export function useFloating(options) {
          });
      }
      function cleanup() {
@@ -47,7 +63,7 @@ index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc
          if (typeof whileElementsMountedCleanup === "function") {
              whileElementsMountedCleanup();
              whileElementsMountedCleanup = undefined;
-         }
+@@ -70,6 +75,8 @@ export function useFloating(options) {
      }
      function attach() {
          cleanup();
@@ -56,8 +72,7 @@ index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc
          if (whileElementsMountedOption === undefined) {
              update();
              return;
-         }
-         if (reference.current === null || floating.current === null)
+@@ -78,14 +85,8 @@ export function useFloating(options) {
              return;
          whileElementsMountedCleanup = whileElementsMountedOption(reference.current, floating.current, update);
      }
@@ -70,6 +85,8 @@ index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc
      $effect(attach);
 -    $effect(reset);
      $effect(() => cleanup);
+     return {
+         floating,
 diff --git a/dist/internal/use-grace-area.svelte.js b/dist/internal/use-grace-area.svelte.js
 index 0a23201390ed015afad460a71ce41bff62ac7ca5..7666ca95ef1c79e011208a2fb15a532350778e28 100644
 --- a/dist/internal/use-grace-area.svelte.js

@@ -129,6 +129,8 @@ const reasoningPart = (
     state,
   }) as AllParts;
 
+const PROSE_REASONING = "Weighing both paths before choosing.\nWe should check both paths.";
+
 const progressUpdatePart = (update: string) =>
   ({
     type: "tool-ReportProgress",
@@ -785,21 +787,23 @@ describe("AssistantMessage shimmer liveness", () => {
     expect(label.classList.contains("shimmer")).toBe(false);
   });
 
-  it("auto-opens streaming reasoning while the turn is live", () => {
-    render(AssistantMessage, messageProps({ parts: [stepStart(), reasoningPart("streaming")] }));
+  it("auto-opens streaming prose reasoning while the turn is live", () => {
+    render(
+      AssistantMessage,
+      messageProps({ parts: [stepStart(), reasoningPart("streaming", PROSE_REASONING)] }),
+    );
 
-    const stepTrigger = screen.getByRole("button", {
-      name: /Thinking about weighing options/,
-    });
+    const stepTrigger = screen.getByRole("button", { name: /^Thinking…/ });
 
     expect(stepTrigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("[data-peek]")).not.toBeNull();
   });
 
   it("stops force-opening stuck streaming reasoning once the turn settles", async () => {
     render(
       AssistantMessage,
       messageProps({
-        parts: [stepStart(), reasoningPart("streaming")],
+        parts: [stepStart(), reasoningPart("streaming", PROSE_REASONING)],
         status: "ready",
         renderedFrom: "zero",
         turnSettled: true,
@@ -808,15 +812,14 @@ describe("AssistantMessage shimmer liveness", () => {
 
     await fireEvent.click(summaryTrigger() as HTMLElement);
 
-    const stepTrigger = screen.getByRole("button", {
-      name: /Thinking about weighing options/,
-    });
+    const stepTrigger = screen.getByRole("button", { name: /^Thinking…/ });
 
     expect(stepTrigger.getAttribute("aria-expanded")).toBe("false");
 
     await fireEvent.click(stepTrigger);
 
     expect(stepTrigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("[data-peek]")).toBeNull();
   });
 });
 
