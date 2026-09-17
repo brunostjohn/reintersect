@@ -17,8 +17,38 @@ const config: StorybookConfig = {
   ],
   framework: {
     name: getAbsolutePath("@storybook/sveltekit"),
-    options: {},
+    options: { docgen: false },
   },
+  viteFinal: (viteConfig) => ({
+    ...viteConfig,
+    plugins: [
+      ...(viteConfig.plugins?.filter(
+        (plugin) => !(plugin && "name" in plugin) || plugin.name !== "vite-plugin-partytown",
+      ) ?? []),
+      {
+        name: "storybook:auth-fixtures",
+        enforce: "post",
+        config: () => ({
+          resolve: {
+            alias: {
+              "$app/forms": join(import.meta.dirname, "spaForms.ts"),
+              "$lib/authClient": join(import.meta.dirname, "authClient.ts"),
+            },
+          },
+        }),
+        configResolved: (resolvedConfig) => {
+          resolvedConfig.optimizeDeps.entries = [
+            ".storybook/preview.ts",
+            "src/**/*.stories.{js,ts,svelte}",
+          ];
+        },
+      },
+    ],
+    optimizeDeps: {
+      ...viteConfig.optimizeDeps,
+      exclude: [...(viteConfig.optimizeDeps?.exclude ?? []), "@storybook/svelte"],
+    },
+  }),
 };
 
 export default config;

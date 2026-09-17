@@ -193,7 +193,7 @@
                     required
                     bind:value={$formData.email}
                     disabled={$delayed}
-                    class="desktop:bg-opacity-50"
+                    class="desktop:border-foreground/15 desktop:bg-foreground/[0.06] desktop:focus-visible:ring-1 desktop:focus-visible:ring-foreground/40"
                   />
                 {/snippet}
               </Form.Control>

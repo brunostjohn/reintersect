@@ -272,20 +272,20 @@
                   bind:value={$formData.otp}
                 >
                   {#snippet children({ cells })}
-                    <InputOTP.Group class="w-full">
+                    <InputOTP.Group class="w-full desktop:gap-2">
                       {#each cells.slice(0, 3) as cell, i (i)}
                         <InputOTP.Slot
                           {cell}
-                          class="w-full desktop:bg-input desktop:bg-opacity-75"
+                          class="w-full desktop:rounded-md desktop:border-l desktop:border-foreground/15 desktop:bg-foreground/[0.06] desktop:ring-foreground/40 {cell.isActive ? "desktop:ring-1" : ""}"
                         />
                       {/each}
                     </InputOTP.Group>
                     <InputOTP.Separator />
-                    <InputOTP.Group class="w-full">
+                    <InputOTP.Group class="w-full desktop:gap-2">
                       {#each cells.slice(3, 6) as cell, i (i)}
                         <InputOTP.Slot
                           {cell}
-                          class="w-full desktop:bg-input desktop:bg-opacity-75"
+                          class="w-full desktop:rounded-md desktop:border-l desktop:border-foreground/15 desktop:bg-foreground/[0.06] desktop:ring-foreground/40 {cell.isActive ? "desktop:ring-1" : ""}"
                         />
                       {/each}
                     </InputOTP.Group>

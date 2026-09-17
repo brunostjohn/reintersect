@@ -56,12 +56,14 @@
 
 {#if redirectChecked}
   <div
-    class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background desktop:bg-transparent p-6 md:p-10"
+    class="flex min-h-svh flex-col items-center justify-center gap-6 bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none p-6 md:p-10"
   >
     <div class="w-full" class:max-w-sm={!(page.url.pathname === "/auth/no-subscription")}>
       {@render children()}
     </div>
   </div>
 {:else}
-  <AuthCheckLoading class="min-h-svh" />
+  <AuthCheckLoading
+    class="min-h-svh !bg-transparent bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none"
+  />
 {/if}

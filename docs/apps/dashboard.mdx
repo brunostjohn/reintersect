@@ -23,6 +23,34 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
 | `playwright.pwa.config.ts` | Chrome PWA coverage: `offline.pwa.ts` attaches to a running `preview:pwa` (manual-only); `update.pwa.ts` self-provisions two builds, drives the app-update flow (incl. hidden-tab auto-apply), and runs in CI. |
 
+## Auth page background
+
+The auth layout paints its browser background with a constant-color CSS gradient using
+`--background` at both ends. On the reproduced macOS Chrome setup, a plain background color
+showed a horizontal shade change despite identical computed colors; the continuous background
+image removed it. Keep this treatment on both the loading and form states. `desktop:bg-none`
+leaves the native window material visible. Email and OTP material overrides use `desktop:` so
+ordinary browser controls retain their shared styling.
+
+## Storybook
+
+Run `pnpm stack exec -- pnpm --filter @reintersect/dashboard storybook --ci --exact-port`
+from the worktree root. Storybook listens on `http://localhost:6006`.
+The sign-in previews live under **Dashboard → Auth → Sign in**; **Email on glass** and
+**Code on glass** enable the native desktop CSS with a simulated material background.
+
+Storybook disables automatic Svelte component documentation generation to avoid slow preview
+compilation across the dashboard import graph. Its dependency scan starts from stories and the
+preview configuration, and excludes the Svelte renderer from prebundling to avoid the installed
+Vite scanner's failure on `PreviewRender.svelte`. The Partytown Vite middleware is omitted from
+Storybook because it intercepts optimized dependency requests containing `partytown`.
+These overrides do not change the dashboard Vite configuration.
+
+The preview also supplies a client-side SPA form adapter because Storybook's default
+`$app/forms` mock does not invoke submission callbacks. Server form actions are unsupported in
+this adapter. A Storybook auth client delegates requests to each fixture's fetch mock; auth
+stories simulate pending and invalid-code responses without contacting the app's auth service.
+
 ## PWA and offline shell
 
 The dashboard is a static SPA. `@vite-pwa/sveltekit` still owns the web manifest, PWA metadata, and
