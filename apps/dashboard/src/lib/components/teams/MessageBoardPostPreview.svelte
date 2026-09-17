@@ -38,7 +38,8 @@
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
-  import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
+  import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
@@ -88,6 +89,13 @@
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
+  usePostPrefetch(() => ({
+    active: interactive.ready,
+    postId: post.id,
+    teamId: post.teamId,
+    includeAgentRuns: true,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
   setRichContentInteractive(() => interactive.ready);
 
   const presence = usePostPresence(() => (interactive.ready ? post.id : null));
@@ -152,10 +160,6 @@
     },
   );
 </script>
-
-{#if interactive.ready}
-  <PostPrefetches postId={post.id} teamId={post.teamId} />
-{/if}
 
 <a href={conversationPath({ postId: post.id, teamSlug })} class="contents" onclick={openPost}>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>

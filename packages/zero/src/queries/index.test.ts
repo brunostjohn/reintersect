@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
+  getAgentConversationEventPageQuery,
   getConversationEventPageQuery,
+  getInitialAgentConversationEventPageQuery,
   getInitialCircleFeedQuery,
 } from "#queries/index";
 
@@ -37,5 +40,25 @@ describe("conversation navigation query identity", () => {
       ...args,
       inclusive: true,
     });
+  });
+});
+
+describe("getInitialAgentConversationEventPageQuery", () => {
+  it("shares the thirty-event entry window with the conversation list", () => {
+    const prefetched = getInitialAgentConversationEventPageQuery({ conversationId: "chat-1" });
+    expect(prefetched.args).toEqual({
+      conversationId: "chat-1",
+      dir: "backward",
+      limit: 30,
+      start: null,
+    });
+    expect(prefetched).toEqual(
+      getAgentConversationEventPageQuery({
+        conversationId: "chat-1",
+        dir: "backward",
+        limit: AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+        start: null,
+      }),
+    );
   });
 });

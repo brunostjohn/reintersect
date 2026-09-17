@@ -16,7 +16,7 @@
   import { ShareConversationDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useRowInteractive } from "$lib/hooks";
-  import AgentConversationPrefetches from "$lib/prefetches/AgentConversationPrefetches.svelte";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
   import AgentAvatar from "./AgentAvatar.svelte";
   import AgentConversationRowDayHeader from "./AgentConversationRowDayHeader.svelte";
@@ -26,7 +26,6 @@
   import ConversationStatusIcon from "./ConversationStatusIcon.svelte";
   import { conversationDayGroupLabel } from "./conversationDayGroup";
   import DeleteConversationDialog from "./DeleteConversationDialog.svelte";
-  import { claimConversationPrefetch } from "./rowPrefetch";
   import {
     conversationHasShares,
     conversationSharedWithCount,
@@ -46,21 +45,17 @@
   const auth = useAuthContext();
 
   let rowElement = $state<HTMLAnchorElement>();
-  let prefetchArmed = $state(false);
 
   const interactive = useRowInteractive(() => rowElement ?? null);
+  const prefetch = useAgentConversationPrefetchIntent(() => ({
+    id: conversation.id,
+    enabled: interactive.ready,
+  }));
   const readState = useConversationReadState(() => conversation);
   const muteState = useConversationMuteState(() => conversation);
   const copyState = useCopyConversation(() => conversation.id);
   const rename = useInlineRename(() => conversation);
   const dialogs = useConversationRowDialogs();
-
-  const latchPrefetch = () => {
-    if (!interactive.ready) return;
-    if (!claimConversationPrefetch(conversation.id)) return;
-
-    prefetchArmed = true;
-  };
 
   const title = $derived(conversation.title ?? "New Chat");
   const canRename = $derived(!!conversation.title && conversation.title !== "New Chat");
@@ -95,10 +90,6 @@
   </Button>
 {/snippet}
 
-{#if prefetchArmed}
-  <AgentConversationPrefetches id={conversation.id} />
-{/if}
-
 <div>
   {#if dayGroupLabel}
     <AgentConversationRowDayHeader
@@ -113,10 +104,9 @@
         <a
           {...mergeProps(props, {
             onclick: guardEditingClick,
-            onpointerenter: latchPrefetch,
-            onfocusin: latchPrefetch,
           })}
           bind:this={rowElement}
+          {@attach prefetch.intent}
           href={resolve(`/agents/${conversation.id}`)}
           class={cn(
             "group/row group/agent flex h-14 items-center gap-3 px-4 transition-colors",

@@ -194,7 +194,7 @@ It reuses `useSuggestionSignals`, the same data-only owner used by the `/agents`
 duplicating query arguments or mounting the suggestion UI. This warms seven initial Zero queries,
 the dependent recent-post query (up to 20 IDs), recent activity, and coding repositories when the
 existing feature/connection gates allow them. It does not deal starters, modify suggestion memory,
-or emit suggestion impressions. Other agent links and global transcript preloads are unchanged.
+or emit suggestion impressions.
 
 The eight Zero bindings use a two-minute TTL. Ending intent destroys the speculative owner;
 normal binding retention and shared consumers still govern when the materializations detach.
@@ -221,6 +221,20 @@ ships repository and sandbox identifiers to every member who can read the conver
 `queries.posts.myActionOwnerDecisions()` lists the current decisions on accessible posts where the
 caller is an `action_owner` participant, with the owning post and circle. There is no per-item
 completion state in the relational layer, so the dashboard treats every row as open.
+
+### Existing conversation prefetching
+
+Existing-conversation links use the shared agent intent hook; the app shell warms sidebar
+metadata and models without fanning out transcript queries.
+
+`AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 30. Destination loading and transcript prefetching
+both use `getInitialAgentConversationEventPageQuery`, preserving the exact query identity.
+The same page-size constant also controls subsequent transcript pages. The virtual list limits
+mounted messages independently of this data window, and completed reasoning chains default to collapsed.
+Keep enough history in each page for short messages and collapsed chains: the shared pager starts
+lookahead at the greater of 2.5 viewports or 2,000 pixels, so five-event pages can require repeated
+fetches to fill that window. Intent-owned prefetching avoids loading transcripts for every sidebar
+conversation; page size does not need to serve as that fan-out limit.
 
 ### Queued message attachments
 

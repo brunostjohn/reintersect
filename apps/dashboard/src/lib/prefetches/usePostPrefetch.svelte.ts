@@ -7,12 +7,14 @@ import {
 } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
+import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
 
 interface PostPrefetchOptions {
   active: boolean;
   postId: string | undefined;
   teamId?: string;
   replyId?: string;
+  includeAgentRuns?: boolean;
   ttl: TTL;
 }
 
@@ -84,4 +86,31 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
       : undefined,
     ttl: options.ttl,
   }));
+  const _agentRunsPrefetch = usePrefetch(() => ({
+    queries:
+      eventTarget && options.includeAgentRuns === true
+        ? queries.ai.conversationsForPost(eventTarget)
+        : undefined,
+    ttl: options.ttl,
+  }));
+};
+
+interface PostPrefetchIntentOptions extends Omit<PostPrefetchOptions, "active" | "ttl"> {
+  enabled?: boolean;
+  ttl?: TTL;
+}
+
+export const usePostPrefetchIntent = (getOptions: () => PostPrefetchIntentOptions) => {
+  const intent = usePrefetchIntent();
+  const active = $derived(intent.active);
+  usePostPrefetch(() => {
+    const options = getOptions();
+    return {
+      ...options,
+      active: active && options.enabled !== false,
+      ttl: options.ttl ?? INTENT_PREFETCH_TTL,
+    };
+  });
+
+  return { intent: intent.attach };
 };

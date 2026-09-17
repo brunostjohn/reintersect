@@ -1,11 +1,8 @@
-import {
-  getInitialAgentConversationEventPageQuery,
-  getInitialDmMessagesQuery,
-  queries,
-} from "@reintersect/zero";
+import { getInitialDmMessagesQuery, queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { DASHBOARD_URL } from "$lib/constants";
+import { useAgentConversationPrefetch } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
 import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
 import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
 import { resolveNotificationPrefetchTarget } from "./notificationTarget";
@@ -65,22 +62,8 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     ttl: "1m",
   });
 
-  const _agentConversationPrefetch = usePrefetch(() => ({
-    queries: agentTarget ? queries.ai.conversation({ id: agentTarget.conversationId }) : undefined,
-    ttl: "1m",
-  }));
-
-  const _agentEventsPrefetch = usePrefetch(() => ({
-    queries: agentTarget
-      ? getInitialAgentConversationEventPageQuery({ conversationId: agentTarget.conversationId })
-      : undefined,
-    ttl: "1m",
-  }));
-
-  const _agentQueuedMessagesPrefetch = usePrefetch(() => ({
-    queries: agentTarget
-      ? queries.ai.queuedMessages({ conversationId: agentTarget.conversationId })
-      : undefined,
+  useAgentConversationPrefetch(() => ({
+    id: agentTarget?.conversationId,
     ttl: "1m",
   }));
 };

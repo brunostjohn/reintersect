@@ -49,7 +49,7 @@ test("matches the destination query identities and warms windows from a cached t
   expect(mocks.read.mock.calls[1]?.[0]()).toEqual(single);
   expect(
     options()
-      .slice(4)
+      .slice(4, 6)
       .every(({ queries }) => queries === undefined),
   ).toBe(true);
 
@@ -73,7 +73,7 @@ test("matches the destination query identities and warms windows from a cached t
   ];
   expect(
     options()
-      .slice(4)
+      .slice(4, 6)
       .map(({ queries }) => JSON.stringify(queries)),
   ).toEqual(destinationWindows.map((query) => JSON.stringify(query)));
   expect(options().every(({ ttl }) => ttl === "2m")).toBe(true);
@@ -82,7 +82,7 @@ test("matches the destination query identities and warms windows from a cached t
   flushSync();
   expect(
     options()
-      .slice(4)
+      .slice(4, 6)
       .every(({ queries }) => queries === undefined),
   ).toBe(true);
   state.stale = false;
@@ -91,12 +91,17 @@ test("matches the destination query identities and warms windows from a cached t
   expect(options().every(({ queries }) => queries === undefined)).toBe(true);
   state.active = true;
   flushSync();
-  expect(options().every(({ queries }) => queries !== undefined)).toBe(true);
+  expect(
+    options()
+      .slice(0, 6)
+      .every(({ queries }) => queries !== undefined),
+  ).toBe(true);
+  expect(options()[6]?.queries).toBeUndefined();
   state.row = undefined;
   flushSync();
   expect(
     options()
-      .slice(4)
+      .slice(4, 6)
       .every(({ queries }) => queries === undefined),
   ).toBe(true);
   dispose();

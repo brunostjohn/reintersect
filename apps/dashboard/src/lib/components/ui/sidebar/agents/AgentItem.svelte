@@ -25,6 +25,7 @@
   import { ShareConversationDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLLIElement> {
@@ -41,6 +42,7 @@
   const copyState = useCopyConversation(() => agent.id);
   const rename = useInlineRename(() => ({ id: agent.id, title: agent.title }));
   const dialogs = useConversationRowDialogs();
+  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: agent.id }));
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const isOwner = $derived(agent.memberId === auth.memberId);
@@ -96,6 +98,7 @@
             <a
               href={resolve(`/agents/${agent.id}`)}
               {...props}
+              {@attach prefetch.intent}
               data-sveltekit-preload-code="viewport"
               onclick={closeMobileSidebar}
             >

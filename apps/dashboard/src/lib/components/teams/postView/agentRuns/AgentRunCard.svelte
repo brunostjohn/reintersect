@@ -26,10 +26,9 @@
     formatAgentModelName,
     providerIconFor,
   } from "$lib/components/agents/rows/conversationMeta";
-  import { claimConversationPrefetch } from "$lib/components/agents/rows/rowPrefetch";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useAgentNoun } from "$lib/preferences";
-  import AgentConversationPrefetches from "$lib/prefetches/AgentConversationPrefetches.svelte";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
   import AgentRunMenuItems from "./AgentRunMenuItems.svelte";
   import AgentRunStateLine from "./AgentRunStateLine.svelte";
@@ -61,13 +60,7 @@
 
   const agentNoun = useAgentNoun();
 
-  let prefetchArmed = $state(false);
-
-  const latchPrefetch = () => {
-    if (!claimConversationPrefetch(run.id)) return;
-
-    prefetchArmed = true;
-  };
+  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: run.id, originPostId: postId }));
 
   const zeroMessage = $derived(getLastAssistantMessage(run));
   const watch = useRunStreamWatch({
@@ -212,8 +205,7 @@
       data-run-phase={phase}
       data-run-outcome={outcome?.kind}
       title={[ownerName, modelName].filter(Boolean).join(" · ")}
-      onpointerenter={latchPrefetch}
-      onfocusin={latchPrefetch}
+      {@attach prefetch.intent}
       {...testIdProps("agentRunCard")}
     >
       <AgentAvatar conversationId={run.id} isGenerating={turnActive} class="size-7 shrink-0" />
@@ -301,7 +293,3 @@
     {/if}
   </DropdownContextMenu.Root>
 </div>
-
-{#if prefetchArmed}
-  <AgentConversationPrefetches id={run.id} originPostId={postId} />
-{/if}

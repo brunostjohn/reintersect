@@ -3,6 +3,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { useNotificationTargetPrefetch } from "./useNotificationTargetPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
+  agentRunsQuery: vi.fn((args: { postId: string; teamId: string }) => ({
+    kind: "agentRuns",
+    ...args,
+  })),
   agentConversationQuery: vi.fn((args: { id: string }) => ({ kind: "agentConversation", ...args })),
   agentEventsQuery: vi.fn((args: { conversationId: string }) => ({
     kind: "agentEvents",
@@ -53,6 +57,7 @@ vi.mock("@reintersect/zero", () => ({
   queries: {
     ai: {
       conversation: mocks.agentConversationQuery,
+      conversationsForPost: mocks.agentRunsQuery,
       queuedMessages: mocks.agentQueuedMessagesQuery,
     },
     circles: { meMember: mocks.memberQuery, thisCircle: mocks.thisCircleQuery },
@@ -106,7 +111,7 @@ test("prefetches post details before the reply target's team is known", () => {
     flushSync();
   });
 
-  expect(mocks.prefetchOptions).toHaveLength(15);
+  expect(mocks.prefetchOptions).toHaveLength(17);
   expect(mocks.materializeOptions).toHaveBeenCalledTimes(4);
   expect(mocks.materializeOptions.mock.calls.every(([options]) => options.ttl === "1m")).toBe(true);
   expect(mocks.prefetchOptions[0]?.()).toEqual({
@@ -130,26 +135,26 @@ test("prefetches the person, conversation, and first messages page for dm target
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[6]?.()).toEqual({
+  expect(mocks.prefetchOptions[7]?.()).toEqual({
     queries: { kind: "person", memberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[7]?.()).toEqual({
+  expect(mocks.prefetchOptions[8]?.()).toEqual({
     queries: { kind: "dmConversation", fromMemberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[8]?.()).toEqual({
+  expect(mocks.prefetchOptions[9]?.()).toEqual({
     queries: { kind: "dmInitial", personId: "member-9" },
     ttl: "1m",
   });
-  for (const slot of mocks.prefetchOptions.slice(0, 6)) {
+  for (const slot of mocks.prefetchOptions.slice(0, 7)) {
     expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
   }
 
   dispose();
 });
 
-test("prefetches the first events page once the post row resolves its teamId", () => {
+test("prefetches events without opting notification targets into agent runs", () => {
   mocks.nextPostRow = { teamId: "team-1" };
 
   const dispose = $effect.root(() => {
@@ -161,6 +166,10 @@ test("prefetches the first events page once the post row resolves its teamId", (
 
   expect(mocks.prefetchOptions[2]?.()).toEqual({
     queries: { kind: "events", postId: "post-3", teamId: "team-1" },
+    ttl: "1m",
+  });
+  expect(mocks.prefetchOptions[6]?.()).toEqual({
+    queries: undefined,
     ttl: "1m",
   });
 
@@ -222,7 +231,7 @@ test("skips the permalink prefetches for post targets without a reply hash", () 
     flushSync();
   });
 
-  for (const slot of mocks.prefetchOptions.slice(3)) {
+  for (const slot of mocks.prefetchOptions.slice(3, 6)) {
     expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
   }
 
@@ -238,15 +247,15 @@ test("prefetches the circle and its feed for circle targets", () => {
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[9]?.()).toEqual({
+  expect(mocks.prefetchOptions[10]?.()).toEqual({
     queries: { kind: "thisCircle", circleSlug: "all-hands" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[10]?.()).toEqual({
+  expect(mocks.prefetchOptions[11]?.()).toEqual({
     queries: { kind: "meMember", teamSlug: "all-hands" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[11]?.()).toEqual({
+  expect(mocks.prefetchOptions[12]?.()).toEqual({
     queries: {
       afterActivityId: "activity-entry",
       kind: "circleFeed",
@@ -264,15 +273,15 @@ test("prefetches the conversation, first events page, and queue for agent target
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[12]?.()).toEqual({
+  expect(mocks.prefetchOptions[13]?.()).toEqual({
     queries: { kind: "agentConversation", id: "conversation-6" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[13]?.()).toEqual({
+  expect(mocks.prefetchOptions[14]?.()).toEqual({
     queries: { kind: "agentEvents", conversationId: "conversation-6" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[14]?.()).toEqual({
+  expect(mocks.prefetchOptions[15]?.()).toEqual({
     queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" },
     ttl: "1m",
   });

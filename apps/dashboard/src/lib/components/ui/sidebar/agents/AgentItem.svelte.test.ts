@@ -6,6 +6,8 @@ import { page } from "$app/state";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
 
+const prefetch = vi.hoisted(() => vi.fn());
+
 const mutate = vi.fn((_mutation: unknown) => ({
   client: Promise.resolve({ type: "success" as const }),
   server: Promise.resolve({ type: "success" as const }),
@@ -36,6 +38,7 @@ vi.mock("$app/state", () => ({
 vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
   ...(await importOriginal()),
   useZero: () => ({ mutate }),
+  usePrefetch: prefetch,
 }));
 
 vi.mock("$lib/components/zero", () => ({
@@ -45,8 +48,12 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
+  getInitialAgentConversationEventPageQuery: (args: unknown) => ({ kind: "events", args }),
   queries: {
-    ai: { conversation: vi.fn() },
+    ai: {
+      conversation: (args: unknown) => ({ kind: "conversation", args }),
+      queuedMessages: (args: unknown) => ({ kind: "queued", args }),
+    },
     circles: { myCircles: vi.fn() },
     orgs: { orgMembers: vi.fn() },
   },
@@ -112,11 +119,25 @@ const startRenaming = async () => {
 beforeEach(() => {
   cleanup();
   mutate.mockClear();
+  prefetch.mockClear();
   vi.mocked(goto).mockClear();
   page.url.href = "http://localhost/agents";
 });
 
 describe("AgentItem", () => {
+  it("warms its transcript only while the sidebar link has intent", async () => {
+    renderItem(AGENT);
+    const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
+    expect(options().every(({ queries }) => queries === undefined)).toBe(true);
+    const link = screen.getByRole("link", { name: /Ship the thing/ });
+    await fireEvent.pointerEnter(link);
+    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(3);
+    await fireEvent.pointerLeave(link);
+    expect(options().every(({ queries }) => queries === undefined)).toBe(true);
+    await fireEvent.focusIn(link);
+    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(3);
+  });
+
   it("shows no warning on a conversation that ended cleanly", () => {
     renderItem(AGENT);
 

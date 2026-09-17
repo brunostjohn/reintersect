@@ -120,9 +120,12 @@ Zero maintains derived views incrementally. When a source row changes, only the 
   as the route query.
 - `PersonPrefetches.svelte` — DM-related queries for one person. Sidebar person items mount it after
   `pointerenter` or `focusin`.
-- `AgentPrefetches.svelte` — the initial agent conversations page, `ai.modelProviders`, the
-  `available-models` RPC through TanStack, and a fan-out over the conversations the sidebar shows.
-- `AgentConversationPrefetches.svelte` — `ai.conversation` plus the initial event page, per conversation.
+- `AgentPrefetches.svelte` — the initial sidebar conversations page, `ai.modelProviders`, and the
+  `available-models` RPC through TanStack. It does not preload individual transcripts.
+- `useAgentConversationPrefetch` — conversation details, the canonical initial event page,
+  queued messages, and an optional origin post. Notification targets reuse it with a one-minute TTL.
+- `useAgentConversationPrefetchIntent` — the same query owner with a two-minute TTL and an
+  attachment returned as `intent`, used as `{@attach prefetch.intent}` on conversation links.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
 
 Agent prefetches are mounted from `AppPrefetches.svelte` rather than from the sidebar, because
@@ -149,7 +152,8 @@ For navigable collections, mount the target's prefetch on user intent (`pointere
 `focusin`). Dashboard circle, person, and post targets use `usePrefetchIntent`: keep the prefetch
 mounted while hovered or focused, then release its handle when both end. Moving focus between
 children must not release it. These target prefetches explicitly use `INTENT_PREFETCH_TTL` (`"2m"`);
-notification targets retain their existing `"1m"` TTL and agent conversation preloads are unchanged.
+notification targets retain their existing `"1m"` TTL. Agent conversation links use the same
+two-minute intent retention.
 The destination route must still mount its own query; a prefetch improves latency but never owns
 correctness.
 
@@ -158,6 +162,13 @@ postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. 
 subscription state, the initial event page, and optional reply-target warming. Supplying a known
 `teamId` starts event warming without waiting for post details. Do not snapshot the active boolean
 at initialization or introduce a separate cache/context for these rows.
+
+Agent-run warming requires `includeAgentRuns: true`. Search results and circle-feed post previews
+opt in to preserve their previous coverage; references and notification targets do not.
+Search results use `usePostPrefetchIntent` and `{@attach prefetch.intent}`. The hook owns hover/focus
+activation and defaults to two-minute retention. It warms Zero data without explicitly preloading route code.
+The run query includes only the newest assistant message per run. Removing a wrapper component
+must preserve the caller's activation policy, query identities, and TTL rather than broaden them.
 
 When `replyId` is supplied, the same hook warms the
 authorized `conversationEventByReplyId` query and the canonical event windows around its returned
@@ -196,8 +207,9 @@ Before adding or moving a prefetch, verify all of the following:
 - After sweeping targets and leaving them, active handles return to baseline; inactive retained
   queries may remain until TTL expiry. Check re-entry and immediate navigation without hover time.
 
-The existing agent conversation warmup still fans out from the app shell. It predates this policy
-and needs a separate demand and navigation benchmark before changing its mounting behavior.
+Agent links warm on hover/focus intent; virtualized conversation rows also retain their readiness
+gate. Notification targets retain viewport activation. The shared agent hook derives query inputs
+and TTL separately so moving between hover and focus does not recreate unchanged preload handles.
 
 #### Preload benchmark, September 4, 2026
 

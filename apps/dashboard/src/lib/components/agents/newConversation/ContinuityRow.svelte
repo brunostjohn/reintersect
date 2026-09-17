@@ -3,13 +3,12 @@
   import type { UnfinishedConversation } from "./useSuggestionSignals.svelte";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import X from "@lucide/svelte/icons/x";
-  import { Button, cn, DropdownContextMenu, mergeProps, Shimmer, Timestamp } from "@reintersect/ui";
+  import { Button, cn, DropdownContextMenu, Shimmer, Timestamp } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { useConversationReadState } from "$lib/components/agents/hooks";
   import { AgentAvatar, ConversationStatusIcon, UnreadDot } from "$lib/components/agents/rows";
-  import { claimConversationPrefetch } from "$lib/components/agents/rows/rowPrefetch";
   import { useRowInteractive } from "$lib/hooks";
-  import AgentConversationPrefetches from "$lib/prefetches/AgentConversationPrefetches.svelte";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
   import { continuityReason, pullRequestBadgeLabel } from "./continuityReason";
 
@@ -24,32 +23,25 @@
   const { row, conversation, position, onOpen, onDismiss }: Props = $props();
 
   let rowElement = $state<HTMLAnchorElement>();
-  let prefetchArmed = $state(false);
 
   const interactive = useRowInteractive(() => rowElement ?? null);
+  const prefetch = useAgentConversationPrefetchIntent(() => ({
+    id: row.conversationId,
+    enabled: interactive.ready,
+  }));
   const readState = useConversationReadState(() => conversation);
 
   const mountedAt = Date.now();
   const reason = $derived(continuityReason({ row, now: mountedAt }));
   const pullRequestBadge = $derived(pullRequestBadgeLabel(row));
-
-  const latchPrefetch = () => {
-    if (!interactive.ready) return;
-    if (!claimConversationPrefetch(row.conversationId)) return;
-
-    prefetchArmed = true;
-  };
 </script>
-
-{#if prefetchArmed}
-  <AgentConversationPrefetches id={row.conversationId} />
-{/if}
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area shouldOpen={() => interactive.ready}>
     {#snippet child({ props })}
       <div
-        {...mergeProps(props, { onpointerenter: latchPrefetch, onfocusin: latchPrefetch })}
+        {...props}
+        {@attach prefetch.intent}
         class={cn(
           "group/row group/agent relative transition-colors",
           "[@media(hover:hover){&:hover}]:bg-muted",

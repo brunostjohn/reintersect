@@ -4,11 +4,10 @@
   import { createId } from "@paralleldrive/cuid2";
   import { Avatar, Badge, Command } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { goto, preloadCode } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero } from "$lib/components/zero";
-  import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
-  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
 
   interface Props {
     postHit: PostsSearchDocument;
@@ -122,19 +121,16 @@
     await goto(resolve(`/circles/${postHit.circle.slug}/conversation/${postHit.id}`));
   };
 
-  const prefetchIntent = usePrefetchIntent(() => {
-    void preloadCode(resolve(`/circles/${postHit.circle.slug}/conversation/${postHit.id}`));
-  });
+  const prefetch = usePostPrefetchIntent(() => ({
+    postId: postHit.id,
+    includeAgentRuns: true,
+  }));
 </script>
-
-{#if prefetchIntent.active}
-  <PostPrefetches postId={postHit.id} />
-{/if}
 
 <Command.Item
   value={postHit.id}
   onSelect={handleSelect}
-  {@attach prefetchIntent.attach}
+  {@attach prefetch.intent}
   class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
 >
   <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
