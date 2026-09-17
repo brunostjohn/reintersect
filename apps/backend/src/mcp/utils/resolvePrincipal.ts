@@ -1,10 +1,64 @@
 import type { McpPrincipal, McpSession } from "#mcp/types";
 import { HttpServerRequest } from "@effect/platform";
-import { Clock, Effect, Option } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { Clock, Effect, Option, Redacted } from "effect";
 import { McpWorkspace } from "#mcp/services/index";
 import { SUPPORTED_MCP_PROTOCOL_VERSIONS } from "#mcp/utils/constants";
 import { unauthorized, unsupportedProtocolVersion } from "#mcp/utils/rpcErrors";
+import { authenticateApiKey } from "#public/auth/principal";
 import { BetterAuth } from "#services/index";
+
+export const API_KEY_CLIENT_ID = "api-key";
+const API_KEY_CLIENT_NAME = "API key";
+
+const apiKeyToken = (authorization: string | undefined) =>
+  Option.fromNullable(authorization).pipe(
+    Option.filter((value) => value.startsWith("Bearer rei_")),
+    Option.map((value) => Redacted.make(value.slice("Bearer ".length))),
+  );
+
+interface ApiKeyPrincipalOptions {
+  readonly client: McpSession | null;
+  readonly clientUserAgent: string | null;
+  readonly protocolVersion: string | null;
+  readonly token: Redacted.Redacted;
+  readonly vendorClient: string | null;
+}
+
+const apiKeyPrincipal = Effect.fn("mcp.resolvePrincipal.apiKey")(function* ({
+  client,
+  clientUserAgent,
+  protocolVersion,
+  token,
+  vendorClient,
+}: ApiKeyPrincipalOptions) {
+  const auth = yield* BetterAuth;
+  const db = yield* PrismaService;
+
+  const principal = yield* authenticateApiKey({ auth, db, requiredAccess: "read", token });
+
+  yield* Effect.annotateCurrentSpan("mcp.client.id", API_KEY_CLIENT_ID);
+  yield* Effect.annotateCurrentSpan("user.id", principal.userId);
+
+  return {
+    userId: principal.userId,
+    clientId: API_KEY_CLIENT_ID,
+    clientName: client?.clientName ?? API_KEY_CLIENT_NAME,
+    clientVersion: client?.clientVersion ?? null,
+    sessionId: client?.sessionId ?? null,
+    tokenId: principal.apiKeyId,
+    scopes: principal.access,
+    protocolVersion,
+    clientUserAgent,
+    vendorClient,
+    workspace: {
+      userId: principal.userId,
+      memberId: principal.memberId,
+      orgId: principal.workspaceId,
+    },
+    apiKeyAccess: principal.access,
+  } satisfies McpPrincipal;
+});
 
 export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
   clientNameFor: (clientId: string) => Effect.Effect<string | null>,
@@ -18,6 +72,21 @@ export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
 
   if (protocolVersion !== null && !SUPPORTED_MCP_PROTOCOL_VERSIONS.includes(protocolVersion)) {
     return yield* unsupportedProtocolVersion;
+  }
+
+  const client = Option.getOrNull(mcpSession);
+  const clientUserAgent = request.headers["user-agent"] ?? null;
+  const vendorClient = request.headers["x-anthropic-client"] ?? null;
+  const apiKey = apiKeyToken(request.headers.authorization);
+
+  if (Option.isSome(apiKey)) {
+    return yield* apiKeyPrincipal({
+      client,
+      clientUserAgent,
+      protocolVersion,
+      token: apiKey.value,
+      vendorClient,
+    }).pipe(Effect.catchAll(() => unauthorized));
   }
 
   const session = yield* auth.mcp.getSession();
@@ -37,7 +106,6 @@ export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
     Effect.orElseSucceed(() => null),
   );
   const tokenId = "id" in session && typeof session.id === "string" ? session.id : null;
-  const client = Option.getOrNull(mcpSession);
 
   yield* Effect.annotateCurrentSpan("mcp.client.id", session.clientId);
   yield* Effect.annotateCurrentSpan("user.id", session.userId);
@@ -51,8 +119,9 @@ export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
     tokenId,
     scopes: session.scopes,
     protocolVersion,
-    clientUserAgent: request.headers["user-agent"] ?? null,
-    vendorClient: request.headers["x-anthropic-client"] ?? null,
+    clientUserAgent,
+    vendorClient,
     workspace: Option.getOrNull(binding),
+    apiKeyAccess: null,
   } satisfies McpPrincipal;
 });

@@ -20,7 +20,7 @@ There are four scopes, and a row belongs to exactly one:
 
 | Scope | Key | Who reads it |
 | --- | --- | --- |
-| Member | `member:<memberId>` | That member, and only in their own private conversations. |
+| Member | `member:<memberId>` | That member, and only in their own private conversations and their own local coding sessions. |
 | Circle | `circle:<teamId>` | Active members of the circle. Deletion is owner and admin only. |
 | Workspace | `workspace:<organizationId>` | Any active member of the workspace. |
 | Repository | `repository:<githubRepositoryId>` | Any active member of the workspace, while the repository is still connected. |
@@ -40,21 +40,31 @@ in the extraction prompt, in `extraction/invariants.ts`, and again in the `Remem
 
 ## Postgres is the source of truth
 
-Five tables carry memory, plus two cursor tables that are excluded from Zero:
+Five tables carry memory, plus two cursor tables and one coding-session pair, of which three are
+excluded from Zero:
 
 | Table | Holds |
 | --- | --- |
 | `AgentMemory` | One fact: scope columns, `scopeKey`, `kind`, `text`, `salience`, `contentHash`, supersession and forget tombstones, the usage counters `lastUsedAt`, `useCount` and `recentUses`, `repositoryAvailable`, `extractionVersion`. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, post, reply, or decision it cites. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, or decision it cites. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
 | `AgentMemoryConversationCursor` | Per conversation extraction watermark: last event, last `sortPath`, last window hash, attempts. |
 | `AgentMemoryPostCursor` | The same watermark over `TeamMessageBoardPostEvent`. |
+| `AgentCodingSession` | One local coding session: host, the host's own session id, the repository and branch it ran against, and `extractedThroughSeq`, its own extraction watermark. |
+| `AgentCodingSessionEvent` | One event of that session, numbered by the host: `seq`, `role` (`person`, `agent` or `evidence`), the redacted text, and when it happened. |
 
-`AgentMemoryEntity` and `AgentMemoryRelation` join the two cursor tables in the Zero generator's
-`excludeTables`: the graph is a retrieval and ranking structure the worker reads, never a dashboard
-read.
+`AgentMemoryEntity`, `AgentMemoryRelation` and `AgentCodingSessionEvent` join the two cursor tables
+in the Zero generator's `excludeTables`: the graph is a retrieval and ranking structure the worker
+reads, never a dashboard read, and a session's raw events are the extractor's input, not a surface.
+`AgentCodingSession` itself stays synced so the dashboard can list a member's recent sessions.
+
+`AgentCodingSession` is unique on `(organizationId, memberId, host, hostSessionId)` and
+`AgentCodingSessionEvent` on `(sessionId, seq)`, so the plugin may resend a batch and
+`createMany({ skipDuplicates: true })` stores nothing twice. `extractedThroughSeq` moves with a
+compare-and-set `updateMany` guarded on the value the run read, so two runs over the same session
+cannot both advance it.
 
 A `CHECK` constraint on `AgentMemory` and `AgentMemoryScopeProfile` pins the scope shape: exactly
 the one column for the row's `scopeKind` is set, the other two are null, and `scopeKey` equals
@@ -434,6 +444,7 @@ caller decides retrieval mode.
 | `cursors.advanceConversation` | `{ conversationId, expectedSortPath, next }` | CAS advance; a mismatch fails with `MemoryCursorConflictError`. |
 | `cursors.forPost` / `cursors.advancePost` | `postId` / `{ postId, expectedSortPath, next }` | The same pair over post events. |
 | `access.allowedScopesForConversation` | `{ conversationId, subject, extraRepositoryIds? }` | The scopes this conversation may read and write. |
+| `access.allowedScopesForMember` | `{ subject, repositories? }` | The scopes one member may read and write on their own, outside any conversation: their member scope, every active circle membership, the workspace, and the verified repositories among those passed. |
 
 `MemorySubject` is `{ memberId, orgId, userId }`, the same shape as the activity session, so callers
 pass the current user through unchanged.
@@ -447,6 +458,13 @@ every party. Repository scope is deliberately not intersected: GitHub
 installation access is workspace-level and every party is an active workspace member, so
 intersecting would hide a repository from people who can already open it. Member scope is returned
 only for a private conversation.
+
+`allowedScopesForMember` is the resolver for callers that have no conversation, which today means
+the MCP server and the coding-agent plugins behind it. A single member talking to Reintersect from
+their own machine is private by construction, so member scope is granted; circles are every
+membership rather than an intersection because there is no other party; repository scope is granted
+only for the ids passed in that `MemoryRepositoryAccess` verifies, and a degraded lookup grants
+none. A deactivated member gets no scopes at all.
 
 Failures are `Schema.TaggedError` leaves: `InvalidMemoryScopeError`, `MemoryNotFoundError`,
 `MemoryScopeForbiddenError`, and `MemoryCursorConflictError`.
@@ -468,6 +486,8 @@ a repository the caller never had.
 ## The extraction contract
 
 ### Modes
+
+`mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.
 
 `personalExtraction` is on only when the source is a private, non-execute conversation whose whole
 window was written by the owner. In that mode the model runs exhaustive personal extraction and the
@@ -643,7 +663,8 @@ and the ten-core allowance. `# ENTITIES AND RELATIONS` defines the per-memory gr
 from the memory's own text, one spelling per thing across the run, and timeless snake_case relation
 names between two of that memory's own entities. The prompt's limits, the wire caps, and the
 invariants all agree on the same numbers, and a snapshot test pins the rendered text in both modes
-alongside presence and absence assertions for these sections.
+alongside presence and absence assertions for these sections. `CODING_SESSION_BLOCK` is appended
+after the tail for `sourceKind: "coding_session"` and for nothing else.
 
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. Bump the

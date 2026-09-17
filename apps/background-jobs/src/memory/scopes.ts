@@ -17,8 +17,8 @@ export const UNNAMED_MEMBER = "Teammate";
 export const UNNAMED_WORKSPACE = "Workspace";
 
 export interface MemoryScopeInputsOptions {
+  readonly allowed: ReadonlyArray<MemoryScope>;
   readonly authorMemberIds: ReadonlyArray<string>;
-  readonly conversationId: string;
   readonly owner: MemoryConversationOwner;
   readonly personalExtraction: boolean;
   readonly primaryCircleIds: ReadonlyArray<string>;
@@ -36,8 +36,8 @@ export const profileFor = (profiles: HashMap.HashMap<string, string>, scope: Mem
   );
 
 export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function* ({
+  allowed,
   authorMemberIds,
-  conversationId,
   owner,
   personalExtraction,
   primaryCircleIds,
@@ -46,11 +46,6 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
   const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
 
-  const allowed = yield* agentMemory.access.allowedScopesForConversation({
-    conversationId,
-    extraRepositoryIds: repositoryCandidates.map(({ repositoryId }) => repositoryId),
-    subject: owner,
-  });
   const requestedMemberIds = personalExtraction
     ? [owner.memberId]
     : Array.dedupe([owner.memberId, ...authorMemberIds]);
@@ -207,3 +202,5 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
     workspace,
   };
 });
+
+export type MemoryScopeInputs = Effect.Effect.Success<ReturnType<typeof buildMemoryScopeInputs>>;

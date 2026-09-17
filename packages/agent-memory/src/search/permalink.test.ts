@@ -1,13 +1,14 @@
 import type { MemoryProvenanceLink } from "./permalink";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { memorySourceLabel, memorySourceLinkKind, memorySourcePermalink } from "./permalink";
+import { memorySourceLabel, memorySourcePermalink } from "./permalink";
 
 const CONVERSATION_ID = "ltcvsharedactive";
 const POST_ID = "luhvy7bjek4hkhsqgbslzfm0";
 
 const link = (overrides: Partial<MemoryProvenanceLink>): MemoryProvenanceLink => ({
   sourceKind: "agentConversation",
+  codingSession: null,
   conversation: null,
   post: null,
   reply: null,
@@ -50,6 +51,9 @@ describe("memorySourcePermalink", () => {
     expect(memorySourcePermalink(link({ sourceKind: "codingCommand" }))).toStrictEqual(
       Option.none(),
     );
+    expect(memorySourcePermalink(link({ sourceKind: "codingSession" }))).toStrictEqual(
+      Option.none(),
+    );
   });
 });
 
@@ -71,15 +75,23 @@ describe("memorySourceLabel", () => {
     expect(memorySourceLabel(link({ sourceKind: "decision" }))).toBe("Decision");
     expect(memorySourceLabel(link({ sourceKind: "codingCommand" }))).toBe("Command output");
   });
-});
 
-describe("memorySourceLinkKind", () => {
-  it("maps every stored source kind onto a surface kind", () => {
-    expect(memorySourceLinkKind("agentConversation")).toBe("conversation");
-    expect(memorySourceLinkKind("manual")).toBe("conversation");
-    expect(memorySourceLinkKind("codingCommand")).toBe("command");
-    expect(memorySourceLinkKind("post")).toBe("post");
-    expect(memorySourceLinkKind("reply")).toBe("reply");
-    expect(memorySourceLinkKind("decision")).toBe("decision");
+  it("names the host and the repository of a coding session", () => {
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "codingSession",
+          codingSession: { host: "claudeCode", repositoryFullName: "reintersect/reintersect" },
+        }),
+      ),
+    ).toBe("Claude Code session in reintersect/reintersect");
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "codingSession",
+          codingSession: { host: "codex", repositoryFullName: null },
+        }),
+      ),
+    ).toBe("Codex session");
   });
 });

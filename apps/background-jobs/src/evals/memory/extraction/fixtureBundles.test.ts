@@ -86,6 +86,7 @@ describe("memory eval fixture bundles", () => {
         "13-circle-reason-stays-out",
         "14-circle-instruction-not-knowledge",
         "15-preference-framings",
+        "16-coding-session-command-fix",
       ]);
       expect(memoryEvalCorpusHash(fixtures)).toBe(memoryEvalCorpusHash(fixtures));
     }).pipe(Effect.provide(BunContext.layer)),

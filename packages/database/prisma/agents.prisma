@@ -151,21 +151,21 @@ model MemberAgentConversationCodingSandboxSecret {
 }
 
 model MemberAgentConversationCodingPreview {
-  id               String                                  @id @default(cuid())
+  id               String                                   @id @default(cuid())
   sandboxId        String
-  sandbox          MemberAgentConversationCodingSandbox    @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingPreview_sandboxId_fkey")
+  sandbox          MemberAgentConversationCodingSandbox     @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingPreview_sandboxId_fkey")
   repositoryId     String?
   repository       MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: Cascade, map: "CodingPreview_repositoryId_fkey")
   commandId        String?
-  command          MemberAgentConversationCodingCommand?   @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "CodingPreview_commandId_fkey")
+  command          MemberAgentConversationCodingCommand?    @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "CodingPreview_commandId_fkey")
   port             Int
-  protocol         AgentCodingPreviewProtocol              @default(http)
-  hostname         String                                  @unique(map: "CodingPreview_hostname_key")
+  protocol         AgentCodingPreviewProtocol               @default(http)
+  hostname         String                                   @unique(map: "CodingPreview_hostname_key")
   name             String?
   runtimeSessionId String?
-  state            AgentCodingPreviewState                 @default(WaitingForServer)
-  createdAt        DateTime                                @default(now())
-  updatedAt        DateTime                                @updatedAt
+  state            AgentCodingPreviewState                  @default(WaitingForServer)
+  createdAt        DateTime                                 @default(now())
+  updatedAt        DateTime                                 @updatedAt
 
   @@unique([sandboxId, port], map: "CodingPreview_sandboxId_port_key")
   @@index([repositoryId], map: "CodingPreview_repositoryId_idx")

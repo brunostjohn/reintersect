@@ -1,7 +1,9 @@
 import type { MemoryRelation, MemoryScope } from "@reintersect/agent-memory";
 import type { EffectToolFn } from "@reintersect/effect/ai";
+import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import { Tool } from "@effect/ai";
-import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { AgentMemory, dedupeScopes, MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option, Ref, Schema } from "effect";
 import { RepositoryId } from "#ai/tools/coding/schemas";
@@ -17,6 +19,11 @@ import {
   toMemoryFactOutput,
   toMemoryRelationOutput,
 } from "#ai/tools/memoryLib";
+import {
+  REPOSITORY_FULL_NAME_DESCRIPTION,
+  RepositoryFullName,
+  resolveRepositoryArgument,
+} from "#ai/tools/memoryRepository";
 import { GithubCoding } from "#services/githubCoding";
 
 const DEFAULT_LIMIT = 10;
@@ -58,6 +65,9 @@ export const SearchMemories = Tool.make("SearchMemories", {
         Schema.annotations({ description: "The repository to search, with scope repository." }),
       ),
     ),
+    repository: Schema.optional(RepositoryFullName).annotations({
+      description: `${REPOSITORY_FULL_NAME_DESCRIPTION} Without scope, its facts are searched alongside everything else you can see.`,
+    }),
     limit: Schema.optional(
       Schema.Int.pipe(
         Schema.between(1, MAX_LIMIT),
@@ -89,10 +99,28 @@ export const SearchMemories = Tool.make("SearchMemories", {
   ],
 })
   .annotate(Tool.Title, "Search Memories")
+  .annotate(InvocationStatus, { invoking: "Searching memories", invoked: "Searched memories" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
+
+interface RepositoryDefaultOptions {
+  readonly context: AgentMemoryToolContextValue;
+  readonly granted: ReadonlyArray<MemoryScope>;
+  readonly repositoryId: string | undefined;
+}
+
+const withRepositoryDefault = ({ context, granted, repositoryId }: RepositoryDefaultOptions) =>
+  Option.match(Option.fromNullable(repositoryId), {
+    onNone: () => Effect.succeed(granted),
+    onSome: (id) =>
+      resolveScope({ scope: "repository", repositoryId: id, context, verify: "cached" }).pipe(
+        Effect.tap((resolved) => grantResolvedScope(context, resolved)),
+        Effect.map((resolved) => dedupeScopes([...granted, resolved])),
+        Effect.catchTag("ToolExecutionFailedError", () => Effect.succeed(granted)),
+      ),
+  });
 
 export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* ({
   query,
@@ -100,6 +128,7 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   scope,
   circleId,
   repositoryId,
+  repository,
   limit,
   depth,
 }: Tool.Parameters<typeof SearchMemories>): EffectToolFn<typeof SearchMemories> {
@@ -108,14 +137,16 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   const { memory } = yield* AgentConversationContext;
 
   const granted = yield* Ref.get(memory.allowedScopes);
+  const resolvedRepositoryId = yield* resolveRepositoryArgument({ repository, repositoryId });
 
   const scopes: ReadonlyArray<MemoryScope> = yield* Option.match(Option.fromNullable(scope), {
-    onNone: () => Effect.succeed(granted),
+    onNone: () =>
+      withRepositoryDefault({ context: memory, granted, repositoryId: resolvedRepositoryId }),
     onSome: (named) =>
       resolveScope({
         scope: named,
         circleId: presentArgument(circleId),
-        repositoryId: presentArgument(repositoryId),
+        repositoryId: resolvedRepositoryId,
         context: memory,
         verify: "cached",
       }).pipe(

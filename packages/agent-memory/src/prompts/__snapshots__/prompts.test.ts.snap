@@ -9,7 +9,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat or circle_conversation.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation or coding_session.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
 - people lists every person who appears, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to.
@@ -270,7 +270,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat or circle_conversation.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation or coding_session.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
 - people lists every person who appears, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to.

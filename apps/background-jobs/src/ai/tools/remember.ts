@@ -3,6 +3,7 @@ import { Tool } from "@effect/ai";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryKindSchema, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, Ref, Schema } from "effect";
 import { RepositoryId } from "#ai/tools/coding/schemas";
@@ -18,6 +19,11 @@ import {
   resolveAboutMember,
   resolveScope,
 } from "#ai/tools/memoryLib";
+import {
+  REPOSITORY_FULL_NAME_DESCRIPTION,
+  RepositoryFullName,
+  resolveRepositoryArgument,
+} from "#ai/tools/memoryRepository";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -44,6 +50,9 @@ export const Remember = Tool.make("Remember", {
         }),
       ),
     ),
+    repository: Schema.optional(RepositoryFullName).annotations({
+      description: REPOSITORY_FULL_NAME_DESCRIPTION,
+    }),
     aboutMemberId: Schema.optional(
       Schema.String.pipe(
         Schema.annotations({
@@ -70,6 +79,7 @@ export const Remember = Tool.make("Remember", {
   ],
 })
   .annotate(Tool.Title, "Remember")
+  .annotate(InvocationStatus, { invoking: "Saving a memory", invoked: "Saved a memory" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
@@ -81,6 +91,7 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   scope,
   circleId,
   repositoryId,
+  repository,
   aboutMemberId,
 }: Tool.Parameters<typeof Remember>): EffectToolFn<typeof Remember> {
   const user = yield* CurrentUser;
@@ -92,10 +103,11 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   yield* requireNoSentinel(text);
   yield* requireNoSensitiveValues(text, memory.sensitiveValues);
 
+  const resolvedRepositoryId = yield* resolveRepositoryArgument({ repository, repositoryId });
   const target = yield* resolveScope({
     scope,
     circleId: presentArgument(circleId),
-    repositoryId: presentArgument(repositoryId),
+    repositoryId: resolvedRepositoryId,
     context: memory,
     verify: "authoritative",
   });
@@ -114,6 +126,22 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   const recordedAt = new Date(yield* Clock.currentTimeMillis);
   const authorMemberId = (yield* Ref.get(memory.attributionMemberId)) ?? user.memberId;
   const assistantMessageId = yield* Ref.get(memory.assistantMessageId);
+  const conversationProvenance =
+    conversationId === undefined
+      ? []
+      : [
+          {
+            source: {
+              sourceKind: "agentConversation" as const,
+              conversationId,
+              userMessageId: memory.triggeringUserMessageId,
+              assistantMessageId,
+            },
+            authorMemberId,
+            observedAt: recordedAt,
+            quote: null,
+          },
+        ];
 
   const result = yield* withSafeToolFailure(
     agentMemory.record({
@@ -145,17 +173,7 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
                 observedAt: recordedAt,
                 quote: null,
               },
-              {
-                source: {
-                  sourceKind: "agentConversation",
-                  conversationId,
-                  userMessageId: memory.triggeringUserMessageId,
-                  assistantMessageId,
-                },
-                authorMemberId,
-                observedAt: recordedAt,
-                quote: null,
-              },
+              ...conversationProvenance,
             ],
           },
         },

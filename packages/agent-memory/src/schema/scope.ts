@@ -1,4 +1,4 @@
-import { Match, Option, Schema } from "effect";
+import { Array, Match, Option, Schema } from "effect";
 
 export interface MemoryScopeMember {
   readonly kind: "member";
@@ -50,6 +50,9 @@ export const scopeKey = Match.type<MemoryScope>().pipe(
     repository: (scope) => `repository${SCOPE_KEY_SEPARATOR}${scope.repositoryId}`,
   }),
 );
+
+export const dedupeScopes = <S extends MemoryScope>(scopes: ReadonlyArray<S>) =>
+  Array.dedupeWith(scopes, (left, right) => scopeKey(left) === scopeKey(right));
 
 const splitScopeKey = (key: string) => {
   const [kind, ...rest] = key.split(SCOPE_KEY_SEPARATOR);

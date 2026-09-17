@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, type Option } from "effect";
 
 export interface AccessibleRepositoryIdsOptions {
   readonly orgId: string;
@@ -10,6 +10,11 @@ export interface AccessibleRepositoryIds {
   readonly degraded: boolean;
 }
 
+export interface RepositoryIdByFullNameOptions {
+  readonly orgId: string;
+  readonly fullName: string;
+}
+
 export class MemoryRepositoryAccess extends Context.Tag(
   "@reintersect/agent-memory/MemoryRepositoryAccess",
 )<
@@ -18,14 +23,19 @@ export class MemoryRepositoryAccess extends Context.Tag(
     readonly accessibleRepositoryIds: (
       options: AccessibleRepositoryIdsOptions,
     ) => Effect.Effect<AccessibleRepositoryIds>;
+    readonly repositoryIdByFullName: (
+      options: RepositoryIdByFullNameOptions,
+    ) => Effect.Effect<Option.Option<string>>;
   }
 >() {}
 
 export const MemoryRepositoryAccessAllowAll = Layer.succeed(MemoryRepositoryAccess, {
   accessibleRepositoryIds: ({ repositoryIds }) =>
     Effect.succeed({ verified: new Set(repositoryIds), degraded: false }),
+  repositoryIdByFullName: () => Effect.succeedNone,
 });
 
 export const MemoryRepositoryAccessDegraded = Layer.succeed(MemoryRepositoryAccess, {
   accessibleRepositoryIds: () => Effect.succeed({ verified: new Set<string>(), degraded: true }),
+  repositoryIdByFullName: () => Effect.succeedNone,
 });

@@ -1,0 +1,16 @@
+import type { MemorySchedulingService } from "#memory/scheduling";
+import { Effect, Layer } from "effect";
+import { MemoryScheduling } from "#memory/scheduling";
+
+export const memorySchedulingNoop: MemorySchedulingService = {
+  scheduleConversationExtraction: () => Effect.void,
+  rescheduleConversationExtraction: () => Effect.void,
+  scheduleProfileRefresh: () => Effect.void,
+  scheduleDecisionMirror: () => Effect.void,
+  scheduleCodingSessionExtraction: () => Effect.void,
+  schedulePostExtraction: () => Effect.void,
+  scheduleBackfill: () => Effect.void,
+  scheduleMemoryReinforcement: () => Effect.void,
+};
+
+export const MemorySchedulingNoop = Layer.succeed(MemoryScheduling, memorySchedulingNoop);

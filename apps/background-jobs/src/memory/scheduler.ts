@@ -6,17 +6,18 @@ import {
 } from "#exports/memorySync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
-  MEMORY_CONVERSATION_EXTRACTION_DELAY_MS,
+  MEMORY_EXTRACTION_DELAY_MS,
   MEMORY_EXTRACTION_JOB_OPTIONS,
   MEMORY_PROFILE_REFRESH_DELAY_MS,
   MemoryScheduling,
   memoryBackfillKey,
-  memoryConversationDeduplication,
   memoryDecisionMirrorKey,
+  memoryDeduplication,
   memoryProfileDeduplication,
   memoryReinforcementKey,
   type RescheduleConversationExtractionOptions,
   type ScheduleBackfillOptions,
+  type ScheduleCodingSessionExtractionOptions,
   type ScheduleDecisionMirrorOptions,
   type ScheduleMemoryReinforcementOptions,
   type SchedulePostExtractionOptions,
@@ -47,13 +48,13 @@ export const MemorySchedulerLive = Layer.effect(
         payload: { conversationId },
         ...MEMORY_EXTRACTION_JOB_OPTIONS,
         delay: delayMs,
-        deduplication: memoryConversationDeduplication(conversationId, delayMs),
+        deduplication: memoryDeduplication(`memory-conversation:${conversationId}`, delayMs),
       });
     });
 
     return {
       scheduleConversationExtraction: ({ conversationId }) =>
-        scheduleExtraction({ conversationId, delayMs: MEMORY_CONVERSATION_EXTRACTION_DELAY_MS }),
+        scheduleExtraction({ conversationId, delayMs: MEMORY_EXTRACTION_DELAY_MS }),
       rescheduleConversationExtraction: scheduleExtraction,
       scheduleProfileRefresh: Effect.fn("memory.scheduleProfileRefresh")(function* ({
         organizationId,
@@ -77,6 +78,20 @@ export const MemorySchedulerLive = Layer.effect(
           removeOnFail: true,
         });
       }),
+      scheduleCodingSessionExtraction: Effect.fn("memory.scheduleCodingSessionExtraction")(
+        function* ({
+          delayMs = MEMORY_EXTRACTION_DELAY_MS,
+          organizationId,
+          sessionId,
+        }: ScheduleCodingSessionExtractionOptions) {
+          yield* schedule("extract-coding-session-memories", {
+            payload: { organizationId, sessionId },
+            ...MEMORY_EXTRACTION_JOB_OPTIONS,
+            delay: delayMs,
+            deduplication: memoryDeduplication(`memory-coding-session:${sessionId}`, delayMs),
+          });
+        },
+      ),
       schedulePostExtraction: Effect.fn("memory.schedulePostExtraction")(function* ({
         delayMs = MEMORY_POST_EXTRACTION_DELAY_MS,
         postId,

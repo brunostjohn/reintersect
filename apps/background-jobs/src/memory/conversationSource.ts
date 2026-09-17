@@ -1,4 +1,3 @@
-import type { MemoryExtractionSource } from "@reintersect/agent-memory";
 import type {
   MemoryConversationEvent,
   MemoryConversationOwner,
@@ -6,11 +5,10 @@ import type {
 } from "#memory/types";
 import type { ConversationPrivacySource } from "#services/conversationPrivacy";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { Array, Effect, HashMap, Option, pipe } from "effect";
-import { existingMemorySources, memoryDedupFacts } from "#memory/existingMemories";
+import { Array, Effect, Option, pipe } from "effect";
 import { memoryRepositoryCandidates } from "#memory/repositoryScopes";
 import { buildMemoryScopeInputs } from "#memory/scopes";
-import { assignMemoryMessageHandles } from "#memory/sourceMessages";
+import { assembleMemorySource } from "#memory/sourceMessages";
 import { collectRepositoryToolEvidence } from "#memory/toolEvidence";
 import { isPrivateConversation } from "#services/conversationPrivacy";
 
@@ -46,7 +44,7 @@ export const memoryPersonalExtraction = ({
     ({ authorMemberId }) => authorMemberId === null || authorMemberId === ownerMemberId,
   );
 
-const totalChars = (entries: ReadonlyArray<RenderedMemoryEntry>) =>
+export const totalChars = (entries: ReadonlyArray<RenderedMemoryEntry>) =>
   pipe(
     entries,
     Array.map(({ text }) => text.length),
@@ -78,13 +76,18 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
       Array.join("\n"),
     ),
   });
+  const allowed = yield* agentMemory.access.allowedScopesForConversation({
+    conversationId: conversation.id,
+    extraRepositoryIds: repositoryCandidates.map(({ repositoryId }) => repositoryId),
+    subject: owner,
+  });
   const scopeInputs = yield* buildMemoryScopeInputs({
+    allowed,
     authorMemberIds: pipe(
       entries,
       Array.filterMap(({ authorMemberId }) => Option.fromNullable(authorMemberId)),
       Array.dedupe,
     ),
-    conversationId: conversation.id,
     owner,
     personalExtraction,
     primaryCircleIds: conversation.sharedWithCircles.map(({ teamId }) => teamId),
@@ -96,42 +99,16 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
     repositoryHandles: scopeInputs.handleByRepositoryId,
     sensitiveValues,
   });
-  const { messageIds, newMessages, priorMessages } = assignMemoryMessageHandles({
-    entries: [...priorEntries, ...entries],
-    evidence,
-    handleByMemberId: scopeInputs.handleByMemberId,
-  });
-  const groups = yield* agentMemory.findDedupCandidates({
-    facts: memoryDedupFacts(entries, scopeInputs.readScopes),
-    organizationId: owner.orgId,
-  });
-  const { existingMemories, memoryIds } = existingMemorySources(groups, {
-    circleHandles: HashMap.fromIterable(
-      scopeInputs.circleIdentities.map(({ handle, teamId }) => [teamId, handle] as const),
-    ),
-    memberHandles: scopeInputs.handleByMemberId,
-    repositoryHandles: scopeInputs.handleByRepositoryId,
-  });
-  const source: MemoryExtractionSource = {
-    mode: { personalExtraction, sourceKind: "agent_chat" },
+  const source = yield* assembleMemorySource({
     currentDate,
-    workspace: scopeInputs.workspace,
-    people: scopeInputs.people,
-    peopleProfiles: scopeInputs.peopleProfiles,
-    circles: scopeInputs.circles,
-    repositories: scopeInputs.repositories,
-    existingMemories,
-    priorMessages,
-    newMessages,
-    identities: {
-      organizationId: owner.orgId,
-      members: scopeInputs.memberIdentities,
-      circleIds: scopeInputs.circleIdentities,
-      repositoryIds: scopeInputs.repositoryIdentities,
-      memoryIds,
-      messageIds,
-    },
-  };
+    entries,
+    evidence,
+    owner,
+    personalExtraction,
+    priorEntries,
+    scopeInputs,
+    sourceKind: "agent_chat",
+  });
 
   return {
     evidenceChars: totalChars(evidence),

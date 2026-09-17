@@ -1,6 +1,7 @@
 import type { ToolkitConnectionState } from "@composio/core";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import {
   internalToolkitSlug,
   isWebSearchToolkit,
@@ -45,6 +46,7 @@ export const CheckConnections = Tool.make("CheckConnections", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Check Connections")
+  .annotate(InvocationStatus, { invoking: "Checking connections", invoked: "Checked connections" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

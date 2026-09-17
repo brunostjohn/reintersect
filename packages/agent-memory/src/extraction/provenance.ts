@@ -26,6 +26,11 @@ export const provenanceSourceFor = ({
         conversationId: entry.conversationId,
         codingCommandId: entry.codingCommandId,
       }),
+      codingSession: (entry) => ({
+        sourceKind: "codingSession" as const,
+        codingSessionId: entry.codingSessionId,
+        codingSessionEventId: entry.eventId,
+      }),
       post: (entry) => ({ sourceKind: "post" as const, postId: entry.postId }),
       reply: (entry) => ({
         sourceKind: "reply" as const,

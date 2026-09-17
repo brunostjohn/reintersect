@@ -99,6 +99,7 @@ export {
   AgentCodingPreviewProtocol,
   AgentCodingPreviewState,
   AgentCodingSandboxState,
+  AgentCodingSessionHost,
   AgentConversationPurpose,
   AgentMemoryKind,
   AgentMemoryScopeKind,

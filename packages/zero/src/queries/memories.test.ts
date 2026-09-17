@@ -12,6 +12,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
   REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID,
+  SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
@@ -119,6 +120,66 @@ describe("memories.profile", () => {
         expect(owner?.id).toBe(BRUNO_MEMORY_PROFILE_ID);
         expect(owner?.summary).toBe("");
         expect(owner?.summarizedAt ?? null).toBeNull();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const MINUTE_MS = 60_000;
+
+const codingSessions = (ctx: typeof BRUNO_CTX) =>
+  runZQL(memoryQueries.codingSessions.fn({ args: {}, ctx }));
+
+describe("memories.codingSessions", () => {
+  it.effect(
+    "serves the caller's own workspace sessions newest first and stops for a deactivated member",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.agentCodingSession.createMany({
+          data: [
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              memberId: BRUNO_MEMBER_ID,
+              host: "claudeCode",
+              hostSessionId: "mine-old",
+              lastEventAt: new Date(Date.now() - 30 * MINUTE_MS),
+            },
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              memberId: BRUNO_MEMBER_ID,
+              host: "claudeCode",
+              hostSessionId: "mine-new",
+              lastEventAt: new Date(Date.now() - MINUTE_MS),
+            },
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              memberId: AUSTIN_MEMBER_ID,
+              host: "claudeCode",
+              hostSessionId: "other-member",
+              lastEventAt: new Date(Date.now() - 2 * MINUTE_MS),
+            },
+            {
+              organizationId: SANDBOX_ORG_ID,
+              memberId: BRUNO_MEMBER_ID,
+              host: "claudeCode",
+              hostSessionId: "other-workspace",
+              lastEventAt: new Date(Date.now() - 2 * MINUTE_MS),
+            },
+          ],
+        });
+
+        expect(
+          (yield* codingSessions(BRUNO_CTX)).map(({ hostSessionId }) => hostSessionId),
+        ).toEqual(["mine-new", "mine-old"]);
+        expect(
+          (yield* codingSessions(AUSTIN_CTX)).map(({ hostSessionId }) => hostSessionId),
+        ).toEqual(["other-member"]);
+
+        yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+
+        expect(yield* codingSessions(BRUNO_CTX)).toEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

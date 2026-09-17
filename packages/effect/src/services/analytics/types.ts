@@ -521,11 +521,23 @@ export interface BackendAnalyticsEventProperties {
     repository_id?: string;
   };
   agent_memory_remembered_manually: {
-    conversation_id: string;
+    conversation_id?: string;
     scope_kind: AgentMemoryScopeKind;
     kind: AgentMemoryKind;
     has_subject_member: boolean;
     target_circle_id?: string;
+    repository_id?: string;
+  };
+  coding_session_recalled: {
+    host: AgentCodingSessionHost;
+    memory_count: number;
+    profile_count: number;
+    repository_id?: string;
+    has_branch: boolean;
+  };
+  coding_session_ingested: {
+    host: AgentCodingSessionHost;
+    event_count: number;
     repository_id?: string;
   };
   agent_memory_backfill_completed: {
@@ -720,6 +732,7 @@ export type AgentMemoryKind =
 export type AgentMemorySourceKind =
   | "agentConversation"
   | "codingCommand"
+  | "codingSession"
   | "post"
   | "reply"
   | "decision"
@@ -727,7 +740,15 @@ export type AgentMemorySourceKind =
 
 export type AgentMemoryExtractionMode = "personal" | "work";
 
-export type AgentMemoryExtractionTrigger = "turn" | "post" | "reply" | "decision" | "backfill";
+export type AgentMemoryExtractionTrigger =
+  | "turn"
+  | "post"
+  | "reply"
+  | "decision"
+  | "backfill"
+  | "coding_session";
+
+export type AgentCodingSessionHost = "claudeCode" | "cursor" | "codex" | "opencode" | "other";
 
 export type AgentMemoryProfileSummaryKind = "model" | "fallback";
 

@@ -27,8 +27,8 @@ import {
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { runMemoryExtraction } from "#memory/runExtraction";
-import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CONVERSATION_ID = "run-extraction-conversation";
 const ORGANIZATION_ID = "run-extraction-organization";
@@ -205,15 +205,7 @@ const testLayer = Layer.mergeAll(
         touchedScopes: [],
       }),
   } as never),
-  Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
-    rescheduleConversationExtraction: () => Effect.void,
-    scheduleProfileRefresh: () => Effect.void,
-    scheduleDecisionMirror: () => Effect.void,
-    schedulePostExtraction: () => Effect.void,
-    scheduleBackfill: () => Effect.void,
-    scheduleMemoryReinforcement: () => Effect.void,
-  }),
+  MemorySchedulingNoop,
   Layer.succeed(SearchSyncScheduler, {
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,

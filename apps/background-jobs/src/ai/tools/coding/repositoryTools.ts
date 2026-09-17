@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
@@ -18,6 +19,7 @@ export const ListRepositories = Tool.make("ListRepositories", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "List repositories")
+  .annotate(InvocationStatus, { invoking: "Listing repositories", invoked: "Listed repositories" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -49,6 +51,10 @@ export const OpenRepository = Tool.make("OpenRepository", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Open repository")
+  .annotate(InvocationStatus, {
+    invoking: "Opening the repository",
+    invoked: "Opened the repository",
+  })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -63,6 +69,7 @@ export const GetWorkStatus = Tool.make("GetWorkStatus", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Check work status")
+  .annotate(InvocationStatus, { invoking: "Checking work status", invoked: "Checked work status" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -149,6 +156,7 @@ export const ListFiles = Tool.make("ListFiles", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "List files")
+  .annotate(InvocationStatus, { invoking: "Listing files", invoked: "Listed files" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -192,6 +200,7 @@ export const ReadFile = Tool.make("ReadFile", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Read file")
+  .annotate(InvocationStatus, { invoking: "Reading a file", invoked: "Read a file" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -224,6 +233,7 @@ export const PublishFiles = Tool.make("PublishFiles", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Publish files")
+  .annotate(InvocationStatus, { invoking: "Publishing files", invoked: "Published files" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -280,6 +290,7 @@ export const SearchFiles = Tool.make("SearchFiles", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Search files")
+  .annotate(InvocationStatus, { invoking: "Searching files", invoked: "Searched files" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

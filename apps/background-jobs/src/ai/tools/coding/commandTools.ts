@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import {
   CodingToolDependencies,
@@ -22,6 +23,7 @@ export const RunCommand = Tool.make("RunCommand", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Run command")
+  .annotate(InvocationStatus, { invoking: "Running a command", invoked: "Ran a command" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -36,6 +38,7 @@ export const StartCommand = Tool.make("StartCommand", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Start command")
+  .annotate(InvocationStatus, { invoking: "Starting a command", invoked: "Started a command" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -53,6 +56,10 @@ export const WaitCommand = Tool.make("WaitCommand", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Wait for command")
+  .annotate(InvocationStatus, {
+    invoking: "Waiting for a command",
+    invoked: "Waited for a command",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -66,6 +73,7 @@ export const CheckCommand = Tool.make("CheckCommand", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Check command")
+  .annotate(InvocationStatus, { invoking: "Checking a command", invoked: "Checked a command" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -100,6 +108,10 @@ export const ReadCommandOutput = Tool.make("ReadCommandOutput", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Read command output")
+  .annotate(InvocationStatus, {
+    invoking: "Reading command output",
+    invoked: "Read command output",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -121,6 +133,7 @@ export const SendCommandInput = Tool.make("SendCommandInput", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Send command input")
+  .annotate(InvocationStatus, { invoking: "Sending command input", invoked: "Sent command input" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -134,6 +147,7 @@ export const StopCommand = Tool.make("StopCommand", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Stop command")
+  .annotate(InvocationStatus, { invoking: "Stopping a command", invoked: "Stopped a command" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)
@@ -159,6 +173,7 @@ export const RunCode = Tool.make("RunCode", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Run code")
+  .annotate(InvocationStatus, { invoking: "Running code", invoked: "Ran code" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)

@@ -1,6 +1,7 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
 import { requireMcpPrincipal } from "#mcp/principal";
@@ -22,6 +23,7 @@ export const GetWorkspaces = Tool.make("GetWorkspaces", {
 })
   .annotate(WorkspaceNotRequired, true)
   .annotate(Tool.Title, "Get Workspaces")
+  .annotate(InvocationStatus, { invoking: "Loading workspaces", invoked: "Loaded workspaces" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

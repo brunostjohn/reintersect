@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccessToTeam, readableScopeProfile } from "#helpers/index";
+import { hasAccessToTeam, isMemberFull, readableScopeProfile } from "#helpers/index";
 
 const MemoryProfileArgs = Schema.Struct({
   scopeKind: Schema.Literal("member", "circle", "workspace"),
@@ -23,4 +23,12 @@ export const memoryQueries = {
           .one()
       : scoped.one();
   }),
+  codingSessions: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.agentCodingSession
+      .where("organizationId", "=", ctx.orgId)
+      .where("memberId", "=", ctx.memberId)
+      .whereExists("member", isMemberFull(ctx), { scalar: true })
+      .orderBy("lastEventAt", "desc")
+      .limit(20),
+  ),
 };

@@ -9,6 +9,7 @@ const ORGANIZATION_ID = "organization-1";
 const SCOPE_KEY = "member:member-1";
 const DECISION_ID = "decision-1";
 const POST_ID = "post-1";
+const SESSION_ID = "session-1";
 const RUN_ID = "run-1";
 const STREAM_ID = "stream-1";
 const USED_AT_MILLIS = Date.UTC(2026, 8, 15, 12);
@@ -169,6 +170,37 @@ describe("MemoryScheduling", () => {
             deduplication: {
               id: `memory-post:${POST_ID}`,
               ttl: 295_000,
+              extend: true,
+              replace: true,
+            },
+          }),
+        }),
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("debounces a coding session extraction behind one deduplication key", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleCodingSessionExtraction({
+        organizationId: ORGANIZATION_ID,
+        sessionId: SESSION_ID,
+      });
+      const jobs = yield* scheduled.getScheduledJobs;
+
+      expect(jobs).toEqual([
+        expect.objectContaining({
+          jobId: "extract-coding-session-memories",
+          payload: { organizationId: ORGANIZATION_ID, sessionId: SESSION_ID },
+          idempotencyKey: undefined,
+          options: expect.objectContaining({
+            attempts: 3,
+            delay: 30_000,
+            deduplication: {
+              id: `memory-coding-session:${SESSION_ID}`,
+              ttl: 29_000,
               extend: true,
               replace: true,
             },

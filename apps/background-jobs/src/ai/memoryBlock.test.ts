@@ -330,6 +330,7 @@ describe("maybeRepositoryTopUp", () => {
     Layer.mergeAll(
       memoryLayer(retrieve),
       Layer.succeed(MemoryRepositoryAccess, {
+        repositoryIdByFullName: () => Effect.succeedNone,
         accessibleRepositoryIds: () =>
           Effect.succeed({ verified: new Set(touched), degraded: false }),
       }),
@@ -391,6 +392,7 @@ describe("maybeRepositoryTopUp", () => {
           Layer.mergeAll(
             memoryLayer(retrieve, forMemories),
             Layer.succeed(MemoryRepositoryAccess, {
+              repositoryIdByFullName: () => Effect.succeedNone,
               accessibleRepositoryIds: () =>
                 Effect.succeed({ verified: new Set(["904812"]), degraded: false }),
             }),

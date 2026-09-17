@@ -69,6 +69,7 @@ const makeStubs = ({
       Layer.succeed(CurrentUser, USER),
       Layer.succeed(AgentMemory, { retrieve, relations: { forMemories } } as never),
       Layer.succeed(MemoryRepositoryAccess, {
+        repositoryIdByFullName: () => Effect.succeedNone,
         accessibleRepositoryIds: () =>
           Effect.succeed({ verified: new Set<string>(), degraded: false }),
       }),

@@ -92,6 +92,7 @@ const stubLayer = ({
       },
     } as never),
     Layer.succeed(MemoryRepositoryAccess, {
+      repositoryIdByFullName: () => Effect.succeedNone,
       accessibleRepositoryIds: () =>
         Effect.succeed({ verified: new Set(accessible), degraded: false }),
     }),

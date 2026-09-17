@@ -63,6 +63,8 @@ import { scheduleCircleSync, scheduleUserMembersSync } from "#meilisearchSync";
 import { AUTO_TRIAL_DAYS } from "#schema/index";
 import { stripe } from "#stripe";
 
+const MCP_REFRESH_TOKEN_LIFETIME_SECONDS = Duration.toSeconds(Duration.days(90));
+
 const STATIC_CODE_USERS = [
   "a.mitchell.demo@outlook.com",
   "c.nolan.demo@outlook.com",
@@ -158,6 +160,7 @@ export const auth = betterAuth({
       oidcConfig: {
         loginPage: `${appUrl}/auth/mcp`,
         consentPage: `${appUrl}/auth/mcp/consent`,
+        refreshTokenExpiresIn: MCP_REFRESH_TOKEN_LIFETIME_SECONDS,
         schema: {
           oauthAccessToken: {
             modelName: "OAuthAccessToken",

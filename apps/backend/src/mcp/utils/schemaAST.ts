@@ -1,4 +1,4 @@
-import { JSONSchema, SchemaAST } from "effect";
+import { JSONSchema, Option, SchemaAST } from "effect";
 
 export const withoutClosedProperties = (schema: Record<string, unknown>) => {
   if (schema.additionalProperties !== false) {
@@ -10,11 +10,7 @@ export const withoutClosedProperties = (schema: Record<string, unknown>) => {
   return open;
 };
 
-export const toInputSchema = (ast: SchemaAST.AST): Record<string, unknown> => {
-  if (SchemaAST.getPropertySignatures(ast).length === 0) {
-    return { type: "object", properties: {}, required: [] };
-  }
-
+const jsonSchemaOf = (ast: SchemaAST.AST) => {
   const $defs: Record<string, JSONSchema.JsonSchema7> = {};
   const schema = withoutClosedProperties(
     JSONSchema.fromAST(ast, {
@@ -25,3 +21,13 @@ export const toInputSchema = (ast: SchemaAST.AST): Record<string, unknown> => {
 
   return Object.keys($defs).length === 0 ? schema : { ...schema, $defs };
 };
+
+export const toInputSchema = (ast: SchemaAST.AST): Record<string, unknown> =>
+  SchemaAST.getPropertySignatures(ast).length === 0
+    ? { type: "object", properties: {}, required: [] }
+    : jsonSchemaOf(ast);
+
+export const toOutputSchema = (ast: SchemaAST.AST) =>
+  Option.liftPredicate(jsonSchemaOf(ast), (schema) => schema.type === "object").pipe(
+    Option.getOrUndefined,
+  );

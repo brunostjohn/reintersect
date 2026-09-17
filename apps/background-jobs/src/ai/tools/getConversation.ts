@@ -2,6 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -132,6 +133,10 @@ export const GetConversation = Tool.make("GetConversation", {
   ),
 })
   .annotate(Tool.Title, "Get Conversation")
+  .annotate(InvocationStatus, {
+    invoking: "Opening a conversation",
+    invoked: "Opened a conversation",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

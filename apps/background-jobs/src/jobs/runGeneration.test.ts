@@ -44,6 +44,7 @@ import { MarketingScheduling } from "#services/marketingScheduling";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CHAT_ID = "run-generation-conversation";
 const STREAM_ID = "run-generation-stream";
@@ -90,12 +91,7 @@ const SchedulingTestLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
-    rescheduleConversationExtraction: () => Effect.void,
-    scheduleProfileRefresh: () => Effect.void,
-    scheduleDecisionMirror: () => Effect.void,
-    schedulePostExtraction: () => Effect.void,
-    scheduleBackfill: () => Effect.void,
+    ...memorySchedulingNoop,
     scheduleMemoryReinforcement: (options) =>
       Effect.sync(() => {
         reinforcements.push(options);
@@ -324,12 +320,7 @@ describe("scheduleMemoryReinforcements", () => {
     }).pipe(
       Effect.provide(
         Layer.succeed(MemoryScheduling, {
-          scheduleConversationExtraction: () => Effect.void,
-          rescheduleConversationExtraction: () => Effect.void,
-          scheduleProfileRefresh: () => Effect.void,
-          scheduleDecisionMirror: () => Effect.void,
-          schedulePostExtraction: () => Effect.void,
-          scheduleBackfill: () => Effect.void,
+          ...memorySchedulingNoop,
           scheduleMemoryReinforcement: () =>
             new AddJobError({ jobId: "reinforce-memories", originalError: Option.none() }),
         }),

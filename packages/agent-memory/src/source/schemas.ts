@@ -129,6 +129,12 @@ export const MemoryMessageIdentitySchema = Schema.Union(
   }),
   Schema.Struct({
     ...messageIdentityFields,
+    kind: Schema.Literal("codingSession"),
+    codingSessionId: MemoryIdentifierSchema,
+    eventId: MemoryIdentifierSchema,
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
     kind: Schema.Literal("post"),
     postId: MemoryIdentifierSchema,
   }),

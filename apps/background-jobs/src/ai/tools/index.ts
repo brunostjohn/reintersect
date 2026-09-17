@@ -1,9 +1,13 @@
+export { memoryFactLine } from "#ai/memoryBlockRender";
+export { promptProfileText } from "#ai/prompts/index";
 export { ReintersectSearch } from "#services/reintersectSearch/index";
 export * from "./checkConnections";
+export * from "./conversationContext";
 export * from "./getCircles";
 export * from "./getConversation";
 export * from "./getConversations";
 export * from "./getRecentActivity";
+export * from "./memoryRepository";
 export * from "./reintersectToolkit";
 export * from "./reportProgress";
 export * from "./searchReintersect";

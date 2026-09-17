@@ -13,10 +13,10 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { ReExtractEditedMessage } from "#jobs/reExtractEditedMessage";
-import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CONVERSATION_ID = "re-extract-conversation";
 const MESSAGE_ID = "re-extract-message";
@@ -39,15 +39,7 @@ const StubsLayer = Layer.mergeAll(
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
   }),
-  Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
-    rescheduleConversationExtraction: () => Effect.void,
-    scheduleProfileRefresh: () => Effect.void,
-    scheduleDecisionMirror: () => Effect.void,
-    schedulePostExtraction: () => Effect.void,
-    scheduleBackfill: () => Effect.void,
-    scheduleMemoryReinforcement: () => Effect.void,
-  }),
+  MemorySchedulingNoop,
   Layer.succeed(GithubCoding, { listRepositoriesCached: () => Effect.succeed([]) } as never),
   Layer.succeed(CodingEnvironmentVariables, {
     effective: () => Effect.succeed({ sensitiveValues: [] }),

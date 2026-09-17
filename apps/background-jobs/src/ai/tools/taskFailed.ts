@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { SentenceText } from "#ai/tools/lib";
 
@@ -15,6 +16,10 @@ export const TaskFailed = Tool.make("TaskFailed", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Task Failed")
+  .annotate(InvocationStatus, {
+    invoking: "Reporting the failure",
+    invoked: "Reported the failure",
+  })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

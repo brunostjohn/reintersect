@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { SentenceText } from "#ai/tools/lib";
 
@@ -15,6 +16,7 @@ export const ReportProgress = Tool.make("ReportProgress", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Report Progress")
+  .annotate(InvocationStatus, { invoking: "Reporting progress", invoked: "Reported progress" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)

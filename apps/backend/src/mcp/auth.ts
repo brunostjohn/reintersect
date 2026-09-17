@@ -79,6 +79,7 @@ export const McpAuth = HttpLayerRouter.middleware(
         Effect.provideService(McpAnalytics, analytics),
         Effect.provideService(McpWorkspace, workspace),
         Effect.provideService(BetterAuth, betterAuth),
+        Effect.provideService(PrismaService, db),
         Effect.scoped,
       );
   }),

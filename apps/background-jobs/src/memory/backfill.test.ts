@@ -20,6 +20,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const RUN_ID = "backfill-run-1";
 const LONG_CONVERSATION_ID = "backfill-conversation-1";
@@ -85,8 +86,7 @@ const scheduled = {
 };
 
 const SchedulingStub = Layer.succeed(MemoryScheduling, {
-  scheduleConversationExtraction: () => Effect.void,
-  rescheduleConversationExtraction: () => Effect.void,
+  ...memorySchedulingNoop,
   scheduleProfileRefresh: ({ scopeKey }) =>
     Effect.sync(() => {
       scheduled.profiles.push(scopeKey);

@@ -41,6 +41,7 @@
               "architecture/backend",
               "architecture/auth",
               "architecture/mcp",
+              "architecture/coding-agents",
               "architecture/billing",
               "architecture/files",
               "architecture/search",

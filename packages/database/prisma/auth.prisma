@@ -103,6 +103,7 @@ model Organization {
   agentMemoryRelations      AgentMemoryRelation[]
   agentMemoryEntityAliases  AgentMemoryEntityAlias[]
   agentMemoryProfiles       AgentMemoryScopeProfile[]
+  agentCodingSessions       AgentCodingSession[]
 
   @@unique([slug])
   @@map("organization")
@@ -196,6 +197,7 @@ model Member {
   agentMemoryEntityAliases                      AgentMemoryEntityAlias[]
   agentMemoryProvenance                         AgentMemoryProvenance[]                   @relation("AgentMemoryProvenanceAuthor")
   agentMemoryProfiles                           AgentMemoryScopeProfile[]                 @relation("AgentMemoryProfileMember")
+  agentCodingSessions                           AgentCodingSession[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

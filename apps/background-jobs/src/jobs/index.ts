@@ -9,6 +9,7 @@ export * from "./deletedFileCleanup";
 export * from "./deleteExpiredMessageBoardActivity";
 export * from "./deleteExpiredNotifications";
 export * from "./drainQueuedMessages";
+export * from "./extractCodingSessionMemories";
 export * from "./extractConversationMemories";
 export * from "./extractPostDecision";
 export * from "./extractPostMemories";

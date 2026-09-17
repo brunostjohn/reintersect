@@ -92,6 +92,11 @@ rate-limit fields and must not be spread into components, logs, or telemetry. Cr
 actions still use Better Auth, while the dashboard observes changes through Zero without manual
 refetch or cache invalidation.
 
+### Coding sessions
+
+`queries.memories.codingSessions()` lists the caller's own recent `AgentCodingSession` rows, newest
+first, capped at 20.
+
 ### Desktop recent posts
 
 `posts.recent` accepts at most 20 post IDs and returns only posts whose circles remain accessible to

@@ -1,6 +1,7 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { getCirclePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -27,6 +28,7 @@ export const GetCircles = Tool.make("GetCircles", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Get Circles")
+  .annotate(InvocationStatus, { invoking: "Loading circles", invoked: "Loaded circles" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

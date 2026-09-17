@@ -462,7 +462,11 @@ without that annotation leaves both unset rather than falling back to its machin
 four annotations (`Readonly`, `Destructive`, `Idempotent`, `OpenWorld`) are MCP wire hints with no
 destination in an AI SDK tool, and neither `@ai-sdk/anthropic` nor `@ai-sdk/openai` serializes
 anything equivalent, so the adapter drops them. `apps/backend/src/mcp` reads all five for the MCP
-tool list.
+tool list, together with `InvocationStatus` (`src/ai/tools/annotations.ts`), the invoking/invoked
+status phrases ChatGPT shows around a tool call. `toolInvocationMeta` maps that annotation onto the
+`openai/toolInvocation/invoking` and `invoked` keys; the MCP server emits them as the tool's `_meta`
+and the AI SDK adapter attaches the same object as the tool's top-level `_meta`, the way
+`@ai-sdk/mcp` exposes MCP metadata next to `metadata.title`.
 
 ### Claude Code OAuth compatibility
 

@@ -1,7 +1,7 @@
 import { McpServer } from "@effect/ai";
-import { appUrl } from "@reintersect/effect/utils";
 import { Encoding, Layer } from "effect";
 import { McpAuth } from "#mcp/auth";
+import { MCP_ICONS } from "#mcp/icons";
 import icon from "./icon.svg" with { type: "text" };
 
 declare const COMMIT_SHORT_SHA: string;
@@ -17,22 +17,6 @@ export const McpTransport = McpServer.layerHttpRouter({
   version: MCP_SERVER_VERSION,
   description: "Conversations built from first principles.",
   websiteUrl: "https://reintersect.com",
-  icons: [
-    {
-      src: `${appUrl}/pwa-512x512.png`,
-      mimeType: "image/png",
-      sizes: ["512x512"],
-    },
-    {
-      src: `${appUrl}/pwa-192x192.png`,
-      mimeType: "image/png",
-      sizes: ["192x192"],
-    },
-    {
-      src: MCP_ICON_DATA_URI,
-      mimeType: "image/svg+xml",
-      sizes: ["any"],
-    },
-  ],
+  icons: [...MCP_ICONS, { src: MCP_ICON_DATA_URI, mimeType: "image/svg+xml", sizes: ["any"] }],
   path: "/mcp",
 }).pipe(Layer.provide(McpAuth.layer));

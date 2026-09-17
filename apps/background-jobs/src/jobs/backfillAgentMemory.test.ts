@@ -20,6 +20,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const RUN_ID = "backfill-job-run";
 const POST_ID = "backfill-job-post";
@@ -49,9 +50,7 @@ const scheduled = {
 };
 
 const SchedulingStub = Layer.succeed(MemoryScheduling, {
-  scheduleConversationExtraction: () => Effect.void,
-  rescheduleConversationExtraction: () => Effect.void,
-  scheduleProfileRefresh: () => Effect.void,
+  ...memorySchedulingNoop,
   scheduleDecisionMirror: ({ decisionId }) =>
     Effect.sync(() => {
       scheduled.mirrors.push(decisionId);

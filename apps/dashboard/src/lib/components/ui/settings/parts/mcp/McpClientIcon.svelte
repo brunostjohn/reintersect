@@ -5,11 +5,11 @@
 
   interface Props {
     client: McpClientId | undefined;
-    logo: string | null;
+    logo?: string | null;
     class?: string;
   }
 
-  const { client, logo, class: className }: Props = $props();
+  const { client, logo = null, class: className }: Props = $props();
 
   const Fallback = $derived(clientIconFor(client));
 

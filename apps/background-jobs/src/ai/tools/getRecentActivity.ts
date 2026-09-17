@@ -2,6 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { PublicRecentActivityEntry, RecentActivityItem } from "./recentActivityCollapse";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import {
   CurrentUser,
   RECENT_ACTIVITY_CAP,
@@ -60,6 +61,10 @@ export const GetRecentActivity = Tool.make("GetRecentActivity", {
   failure: ToolExecutionFailedError,
 })
   .annotate(Tool.Title, "Get Recent Activity")
+  .annotate(InvocationStatus, {
+    invoking: "Loading recent activity",
+    invoked: "Loaded recent activity",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

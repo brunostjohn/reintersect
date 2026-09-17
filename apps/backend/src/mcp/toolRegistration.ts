@@ -1,18 +1,28 @@
+import type { AgentConversationContext } from "@reintersect/background-jobs/ai/tools";
 import type { CurrentUser } from "@reintersect/effect/services";
 import type { ToolDescriptor } from "#mcp/types";
-import { type Tool as AiTool, McpServer } from "@effect/ai";
+import { Tool as AiTool, McpServer } from "@effect/ai";
 import { CallToolResult, Tool as McpTool } from "@effect/ai/McpSchema";
 import { getMoreToolsResult } from "@posthog/mcp";
+import { invocationMeta, toolInvocationMeta } from "@reintersect/effect/ai";
 import { CurrentProduct } from "@reintersect/effect/product";
 import { Clock, Context, Effect, FiberRef, Layer, Option, pipe } from "effect";
 import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
+import { MCP_ICONS } from "#mcp/icons";
 import { currentMcpPrincipal } from "#mcp/principal";
 import { McpAnalytics } from "#mcp/services/index";
 import { FullToolkit, FullToolkitLive } from "#mcp/toolkit";
 import { captureCommon } from "#mcp/utils/captureCommon";
-import { MISSING_CAPABILITY_TOOL_NAME, NO_WORKSPACE_MESSAGE } from "#mcp/utils/constants";
+import {
+  MISSING_CAPABILITY_STATUS,
+  MISSING_CAPABILITY_TOOL_NAME,
+  MISSING_CAPABILITY_TOOL_TITLE,
+  NO_WORKSPACE_MESSAGE,
+  READ_ONLY_API_KEY_MESSAGE,
+} from "#mcp/utils/constants";
+import { mcpConversationContext } from "#mcp/utils/memoryToolContext";
 import { ensureNoReservedContextParameter } from "#mcp/utils/reservedParameters";
-import { toInputSchema } from "#mcp/utils/schemaAST";
+import { toInputSchema, toOutputSchema } from "#mcp/utils/schemaAST";
 import {
   principalSpanAttributes,
   toolArgumentSpanAttributes,
@@ -31,7 +41,10 @@ export const McpToolRegistration = Layer.effectDiscard(
 
     const context =
       yield* Effect.context<
-        Exclude<AiTool.Requirements<(typeof built.tools)[keyof typeof built.tools]>, CurrentUser>
+        Exclude<
+          AiTool.Requirements<(typeof built.tools)[keyof typeof built.tools]>,
+          CurrentUser | AgentConversationContext
+        >
       >();
 
     const handleToolCall = Effect.fnUntraced(function* (
@@ -78,11 +91,26 @@ export const McpToolRegistration = Layer.effectDiscard(
         return errorResult({ message: NO_WORKSPACE_MESSAGE });
       }
 
+      if (principal.apiKeyAccess === "read" && !Context.get(tool.annotations, AiTool.Readonly)) {
+        yield* posthog.captureToolCall({
+          ...capture,
+          isError: true,
+          errorType: "read_only_api_key",
+          error: READ_ONLY_API_KEY_MESSAGE,
+        });
+
+        return errorResult({ message: READ_ONLY_API_KEY_MESSAGE });
+      }
+
       const currentUser = principal.workspace ?? {
         userId: principal.userId,
         memberId: "",
         orgId: "",
       };
+      const conversationContext = yield* mcpConversationContext({
+        currentUser,
+        toolName: tool.name,
+      }).pipe(Effect.provide(context));
 
       const startedAt = yield* Clock.currentTimeMillis;
 
@@ -94,6 +122,7 @@ export const McpToolRegistration = Layer.effectDiscard(
         .pipe(
           withExecuteToolCall<typeof context, (typeof built.tools)[keyof typeof built.tools]>({
             context,
+            conversationContext,
             currentUser,
             posthog,
             startedAt,
@@ -135,18 +164,32 @@ export const McpToolRegistration = Layer.effectDiscard(
       title: toolTitle(tool),
       description: tool.description ?? "",
       inputSchema: toInputSchema(tool.parametersSchema.ast),
+      outputSchema: toOutputSchema(tool.successSchema.ast),
+      _meta: toolInvocationMeta(tool),
       source: tool,
     }));
 
     const prepared = yield* posthog.prepareToolList(descriptors, { reportMissing: true });
+    const presented: ToolDescriptor[] = prepared.map((descriptor) =>
+      descriptor.source === undefined
+        ? {
+            ...descriptor,
+            title: MISSING_CAPABILITY_TOOL_TITLE,
+            _meta: invocationMeta(MISSING_CAPABILITY_STATUS),
+          }
+        : descriptor,
+    );
 
-    yield* Effect.forEach(prepared, (descriptor) =>
+    yield* Effect.forEach(presented, (descriptor) =>
       registry.addTool({
         tool: new McpTool({
           name: descriptor.name,
           title: descriptor.title,
           description: descriptor.description,
           inputSchema: descriptor.inputSchema,
+          outputSchema: descriptor.outputSchema,
+          icons: MCP_ICONS,
+          _meta: descriptor._meta,
           annotations: descriptor.source
             ? toolAnnotations(descriptor.source)
             : advertisedAnnotations(descriptor.annotations),

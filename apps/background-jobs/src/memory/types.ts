@@ -44,6 +44,12 @@ export type MemoryEntryIdentity =
       readonly conversationId: string;
       readonly codingCommandId: string;
       readonly authorMemberId: string | null;
+    }
+  | {
+      readonly kind: "codingSession";
+      readonly codingSessionId: string;
+      readonly eventId: string;
+      readonly authorMemberId: string | null;
     };
 
 export interface RenderedMemoryEntry {

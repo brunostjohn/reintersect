@@ -11,6 +11,7 @@ import {
   DeleteExpiredMessageBoardActivity,
   DeleteExpiredNotifications,
   DrainQueuedMessages,
+  ExtractCodingSessionMemories,
   ExtractConversationMemories,
   ExtractPostDecision,
   ExtractPostMemories,
@@ -75,6 +76,7 @@ export const decisionJobs = [ComposePostDecision, ExtractPostDecision, GatherPos
 export const agentMemoryJobs = [
   BackfillAgentMemory,
   ConsolidateAgentMemory,
+  ExtractCodingSessionMemories,
   ExtractConversationMemories,
   ReExtractEditedMessage,
   ExtractPostMemories,
@@ -106,6 +108,7 @@ export const jobs = [
   DeleteExpiredNotifications,
   DeleteExpiredMessageBoardActivity,
   DrainQueuedMessages,
+  ExtractCodingSessionMemories,
   ExtractConversationMemories,
   ReExtractEditedMessage,
   ExtractPostDecision,

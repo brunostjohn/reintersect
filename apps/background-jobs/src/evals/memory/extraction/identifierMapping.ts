@@ -37,6 +37,12 @@ const mapMessageIdentity = (mapId: MapId) =>
         conversationId: mapId(identity.conversationId),
         codingCommandId: mapId(identity.codingCommandId),
       }),
+      codingSession: (identity): MemoryMessageIdentity => ({
+        ...identity,
+        authorMemberId: mapNullableId(mapId, identity.authorMemberId),
+        codingSessionId: mapId(identity.codingSessionId),
+        eventId: mapId(identity.eventId),
+      }),
       post: (identity): MemoryMessageIdentity => ({
         ...identity,
         authorMemberId: mapNullableId(mapId, identity.authorMemberId),

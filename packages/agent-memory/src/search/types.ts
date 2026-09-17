@@ -48,7 +48,13 @@ export interface RankedMemoryHit {
   readonly score: number;
 }
 
-export type MemorySourceLinkKind = "conversation" | "post" | "reply" | "decision" | "command";
+export type MemorySourceLinkKind =
+  | "conversation"
+  | "post"
+  | "reply"
+  | "decision"
+  | "command"
+  | "codingSession";
 
 export interface RetrievedMemorySource {
   readonly kind: MemorySourceLinkKind;

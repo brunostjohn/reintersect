@@ -12,6 +12,7 @@ import { Effect, Layer, Option } from "effect";
 import { MirrorDecisionMemory } from "#jobs/mirrorDecisionMemory";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const POST_ID = "memory-mirror-post";
 const FIRST_DECISION_ID = "memory-mirror-decision-1";
@@ -31,16 +32,11 @@ const StubsLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
-    rescheduleConversationExtraction: () => Effect.void,
+    ...memorySchedulingNoop,
     scheduleProfileRefresh: ({ scopeKey }) =>
       Effect.sync(() => {
         refreshedScopes.push(scopeKey);
       }),
-    scheduleDecisionMirror: () => Effect.void,
-    schedulePostExtraction: () => Effect.void,
-    scheduleBackfill: () => Effect.void,
-    scheduleMemoryReinforcement: () => Effect.void,
   }),
 );
 

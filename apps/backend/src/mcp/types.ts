@@ -1,4 +1,5 @@
 import type { Tool } from "@effect/ai";
+import type { InvocationMeta } from "@reintersect/effect/ai";
 import type { JsonRpcMessageSchema, McpWorkspaceBindingSchema } from "#mcp/schema/index";
 
 export type McpWorkspaceBinding = typeof McpWorkspaceBindingSchema.Type;
@@ -25,6 +26,7 @@ export interface McpPrincipal {
   clientUserAgent: string | null;
   vendorClient: string | null;
   workspace: McpWorkspaceBinding | null;
+  apiKeyAccess: "read" | "readWrite" | null;
 }
 
 export interface ToolDescriptor {
@@ -33,5 +35,7 @@ export interface ToolDescriptor {
   title?: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+  _meta?: InvocationMeta;
   source?: Tool.Any;
 }

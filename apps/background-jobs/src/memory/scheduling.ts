@@ -2,7 +2,7 @@ import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { Context, Schema } from "effect";
 
-export const MEMORY_CONVERSATION_EXTRACTION_DELAY_MS = 30_000;
+export const MEMORY_EXTRACTION_DELAY_MS = 30_000;
 
 export const MEMORY_PROFILE_REFRESH_DELAY_MS = 120_000;
 
@@ -15,8 +15,8 @@ export const MEMORY_EXTRACTION_JOB_OPTIONS = {
 
 const DEDUPLICATION_HEADROOM_MS = 1000;
 
-export const memoryConversationDeduplication = (conversationId: string, delayMs: number) => ({
-  id: `memory-conversation:${conversationId}`,
+export const memoryDeduplication = (id: string, delayMs: number) => ({
+  id,
   ttl: Math.max(delayMs - DEDUPLICATION_HEADROOM_MS, 1),
   extend: true,
   replace: true,
@@ -66,6 +66,12 @@ export interface ScheduleConversationExtractionOptions {
 export interface RescheduleConversationExtractionOptions
   extends ScheduleConversationExtractionOptions {
   readonly delayMs: number;
+}
+
+export interface ScheduleCodingSessionExtractionOptions {
+  readonly delayMs?: number;
+  readonly organizationId: string;
+  readonly sessionId: string;
 }
 
 export interface SchedulePostExtractionOptions {
@@ -129,6 +135,9 @@ export interface MemorySchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleDecisionMirror: (
     options: ScheduleDecisionMirrorOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleCodingSessionExtraction: (
+    options: ScheduleCodingSessionExtractionOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly schedulePostExtraction: (
     options: SchedulePostExtractionOptions,

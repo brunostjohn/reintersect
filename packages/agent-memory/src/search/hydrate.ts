@@ -30,6 +30,7 @@ export interface HydrateMemoryHitsOptions {
 
 const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   sourceKind: true,
+  codingSession: { select: { host: true, repositoryFullName: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },
   reply: { select: { id: true, repliesToId: true } },

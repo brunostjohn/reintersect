@@ -1,7 +1,8 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { MemoryReinforcementReason } from "#memory/scheduling";
 import type { MemoryContextRepository } from "#services/memoryContext";
-import { Array, Context, type Effect, HashSet, pipe, type Ref } from "effect";
+import { Array, Context, Effect, HashSet, pipe, type Ref } from "effect";
+import { ToolExecutionFailedError } from "#ai/tools/lib";
 
 const MEMORY_RECORDED_ID_LIMIT = 100;
 
@@ -81,7 +82,7 @@ export interface AgentMemoryToolContextValue {
 }
 
 export interface AgentConversationContextValue {
-  readonly conversationId: string;
+  readonly conversationId?: string;
   readonly todoSemaphore: Effect.Semaphore;
   readonly memory: AgentMemoryToolContextValue;
 }
@@ -89,3 +90,19 @@ export interface AgentConversationContextValue {
 export class AgentConversationContext extends Context.Tag(
   "@reintersect/background-jobs/AgentConversationContext",
 )<AgentConversationContext, AgentConversationContextValue>() {}
+
+const CONVERSATION_REQUIRED_GUIDANCE =
+  "This tool only works inside a Reintersect conversation, not from an external client.";
+
+export const requireConversationId = Effect.flatMap(
+  AgentConversationContext,
+  ({ conversationId }) =>
+    conversationId === undefined
+      ? Effect.fail(
+          new ToolExecutionFailedError({
+            guidance: CONVERSATION_REQUIRED_GUIDANCE,
+            message: CONVERSATION_REQUIRED_GUIDANCE,
+          }),
+        )
+      : Effect.succeed(conversationId),
+);

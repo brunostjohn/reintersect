@@ -22,6 +22,7 @@ const principal = (overrides: Partial<McpPrincipal> = {}): McpPrincipal => ({
   protocolVersion: null,
   clientUserAgent: null,
   vendorClient: null,
+  apiKeyAccess: null,
   workspace: null,
   ...overrides,
 });

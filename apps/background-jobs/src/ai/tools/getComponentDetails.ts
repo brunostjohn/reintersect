@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { describeComponents } from "#ai/markdown/componentDetails";
 
@@ -54,6 +55,10 @@ export const GetComponentDetails = Tool.make("GetComponentDetails", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Get Component Details")
+  .annotate(InvocationStatus, {
+    invoking: "Loading component details",
+    invoked: "Loaded component details",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

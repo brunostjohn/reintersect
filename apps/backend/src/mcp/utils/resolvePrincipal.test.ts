@@ -1,6 +1,7 @@
 import type { McpSession } from "#mcp/types";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { McpWorkspace } from "#mcp/services/index";
@@ -42,13 +43,24 @@ const carriedSession: McpSession = {
   minted: false,
 };
 
+interface ApiKeyStubOptions {
+  readonly access?: "read" | "readWrite";
+  readonly valid?: boolean;
+  readonly deactivated?: boolean;
+}
+
 interface ResolveOptions {
   headers?: Record<string, string>;
   mcpSession?: Option.Option<McpSession>;
+  apiKey?: ApiKeyStubOptions;
 }
 
-const resolveWith = (session: OAuthSession | null, options: ResolveOptions = {}) =>
-  resolvePrincipal(
+const API_KEY_MEMBER_ID = "tz4a98xxat96iws9zmbrgj3a";
+
+const resolveWith = (session: OAuthSession | null, options: ResolveOptions = {}) => {
+  const { access = "read", valid = true, deactivated = false } = options.apiKey ?? {};
+
+  return resolvePrincipal(
     () => Effect.succeed("Reintersect Connector"),
     options.mcpSession ?? Option.none(),
   ).pipe(
@@ -66,14 +78,42 @@ const resolveWith = (session: OAuthSession | null, options: ResolveOptions = {})
       Layer.mergeAll(
         Layer.succeed(BetterAuth, {
           mcp: { getSession: () => Effect.succeed(session) },
+          apiKey: {
+            verify: () =>
+              Effect.succeed({
+                valid,
+                error: valid ? null : { code: "KEY_NOT_FOUND", message: "not found" },
+                key: valid
+                  ? {
+                      id: "key_1",
+                      referenceId: "user_1",
+                      metadata: { access, memberId: API_KEY_MEMBER_ID },
+                    }
+                  : null,
+              }),
+          },
         } as unknown as BetterAuth),
         Layer.succeed(McpWorkspace, {
           resolve: () => Effect.succeedSome(binding),
           set: () => Effect.die("unused"),
         } as unknown as McpWorkspace),
+        Layer.succeed(PrismaService, {
+          member: {
+            findUnique: () =>
+              Effect.succeed({
+                id: API_KEY_MEMBER_ID,
+                userId: "user_1",
+                organizationId: "org_1",
+                deactivated,
+                user: { banned: false },
+                organization: { subscriptions: [{ status: "active" }] },
+              }),
+          },
+        } as unknown as PrismaService),
       ),
     ),
   );
+};
 
 describe("resolvePrincipal", () => {
   it.live("answers 401 when the request carries no MCP session", () =>
@@ -138,6 +178,50 @@ describe("resolvePrincipal", () => {
         clientVersion: "2.1.0",
         sessionId: "ses_1",
       });
+    }),
+  );
+});
+
+const resolveWithApiKey = (token: string, apiKey: ApiKeyStubOptions = {}) =>
+  resolveWith(makeSession(), {
+    apiKey,
+    headers: { authorization: `Bearer ${token}` },
+    mcpSession: Option.some(carriedSession),
+  });
+
+describe("resolvePrincipal with an API key", () => {
+  it.live("binds the key's workspace without OAuth or consent", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithApiKey("rei_live_key", { access: "readWrite" });
+
+      expect(HttpServerResponse.isServerResponse(outcome)).toBe(false);
+      expect(outcome).toMatchObject({
+        userId: "user_1",
+        clientId: "api-key",
+        clientName: "claude-code",
+        clientVersion: "2.1.0",
+        sessionId: "ses_1",
+        tokenId: "key_1",
+        scopes: "readWrite",
+        apiKeyAccess: "readWrite",
+        workspace: { userId: "user_1", memberId: API_KEY_MEMBER_ID, orgId: "org_1" },
+      });
+    }),
+  );
+
+  it.live("answers 401 for a key Better Auth rejects", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithApiKey("rei_revoked", { valid: false });
+
+      expect(HttpServerResponse.isServerResponse(outcome) && outcome.status).toBe(401);
+    }),
+  );
+
+  it.live("answers 401 for a key whose member is deactivated", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithApiKey("rei_live_key", { deactivated: true });
+
+      expect(HttpServerResponse.isServerResponse(outcome) && outcome.status).toBe(401);
     }),
   );
 });

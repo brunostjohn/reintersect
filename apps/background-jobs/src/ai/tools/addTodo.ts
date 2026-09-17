@@ -2,8 +2,9 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
-import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { AgentConversationContext, requireConversationId } from "#ai/tools/conversationContext";
 import { SentenceText, withSafeToolFailure } from "#ai/tools/lib";
 import { readTodos, TodoToolResultSchema, writeTodos } from "#ai/tools/todoState";
 
@@ -23,6 +24,7 @@ export const AddTodo = Tool.make("AddTodo", {
   dependencies: [PrismaService, AgentConversationContext],
 })
   .annotate(Tool.Title, "Add Todo")
+  .annotate(InvocationStatus, { invoking: "Adding a todo", invoked: "Added a todo" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
@@ -33,7 +35,9 @@ export const AddTodoLive = Effect.fn("ai.AddTodoLive")(function* ({
   description,
 }: Tool.Parameters<typeof AddTodo>): EffectToolFn<typeof AddTodo> {
   const db = yield* PrismaService;
-  const { conversationId, todoSemaphore } = yield* AgentConversationContext;
+  const { todoSemaphore } = yield* AgentConversationContext;
+
+  const conversationId = yield* requireConversationId;
 
   const id = createId();
   const written = yield* todoSemaphore

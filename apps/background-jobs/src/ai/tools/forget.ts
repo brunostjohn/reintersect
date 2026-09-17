@@ -2,6 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { AgentMemory, MEMORY_ROW_SELECT, toMemoryRow } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { EntityId, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
@@ -28,6 +29,7 @@ export const Forget = Tool.make("Forget", {
   dependencies: [CurrentUser, AgentMemory, PrismaService, AnalyticsService, SearchSyncScheduler],
 })
   .annotate(Tool.Title, "Forget")
+  .annotate(InvocationStatus, { invoking: "Forgetting a memory", invoked: "Forgot a memory" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)

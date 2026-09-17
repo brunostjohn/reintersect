@@ -19,6 +19,7 @@ import { MEMORY_WINDOW_MAX_EVENTS, memoryWindowHash } from "#memory/watermark";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CONVERSATION_ID = "memory-extraction-conversation";
 const CAPPED_CONVERSATION_ID = "memory-extraction-capped-conversation";
@@ -104,7 +105,7 @@ const StubsLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
+    ...memorySchedulingNoop,
     rescheduleConversationExtraction: ({ delayMs }) =>
       Effect.sync(() => {
         rescheduled.push(delayMs);
@@ -113,10 +114,6 @@ const StubsLayer = Layer.mergeAll(
       Effect.sync(() => {
         refreshedScopes.push(scopeKey);
       }),
-    scheduleDecisionMirror: () => Effect.void,
-    schedulePostExtraction: () => Effect.void,
-    scheduleBackfill: () => Effect.void,
-    scheduleMemoryReinforcement: () => Effect.void,
   }),
   Layer.succeed(GithubCoding, {
     listRepositoriesCached: () => Effect.succeed([]),

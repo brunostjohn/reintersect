@@ -1,10 +1,14 @@
 import type {
+  MemoryExtractionSource,
   MemoryMessageIdentity,
   MemoryNewMessageSource,
   MemoryPriorMessageSource,
 } from "@reintersect/agent-memory";
-import type { RenderedMemoryEntry } from "#memory/types";
-import { Array, HashMap, Option, Order, pipe } from "effect";
+import type { MemoryScopeInputs } from "#memory/scopes";
+import type { MemoryConversationOwner, RenderedMemoryEntry } from "#memory/types";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { Array, Effect, HashMap, Option, Order, pipe } from "effect";
+import { existingMemorySources, memoryDedupFacts } from "#memory/existingMemories";
 
 const TRANSCRIPT_RANK = 0;
 const EVIDENCE_RANK = 1;
@@ -70,3 +74,66 @@ export const assignMemoryMessageHandles = ({
     ),
   };
 };
+
+export interface AssembleMemorySourceOptions {
+  readonly currentDate: string;
+  readonly entries: ReadonlyArray<RenderedMemoryEntry>;
+  readonly evidence: ReadonlyArray<RenderedMemoryEntry>;
+  readonly owner: MemoryConversationOwner;
+  readonly personalExtraction: boolean;
+  readonly priorEntries: ReadonlyArray<RenderedMemoryEntry>;
+  readonly scopeInputs: MemoryScopeInputs;
+  readonly sourceKind: MemoryExtractionSource["mode"]["sourceKind"];
+}
+
+export const assembleMemorySource = Effect.fn("memory.assembleSource")(function* ({
+  currentDate,
+  entries,
+  evidence,
+  owner,
+  personalExtraction,
+  priorEntries,
+  scopeInputs,
+  sourceKind,
+}: AssembleMemorySourceOptions) {
+  const agentMemory = yield* AgentMemory;
+
+  const { messageIds, newMessages, priorMessages } = assignMemoryMessageHandles({
+    entries: [...priorEntries, ...entries],
+    evidence,
+    handleByMemberId: scopeInputs.handleByMemberId,
+  });
+  const groups = yield* agentMemory.findDedupCandidates({
+    facts: memoryDedupFacts(entries, scopeInputs.readScopes),
+    organizationId: owner.orgId,
+  });
+  const { existingMemories, memoryIds } = existingMemorySources(groups, {
+    circleHandles: HashMap.fromIterable(
+      scopeInputs.circleIdentities.map(({ handle, teamId }) => [teamId, handle] as const),
+    ),
+    memberHandles: scopeInputs.handleByMemberId,
+    repositoryHandles: scopeInputs.handleByRepositoryId,
+  });
+  const source: MemoryExtractionSource = {
+    mode: { personalExtraction, sourceKind },
+    currentDate,
+    workspace: scopeInputs.workspace,
+    people: scopeInputs.people,
+    peopleProfiles: scopeInputs.peopleProfiles,
+    circles: scopeInputs.circles,
+    repositories: scopeInputs.repositories,
+    existingMemories,
+    priorMessages,
+    newMessages,
+    identities: {
+      organizationId: owner.orgId,
+      members: scopeInputs.memberIdentities,
+      circleIds: scopeInputs.circleIdentities,
+      repositoryIds: scopeInputs.repositoryIdentities,
+      memoryIds,
+      messageIds,
+    },
+  };
+
+  return source;
+});

@@ -1,0 +1,58 @@
+{
+  "memories": [
+    {
+      "id": "zero-tests-need-the-stack",
+      "text": "The tests in packages/zero reach the dev stack's Postgres, so they only pass when they are run through pnpm stack exec.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "reintersect/reintersect",
+          "type": "repository"
+        },
+        {
+          "name": "packages/zero",
+          "type": "project"
+        },
+        {
+          "name": "pnpm stack exec",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "bruno-wants-the-failing-command-first",
+      "text": "Bruno St John wants the failing command shown to him before any code is changed to fix it.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-zero-tests-need-stack-exec",
+      "subject": "packages/zero",
+      "relation": "depends_on",
+      "aliases": ["requires", "needs", "runs_through"],
+      "object": "pnpm stack exec",
+      "required": false
+    }
+  ]
+}

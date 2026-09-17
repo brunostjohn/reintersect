@@ -2,6 +2,7 @@ import { Tool, Toolkit } from "@effect/ai";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Runtime, Schema, Stream } from "effect";
 import { identity } from "effect/Function";
+import { InvocationStatus } from "./annotations";
 import { effectStreamToolToAiSdkTool, effectToolkitToAiSdkToolset } from "./effectToolToAiSdkTool";
 
 const GetCircles = Tool.make("GetCircles", {
@@ -13,7 +14,8 @@ const GetCircles = Tool.make("GetCircles", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(InvocationStatus, { invoking: "Loading circles", invoked: "Loaded circles" });
 
 const GetConversations = Tool.make("GetConversations", {
   description: "List conversations.",
@@ -57,7 +59,7 @@ const toolset = effectToolkitToAiSdkToolset({
 }).pipe(Effect.provide(TestToolkitLive));
 
 describe("effectToolkitToAiSdkToolset", () => {
-  it.effect("carries Tool.Title and the tool hints into title and metadata", () =>
+  it.effect("carries Tool.Title, the tool hints and the invocation status into metadata", () =>
     Effect.gen(function* () {
       const tools = yield* toolset;
 
@@ -65,6 +67,10 @@ describe("effectToolkitToAiSdkToolset", () => {
       expect(tools.GetCircles.metadata).toStrictEqual({
         title: "Get Circles",
         annotations: { readOnly: true, destructive: false, idempotent: true, openWorld: false },
+      });
+      expect(tools.GetCircles._meta).toEqual({
+        "openai/toolInvocation/invoking": "Loading circles",
+        "openai/toolInvocation/invoked": "Loaded circles",
       });
     }),
   );
@@ -80,6 +86,7 @@ describe("effectToolkitToAiSdkToolset", () => {
         annotations: { readOnly: false, destructive: true, idempotent: false, openWorld: true },
         title: undefined,
       });
+      expect(tools.GetConversations._meta).toBeUndefined();
     }),
   );
 

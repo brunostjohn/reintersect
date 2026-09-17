@@ -1,7 +1,10 @@
 <script module lang="ts">
+  import type { CodingSessionRowData } from "./codingSessions";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { CircleSettingsMemory } from "$lib/components/ui/settings/parts/circle";
   import AgentMemoryPage from "./AgentMemoryPage.svelte";
+  import CodingSessionsCard from "./CodingSessionsCard.svelte";
+  import { HOUR_MS } from "./codingSessions";
   import MemoryProfileCard from "./MemoryProfileCard.svelte";
   import MemoryProfilePlayground from "./MemoryProfilePlayground.svelte";
 
@@ -39,6 +42,30 @@ This week he is rebuilding agent memory: the extraction pass, the scope profiles
 - Deploys go out from dev, never from a branch`,
     summaryKind: "fallback" as const,
   };
+
+  const SESSIONS: ReadonlyArray<CodingSessionRowData> = [
+    {
+      id: "session-1",
+      host: "claudeCode",
+      repositoryFullName: "reintersect/reintersect",
+      branch: "bruno/agent-plugins/memory-mcp",
+      lastEventAt: Date.now() - 4 * 60 * 1000,
+    },
+    {
+      id: "session-2",
+      host: "cursor",
+      repositoryFullName: "reintersect/agent-plugins",
+      branch: "main",
+      lastEventAt: Date.now() - 3 * HOUR_MS,
+    },
+    {
+      id: "session-3",
+      host: "codex",
+      repositoryFullName: null,
+      branch: null,
+      lastEventAt: Date.now() - 26 * HOUR_MS,
+    },
+  ];
 
   const CIRCLE_SUMMARY = {
     summary: `Design systems owns the component library, the settings surfaces, and the motion work behind both.
@@ -100,8 +127,28 @@ The circle settled on shipping the settings rewrite before the mobile shell, and
   </MemoryProfilePlayground>
 </Story>
 
+{#snippet codingAgents(sessions: "loading" | "error" | ReadonlyArray<CodingSessionRowData>)}
+  <MemoryProfilePlayground {sessions}>
+    <div class={FRAME}>
+      <CodingSessionsCard />
+    </div>
+  </MemoryProfilePlayground>
+{/snippet}
+
+<Story name="Coding agents loading">{@render codingAgents("loading")}</Story>
+
+<Story name="Coding agents failed to load">{@render codingAgents("error")}</Story>
+
+<Story name="Coding agents none yet">{@render codingAgents([])}</Story>
+
+<Story name="Coding agents with sessions">{@render codingAgents(SESSIONS)}</Story>
+
 <Story name="Settings page">
-  <MemoryProfilePlayground member={MODEL_SUMMARY} workspace={WORKSPACE_FALLBACK}>
+  <MemoryProfilePlayground
+    member={MODEL_SUMMARY}
+    workspace={WORKSPACE_FALLBACK}
+    sessions={SESSIONS}
+  >
     <div class={FRAME}>
       <AgentMemoryPage />
     </div>

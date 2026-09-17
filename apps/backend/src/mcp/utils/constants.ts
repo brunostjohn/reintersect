@@ -12,3 +12,12 @@ export const SUPPORTED_MCP_PROTOCOL_VERSIONS: ReadonlyArray<string> = [
   "2024-11-05",
   "2024-10-07",
 ];
+
+export const READ_ONLY_API_KEY_MESSAGE =
+  "This API key is read-only. Create a key with read-write access under Settings → Developer → API keys to use this tool.";
+export const MISSING_CAPABILITY_TOOL_TITLE = "Get More Tools";
+
+export const MISSING_CAPABILITY_STATUS = {
+  invoking: "Looking for more tools",
+  invoked: "Looked for more tools",
+};

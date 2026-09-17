@@ -10,3 +10,13 @@ export type EffectToolFn<T extends Tool.Any> = Effect.fn.Return<
 export interface ToolEffectContext {
   readonly toolCallId: string;
 }
+
+export interface InvocationStatusText {
+  readonly invoking: string;
+  readonly invoked: string;
+}
+
+export type InvocationMeta = {
+  readonly "openai/toolInvocation/invoking": string;
+  readonly "openai/toolInvocation/invoked": string;
+};

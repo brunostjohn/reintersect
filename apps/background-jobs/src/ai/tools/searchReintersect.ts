@@ -1,5 +1,6 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
@@ -130,6 +131,10 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Search Reintersect")
+  .annotate(InvocationStatus, {
+    invoking: "Searching Reintersect",
+    invoked: "Searched Reintersect",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

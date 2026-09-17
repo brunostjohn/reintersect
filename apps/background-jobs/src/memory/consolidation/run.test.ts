@@ -11,6 +11,7 @@ import { vi } from "vitest";
 import { consolidateOrganization } from "#memory/consolidation/run";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const ORGANIZATION_ID = "consolidation-organization";
 const MEMBER_ID = "consolidation-member";
@@ -152,11 +153,12 @@ const AgentMemoryTestLayer = Layer.succeed(AgentMemory, {
 
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(MemoryScheduling, {
-    scheduleProfileRefresh: ({ scopeKey }: { readonly scopeKey: string }) =>
+    ...memorySchedulingNoop,
+    scheduleProfileRefresh: ({ scopeKey }) =>
       Effect.sync(() => {
         store.refreshes = [...store.refreshes, scopeKey];
       }),
-  } as never),
+  }),
   Layer.succeed(SearchSyncScheduler, {
     scheduleMemorySync: (memoryId: string) =>
       Effect.sync(() => {

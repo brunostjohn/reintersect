@@ -36,11 +36,13 @@ const CIRCLE_SCOPE: MemoryScope = {
 const makeStubs = ({
   accessRepository = vi.fn(() => Effect.die(new Error("no github"))),
   added = [{ id: "memory-1" }],
+  conversationId = CONVERSATION_ID,
   privateConversation = true,
   sensitiveValues = [] as ReadonlyArray<string>,
 }: {
   accessRepository?: ReturnType<typeof vi.fn>;
   added?: ReadonlyArray<{ readonly id: string }>;
+  conversationId?: string | null;
   privateConversation?: boolean;
   sensitiveValues?: ReadonlyArray<string>;
 } = {}) =>
@@ -72,12 +74,13 @@ const makeStubs = ({
         scheduleMemorySync,
       } as never),
       Layer.succeed(MemoryRepositoryAccess, {
+        repositoryIdByFullName: () => Effect.succeedNone,
         accessibleRepositoryIds: () =>
           Effect.succeed({ verified: new Set<string>(), degraded: false }),
       }),
       Layer.succeed(GithubCoding, { accessRepository } as never),
       Layer.succeed(AgentConversationContext, {
-        conversationId: CONVERSATION_ID,
+        conversationId: conversationId ?? undefined,
         todoSemaphore: yield* Effect.makeSemaphore(1),
         memory: {
           allowedScopes,
@@ -270,6 +273,45 @@ describe("Remember", () => {
 
       expect(result).toStrictEqual({ remembered: false });
       expect(scheduleMemorySync).not.toHaveBeenCalled();
+    }),
+  );
+});
+
+describe("Remember outside a conversation", () => {
+  it.effect("writes only manual provenance and reports no conversation", () =>
+    Effect.gen(function* () {
+      const { capture, layer, record } = yield* makeStubs({ conversationId: null });
+
+      const result = yield* RememberLive({
+        text: "reintersect/reintersect runs its tests through pnpm stack exec.",
+        kind: "knowledge",
+        scope: "workspace",
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({ remembered: true, memoryId: "memory-1" });
+
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({
+                provenance: [
+                  expect.objectContaining({
+                    source: expect.objectContaining({
+                      sourceKind: "manual",
+                      conversationId: undefined,
+                    }),
+                  }),
+                ],
+              }),
+            }),
+          ],
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.not.objectContaining({ conversation_id: expect.any(String) }),
+      );
     }),
   );
 });

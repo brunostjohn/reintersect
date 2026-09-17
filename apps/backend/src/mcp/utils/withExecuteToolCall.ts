@@ -1,6 +1,10 @@
 import type { Tool } from "@effect/ai";
 import type { ToolCallCaptureData } from "@posthog/mcp";
 import type { McpAnalytics } from "#mcp/services/analytics";
+import {
+  AgentConversationContext,
+  type AgentConversationContextValue,
+} from "@reintersect/background-jobs/ai/tools";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Clock, type Context, Effect, Option } from "effect";
 import { captureToolDefect } from "#mcp/utils/sentrySpan";
@@ -8,6 +12,7 @@ import { toolCallOutcome } from "#mcp/utils/toolCallOutcome";
 
 export interface WithExecuteToolCallOptions<C extends Context.Context<any>> {
   currentUser: CurrentUser["Type"];
+  conversationContext: AgentConversationContextValue;
   context: C;
   posthog: McpAnalytics;
   startedAt: number;
@@ -17,6 +22,7 @@ export interface WithExecuteToolCallOptions<C extends Context.Context<any>> {
 export const withExecuteToolCall =
   <C extends Context.Context<any>, T extends Tool.Any>({
     currentUser,
+    conversationContext,
     context,
     posthog,
     startedAt,
@@ -25,6 +31,7 @@ export const withExecuteToolCall =
   <A extends Tool.HandlerResult<T>, E extends Tool.Failure<T>, R>(e: Effect.Effect<A, E, R>) =>
     e.pipe(
       Effect.provideService(CurrentUser, currentUser),
+      Effect.provideService(AgentConversationContext, conversationContext),
       Effect.provide(context),
       Effect.exit,
       Effect.andThen((exit) =>

@@ -1,3 +1,5 @@
+export { MemorySchedulerLive } from "#memory/scheduler";
+export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";
 export * from "#services/agentWriteGate";
 export {
@@ -5,6 +7,9 @@ export {
   type CodingRuntimeSchedulingService,
 } from "#services/codingRuntimeScheduling";
 export { GithubCoding } from "#services/githubCoding";
+export { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
+export { SearchSyncScheduler } from "#services/searchSync";
+export { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 export * from "./backgroundJobs";
 export * from "./codingRuntime";
 export * from "./codingSandboxRuntime";

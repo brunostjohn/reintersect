@@ -4,9 +4,10 @@ import type {
   ExecutableTool,
   ToolExecutionOptions,
 } from "@ai-sdk/provider-utils";
-import type { ToolEffectContext } from "#ai/tools/types";
+import type { InvocationMeta, ToolEffectContext } from "#ai/tools/types";
 import { Tool, type Toolkit } from "@effect/ai";
 import { Context, Effect, Option, Record, type Runtime, Schema, Stream } from "effect";
+import { toolInvocationMeta } from "#ai/tools/annotations";
 import { tool as toolDefine } from "#ai/vercelSdk/tool";
 
 const encodeToolFailure = <T extends Tool.Any>(tool: T) => {
@@ -55,7 +56,7 @@ export const effectToolkitToAiSdkToolset = Effect.fn("ai.effectToolkitToAiSdkToo
   ]) as {
     [K in keyof Tools]: ExecutableTool<
       AiSdkTool<Tool.Parameters<Tools[K]>, Tool.SuccessEncoded<Tools[K]>, AiSdkContext>
-    >;
+    > & { readonly _meta: InvocationMeta | undefined };
   };
 });
 
@@ -77,30 +78,33 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
     idempotent: Context.get(options.tool.annotations, Tool.Idempotent),
     openWorld: Context.get(options.tool.annotations, Tool.OpenWorld),
   };
-  return toolDefine<
-    R,
-    Tool.Failure<T>,
-    R,
-    (
-      input: Tool.Parameters<T>,
-      executionOptions: ToolExecutionOptions<AiSdkContext>,
-    ) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
-    Tool.Parameters<T>,
-    AiSdkContext,
-    unknown
-  >({
-    title,
-    metadata: { annotations, title },
-    description: options.tool.description,
-    inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
-    outputSchema: options.tool.successSchema as unknown as Schema.Schema<unknown>,
-    execute: (input, { toolCallId }) =>
-      options.transformToolEffect(options.handle(input), { toolCallId }).pipe(
-        encodeToolFailure(options.tool),
-        Effect.map((result) => result.encodedResult as Tool.SuccessEncoded<T>),
-      ),
-    runtime: options.runtime,
-  });
+  return {
+    ...toolDefine<
+      R,
+      Tool.Failure<T>,
+      R,
+      (
+        input: Tool.Parameters<T>,
+        executionOptions: ToolExecutionOptions<AiSdkContext>,
+      ) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
+      Tool.Parameters<T>,
+      AiSdkContext,
+      unknown
+    >({
+      title,
+      metadata: { annotations, title },
+      description: options.tool.description,
+      inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
+      outputSchema: options.tool.successSchema as unknown as Schema.Schema<unknown>,
+      execute: (input, { toolCallId }) =>
+        options.transformToolEffect(options.handle(input), { toolCallId }).pipe(
+          encodeToolFailure(options.tool),
+          Effect.map((result) => result.encodedResult as Tool.SuccessEncoded<T>),
+        ),
+      runtime: options.runtime,
+    }),
+    _meta: toolInvocationMeta(options.tool),
+  };
 };
 
 export const effectStreamToolToAiSdkTool = <T extends Tool.Any, R>(options: {
@@ -134,36 +138,43 @@ export const effectStreamToolToAiSdkTool = <T extends Tool.Any, R>(options: {
     Tool.SuccessEncoded<T>
   >;
 
-  return toolDefine<
-    R,
-    Tool.Failure<T>,
-    R,
-    (
-      input: Tool.Parameters<T>,
-      executionOptions: ToolExecutionOptions<AiSdkContext>,
-    ) => Effect.Effect<Stream.Stream<Tool.SuccessEncoded<T>, Tool.Failure<T>>, Tool.Failure<T>, R>,
-    Tool.Parameters<T>,
-    AiSdkContext,
-    unknown
-  >({
-    title,
-    metadata: { annotations, title },
-    description: options.tool.description,
-    inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
-    outputSchema: options.tool.successSchema as unknown as Schema.Schema<unknown>,
-    streaming: true,
-    execute: (input, { toolCallId }) =>
-      options.transformToolEffect(options.handle(input), { toolCallId }).pipe(
-        encodeToolFailure(options.tool),
-        Effect.map((stream) =>
-          stream.pipe(
-            Stream.catchAll((failure) =>
-              Stream.fromEffect(Effect.fail(failure).pipe(encodeToolFailure(options.tool))),
+  return {
+    ...toolDefine<
+      R,
+      Tool.Failure<T>,
+      R,
+      (
+        input: Tool.Parameters<T>,
+        executionOptions: ToolExecutionOptions<AiSdkContext>,
+      ) => Effect.Effect<
+        Stream.Stream<Tool.SuccessEncoded<T>, Tool.Failure<T>>,
+        Tool.Failure<T>,
+        R
+      >,
+      Tool.Parameters<T>,
+      AiSdkContext,
+      unknown
+    >({
+      title,
+      metadata: { annotations, title },
+      description: options.tool.description,
+      inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
+      outputSchema: options.tool.successSchema as unknown as Schema.Schema<unknown>,
+      streaming: true,
+      execute: (input, { toolCallId }) =>
+        options.transformToolEffect(options.handle(input), { toolCallId }).pipe(
+          encodeToolFailure(options.tool),
+          Effect.map((stream) =>
+            stream.pipe(
+              Stream.catchAll((failure) =>
+                Stream.fromEffect(Effect.fail(failure).pipe(encodeToolFailure(options.tool))),
+              ),
+              Stream.mapEffect((result) => Schema.encode(successSchema)(result).pipe(Effect.orDie)),
             ),
-            Stream.mapEffect((result) => Schema.encode(successSchema)(result).pipe(Effect.orDie)),
           ),
         ),
-      ),
-    runtime: options.runtime,
-  });
+      runtime: options.runtime,
+    }),
+    _meta: toolInvocationMeta(options.tool),
+  };
 };

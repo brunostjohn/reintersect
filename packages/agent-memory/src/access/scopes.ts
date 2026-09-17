@@ -148,3 +148,57 @@ export const allowedScopesForConversation = Effect.fn("agentMemory.allowedScopes
     ];
   },
 );
+
+export interface AllowedScopesForMemberRepository {
+  readonly repositoryId: string;
+  readonly repositoryFullName: string | null;
+}
+
+export interface AllowedScopesForMemberOptions {
+  readonly repositories?: ReadonlyArray<AllowedScopesForMemberRepository>;
+  readonly subject: MemorySubject;
+}
+
+export const allowedScopesForMember = Effect.fn("agentMemory.allowedScopesForMember")(function* ({
+  repositories = [],
+  subject,
+}: AllowedScopesForMemberOptions) {
+  const db = yield* PrismaService;
+  const repositoryAccess = yield* MemoryRepositoryAccess;
+
+  const member = yield* db.member
+    .findFirst({
+      where: { id: subject.memberId, organizationId: subject.orgId, deactivated: false },
+      select: { teamMember: { where: { disabled: false }, select: { teamId: true } } },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(member)) return EffectArray.empty<MemoryScope>();
+
+  const requested = EffectArray.dedupeWith(
+    repositories,
+    (left, right) => left.repositoryId === right.repositoryId,
+  );
+  const { degraded, verified } = yield* repositoryAccess.accessibleRepositoryIds({
+    orgId: subject.orgId,
+    repositoryIds: requested.map(({ repositoryId }) => repositoryId),
+  });
+  const verifiedRepositories = EffectArray.filter(
+    requested,
+    ({ repositoryId }) => !degraded && verified.has(repositoryId),
+  );
+
+  return [
+    memberScope(subject.orgId, subject.memberId),
+    ...member.value.teamMember.map(({ teamId }) => circleScope(subject.orgId, teamId)),
+    workspaceScope(subject.orgId),
+    ...verifiedRepositories.map(
+      ({ repositoryId, repositoryFullName }): MemoryScope => ({
+        kind: "repository",
+        organizationId: subject.orgId,
+        repositoryId,
+        repositoryFullName,
+      }),
+    ),
+  ];
+});

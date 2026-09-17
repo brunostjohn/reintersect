@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useAgentNoun } from "$lib/preferences";
+  import CodingSessionsCard from "./CodingSessionsCard.svelte";
   import MemoryProfileCard from "./MemoryProfileCard.svelte";
 
   const agentNoun = useAgentNoun();
@@ -17,4 +18,6 @@
     heading={`What your ${agentNoun.lowerPlural} know about this workspace`}
     blurb="Drawn from shared conversations. Everyone in the workspace can see it."
   />
+
+  <CodingSessionsCard />
 </div>

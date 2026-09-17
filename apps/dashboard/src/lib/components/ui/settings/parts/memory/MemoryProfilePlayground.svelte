@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { CodingSessionRowData } from "./codingSessions";
   import { setContext } from "svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { HOUR_MS } from "./codingSessions";
 
   interface StoryProfile {
     readonly summary: string;
@@ -12,14 +14,16 @@
 
   type StoryScope = "member" | "workspace" | "circle";
 
+  type StorySessionsState = "loading" | "error" | ReadonlyArray<CodingSessionRowData>;
+
   interface Props {
     children: Snippet;
     member?: StoryProfileState;
     workspace?: StoryProfileState;
     circle?: StoryProfileState;
+    sessions?: StorySessionsState;
   }
 
-  const HOUR_MS = 60 * 60 * 1000;
   const REFRESHED_AT = Date.now() - 3 * HOUR_MS;
 
   const STORY_SESSION = {
@@ -47,6 +51,7 @@
     member = "loading",
     workspace = "loading",
     circle = "loading",
+    sessions = "loading",
   }: Props = $props();
 
   const stateFor = (scope: StoryScope) => {
@@ -82,6 +87,13 @@
     };
   };
 
+  const sessionsView = (state: StorySessionsState) => {
+    if (state === "loading") return { current: [], details: UNKNOWN };
+    if (state === "error") return { current: [], details: ERRORED };
+
+    return { current: state, details: COMPLETE };
+  };
+
   // biome-ignore lint/complexity/useMaxParams: needs to match the internals
   const materialize = (
     _query: unknown,
@@ -90,12 +102,17 @@
     args: unknown,
     queryName: string | undefined,
   ) => ({
-    ...(queryName === "circles.thisCircle"
-      ? { current: STORY_CIRCLE, details: COMPLETE }
-      : profileView(stateFor(scopeOf(args)))),
+    ...viewFor(queryName, args),
     destroy: () => undefined,
     updateTTL: () => undefined,
   });
+
+  const viewFor = (queryName: string | undefined, args: unknown) => {
+    if (queryName === "circles.thisCircle") return { current: STORY_CIRCLE, details: COMPLETE };
+    if (queryName === "memories.codingSessions") return sessionsView(sessions);
+
+    return profileView(stateFor(scopeOf(args)));
+  };
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",

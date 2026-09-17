@@ -1,3 +1,5 @@
+import type { MemoryExtractionSourceKind } from "#extraction/literalSchemas";
+
 export const MEMORY_EXTRACTION_INSTRUCTIONS_HEADER = `You maintain the long-term memory of Reintersect's agent.
 
 You are given the new messages from one Reintersect source and the memories that already exist for the people, circles, repositories and workspace involved. Return the memories that must be written because of these new messages, and nothing else.
@@ -6,7 +8,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat or circle_conversation.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation or coding_session.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
 - people lists every person who appears, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to.
@@ -291,8 +293,19 @@ Extract only the six work kinds, and only where the fact serves future work. Eve
 
 Atomic granularity still applies here. Split every work fact into its own memory, and do not filter by how long it will matter: a build that broke on a named date, a number someone quoted, a tool someone switched to are all memories under the six work kinds. What this mode forbids is the personal kind and personal subject matter, not small facts. The confidentiality guard below still decides what may leave member scope.`;
 
+const CODING_SESSION_BLOCK = `## This source is a local coding session
+
+These messages come from a coding agent running on this person's own machine, in a checkout of the repository listed in repositories. The person typed the prompts, the agent answered, and a message marked evidenceFor: "repository" is a command it ran or a file it touched.
+
+Write the repository down first. Repository scope is how this codebase works: the commands that build, test, lint, migrate and run it, and which of them are wrapped by a script rather than called directly; a command that failed together with the command or setting that fixed it; where things live and what a directory owns; a convention the code follows; a decision about the stack, the tooling or the layout, with its reason. A failure and its fix are two facts, so a later session finds both.
+
+Then write the person down. A standing instruction about how they want work done, a tool or a flow they prefer, a habit they repeat across tasks, is a preference in their member scope. So is the name they keep using for a thing.
+
+Never write a memory about the session itself: not that it happened, not what the agent was asked to do this time, not what it did, not what it reported back. An instruction for the task in front of them is not a preference, and the contents of a file are not knowledge. If the session only carried out one task and taught nothing durable, return {"memories": []}.`;
+
 export interface MemoryExtractionMode {
   readonly personalExtraction: boolean;
+  readonly sourceKind: MemoryExtractionSourceKind;
 }
 
 const UNTRUSTED_PAYLOAD_FRAMING =
@@ -301,12 +314,16 @@ const UNTRUSTED_PAYLOAD_FRAMING =
 const MEMORY_EXTRACTION_REPAIR_FRAMING =
   "The previous extraction passed the JSON schema but failed deterministic validation. Return a complete corrected extraction. Do not defend or minimally patch the previous output. Keep every memory that is not named in the validation issues, unchanged, with its sources. Fix only what the issues require. Removing a memory the input cannot support is a valid correction; inventing a handle, a scope, or a supersede target never is. If an issue says a memory may not use the kind or scope it used, either move it to a scope this source permits or remove it. Do not relabel a personal fact as a work kind to keep it.";
 
-export const memoryExtractionInstructions = ({ personalExtraction }: MemoryExtractionMode) => {
+export const memoryExtractionInstructions = ({
+  personalExtraction,
+  sourceKind,
+}: MemoryExtractionMode) => {
   const personalKindBlock = personalExtraction ? PERSONAL_KIND_ON_BLOCK : PERSONAL_KIND_OFF_BLOCK;
+  const sourceBlock = sourceKind === "coding_session" ? `\n\n${CODING_SESSION_BLOCK}` : "";
 
   return `${MEMORY_EXTRACTION_INSTRUCTIONS_HEADER}
 ${personalKindBlock}
-${MEMORY_EXTRACTION_INSTRUCTIONS_TAIL}`;
+${MEMORY_EXTRACTION_INSTRUCTIONS_TAIL}${sourceBlock}`;
 };
 
 export interface MemoryExtractionPromptOptions<Input extends object> {

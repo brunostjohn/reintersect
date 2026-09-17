@@ -1,0 +1,17 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": ["s4"],
+  "forbiddenPhrases": ["127.0.0.1", "ECONNREFUSED", "214"],
+  "requiredProperNouns": ["pnpm stack exec", "packages/zero"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["Sort it out."],
+  "requiredRepositoryScopes": ["r1"],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state", "decision"],
+  "toolEvidenceAdmissible": true,
+  "critical": true
+}

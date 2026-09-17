@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { SentenceText } from "#ai/tools/lib";
 
@@ -15,6 +16,7 @@ export const TaskComplete = Tool.make("TaskComplete", {
   failure: Schema.Any,
 })
   .annotate(Tool.Title, "Task Complete")
+  .annotate(InvocationStatus, { invoking: "Wrapping up the task", invoked: "Wrapped up the task" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

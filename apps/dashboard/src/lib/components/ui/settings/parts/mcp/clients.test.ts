@@ -9,6 +9,7 @@ const stepsFor = (id: string) =>
 describe("MCP_CLIENTS", () => {
   it("offers every client the mock lists, in order", () => {
     expect(MCP_CLIENTS.map((client) => client.id)).toStrictEqual([
+      "coding-agents",
       "claude",
       "claude-code",
       "cursor",
@@ -76,10 +77,24 @@ describe("MCP_CLIENTS", () => {
       `claude mcp add --transport http reintersect ${SERVER_URL}`,
     );
   });
+
+  it("installs the coding-agent plugin from the public marketplace", () => {
+    const [install, login] = stepsFor("coding-agents");
+
+    expect(install?.snippet?.language).toBe("bash");
+    expect(install?.snippet?.value).toContain(
+      "claude plugin marketplace add reintersect/agent-plugins",
+    );
+    expect(install?.description).toContain(
+      "codex plugin marketplace add reintersect/agent-plugins",
+    );
+    expect(login?.snippet?.value).toBe("/reintersect:login");
+  });
 });
 
 describe("matchClientId", () => {
   it.each([
+    ["Reintersect for coding agents", "coding-agents"],
     ["Claude", "claude"],
     ["claude", "claude"],
     ["Claude Code", "claude-code"],

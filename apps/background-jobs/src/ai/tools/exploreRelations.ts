@@ -1,6 +1,7 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { AgentMemory } from "@reintersect/agent-memory";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Ref, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
@@ -47,6 +48,10 @@ export const ExploreRelations = Tool.make("ExploreRelations", {
   dependencies: [CurrentUser, AgentMemory, AgentConversationContext],
 })
   .annotate(Tool.Title, "Explore Relations")
+  .annotate(InvocationStatus, {
+    invoking: "Exploring related memories",
+    invoked: "Explored related memories",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

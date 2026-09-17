@@ -14,6 +14,7 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
+import { MemoryToolStubs } from "#mcp/testing/memoryToolStubs";
 import { McpToolRegistration } from "#mcp/toolRegistration";
 import { McpTransport } from "#mcp/transport";
 import { MISSING_CAPABILITY_TOOL_NAME } from "#mcp/utils/constants";
@@ -85,6 +86,7 @@ const McpServerRoutes = Layer.provide(McpToolRegistration, McpTransport).pipe(
         ReintersectSearch,
         ReintersectSearch.make({ search: () => Effect.die("unused") }),
       ),
+      MemoryToolStubs,
     ),
   ),
 );
@@ -179,6 +181,7 @@ describe("MCP HTTP transport", () => {
       title?: string;
       annotations?: unknown;
       inputSchema: { required?: ReadonlyArray<string> };
+      outputSchema?: { type?: string };
     }[];
 
     expect(tools.map(({ name }) => name)).toEqual([
@@ -186,8 +189,14 @@ describe("MCP HTTP transport", () => {
       "GetCircles",
       "GetConversations",
       "GetConversation",
+      "SearchMemories",
+      "ExploreRelations",
+      "Remember",
+      "Forget",
       "GetWorkspaces",
       "SetWorkspace",
+      "RecallForCodingSession",
+      "IngestCodingSession",
       "GetMoreTools",
     ]);
     expect(
@@ -196,6 +205,9 @@ describe("MCP HTTP transport", () => {
         .map(({ name }) => name),
     ).toEqual([]);
     expect(tools.find(({ name }) => name === "GetCircles")?.title).toBe("Get Circles");
+    expect(tools.find(({ name }) => name === "GetCircles")?.outputSchema).toMatchObject({
+      type: "object",
+    });
     expect(tools.find(({ name }) => name === "GetCircles")?.annotations).toMatchObject({
       title: "Get Circles",
       readOnlyHint: true,

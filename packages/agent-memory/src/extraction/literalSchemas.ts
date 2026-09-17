@@ -1,6 +1,10 @@
 import { Option, Schema } from "effect";
 
-export const MemorySourceKindLiteral = Schema.Literal("agent_chat", "circle_conversation");
+export const MemorySourceKindLiteral = Schema.Literal(
+  "agent_chat",
+  "circle_conversation",
+  "coding_session",
+);
 
 export type MemoryExtractionSourceKind = typeof MemorySourceKindLiteral.Type;
 

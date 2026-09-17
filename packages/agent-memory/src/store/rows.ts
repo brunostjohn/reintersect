@@ -50,6 +50,7 @@ export const MEMORY_PROVENANCE_SELECT = {
   assistantMessageId: true,
   eventId: true,
   codingCommandId: true,
+  codingSessionId: true,
   postId: true,
   replyId: true,
   decisionId: true,
@@ -94,6 +95,7 @@ export interface MemorySourceColumns {
   readonly assistantMessageId: string | null;
   readonly eventId: string | null;
   readonly codingCommandId: string | null;
+  readonly codingSessionId: string | null;
   readonly postId: string | null;
   readonly replyId: string | null;
   readonly decisionId: string | null;
@@ -105,6 +107,7 @@ const EMPTY_SOURCE_COLUMNS = {
   assistantMessageId: null,
   eventId: null,
   codingCommandId: null,
+  codingSessionId: null,
   postId: null,
   replyId: null,
   decisionId: null,
@@ -124,6 +127,10 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       conversationId: source.conversationId,
       codingCommandId: source.codingCommandId,
     }),
+    codingSession: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      codingSessionId: source.codingSessionId,
+    }),
     post: (source) => ({ ...EMPTY_SOURCE_COLUMNS, postId: source.postId }),
     reply: (source) => ({
       ...EMPTY_SOURCE_COLUMNS,
@@ -135,7 +142,10 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       postId: source.postId,
       decisionId: source.decisionId,
     }),
-    manual: (source) => ({ ...EMPTY_SOURCE_COLUMNS, conversationId: source.conversationId }),
+    manual: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      conversationId: source.conversationId ?? null,
+    }),
   }),
 );
 

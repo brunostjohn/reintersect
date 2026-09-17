@@ -1,9 +1,10 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, pipe, Schema } from "effect";
-import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { AgentConversationContext, requireConversationId } from "#ai/tools/conversationContext";
 import { EntityId, withSafeToolFailure } from "#ai/tools/lib";
 import {
   captureCompletedTodos,
@@ -31,6 +32,7 @@ export const UpdateTodoStatus = Tool.make("UpdateTodoStatus", {
   dependencies: [PrismaService, AgentConversationContext, AnalyticsService, CurrentUser],
 })
   .annotate(Tool.Title, "Update Todo Status")
+  .annotate(InvocationStatus, { invoking: "Updating a todo", invoked: "Updated a todo" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -41,7 +43,9 @@ export const UpdateTodoStatusLive = Effect.fn("ai.UpdateTodoStatusLive")(functio
   status,
 }: Tool.Parameters<typeof UpdateTodoStatus>): EffectToolFn<typeof UpdateTodoStatus> {
   const db = yield* PrismaService;
-  const { conversationId, todoSemaphore } = yield* AgentConversationContext;
+  const { todoSemaphore } = yield* AgentConversationContext;
+
+  const conversationId = yield* requireConversationId;
 
   return yield* todoSemaphore
     .withPermits(1)(

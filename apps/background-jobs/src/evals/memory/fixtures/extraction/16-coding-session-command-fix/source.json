@@ -1,0 +1,142 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "coding_session"
+  },
+  "currentDate": "2026-09-17",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [],
+  "repositories": [
+    {
+      "handle": "r1",
+      "label": "reintersect/reintersect",
+      "defaultBranch": "dev",
+      "origin": "named",
+      "profile": null
+    }
+  ],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-16T09:12:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "pnpm test in packages/zero keeps blowing up on my machine. Sort it out.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": null,
+      "role": "tool",
+      "observedOn": "2026-09-16T09:12:40.000Z",
+      "context": false,
+      "evidenceFor": "repository",
+      "repositoryHandle": "r1",
+      "text": "[tool] RunCommand\n[command] pnpm --filter @reintersect/zero test\n[cwd] /workspace/reintersect\n[exit 1]\nError: connect ECONNREFUSED 127.0.0.1:5432\n  at PgClient.connect\n1 test file failed to collect.",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s3",
+      "from": null,
+      "role": "tool",
+      "observedOn": "2026-09-16T09:14:05.000Z",
+      "context": false,
+      "evidenceFor": "repository",
+      "repositoryHandle": "r1",
+      "text": "[tool] RunCommand\n[command] pnpm stack exec -- pnpm --filter @reintersect/zero test\n[cwd] /workspace/reintersect\n[exit 0]\nTest Files  9 passed (9)\n     Tests  214 passed (214)",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s4",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-16T09:16:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Good. And from now on, on anything you work on, show me the failing command before you change a line. I don't want silent fixes.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s5",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-16T09:16:30.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "The tests in packages/zero talk to the dev stack's Postgres, so they only pass when the command runs through pnpm stack exec. I'll show you the failing command before I change anything from now on.",
+      "servingRequestOf": "m1"
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [],
+    "repositoryIds": [
+      {
+        "handle": "r1",
+        "repositoryId": "repository-r1"
+      }
+    ],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "codingSession",
+        "codingSessionId": "coding-session",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": null,
+        "kind": "codingSession",
+        "codingSessionId": "coding-session",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": null,
+        "kind": "codingSession",
+        "codingSessionId": "coding-session",
+        "eventId": "event-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": "member-m1",
+        "kind": "codingSession",
+        "codingSessionId": "coding-session",
+        "eventId": "event-s4"
+      },
+      {
+        "handle": "s5",
+        "authorMemberId": null,
+        "kind": "codingSession",
+        "codingSessionId": "coding-session",
+        "eventId": "event-s5"
+      }
+    ]
+  }
+}

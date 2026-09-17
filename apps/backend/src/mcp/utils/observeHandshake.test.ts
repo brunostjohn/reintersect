@@ -31,6 +31,7 @@ const principal: McpPrincipal = {
   protocolVersion: "2025-06-18",
   clientUserAgent: null,
   vendorClient: null,
+  apiKeyAccess: null,
   workspace: { userId: "user_1", memberId: "member_1", orgId: "org_1" },
 };
 

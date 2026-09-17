@@ -6,7 +6,7 @@ description: "How to add tools to the backend MCP server safely."
 The MCP server lives inside the backend at `apps/backend/src/mcp/` and serves the shared content toolkit plus MCP-only tools. See [MCP server](/architecture/mcp) for the architecture. Decide first whether the tool is shared content behavior or MCP-only plumbing.
 
 <Warning>
-Every tool must declare all five MCP annotations (`Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, `Tool.OpenWorld`) at its definition. The library defaults are destructive and open-world, so an unannotated tool is advertised to clients as unsafe.
+Every tool must declare all five MCP annotations (`Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, `Tool.OpenWorld`) plus `InvocationStatus` from `@reintersect/effect/ai` at its definition. The library defaults are destructive and open-world, so an unannotated tool is advertised to clients as unsafe, and the registration test fails on a tool without invocation status text.
 </Warning>
 
 <Steps>
@@ -23,7 +23,7 @@ Every tool must declare all five MCP annotations (`Tool.Title`, `Tool.Readonly`,
     Success schemas must be object-shaped (`Schema.Struct`), because MCP `structuredContent` only carries objects — wrap arrays and scalars in a struct. Validate all inputs and enforce workspace permissions before side effects.
   </Step>
   <Step title="Declare the five MCP annotations">
-    Annotate the tool with `Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, and `Tool.OpenWorld` at its definition, following the existing tools.
+    Annotate the tool with `Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, and `Tool.OpenWorld` at its definition, following the existing tools. Add `InvocationStatus` with an `invoking` and an `invoked` phrase of at most 64 characters ("Searching memories" / "Searched memories"); ChatGPT shows them as the status line while the tool runs and after it completes. The tool's `outputSchema` is derived from its success schema automatically, so keep that schema exact: clients validate `structuredContent` against it.
   </Step>
   <Step title="Update the registration tests">
     The toolRegistration tests assert the advertised tool list, so update the expectations in `apps/backend/src/mcp/toolRegistration.test.ts` and `apps/backend/src/mcp/toolRegistration.integration.test.ts` whenever the tool list changes.

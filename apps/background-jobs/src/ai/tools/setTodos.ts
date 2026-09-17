@@ -1,9 +1,10 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { AgentConversationContext, requireConversationId } from "#ai/tools/conversationContext";
 import { EntityId, SentenceText, withSafeToolFailure } from "#ai/tools/lib";
 import { captureCompletedTodos, TodoToolResultSchema, writeTodos } from "#ai/tools/todoState";
 
@@ -40,6 +41,7 @@ export const SetTodos = Tool.make("SetTodos", {
   dependencies: [PrismaService, AgentConversationContext, AnalyticsService, CurrentUser],
 })
   .annotate(Tool.Title, "Set Todos")
+  .annotate(InvocationStatus, { invoking: "Planning the todos", invoked: "Planned the todos" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -49,7 +51,9 @@ export const SetTodosLive = Effect.fn("ai.SetTodosLive")(function* ({
   todos,
 }: Tool.Parameters<typeof SetTodos>): EffectToolFn<typeof SetTodos> {
   const db = yield* PrismaService;
-  const { conversationId, todoSemaphore } = yield* AgentConversationContext;
+  const { todoSemaphore } = yield* AgentConversationContext;
+
+  const conversationId = yield* requireConversationId;
 
   const written = yield* todoSemaphore
     .withPermits(1)(

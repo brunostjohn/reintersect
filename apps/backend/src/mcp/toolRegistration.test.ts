@@ -15,8 +15,10 @@ import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Option } from "effect";
+import { MCP_ICONS } from "#mcp/icons";
 import { currentMcpPrincipal } from "#mcp/principal";
 import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
+import { MemoryToolStubs } from "#mcp/testing/memoryToolStubs";
 import { McpToolRegistration } from "#mcp/toolRegistration";
 import { MISSING_CAPABILITY_TOOL_NAME } from "#mcp/utils/constants";
 
@@ -36,6 +38,7 @@ const principal: McpPrincipal = {
   protocolVersion: "2025-06-18",
   clientUserAgent: null,
   vendorClient: null,
+  apiKeyAccess: null,
   workspace: { userId: "user_1", memberId: "member_1", orgId: "org_1" },
 };
 
@@ -105,7 +108,7 @@ const buildRegistration = ({
   );
 
   const layer = McpToolRegistration.pipe(
-    Layer.provide(Layer.mergeAll(registry, analytics, prisma, workspace, search)),
+    Layer.provide(Layer.mergeAll(registry, analytics, prisma, workspace, search, MemoryToolStubs)),
   );
 
   return { registered, posthog, layer };
@@ -140,8 +143,14 @@ describe("McpToolRegistration", () => {
         "GetCircles",
         "GetConversations",
         "GetConversation",
+        "SearchMemories",
+        "ExploreRelations",
+        "Remember",
+        "Forget",
         "GetWorkspaces",
         "SetWorkspace",
+        "RecallForCodingSession",
+        "IngestCodingSession",
         "GetMoreTools",
       ]);
 
@@ -200,6 +209,50 @@ describe("McpToolRegistration", () => {
         title: "Set Workspace",
         readOnlyHint: false,
       });
+    }),
+  );
+
+  it.scoped("advertises a title, status text and icons on every tool", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      for (const { tool } of registered) {
+        expect(tool.title, tool.name).toEqual(expect.any(String));
+        expect(tool.icons, tool.name).toEqual(MCP_ICONS);
+        expect(tool._meta, tool.name).toEqual({
+          "openai/toolInvocation/invoking": expect.any(String),
+          "openai/toolInvocation/invoked": expect.any(String),
+        });
+      }
+
+      expect(mustFind(registered, "SearchReintersect").tool._meta).toEqual({
+        "openai/toolInvocation/invoking": "Searching Reintersect",
+        "openai/toolInvocation/invoked": "Searched Reintersect",
+      });
+      expect(mustFind(registered, MISSING_CAPABILITY_TOOL_NAME).tool.title).toBe("Get More Tools");
+    }),
+  );
+
+  it.scoped("declares the output schema of every real tool from its success schema", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      for (const { tool } of registered.filter(
+        (entry) => entry.tool.name !== MISSING_CAPABILITY_TOOL_NAME,
+      )) {
+        expect(tool.outputSchema, tool.name).toMatchObject({ type: "object" });
+      }
+
+      expect(mustFind(registered, "GetCircles").tool.outputSchema).toMatchObject({
+        type: "object",
+        properties: { circles: { type: "array" } },
+        required: ["circles"],
+      });
+      expect(mustFind(registered, MISSING_CAPABILITY_TOOL_NAME).tool.outputSchema).toBeUndefined();
     }),
   );
 
@@ -411,6 +464,41 @@ describe("McpToolRegistration", () => {
 
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result.structuredContent)).toContain("Unauthenticated");
+    }),
+  );
+});
+
+describe("McpToolRegistration with an API key", () => {
+  it.scoped("refuses a writing tool for a read-only key before touching its handler", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "Forget")
+        .handle({ context: "forgetting a fact", memoryId: "memory_1" })
+        .pipe(withPrincipal({ ...principal, apiKeyAccess: "read" }));
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.structuredContent)).toContain("read-only");
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({ isError: true, errorType: "read_only_api_key" }),
+      );
+    }),
+  );
+
+  it.scoped("lets a read-only key call read-only tools", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "GetCircles")
+        .handle({ context: "listing circles" })
+        .pipe(withPrincipal({ ...principal, apiKeyAccess: "read" }));
+
+      expect(result.isError).toBe(false);
     }),
   );
 });

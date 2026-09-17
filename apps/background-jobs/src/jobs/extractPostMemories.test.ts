@@ -16,6 +16,7 @@ import { vi } from "vitest";
 import { ExtractPostMemories } from "#jobs/extractPostMemories";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const POST_ID = "memory-extraction-post";
 const BUSY_POST_ID = "memory-extraction-busy-post";
@@ -101,19 +102,15 @@ const StubsLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(MemoryScheduling, {
-    scheduleConversationExtraction: () => Effect.void,
-    rescheduleConversationExtraction: () => Effect.void,
+    ...memorySchedulingNoop,
     scheduleProfileRefresh: ({ scopeKey }) =>
       Effect.sync(() => {
         refreshedScopes.push(scopeKey);
       }),
-    scheduleDecisionMirror: () => Effect.void,
     schedulePostExtraction: ({ postId }) =>
       Effect.sync(() => {
         rescheduledPosts.push(postId);
       }),
-    scheduleBackfill: () => Effect.void,
-    scheduleMemoryReinforcement: () => Effect.void,
   }),
   AiObservabilityDisabled,
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(

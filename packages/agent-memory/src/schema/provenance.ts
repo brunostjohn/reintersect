@@ -3,6 +3,7 @@ import { Match, Option, Schema } from "effect";
 export const MemorySourceKindSchema = Schema.Literal(
   "agentConversation",
   "codingCommand",
+  "codingSession",
   "post",
   "reply",
   "decision",
@@ -27,6 +28,12 @@ export interface MemorySourceCodingCommand {
   readonly codingCommandId: string;
 }
 
+export interface MemorySourceCodingSession {
+  readonly sourceKind: "codingSession";
+  readonly codingSessionId: string;
+  readonly codingSessionEventId: string;
+}
+
 export interface MemorySourcePost {
   readonly sourceKind: "post";
   readonly postId: string;
@@ -46,7 +53,7 @@ export interface MemorySourceDecision {
 
 export interface MemorySourceManual {
   readonly sourceKind: "manual";
-  readonly conversationId: string;
+  readonly conversationId?: string;
   readonly memberId: string;
   readonly nonce: string;
 }
@@ -54,6 +61,7 @@ export interface MemorySourceManual {
 export type MemorySource =
   | MemorySourceAgentConversation
   | MemorySourceCodingCommand
+  | MemorySourceCodingSession
   | MemorySourcePost
   | MemorySourceReply
   | MemorySourceDecision
@@ -77,6 +85,7 @@ export interface MemoryProvenanceRow {
   readonly assistantMessageId: string | null;
   readonly eventId: string | null;
   readonly codingCommandId: string | null;
+  readonly codingSessionId: string | null;
   readonly postId: string | null;
   readonly replyId: string | null;
   readonly decisionId: string | null;
@@ -102,6 +111,8 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     agentConversation: (source) =>
       `agentConversation:${source.conversationId}:${agentConversationAnchor(source)}`,
     codingCommand: (source) => `codingCommand:${source.codingCommandId}`,
+    codingSession: (source) =>
+      `codingSession:${source.codingSessionId}:${source.codingSessionEventId}`,
     post: (source) => `post:${source.postId}`,
     reply: (source) => `reply:${source.replyId}`,
     decision: (source) => `decision:${source.decisionId}`,

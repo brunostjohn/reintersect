@@ -1,0 +1,30 @@
+---
+title: "Coding agents"
+description: "How Claude Code, Cursor, Codex and OpenCode read and write agent memory through the open-source plugin, the MCP server, and the coding-session ingest path."
+---
+
+Local coding agents reach Reintersect through one open-source plugin, `reintersect/agent-plugins`, and the [MCP server](/architecture/mcp). The plugin is the same TypeScript CLI installed four ways (Claude Code, Cursor and Codex load it from the marketplace; OpenCode loads the npm package `@reintersect/opencode`, a thin adapter that spawns the same binary and adds the `/reintersect-*` commands from the plugin `config` hook; its MCP server is the explicit `mcp` entry from the package README, because OpenCode 1.18 ignored the same entry added from the hook) and it needs nothing from the backend that an ordinary MCP client does not already get: OAuth with dynamic client registration, the workspace binding, and the memory tools.
+
+## One login per machine
+
+The CLI is an OAuth client of the Better Auth `mcp` plugin, exactly like Claude Code's own `/mcp` login. It registers itself once as "Reintersect for coding agents" with three fixed loopback redirect URIs (Better Auth matches `redirect_uri` by exact string, so an ephemeral port would register a new client on every login), runs the PKCE flow through the consent page, and keeps the tokens in `~/.reintersect/agent/auth.json`. All host plugins call the same binary and the same token file, so `/reintersect:login` from Claude Code also signs in Cursor, Codex and OpenCode on that machine. The connection shows up in `Settings → MCP` under the "Coding agents" entry, whose install steps the dashboard renders from `apps/dashboard/src/lib/components/ui/settings/parts/mcp/clients.ts`.
+
+Token lifetimes and the headless `rei_` API key path are described on the [MCP server](/architecture/mcp) page.
+
+## What the agent sees
+
+The plugin's stdio MCP server proxies `tools/list` from the backend unchanged and forwards every `tools/call` with the CLI's token, adding `repository: "owner/name"` from the git remote of the working directory whenever a memory tool call omits it. So a coding agent gets `SearchReintersect`, `GetCircles`, `GetConversations`, `GetConversation`, `SearchMemories`, `ExploreRelations`, `Remember`, `Forget`, `GetWorkspaces` and `SetWorkspace`, all scoped to the repository it is sitting in.
+
+Recall is hook-driven. At session start and on the first prompt of at least twenty characters, the plugin calls [`RecallForCodingSession`](/architecture/mcp) with the prompt, the repository name, the branch and the host, and injects the returned `<reintersect_memory>` block as additional context; it only drops fact lines whose id it already injected in the session. Cursor cannot inject on prompt submit, so its plugin injects at session start and ships a rule telling the agent to call `SearchMemories` before assuming. OpenCode has no per-turn context slot either, so its plugin keeps the blocks and appends them to the system prompt for the rest of the session.
+
+Scopes come from `allowedScopesForMember` in `packages/agent-memory/src/access/scopes.ts`, the resolver for callers without a conversation. See [Agent memory](/packages/agent-memory) for the confidentiality rule this preserves.
+
+## What comes back
+
+Sessions are captured locally and shipped in batches through `IngestCodingSession`, which answers with the `{ sessionId }` it stored under: user prompts, the assistant's final text, subagent assignments and results, repo-relative paths read and modified, and commands with pass or fail plus a short excerpt of output only when they failed. File contents, successful command output and the transcript file never leave the machine, secrets are redacted locally with the same patterns the server applies again, and `/reintersect:pause` stops capture. The plugin flushes every five completed exchanges or 40k characters, before compaction, and at session end (from a detached worker, because Claude Code cancels session-end hooks after 1.5 seconds); a batch that cannot be delivered stays pending and is retried at the next session start.
+
+The two tables a session lands in, and the watermark the extractor moves across them, are described in [Agent memory](/packages/agent-memory). The `extract-coding-session-memories` job runs the same extraction pipeline as conversations and posts with `sourceKind: "coding_session"`: repository facts first, the person's preferences second, never the session itself, and never the `personal` kind. Provenance rows point at the session, and a fact's source label reads "Claude Code session in owner/name". `RecallForCodingSession` enqueues reinforcement for the facts it hands back, so what a coding agent actually uses rises in later ranking.
+
+## Verifying locally
+
+Run a dev stack with `pnpm stack start`, then in the plugin repo `node dist/reintersect-agent.mjs login --api-url <backend URL from pnpm stack urls>` and load the plugin with `claude --plugin-dir plugins/claude-code`. The five-minute test in the plugin README (remember a marker phrase, start a new session, `/reintersect:recall` it) exercises login, the proxy, `Remember`, and `RecallForCodingSession` end to end; watch the worker logs for `extract-coding-session-memories` after ending the session to see capture land.

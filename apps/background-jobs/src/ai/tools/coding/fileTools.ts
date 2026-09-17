@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { CodingToolDependencies, CodingToolFailure } from "./common";
 import { FileMutationResult, SandboxPath } from "./schemas";
@@ -40,6 +41,7 @@ export const EditFile = Tool.make("EditFile", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Edit file")
+  .annotate(InvocationStatus, { invoking: "Editing a file", invoked: "Edited a file" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -56,6 +58,7 @@ export const CreateFile = Tool.make("CreateFile", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Create file")
+  .annotate(InvocationStatus, { invoking: "Creating a file", invoked: "Created a file" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -78,6 +81,7 @@ export const DeleteFile = Tool.make("DeleteFile", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Delete file")
+  .annotate(InvocationStatus, { invoking: "Deleting a file", invoked: "Deleted a file" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)

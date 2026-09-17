@@ -1,5 +1,11 @@
 import { HttpLayerRouter } from "@effect/platform";
+import { AgentMemory } from "@reintersect/agent-memory";
 import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
+import {
+  MemoryRepositoryAccessLive,
+  MemorySchedulerLive,
+  SearchSyncSchedulerLive,
+} from "@reintersect/background-jobs/services";
 import { Layer } from "effect";
 import {
   AuthProtectedResourceMetadata,
@@ -22,6 +28,14 @@ const MetaRoutes = HttpLayerRouter.addAll([
 
 export const McpRoutes = Layer.mergeAll(ToolRoutes, MetaRoutes).pipe(
   Layer.provide(
-    Layer.mergeAll(McpAnalytics.Default, McpWorkspace.Default, ReintersectSearch.Default),
+    Layer.mergeAll(
+      McpAnalytics.Default,
+      McpWorkspace.Default,
+      ReintersectSearch.Default,
+      AgentMemory.Default,
+      MemoryRepositoryAccessLive,
+      MemorySchedulerLive,
+      SearchSyncSchedulerLive,
+    ),
   ),
 );

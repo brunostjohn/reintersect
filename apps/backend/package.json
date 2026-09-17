@@ -119,6 +119,7 @@
     "@prisma/adapter-pg": "catalog:",
     "@prisma/instrumentation": "catalog:",
     "@react-email/ui": "catalog:",
+    "@reintersect/agent-memory": "workspace:*",
     "@reintersect/background-jobs": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",

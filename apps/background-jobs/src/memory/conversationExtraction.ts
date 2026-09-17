@@ -7,21 +7,20 @@ import type {
 } from "#memory/types";
 import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
-import { Array, Clock, Duration, Effect, HashMap, Option, pipe } from "effect";
+import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { buildConversationMemorySource } from "#memory/conversationSource";
+import { withMemoryExtractionLock } from "#memory/extractionLock";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { localDateFor, memberTimeZones, timeZoneLookup } from "#memory/observedOn";
 import { OPENROUTER_ROUTE, resolveConversationMemoryRoute } from "#memory/route";
 import { runMemoryExtraction } from "#memory/runExtraction";
-import { MEMORY_CONVERSATION_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
+import { MEMORY_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
 import { clip, PRIOR_MESSAGE_MAX_CHARS, renderMemoryTranscript } from "#memory/transcript";
 import { capMemoryWindow, loadMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 import { isPrivateConversation } from "#services/conversationPrivacy";
 
-const MUTEX_WAIT = Duration.seconds(20);
-const IMMEDIATE_RESCHEDULE_MS = 0;
+export const IMMEDIATE_RESCHEDULE_MS = 0;
 
 export interface MemoryExtractionCounters {
   readonly added: number;
@@ -213,7 +212,6 @@ export interface ExtractConversationMemoriesOptions {
 export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExtraction.once")(
   function* ({ conversationId, routing }: ExtractConversationMemoriesOptions) {
     const db = yield* PrismaService;
-    const redis = yield* RedisClientService;
     const memoryScheduling = yield* MemoryScheduling;
 
     const found = yield* db.memberAgentConversation
@@ -242,28 +240,16 @@ export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExt
       return NOTHING_EXTRACTED;
     }
 
-    const mutex = redis.synchronizedMutex(`agent-memory::extract::conversation::${conversationId}`);
-
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        const locked = yield* mutex.awaitLock.pipe(
-          Effect.timeout(MUTEX_WAIT),
-          Effect.as(true),
-          Effect.catchTag("TimeoutException", () => Effect.succeed(false)),
-        );
-
-        if (!locked) {
-          yield* memoryScheduling.rescheduleConversationExtraction({
-            conversationId,
-            delayMs: MEMORY_CONVERSATION_EXTRACTION_DELAY_MS,
-          });
-
-          return NOTHING_EXTRACTED;
-        }
-
-        return yield* extractConversationWindow({ conversation, owner, routing });
-      }),
-    ).pipe(
+    return yield* withMemoryExtractionLock({
+      key: `agent-memory::extract::conversation::${conversationId}`,
+      onBusy: memoryScheduling
+        .rescheduleConversationExtraction({
+          conversationId,
+          delayMs: MEMORY_EXTRACTION_DELAY_MS,
+        })
+        .pipe(Effect.as(NOTHING_EXTRACTED)),
+      run: extractConversationWindow({ conversation, owner, routing }),
+    }).pipe(
       Effect.catchTag("MemoryCursorConflictError", (error) =>
         Effect.logInfo("Another run already advanced the memory cursor", {
           conversationId,

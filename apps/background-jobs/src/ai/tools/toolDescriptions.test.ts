@@ -1,5 +1,6 @@
 import type { Schema } from "effect";
-import { JSONSchema } from "effect";
+import { InvocationStatus } from "@reintersect/effect/ai";
+import { Context, JSONSchema, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import {
@@ -27,7 +28,21 @@ interface ToolDefinition {
   readonly name: string;
   readonly description: string;
   readonly parametersSchema: Schema.Schema.AnyNoContext;
+  readonly annotations: Context.Context<never>;
 }
+
+const STATUS_TEXT_LIMIT = 64;
+
+const invocationStatusProblems = (tool: ToolDefinition) =>
+  Context.getOption(tool.annotations, InvocationStatus).pipe(
+    Option.match({
+      onNone: () => [`${tool.name}: missing InvocationStatus`],
+      onSome: ({ invoking, invoked }) =>
+        [invoking, invoked]
+          .filter((text) => text.trim().length === 0 || text.length > STATUS_TEXT_LIMIT)
+          .map((text) => `${tool.name}: ${JSON.stringify(text)}`),
+    }),
+  );
 
 const AUTOMATIC_DESCRIPTION =
   /^(a string|an integer|a number|a positive|a non-negative|a boolean|a value|an array|an object)\b/i;
@@ -98,5 +113,9 @@ describe("tool descriptions", () => {
 
   it("describes every parameter, nested field, array item, and record key", () => {
     expect(tools.flatMap(undocumentedParameters)).toEqual([]);
+  });
+
+  it("gives every tool short invoking and invoked status text", () => {
+    expect(tools.flatMap(invocationStatusProblems)).toEqual([]);
   });
 });

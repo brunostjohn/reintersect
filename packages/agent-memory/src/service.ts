@@ -1,4 +1,7 @@
-import type { AllowedScopesForConversationOptions } from "#access/index";
+import type {
+  AllowedScopesForConversationOptions,
+  AllowedScopesForMemberOptions,
+} from "#access/index";
 import type {
   FindEntityAliasesOptions,
   FindMemoryDedupCandidatesOptions,
@@ -29,7 +32,7 @@ import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Config, Effect } from "effect";
-import { allowedScopesForConversation } from "#access/index";
+import { allowedScopesForConversation, allowedScopesForMember } from "#access/index";
 import {
   findEntityAliases,
   findMemoryDedupCandidates,
@@ -139,6 +142,9 @@ export class AgentMemory extends Effect.Service<AgentMemory>()(
             "agentMemory.access.allowedScopesForConversation",
           )((options: AllowedScopesForConversationOptions) =>
             onServices(allowedScopesForConversation(options)),
+          ),
+          allowedScopesForMember: Effect.fn("agentMemory.access.allowedScopesForMember")(
+            (options: AllowedScopesForMemberOptions) => onServices(allowedScopesForMember(options)),
           ),
         },
       };

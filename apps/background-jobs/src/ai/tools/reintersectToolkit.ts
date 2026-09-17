@@ -40,6 +40,8 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   Forget,
 );
 
+export const MemoryToolkit = Toolkit.make(SearchMemories, ExploreRelations, Remember, Forget);
+
 export const MEMORY_TOOL_NAMES = [
   "SearchMemories",
   "ExploreRelations",
@@ -58,6 +60,13 @@ export const ReintersectToolkitLive = {
   GetConversation: GetConversationLive,
 } satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;
 
+export const MemoryToolkitLive = {
+  SearchMemories: SearchMemoriesLive,
+  ExploreRelations: ExploreRelationsLive,
+  Remember: RememberLive,
+  Forget: ForgetLive,
+} satisfies Toolkit.HandlersFrom<(typeof MemoryToolkit)["tools"]>;
+
 export const AgentOnlyReintersectToolkitLive = {
   CheckConnections: CheckConnectionsLive,
   ReportProgress: ReportProgressLive,
@@ -66,10 +75,7 @@ export const AgentOnlyReintersectToolkitLive = {
   MarkTodoDone: MarkTodoDoneLive,
   UpdateTodoStatus: UpdateTodoStatusLive,
   GetComponentDetails: GetComponentDetailsLive,
-  SearchMemories: SearchMemoriesLive,
-  ExploreRelations: ExploreRelationsLive,
-  Remember: RememberLive,
-  Forget: ForgetLive,
+  ...MemoryToolkitLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 
 export const ExecuteToolkitLive = ExecuteToolkit.toLayer(

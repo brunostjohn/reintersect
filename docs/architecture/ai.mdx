@@ -563,6 +563,11 @@ weeks. `usageIndexedAt` is an index bookkeeping column and never joins `MEMORY_R
 `scheduleMemoryReinforcements` reports it enqueued, which is zero when the enqueue failed and was
 swallowed.
 
+#### Local coding sessions
+
+Memory also fills from outside the dashboard, through the `IngestCodingSession` MCP tool and the
+`extract-coding-session-memories` job; see [Coding agents](/architecture/coding-agents).
+
 #### The four tools
 
 `SearchMemories`, `ExploreRelations`, `Remember`, and `Forget` live on

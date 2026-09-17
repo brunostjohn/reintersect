@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { WorkspaceConfigurationSchema } from "#services/codingWorkspaceConfiguration";
 import {
@@ -28,6 +29,7 @@ export const GitStatus = Tool.make("GitStatus", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Check Git status")
+  .annotate(InvocationStatus, { invoking: "Checking Git status", invoked: "Checked Git status" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -52,6 +54,7 @@ export const GitDiff = Tool.make("GitDiff", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Review Git diff")
+  .annotate(InvocationStatus, { invoking: "Reviewing the diff", invoked: "Reviewed the diff" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -76,6 +79,7 @@ export const CommitChanges = Tool.make("CommitChanges", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Commit changes")
+  .annotate(InvocationStatus, { invoking: "Committing changes", invoked: "Committed changes" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -105,6 +109,10 @@ export const SubmitDraftPullRequest = Tool.make("SubmitDraftPullRequest", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Submit draft pull request")
+  .annotate(InvocationStatus, {
+    invoking: "Opening a draft pull request",
+    invoked: "Opened a draft pull request",
+  })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)
@@ -130,6 +138,10 @@ export const CheckPullRequest = Tool.make("CheckPullRequest", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Check pull request")
+  .annotate(InvocationStatus, {
+    invoking: "Checking the pull request",
+    invoked: "Checked the pull request",
+  })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -162,6 +174,10 @@ export const SubmitWorkspaceConfigurationPullRequest = Tool.make(
   },
 )
   .annotate(Tool.Title, "Submit workspace configuration")
+  .annotate(InvocationStatus, {
+    invoking: "Saving workspace configuration",
+    invoked: "Saved workspace configuration",
+  })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)

@@ -1,8 +1,11 @@
-import type { AccessibleRepositoryIdsOptions } from "@reintersect/agent-memory";
+import type {
+  AccessibleRepositoryIdsOptions,
+  RepositoryIdByFullNameOptions,
+} from "@reintersect/agent-memory";
 import { KeyValueStore } from "@effect/platform";
 import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Array, Effect, Layer, Option } from "effect";
 import { GithubCoding } from "#services/githubCoding";
 
 const NO_REPOSITORIES = { verified: new Set<string>(), degraded: false };
@@ -15,11 +18,19 @@ export const MemoryRepositoryAccessLive = Layer.effect(
     const keyValueStore = yield* KeyValueStore.KeyValueStore;
     const redis = yield* RedisClientService;
 
+    const installedRepositories = (orgId: string) =>
+      github
+        .listRepositoriesCached(orgId)
+        .pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, keyValueStore),
+          Effect.provideService(RedisClientService, redis),
+        );
+
     const accessibleRepositoryIds = Effect.fn("memoryRepositoryAccess.accessibleRepositoryIds")(
       function* ({ orgId, repositoryIds }: AccessibleRepositoryIdsOptions) {
         if (repositoryIds.length === 0) return NO_REPOSITORIES;
 
-        return yield* github.listRepositoriesCached(orgId).pipe(
+        return yield* installedRepositories(orgId).pipe(
           Effect.map((repositories) => {
             const installed = new Set(repositories.map(({ repositoryId }) => repositoryId));
 
@@ -33,12 +44,31 @@ export const MemoryRepositoryAccessLive = Layer.effect(
               Effect.as(DEGRADED),
             ),
           ),
-          Effect.provideService(KeyValueStore.KeyValueStore, keyValueStore),
-          Effect.provideService(RedisClientService, redis),
         );
       },
     );
 
-    return { accessibleRepositoryIds };
+    const repositoryIdByFullName = Effect.fn("memoryRepositoryAccess.repositoryIdByFullName")(
+      function* ({ fullName, orgId }: RepositoryIdByFullNameOptions) {
+        const wanted = fullName.trim().toLowerCase();
+
+        return yield* installedRepositories(orgId).pipe(
+          Effect.map((repositories) =>
+            Array.findFirst(
+              repositories,
+              (repository) => repository.fullName.toLowerCase() === wanted,
+            ).pipe(Option.map(({ repositoryId }) => repositoryId)),
+          ),
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning("Could not resolve a repository name for agent memory", {
+              cause,
+              orgId,
+            }).pipe(Effect.as(Option.none<string>())),
+          ),
+        );
+      },
+    );
+
+    return { accessibleRepositoryIds, repositoryIdByFullName };
   }),
 );

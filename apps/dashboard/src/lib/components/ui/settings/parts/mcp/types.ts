@@ -1,6 +1,12 @@
 import type { Component } from "svelte";
 
-export type McpClientId = "claude" | "claude-code" | "cursor" | "chatgpt" | "other";
+export type McpClientId =
+  | "claude"
+  | "claude-code"
+  | "coding-agents"
+  | "cursor"
+  | "chatgpt"
+  | "other";
 
 export type McpSnippetLanguage = "bash" | "json" | "text";
 

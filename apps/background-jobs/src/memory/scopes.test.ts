@@ -53,6 +53,15 @@ const putMemberProfiles = Effect.gen(function* () {
   );
 });
 
+const allowedFor = Effect.fn("test.allowedFor")(function* (conversationId: string) {
+  const agentMemory = yield* AgentMemory;
+
+  return yield* agentMemory.access.allowedScopesForConversation({
+    conversationId,
+    subject: OWNER,
+  });
+});
+
 describe("buildMemoryScopeInputs", () => {
   it.effect(
     "keeps every author's member scope as a write target but reads none of them in a shared conversation",
@@ -61,8 +70,8 @@ describe("buildMemoryScopeInputs", () => {
         yield* putMemberProfiles;
 
         const inputs = yield* buildMemoryScopeInputs({
+          allowed: yield* allowedFor(SHARED_WITH_CIRCLE_CONVERSATION_ID),
           authorMemberIds: [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID],
-          conversationId: SHARED_WITH_CIRCLE_CONVERSATION_ID,
           owner: OWNER,
           personalExtraction: false,
           primaryCircleIds: [],
@@ -86,8 +95,8 @@ describe("buildMemoryScopeInputs", () => {
         yield* putMemberProfiles;
 
         const inputs = yield* buildMemoryScopeInputs({
+          allowed: yield* allowedFor(PENDING_CHOICE_CONVERSATION_ID),
           authorMemberIds: [BRUNO_MEMBER_ID],
-          conversationId: PENDING_CHOICE_CONVERSATION_ID,
           owner: OWNER,
           personalExtraction: true,
           primaryCircleIds: [],

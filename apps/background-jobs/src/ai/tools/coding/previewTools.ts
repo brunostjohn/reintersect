@@ -1,4 +1,5 @@
 import { Tool } from "@effect/ai";
+import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { CodingToolDependencies, CodingToolFailure } from "./common";
 import { PreviewSummary, StartPreviewParameters } from "./previewSchemas";
@@ -12,6 +13,7 @@ export const StartPreview = Tool.make("StartPreview", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Publish preview")
+  .annotate(InvocationStatus, { invoking: "Publishing a preview", invoked: "Published a preview" })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -26,6 +28,7 @@ export const ListPreviews = Tool.make("ListPreviews", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "List previews")
+  .annotate(InvocationStatus, { invoking: "Listing previews", invoked: "Listed previews" })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -46,6 +49,10 @@ export const StopPreview = Tool.make("StopPreview", {
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "Unpublish preview")
+  .annotate(InvocationStatus, {
+    invoking: "Unpublishing a preview",
+    invoked: "Unpublished a preview",
+  })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)

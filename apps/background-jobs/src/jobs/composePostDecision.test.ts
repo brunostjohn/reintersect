@@ -12,6 +12,7 @@ import { vi } from "vitest";
 import { Notifications } from "#exports/services/notifications";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { ComposePostDecision } from "./composePostDecision";
 
 const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
@@ -59,15 +60,7 @@ describe("ComposePostDecision", () => {
         schedulePostDecisionSync,
         scheduleMemorySync: vi.fn(() => Effect.void),
       }),
-      Layer.succeed(MemoryScheduling, {
-        scheduleConversationExtraction: () => Effect.void,
-        rescheduleConversationExtraction: () => Effect.void,
-        scheduleProfileRefresh: () => Effect.void,
-        scheduleDecisionMirror,
-        schedulePostExtraction: () => Effect.void,
-        scheduleBackfill: () => Effect.void,
-        scheduleMemoryReinforcement: () => Effect.void,
-      }),
+      Layer.succeed(MemoryScheduling, { ...memorySchedulingNoop, scheduleDecisionMirror }),
       OpenRouterStub,
       AiObservabilityTestLayer,
       AnalyticsTestLayer,

@@ -1,5 +1,6 @@
 import type { McpClient, McpClientId } from "./types";
 import Braces from "@lucide/svelte/icons/braces";
+import Terminal from "@lucide/svelte/icons/terminal";
 import { Array, Option } from "effect";
 import ClaudeIcon from "$lib/components/ui/settings/parts/agents/ClaudeCodeIcon.svelte";
 import OpenAIIcon from "$lib/components/ui/settings/parts/agents/OpenAIIcon.svelte";
@@ -26,7 +27,35 @@ const textSnippet = (label: string, value: string) => ({
   value,
 });
 
+const PLUGIN_MARKETPLACE = "reintersect/agent-plugins";
+
 export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
+  {
+    id: "coding-agents",
+    label: "Coding agents",
+    icon: Terminal,
+    steps: () => [
+      {
+        title: "Install the plugin",
+        description: `Cursor: cursor-agent plugin marketplace add https://github.com/${PLUGIN_MARKETPLACE}, then install Reintersect from Customize. Codex: codex plugin marketplace add ${PLUGIN_MARKETPLACE}, then codex plugin add reintersect@reintersect. OpenCode: add "@reintersect/opencode" to the plugin array in opencode.json plus the mcp entry from its README.`,
+        snippet: {
+          label: "the Claude Code commands",
+          language: "bash",
+          value: `claude plugin marketplace add ${PLUGIN_MARKETPLACE} && claude plugin install reintersect@reintersect`,
+        },
+      },
+      {
+        title: "Sign in once",
+        description:
+          "Run it in any of the agents (/reintersect-login in OpenCode); the browser opens once per machine.",
+        snippet: textSnippet("the command", "/reintersect:login"),
+      },
+      {
+        title: "Approve in the browser",
+        description: `${MCP_APPROVAL_STEP} From then on your coding agent recalls what Reintersect knows about the repository and the team, and sends what it learns back.`,
+      },
+    ],
+  },
   {
     id: "claude",
     label: "Claude",
@@ -124,6 +153,7 @@ export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
 ];
 
 const CLIENT_NAME_PATTERNS = [
+  { pattern: /\breintersect for coding agents\b/u, id: "coding-agents" },
   { pattern: /\bclaude[\s-]?code\b/u, id: "claude-code" },
   { pattern: /\bclaude\b/u, id: "claude" },
   { pattern: /\bcursor\b/u, id: "cursor" },

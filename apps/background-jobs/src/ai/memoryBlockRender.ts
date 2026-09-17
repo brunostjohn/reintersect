@@ -64,6 +64,17 @@ const relationLine = (relation: MemoryRelation, sensitiveValues: ReadonlyArray<s
 const nameLine = (name: EntityAliasName, sensitiveValues: ReadonlyArray<string>) =>
   `- ${promptMemoryText(redactSecrets(`${name.alias}: ${name.canonicalName}`, sensitiveValues))}`;
 
+interface MemoryFactLineOptions {
+  readonly circleLabels: ReadonlyMap<string, string>;
+  readonly sensitiveValues: ReadonlyArray<string>;
+}
+
+export const memoryFactLine = (
+  fact: RetrievedMemory,
+  { circleLabels, sensitiveValues }: MemoryFactLineOptions,
+) =>
+  `- ${promptMemoryText(redactSecrets(fact.text, sensitiveValues))} (${fact.kind}, ${scopeLabel(circleLabels)(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${sourceLabel(fact, sensitiveValues)}, id ${fact.id})`;
+
 export interface MemoryMetadataBlockOptions {
   readonly circleLabels: ReadonlyMap<string, string>;
   readonly facts: ReadonlyArray<RetrievedMemory>;
@@ -84,11 +95,7 @@ export const memoryMetadataBlock = ({
   relations,
   sensitiveValues,
 }: MemoryMetadataBlockOptions) => {
-  const label = scopeLabel(circleLabels);
-  const lines = facts.map(
-    (fact) =>
-      `- ${promptMemoryText(redactSecrets(fact.text, sensitiveValues))} (${fact.kind}, ${label(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${sourceLabel(fact, sensitiveValues)}, id ${fact.id})`,
-  );
+  const lines = facts.map((fact) => memoryFactLine(fact, { circleLabels, sensitiveValues }));
   const nameLines = pipe(
     names ?? Array.empty<EntityAliasName>(),
     Array.take(MEMORY_TURN_NAME_LIMIT),

@@ -10,7 +10,7 @@ generator zero {
   skipBuilder   = true
   skipDeclare   = true
   enumAsUnion   = true
-  excludeTables = ["OpenAICodexAuth", "AnthropicClaudeCodeAuth", "GithubIntegrationAuth", "LinearIntegrationAuth", "WorkspaceGithubIntegrationAuth", "WorkspaceLinearIntegrationAuth", "TeamMessageBoardPostDecisionRunPrivate", "AgentEnvironmentVariableSecret", "MemberAgentConversationCodingCommandEnvironment", "MemberAgentConversationCodingSandboxSecret", "AgentMemoryConversationCursor", "AgentMemoryPostCursor", "AgentMemoryEntity", "AgentMemoryRelation", "AgentMemoryEntityAlias"]
+  excludeTables = ["OpenAICodexAuth", "AnthropicClaudeCodeAuth", "GithubIntegrationAuth", "LinearIntegrationAuth", "WorkspaceGithubIntegrationAuth", "WorkspaceLinearIntegrationAuth", "TeamMessageBoardPostDecisionRunPrivate", "AgentEnvironmentVariableSecret", "MemberAgentConversationCodingCommandEnvironment", "MemberAgentConversationCodingSandboxSecret", "AgentMemoryConversationCursor", "AgentMemoryPostCursor", "AgentMemoryEntity", "AgentMemoryRelation", "AgentMemoryEntityAlias", "AgentCodingSessionEvent"]
   output        = "../generatedZero"
 }
 
