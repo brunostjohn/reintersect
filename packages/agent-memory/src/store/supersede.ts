@@ -12,6 +12,7 @@ const SUPERSEDE_CHAIN_SELECT = {
   supersededAt: true,
   supersededById: true,
   forgottenAt: true,
+  createdAt: true,
 } satisfies Prisma.AgentMemorySelect;
 
 export interface SupersedeChainRow {
@@ -21,6 +22,7 @@ export interface SupersedeChainRow {
   readonly supersededAt: Date | null;
   readonly supersededById: string | null;
   readonly forgottenAt: Date | null;
+  readonly createdAt: Date;
 }
 
 export interface WalkSupersedeChainOptions {

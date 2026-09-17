@@ -541,7 +541,6 @@ export interface BackendAnalyticsEventProperties {
     superseded: number;
     skipped_duplicate: number;
     dropped_invalid: number;
-    budget_exhausted: boolean;
     duration_ms: number;
   };
   decision_published: {

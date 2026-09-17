@@ -110,7 +110,6 @@ export const MemorySchedulerLive = Layer.effect(
         phase = "decisions",
         progress,
         runId,
-        tokensSpent = 0,
       }: ScheduleBackfillOptions) {
         const startedAtMs = yield* Clock.currentTimeMillis;
 
@@ -122,7 +121,6 @@ export const MemorySchedulerLive = Layer.effect(
             phase,
             progress: progress ?? { ...NO_PROGRESS, startedAtMs },
             runId,
-            tokensSpent,
           },
           ...MEMORY_EXTRACTION_JOB_OPTIONS,
           delay: delayMs,

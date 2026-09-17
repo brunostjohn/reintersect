@@ -156,12 +156,12 @@ describe("findMemoryDedupCandidates", () => {
 const SHIPS_WITH_DATE = "Bruno St John ships the notifications rewrite on 30 November 2026";
 const SHIPS_WITHOUT_DATE = "Bruno St John ships the notifications rewrite";
 
-const nearHit = (id: string, text: string) => ({
+const nearHit = (id: string, text: string, status = "current") => ({
   id,
   kind: "personal",
   scopeKind: "member",
   scopeKey: `member:${BRUNO_MEMBER_ID}`,
-  status: "current",
+  status,
   text,
   createdAt: CREATED_AT_EPOCH_SECONDS,
   validUntil: 4_102_444_800,
@@ -230,6 +230,27 @@ describe("findNearDuplicates", () => {
       ]);
 
       expect(outcome).toStrictEqual({ kind: "skip", existingId: BRUNO_MEMORY_ID });
+    }),
+  );
+
+  it.effect("drops a rewording of a fact the person asked to forget", () =>
+    Effect.gen(function* () {
+      const outcome = yield* outcomeFor("Bruno St John is moving flat this month", [
+        nearHit(FORGOTTEN_MEMORY_ID, FORGOTTEN_TEXT, "forgotten"),
+      ]);
+
+      expect(outcome).toStrictEqual({ kind: "forgotten", existingId: FORGOTTEN_MEMORY_ID });
+    }),
+  );
+
+  it.effect("lets a forgotten match win over a closer live one", () =>
+    Effect.gen(function* () {
+      const outcome = yield* outcomeFor(SHIPS_WITH_DATE, [
+        nearHit(BRUNO_MEMORY_ID, SHIPS_WITH_DATE),
+        nearHit(FORGOTTEN_MEMORY_ID, SHIPS_WITHOUT_DATE, "forgotten"),
+      ]);
+
+      expect(outcome).toStrictEqual({ kind: "forgotten", existingId: FORGOTTEN_MEMORY_ID });
     }),
   );
 

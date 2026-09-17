@@ -46,7 +46,7 @@ export interface BuildNearDuplicateQueriesOptions {
   readonly organizationId: string;
 }
 
-const CURRENT_STATUS_CLAUSE = `status = ${JSON.stringify("current")}`;
+const NEAR_DUPLICATE_STATUS_CLAUSE = `status IN [${JSON.stringify("current")}, ${JSON.stringify("forgotten")}]`;
 
 const matching = (keywordOnly: boolean) =>
   keywordOnly
@@ -112,7 +112,7 @@ export const buildNearDuplicateQueries = ({
     EffectArray.map((fact) => ({
       indexUid: MEMORIES_INDEX_UID,
       q: fact.text,
-      filter: `${memoryDedupFilter({ orgId: organizationId, scopeKey: scopeKey(fact.scope) })} AND ${CURRENT_STATUS_CLAUSE}`,
+      filter: `${memoryDedupFilter({ orgId: organizationId, scopeKey: scopeKey(fact.scope) })} AND ${NEAR_DUPLICATE_STATUS_CLAUSE}`,
       limit: MEMORY_NEAR_DUPLICATE_CANDIDATES,
       matchingStrategy: "last" as const,
       rankingScoreThreshold: MEMORY_NEAR_DUPLICATE_RANKING_SCORE_THRESHOLD,

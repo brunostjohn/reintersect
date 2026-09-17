@@ -79,6 +79,14 @@ produce one chain rather than a fork. A lost race is reported as `supersedeRaced
 kept as a plain add, because dropping a fact is worse than a near-duplicate that the next run will
 supersede.
 
+A row's `createdAt` is the newest `observedAt` among the messages it cites, never the extraction
+clock, so retrieval decay, the date the agent sees, and consolidation's recency all follow when the
+fact was said. The store compares that date before it writes: a supersede whose target was recorded
+after the new memory's evidence is skipped, and a fact superseded after the evidence was observed is
+not revived by an exact restatement. Both count as `skippedDuplicate` and annotate the record span
+with `memory.record.skipped_stale`. A backfill replaying old conversations can therefore add
+history but never outrank or overwrite what a later conversation established.
+
 `MemoryStatus` is derived, never stored. `memoryStatus({ supersededAt, forgottenAt })` reports
 `forgotten` when a member tombstoned the row, `superseded` when a later extraction replaced it, and
 `current` otherwise. Forgetting wins over supersession.
@@ -89,7 +97,10 @@ Forgetting writes `forgottenAt`, `forgottenByMemberId`, and `forgottenReason`, a
 Postgres and in Meilisearch with `status: "forgotten"`. That is deliberate: retrieval filters
 `status = "current"` so a forgotten fact never reaches the agent, while the extractor's duplicate
 lookup omits the status clause, so the forgotten row is still visible as a duplicate candidate and
-blocks the same fact being learned again. A hard delete would make "forget" mean "forget until the
+blocks the same fact being learned again. The near-duplicate pass searches current and forgotten
+rows together and drops a new fact whose wording overlaps a forgotten one at the same threshold it
+uses for repeats, so a rewording is blocked without depending on the model noticing. A hard delete
+would make "forget" mean "forget until the
 next time you mention it". Rows leave the stores only when their organization, member, circle, or
 source row cascades away; there is no hard-erase path yet.
 

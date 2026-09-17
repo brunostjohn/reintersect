@@ -202,7 +202,6 @@ describe("MemoryScheduling", () => {
         organizationId: ORGANIZATION_ID,
         phase: "decisions",
         runId: RUN_ID,
-        tokensSpent: 0,
         progress: { added: 0, conversations: 0, decisions: 0, posts: 0 },
       });
     }).pipe(Effect.provide(testLayer)),
@@ -220,7 +219,6 @@ describe("MemoryScheduling", () => {
         organizationId: ORGANIZATION_ID,
         phase: "conversations",
         runId: RUN_ID,
-        tokensSpent: 1234,
       });
       const [job] = yield* scheduled.getScheduledJobs;
 

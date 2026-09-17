@@ -73,8 +73,6 @@ export interface SchedulePostExtractionOptions {
   readonly postId: string;
 }
 
-export const MEMORY_BACKFILL_CONTINUATION_DELAY_MS = 60_000;
-
 export type MemoryBackfillPhase = "decisions" | "conversations" | "posts";
 
 export interface MemoryBackfillCursor {
@@ -102,7 +100,6 @@ export interface ScheduleBackfillOptions {
   readonly phase?: MemoryBackfillPhase;
   readonly progress?: MemoryBackfillProgress;
   readonly runId: string;
-  readonly tokensSpent?: number;
 }
 
 export interface MemoryBackfillKeyOptions {

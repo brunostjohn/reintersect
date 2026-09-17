@@ -87,6 +87,10 @@ const ADD_PERSONAL = write(MEMBER_SCOPE, "Bruno runs the stack from a worktree."
 const ADD_WORKSPACE = write(WORKSPACE_SCOPE, "The workspace deploys the dashboard to Vercel.");
 const REPLACEMENT = write(MEMBER_SCOPE, "Bruno leads the agent memory work.");
 
+const writeAt = (memory: MemoryWrite, recordedAt: Date): MemoryWrite => ({ ...memory, recordedAt });
+
+const MAY = new Date("2026-05-01T09:00:00.000Z");
+
 const withGraph = (memory: MemoryWrite): MemoryWrite => ({
   ...memory,
   entities: GRAPH_ENTITIES,
@@ -172,6 +176,57 @@ describe("recordMemories", () => {
 
         expect(tip.supersededById).toBe(replacement?.id);
         expect(tip.supersededAt).toStrictEqual(RECORDED_AT);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips older evidence that would supersede a newer fact",
+    () =>
+      Effect.gen(function* () {
+        const before = yield* memoryCount;
+        const first = yield* record([{ operation: "add", memory: writeAt(ADD_PERSONAL, MAY) }]);
+        const newerId = first.added[0]?.id ?? "";
+
+        const stale = yield* record([
+          { operation: "supersede", supersedesId: newerId, memory: REPLACEMENT },
+        ]);
+
+        expect(stale.added).toStrictEqual([]);
+        expect(stale.superseded).toStrictEqual([]);
+        expect(stale.skippedDuplicate).toBe(1);
+        expect(yield* memoryCount).toBe(before + 1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "revives a superseded fact only from evidence newer than the supersession",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* record([{ operation: "add", memory: ADD_PERSONAL }]);
+        const originalId = first.added[0]?.id ?? "";
+
+        yield* record([
+          { operation: "supersede", supersedesId: originalId, memory: writeAt(REPLACEMENT, MAY) },
+        ]);
+
+        const stale = yield* record([
+          {
+            operation: "add",
+            memory: writeAt(ADD_PERSONAL, new Date("2026-04-01T09:00:00.000Z")),
+          },
+        ]);
+        const fresh = yield* record([
+          {
+            operation: "add",
+            memory: writeAt(ADD_PERSONAL, new Date("2026-06-01T09:00:00.000Z")),
+          },
+        ]);
+
+        expect(stale.added).toStrictEqual([]);
+        expect(stale.skippedDuplicate).toBe(1);
+        expect(fresh.added).toHaveLength(1);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );

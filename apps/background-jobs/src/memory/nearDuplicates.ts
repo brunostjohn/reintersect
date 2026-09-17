@@ -26,6 +26,7 @@ const rewriteOperation = (
 ): Option.Option<MemoryRecordOperation> =>
   Match.value(outcome).pipe(
     Match.when({ kind: "skip" }, () => Option.none<MemoryRecordOperation>()),
+    Match.when({ kind: "forgotten" }, () => Option.none<MemoryRecordOperation>()),
     Match.when({ kind: "supersede" }, ({ existingId }) =>
       Option.some<MemoryRecordOperation>({
         operation: "supersede",
@@ -51,7 +52,8 @@ export const applyNearDuplicates = Effect.fn("memory.applyNearDuplicates")(funct
     ),
   );
 
-  if (additions.length === 0) return { nearSkipped: 0, nearSuperseded: 0, operations };
+  if (additions.length === 0)
+    return { nearForgotten: 0, nearSkipped: 0, nearSuperseded: 0, operations };
 
   const results = yield* agentMemory
     .nearDuplicates({ facts: additions.map(({ fact }) => fact), organizationId })
@@ -76,6 +78,7 @@ export const applyNearDuplicates = Effect.fn("memory.applyNearDuplicates")(funct
   );
 
   return {
+    nearForgotten: outcomeCount(results, "forgotten"),
     nearSkipped: outcomeCount(results, "skip"),
     nearSuperseded: outcomeCount(results, "supersede"),
     operations: pipe(

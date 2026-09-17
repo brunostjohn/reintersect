@@ -27,7 +27,7 @@ const CANDIDATE_SELECT = {
 } satisfies Prisma.AgentMemorySelect;
 
 const changedSince = (since: Date) => ({
-  OR: [{ createdAt: { gt: since } }, { supersededAt: { gt: since } }],
+  OR: [{ updatedAt: { gt: since } }, { supersededAt: { gt: since } }],
 });
 
 export const gatherConsolidationGroups = Effect.fn("memory.consolidation.groups")(function* ({

@@ -193,25 +193,26 @@ const nearDuplicateOutcome = (
   hits: ReadonlyArray<IndexedMemoryHit>,
 ): MemoryNearDuplicateOutcome => {
   const tokens = memoryTokens(fact.text);
-  const best = pipe(
+  const similar = pipe(
     hits,
     EffectArray.map((candidate) => ({
       candidate,
       similarity: tokenJaccard(tokens, memoryTokens(candidate.text)),
     })),
+    EffectArray.filter(({ similarity }) => similarity >= MEMORY_NEAR_DUPLICATE_JACCARD),
     EffectArray.sort(bySimilarityDescending),
-    EffectArray.head,
+    EffectArray.map(({ candidate }) => candidate),
   );
+  const forgotten = EffectArray.findFirst(similar, ({ status }) => status === "forgotten");
 
-  return Option.match(best, {
+  if (Option.isSome(forgotten)) return { kind: "forgotten", existingId: forgotten.value.id };
+
+  return Option.match(EffectArray.head(similar), {
     onNone: () => NO_NEAR_DUPLICATE,
-    onSome: ({ candidate, similarity }) => {
-      if (similarity < MEMORY_NEAR_DUPLICATE_JACCARD) return NO_NEAR_DUPLICATE;
-
-      return specificity(fact.text) > specificity(candidate.text)
+    onSome: (candidate) =>
+      specificity(fact.text) > specificity(candidate.text)
         ? { kind: "supersede", existingId: candidate.id }
-        : { kind: "skip", existingId: candidate.id };
-    },
+        : { kind: "skip", existingId: candidate.id },
   });
 };
 

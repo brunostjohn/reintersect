@@ -1,22 +1,16 @@
-import type { MemoryExtractionOutcome } from "#memory/conversationExtraction";
+import type { MemoryExtractionCounters } from "#memory/conversationExtraction";
 import type { MemoryBackfillCursor, MemoryBackfillPhase } from "#memory/scheduling";
 import { scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Array, Clock, Duration, Effect, Match, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Match, Option, pipe, Schema } from "effect";
 import { extractConversationMemoriesOnce, NOTHING_EXTRACTED } from "#memory/conversationExtraction";
-import { MEMORY_BACKFILL_CONTINUATION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
+import { MemoryScheduling } from "#memory/scheduling";
 
 export const BACKFILL_CONVERSATION_PAGE = 25;
 const BACKFILL_DECISION_PAGE = 100;
-const BACKFILL_POST_PAGE = 50;
-const BACKFILL_MAX_CONVERSATIONS = 200;
-const BACKFILL_MAX_POSTS = 300;
-const BACKFILL_INPUT_TOKEN_BUDGET = 4_000_000;
-const BACKFILL_MAX_RUNTIME = Duration.minutes(30);
+export const BACKFILL_POST_PAGE = 50;
 const BACKFILL_CONCURRENCY = 2;
-
-const BACKFILL_CHARS_PER_TOKEN = 4;
 
 const MemoryBackfillCursorSchema = Schema.Struct({
   at: Schema.String,
@@ -42,7 +36,6 @@ export const MemoryBackfillPayloadSchema = Schema.Struct({
   phase: Schema.Literal("decisions", "conversations", "posts"),
   progress: MemoryBackfillProgressSchema,
   runId: Schema.String,
-  tokensSpent: Schema.Number,
 });
 
 export type MemoryBackfillPayload = typeof MemoryBackfillPayloadSchema.Type;
@@ -50,36 +43,28 @@ export type MemoryBackfillPayload = typeof MemoryBackfillPayloadSchema.Type;
 type MemoryBackfillProgressState = typeof MemoryBackfillProgressSchema.Type;
 
 interface PhaseState {
-  readonly budgetExhausted: boolean;
   readonly cursor: MemoryBackfillCursor | null;
-  readonly paging: boolean;
   readonly phaseComplete: boolean;
   readonly progress: MemoryBackfillProgressState;
-  readonly tokensSpent: number;
 }
 
-interface PhaseStepOptions {
-  readonly payload: MemoryBackfillPayload;
-  readonly state: PhaseState;
-}
-
-const createdBefore = (cursor: MemoryBackfillCursor | null) =>
+const createdAfter = (cursor: MemoryBackfillCursor | null) =>
   cursor === null
     ? {}
     : {
         OR: [
-          { createdAt: { lt: new Date(cursor.at) } },
-          { createdAt: new Date(cursor.at), id: { lt: cursor.id } },
+          { createdAt: { gt: new Date(cursor.at) } },
+          { createdAt: new Date(cursor.at), id: { gt: cursor.id } },
         ],
       };
 
-const lastMessagedBefore = (cursor: MemoryBackfillCursor | null) =>
+const lastMessagedAfter = (cursor: MemoryBackfillCursor | null) =>
   cursor === null
     ? {}
     : {
         OR: [
-          { lastMessageAt: { lt: new Date(cursor.at) } },
-          { lastMessageAt: new Date(cursor.at), id: { lt: cursor.id } },
+          { lastMessageAt: { gt: new Date(cursor.at) } },
+          { lastMessageAt: new Date(cursor.at), id: { gt: cursor.id } },
         ],
       };
 
@@ -90,18 +75,9 @@ const cursorFrom = (rows: ReadonlyArray<{ readonly at: Date; readonly id: string
     Option.getOrNull,
   );
 
-const outOfTime = Effect.fn("memory.backfill.outOfTime")(function* (
-  progress: MemoryBackfillProgressState,
+const decisionsStep = Effect.fn("memory.backfill.decisions")(function* (
+  payload: MemoryBackfillPayload,
 ) {
-  const now = yield* Clock.currentTimeMillis;
-
-  return now - progress.startedAtMs >= Duration.toMillis(BACKFILL_MAX_RUNTIME);
-});
-
-const decisionsStep = Effect.fn("memory.backfill.decisions")(function* ({
-  payload,
-  state,
-}: PhaseStepOptions) {
   const db = yield* PrismaService;
   const memoryScheduling = yield* MemoryScheduling;
 
@@ -109,9 +85,9 @@ const decisionsStep = Effect.fn("memory.backfill.decisions")(function* ({
     where: {
       team: { orgId: payload.organizationId },
       currentDecisionId: { not: null },
-      ...createdBefore(state.cursor),
+      ...createdAfter(payload.cursor),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: BACKFILL_DECISION_PAGE,
     select: { id: true, createdAt: true, currentDecisionId: true },
   });
@@ -130,28 +106,57 @@ const decisionsStep = Effect.fn("memory.backfill.decisions")(function* ({
     discard: true,
   });
 
-  const phaseComplete = posts.length < BACKFILL_DECISION_PAGE;
-  const stop = phaseComplete || (yield* outOfTime(state.progress));
-
   return {
-    ...state,
     cursor: cursorFrom(posts.map(({ createdAt, id }) => ({ at: createdAt, id }))),
-    paging: !stop,
-    phaseComplete,
-    progress: { ...state.progress, decisions: state.progress.decisions + mirrors.length },
+    phaseComplete: posts.length < BACKFILL_DECISION_PAGE,
+    progress: { ...payload.progress, decisions: payload.progress.decisions + mirrors.length },
   } satisfies PhaseState;
 });
 
 interface ConversationAttempt {
+  readonly counters: MemoryExtractionCounters;
+  readonly eventsRemain: boolean;
   readonly failed: boolean;
-  readonly outcome: MemoryExtractionOutcome;
 }
 
-const SKIPPED_CONVERSATION: ConversationAttempt = { failed: true, outcome: NOTHING_EXTRACTED };
+const UNSTARTED_CONVERSATION: ConversationAttempt = {
+  counters: NOTHING_EXTRACTED.counters,
+  eventsRemain: true,
+  failed: false,
+};
+
+const SKIPPED_CONVERSATION: ConversationAttempt = {
+  counters: NOTHING_EXTRACTED.counters,
+  eventsRemain: false,
+  failed: true,
+};
+
+const addCounters = (
+  left: MemoryExtractionCounters,
+  right: MemoryExtractionCounters,
+): MemoryExtractionCounters => ({
+  added: left.added + right.added,
+  blockedByForget: left.blockedByForget + right.blockedByForget,
+  droppedInvalid: left.droppedInvalid + right.droppedInvalid,
+  droppedSecret: left.droppedSecret + right.droppedSecret,
+  skippedDuplicate: left.skippedDuplicate + right.skippedDuplicate,
+  superseded: left.superseded + right.superseded,
+});
 
 const extractConversation = (conversationId: string) =>
-  extractConversationMemoriesOnce({ conversationId, routing: "openrouter" }).pipe(
-    Effect.map((outcome): ConversationAttempt => ({ failed: false, outcome })),
+  Effect.iterate(UNSTARTED_CONVERSATION, {
+    while: ({ eventsRemain }) => eventsRemain,
+    body: (attempt) =>
+      extractConversationMemoriesOnce({ conversationId, routing: "openrouter" }).pipe(
+        Effect.map(
+          ({ counters, eventsRemain }): ConversationAttempt => ({
+            counters: addCounters(attempt.counters, counters),
+            eventsRemain,
+            failed: false,
+          }),
+        ),
+      ),
+  }).pipe(
     Effect.catchAll((error) =>
       Effect.logWarning("The agent memory backfill skipped a conversation", {
         conversationId,
@@ -160,10 +165,9 @@ const extractConversation = (conversationId: string) =>
     ),
   );
 
-const conversationsStep = Effect.fn("memory.backfill.conversations")(function* ({
-  payload,
-  state,
-}: PhaseStepOptions) {
+const conversationsStep = Effect.fn("memory.backfill.conversations")(function* (
+  payload: MemoryBackfillPayload,
+) {
   const db = yield* PrismaService;
 
   const conversations = yield* db.memberAgentConversation.findMany({
@@ -171,9 +175,9 @@ const conversationsStep = Effect.fn("memory.backfill.conversations")(function* (
       organizationId: payload.organizationId,
       deletedAt: null,
       messageCount: { gt: 1 },
-      ...lastMessagedBefore(state.cursor),
+      ...lastMessagedAfter(payload.cursor),
     },
-    orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
+    orderBy: [{ lastMessageAt: "asc" }, { id: "asc" }],
     take: BACKFILL_CONVERSATION_PAGE,
     select: { id: true, lastMessageAt: true },
   });
@@ -184,52 +188,36 @@ const conversationsStep = Effect.fn("memory.backfill.conversations")(function* (
   const progress = Array.reduce(
     attempts,
     {
-      ...state.progress,
-      conversations: state.progress.conversations + attempts.length - failures,
-      failed: state.progress.failed + failures,
+      ...payload.progress,
+      conversations: payload.progress.conversations + attempts.length - failures,
+      failed: payload.progress.failed + failures,
     },
-    (accumulated, { outcome }) => ({
+    (accumulated, { counters }) => ({
       ...accumulated,
-      added: accumulated.added + outcome.counters.added,
-      droppedInvalid: accumulated.droppedInvalid + outcome.counters.droppedInvalid,
-      skippedDuplicate: accumulated.skippedDuplicate + outcome.counters.skippedDuplicate,
-      superseded: accumulated.superseded + outcome.counters.superseded,
+      added: accumulated.added + counters.added,
+      droppedInvalid: accumulated.droppedInvalid + counters.droppedInvalid,
+      skippedDuplicate: accumulated.skippedDuplicate + counters.skippedDuplicate,
+      superseded: accumulated.superseded + counters.superseded,
     }),
   );
-  const tokensSpent = Array.reduce(
-    attempts,
-    state.tokensSpent,
-    (total, { outcome }) => total + Math.ceil(outcome.windowChars / BACKFILL_CHARS_PER_TOKEN),
-  );
-  const budgetExhausted = tokensSpent >= BACKFILL_INPUT_TOKEN_BUDGET;
-  const phaseComplete =
-    conversations.length < BACKFILL_CONVERSATION_PAGE ||
-    progress.conversations + progress.failed >= BACKFILL_MAX_CONVERSATIONS;
-  const stop = budgetExhausted || phaseComplete || (yield* outOfTime(progress));
 
   return {
-    budgetExhausted,
     cursor: cursorFrom(conversations.map(({ id, lastMessageAt }) => ({ at: lastMessageAt, id }))),
-    paging: !stop,
-    phaseComplete,
+    phaseComplete: conversations.length < BACKFILL_CONVERSATION_PAGE,
     progress,
-    tokensSpent,
   } satisfies PhaseState;
 });
 
-const postsStep = Effect.fn("memory.backfill.posts")(function* ({
-  payload,
-  state,
-}: PhaseStepOptions) {
+const postsStep = Effect.fn("memory.backfill.posts")(function* (payload: MemoryBackfillPayload) {
   const db = yield* PrismaService;
   const memoryScheduling = yield* MemoryScheduling;
 
   const posts = yield* db.teamMessageBoardPost.findMany({
     where: {
       team: { orgId: payload.organizationId },
-      ...createdBefore(state.cursor),
+      ...createdAfter(payload.cursor),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: BACKFILL_POST_PAGE,
     select: { id: true, createdAt: true },
   });
@@ -243,24 +231,18 @@ const postsStep = Effect.fn("memory.backfill.posts")(function* ({
     },
   );
 
-  const progress = { ...state.progress, posts: state.progress.posts + posts.length };
-  const phaseComplete = posts.length < BACKFILL_POST_PAGE || progress.posts >= BACKFILL_MAX_POSTS;
-  const stop = phaseComplete || (yield* outOfTime(progress));
-
   return {
-    ...state,
     cursor: cursorFrom(posts.map(({ createdAt, id }) => ({ at: createdAt, id }))),
-    paging: !stop,
-    phaseComplete,
-    progress,
+    phaseComplete: posts.length < BACKFILL_POST_PAGE,
+    progress: { ...payload.progress, posts: payload.progress.posts + posts.length },
   } satisfies PhaseState;
 });
 
-const runPhase = (options: PhaseStepOptions) =>
-  Match.value(options.payload.phase).pipe(
-    Match.when("decisions", () => decisionsStep(options)),
-    Match.when("conversations", () => conversationsStep(options)),
-    Match.when("posts", () => postsStep(options)),
+const runPhase = (payload: MemoryBackfillPayload) =>
+  Match.value(payload.phase).pipe(
+    Match.when("decisions", () => decisionsStep(payload)),
+    Match.when("conversations", () => conversationsStep(payload)),
+    Match.when("posts", () => postsStep(payload)),
     Match.exhaustive,
   );
 
@@ -275,12 +257,12 @@ const nextPhase = (payload: MemoryBackfillPayload) => {
 
 interface CompleteBackfillOptions {
   readonly payload: MemoryBackfillPayload;
-  readonly state: PhaseState;
+  readonly progress: MemoryBackfillProgressState;
 }
 
 const completeBackfill = Effect.fn("memory.backfill.complete")(function* ({
   payload,
-  state,
+  progress,
 }: CompleteBackfillOptions) {
   const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
@@ -307,19 +289,18 @@ const completeBackfill = Effect.fn("memory.backfill.complete")(function* ({
         .forSubject({ memberId: id, orgId: payload.organizationId, userId })
         .capture("agent_memory_backfill_completed", {
           $insert_id: `memory-backfill-${payload.runId}`,
-          added: state.progress.added,
+          added: progress.added,
           backfill_run_id: payload.runId,
-          budget_exhausted: state.budgetExhausted,
-          conversations_processed: state.progress.conversations,
-          decisions_mirrored: state.progress.decisions,
-          dropped_invalid: state.progress.droppedInvalid,
+          conversations_processed: progress.conversations,
+          decisions_mirrored: progress.decisions,
+          dropped_invalid: progress.droppedInvalid,
           dry_run: false,
-          duration_ms: finishedAt - state.progress.startedAtMs,
-          failed: state.progress.failed,
+          duration_ms: finishedAt - progress.startedAtMs,
+          failed: progress.failed,
           include_posts: payload.includePosts,
-          posts_processed: state.progress.posts,
-          skipped_duplicate: state.progress.skippedDuplicate,
-          superseded: state.progress.superseded,
+          posts_processed: progress.posts,
+          skipped_duplicate: progress.skippedDuplicate,
+          superseded: progress.superseded,
           target_workspace_id: payload.organizationId,
         }),
   });
@@ -330,46 +311,23 @@ export const runMemoryBackfill = Effect.fn("memory.backfill.run")(function* (
 ) {
   const memoryScheduling = yield* MemoryScheduling;
 
-  const initial: PhaseState = {
-    budgetExhausted: false,
-    cursor: payload.cursor,
-    paging: true,
-    phaseComplete: false,
-    progress: payload.progress,
-    tokensSpent: payload.tokensSpent,
-  };
-  const state = yield* Effect.iterate(initial, {
-    while: ({ paging }) => paging,
-    body: (current) => runPhase({ payload, state: current }),
-  });
+  const state = yield* runPhase(payload);
   const continuation = {
     includePosts: payload.includePosts,
     organizationId: payload.organizationId,
     progress: state.progress,
     runId: payload.runId,
-    tokensSpent: state.tokensSpent,
   };
-
-  if (state.budgetExhausted) return yield* completeBackfill({ payload, state });
 
   if (!state.phaseComplete)
     return yield* memoryScheduling.scheduleBackfill({
       ...continuation,
       cursor: state.cursor,
-      delayMs: MEMORY_BACKFILL_CONTINUATION_DELAY_MS,
       phase: payload.phase,
     });
 
-  const next = nextPhase(payload);
-
-  return yield* Option.match(next, {
-    onNone: () => completeBackfill({ payload, state }),
-    onSome: (phase) =>
-      memoryScheduling.scheduleBackfill({
-        ...continuation,
-        cursor: null,
-        delayMs: MEMORY_BACKFILL_CONTINUATION_DELAY_MS,
-        phase,
-      }),
+  return yield* Option.match(nextPhase(payload), {
+    onNone: () => completeBackfill({ payload, progress: state.progress }),
+    onSome: (phase) => memoryScheduling.scheduleBackfill({ ...continuation, cursor: null, phase }),
   });
 });

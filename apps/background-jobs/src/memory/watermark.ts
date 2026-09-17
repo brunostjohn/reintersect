@@ -4,9 +4,11 @@ import { createHash } from "node:crypto";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
+import { clip } from "#memory/transcript";
 
 export const MEMORY_WINDOW_MAX_EVENTS = 200;
 export const MEMORY_WINDOW_MAX_CHARS = 60_000;
+export const MEMORY_PRIOR_TAIL_EVENTS = 6;
 
 const WINDOW_HASH_LENGTH = 32;
 
@@ -143,6 +145,18 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
     take: MEMORY_WINDOW_MAX_EVENTS,
     select: MEMORY_EVENT_SELECT,
   });
+  const priorEvents = yield* Option.match(Option.fromNullable(after), {
+    onNone: () => Effect.succeed(Array.empty<MemoryConversationEvent>()),
+    onSome: (sortPath) =>
+      db.memberAgentConversationEvent
+        .findMany({
+          where: { conversationId, sortPath: { lte: sortPath } },
+          orderBy: [{ sortPath: "desc" }, { id: "desc" }],
+          take: MEMORY_PRIOR_TAIL_EVENTS,
+          select: MEMORY_EVENT_SELECT,
+        })
+        .pipe(Effect.map((rows) => Array.reverse(rows as ReadonlyArray<MemoryConversationEvent>))),
+  });
   const windowHash = memoryWindowHash(events);
   const rewound = after !== expectedSortPath;
   const unchanged =
@@ -156,6 +170,7 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
     atEventCap: events.length === MEMORY_WINDOW_MAX_EVENTS,
     events: events as ReadonlyArray<MemoryConversationEvent>,
     expectedSortPath,
+    priorEvents,
     readAt,
     unchanged,
     windowHash,
@@ -175,12 +190,14 @@ export const capMemoryWindow = <Entry extends { readonly text: string }>({
     entries,
     { chars: 0, kept: Array.empty<Entry>(), truncated: false },
     (accumulated, entry) => {
-      const chars = accumulated.chars + entry.text.length;
-      const fits = chars <= budgetChars || Array.isEmptyReadonlyArray(accumulated.kept);
+      const first = Array.isEmptyReadonlyArray(accumulated.kept);
+      const kept = first ? { ...entry, text: clip(entry.text, budgetChars) } : entry;
+      const chars = accumulated.chars + kept.text.length;
+      const fits = first || chars <= budgetChars;
 
       return accumulated.truncated || !fits
         ? { ...accumulated, truncated: true }
-        : { chars, kept: [...accumulated.kept, entry], truncated: false };
+        : { chars, kept: [...accumulated.kept, kept], truncated: false };
     },
   );
 

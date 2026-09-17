@@ -112,7 +112,7 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   const finishedAt = yield* Clock.currentTimeMillis;
   const counters = {
     added: recorded.added.length,
-    blockedByForget: recorded.blockedByForget + dropped.blockedByForget,
+    blockedByForget: recorded.blockedByForget + dropped.blockedByForget + near.nearForgotten,
     droppedInvalid: dropped.invalid,
     droppedSecret: dropped.secret + recorded.droppedSecret,
     skippedDuplicate: recorded.skippedDuplicate + dropped.duplicate + near.nearSkipped,

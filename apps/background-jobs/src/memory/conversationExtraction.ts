@@ -1,6 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import type { MemoryRouteResolution } from "#memory/route";
-import type { MemoryConversationOwner, MemoryConversationRouting } from "#memory/types";
+import type {
+  MemoryConversationOwner,
+  MemoryConversationRouting,
+  RenderedMemoryEntry,
+} from "#memory/types";
 import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
@@ -12,7 +16,7 @@ import { localDateFor, memberTimeZones, timeZoneLookup } from "#memory/observedO
 import { OPENROUTER_ROUTE, resolveConversationMemoryRoute } from "#memory/route";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { MEMORY_CONVERSATION_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
-import { renderMemoryTranscript } from "#memory/transcript";
+import { clip, PRIOR_MESSAGE_MAX_CHARS, renderMemoryTranscript } from "#memory/transcript";
 import { capMemoryWindow, loadMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 import { isPrivateConversation } from "#services/conversationPrivacy";
 
@@ -30,7 +34,7 @@ export interface MemoryExtractionCounters {
 
 export interface MemoryExtractionOutcome {
   readonly counters: MemoryExtractionCounters;
-  readonly windowChars: number;
+  readonly eventsRemain: boolean;
 }
 
 export const NOTHING_EXTRACTED: MemoryExtractionOutcome = {
@@ -42,7 +46,7 @@ export const NOTHING_EXTRACTED: MemoryExtractionOutcome = {
     skippedDuplicate: 0,
     superseded: 0,
   },
-  windowChars: 0,
+  eventsRemain: false,
 };
 
 const CONVERSATION_SELECT = {
@@ -89,7 +93,10 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
   const zones = yield* memberTimeZones({
     memberIds: [
       owner.memberId,
-      ...Array.map(window.events, (event) => event.userMessage?.authorId ?? null),
+      ...Array.map(
+        [...window.priorEvents, ...window.events],
+        (event) => event.userMessage?.authorId ?? null,
+      ),
     ],
     organizationId: owner.orgId,
   });
@@ -101,6 +108,23 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
     sensitiveValues,
     timeZoneFor,
   });
+  const priorEntries = yield* renderMemoryTranscript({
+    chat: conversation,
+    events: window.priorEvents,
+    sensitiveValues,
+    timeZoneFor,
+  }).pipe(
+    Effect.map((tail) =>
+      Array.map(
+        tail,
+        (entry): RenderedMemoryEntry => ({
+          ...entry,
+          placement: "prior",
+          text: clip(entry.text, PRIOR_MESSAGE_MAX_CHARS),
+        }),
+      ),
+    ),
+  );
   const hasPerson = Array.some(rendered, ({ role }) => role === "person");
 
   if (Array.isEmptyReadonlyArray(rendered)) return NOTHING_EXTRACTED;
@@ -128,6 +152,7 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
     entries,
     events,
     owner,
+    priorEntries,
     sensitiveValues,
   });
 
@@ -175,16 +200,9 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
       conversationId: conversation.id,
       delayMs: IMMEDIATE_RESCHEDULE_MS,
     })
-    .pipe(Effect.when(() => eventsRemain));
+    .pipe(Effect.when(() => eventsRemain && routing === "member_subscription"));
 
-  return {
-    counters,
-    windowChars: pipe(
-      entries,
-      Array.map(({ text }) => text.length),
-      Array.reduce(0, (total, chars) => total + chars),
-    ),
-  };
+  return { counters, eventsRemain };
 });
 
 export interface ExtractConversationMemoriesOptions {

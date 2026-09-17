@@ -269,7 +269,7 @@ describe("decodeMemoryExtraction", () => {
           },
         ],
         extractionVersion: EXTRACTION_PROMPT_VERSION,
-        recordedAt: NOW,
+        recordedAt: new Date("2026-09-12"),
       },
     });
     expect(result.operations[1]).toMatchObject({

@@ -104,7 +104,8 @@ export interface MemoryDedupFact {
 export type MemoryNearDuplicateOutcome =
   | { readonly kind: "none" }
   | { readonly kind: "skip"; readonly existingId: string }
-  | { readonly kind: "supersede"; readonly existingId: string };
+  | { readonly kind: "supersede"; readonly existingId: string }
+  | { readonly kind: "forgotten"; readonly existingId: string };
 
 export interface MemoryNearDuplicateResult {
   readonly factIndex: number;

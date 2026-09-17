@@ -629,15 +629,21 @@ fast back-and-forth extracts once when the exchange settles instead of once per 
   re-read; if provenance points at events that no longer exist, `retractSourceEvents` tombstones the
   facts that cited them;
 - reads events after the cursor in transcript order, capped at 200 events and 60k characters, and
-  short-circuits on an unchanged window hash;
+  short-circuits on an unchanged window hash. A lone entry larger than the window is clipped to it
+  rather than sent whole, so one pasted document cannot wedge the cursor. The six events before the
+  cursor ride along as clipped `priorMessages`, which the model may use to resolve references in
+  the new window but never extracts from;
 - renders the window, redacts with the owner's sensitive values, neutralizes the metadata sentinel,
   and drops `context` messages (system events, the execute brief, compaction summaries) from what
   may be cited;
 - runs one `generateObject` call, decodes, repairs at most once, runs the near-duplicate pass, which
   asks the index once per new fact with keywords alone and either drops a repeat of a fact the scope
-  already holds or turns it into a supersede when the new wording is more specific, records, then
-  advances the cursor with a compare-and-set. A truncated window advances to the last kept event and reschedules
-  immediately, so a long backlog drains in bounded passes.
+  already holds, drops any wording of a fact the person asked to forget, or turns it into a
+  supersede when the new wording is more specific, records, then advances the cursor with a
+  compare-and-set. Every memory is dated by the newest message it cites, not by the clock, and the
+  store skips older evidence that would supersede or revive a fact recorded after it, so replaying
+  history can only add to what is known. A truncated window advances to the last kept event and
+  reschedules immediately, so a long backlog drains in bounded passes.
 
 A lost cursor CAS logs and stops rather than retrying, because losing it means another run already
 covered the window.
@@ -748,10 +754,10 @@ family that produced the invalid wire and a member is not charged twice after an
 then OpenRouter, then the deterministic summary.
 
 Backfill, post extraction, the Decisions mirror, circle, workspace, and repository profiles, and the
-eval judge stay on OpenRouter. Backfill passes `routing: "openrouter"` explicitly, so 200
-conversations at concurrency 2 never spend a member's quota, and a backfilled conversation that hits
-the window cap reschedules through the normal job, whose continuation does route to the subscription.
-Posts and the non-member profile scopes have no single member to bill.
+eval judge stay on OpenRouter. Backfill passes `routing: "openrouter"` explicitly and drains every
+window of a long conversation itself before moving on, so a backfill never spends a member's quota;
+only the live job's own continuation routes to the subscription. Posts and the non-member profile
+scopes have no single member to bill.
 
 #### Repository evidence and its four redaction layers
 
@@ -812,7 +818,8 @@ because the backend evaluates no flags, and the job handler's own check is what 
 
 **Consolidation.** `consolidate-agent-memory {}` runs nightly at 22:45 over every workspace that
 holds a memory, one workspace at a time, behind the same `agent-memory` flag. It skips a workspace
-where nothing was recorded or superseded since the `consolidatedAt` on its workspace profile row, so
+where no memory row was written, updated, or superseded since the `consolidatedAt` on its workspace
+profile row, judged by `updatedAt` because a backfilled row's `createdAt` is its evidence date, so
 an idle workspace costs one query. For each scope that did move it groups the newest current rows by
 token overlap, sends at most 200 groups in batches of ten to OpenRouter Luna for a merge or keep
 verdict, and writes each merge as one canonical row that supersedes its group and inherits every
@@ -822,10 +829,11 @@ per night), and the pass reports `agent_memory_consolidated` with its counters, 
 `skipped_reason`. See [Nightly consolidation](/packages/agent-memory#nightly-consolidation).
 
 **Backfill.** `BackfillAgentMemory { organizationId, includePosts, dryRun }` is a Retool RPC that
-enqueues a phased, self-re-enqueuing job: decisions, then conversations newest first, then posts when
-the caller asked for them. It is bounded by 200 conversations, 300 posts, a token budget, and a 30 minute
-runtime, and each conversation still takes its own mutex and cursor, so a backfill and live
-extraction cannot double-write.
+enqueues a phased, self-re-enqueuing job: decisions, then conversations oldest first, then posts when
+the caller asked for them. Each job handles one page (100 decisions, 25 conversations at concurrency
+2, or 50 posts) and re-enqueues the next page with its keyset cursor, so a worker restart redoes at
+most one page and nothing caps how far a run walks. Each conversation still takes its own mutex and
+cursor, so a backfill and live extraction cannot double-write.
 
 #### Prompt republish and the kill switch
 

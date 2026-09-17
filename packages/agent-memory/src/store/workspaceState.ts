@@ -54,7 +54,7 @@ export const memoriesChangedSince = Effect.fn("agentMemory.memoriesChangedSince"
     .findFirst({
       where: {
         organizationId,
-        OR: [{ createdAt: { gt: since } }, { supersededAt: { gt: since } }],
+        OR: [{ updatedAt: { gt: since } }, { supersededAt: { gt: since } }],
       },
       select: { id: true },
     })

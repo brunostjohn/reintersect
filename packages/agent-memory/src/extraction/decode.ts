@@ -38,6 +38,16 @@ import {
 } from "./resolve";
 import { capCoreSalience, resolveSalience } from "./salience";
 
+const newestObservedAt = (provenance: MemoryWrite["provenance"], fallback: Date) =>
+  pipe(
+    provenance,
+    Array.map(({ observedAt }) => observedAt.getTime()),
+    Array.match({
+      onEmpty: () => fallback,
+      onNonEmpty: (times) => new Date(Math.max(...times)),
+    }),
+  );
+
 interface MemoryCandidate {
   readonly index: number;
   readonly scopeKey: string;
@@ -174,7 +184,7 @@ const decodeMemoryItem = ({
     entities: graph.entities,
     relations: graph.relations,
     extractionVersion: EXTRACTION_PROMPT_VERSION,
-    recordedAt: now,
+    recordedAt: newestObservedAt(evidence.value.provenance, now),
   };
 
   return {

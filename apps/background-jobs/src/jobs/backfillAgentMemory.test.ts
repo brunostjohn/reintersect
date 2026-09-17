@@ -15,6 +15,7 @@ import {
 import { Clock, type Context, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { BackfillAgentMemory } from "#jobs/backfillAgentMemory";
+import { BACKFILL_POST_PAGE } from "#memory/backfill";
 import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
@@ -36,8 +37,8 @@ vi.mock("#memory/conversationExtraction", async () => {
   };
 
   return {
-    NOTHING_EXTRACTED: { counters, windowChars: 0 },
-    extractConversationMemoriesOnce: () => EffectRuntime.succeed({ counters, windowChars: 1200 }),
+    NOTHING_EXTRACTED: { counters, eventsRemain: false },
+    extractConversationMemoriesOnce: () => EffectRuntime.succeed({ counters, eventsRemain: false }),
   };
 });
 
@@ -149,7 +150,6 @@ const payloadFor = Effect.fn("test.backfillJobPayload")(function* (
       superseded: 0,
     },
     runId: RUN_ID,
-    tokensSpent: 0,
   };
 });
 
@@ -175,7 +175,7 @@ describe("BackfillAgentMemory", () => {
   );
 
   it.effect(
-    "queues circle conversation extraction during the posts phase",
+    "queues one page of circle conversation extraction during the posts phase",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -188,8 +188,8 @@ describe("BackfillAgentMemory", () => {
 
         yield* BackfillAgentMemory.run(yield* payloadFor("posts"), Option.none());
 
-        expect(scheduled.posts).toHaveLength(postCount);
-        expect(scheduled.backfills).toEqual([]);
+        expect(scheduled.posts).toHaveLength(Math.min(postCount, BACKFILL_POST_PAGE));
+        expect(scheduled.backfills).toHaveLength(postCount > BACKFILL_POST_PAGE ? 1 : 0);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -128,7 +128,7 @@ describe("buildNearDuplicateQueries", () => {
     expect(queries[0]?.rankingScoreThreshold).toBe(MEMORY_NEAR_DUPLICATE_RANKING_SCORE_THRESHOLD);
     expect(queries[0]?.hybrid).toBeUndefined();
     expect(String(queries[0]?.filter)).toBe(
-      `orgId = "${ORGANIZATION_ID}" AND scopeKey = "member:mem_41" AND status = "current"`,
+      `orgId = "${ORGANIZATION_ID}" AND scopeKey = "member:mem_41" AND status IN ["current", "forgotten"]`,
     );
   });
 

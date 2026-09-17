@@ -106,6 +106,22 @@ describe("applyNearDuplicates", () => {
     ),
   );
 
+  it.effect("drops an add that restates a forgotten fact and counts it", () =>
+    Effect.gen(function* () {
+      const operations = [add("Bruno St John is moving flat this month")];
+
+      const applied = yield* applyNearDuplicates({ operations, organizationId: ORGANIZATION_ID });
+
+      expect(applied.nearForgotten).toBe(1);
+      expect(applied.nearSkipped).toBe(0);
+      expect(applied.operations).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(
+        answering([{ factIndex: 0, outcome: { kind: "forgotten", existingId: EXISTING_ID } }]),
+      ),
+    ),
+  );
+
   it.effect("never searches when the run produced no add", () =>
     Effect.gen(function* () {
       const operations = [supersede("Devin Park owns the billing service", "billing-owner")];

@@ -24,6 +24,7 @@ export interface ConversationMemorySourceOptions {
   readonly entries: ReadonlyArray<RenderedMemoryEntry>;
   readonly events: ReadonlyArray<MemoryConversationEvent>;
   readonly owner: MemoryConversationOwner;
+  readonly priorEntries: ReadonlyArray<RenderedMemoryEntry>;
   readonly sensitiveValues: ReadonlyArray<string>;
 }
 
@@ -58,6 +59,7 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
   entries,
   events,
   owner,
+  priorEntries,
   sensitiveValues,
 }: ConversationMemorySourceOptions) {
   const agentMemory = yield* AgentMemory;
@@ -95,7 +97,7 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
     sensitiveValues,
   });
   const { messageIds, newMessages, priorMessages } = assignMemoryMessageHandles({
-    entries,
+    entries: [...priorEntries, ...entries],
     evidence,
     handleByMemberId: scopeInputs.handleByMemberId,
   });

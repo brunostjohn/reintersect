@@ -97,7 +97,6 @@ const prepareOperation = ({
       validUntil: memory.validUntil,
       extractionVersion: memory.extractionVersion ?? extractionVersion,
       createdAt: memory.recordedAt,
-      updatedAt: memory.recordedAt,
     },
     scopeKey: key,
   };
@@ -105,16 +104,20 @@ const prepareOperation = ({
 
 const existingRowOutcome = (
   rows: ReadonlyArray<{ readonly forgottenAt: Date | null; readonly supersededAt: Date | null }>,
+  recordedAt: Date,
 ) => {
   if (rows.some(({ forgottenAt }) => forgottenAt !== null)) return "blockedByForget" as const;
+  if (rows.some(({ forgottenAt, supersededAt }) => forgottenAt === null && supersededAt === null))
+    return "skippedDuplicate" as const;
 
-  return rows.some(({ forgottenAt, supersededAt }) => forgottenAt === null && supersededAt === null)
-    ? ("skippedDuplicate" as const)
+  return rows.some(({ supersededAt }) => supersededAt !== null && supersededAt > recordedAt)
+    ? ("skippedStale" as const)
     : ("recorded" as const);
 };
 
 const tipOutcome = (prepared: PreparedOperation, tip: SupersedeChainRow) => {
   if (tip.forgottenAt !== null) return "blockedByForget" as const;
+  if (tip.createdAt > prepared.operation.memory.recordedAt) return "skippedStale" as const;
 
   return tip.contentHash === prepared.contentHash
     ? ("skippedDuplicate" as const)
@@ -157,6 +160,7 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
         existing.filter(
           (row) => row.scopeKey === entry.scopeKey && row.contentHash === entry.contentHash,
         ),
+        entry.operation.memory.recordedAt,
       ),
     })),
   );
@@ -336,6 +340,10 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
     ),
   );
 
+  const skippedStale = written.outcomes.filter((outcome) => outcome === "skippedStale").length;
+
+  yield* Effect.annotateCurrentSpan({ "memory.record.skipped_stale": skippedStale });
+
   const addedRows = yield* db.agentMemory.findMany({
     where: { id: { in: written.addedIds } },
     select: {
@@ -350,7 +358,8 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
     superseded: written.superseded,
     skippedDuplicate:
       written.outcomes.filter((outcome) => outcome === "skippedDuplicate").length +
-      written.skippedByInsert,
+      written.skippedByInsert +
+      skippedStale,
     blockedByForget: written.outcomes.filter((outcome) => outcome === "blockedByForget").length,
     droppedSecret,
     supersedeRaced: written.supersedeRaced,

@@ -8,6 +8,7 @@ import { Array, Effect, Exit, Layer, TestClock } from "effect";
 import {
   capMemoryWindow,
   loadMemoryWindow,
+  MEMORY_PRIOR_TAIL_EVENTS,
   MEMORY_WINDOW_MAX_EVENTS,
   memoryWindowHash,
 } from "#memory/watermark";
@@ -154,6 +155,36 @@ describe("loadMemoryWindow", () => {
       expect(window.expectedSortPath).toBe("a1");
       expect(window.unchanged).toBe(false);
       expect(window.atEventCap).toBe(false);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("carries the events before the cursor as the prior tail", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]);
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a7" });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a8"]);
+      expect(window.priorEvents).toHaveLength(MEMORY_PRIOR_TAIL_EVENTS);
+      expect(window.priorEvents.map(({ sortPath }) => sortPath)).toEqual([
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "a7",
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("has no prior tail before the first extraction", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(["a1", "a2"]);
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.priorEvents).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -330,13 +361,15 @@ describe("capMemoryWindow", () => {
     });
 
     expect(capped.entries).toHaveLength(2);
+    expect(capped.entries.map(({ text }) => text)).toEqual(["12345", "12345"]);
     expect(capped.truncated).toBe(false);
   });
 
-  it("always keeps one entry so the cursor can advance", () => {
-    const capped = capMemoryWindow({ budgetChars: 1, entries: [entry("a1", "12345")] });
+  it("clips a lone oversize entry to the budget so the cursor can advance", () => {
+    const capped = capMemoryWindow({ budgetChars: 3, entries: [entry("a1", "12345")] });
 
     expect(capped.entries).toHaveLength(1);
+    expect(capped.entries[0]?.text).toBe("123 [truncated]");
     expect(capped.truncated).toBe(false);
   });
 });

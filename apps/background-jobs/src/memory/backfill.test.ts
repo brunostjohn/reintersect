@@ -1,3 +1,4 @@
+import type { MemoryBackfillPayload } from "#memory/backfill";
 import type { ExtractConversationMemoriesOptions } from "#memory/conversationExtraction";
 import type { ScheduleBackfillOptions } from "#memory/scheduling";
 import { OpenRouterClient } from "@effect/ai-openrouter";
@@ -8,22 +9,28 @@ import { PrismaService } from "@reintersect/database";
 import { AiObservabilityDisabled, RedisClientService } from "@reintersect/effect/services";
 import { PosthogTest, UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Clock, type Context, Duration, Effect, Exit, Layer } from "effect";
+import { Array, Clock, type Context, Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { BACKFILL_CONVERSATION_PAGE, runMemoryBackfill } from "#memory/backfill";
+import {
+  BACKFILL_CONVERSATION_PAGE,
+  BACKFILL_POST_PAGE,
+  runMemoryBackfill,
+} from "#memory/backfill";
 import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const RUN_ID = "backfill-run-1";
+const LONG_CONVERSATION_ID = "backfill-conversation-1";
+const SEEDED_BASE_MS = Date.UTC(2020, 0, 1);
 
 const extraction = vi.hoisted(() => ({
   calls: [] as string[],
   dieOnFirst: false,
   failFirst: false,
   routings: [] as string[],
-  windowChars: 400,
+  windowsLeft: new Map<string, number>(),
 }));
 
 vi.mock("#memory/conversationExtraction", async () => {
@@ -38,7 +45,7 @@ vi.mock("#memory/conversationExtraction", async () => {
   };
 
   return {
-    NOTHING_EXTRACTED: { counters, windowChars: 0 },
+    NOTHING_EXTRACTED: { counters, eventsRemain: false },
     extractConversationMemoriesOnce: ({
       conversationId,
       routing,
@@ -58,9 +65,13 @@ vi.mock("#memory/conversationExtraction", async () => {
             message: "The memory model refused the window.",
           });
 
+        const left = extraction.windowsLeft.get(conversationId) ?? 0;
+
+        extraction.windowsLeft.set(conversationId, Math.max(left - 1, 0));
+
         return EffectRuntime.succeed({
           counters: { ...counters, added: 1, superseded: 1 },
-          windowChars: extraction.windowChars,
+          eventsRemain: left > 0,
         });
       }),
   };
@@ -118,7 +129,7 @@ const resetRecorders = Effect.sync(() => {
   extraction.dieOnFirst = false;
   extraction.failFirst = false;
   extraction.routings.length = 0;
-  extraction.windowChars = 400;
+  extraction.windowsLeft.clear();
   scheduled.backfills.length = 0;
   scheduled.mirrors.length = 0;
   scheduled.posts.length = 0;
@@ -128,7 +139,6 @@ const resetRecorders = Effect.sync(() => {
 const payload = Effect.fn("test.backfillPayload")(function* (overrides: {
   readonly includePosts?: boolean;
   readonly phase: "decisions" | "conversations" | "posts";
-  readonly startedAtMs?: number;
 }) {
   const now = yield* Clock.currentTimeMillis;
 
@@ -145,11 +155,10 @@ const payload = Effect.fn("test.backfillPayload")(function* (overrides: {
       failed: 0,
       posts: 0,
       skippedDuplicate: 0,
-      startedAtMs: overrides.startedAtMs ?? now,
+      startedAtMs: now,
       superseded: 0,
     },
     runId: RUN_ID,
-    tokensSpent: 0,
   };
 });
 
@@ -162,10 +171,49 @@ const seedConversations = Effect.fn("test.seedConversations")(function* (count: 
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       messageCount: 2,
-      lastMessageAt: new Date(Date.now() + index * 1000),
+      lastMessageAt: new Date(SEEDED_BASE_MS + index * 1000),
       title: `Backfill conversation ${index}`,
     })),
   });
+});
+
+const continuationOf = (
+  previous: MemoryBackfillPayload,
+  options: ScheduleBackfillOptions,
+): MemoryBackfillPayload => ({
+  cursor: options.cursor ?? null,
+  includePosts: options.includePosts,
+  organizationId: options.organizationId,
+  phase: options.phase ?? "decisions",
+  progress: options.progress ?? previous.progress,
+  runId: options.runId,
+});
+
+const runPhaseToCompletion = Effect.fn("test.runPhaseToCompletion")(function* (
+  initial: MemoryBackfillPayload,
+) {
+  const drained = yield* Effect.iterate(
+    { next: Option.some(initial), pages: 0 },
+    {
+      while: ({ next }) => Option.exists(next, ({ phase }) => phase === initial.phase),
+      body: ({ next, pages }) =>
+        Effect.gen(function* () {
+          const current = Option.getOrThrow(next);
+          const before = scheduled.backfills.length;
+
+          yield* runMemoryBackfill(current);
+
+          return {
+            next: Option.map(Array.get(scheduled.backfills, before), (options) =>
+              continuationOf(current, options),
+            ),
+            pages: pages + 1,
+          };
+        }),
+    },
+  );
+
+  return drained.pages;
 });
 
 describe("runMemoryBackfill", () => {
@@ -208,7 +256,6 @@ describe("runMemoryBackfill", () => {
         expect(completed?.properties).toMatchObject({
           added: extraction.calls.length,
           backfill_run_id: RUN_ID,
-          budget_exhausted: false,
           conversations_processed: extraction.calls.length,
           include_posts: false,
           posts_processed: 0,
@@ -230,6 +277,32 @@ describe("runMemoryBackfill", () => {
 
         expect(extraction.routings.length).toBeGreaterThan(0);
         expect(Array.dedupe(extraction.routings)).toEqual(["openrouter"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "drains every window of a long conversation before moving on",
+    () =>
+      Effect.gen(function* () {
+        const posthog = yield* PosthogTest;
+
+        yield* resetRecorders;
+        yield* seedConversations(3);
+
+        extraction.windowsLeft.set(LONG_CONVERSATION_ID, 2);
+
+        yield* runMemoryBackfill(yield* payload({ phase: "conversations" }));
+
+        const events = yield* posthog.getCapturedEvents;
+        const completed = events.find(({ event }) => event === "agent_memory_backfill_completed");
+        const windows = Array.filter(extraction.calls, (id) => id === LONG_CONVERSATION_ID);
+
+        expect(windows).toHaveLength(3);
+        expect(completed?.properties).toMatchObject({
+          added: extraction.calls.length,
+          conversations_processed: extraction.calls.length - 2,
+        });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -294,55 +367,30 @@ describe("runMemoryBackfill", () => {
   );
 
   it.effect(
-    "re-enqueues the same phase with a cursor when the run is out of time",
+    "re-enqueues the next page with a cursor after a full page",
     () =>
       Effect.gen(function* () {
-        const started = yield* Clock.currentTimeMillis;
-
         yield* resetRecorders;
         yield* seedConversations(BACKFILL_CONVERSATION_PAGE);
 
-        yield* runMemoryBackfill(
-          yield* payload({
-            phase: "conversations",
-            startedAtMs: started - Duration.toMillis(Duration.minutes(31)),
-          }),
-        );
+        yield* runMemoryBackfill(yield* payload({ phase: "conversations" }));
 
         expect(extraction.calls).toHaveLength(BACKFILL_CONVERSATION_PAGE);
+        expect(scheduled.profiles).toEqual([]);
         expect(scheduled.backfills).toHaveLength(1);
         expect(scheduled.backfills[0]).toMatchObject({
-          delayMs: 60_000,
           phase: "conversations",
-          tokensSpent: BACKFILL_CONVERSATION_PAGE * 100,
+          progress: { conversations: BACKFILL_CONVERSATION_PAGE, failed: 0 },
+          runId: RUN_ID,
         });
         expect(scheduled.backfills[0]?.cursor).not.toBeNull();
+        expect(scheduled.backfills[0]?.delayMs).toBeUndefined();
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 
   it.effect(
-    "stops the run once the input token budget is spent",
-    () =>
-      Effect.gen(function* () {
-        const posthog = yield* PosthogTest;
-
-        yield* resetRecorders;
-        extraction.windowChars = 20_000_000;
-
-        yield* runMemoryBackfill(yield* payload({ includePosts: true, phase: "conversations" }));
-
-        const events = yield* posthog.getCapturedEvents;
-        const completed = events.find(({ event }) => event === "agent_memory_backfill_completed");
-
-        expect(scheduled.backfills).toEqual([]);
-        expect(completed?.properties).toMatchObject({ budget_exhausted: true });
-      }).pipe(Effect.provide(testLayer)),
-    { timeout: 60_000 },
-  );
-
-  it.effect(
-    "schedules post extraction for every circle conversation in the workspace",
+    "schedules post extraction for every circle conversation across pages",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -352,11 +400,15 @@ describe("runMemoryBackfill", () => {
         const postCount = yield* db.teamMessageBoardPost.count({
           where: { team: { orgId: REINTERSECT_ORG_ID } },
         });
+        const pages = yield* runPhaseToCompletion(
+          yield* payload({ includePosts: true, phase: "posts" }),
+        );
 
-        yield* runMemoryBackfill(yield* payload({ includePosts: true, phase: "posts" }));
-
-        expect(scheduled.posts.length).toBe(postCount);
-        expect(scheduled.backfills).toEqual([]);
+        expect(pages).toBe(Math.max(1, Math.ceil(postCount / BACKFILL_POST_PAGE)));
+        expect(scheduled.backfills).toHaveLength(pages - 1);
+        expect(scheduled.posts).toHaveLength(postCount);
+        expect(Array.dedupe(scheduled.posts)).toHaveLength(postCount);
+        expect(scheduled.profiles).toEqual([`workspace:${REINTERSECT_ORG_ID}`]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
