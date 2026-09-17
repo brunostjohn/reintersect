@@ -38,6 +38,31 @@ describe("AgentMarkdown links", () => {
   });
 });
 
+describe("AgentMarkdown tables", () => {
+  it("keeps generated table columns readable inside a horizontal scroller", async () => {
+    render(Harness, {
+      content:
+        "| Owner | Status | Context | Next step |\n| --- | --- | --- | --- |\n| Product | In progress | A long explanation that should wrap without collapsing into a narrow column. | Review the implementation and confirm the result. |",
+    });
+
+    const table = await screen.findByRole("table");
+    const scroller = table.closest("[data-streamdown-table]");
+    const cells = await screen.findAllByRole("cell");
+
+    expect(scroller?.classList).toContain("max-w-full");
+    expect(scroller?.classList).toContain("overflow-x-auto");
+    expect(table.classList).toContain("min-w-full");
+    expect(table.classList).toContain("w-max");
+    expect(cells).not.toHaveLength(0);
+
+    for (const cell of cells) {
+      expect(cell.classList).toContain("min-w-[12rem]");
+      expect(cell.classList).toContain("max-w-[32rem]");
+      expect(cell.classList).not.toContain("min-w-0");
+    }
+  });
+});
+
 describe("AgentMarkdown incomplete-markdown repair", () => {
   it("does not append a math dollar for runes inside inline code in a table", async () => {
     render(Harness, {
