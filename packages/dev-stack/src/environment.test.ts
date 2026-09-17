@@ -32,6 +32,56 @@ describe("stack environment", () => {
     expect(environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
       `.${lease.slug}.reintersect.local`,
     );
+    expect(environment).not.toHaveProperty("VITE_STACK_BACKEND_URL");
+  });
+
+  it("gates sandbox previews to exact public hosts and same-origin service proxies", () => {
+    const dashboard = "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com";
+    const backend = "https://20200-backend-reintersect-abcdef.previews.reintersect.com";
+    const environment = createStackEnvironment(lease, {
+      STACK_PUBLIC_BACKEND_URL: backend,
+      STACK_PUBLIC_DASHBOARD_URL: dashboard,
+      STACK_PUBLIC_ZERO_URL: "https://20213-zero-reintersect-abcdef.previews.reintersect.com",
+    });
+
+    expect(environment.DASHBOARD_URL).toBe(dashboard);
+    expect(environment.BACKEND_URL).toBe(backend);
+    expect(environment.STACK_BACKEND_URL).toBe(backend);
+    expect(environment.STACK_ZERO_URL).toBe(`${dashboard}/__zero`);
+    expect(environment.ZERO_CACHE_URL).toBe("http://127.0.0.1:20213");
+    expect(environment.PORTLESS_LAN).toBe("0");
+    expect(environment.VITE_SANDBOX_PREVIEW).toBe("true");
+    expect(environment.VITE_STACK_BACKEND_URL).toBe(`${dashboard}/__api`);
+    expect(environment.VITE_STACK_DASHBOARD_URL).toBe(dashboard);
+    expect(environment.VITE_STACK_MEILISEARCH_URL).toBe(`${dashboard}/__search`);
+    expect(environment.VITE_STACK_ZERO_URL).toBe(`${dashboard}/__zero`);
+    expect(environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(".previews.reintersect.com");
+  });
+
+  it.each([
+    {
+      STACK_PUBLIC_BACKEND_URL: "https://20200-backend-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_DASHBOARD_URL:
+        "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com",
+    },
+    {
+      STACK_PUBLIC_BACKEND_URL: "https://20200-backend-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_DASHBOARD_URL:
+        "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com.attacker.example",
+      STACK_PUBLIC_ZERO_URL: "https://20213-zero-reintersect-abcdef.previews.reintersect.com",
+    },
+    {
+      STACK_PUBLIC_BACKEND_URL: "https://20200-backend-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_DASHBOARD_URL:
+        "http://20202-dashboard-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_ZERO_URL: "https://20213-zero-reintersect-abcdef.previews.reintersect.com",
+    },
+  ])("keeps local defaults for incomplete or unapproved public previews", (inherited) => {
+    const environment = createStackEnvironment(lease, inherited);
+
+    expect(environment.DASHBOARD_URL).toBe(lease.urls.dashboard);
+    expect(environment.BACKEND_URL).toBe(lease.urls.api);
+    expect(environment).not.toHaveProperty("VITE_STACK_BACKEND_URL");
   });
 
   it("adds Prisma's consent only to isolated database commands", () => {

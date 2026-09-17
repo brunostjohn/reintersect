@@ -95,7 +95,10 @@ export const CorsMiddleware = HttpLayerRouter.middleware(
         const publicPath =
           isPublicApiPath(request.url) || isMcpPath(request.url) || isMcpAuthPath(request.url);
 
-        if (!publicPath && isPlatformPreviewOrigin(request.headers.origin)) {
+        const { origin } = request.headers;
+        const isAllowedSandboxDashboard = dev && devAllowedOrigin(origin);
+
+        if (!publicPath && isPlatformPreviewOrigin(origin) && !isAllowedSandboxDashboard) {
           return Effect.succeed(
             HttpServerResponse.empty({ status: 403, headers: { "cache-control": "no-store" } }),
           );

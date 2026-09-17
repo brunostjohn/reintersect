@@ -46,6 +46,52 @@ first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry
 The optional profiles are `connect`, `landing`, `desktop`,
 `mobile`, and `observability`.
 
+### Public sandbox development stacks
+
+A coding sandbox may expose the dashboard, backend, and Zero listeners through three reserved
+`*.previews.reintersect.com` URLs. Prepare the stack first so the controller assigns its ports,
+reserve one URL per listener, then run the watcher in the foreground command that owns those
+previews. Universal Auth must stay in command scope; never write its token or client credentials to
+a file.
+
+```sh
+export INFISICAL_PROJECT_ID="$(node -e '
+  process.stdout.write(
+    JSON.parse(require("node:fs").readFileSync("apps/backend/.infisical.json", "utf8"))
+      .workspaceId,
+  );
+')"
+export INFISICAL_TOKEN="$(pnpm infisical login \
+  --method=universal-auth \
+  --client-id="$INFISICAL_CLIENT_ID" \
+  --client-secret="$INFISICAL_CLIENT_SECRET" \
+  --silent \
+  --plain)"
+
+STACK_PUBLIC_DASHBOARD_URL="https://<dashboard>.previews.reintersect.com" \
+STACK_PUBLIC_BACKEND_URL="https://<backend>.previews.reintersect.com" \
+STACK_PUBLIC_ZERO_URL="https://<zero>.previews.reintersect.com" \
+pnpm stack dev
+```
+
+This mode activates only when all three values are exact HTTPS hosts directly beneath
+`previews.reintersect.com`, with no custom port or path. Incomplete values, lookalike domains, and
+ordinary local development keep the existing worktree-scoped Portless URLs. Turbo forwards these
+variables only to the `dev` task; staging and production builds do not receive the sandbox flag.
+
+The dashboard uses its own `/__api`, `/__zero`, and `/__search` Vite proxies in this mode. Browser
+requests therefore remain same-origin and Better Auth keeps host-only cookies. Local development,
+including sandboxes, uses the `reintersect-localdev` Better Auth cookie prefix so a production cookie
+scoped to `reintersect.com` cannot collide with the local session. The direct backend and Zero
+previews remain available for health and protocol inspection, but the app does not broaden cookie
+scope to the shared preview parent domain. This is required because the preview gateway rejects
+parent-domain `Set-Cookie` responses.
+
+Better Auth cookie names use stable environment namespaces: `reintersect` in production,
+`reintersect-staging` in staging, and `reintersect-localdev` in local development and coding
+sandboxes. Deploying these namespaces intentionally abandons the previous default `better-auth`
+cookies, so existing production and staging sessions must authenticate once after the change.
+
 Only `pnpm stack destroy`, `pnpm stack reset`, applied GC, and applied `destroy --all` destroy stack
 resources. `destroy` and `reset` remove only the current worktree's aliases, exact Compose projects,
 volumes, and verified tmux session; `destroy` also releases the lease, while `reset` retains it so the slot,

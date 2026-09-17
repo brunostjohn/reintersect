@@ -24,46 +24,90 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_OTLP_HTTP_PORT`]: String(ports.otlpHttp),
 });
 
+const SANDBOX_PREVIEW_ROOT = "previews.reintersect.com";
+const SANDBOX_PREVIEW_HOST = /^[a-z0-9]+(?:-[a-z0-9]+)*\.previews\.reintersect\.com$/u;
+
+const resolveSandboxPreviewUrl = (value: string | undefined) => {
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.port || url.pathname !== "/") return undefined;
+    return SANDBOX_PREVIEW_HOST.test(url.hostname) ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveSandboxPreviewEnvironment = (inherited: Record<string, string | undefined>) => {
+  const dashboard = resolveSandboxPreviewUrl(inherited.STACK_PUBLIC_DASHBOARD_URL);
+  const backend = resolveSandboxPreviewUrl(inherited.STACK_PUBLIC_BACKEND_URL);
+  const zero = resolveSandboxPreviewUrl(inherited.STACK_PUBLIC_ZERO_URL);
+
+  return dashboard && backend && zero ? { backend, dashboard, zero } : undefined;
+};
+
 export const createStackEnvironment = (
   lease: StackLease,
   inherited: Record<string, string | undefined>,
-) => ({
-  ...inherited,
-  STACK_ID: lease.slug,
-  STACK_SLUG: lease.slug,
-  STACK_SLOT: String(lease.slot),
-  STACK_PROJECT_NAME: lease.projectName,
-  STACK_E2E_PROJECT_NAME: lease.e2eProjectName,
-  ...portEnvironment("STACK", lease.ports.dev),
-  ...portEnvironment("STACK_E2E", lease.ports.e2e),
-  STACK_DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${lease.ports.dev.postgres}/postgres`,
-  STACK_REDIS_URL: `redis://127.0.0.1:${lease.ports.dev.redis}`,
-  STACK_MEILISEARCH_URL: `http://127.0.0.1:${lease.ports.dev.meilisearch}`,
-  STACK_ZERO_URL: `http://127.0.0.1:${lease.ports.dev.zero}`,
-  STACK_WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
-  STACK_DASHBOARD_URL: lease.urls.dashboard,
-  STACK_BACKEND_URL: lease.urls.api,
-  STACK_PREVIEW_PROXY_ROOT: previewRoot(lease),
-  STACK_PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
-  PREVIEW_PROXY_ROOT: previewRoot(lease),
-  PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
-  PREVIEW_PROXY_BACKEND_URL: `http://127.0.0.1:${lease.ports.dev.backend}`,
-  PREVIEW_PROXY_DASHBOARD_URL: lease.urls.dashboard,
-  DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${lease.ports.dev.postgres}/postgres`,
-  REDIS_URL: `redis://127.0.0.1:${lease.ports.dev.redis}`,
-  MEILISEARCH_URL: `http://127.0.0.1:${lease.ports.dev.meilisearch}`,
-  ZERO_CACHE_URL: `http://127.0.0.1:${lease.ports.dev.zero}`,
-  WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
-  DASHBOARD_URL: lease.urls.dashboard,
-  BACKEND_URL: lease.urls.api,
-  PORTLESS_PORT: "1355",
-  PORTLESS_TLD: "local",
-  PORTLESS_LAN: "1",
-  PORTLESS_SYNC_HOSTS: "0",
-  __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: `.${lease.slug}.reintersect.local`,
-  AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
-  POSTHOG_AI_SOURCE: inherited.POSTHOG_AI_SOURCE ?? "local",
-});
+) => {
+  const sandboxPreview = resolveSandboxPreviewEnvironment(inherited);
+  const dashboardUrl = sandboxPreview?.dashboard ?? lease.urls.dashboard;
+  const backendUrl = sandboxPreview?.backend ?? lease.urls.api;
+  const browserBackendUrl = sandboxPreview ? `${dashboardUrl}/__api` : backendUrl;
+  const zeroUrl = sandboxPreview
+    ? `${dashboardUrl}/__zero`
+    : `http://127.0.0.1:${lease.ports.dev.zero}`;
+
+  return {
+    ...inherited,
+    STACK_ID: lease.slug,
+    STACK_SLUG: lease.slug,
+    STACK_SLOT: String(lease.slot),
+    STACK_PROJECT_NAME: lease.projectName,
+    STACK_E2E_PROJECT_NAME: lease.e2eProjectName,
+    ...portEnvironment("STACK", lease.ports.dev),
+    ...portEnvironment("STACK_E2E", lease.ports.e2e),
+    STACK_DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${lease.ports.dev.postgres}/postgres`,
+    STACK_REDIS_URL: `redis://127.0.0.1:${lease.ports.dev.redis}`,
+    STACK_MEILISEARCH_URL: `http://127.0.0.1:${lease.ports.dev.meilisearch}`,
+    STACK_ZERO_URL: zeroUrl,
+    STACK_WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
+    STACK_DASHBOARD_URL: dashboardUrl,
+    STACK_BACKEND_URL: backendUrl,
+    STACK_PREVIEW_PROXY_ROOT: previewRoot(lease),
+    STACK_PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
+    PREVIEW_PROXY_ROOT: previewRoot(lease),
+    PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
+    PREVIEW_PROXY_BACKEND_URL: `http://127.0.0.1:${lease.ports.dev.backend}`,
+    PREVIEW_PROXY_DASHBOARD_URL: dashboardUrl,
+    DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${lease.ports.dev.postgres}/postgres`,
+    REDIS_URL: `redis://127.0.0.1:${lease.ports.dev.redis}`,
+    MEILISEARCH_URL: `http://127.0.0.1:${lease.ports.dev.meilisearch}`,
+    ZERO_CACHE_URL: `http://127.0.0.1:${lease.ports.dev.zero}`,
+    WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
+    DASHBOARD_URL: dashboardUrl,
+    BACKEND_URL: backendUrl,
+    PORTLESS_PORT: "1355",
+    PORTLESS_TLD: "local",
+    PORTLESS_LAN: sandboxPreview ? "0" : "1",
+    PORTLESS_SYNC_HOSTS: "0",
+    __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: sandboxPreview
+      ? `.${SANDBOX_PREVIEW_ROOT}`
+      : `.${lease.slug}.reintersect.local`,
+    ...(sandboxPreview
+      ? {
+          VITE_SANDBOX_PREVIEW: "true",
+          VITE_STACK_BACKEND_URL: browserBackendUrl,
+          VITE_STACK_DASHBOARD_URL: dashboardUrl,
+          VITE_STACK_MEILISEARCH_URL: `${dashboardUrl}/__search`,
+          VITE_STACK_ZERO_URL: zeroUrl,
+        }
+      : {}),
+    AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+    POSTHOG_AI_SOURCE: inherited.POSTHOG_AI_SOURCE ?? "local",
+  };
+};
 
 export const createPrismaEnvironment = (
   lease: StackLease,

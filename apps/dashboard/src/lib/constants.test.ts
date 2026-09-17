@@ -47,6 +47,23 @@ describe("dashboard service origins", () => {
     expect(constants.API_URL).not.toContain("reintersect.local");
   });
 
+  it("uses exact-domain sandbox preview service proxies outside Playwright", async () => {
+    const dashboard = "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com";
+    vi.stubEnv("VITE_SANDBOX_PREVIEW", "true");
+    vi.stubEnv("VITE_STACK_BACKEND_URL", `${dashboard}/__api`);
+    vi.stubEnv("VITE_STACK_DASHBOARD_URL", dashboard);
+    vi.stubEnv("VITE_STACK_MEILISEARCH_URL", `${dashboard}/__search`);
+    vi.stubEnv("VITE_STACK_ZERO_URL", `${dashboard}/__zero`);
+    vi.stubGlobal("location", new URL(dashboard));
+
+    const constants = await import("$lib/constants");
+
+    expect(constants.API_URL).toBe(`${dashboard}/__api`);
+    expect(constants.DASHBOARD_URL).toBe(dashboard);
+    expect(constants.MEILISEARCH_URL).toBe(`${dashboard}/__search`);
+    expect(constants.ZERO_URL).toBe(`${dashboard}/__zero`);
+  });
+
   it("uses controller-provided browser URLs for a nonzero Playwright slot", async () => {
     vi.stubEnv("VITE_PLAYWRIGHT", "true");
     vi.stubEnv("VITE_STACK_BACKEND_URL", "http://127.0.0.1:20250");

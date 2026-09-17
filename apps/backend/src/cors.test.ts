@@ -52,6 +52,25 @@ describe("CORS middleware", () => {
     }),
   );
 
+  it.effect("allows only the configured sandbox dashboard preview in development", () =>
+    Effect.gen(function* () {
+      const dashboard = "https://3000-app-team-abc123.previews.reintersect.com";
+      vi.stubEnv("STACK_DASHBOARD_URL", dashboard);
+
+      const response = yield* runRequest(
+        new Request("http://localhost/auth/waitlist/add", {
+          method: "POST",
+          headers: { origin: dashboard },
+        }),
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("access-control-allow-origin")).toBe(dashboard);
+      expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+      expect(response.headers.get("test-product")).toBe("unknown");
+    }),
+  );
+
   it.effect("blocks local and staging previews while retaining token-based public API CORS", () =>
     Effect.gen(function* () {
       const responses = yield* Effect.forEach(

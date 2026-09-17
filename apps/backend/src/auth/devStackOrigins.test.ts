@@ -37,6 +37,10 @@ describe("development stack origins", () => {
 
   it.each([
     {
+      appUrl: "https://20202-dashboard-abcdef.previews.reintersect.com",
+      backendUrl: "https://20202-dashboard-abcdef.previews.reintersect.com/__api",
+    },
+    {
       appUrl: "https://dashboard.first-a1b2c3.reintersect.localhost:1355",
       backendUrl: "https://api.first-a1b2c3.reintersect.localhost:1355",
     },

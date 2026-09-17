@@ -44,6 +44,7 @@ import {
 } from "#analytics/authHooks";
 import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
+import { resolveAuthCookiePrefix } from "#auth/authCookiePrefix";
 import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { secondaryStorage } from "#auth/redisStorage";
@@ -515,6 +516,7 @@ export const auth = betterAuth({
   },
   advanced: {
     generateId: () => createId(),
+    cookiePrefix: resolveAuthCookiePrefix({ development: dev, stage: env.APP_STAGE }),
     crossSubDomainCookies: resolveCrossSubDomainCookies(),
   },
   basePath: "/auth",

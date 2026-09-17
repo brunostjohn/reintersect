@@ -103,6 +103,11 @@ export default defineConfig({
             ws: true,
             rewrite: (path) => path.replace(/^\/__zero/u, ""),
           },
+          "/__search": {
+            target: `http://127.0.0.1:${process.env.STACK_MEILISEARCH_PORT}`,
+            changeOrigin: true,
+            rewrite: (path) => path.replace(/^\/__search/u, ""),
+          },
         }
       : undefined,
     port: Number(process.env.STACK_DASHBOARD_PORT ?? 5173),
