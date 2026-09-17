@@ -43,30 +43,8 @@ watcher clears only its supervisor state and leaves the prepared infrastructure 
 `pnpm stack exec -- <command>` for diagnostics and other non-schema commands that must inherit the
 current stack environment. Use `pnpm stack sync` for schema changes so the controller stops Zero
 first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry-run` to preview.
-The optional profiles are `connect`, `landing`, `memo`, `desktop`,
-`mobile`, `observability`, and `previews`.
-
-### Agent preview URLs locally
-
-Use `pnpm stack start --profile previews` to include the local Wrangler runtime. The controller
-leases its port, creates the ignored `apps/preview-url-proxy/.stack/wrangler.json` configuration,
-and supplies a random service credential shared only with this watcher and its backend. The
-credential is written to `.stack/.dev.vars`, removed on watcher exit, and never included in
-status output. Cloudflare is not deployed and no tunnel is started.
-
-Registered previews receive exact Portless aliases beneath `previews.<slug>.reintersect.local`, so
-hosts look like `5173-work-team-abc123de.previews.feature-auth-a1b2c3.reintersect.local:1355`. The
-controller polls the local backend registry every five seconds and reconciles those routes. Routes
-belong to the watcher process and are removed when it exits, so another worktree's routes and the
-shared proxy configuration are preserved. Portless advertises each alias over mDNS, so phones on
-the same network resolve preview hosts too.
-
-The dashboard's local `/__api` proxy preserves the backend's stack-scoped Better Auth cookie
-Domain so existing login sessions reach previews. A preview sends unauthenticated
-document navigations to the owning dashboard `/auth`; APIs receive authorization errors.
-Start a preview through the coding tools after selecting a repository, then launch its server
-with `StartCommand` and associate that command. Stopped or rebuilt sandboxes retain their URLs
-but require the agent to restart the server. Browser visits never resume them.
+The optional profiles are `connect`, `landing`, `desktop`,
+`mobile`, and `observability`.
 
 Only `pnpm stack destroy`, `pnpm stack reset`, applied GC, and applied `destroy --all` destroy stack
 resources. `destroy` and `reset` remove only the current worktree's aliases, exact Compose projects,
@@ -131,7 +109,6 @@ summary has this shape:
       "meilisearch": "http://127.0.0.1:20212",
       "mobile": null,
       "postgres": "127.0.0.1:20210",
-      "previews": null,
       "redis": "redis://127.0.0.1:20211",
       "toxiproxy": "http://127.0.0.1:20214",
       "worker": "http://127.0.0.1:20201",
@@ -250,8 +227,8 @@ Effect-patched TypeScript 7 native binary directly (Effect language service and 
 fix included), so fresh installs need no patch step. The `@effect/language-service` plugin is
 declared once in `@reintersect/typescript-config/base.json`; Effect suggestions and warnings
 are advisory (they never fail the exit code), while error-severity diagnostics fail the check.
-The `typescript` catalog alias (`@typescript/typescript6`) remains only for JS-API consumers:
-`svelte-check`, `svelte2tsx`, the Svelte language server, and the fallback tsserver. Its
+The `typescript` catalog alias (`@typescript/typescript6`) remains only for JS-API consumers,
+meaning `svelte-check`, `svelte2tsx`, the Svelte language server, and the fallback tsserver, and its
 `tsc6` bin is no longer invoked anywhere.
 
 In Cursor, `js/ts.experimental.useTsgo` routes `.ts` files to the patched native compiler as
@@ -276,11 +253,35 @@ B = source-first exports on the old checker, C = source-first + the fork tsgo to
 | dashboard tsc program | 5.4s / 1.7 GB | **2.6s / 1.26 GB** | n/a (tsgo lane) |
 | dashboard svelte-check | 11s (6.7k files) | 15s (10.4k files, ui/tiptap source now checked) | 15s |
 | ui svelte-check | 5s | 5s | 5s |
-| effect no-op rebuild | 8s, renames chunks | n/a: dev loop builds nothing | n/a |
+| effect no-op rebuild | 8s, renames chunks | n/a, the dev loop builds nothing | n/a |
 
 The editor-side wins are structural rather than benchmarked: package rebuilds no longer
 exist in the dev loop, so the tsserver/svelte-LS cache-invalidation storms (measured at
 715 MB → 1.1 GB RSS per rebuild before) are gone by construction.
+
+## Local model subscriptions
+
+Seeded users can borrow your machine's Claude and ChatGPT subscriptions instead of a connected
+provider account. Sign in once with the provider CLIs (`claude` and `codex`), then seed. The seed
+reads the Claude Code credentials from the macOS keychain item `Claude Code-credentials`, falling
+back to `~/.claude/.credentials.json`, and the Codex credentials from `~/.codex/auth.json`, and
+attaches whatever it finds to every seeded user as a `ThirdPartyModelAuth` row.
+
+Nothing is attached when `SEED_LOCAL_MODEL_AUTH=0`, when `CI` is set, when `IN_PLAYWRIGHT` is set,
+or when neither source exists, so CI and the PGlite snapshots never see machine credentials.
+
+After a `claude login` or `codex login`, refresh the copies without rerunning the whole seed:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/database db:seed:model-auth
+```
+
+Rotation hazard, local development only: the worker refreshes a stale database copy through the
+provider's token endpoint, and the provider hands back a new refresh token. The other seeded rows
+and the CLI's own store still hold the previous one. If the provider invalidates rotated refresh
+tokens, those copies fail their next refresh (`refreshFailedAt` is stamped and the dashboard asks
+for a reconnect) and the CLI may need a fresh login. Recovery is `db:seed:model-auth` once the CLI
+is signed in again.
 
 ## Formatting and linting
 

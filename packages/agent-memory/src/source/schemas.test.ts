@@ -1,0 +1,165 @@
+import { Either, Schema } from "effect";
+import { describe, expect, it } from "vitest";
+import { MemoryExtractionSourceSchema, MemoryMessageIdentitySchema } from "./schemas";
+
+const fixture = {
+  mode: { personalExtraction: true, sourceKind: "agent_chat" },
+  currentDate: "2026-09-14",
+  workspace: { name: "Reintersect", profile: null },
+  people: [{ handle: "m1", name: "Bruno", isOwner: true }],
+  peopleProfiles: [{ handle: "m1", profile: "Bruno runs the agent work." }],
+  circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
+  repositories: [
+    {
+      handle: "r1",
+      label: "reintersect/reintersect",
+      defaultBranch: "dev",
+      origin: "sandbox",
+      profile: null,
+    },
+  ],
+  existingMemories: [
+    {
+      handle: "e1",
+      text: "Bruno keeps pull requests under 750 lines of source.",
+      kind: "preference",
+      scope: { kind: "member", memberHandle: "m1" },
+      status: "current",
+      recordedOn: "2026-09-01T10:00:00.000Z",
+    },
+  ],
+  priorMessages: [
+    { handle: "p1", from: "m1", role: "person", observedOn: "2026-09-10", text: "Earlier." },
+  ],
+  newMessages: [
+    {
+      handle: "s1",
+      from: "m1",
+      role: "person",
+      observedOn: "2026-09-12",
+      context: false,
+      evidenceFor: null,
+      repositoryHandle: null,
+      text: "The rewrite ships this week.",
+      servingRequestOf: null,
+    },
+  ],
+  identities: {
+    organizationId: "org_1",
+    members: [{ handle: "m1", memberId: "member_1" }],
+    circleIds: [{ handle: "c1", teamId: "team_1" }],
+    repositoryIds: [{ handle: "r1", repositoryId: "904812" }],
+    memoryIds: [{ handle: "e1", memoryId: "memory_1" }],
+    messageIds: [
+      {
+        handle: "s1",
+        kind: "agentConversation",
+        conversationId: "conversation_1",
+        messageId: "message_1",
+        eventId: null,
+        authorMemberId: "member_1",
+      },
+    ],
+  },
+};
+
+const decode = Schema.decodeUnknownEither(MemoryExtractionSourceSchema);
+
+describe("MemoryExtractionSourceSchema", () => {
+  it("decodes a fixture-shaped source", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)(fixture);
+
+    expect(decoded.mode).toStrictEqual({ personalExtraction: true, sourceKind: "agent_chat" });
+    expect(decoded.existingMemories[0]?.scope).toStrictEqual({
+      kind: "member",
+      memberHandle: "m1",
+    });
+    expect(decoded.identities.messageIds[0]).toMatchObject({ kind: "agentConversation" });
+  });
+
+  it.each([
+    { name: "a calendar date", value: "2026-09-14" },
+    { name: "an instant", value: "2026-09-14T09:30:00.000Z" },
+  ])("accepts $name as an observation time", ({ value }) => {
+    const decoded = decode({
+      ...fixture,
+      newMessages: [{ ...fixture.newMessages[0], observedOn: value }],
+    });
+
+    expect(Either.isRight(decoded)).toBe(true);
+  });
+
+  it.each([
+    { name: "a loose current date", patch: { currentDate: "14 September 2026" } },
+    {
+      name: "an unknown source kind",
+      patch: { mode: { personalExtraction: true, sourceKind: "email" } },
+    },
+    {
+      name: "an unknown memory status",
+      patch: { existingMemories: [{ ...fixture.existingMemories[0], status: "archived" }] },
+    },
+    {
+      name: "an unknown message role",
+      patch: { newMessages: [{ ...fixture.newMessages[0], role: "bot" }] },
+    },
+    { name: "an optional field left out", patch: { newMessages: [{ handle: "s1", text: "hi" }] } },
+  ])("rejects $name", ({ patch }) => {
+    expect(Either.isLeft(decode({ ...fixture, ...patch }))).toBe(true);
+  });
+});
+
+describe("MemoryMessageIdentitySchema", () => {
+  it.each([
+    {
+      kind: "agentConversation",
+      identity: {
+        handle: "s1",
+        kind: "agentConversation",
+        conversationId: "conversation_1",
+        messageId: null,
+        eventId: "event_1",
+        authorMemberId: null,
+      },
+    },
+    {
+      kind: "codingCommand",
+      identity: {
+        handle: "s2",
+        kind: "codingCommand",
+        conversationId: "conversation_1",
+        codingCommandId: "command_1",
+        authorMemberId: null,
+      },
+    },
+    {
+      kind: "post",
+      identity: { handle: "s3", kind: "post", postId: "post_1", authorMemberId: "member_1" },
+    },
+    {
+      kind: "reply",
+      identity: {
+        handle: "s4",
+        kind: "reply",
+        postId: "post_1",
+        replyId: "reply_1",
+        authorMemberId: "member_1",
+      },
+    },
+  ])("decodes a $kind identity", ({ identity }) => {
+    expect(Schema.decodeUnknownSync(MemoryMessageIdentitySchema)(identity)).toStrictEqual(identity);
+  });
+
+  it("rejects a coding command without its command id", () => {
+    expect(
+      Either.isLeft(
+        Schema.decodeUnknownEither(MemoryMessageIdentitySchema)({
+          handle: "s2",
+          kind: "codingCommand",
+          conversationId: "conversation_1",
+          authorMemberId: null,
+        }),
+      ),
+    ).toBe(true);
+  });
+});

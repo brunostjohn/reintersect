@@ -39,6 +39,7 @@
       "entry": ["src/index.ts"]
     },
     // PACKAGES //
+    "packages/agent-memory": {},
     "packages/database": {},
     "packages/effect": {
       "project": ["src/**"],

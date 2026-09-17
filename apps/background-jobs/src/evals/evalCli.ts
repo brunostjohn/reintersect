@@ -1,19 +1,43 @@
-import type { FileSystem, Path } from "@effect/platform";
+import {
+  FetchHttpClient,
+  type FileSystem,
+  type HttpClient,
+  type KeyValueStore,
+  type Path,
+} from "@effect/platform";
 import { BunFileSystem, BunPath, BunRuntime } from "@effect/platform-bun";
-import { type AiObservability, AiObservabilityDisabled } from "@reintersect/effect/services";
+import {
+  type AiObservability,
+  AiObservabilityDisabled,
+  type RedisClientService,
+  type UserModelCredentialsProvider,
+} from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 import { OpenRouterLive } from "#ai";
+import { EvalBenchmarkLive, type WithBenchmarkRequirements } from "#evals/benchmarkLayer";
 import {
   DECISIONS_EVAL_USAGE,
   decisionsCommandWithModel,
   decisionsCommandWithoutModel,
 } from "#evals/decisions/commands/cli";
+import {
+  MEMORY_EVAL_USAGE,
+  memoryCommandWithBenchmark,
+  memoryCommandWithModel,
+  memoryCommandWithoutModel,
+} from "#evals/memory/commands/cli";
+import { EvalSubscriptionLive } from "#evals/subscriptionLayer";
 
-type WithoutModelRequirements = FileSystem.FileSystem | Path.Path;
+type WithoutModelRequirements = FileSystem.FileSystem | Path.Path | HttpClient.HttpClient;
 type WithModelRequirements =
   | WithoutModelRequirements
   | Layer.Layer.Success<typeof OpenRouterLive>
   | AiObservability;
+type WithSubscriptionRequirements =
+  | WithModelRequirements
+  | RedisClientService
+  | KeyValueStore.KeyValueStore
+  | UserModelCredentialsProvider;
 
 interface EvalDomain {
   name: string;
@@ -27,6 +51,14 @@ interface EvalDomain {
     paths: readonly string[],
     options: { readonly onlyFlagPresent: boolean },
   ) => Option.Option<Effect.Effect<unknown, unknown, WithModelRequirements>>;
+  withSubscription: (
+    command: string,
+    paths: readonly string[],
+  ) => Option.Option<Effect.Effect<unknown, unknown, WithSubscriptionRequirements>>;
+  withBenchmark: (
+    command: string,
+    paths: readonly string[],
+  ) => Option.Option<Effect.Effect<unknown, unknown, WithBenchmarkRequirements>>;
 }
 
 const domains: readonly EvalDomain[] = [
@@ -35,6 +67,16 @@ const domains: readonly EvalDomain[] = [
     usage: DECISIONS_EVAL_USAGE,
     withoutModel: decisionsCommandWithoutModel,
     withModel: decisionsCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "memory",
+    usage: MEMORY_EVAL_USAGE,
+    withoutModel: memoryCommandWithoutModel,
+    withModel: memoryCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: memoryCommandWithBenchmark,
   },
 ];
 
@@ -64,42 +106,63 @@ const domainFilter = Array.findFirst(domains, (domain) => domain.name === argv[0
 const candidates = Option.isSome(domainFilter) ? [domainFilter.value] : domains;
 const [command = "", ...paths] = Option.isSome(domainFilter) ? argv.slice(1) : argv;
 
-const withoutModelMatches = pipe(
-  candidates,
-  Array.filterMap((domain) =>
-    Option.map(domain.withoutModel(command, paths), (run) => ({ domain: domain.name, run })),
-  ),
-);
-const withModelMatches = pipe(
-  candidates,
-  Array.filterMap((domain) =>
-    Option.map(domain.withModel(command, paths, { onlyFlagPresent }), (run) => ({
-      domain: domain.name,
-      run,
-    })),
-  ),
-);
-const matchedDomains = [
-  ...Array.map(withoutModelMatches, (match) => match.domain),
-  ...Array.map(withModelMatches, (match) => match.domain),
+const baseLayers = Layer.mergeAll(BunFileSystem.layer, BunPath.layer, FetchHttpClient.layer);
+const modelLayers = Layer.mergeAll(baseLayers, OpenRouterLive, AiObservabilityDisabled);
+const subscriptionLayers = Layer.mergeAll(modelLayers, EvalSubscriptionLive);
+const benchmarkLayers = Layer.mergeAll(modelLayers, EvalBenchmarkLive);
+
+interface EvalCommandClass {
+  readonly resolve: (domain: EvalDomain) => Option.Option<Effect.Effect<unknown, unknown>>;
+}
+
+const commandClasses: readonly EvalCommandClass[] = [
+  {
+    resolve: (domain) =>
+      Option.map(domain.withoutModel(command, paths), (run) =>
+        run.pipe(Effect.provide(baseLayers)),
+      ),
+  },
+  {
+    resolve: (domain) =>
+      Option.map(domain.withModel(command, paths, { onlyFlagPresent }), (run) =>
+        run.pipe(Effect.provide(modelLayers), Effect.scoped),
+      ),
+  },
+  {
+    resolve: (domain) =>
+      Option.map(domain.withSubscription(command, paths), (run) =>
+        run.pipe(Effect.provide(subscriptionLayers), Effect.scoped),
+      ),
+  },
+  {
+    resolve: (domain) =>
+      Option.map(domain.withBenchmark(command, paths), (run) =>
+        run.pipe(Effect.provide(benchmarkLayers), Effect.scoped),
+      ),
+  },
 ];
 
-const baseLayers = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
+const matches = pipe(
+  commandClasses,
+  Array.flatMap((commandClass) =>
+    Array.filterMap(candidates, (domain) =>
+      Option.map(commandClass.resolve(domain), (run) => ({ domain: domain.name, run })),
+    ),
+  ),
+);
+const [matched] = matches;
 
-if (matchedDomains.length > 1) {
+if (matches.length > 1) {
   Effect.fail(
     new EvalCliError({
-      message: `Command "${command}" exists in multiple domains (${Array.join(matchedDomains, ", ")}). Prefix it with the domain name.`,
+      message: `Command "${command}" exists in multiple domains (${Array.join(
+        Array.map(matches, (match) => match.domain),
+        ", ",
+      )}). Prefix it with the domain name.`,
     }),
   ).pipe(BunRuntime.runMain);
-} else if (withoutModelMatches[0] !== undefined) {
-  withoutModelMatches[0].run.pipe(Effect.provide(baseLayers), BunRuntime.runMain);
-} else if (withModelMatches[0] !== undefined) {
-  withModelMatches[0].run.pipe(
-    Effect.provide(Layer.mergeAll(baseLayers, OpenRouterLive, AiObservabilityDisabled)),
-    Effect.scoped,
-    BunRuntime.runMain,
-  );
+} else if (matched !== undefined) {
+  matched.run.pipe(BunRuntime.runMain);
 } else {
   Effect.fail(new EvalCliError({ message: usageMessage() })).pipe(BunRuntime.runMain);
 }

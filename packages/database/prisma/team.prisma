@@ -36,6 +36,8 @@ model Team {
   searchedFor              SearchQuery[]
   sharedAgentConversations SharedCircleToMemberAgentConversation[]
   postDrafts               PostDraft[]
+  agentMemories            AgentMemory[]
+  agentMemoryProfiles      AgentMemoryScopeProfile[]
   latestActivityId         String?
 
   @@index([slug, orgId])
@@ -78,6 +80,8 @@ model TeamMessageBoardPost {
   searchedFor              SearchQuery[]
   memberAgentConversations MemberAgentConversation[]
   nudgeDismissals          MemberConversationNudgeDismissal[]
+  agentMemoryCursor        AgentMemoryPostCursor?
+  agentMemoryProvenance    AgentMemoryProvenance[]
 
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
@@ -101,21 +105,22 @@ enum DecisionParticipantRole {
 }
 
 model TeamMessageBoardPostDecision {
-  id             String                                    @id @default(cuid())
-  postId         String
-  post           TeamMessageBoardPost                      @relation("PostDecisionHistory", fields: [postId], references: [id], onDelete: Cascade)
-  currentForPost TeamMessageBoardPost?                     @relation("CurrentPostDecision")
-  sourceRunId    String                                    @unique
-  sourceRun      TeamMessageBoardPostDecisionRun           @relation(fields: [sourceRunId], references: [id], onDelete: Cascade)
-  titleText      String
+  id                    String                                    @id @default(cuid())
+  postId                String
+  post                  TeamMessageBoardPost                      @relation("PostDecisionHistory", fields: [postId], references: [id], onDelete: Cascade)
+  currentForPost        TeamMessageBoardPost?                     @relation("CurrentPostDecision")
+  sourceRunId           String                                    @unique
+  sourceRun             TeamMessageBoardPostDecisionRun           @relation(fields: [sourceRunId], references: [id], onDelete: Cascade)
+  titleText             String
   /// [TiptapDocument]
-  document       Json
-  summaryText    String
-  resolvedById   String?
-  resolvedBy     Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
-  participants   TeamMessageBoardPostDecisionParticipant[]
-  createdAt      DateTime                                  @default(now())
-  updatedAt      DateTime                                  @default(now()) @updatedAt
+  document              Json
+  summaryText           String
+  resolvedById          String?
+  resolvedBy            Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
+  participants          TeamMessageBoardPostDecisionParticipant[]
+  agentMemoryProvenance AgentMemoryProvenance[]
+  createdAt             DateTime                                  @default(now())
+  updatedAt             DateTime                                  @default(now()) @updatedAt
 
   @@index([postId, createdAt(sort: Desc)])
   @@index([resolvedById])
@@ -235,6 +240,7 @@ model TeamMessageBoardPostComment {
 
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
+  agentMemoryProvenance       AgentMemoryProvenance[]
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
@@ -267,7 +273,7 @@ model TeamMessageBoardPostEvent {
   actorMember     Member?                       @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
 
   @@unique([rootPostId, kind, sourcePostId])
-  @@index([rootPostId, sortPath])
+  @@unique([rootPostId, sortPath])
   @@index([parentId])
   @@index([sourcePostId])
   @@index([sourceCommentId])

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Array } from "effect";
-import { decisionJobs, jobs, jobsToConsume } from "#jobsList";
+import { agentMemoryJobs, decisionJobs, jobs, jobsToConsume } from "#jobsList";
+
+const MEILISEARCH_MEMORY_JOB_IDS = [
+  "sync-memory-to-meilisearch",
+  "reindex-memories-in-meilisearch",
+];
 
 describe("jobsToConsume", () => {
   it("keeps every registered job when decision processing is enabled", () => {
@@ -14,6 +19,24 @@ describe("jobsToConsume", () => {
     expect(consumableJobs).toHaveLength(jobs.length - decisionJobs.length);
     for (const { id } of decisionJobs) {
       expect(consumableJobIds).not.toContain(id);
+    }
+  });
+
+  it("omits every agent memory consumer, sweep included, when memory processing is disabled", () => {
+    const consumableJobIds = Array.map(jobsToConsume(true, false), ({ id }) => id);
+    const agentMemoryJobIds = Array.map(agentMemoryJobs, ({ id }) => id);
+
+    expect(agentMemoryJobIds).toContain("sweep-repository-memory-availability");
+    for (const id of agentMemoryJobIds) {
+      expect(consumableJobIds).not.toContain(id);
+    }
+  });
+
+  it("keeps the memory search consumers outside the agent memory kill switch", () => {
+    const consumableJobIds = Array.map(jobsToConsume(true, false), ({ id }) => id);
+
+    for (const id of MEILISEARCH_MEMORY_JOB_IDS) {
+      expect(consumableJobIds).toContain(id);
     }
   });
 });

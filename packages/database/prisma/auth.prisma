@@ -98,6 +98,11 @@ model Organization {
   workspaceIntegrations     WorkspaceIntegration[]
   agentEnvironmentVariables AgentEnvironmentVariable[]
   domainJoinDismissals      WorkspaceDomainJoinDismissal[]
+  agentMemories             AgentMemory[]
+  agentMemoryEntities       AgentMemoryEntity[]
+  agentMemoryRelations      AgentMemoryRelation[]
+  agentMemoryEntityAliases  AgentMemoryEntityAlias[]
+  agentMemoryProfiles       AgentMemoryScopeProfile[]
 
   @@unique([slug])
   @@map("organization")
@@ -138,6 +143,7 @@ model Member {
   subtitle                                      String?
   teamId                                        String?
   slug                                          String?
+  timeZone                                      String?
   deactivated                                   Boolean                                   @default(false)
   setupChecklistDismissedAt                     DateTime?
   setupSkippedItems                             String[]                                  @default([])
@@ -168,7 +174,6 @@ model Member {
   memberAgentConversationsGenerationRequested   MemberAgentConversation[]                 @relation("AgentConversationGenerationRequestedBy")
   memberAgentConversationsLastRespondedTo       MemberAgentConversation[]                 @relation("AgentConversationLastRespondedBy")
   memberAgentConversationParticipants           MemberAgentConversationParticipant[]
-  memberAgentConversationSystemCoreMemory       MemberAgentConversationSystemCoreMemory?
   sharedMemberToMemberAgentConversations        SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantee")
   sharedMemberToMemberAgentConversationsGranted SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantedBy")
   sharedCircleToMemberAgentConversationsGranted SharedCircleToMemberAgentConversation[]
@@ -185,6 +190,12 @@ model Member {
   integrationConnections                        IntegrationConnection[]
   installedWorkspaceIntegrations                WorkspaceIntegration[]
   postDrafts                                    PostDraft[]
+  agentMemories                                 AgentMemory[]                             @relation("AgentMemoryScopeMember")
+  forgottenAgentMemories                        AgentMemory[]                             @relation("AgentMemoryForgottenBy")
+  agentMemoryEntities                           AgentMemoryEntity[]
+  agentMemoryEntityAliases                      AgentMemoryEntityAlias[]
+  agentMemoryProvenance                         AgentMemoryProvenance[]                   @relation("AgentMemoryProvenanceAuthor")
+  agentMemoryProfiles                           AgentMemoryScopeProfile[]                 @relation("AgentMemoryProfileMember")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

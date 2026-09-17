@@ -50,7 +50,7 @@ Do not add a third policy home.
 The event queries gate access with `whereExists("conversation", …, { scalar: true })`: the
 subquery is pinned by the literal conversation id, so it pre-resolves even though the widened
 policy contains non-scalar `exists` over the share tables (verified against zero 1.8.0 by the
-runZQL access suites). The grant `exists` branches inside the policy helper must stay non-scalar —
+runZQL access suites). The grant `exists` branches inside the policy helper must stay non-scalar , 
 they are correlated to the outer row, never literal-pinned, and marking them scalar silently
 returns zero rows for grantees (the helper and query suites fail if you try). Keep a test with a
 non-matching identity next to the widened filter.
@@ -61,20 +61,20 @@ non-matching identity next to the widened filter.
 - Treat `SharePermission` (and every replicated enum) as append-only. `ALTER TYPE … ADD VALUE` is
   sync-safe; renames and removals rewrite the column and force a zero-cache resync. The one
   deliberate exception was `20260826120000_simplify_share_permission`, which rewrote the enum to
-  `read`/`readWrite` while the share tables were provably empty in production — that door closed
+  `read`/`readWrite` while the share tables were provably empty in production, that door closed
   the moment grants shipped.
 - Compare permissions through an explicit rank map, never string or declaration-order comparison,
-  and default-deny values the client does not recognize — stale clients will see enum values that
+  and default-deny values the client does not recognize, stale clients will see enum values that
   did not exist when they were built.
 - Ownership is the `memberId` column, not a permission level. Transfer is an update of that column
   and should remain an explicit, audited operation.
 
 ## Resolved sharing decisions
 
-- **Core memory.** `MemberAgentConversationSystemCoreMemory` has no injection path today. When
-  injection ships, shared conversations inject no one's personal memory: gate it in
-  `apps/background-jobs/src/ai/preparePrompts.ts` on the conversation having any grant row, so a
-  responder's private context never surfaces to other participants.
+- **Agent memory.** Memory lives in `packages/agent-memory`, which stores facts and a narrative
+  scope profile per member, circle, workspace, and repository. Shared conversations never inject
+  member-scope memory, so a responder's private context never surfaces to other participants. The
+  gate is the privacy predicate in `apps/background-jobs/src/services/conversationPrivacy.ts`.
 - **Children.** Shares attach to one conversation row. `parentId` chains still have no writer;
   child access traversal stays out of scope until they do.
 - **Soft delete.** Share rows survive `deletedAt`; every access path filters deleted rows, and no
@@ -85,21 +85,21 @@ non-matching identity next to the widened filter.
   `agent-conversation-shared` notification; circle shares are silent and rely on the shared
   filters in the conversation list.
 - **Message edits.** `editUserMessage` is author-only, and both edit and regenerate are rejected
-  when any other participant's user message trails the target — rewriting may only destroy the
+  when any other participant's user message trails the target, rewriting may only destroy the
   caller's own tail.
 - **Rights.** Rename, delete, and grant management are owner-only. Grantees may leave, which
   removes their direct grant and participant row; circle-derived access persists.
 - **Turn-taking.** One generation at a time, serialized by the existing conversation mutex.
   The stop endpoint accepts anyone with access, but the dashboard offers stop only to members
   with usable model credentials; a member without them reads but cannot send or stop.
-- **Private copies.** `ai.copyConversation` forks a conversation for anyone with read access —
+- **Private copies.** `ai.copyConversation` forks a conversation for anyone with read access , 
   the copy belongs solely to the copier (`copiedFromId` records provenance, `SetNull` on source
   delete). The client body inserts only the conversation, participant, and read rows
   optimistically; the server override copies every event inside the push transaction. Three
   invariants live there: the embedded assistant `message.id` is rewritten to the new row id
-  (resume runs upsert by the JSON id — a verbatim copy collides with the source's primary key),
+  (resume runs upsert by the JSON id, a verbatim copy collides with the source's primary key),
   `sortPath` is copied byte-for-byte with fresh event ULIDs (ordering is by sortPath
-  everywhere), and every copied assistant message is settled — streaming parts drop, pending
+  everywhere), and every copied assistant message is settled, streaming parts drop, pending
   client-tool parts flip to their canonical cancellation, and a message left without
   substantive parts drops with its event, which is what makes copy-while-generating safe.
   `harnessState` is never copied (it is external-harness resume state; two conversations must
@@ -122,7 +122,7 @@ non-matching identity next to the widened filter.
   access (revoked grantees keep stale participant rows), minus deactivated members, minus every
   member currently viewing the conversation (one presence read), minus muted members. For
   access requests the shared fan-out narrows further to members who can already reach the
-  toolkit — first-party via `IntegrationConnection` rows, Composio via per-member account
+  toolkit, first-party via `IntegrationConnection` rows, Composio via per-member account
   lookups with a workspace-account short-circuit; Composio failure over-notifies rather than
   silently dropping. Both share the `agentConversation::{id}` delete key, so run start,
   opening the conversation, rejection, and `watchConnection` resume all clear them.
@@ -142,11 +142,11 @@ non-matching identity next to the widened filter.
   `MemberAgentConversationMessageReaction` is member-owned with nullable `userMessageId` /
   `assistantMessageId` parents (exactly one set, per-member-per-emoji uniqueness enforced in the
   mutator like every reaction table). `ai.addMessageReaction` gates on
-  `reactableAgentConversationById` **and** `sharedAgentConversation` — the conversation must
-  currently hold at least one grant row — while `ai.removeMessageReaction` gates only on access,
+  `reactableAgentConversationById` **and** `sharedAgentConversation`, the conversation must
+  currently hold at least one grant row, while `ai.removeMessageReaction` gates only on access,
   so when the last grant disappears existing pills freeze: still visible, nothing new can be
-  added, and removing your own reaction keeps working. Reactions have no side effects — no
-  notifications, no unread impact, and the model never sees them — and copies never receive
+  added, and removing your own reaction keeps working. Reactions have no side effects, no
+  notifications, no unread impact, and the model never sees them, and copies never receive
   them (the copy override's closed payload enumeration skips the table). The dashboard offers
   the picker from the hover action rows only while a message has no reactions; once pills render
   (or on phones, where the pill row always carries an inline trigger when sharing is active),
@@ -154,7 +154,7 @@ non-matching identity next to the widened filter.
 - **Typing.** Agent chats use the shared realtime typing pipeline through the
   `agentConversation` typing scope, access-gated by `allowedAgentConversations`. The scope is a
   new member of the strict `TypingScopeSchema` union, so the backend must deploy before any
-  dashboard that sends it — an old backend rejects the payload and kills the presence stream.
+  dashboard that sends it, an old backend rejects the payload and kills the presence stream.
 
 ## Message queue, steering, and todos
 
@@ -277,7 +277,7 @@ GitHub or Linear identity is workspace-scoped work identity; `ThirdPartyModelAut
 because a Claude or ChatGPT subscription follows the human across workspaces. The one-account-per-
 provider limit is deliberate for now; relaxing it later is dropping a unique constraint. The token
 tables for both are excluded from the generated Zero schema (`excludeTables` in
-`packages/database/prisma/schema.prisma`), so a query can never relate its way to a stored token —
+`packages/database/prisma/schema.prisma`), so a query can never relate its way to a stored token , 
 any attempt fails to typecheck.
 
 ## Related docs

@@ -81,6 +81,10 @@ export interface AgentSuggestionProperties {
   reason?: AgentSuggestionReason;
 }
 
+export type AgentMemoryScope = "personal" | "circle" | "workspace";
+
+export type AgentMemorySummaryKind = "model" | "fallback";
+
 export type AppSurface = "web" | "pwa" | "desktop";
 
 export type FavoriteTargetKind = "team" | "person" | "conversation";
@@ -198,6 +202,12 @@ export interface FrontendAnalyticsEventProperties {
   };
   agent_suggestion_clicked: AgentSuggestionProperties;
   agent_suggestion_dismissed: AgentSuggestionProperties;
+  agent_memory_page_viewed: {
+    scope: AgentMemoryScope;
+    target_circle_id?: string;
+    has_profile: boolean;
+    summary_kind?: AgentMemorySummaryKind;
+  };
   error_boundary_shown: {
     failure_category: "render";
   };

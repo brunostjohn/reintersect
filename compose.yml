@@ -21,6 +21,7 @@ services:
     environment:
       MEILI_NO_ANALYTICS: true
       MEILI_MASTER_KEY: masterKey
+      MEILI_EXPERIMENTAL_EMBEDDING_CACHE_ENTRIES: 1024
 
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:latest

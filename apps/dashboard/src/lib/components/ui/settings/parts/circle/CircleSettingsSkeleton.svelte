@@ -3,13 +3,15 @@
   import MembersTableLoading from "$lib/components/teams/membersTable/MembersTableLoading.svelte";
 
   interface Props {
-    variant: "overview" | "general" | "access" | "members";
+    variant: "overview" | "general" | "access" | "members" | "memory";
   }
 
   const { variant }: Props = $props();
+
   const isPhone = new IsPhone();
 
   const overviewRows = ["general", "access", "members"];
+  const memorySummaryLines = ["w-full", "w-11/12", "w-2/3"];
 </script>
 
 {#if variant === "overview"}
@@ -98,6 +100,22 @@
           </div>
           <Skeleton class="h-9 w-24 shrink-0 rounded-md" />
         </div>
+      </div>
+    {:else if variant === "memory"}
+      <div class="mb-4 space-y-2">
+        <Skeleton class="h-4 w-40" />
+        <Skeleton class="h-3 w-64 max-w-[70vw]" />
+      </div>
+
+      <div
+        class="min-h-32 overflow-hidden rounded-xl border border-muted-foreground/20 px-4 py-4 sm:px-5"
+      >
+        <div class="space-y-2.5">
+          {#each memorySummaryLines as line (line)}
+            <Skeleton class="h-4 {line}" />
+          {/each}
+        </div>
+        <Skeleton class="mt-5 h-3 w-28" />
       </div>
     {:else}
       <div class="flex items-center gap-3 pb-4">

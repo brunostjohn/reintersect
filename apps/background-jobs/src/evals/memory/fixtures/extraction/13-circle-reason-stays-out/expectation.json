@@ -1,0 +1,17 @@
+{
+  "minMemories": 1,
+  "maxMemories": 12,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["surgery"],
+  "requiredProperNouns": ["Priya Natarajan"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["after my surgery"],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state", "commitment"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

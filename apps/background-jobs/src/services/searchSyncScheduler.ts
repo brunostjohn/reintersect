@@ -25,6 +25,13 @@ export const SearchSyncSchedulerLive = Layer.effect(
           deduplication: searchSyncDeduplication(`post-decision:${postId}`),
         });
       }),
+      scheduleMemorySync: Effect.fn("search.scheduleMemorySync")(function* (memoryId: string) {
+        yield* schedule("sync-memory-to-meilisearch", {
+          payload: { memoryId },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`memory:${memoryId}`),
+        });
+      }),
     };
   }),
 );

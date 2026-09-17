@@ -52,6 +52,10 @@
       "types": "./src/utils/index.ts",
       "default": "./src/utils/index.ts"
     },
+    "./utils/handleRegistry": {
+      "types": "./src/utils/handleRegistry.ts",
+      "default": "./src/utils/handleRegistry.ts"
+    },
     "./utils/userDisplayName": {
       "types": "./src/utils/userDisplayName.ts",
       "default": "./src/utils/userDisplayName.ts"

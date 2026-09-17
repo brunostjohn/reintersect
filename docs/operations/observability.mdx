@@ -76,7 +76,7 @@ A bootstrap module runs its process-global side effects at import: `Sentry.init`
 
 `@reintersect/background-jobs` is imported by the backend and the landing site for its enqueue-side services, so nothing reachable from `src/exports/**` may value-import those three modules. `src/exports/boundary.test.ts` walks the module graph from every export entrypoint and fails if one becomes reachable; type-only imports (`import type { LayersProvidedByMainLive } from "#layers"`) are erased and stay allowed.
 
-When code must cross a Promise boundary — the AI SDK's tool `execute`, `onEnd`, or a `fetch` shim — take the ambient runtime with `yield* Effect.runtime<…>()` and run through `Runtime.runPromise`. Never import a module-global `ManagedRuntime` for this: it drags the owning entrypoint's whole layer graph, and its bootstrap, into every importer.
+When code must cross a Promise boundary, such as the AI SDK's tool `execute`, `onEnd`, or a `fetch` shim, take the ambient runtime with `yield* Effect.runtime<…>()` and run through `Runtime.runPromise`. Never import a module-global `ManagedRuntime` for this: it drags the owning entrypoint's whole layer graph, and its bootstrap, into every importer.
 
 ## Telemetry privacy
 
@@ -90,8 +90,8 @@ Every model call emits PostHog AI observability events through `AiObservability`
 (`packages/effect/src/services/aiObservability`): one `$ai_generation` per model request, one
 `$ai_span` per tool execution or pipeline stage, and one `$ai_trace` per unit of work (an agent
 turn, a decision run, a summary job, an eval case). Events are captured manually with
-`posthog-node` — `$ai_generation` through the dedicated AI lane (`captureAi`), spans and traces
-through regular `capture` — instead of the OpenTelemetry exporter, because the exporter path would
+`posthog-node` (`$ai_generation` through the dedicated AI lane `captureAi`, spans and traces
+through regular `capture`) instead of the OpenTelemetry exporter, because the exporter path would
 copy prompt bodies into every span processor. Capture is a synchronous enqueue and is best-effort:
 failures are logged and annotated on the current span as `posthog.ai.capture_failed`, never
 raised.
@@ -127,7 +127,7 @@ truncated at 200 KB, data URLs and binary parts are redacted, and oversized inpu
 oldest non-system messages behind a `[N message(s) removed due to size limit]` note.
 
 Capture runs wherever the PostHog credentials (`POSTHOG_API_TOKEN` and
-`POSTHOG_PERSONAL_API_KEY`) are configured — the same tokens that power product analytics — so the
+`POSTHOG_PERSONAL_API_KEY`) are configured, the same tokens that power product analytics, so the
 token decides the destination project and there is no separate enable flag. `AiObservabilityFromConfig`
 falls back to a no-op layer when those credentials are absent (the eval CLI without Infisical).
 `POSTHOG_AI_PRIVACY_MODE` removes `$ai_input`, `$ai_output_choices`, state and reasoning
@@ -195,7 +195,7 @@ The dashboard picks its project token from `APP_DEPLOYMENT_ENV`, the Vercel-prov
 `apps/backend/src/routes/proxies.ts` exposes:
 
 - `/envelope` for Sentry browser envelopes with DSN allowlist checks.
-- `/events/*` for PostHog event and asset proxying. This is legacy — kept only so cached dashboard bundles from before the managed reverse proxy switch keep delivering events; remove once those sessions age out.
+- `/events/*` for PostHog event and asset proxying. This is legacy, kept only so cached dashboard bundles from before the managed reverse proxy switch keep delivering events; remove once those sessions age out.
 
 Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 
@@ -236,6 +236,67 @@ PostHog mirrors the same run as one LLM analytics trace: `$ai_trace_id` is the r
 model attempt is its own `$ai_generation` carrying `attempt`, `decision_call`, the prompt version
 and the OpenRouter-reported `$ai_total_cost_usd`. The `decision_run` trace is emitted when the run
 reaches `published`, `insufficient`, or `failed`.
+
+## Agent memory telemetry
+
+Memory model calls emit the same LLM analytics as every other pipeline, with span names built from
+the stage and the call: `memory_extraction_initial`, `memory_extraction_repair`, and
+`memory_profile_initial`. Each carries a prompt reference (`memory-extraction-initial`,
+`memory-profile-initial`, and so on) versioned by `EXTRACTION_PROMPT_VERSION` or
+`PROFILE_PROMPT_VERSION`, plus `feature: "agent-memory"`, `memory_stage`, `memory_call`,
+`memory_mode`, `memory_source_kind`, `reasoning_effort`, `pipeline_version`, and
+`retry_policy_version`. Filter on `memory_call: "repair"` to see how often the wire contract needed
+a second pass.
+
+A memory call runs either on Reintersect's OpenRouter key or on the member's own Claude Code or
+Codex subscription, so `feature: "agent-memory"` alone no longer isolates spend. `cost.ts` prices
+`AnthropicClaudeCode` and `OpenAICodex` at zero with `$ai_billable: false`, which is correct (the
+member's plan paid) but means subscription generations show tokens against 0 USD. **Reintersect's
+memory spend is `feature: "agent-memory"` and `model_provider: "OpenRouter"`**; drop the provider
+filter only when you want token volume across both routes.
+
+Product events live in the `agent_memory_*` family:
+
+| Event | Emitted by |
+| --- | --- |
+| `agent_memory_extracted` | Each extraction run. Carries mode, source kind, message and evidence counts, per-scope and per-kind counts, and the `added`, `superseded`, `skipped_duplicate`, `blocked_by_forget`, `dropped_invalid`, and `dropped_secret` outcomes. The near-duplicate pass that runs before the write reports `dedup_near_superseded` and `dedup_near_skipped`, the second of which is also folded into `skipped_duplicate`, so the two dedup passes can be told apart. `core_salience_cap` counts the memories the run demoted past its ten core places, and `salience_core`, `salience_useful`, `salience_detail`, `entity_count`, and `relation_count` describe what the run handed to `record`, so core inflation and a thinning graph are both visible without reading a single fact. `$insert_id` is `memory-extracted-<sourceKind>-<sourceId>-<lastSortPath>`, so a replayed job does not double count. |
+| `agent_memory_mirrored_from_decision` | The Decisions mirror. |
+| `agent_memory_profile_refreshed` | A profile refresh, with `summary_kind` distinguishing a model summary from the deterministic fallback. |
+| `agent_memory_forgotten` | The agent's `Forget` tool, the only producer now that settings and the transcript list no facts; `forget_surface` is `agent_tool` on every new row, and rows written before the lists went carry `settings`, `circle_settings` or `transcript`. |
+| `agent_memory_remembered_manually` | The `Remember` tool. |
+| `agent_memory_backfill_completed` | A backfill run, with `conversations_processed` counting successes and `failed` counting conversations whose extraction failed with a typed error and were skipped. |
+
+`agent_memory_extracted` and `agent_memory_profile_refreshed` both carry the routing outcome:
+`model_provider` (`OpenRouter`, `AnthropicClaudeCode`, or `OpenAICodex`), `billed_to` (`reintersect`
+or `member_subscription`), and `subscription_fallback_reason` when the run wanted a subscription and
+could not use it. `model_id` on a subscription write is `<provider>:<modelId>`, which is also what
+`summaryModel` stores on the profile row.
+
+`agent_turn_completed` also carries `memory_injected_count`, `memory_searched_count`,
+`memory_remembered_count`, and `memory_reinforced_count`, so a turn's memory usage is readable
+without joining the extraction events. The first three count what the turn recorded; the fourth is
+what `scheduleMemoryReinforcements` reports it enqueued, which is the union of the three after the
+injected, searched, remembered precedence removes the duplicates, and zero when the enqueue failed
+and was swallowed.
+
+No memory text appears in any property, and `surface` and `circle_id` are reserved standard
+properties, so the forget event names its surface `forget_surface` and circle targets travel as
+`target_circle_id` or through `sessionFromCtx(ctx, { circleId })`.
+
+<Warning>
+Create a PostHog alert on `agent_memory_extracted` where `dropped_secret > 0`. That counter is the
+last of the four redaction layers on repository evidence: a non-zero value means a secret shape
+reached the model's output and was caught on the way out, which is working as designed but should
+never happen in practice. It should read flat zero, and a step off zero is worth investigating
+before the next deploy. See [memory extraction](/architecture/ai#memory) for the layers above it.
+</Warning>
+
+Worth a second alert: the share of `agent_memory_extracted` and `agent_memory_profile_refreshed`
+that set `subscription_fallback_reason`. A single fallback is routine, one member hitting a usage
+limit. A rising rate means a provider is down or the resolver stopped finding a usable model, and it
+lands straight on Reintersect's OpenRouter bill. Break the rate down by
+`subscription_fallback_reason` to tell those apart: `usage_limit` and `rate_limited` are the
+provider, `model_unavailable` and `credentials_missing` are ours.
 
 ## Agent generation traces
 

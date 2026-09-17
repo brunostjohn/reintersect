@@ -21,8 +21,11 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Only `decisions` is registered today. Do not claim a notification or other domain exists until its
-registry entry, commands, fixtures, and tests exist.
+Two domains are registered: `decisions` and `memory` (see `memory-commands-and-fixtures.md`). Because
+both share command names such as `validate`, `extract`, and `replay`, always prefix the domain
+(`pnpm evals decisions validate …`, `pnpm evals memory validate …`); an unprefixed collision fails.
+Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
+and tests exist.
 
 ## Before any run
 
@@ -46,6 +49,25 @@ registry entry, commands, fixtures, and tests exist.
 
 The domain implementation is authoritative when a command does not fit this table.
 
+## Handler classes
+
+`evalCli.ts` dispatches a command through three resolvers in order, and a command that matches in
+more than one domain is rejected:
+
+| Class | Layers provided | Use for |
+| --- | --- | --- |
+| `withoutModel` | `BunFileSystem`, `BunPath`, `FetchHttpClient` | Decoding, replaying, rescoring, ranking, and any public HTTP read such as a price catalog |
+| `withModel` | the base plus `OpenRouterLive` and `AiObservabilityDisabled`, scoped | Anything that calls a model on the Reintersect key |
+| `withSubscription` | the with-model layers plus `EvalSubscriptionLive` (Redis, the Redis key-value store, `FetchHttpClient` and `LocalUserModelCredentialsLive`), scoped | Anything that reads the machine's own `claude` or `codex` login, whether or not it calls a model |
+
+`FetchHttpClient` sits in the base layers, so a model-free command may make an HTTP request. A
+`withSubscription` command needs `REDIS_URL`, so it runs through `pnpm stack exec`. A domain that
+has no subscription commands returns `Option.none()` from that resolver.
+
+Flags are parsed with `parseEvalFlags` from `#evals/flags`, which splits `--key=value` tokens from
+positionals; `--out=` and `--catalog=` are read that way. `--only` is the exception: `evalCli.ts`
+strips it before dispatch and writes `DECISION_EVAL_ONLY`, which the shared corpus reader consumes.
+
 ## Add a domain
 
 1. Give the domain a focused directory under `apps/background-jobs/src/evals/`.
@@ -53,6 +75,7 @@ The domain implementation is authoritative when a command does not fit this tabl
    - a domain name and usage string
    - a model-free command resolver
    - a model-backed command resolver
+   - a subscription command resolver, or `Option.none()` when the domain has none
 3. Register it in the `domains` array in `evalCli.ts`.
 4. Keep fixture decoding, metrics, and output types owned by the domain.
 5. Reuse truly generic corpus, usage, retry, and artifact helpers; do not import another domain's
@@ -68,7 +91,8 @@ dynamic module discovery.
 
 - `DECISION_EVAL_ONLY` and `DECISION_EVAL_CONCURRENCY` are read by shared corpus helpers.
 - `--only` is translated to the Decisions-specific selector before domain dispatch.
-- The live model layer is currently `OpenRouterLive` for all model-backed matches.
+- The live model layer is currently `OpenRouterLive` for all model-backed matches, including the
+  subscription class, where it is the judge's and the fallback route's client.
 
 Treat these as refactoring constraints for a second domain. Do not teach new domains to copy the
 Decisions names, and do not rename them as part of an unrelated prompt experiment.

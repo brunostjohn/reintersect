@@ -1614,6 +1614,54 @@ describe("[zero.server] ai.editUserMessage", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "schedules one re-extraction per edited message behind a deduplication key",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation();
+        const userMessageId = createId();
+        const eventId = createUlid(Date.now());
+
+        yield* db.memberAgentConversationUserMessage.create({
+          data: {
+            id: userMessageId,
+            conversationId,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        yield* db.memberAgentConversationEvent.create({
+          data: { id: eventId, conversationId, sortPath: eventId, userMessageId },
+        });
+
+        const result = yield* runMutator(aiServerMutators.editUserMessage, {
+          args: { conversationId, userMessageId, content: validParagraphContent },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(jobs.filter(({ jobId }) => jobId === "re-extract-edited-message")).toStrictEqual([
+          expect.objectContaining({
+            payload: { conversationId, userMessageId },
+            options: expect.objectContaining({
+              deduplication: expect.objectContaining({
+                id: `memory-edit:${conversationId}:${userMessageId}`,
+              }),
+            }),
+          }),
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });
 
 describe("[zero.server] ai.enqueueMessage attachments", () => {

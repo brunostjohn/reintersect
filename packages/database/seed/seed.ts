@@ -1,6 +1,10 @@
 import type { Prisma, PrismaClient } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  PENDING_CHOICE_CONVERSATION_ID,
+  PENDING_CONNECT_CONVERSATION_ID,
+} from "@reintersect/database/agentFixtures";
+import {
   materializeConversationCounts,
   materializePostEvents,
   materializeTeamFeedEvents,
@@ -9,9 +13,11 @@ import { seedAgentConversations } from "./agents";
 import { seedConversationFixtures, textDocument } from "./conversations";
 import {
   ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ALL_HANDS_CIRCLE_MEMORY_ID,
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+  ALL_HANDS_MEMORY_PROFILE_ID,
   ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
   ALL_HANDS_OWNER_TEAM_MEMBER_ID,
   ALL_HANDS_TEAM_ID,
@@ -23,6 +29,8 @@ import {
   AUSTIN_TYPOGRAPHY_POST_ID,
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_MEMORY_ID,
+  BRUNO_MEMORY_PROFILE_ID,
   BRUNO_RE_MEMBER_ID,
   BRUNO_RE_USER_ID,
   BRUNO_USER_ID,
@@ -34,8 +42,13 @@ import {
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
   FABIA_TEAM_ID,
   FABIA_USER_ID,
+  FORGOTTEN_MEMORY_ID,
   FRENS_TEAM_ID,
+  REINTERSECT_WORKSPACE_MEMORY_ID,
+  REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID,
   SANDBOX_ORG_ID,
+  SUPERSEDED_MEMORY_ID,
+  SUPERSEDING_MEMORY_ID,
   testPostId,
 } from "./ids";
 import {
@@ -58,6 +71,203 @@ const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => 
     throw new Error(`Missing required seed fixture: ${label}`);
   }
   return value;
+};
+
+const MEMORY_BASE_MS = Date.UTC(2026, 1, 1, 9);
+const MEMORY_STEP_MS = 60_000;
+
+const CHOICE_MEMORY_SOURCE = {
+  conversationId: PENDING_CHOICE_CONVERSATION_ID,
+  userMessageId: "ltkspendchoiceu1",
+};
+
+const CONNECT_MEMORY_SOURCE = {
+  conversationId: PENDING_CONNECT_CONVERSATION_ID,
+  userMessageId: "ltkspendconnectu1",
+};
+
+interface SeedMemorySource {
+  conversationId: string;
+  userMessageId: string;
+}
+
+type SeedMemoryRow = Prisma.AgentMemoryCreateManyInput & { id: string };
+
+interface SeedMemoryFixture {
+  memory: SeedMemoryRow;
+  source: SeedMemorySource;
+}
+
+const seedAgentMemories = async (db: PrismaClient, organizationId: string) => {
+  const supersededAt = new Date(MEMORY_BASE_MS + 6 * MEMORY_STEP_MS);
+  const forgottenAt = new Date(MEMORY_BASE_MS + 7 * MEMORY_STEP_MS);
+  const memberScopeKey = `member:${BRUNO_MEMBER_ID}`;
+
+  const fixtures: SeedMemoryFixture[] = [
+    {
+      memory: {
+        id: SUPERSEDING_MEMORY_ID,
+        organizationId,
+        scopeKind: "member",
+        scopeKey: memberScopeKey,
+        memberId: BRUNO_MEMBER_ID,
+        kind: "profile",
+        text: "Bruno leads the design system work.",
+        contentHash: "9f2c41d7e0b84a6c15d3078bafe29c40",
+        aboutMemberId: BRUNO_MEMBER_ID,
+        extractionVersion: "seed",
+      },
+      source: CHOICE_MEMORY_SOURCE,
+    },
+    {
+      memory: {
+        id: SUPERSEDED_MEMORY_ID,
+        organizationId,
+        scopeKind: "member",
+        scopeKey: memberScopeKey,
+        memberId: BRUNO_MEMBER_ID,
+        kind: "profile",
+        text: "Bruno leads the mobile app work.",
+        contentHash: "1a7b5c93de204f8891ce6b02473ad518",
+        aboutMemberId: BRUNO_MEMBER_ID,
+        supersededAt,
+        supersededById: SUPERSEDING_MEMORY_ID,
+        extractionVersion: "seed",
+      },
+      source: CHOICE_MEMORY_SOURCE,
+    },
+    {
+      memory: {
+        id: BRUNO_MEMORY_ID,
+        organizationId,
+        scopeKind: "member",
+        scopeKey: memberScopeKey,
+        memberId: BRUNO_MEMBER_ID,
+        kind: "preference",
+        text: "Bruno wants short answers with the code first.",
+        contentHash: "c04e8b1f6a3d47529e0bd8137fa2c661",
+        extractionVersion: "seed",
+      },
+      source: CHOICE_MEMORY_SOURCE,
+    },
+    {
+      memory: {
+        id: FORGOTTEN_MEMORY_ID,
+        organizationId,
+        scopeKind: "member",
+        scopeKey: memberScopeKey,
+        memberId: BRUNO_MEMBER_ID,
+        kind: "personal",
+        text: "Bruno is moving flat this month.",
+        contentHash: "72d9f0a4c1b5486ea3178c90db5e2f37",
+        forgottenAt,
+        forgottenByMemberId: BRUNO_MEMBER_ID,
+        forgottenReason: "Asked the agent to forget it.",
+        extractionVersion: "seed",
+      },
+      source: CONNECT_MEMORY_SOURCE,
+    },
+    {
+      memory: {
+        id: ALL_HANDS_CIRCLE_MEMORY_ID,
+        organizationId,
+        scopeKind: "circle",
+        scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+        teamId: ALL_HANDS_TEAM_ID,
+        kind: "knowledge",
+        text: "All Hands runs a launch retrospective after every release.",
+        contentHash: "5b18ce7f20a94d3caf6e0b74129d8a53",
+        extractionVersion: "seed",
+      },
+      source: CONNECT_MEMORY_SOURCE,
+    },
+    {
+      memory: {
+        id: REINTERSECT_WORKSPACE_MEMORY_ID,
+        organizationId,
+        scopeKind: "workspace",
+        scopeKey: `workspace:${organizationId}`,
+        kind: "knowledge",
+        text: "The workspace calls its sync engine Zero.",
+        contentHash: "e6a3417d0c9b425f81de2703bc94f5a8",
+        extractionVersion: "seed",
+      },
+      source: CONNECT_MEMORY_SOURCE,
+    },
+  ];
+
+  await db.agentMemory.createMany({
+    data: fixtures.map(({ memory }, index) => {
+      const recordedAt = new Date(MEMORY_BASE_MS + index * MEMORY_STEP_MS);
+
+      return { ...memory, createdAt: recordedAt, updatedAt: recordedAt };
+    }),
+  });
+
+  await db.agentMemoryProvenance.createMany({
+    data: fixtures.map(({ memory, source }, index) => {
+      const observedAt = new Date(MEMORY_BASE_MS + index * MEMORY_STEP_MS);
+
+      return {
+        id: createId(),
+        memoryId: memory.id,
+        sourceKind: "agentConversation" as const,
+        sourceKey: `agentConversation:${source.conversationId}:user:${source.userMessageId}`,
+        authorMemberId: BRUNO_MEMBER_ID,
+        conversationId: source.conversationId,
+        userMessageId: source.userMessageId,
+        observedAt,
+        createdAt: observedAt,
+      };
+    }),
+  });
+
+  const summarizedAt = new Date(MEMORY_BASE_MS + fixtures.length * MEMORY_STEP_MS);
+  const profileTimestamps = {
+    summaryVersion: "seed",
+    factsRevision: fixtures.length,
+    summarizedRevision: fixtures.length,
+    summarizedAt,
+    createdAt: new Date(MEMORY_BASE_MS),
+    updatedAt: summarizedAt,
+  };
+
+  await db.agentMemoryScopeProfile.createMany({
+    data: [
+      {
+        ...profileTimestamps,
+        id: BRUNO_MEMORY_PROFILE_ID,
+        organizationId,
+        scopeKind: "member",
+        scopeKey: memberScopeKey,
+        memberId: BRUNO_MEMBER_ID,
+        summary:
+          "Bruno builds Reintersect, leads the design system work, and wants short answers with the code first.",
+        summaryKind: "fallback",
+      },
+      {
+        ...profileTimestamps,
+        id: ALL_HANDS_MEMORY_PROFILE_ID,
+        organizationId,
+        scopeKind: "circle",
+        scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+        teamId: ALL_HANDS_TEAM_ID,
+        summary:
+          "All Hands runs the launch. The circle holds a retrospective after every release and keeps the release checklist with it.",
+        summaryKind: "model",
+      },
+      {
+        ...profileTimestamps,
+        id: REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID,
+        organizationId,
+        scopeKind: "workspace",
+        scopeKey: `workspace:${organizationId}`,
+        summary:
+          "Reintersect builds a workspace where people and agents share the same conversations. The team calls its sync engine Zero and starts the local stack with pnpm stack.",
+        summaryKind: "model",
+      },
+    ],
+  });
 };
 
 export const seed = async (db: PrismaClient) => {
@@ -1180,4 +1390,6 @@ export const seed = async (db: PrismaClient) => {
   }
 
   await seedAgentConversations({ db, memberId: BRUNO_MEMBER_ID });
+
+  await seedAgentMemories(db, reintersect.id);
 };

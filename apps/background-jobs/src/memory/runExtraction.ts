@@ -1,0 +1,176 @@
+import type {
+  MemoryExtractionSource,
+  MemoryKind,
+  MemoryRecordOperation,
+  MemorySalience,
+  MemoryScopeKind,
+  MemoryValidationIssue,
+} from "@reintersect/agent-memory";
+import type {
+  AgentMemoryExtractionTrigger,
+  AgentMemorySourceKind,
+} from "@reintersect/effect/services";
+import type {
+  MemoryConversationOwner,
+  MemoryModelRoute,
+  MemorySubscriptionFallbackReason,
+} from "#memory/types";
+import { AgentMemory, EXTRACTION_PROMPT_VERSION, scopeKey } from "@reintersect/agent-memory";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { Array, Clock, Effect, Option, pipe } from "effect";
+import { attemptMemoryExtraction } from "#memory/extractionGeneration";
+import { applyNearDuplicates } from "#memory/nearDuplicates";
+import { OPENROUTER_ROUTE } from "#memory/route";
+import { MemoryScheduling } from "#memory/scheduling";
+import { SearchSyncScheduler } from "#services/searchSync";
+
+type Operations = ReadonlyArray<MemoryRecordOperation>;
+
+const kindCount = (operations: Operations, kind: MemoryKind) =>
+  Array.filter(operations, ({ memory }) => memory.kind === kind).length;
+
+const scopeCount = (operations: Operations, kind: MemoryScopeKind) =>
+  Array.filter(operations, ({ memory }) => memory.scope.kind === kind).length;
+
+const salienceCount = (operations: Operations, salience: MemorySalience) =>
+  Array.filter(operations, ({ memory }) => memory.salience === salience).length;
+
+const entityCount = (operations: Operations) =>
+  Array.reduce(operations, 0, (total, { memory }) => total + memory.entities.length);
+
+const relationCount = (operations: Operations) =>
+  Array.reduce(operations, 0, (total, { memory }) => total + memory.relations.length);
+
+const coreSalienceCapCount = (issues: ReadonlyArray<MemoryValidationIssue>) =>
+  Array.filter(issues, ({ code }) => code === "core_salience_cap").length;
+
+export interface MemoryExtractionAnalyticsContext {
+  readonly codingConversation: boolean;
+  readonly conversationId?: string;
+  readonly insertId: string;
+  readonly postId?: string;
+  readonly sourceKind: AgentMemorySourceKind;
+  readonly toolEvidenceChars: number;
+  readonly toolEvidenceParts: number;
+  readonly trigger: AgentMemoryExtractionTrigger;
+  readonly windowTruncated: boolean;
+}
+
+export interface RunMemoryExtractionOptions<E, R> {
+  readonly advanceCursor: Effect.Effect<void, E, R>;
+  readonly analytics: MemoryExtractionAnalyticsContext;
+  readonly now: Date;
+  readonly organizationId: string;
+  readonly owner: Option.Option<MemoryConversationOwner>;
+  readonly route?: MemoryModelRoute;
+  readonly routeFallbackReason?: MemorySubscriptionFallbackReason;
+  readonly source: MemoryExtractionSource;
+}
+
+export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <E, R>({
+  advanceCursor,
+  analytics,
+  now,
+  organizationId,
+  owner,
+  route = OPENROUTER_ROUTE,
+  routeFallbackReason,
+  source,
+}: RunMemoryExtractionOptions<E, R>) {
+  const agentMemory = yield* AgentMemory;
+  const analyticsService = yield* AnalyticsService;
+  const memoryScheduling = yield* MemoryScheduling;
+  const searchSync = yield* SearchSyncScheduler;
+
+  const startedAt = yield* Clock.currentTimeMillis;
+  const attempt = yield* attemptMemoryExtraction({ now, source, route });
+  const { dropped, issues, operations } = attempt.decoded;
+  const near = yield* applyNearDuplicates({ operations, organizationId });
+  const written = near.operations;
+  const recorded = yield* agentMemory.record({
+    extractionVersion: EXTRACTION_PROMPT_VERSION,
+    operations: written,
+    organizationId,
+  });
+  const syncIds = Array.dedupe([
+    ...recorded.added.map(({ id }) => id),
+    ...recorded.superseded.map(({ previousId }) => previousId),
+  ]);
+
+  yield* advanceCursor;
+  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
+    concurrency: 1,
+    discard: true,
+  });
+  yield* Effect.forEach(
+    recorded.touchedScopes,
+    (scope) =>
+      memoryScheduling.scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) }),
+    { concurrency: 1, discard: true },
+  );
+
+  const finishedAt = yield* Clock.currentTimeMillis;
+  const counters = {
+    added: recorded.added.length,
+    blockedByForget: recorded.blockedByForget + dropped.blockedByForget,
+    droppedInvalid: dropped.invalid,
+    droppedSecret: dropped.secret + recorded.droppedSecret,
+    skippedDuplicate: recorded.skippedDuplicate + dropped.duplicate + near.nearSkipped,
+    superseded: recorded.superseded.length,
+  };
+
+  yield* pipe(
+    owner,
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: ({ memberId, orgId, userId }) =>
+        analyticsService.forSubject({ memberId, orgId, userId }).capture("agent_memory_extracted", {
+          $insert_id: analytics.insertId,
+          added: counters.added,
+          billed_to: attempt.billedTo,
+          blocked_by_forget: counters.blockedByForget,
+          coding_conversation: analytics.codingConversation,
+          conversation_id: analytics.conversationId,
+          circle_scope_count: scopeCount(operations, "circle"),
+          core_salience_cap: coreSalienceCapCount(issues),
+          dedup_near_skipped: near.nearSkipped,
+          dedup_near_superseded: near.nearSuperseded,
+          dropped_invalid: counters.droppedInvalid,
+          dropped_secret: counters.droppedSecret,
+          duration_ms: finishedAt - startedAt,
+          entity_count: entityCount(written),
+          kind_commitment: kindCount(operations, "commitment"),
+          kind_decision: kindCount(operations, "decision"),
+          kind_knowledge: kindCount(operations, "knowledge"),
+          kind_personal: kindCount(operations, "personal"),
+          kind_preference: kindCount(operations, "preference"),
+          kind_profile: kindCount(operations, "profile"),
+          kind_work_state: kindCount(operations, "work_state"),
+          member_scope_count: scopeCount(operations, "member"),
+          message_count: source.newMessages.length,
+          mode: source.mode.personalExtraction ? "personal" : "work",
+          model_id: attempt.model,
+          model_provider: attempt.provider,
+          post_id: analytics.postId,
+          prompt_version: attempt.promptVersion,
+          relation_count: relationCount(written),
+          repair_attempted: attempt.repairAttempted,
+          repository_scope_count: scopeCount(operations, "repository"),
+          salience_core: salienceCount(written, "core"),
+          salience_detail: salienceCount(written, "detail"),
+          salience_useful: salienceCount(written, "useful"),
+          skipped_duplicate: counters.skippedDuplicate,
+          source_kind: analytics.sourceKind,
+          subscription_fallback_reason: routeFallbackReason ?? attempt.fallbackReason,
+          superseded: counters.superseded,
+          tool_evidence_chars: analytics.toolEvidenceChars,
+          tool_evidence_parts: analytics.toolEvidenceParts,
+          trigger: analytics.trigger,
+          window_truncated: analytics.windowTruncated,
+          workspace_scope_count: scopeCount(operations, "workspace"),
+        }),
+    }),
+  );
+
+  return counters;
+});

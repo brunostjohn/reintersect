@@ -1,0 +1,159 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [
+    {
+      "handle": "m1",
+      "profile": "Bruno St John founded Reintersect and works across the worker, the dashboard and the agent."
+    }
+  ],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [
+    {
+      "handle": "p1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-08-30T08:40:00.000Z",
+      "text": "Can you take a look at the notification digest job before I pick it up again?"
+    }
+  ],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-02T09:05:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Two things before I forget. I'm moving to Lisbon at the end of October and I'll be on GMT+1 from 26 October. And I'm allergic to hazelnuts, so keep them out of any restaurant suggestion you ever make for me.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-02T09:05:40.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Noted. You're moving to Lisbon at the end of October, you'll be on GMT+1 from 26 October, and you're allergic to hazelnuts.",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s3",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-02T09:12:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Also, I only do deep work before 11:00, so book reviews and calls after lunch.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s4",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-02T09:20:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "And I'm running the notifications rewrite until 30 November, then it goes back to its owner.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s5",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-02T09:26:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "One more thing: my partner Ines starts a new job at Farfetch on 1 October, so October is going to be busy at home.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s4",
+        "eventId": "event-s4"
+      },
+      {
+        "handle": "s5",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s5",
+        "eventId": "event-s5"
+      }
+    ]
+  }
+}

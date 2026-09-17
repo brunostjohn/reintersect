@@ -216,6 +216,14 @@ only the Portless dashboard origin.
   status flips arrive as live sync pushes); connecting calls `IntegrationsRPC.BeginWorkspaceIntegration`
   and hands the browser to the provider with a full-page navigation; disconnecting is the
   `workspaceIntegrations.disconnect` Zero mutator.
+- `/settings/agents/memory` and `/settings/circle/[slug]/memory` show the narrated memory profile,
+  behind the `agent-memory` feature flag. `useAgentMemoryFeature` (`$lib/hooks`) is the single read:
+  it pairs `useFeatureFlag("agent-memory", { inDevValue: true, fallbackValue: false })` with
+  `usePosthogIdentified`, because PostHog identify waits on the Zero `meMember` query and a flag
+  read before it lands resolves against the anonymous distinct id. `current` stays false until the
+  flag is trustworthy, so the nav rows in `AgentsOverview`, `CircleSettingsOverview` and the circle
+  actions menu never flash; `resolved` is what the two routes wait for before redirecting a person
+  who does not have the flag back to the settings page above.
 - `/settings/agents` and `/settings/agents/connectors` agent settings, behind the `agents` feature
   flag (`/settings/agents/connections` 301-redirects to the connectors route). The overview manages
   model providers over Zero; Connectors manages Composio connected
@@ -600,6 +608,7 @@ Current event groups:
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |
+| Agent memory | `agent_memory_page_viewed` (`scope: "personal" \| "circle" \| "workspace"`, `target_circle_id`, `has_profile`, `summary_kind`) | A memory profile card settles, once per card. Memory is invisible outside Settings and a circle's Memory tab, and those cards show the narrated profile only, so there is no per-fact event. |
 | Auth | `auth_guard_redirected` | `AuthGuard` redirects with `reason`, `target_path`, and optional `source_path`. |
 | Onboarding | `onboarding_step_viewed`, `onboarding_step_completed`, `onboarding_step_skipped` (`step`, `flow`, `step_index`) | A wizard step mounts, is continued past, or is skipped. |
 | Setup checklist | `setup_checklist_item_clicked` (`item`), `setup_checklist_dismissed` (`open_items`) | A member opens a checklist item, or hides the sidebar setup group. |

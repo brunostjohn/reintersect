@@ -1,10 +1,14 @@
 import { GithubCoding } from "@reintersect/background-jobs";
 import { GenericError } from "@reintersect/effect/errors";
-import { PosthogService, RecentActivity } from "@reintersect/effect/services";
+import {
+  PosthogService,
+  RecentActivity,
+  readCodingRepositories,
+  writeCodingRepositories,
+} from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option } from "effect";
 import { CurrentPaid } from "#client";
-import { readCodingRepositories, writeCodingRepositories } from "#codingRepositoriesCache";
 import { AgentsRPC } from "#rpc";
 
 export const RECENT_ACTIVITY_RESPONSE_LIMIT = 50;

@@ -1,0 +1,110 @@
+import { Match, Option, Schema } from "effect";
+
+export const MemorySourceKindSchema = Schema.Literal(
+  "agentConversation",
+  "codingCommand",
+  "post",
+  "reply",
+  "decision",
+  "manual",
+);
+
+export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
+
+export const MEMORY_SOURCE_KINDS = MemorySourceKindSchema.literals;
+
+export interface MemorySourceAgentConversation {
+  readonly sourceKind: "agentConversation";
+  readonly conversationId: string;
+  readonly userMessageId?: string;
+  readonly assistantMessageId?: string;
+  readonly eventId?: string;
+}
+
+export interface MemorySourceCodingCommand {
+  readonly sourceKind: "codingCommand";
+  readonly conversationId: string;
+  readonly codingCommandId: string;
+}
+
+export interface MemorySourcePost {
+  readonly sourceKind: "post";
+  readonly postId: string;
+}
+
+export interface MemorySourceReply {
+  readonly sourceKind: "reply";
+  readonly postId: string;
+  readonly replyId: string;
+}
+
+export interface MemorySourceDecision {
+  readonly sourceKind: "decision";
+  readonly postId: string;
+  readonly decisionId: string;
+}
+
+export interface MemorySourceManual {
+  readonly sourceKind: "manual";
+  readonly conversationId: string;
+  readonly memberId: string;
+  readonly nonce: string;
+}
+
+export type MemorySource =
+  | MemorySourceAgentConversation
+  | MemorySourceCodingCommand
+  | MemorySourcePost
+  | MemorySourceReply
+  | MemorySourceDecision
+  | MemorySourceManual;
+
+export interface MemoryProvenanceInput {
+  readonly source: MemorySource;
+  readonly authorMemberId: string | null;
+  readonly observedAt: Date;
+  readonly quote: string | null;
+}
+
+export interface MemoryProvenanceRow {
+  readonly id: string;
+  readonly memoryId: string;
+  readonly sourceKind: MemorySourceKind;
+  readonly sourceKey: string;
+  readonly authorMemberId: string | null;
+  readonly conversationId: string | null;
+  readonly userMessageId: string | null;
+  readonly assistantMessageId: string | null;
+  readonly eventId: string | null;
+  readonly codingCommandId: string | null;
+  readonly postId: string | null;
+  readonly replyId: string | null;
+  readonly decisionId: string | null;
+  readonly quote: string | null;
+  readonly observedAt: Date;
+  readonly createdAt: Date;
+}
+
+const WHOLE_CONVERSATION_ANCHOR = "conversation";
+
+const messageAnchor = (label: string, id: string | undefined) =>
+  Option.map(Option.fromNullable(id), (value) => `${label}:${value}`);
+
+const agentConversationAnchor = (source: MemorySourceAgentConversation) =>
+  messageAnchor("user", source.userMessageId).pipe(
+    Option.orElse(() => messageAnchor("assistant", source.assistantMessageId)),
+    Option.orElse(() => messageAnchor("event", source.eventId)),
+    Option.getOrElse(() => WHOLE_CONVERSATION_ANCHOR),
+  );
+
+export const sourceKey = Match.type<MemorySource>().pipe(
+  Match.discriminatorsExhaustive("sourceKind")({
+    agentConversation: (source) =>
+      `agentConversation:${source.conversationId}:${agentConversationAnchor(source)}`,
+    codingCommand: (source) => `codingCommand:${source.codingCommandId}`,
+    post: (source) => `post:${source.postId}`,
+    reply: (source) => `reply:${source.replyId}`,
+    decision: (source) => `decision:${source.decisionId}`,
+    manual: (source) => `manual:${source.memberId}:${source.nonce}`,
+  }),
+);

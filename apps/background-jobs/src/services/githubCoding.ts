@@ -3,7 +3,12 @@ import type { RepositorySummary } from "#ai/tools/coding/schemas";
 import type { SandboxGithubCredential } from "./codingWorkspaceTypes";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { readWorkspaceIntegration, WorkspaceIntegrations } from "@reintersect/effect/services";
+import {
+  readCodingRepositories,
+  readWorkspaceIntegration,
+  WorkspaceIntegrations,
+  writeCodingRepositories,
+} from "@reintersect/effect/services";
 import { mintInstallationToken } from "@reintersect/effect/services/githubApp";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
 import { Array, Effect, Option, Schema } from "effect";
@@ -194,6 +199,25 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         );
       });
 
+      const listRepositoriesCached = Effect.fn("githubCoding.listRepositoriesCached")(function* (
+        orgId: string,
+      ) {
+        const cached = yield* readCodingRepositories(orgId).pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("Failed to read cached coding repositories", error),
+          ),
+          Effect.orElseSucceed(() => Option.none<readonly RepositorySummary[]>()),
+        );
+
+        if (Option.isSome(cached)) return cached.value;
+
+        const repositories = yield* listRepositories(orgId);
+
+        yield* writeCodingRepositories(orgId, repositories);
+
+        return repositories;
+      });
+
       const accessRepository = Effect.fn("githubCoding.accessRepository")(function* (options: {
         readonly orgId: string;
         readonly repositoryId: string;
@@ -374,6 +398,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
 
       return {
         listRepositories,
+        listRepositoriesCached,
         accessRepository,
         assertBranchWritable,
         inspectDefaultBranch,

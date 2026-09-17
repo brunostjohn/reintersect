@@ -1,0 +1,41 @@
+{
+  "memories": [
+    {
+      "id": "budget-review",
+      "text": "The Q4 budget review is on 14 October 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Q4 budget review",
+          "type": "other"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "sofia-runs",
+      "text": "Sofia Almeida runs the Q4 budget review.",
+      "kind": "profile",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Sofia Almeida",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    }
+  ],
+  "relations": []
+}

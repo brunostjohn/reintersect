@@ -10,6 +10,7 @@ import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
 import { integrationQueries } from "#queries/integrations";
+import { memoryQueries } from "#queries/memories";
 import { mySearches } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
@@ -36,6 +37,7 @@ export const queries = defineQueries({
   favourites: favouriteQueries,
   developer: developerQueries,
   integrations: integrationQueries,
+  memories: memoryQueries,
 });
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;

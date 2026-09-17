@@ -260,6 +260,10 @@ export interface BackendAnalyticsEventProperties {
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
     result: AgentTurnResult;
+    memory_injected_count?: number;
+    memory_searched_count?: number;
+    memory_remembered_count?: number;
+    memory_reinforced_count?: number;
   };
   agent_turn_failed: {
     conversation_id: string;
@@ -433,6 +437,113 @@ export interface BackendAnalyticsEventProperties {
     todo_list_version: string;
     todo_count: number;
   };
+  agent_memory_extracted: AgentMemoryKindCounts & {
+    source_kind: AgentMemorySourceKind;
+    trigger: AgentMemoryExtractionTrigger;
+    conversation_id?: string;
+    post_id?: string;
+    mode: AgentMemoryExtractionMode;
+    coding_conversation: boolean;
+    message_count: number;
+    tool_evidence_parts: number;
+    tool_evidence_chars: number;
+    added: number;
+    superseded: number;
+    skipped_duplicate: number;
+    dedup_near_skipped: number;
+    dedup_near_superseded: number;
+    blocked_by_forget: number;
+    dropped_invalid: number;
+    dropped_secret: number;
+    core_salience_cap: number;
+    salience_core: number;
+    salience_useful: number;
+    salience_detail: number;
+    entity_count: number;
+    relation_count: number;
+    member_scope_count: number;
+    circle_scope_count: number;
+    workspace_scope_count: number;
+    repository_scope_count: number;
+    repair_attempted: boolean;
+    window_truncated: boolean;
+    duration_ms: number;
+    model_id: string;
+    model_provider: string;
+    billed_to: AgentMemoryBilledTo;
+    subscription_fallback_reason?: string;
+    prompt_version: string;
+  };
+  agent_memory_consolidated: {
+    groups: number;
+    merged: number;
+    promoted: number;
+    retired: number;
+    conflicts: number;
+    model_calls: number;
+    cost_usd: number;
+    duration_ms: number;
+    skipped_reason?: AgentMemoryConsolidationSkipReason;
+  };
+  agent_memory_mirrored_from_decision: {
+    post_id: string;
+    decision_id: string;
+    target_circle_id: string;
+    operation: "added" | "superseded" | "unchanged";
+    added: number;
+    superseded: number;
+    skipped_duplicate: number;
+    blocked_by_forget: number;
+    duration_ms: number;
+  };
+  agent_memory_profile_refreshed: {
+    scope_kind: AgentMemoryScopeKind;
+    summary_kind: AgentMemoryProfileSummaryKind;
+    fact_count: number;
+    facts_revision: number;
+    summarized_revision: number;
+    summary_length: number;
+    duration_ms: number;
+    model_id?: string;
+    model_provider?: string;
+    billed_to?: AgentMemoryBilledTo;
+    subscription_fallback_reason?: string;
+    prompt_version: string;
+    target_member_id?: string;
+    target_circle_id?: string;
+    repository_id?: string;
+  };
+  agent_memory_forgotten: {
+    forget_surface: AgentMemoryForgetSurface;
+    scope_kind: AgentMemoryScopeKind;
+    kind: AgentMemoryKind;
+    age_days: number;
+    repository_id?: string;
+  };
+  agent_memory_remembered_manually: {
+    conversation_id: string;
+    scope_kind: AgentMemoryScopeKind;
+    kind: AgentMemoryKind;
+    has_subject_member: boolean;
+    target_circle_id?: string;
+    repository_id?: string;
+  };
+  agent_memory_backfill_completed: {
+    target_workspace_id: string;
+    backfill_run_id: string;
+    include_posts: boolean;
+    dry_run: boolean;
+    conversations_processed: number;
+    failed: number;
+    posts_processed: number;
+    decisions_mirrored: number;
+    added: number;
+    superseded: number;
+    skipped_duplicate: number;
+    dropped_invalid: number;
+    budget_exhausted: boolean;
+    duration_ms: number;
+  };
   decision_published: {
     post_id: string;
     decision_run_id: string;
@@ -595,6 +706,47 @@ export type AgentCodingSetupStage =
   | "other";
 
 export type AgentTaskOutcome = "complete" | "failed" | "no_declaration";
+
+export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository";
+
+export type AgentMemoryKind =
+  | "personal"
+  | "preference"
+  | "profile"
+  | "work_state"
+  | "knowledge"
+  | "commitment"
+  | "decision";
+
+export type AgentMemorySourceKind =
+  | "agentConversation"
+  | "codingCommand"
+  | "post"
+  | "reply"
+  | "decision"
+  | "manual";
+
+export type AgentMemoryExtractionMode = "personal" | "work";
+
+export type AgentMemoryExtractionTrigger = "turn" | "post" | "reply" | "decision" | "backfill";
+
+export type AgentMemoryProfileSummaryKind = "model" | "fallback";
+
+export type AgentMemoryBilledTo = "reintersect" | "member_subscription";
+
+export type AgentMemoryForgetSurface = "settings" | "circle_settings" | "transcript" | "agent_tool";
+
+export type AgentMemoryConsolidationSkipReason = "unchanged";
+
+interface AgentMemoryKindCounts {
+  kind_personal: number;
+  kind_preference: number;
+  kind_profile: number;
+  kind_work_state: number;
+  kind_knowledge: number;
+  kind_commitment: number;
+  kind_decision: number;
+}
 
 export type AgentConversationPurpose = "chat" | "execute";
 

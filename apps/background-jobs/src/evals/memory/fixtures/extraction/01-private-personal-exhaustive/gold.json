@@ -1,0 +1,205 @@
+{
+  "memories": [
+    {
+      "id": "lisbon-move",
+      "text": "Bruno St John is moving to Lisbon at the end of October 2026.",
+      "kind": "personal",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        },
+        {
+          "name": "Lisbon",
+          "type": "place"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "lisbon-move-2",
+      "text": "Bruno St John is on GMT+1 from 26 October 2026.",
+      "kind": "personal",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        },
+        {
+          "name": "GMT+1",
+          "type": "other"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "hazelnut-allergy",
+      "text": "Bruno St John is allergic to hazelnuts.",
+      "kind": "personal",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "hazelnut-allergy-2",
+      "text": "Bruno St John never wants hazelnuts in a restaurant suggestion.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "deep-work-window",
+      "text": "Bruno St John only does deep work before 11:00.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "deep-work-window-2",
+      "text": "Bruno St John wants reviews booked after lunch.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "deep-work-window-3",
+      "text": "Bruno St John wants calls booked after lunch.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "notifications-rewrite",
+      "text": "Bruno St John is running the notifications rewrite until 30 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "notifications-rewrite-2",
+      "text": "The notifications rewrite returns to its owner after 30 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "partner-new-job",
+      "text": "Bruno St John's partner Ines starts a new job at Farfetch on 1 October 2026.",
+      "kind": "personal",
+      "salience": "useful",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        },
+        {
+          "name": "Ines",
+          "type": "person"
+        },
+        {
+          "name": "Farfetch",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-bruno-lives-in-lisbon",
+      "subject": "Bruno St John",
+      "relation": "lives_in",
+      "aliases": ["moves_to", "moving_to", "relocates_to", "based_in", "located_in"],
+      "object": "Lisbon",
+      "required": true
+    }
+  ]
+}

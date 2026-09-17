@@ -1,16 +1,20 @@
 <script lang="ts">
   import BotIcon from "@lucide/svelte/icons/bot";
+  import Brain from "@lucide/svelte/icons/brain";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
+  import { useAgentMemoryFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
   import CurrentConnections from "./CurrentConnections.svelte";
 
   const CONNECTIONS_HREF = "/settings/agents/connectors";
   const ENVIRONMENT_VARIABLES_HREF = "/settings/agents/env-vars";
+  const MEMORY_HREF = "/settings/agents/memory";
 
   const agentNoun = useAgentNoun();
+  const memoryFeature = useAgentMemoryFeature();
 </script>
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
@@ -72,5 +76,26 @@
         class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
       />
     </a>
+    {#if memoryFeature.current}
+      <a
+        href={MEMORY_HREF}
+        onclick={(event) => navigateWithinSettings(event, MEMORY_HREF)}
+        class="group flex items-center gap-3.5 border-t px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+      >
+        <Brain
+          class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          strokeWidth={1.75}
+        />
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium">Memory</span>
+          <span class="mt-px block truncate text-[13px] text-muted-foreground">
+            What they remember about you
+          </span>
+        </span>
+        <ChevronRight
+          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+        />
+      </a>
+    {/if}
   </nav>
 </section>

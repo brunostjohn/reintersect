@@ -1,0 +1,117 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    },
+    {
+      "handle": "m2",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Billing",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": null,
+      "role": "system",
+      "observedOn": "2026-09-09T09:12:00.000Z",
+      "context": true,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "<system-message\\u001E kind=\"execute\">\nExecute requested by Bruno St John at 2026-09-09T09:12:00.000Z.\nConversation Invoice delivery SLA (id post-invoice-sla, https://app.reintersect.com/circles/billing/conversations/post-invoice-sla) in Circle Billing (id team-billing, https://app.reintersect.com/circles/billing), posted by Priya Natarajan on 2026-09-08T16:00:00.000Z.\nReplies and the Decision are as of the request time; edits made later are not tracked.\n\n## Conversation\n\nInvoice delivery SLA\n\nInvoices have been landing up to nine hours after the run finishes. Priya asked for a dry run before the cutover so support can watch the queue.\n\n## Replies (1 of 1 as of the request)\n\n### Reply reply-invoice-1 by Priya Natarajan at 2026-09-08T17:10:00.000Z\nSupport wants the dry run on a Tuesday so the backlog is small.\n\n## Continue\n\nGetConversation conversationId=\"post-invoice-sla\" returns the full thread with reply cursors.\n</system-message\\u001E>",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-09T09:20:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Go ahead with that. And note for later: we're capping invoice delivery retries at 5 attempts, and anything past that goes to the support queue instead of retrying.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s3",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-09T09:24:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "I've drafted the reply and posted it to the conversation.",
+      "servingRequestOf": "m1"
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      }
+    ]
+  }
+}

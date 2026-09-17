@@ -1,0 +1,251 @@
+import type { MemoryScope, ScopeProfile } from "@reintersect/agent-memory";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Layer } from "effect";
+import { vi } from "vitest";
+import { loadMemoryContext } from "./memoryContext";
+
+const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
+const CONVERSATION_ID = "conversation-1";
+
+const MEMBER_SCOPE: MemoryScope = {
+  kind: "member",
+  organizationId: USER.orgId,
+  memberId: USER.memberId,
+};
+const WORKSPACE_SCOPE: MemoryScope = { kind: "workspace", organizationId: USER.orgId };
+
+const circleScope = (teamId: string): MemoryScope => ({
+  kind: "circle",
+  organizationId: USER.orgId,
+  teamId,
+});
+
+const repositoryScope = (repositoryId: string, repositoryFullName: string | null): MemoryScope => ({
+  kind: "repository",
+  organizationId: USER.orgId,
+  repositoryId,
+  repositoryFullName,
+});
+
+const profile = (scope: MemoryScope, displayName: string, updatedAt: string): ScopeProfile => ({
+  scope,
+  displayName,
+  summary: `${displayName} summary`,
+  summaryKind: "model",
+  factsRevision: 2,
+  summarizedRevision: 2,
+  updatedAt: new Date(updatedAt),
+});
+
+const sandboxRepository = (repositoryId: string, owner: string, name: string) => ({
+  githubRepositoryId: repositoryId,
+  owner,
+  name,
+});
+
+interface CircleRow {
+  readonly id: string;
+  readonly name: string;
+}
+
+interface StubOptions {
+  readonly scopes?: ReadonlyArray<MemoryScope>;
+  readonly profiles?: ReadonlyArray<ScopeProfile>;
+  readonly conversation?: unknown;
+  readonly circles?: ReadonlyArray<CircleRow>;
+  readonly scopesFail?: boolean;
+}
+
+const makeStubs = ({
+  scopes = [],
+  profiles = [],
+  conversation = null,
+  circles = [],
+  scopesFail = false,
+}: StubOptions) => {
+  const allowedScopesForConversation = vi.fn(() =>
+    scopesFail ? Effect.die(new Error("access down")) : Effect.succeed(scopes),
+  );
+  const get = vi.fn(() => Effect.succeed(profiles));
+  const findUnique = vi.fn(() => Effect.succeed(conversation));
+  const findMany = vi.fn(() => Effect.succeed(circles));
+  const layer = Layer.mergeAll(
+    Layer.succeed(AgentMemory, {
+      access: { allowedScopesForConversation },
+      profile: { get },
+    } as never),
+    Layer.succeed(PrismaService, {
+      memberAgentConversation: { findUnique },
+      team: { findMany },
+    } as never),
+    MemoryRepositoryAccessAllowAll,
+  );
+
+  return { allowedScopesForConversation, findMany, get, layer };
+};
+
+describe("loadMemoryContext", () => {
+  it.effect("keeps the personal scope only in a private conversation", () =>
+    Effect.gen(function* () {
+      const shared = makeStubs({ scopes: [MEMBER_SCOPE, WORKSPACE_SCOPE] });
+      const isPrivate = makeStubs({ scopes: [MEMBER_SCOPE, WORKSPACE_SCOPE] });
+
+      const sharedContext = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: false,
+        codingEnabled: false,
+        user: USER,
+      }).pipe(Effect.provide(shared.layer));
+      const privateContext = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: false,
+        user: USER,
+      }).pipe(Effect.provide(isPrivate.layer));
+
+      expect(sharedContext.allowedScopes).toStrictEqual([WORKSPACE_SCOPE]);
+      expect(privateContext.allowedScopes).toContainEqual(MEMBER_SCOPE);
+    }),
+  );
+
+  it.effect(
+    "drops repository scopes when coding is off and seeds the continuation when it is on",
+    () =>
+      Effect.gen(function* () {
+        const off = makeStubs({ scopes: [WORKSPACE_SCOPE, repositoryScope("904812", null)] });
+        const on = makeStubs({ scopes: [WORKSPACE_SCOPE, repositoryScope("904812", null)] });
+
+        const withoutCoding = yield* loadMemoryContext({
+          conversationId: CONVERSATION_ID,
+          privateConversation: true,
+          codingEnabled: false,
+          continuationRepositoryId: "551100",
+          user: USER,
+        }).pipe(Effect.provide(off.layer));
+
+        yield* loadMemoryContext({
+          conversationId: CONVERSATION_ID,
+          privateConversation: true,
+          codingEnabled: true,
+          continuationRepositoryId: "551100",
+          user: USER,
+        }).pipe(Effect.provide(on.layer));
+
+        expect(withoutCoding.allowedScopes).toStrictEqual([WORKSPACE_SCOPE]);
+        expect(off.allowedScopesForConversation).toHaveBeenCalledWith(
+          expect.objectContaining({ extraRepositoryIds: [] }),
+        );
+        expect(on.allowedScopesForConversation).toHaveBeenCalledWith(
+          expect.objectContaining({ extraRepositoryIds: ["551100"] }),
+        );
+      }),
+  );
+
+  it.effect("caps the circle profiles and keeps only the most recently touched repository", () =>
+    Effect.gen(function* () {
+      const scopes = [
+        WORKSPACE_SCOPE,
+        circleScope("circle-1"),
+        circleScope("circle-2"),
+        circleScope("circle-3"),
+        circleScope("circle-4"),
+        circleScope("circle-5"),
+        repositoryScope("904812", "reintersect/reintersect"),
+        repositoryScope("551100", "reintersect/docs"),
+      ];
+      const { layer } = makeStubs({
+        scopes,
+        profiles: [
+          profile(WORKSPACE_SCOPE, "Reintersect", "2026-09-01T10:00:00Z"),
+          profile(circleScope("circle-1"), "One", "2026-09-01T10:00:00Z"),
+          profile(circleScope("circle-2"), "Two", "2026-09-02T10:00:00Z"),
+          profile(circleScope("circle-3"), "Three", "2026-09-03T10:00:00Z"),
+          profile(circleScope("circle-4"), "Four", "2026-09-04T10:00:00Z"),
+          profile(circleScope("circle-5"), "Five", "2026-09-05T10:00:00Z"),
+          profile(
+            repositoryScope("904812", "reintersect/reintersect"),
+            "reintersect/reintersect",
+            "2026-09-01T10:00:00Z",
+          ),
+          profile(
+            repositoryScope("551100", "reintersect/docs"),
+            "reintersect/docs",
+            "2026-09-02T10:00:00Z",
+          ),
+        ],
+        conversation: {
+          memberId: USER.memberId,
+          participants: [{ memberId: "member-2" }],
+          sharedWithMembers: [{ memberId: "member-2" }, { memberId: "member-3" }],
+          codingSandbox: {
+            repositories: [
+              sandboxRepository("904812", "reintersect", "reintersect"),
+              sandboxRepository("551100", "reintersect", "docs"),
+            ],
+          },
+        },
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        user: USER,
+      }).pipe(Effect.provide(layer));
+
+      expect(context.profiles.circles).toHaveLength(4);
+      expect(context.profiles.circles[0]?.name).toBe("Five");
+      expect(context.profiles.workspace?.name).toBe("Reintersect");
+      expect(context.profiles.repositories.map(({ name }) => name)).toStrictEqual([
+        "reintersect/reintersect",
+      ]);
+      expect(context.participantMemberIds).toStrictEqual([USER.memberId, "member-2", "member-3"]);
+      expect(context.repositories).toStrictEqual([
+        { repositoryId: "904812", label: "reintersect/reintersect" },
+        { repositoryId: "551100", label: "reintersect/docs" },
+      ]);
+    }),
+  );
+
+  it.effect("labels the allowed circle scopes by name and asks for no others", () =>
+    Effect.gen(function* () {
+      const { findMany, layer } = makeStubs({
+        scopes: [WORKSPACE_SCOPE, circleScope("circle-1"), circleScope("circle-2")],
+        circles: [{ id: "circle-1", name: "Platform" }],
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: false,
+        user: USER,
+      }).pipe(Effect.provide(layer));
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ["circle-1", "circle-2"] } } }),
+      );
+      expect(context.circleLabels.get("circle-1")).toBe("Platform");
+      expect(context.circleLabels.has("circle-2")).toBe(false);
+    }),
+  );
+
+  it.effect("serves the empty context when the memory read fails", () =>
+    Effect.gen(function* () {
+      const { layer } = makeStubs({ scopesFail: true });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        user: USER,
+      }).pipe(Effect.provide(layer));
+
+      expect(context.allowedScopes).toStrictEqual([]);
+      expect(context.repositories).toStrictEqual([]);
+      expect(context.profiles.circles).toStrictEqual([]);
+      expect(context.circleLabels.size).toBe(0);
+    }),
+  );
+});

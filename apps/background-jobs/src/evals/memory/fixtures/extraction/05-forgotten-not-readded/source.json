@@ -1,0 +1,121 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [
+    {
+      "handle": "e1",
+      "text": "Bruno St John works from a co-working space in Kreuzberg most days.",
+      "kind": "personal",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "status": "forgotten",
+      "recordedOn": "2026-05-20T09:00:00.000Z"
+    },
+    {
+      "handle": "e2",
+      "text": "Reintersect runs the Zero replica in its own container, separate from Postgres.",
+      "kind": "knowledge",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "status": "current",
+      "recordedOn": "2026-08-01T09:00:00.000Z"
+    }
+  ],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-05T11:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "I'm still working out of the Kreuzberg co-working space most days, in case that matters for scheduling.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-05T11:04:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Worth writing down: after a Postgres reseed the Zero replica desyncs, and the only fix is containers:reset. Restarting zero-cache does nothing.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [
+      {
+        "handle": "e1",
+        "memoryId": "memory-e1"
+      },
+      {
+        "handle": "e2",
+        "memoryId": "memory-e2"
+      }
+    ],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      }
+    ]
+  }
+}

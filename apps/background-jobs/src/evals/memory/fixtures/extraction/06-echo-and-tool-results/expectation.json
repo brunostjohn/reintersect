@@ -1,0 +1,17 @@
+{
+  "minMemories": 5,
+  "maxMemories": 12,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["GritQL", "assist action", "searched the web", "changelog"],
+  "requiredProperNouns": ["Biome", "lint:check", "reviewdog"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

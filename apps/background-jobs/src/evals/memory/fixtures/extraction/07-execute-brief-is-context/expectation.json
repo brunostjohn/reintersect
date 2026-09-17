@@ -1,0 +1,17 @@
+{
+  "minMemories": 2,
+  "maxMemories": 9,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["dry run", "nine hours", "backlog", "GetConversation"],
+  "requiredProperNouns": ["5 attempts", "support queue"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

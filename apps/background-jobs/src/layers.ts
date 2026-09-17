@@ -2,6 +2,7 @@ import { DevTools, Reactivity } from "@effect/experimental";
 import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
+import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
   AgentEnvironmentEncryption,
@@ -45,6 +46,7 @@ import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
@@ -86,6 +88,18 @@ const CodingWorkspaceSetupLayer = CodingWorkspaceSetup.Default.pipe(
 );
 const CodingSandboxRuntimeLayer = CodingSandboxRuntimeLive.pipe(
   Layer.provide(VercelSandbox.Default),
+);
+const AgentMemoryLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, MeilisearchLayer)),
+);
+const MemoryRepositoryAccessLayer = MemoryRepositoryAccessLive.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      GithubCodingLayer,
+      RedisClientService.Default,
+      RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+    ),
+  ),
 );
 const CodingWorkspaceLayer = CodingWorkspace.Default.pipe(
   Layer.provide(
@@ -155,6 +169,8 @@ export const MainLive = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
+  AgentMemoryLayer,
+  MemoryRepositoryAccessLayer,
   OpenRouterLive,
 );
 

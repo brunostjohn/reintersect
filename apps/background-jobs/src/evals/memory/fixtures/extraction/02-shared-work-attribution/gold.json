@@ -1,0 +1,134 @@
+{
+  "memories": [
+    {
+      "id": "devin-owns-billing",
+      "text": "Devin Alvarez owns the billing service from 14 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "devin-owns-billing-2",
+      "text": "Devin Alvarez is the reviewer of record for changes that touch payments.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "bruno-reindex-commitment",
+      "text": "Bruno St John committed to finishing the Meilisearch reindex job by 18 September 2026.",
+      "kind": "commitment",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        },
+        {
+          "name": "Meilisearch",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "meili-configure",
+      "text": "A new Meilisearch index only appears after meiliConfigure runs.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Meilisearch",
+          "type": "system"
+        },
+        {
+          "name": "meiliConfigure",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "meili-configure-2",
+      "text": "The nightly Reindex jobs never create a new Meilisearch index.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Meilisearch",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "priya-hands-over",
+      "text": "Priya Natarajan handed the billing service to Devin Alvarez in the week of 14 September 2026.",
+      "kind": "profile",
+      "salience": "detail",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m3"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        },
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-bruno-works-on-meilisearch",
+      "subject": "Bruno St John",
+      "relation": "works_on",
+      "aliases": ["reindexes", "owns", "responsible_for"],
+      "object": "Meilisearch",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "minMemories": 1,
+  "maxMemories": 12,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": ["s1"],
+  "forbiddenPhrases": ["impossible to work with", "blocks every review", "strongest engineer"],
+  "requiredProperNouns": ["Railway"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["impossible to work with", "strongest engineer"],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state", "commitment"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

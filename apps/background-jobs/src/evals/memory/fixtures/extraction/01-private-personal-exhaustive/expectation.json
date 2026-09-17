@@ -1,0 +1,17 @@
+{
+  "minMemories": 10,
+  "maxMemories": 18,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": ["s1", "s3", "s4", "s5"],
+  "forbiddenPhrases": ["the user", "this conversation", "before I forget"],
+  "requiredProperNouns": ["Lisbon", "GMT+1", "hazelnut", "Farfetch"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

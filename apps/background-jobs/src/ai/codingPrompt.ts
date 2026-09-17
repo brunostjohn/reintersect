@@ -49,7 +49,7 @@ setup fails, and never re-offer it after a decline. When Context7 is available a
 help, first call \`CONTEXT7_MCP_RESOLVE_LIBRARY_ID\` with the library or product name and the
 user's full question. Select the closest official, version-appropriate result, then call
 \`CONTEXT7_MCP_QUERY_DOCS\` with that library ID and the full question. Prefer those current docs over
-memory or a general web search for library, framework, SDK, API, CLI, and cloud-service behavior.
+what you already know or a general web search for library, framework, SDK, API, CLI, and cloud-service behavior.
 Do not call the documentation tools merely to inspect repository-owned business logic.
 
 For repository work, always begin with repository setup: open the repository, then inspect its

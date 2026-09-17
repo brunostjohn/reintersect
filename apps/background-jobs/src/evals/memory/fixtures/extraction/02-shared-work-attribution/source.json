@@ -1,0 +1,145 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    },
+    {
+      "handle": "m2",
+      "name": "Devin Alvarez",
+      "isOwner": false
+    },
+    {
+      "handle": "m3",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-09-08T10:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "From 14 September I own the billing service and I'm the reviewer of record for anything that touches payments. Priya is handing it over this week.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-08T10:06:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Good. I'll have the Meilisearch reindex job finished by 18 September.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s3",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-08T10:09:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "One thing everyone keeps getting wrong: a new Meilisearch index only appears after meiliConfigure runs. The nightly Reindex jobs never create one.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s4",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-08T10:10:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "To summarise: Devin Alvarez owns billing from 14 September, Bruno St John finishes the Meilisearch reindex job by 18 September, and a new index needs meiliConfigure.",
+      "servingRequestOf": "m1"
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      },
+      {
+        "handle": "m3",
+        "memberId": "member-m3"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m2",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s4",
+        "eventId": "event-s4"
+      }
+    ]
+  }
+}

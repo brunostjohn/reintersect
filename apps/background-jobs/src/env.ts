@@ -18,6 +18,9 @@ export const env = createValidatedEnv(
     DECISION_PROCESSING_ENABLED: Schema.BooleanFromString.pipe(
       Schema.optionalWith({ default: () => true }),
     ),
+    AGENT_MEMORY_PROCESSING_ENABLED: Schema.BooleanFromString.pipe(
+      Schema.optionalWith({ default: () => true }),
+    ),
     RAILWAY_GIT_COMMIT_SHA: Schema.String.pipe(
       Schema.optionalWith({ default: () => "unspecified" }),
     ),

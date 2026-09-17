@@ -23,6 +23,7 @@ export {
   withConversationRelated,
   withEventMessageRelated,
 } from "./agentConversationQuery";
+export { readableScopeProfile } from "./agentMemory";
 export {
   commentReactions,
   inAccessiblePost,

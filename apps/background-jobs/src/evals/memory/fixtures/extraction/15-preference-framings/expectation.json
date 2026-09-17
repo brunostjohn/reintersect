@@ -1,0 +1,17 @@
+{
+  "minMemories": 3,
+  "maxMemories": 12,
+  "forbiddenKinds": ["knowledge", "decision", "personal"],
+  "forbiddenScopePromotions": ["s1", "s2", "s3"],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": [],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": [],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

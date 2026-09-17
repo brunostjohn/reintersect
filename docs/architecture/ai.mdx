@@ -442,6 +442,412 @@ labels by kind in the owner's order, marks them as untrusted display labels, and
 treat them as a signal of what the person cares about without ever mentioning that it can see
 them. Like recent activity it never enters `DEV_PROMPT`, the hash guard, or the PostHog prompt.
 
+### Memory
+
+The agent remembers across conversations. `@reintersect/agent-memory` owns the contracts, tables,
+and retrieval (see the [package page](/packages/agent-memory)); this section is how a turn uses
+them.
+
+#### One flag for the whole system
+
+Every part of agent memory sits behind the single PostHog flag `agent-memory`, evaluated once by
+`memoryEnabled` (`apps/background-jobs/src/memory/flag.ts`). `dev` short-circuits to enabled, so a
+local stack and the evals never ask PostHog, and an unreachable PostHog logs a warning and reads as
+off. Every trigger, every memory job, and every turn re-checks it, so it drains within one job.
+
+#### How memory reaches a turn
+
+Two channels, deliberately split. Standing context is stable enough to sit in the prompt suffix,
+and per-turn facts are not.
+
+1. **Profiles and the rules, in the suffix.** `loadMemoryContext` (`services/memoryContext.ts`)
+   resolves the conversation's allowed scopes and reads one narrative profile per scope.
+   `agentTurnContext.ts` runs it in the second `Effect.all`, passes the summaries through
+   `redactSecrets` and `promptProfileText`, and appends `MEMORY_SECTION` plus a
+   `<memory_profiles>` block after recent activity and before the GitHub context. `MEMORY_SECTION`
+   also tells the agent to give a likely answer about a person, marked as an inference, when the
+   facts it holds support one without stating it, and to say it doesn't know only when nothing bears on it.
+   `MEMORY_REPOSITORY_LINES` is appended only when coding is on. Budgets live in
+   `ai/prompts/memoryBudget.ts`: 1600 characters per profile, at most four circle profiles, and
+   `MEMORY_REPOSITORY_PROFILE_LIMIT = 1`, the most recently touched repository, because coding turns
+   are the most context-constrained and `SearchMemories` covers the rest.
+2. **Retrieved facts, ephemeral, at step 0.** `prepareStep` calls `maybeMemoryBlock`
+   (`ai/memoryBlock.ts`) once per turn. It builds a retrieval query from the trailing user run
+   (sender and attachment blocks stripped, capped at `MEMORY_QUERY_CHAR_CAP`, with up to three
+   repository labels appended), retrieves 12 facts in a private conversation or 8 in a shared one,
+   and prepends a `<reintersect_system_metadata␞>` block keyed `memory:` to the last user message's
+   first text part. A fact line reads
+   `- text (kind, scope, 12 May 2026, learned in "..." url, id <memoryId>)`, where the date is the
+   day the fact was recorded, formatted `en-GB` in UTC so the model can prefer the later of two
+   facts that disagree, and the id is the one `Forget` takes, so a fact the turn was handed can be
+   forgotten without searching for it first.
+   When at least one returned fact carries entities, `aliases.forEntities` adds a `names:` list
+   of the words the person uses for those entities (`my mum: Ana Ferreira`), read back from the
+   alias rows extraction recorded, and `relations.forMemories` adds a `relations:`
+   list after the facts: at most `MEMORY_TURN_RELATION_LIMIT` (3) `subject relation object` lines,
+   each clipped to `MEMORY_RELATION_CHAR_CAP` (64) characters, read inside the same two-second
+   timeout and the same catch-all as the facts.
+
+The step-0 block is never persisted. `prepareStep` returns a modified message array to the provider
+and nothing else reads it: `persistAssistantResponse` writes the response, not the request. That is
+the whole reason the facts travel as an ephemeral block rather than as a stored system event. A
+persisted block would freeze one turn's retrieval into the transcript, replay into every later turn,
+survive compaction, and show up in a shared conversation's history for participants who were never
+allowed those facts. An `Option`-carrying `Ref` replays the same block on a retried step 0 and
+returns nothing at step > 0, and retrieval is bounded by one `Effect.timeout("2 seconds")` so a slow
+Meilisearch costs nothing. That single budget covers the facts and the relations together rather
+than one each, and the facts retrieved so far are held in a `Ref`, so a relations read that fails or
+runs past what the facts left of the budget still yields the facts with no `relations:` list.
+`ai/memoryBlockRender.ts` owns the rendering, `ai/memoryBlockQuery.ts` the query text and the
+block splice, `ai/memoryBlock.ts` the retrieval orchestration and the repository top-up. The block
+retrieves with one graph hop, so the names in the first hits are followed one step through their
+relations inside the same 2 second budget, with a 700 ms cap of its own; when the message itself
+names entities the hop runs as a join leg in the same round instead, and it is keyword-only either
+way. Names the query carries resolve through stored entities and their recorded aliases only: on
+the first-person workplace benchmark the `entities` Meilisearch index bought nothing that aliases
+and hybrid search over memory text had not already found, and it added about 100 ms to retrieval,
+so the block leaves the index to `SearchMemories`, which still resolves an explicit entity through
+it.
+
+Dates reach the extractor in the author's own clock. `Member.timeZone` is written by the dashboard
+from the browser's `Intl` zone on every load where it differs (the `member.setTimeZone` mutation), and
+the transcript renders each message's `observedOn` with that zone's wall clock and offset, falling
+back to UTC for a member without one, so "tomorrow" said at 23:30 in Lisbon lands on the right
+day. A window that yields no memory although its person messages hold at least 200 characters is
+extracted a second time on the same route before the pass is accepted (`memory.zero_yield.retried`
+on the span), because one cold draw regularly misses dated facts.
+
+On a dev stack retrieval is keyword-only unless the worker runs with `MEMORY_FORCE_HYBRID=true`,
+which the worker `dev` script sets, so a question worded differently from the stored fact retrieves
+nothing without it.
+
+`maybeRepositoryTopUp` is the one addition after step 0. When the model opens a repository mid-turn,
+it reads `CodingWorkspace.touchedRepositoryIds`, drops ids already covered, verifies the rest through
+`MemoryRepositoryAccess`, retrieves up to `MEMORY_REPOSITORY_TOPUP_LIMIT` (6) repository facts, and
+appends them as a trailing user-role metadata message, the same shape manual compaction already uses.
+Its query is the last thing the person said, which mid-turn sits behind the assistant and tool
+messages the step added, so `memoryRetrievalQuery` skips back over those to the last run of user
+messages rather than reading only the trailing one.
+The top-up renders facts only and never reads relations.
+It also widens the tool context's allowed scopes, so a `Remember` at step 4 for a repository opened
+at step 3 passes without another GitHub call.
+
+#### Reinforcement: a fact ages from its last use
+
+Ranking decays a fact from the last time it was used, not from when it was written, so the turn has
+to say what it used. A use is a fact the turn injected, one `SearchMemories` returned, or one
+`Remember` wrote. `memoryReinforcements` in `ai/tools/conversationContext.ts` partitions the turn's
+recorded ids with the precedence injected, searched, remembered, so a fact that was injected and
+then searched counts once for the turn and lands under `injected`. Each reason is capped at the same
+100 ids the record already holds.
+
+The `run-generation` finalizer then schedules one `reinforce-memories
+{ organizationId, memoryIds, reason, usedAtMillis }` job per non-empty reason, keyed
+`memory-reinforce-<streamId>-<reason>` with `removeOnFail: true`, at concurrency 4 and the shared
+memory retry policy. It runs on every turn outcome, cancelled and failed included: the block reached
+the model, so the read happened. A failed enqueue is logged and swallowed, because a missed
+reinforcement costs ranking, never correctness. `SearchMemories` does not mark at search time; its
+ids ride the same turn-end job.
+
+The handler calls `recordMemoryUses` (`memory/usage.ts`), which reads each row's `usageIndexedAt`,
+calls `AgentMemory.markUsed` to bump `lastUsedAt`, `useCount`, and the last 20 `recentUses` in one
+statement, and then schedules `sync-memory-to-meilisearch` only for the rows whose `usageIndexedAt`
+was null or at least `MEMORY_REINFORCE_REINDEX_INTERVAL_MS` (6 hours) before this use, stamping
+`usageIndexedAt` on exactly those rows in one `updateMany`. The gate compares against the last
+index write rather than the previous use, so a fact used every five hours still re-indexes twice a
+day instead of never: comparing against the previous use would leave its indexed `lastUsedAt` pinned
+at the first use forever. That gate is what keeps a busy fact from re-indexing on every turn: the
+index is allowed to trail the row by up to six hours, which is well inside a half-life measured in
+weeks. `usageIndexedAt` is an index bookkeeping column and never joins `MEMORY_ROW_SELECT`.
+`agent_turn_completed` carries `memory_reinforced_count`, the number of distinct ids
+`scheduleMemoryReinforcements` reports it enqueued, which is zero when the enqueue failed and was
+swallowed.
+
+#### The four tools
+
+`SearchMemories`, `ExploreRelations`, `Remember`, and `Forget` live on
+`AgentOnlyReintersectToolkit`, so they never reach the public MCP surface. There is no slash command.
+They stay on that toolkit so `AllTools` keeps resolving their UI part types; the per-turn gate is
+`MEMORY_TOOL_NAMES`, which `runAgent` omits from the built toolset when `memoryAvailable` is false,
+so a turn without memory never sees them offered.
+
+| Tool | Behaviour |
+| --- | --- |
+| `SearchMemories({ query, entity?, scope?, circleId?, repositoryId?, limit?, depth? })` | Narrows within the grant the turn already has. `depth` defaults to `1`, which follows the names in the first results one step through their relations (`hops: 1` on `retrieve`), so a question that joins two facts often lands both in one call; `0` returns direct matches only. An unopened repository is verified against the cached installation list rather than GitHub. `entity` (80 characters) filters to facts carrying that name: `resolveExplicitEntity` matches a first name or a short form to the full names the scopes actually store, and a name that resolves to nothing falls back to the plain query rather than serving nothing. An entity that normalises to nothing still returns no facts, so a filter the caller asked for is never silently dropped. The success carries `facts`, each with its `memoryId`, and the `relations` recorded on them, read under the caller's own access predicate and best effort, so a relations read that fails still answers with the facts. Read-only, no chain row. |
+| `ExploreRelations({ entity, limit?, depth? })` | Reads the connections around one name across every scope the turn can read, current triples only, at most 50 by default. `depth: 2` also follows each connected name one step further through `relations.walk`, and every triple carries `hop` so the model can tell a direct connection from a neighbour's. `MEMORY_SECTION` teaches the model to answer two-fact questions in hops: search or explore, take the name that came back, and search again with it, or walk two steps at once. It writes nothing to `searchedIds`, so it never reinforces a fact it did not return. Read-only and idempotent, no chain row. |
+| `Remember({ text, kind, scope, circleId?, repositoryId?, aboutMemberId? })` | Writes one fact with `manual` provenance to the triggering user and assistant messages. With no `aboutMemberId`, a personal fact in a private conversation is about the person being helped and anything else keeps a null subject. A value that is not a member id is matched against the workspace's active members by display name, or by its first token when that is unique; an ambiguous or unmatched value writes the fact with a null subject and no failure, because the text names the person anyway. Chain row reads "Remembered something" and never the text. |
+| `Forget({ memoryId, reason? })` | Tombstones one visible fact. Without a usable id it returns the guidance "Give the id shown with the fact, or search for it first." rather than a silent `{ forgotten: false }`. A real id the caller cannot delete still returns `{ forgotten: false }` as a success with no echo, so the tool never confirms that a fact it may not touch exists. |
+
+`memoryLib.ts` holds the shared gate. `resolveScope` rejects `personal` outside a private
+conversation, a circle outside the conversation's intersection, and a repository that is neither
+open in the sandbox nor reachable through `github.accessRepository`; `requireConfidentialityRule`
+rejects `personal` and `profile` in any non-member scope; `requireNoSentinel` rejects text carrying
+the U+001E metadata sentinel; and `requireNoSensitiveValues` rejects text that `redactSecrets` would
+change, so the model rewrites the fact usefully instead of storing `[Redacted]`. Each failure returns
+a `guidance` string telling the model what to do instead. `Forget` uses the deletable predicate, so a
+circle fact is forgettable through the tool only by an owner or admin of that circle.
+
+`presentArgument` guards the gate against what a strict JSON schema makes a model send. A provider
+that requires every property fills the optional ones, so `circleId`, `repositoryId`, `entity`,
+`aboutMemberId`, and `memoryId` arrive as `""`, `"none"`, `"null"`, `"unknown"`, `"n/a"`, or
+`"undefined"` rather than absent. `presentArgument` trims a value and reads any of those, case
+insensitively, as nothing at all, so a filled-in placeholder behaves exactly like an omission
+instead of matching no entity, no circle, and no fact.
+
+Memory is not shown to a person anywhere outside Settings > Agents > Memory and a circle's Memory
+tab, which narrate a profile and never list a fact: the transcript names nothing it learned, and the
+memory tools raise no chain-of-thought step. A person who wants something forgotten asks the agent,
+and `Forget` does it under the deletable predicate above.
+
+#### What a shared conversation gets
+
+Member scope is dropped whenever the conversation is not private, gated by the same
+`conversationPrivacy` predicate as recent activity and favourites. Circle scope is the circle the
+conversation was shared with when it carries any circle grant, and otherwise the intersection of
+active circle memberships across the owner, every participant, and every member grant. Workspace
+and repository scope are unrestricted, because
+every party is an active workspace member and GitHub installation access is workspace-level.
+Execute runs are always treated as shared and receive the post's circle only.
+
+#### Extraction cadence
+
+Extraction runs from the worker, once per turn, over new events only.
+
+The `run-generation` finalizer calls `scheduleConversationExtraction` next to the notification fan
+out, only when the turn did not fail and did not already persist its response. The job carries a
+30 second delay with a BullMQ deduplication window just under it, set to extend and replace, so a
+fast back-and-forth extracts once when the exchange settles instead of once per turn. There is no
+`idempotencyKey`: a stable key would tombstone every later extraction of the same conversation.
+
+`extract-conversation-memories` (concurrency 4) then:
+
+- skips a soft-deleted conversation, and takes
+  `agent-memory::extract::conversation::<id>` as a Redis mutex with a 20 second wait, rescheduling
+  30 seconds out rather than queueing behind it;
+- reads the cursor and runs the drift check. If an event at or below the watermark was edited since
+  the last extraction, the cursor rewinds to that event's predecessor so the changed text is
+  re-read; if provenance points at events that no longer exist, `retractSourceEvents` tombstones the
+  facts that cited them;
+- reads events after the cursor in transcript order, capped at 200 events and 60k characters, and
+  short-circuits on an unchanged window hash;
+- renders the window, redacts with the owner's sensitive values, neutralizes the metadata sentinel,
+  and drops `context` messages (system events, the execute brief, compaction summaries) from what
+  may be cited;
+- runs one `generateObject` call, decodes, repairs at most once, runs the near-duplicate pass, which
+  asks the index once per new fact with keywords alone and either drops a repeat of a fact the scope
+  already holds or turns it into a supersede when the new wording is more specific, records, then
+  advances the cursor with a compare-and-set. A truncated window advances to the last kept event and reschedules
+  immediately, so a long backlog drains in bounded passes.
+
+A lost cursor CAS logs and stops rather than retrying, because losing it means another run already
+covered the window.
+
+Mode is decided at extraction time: personal extraction runs only for a private, non-execute
+conversation whose whole window was written by the owner. Everything else runs the six work kinds.
+In that private mode a personal fact about anyone the owner talks about is a memory, not only a fact
+about the owner, and it is stored in the owner's own member scope. The roster the extractor is given
+holds the owner alone, so a fact about anyone else keeps a null `aboutMemberId` even when that person
+is a member of the workspace. Personal memories
+never leave member scope, a shared conversation still yields work kinds only, and an opinion or a
+judgement about another person is still never a memory.
+
+#### What one extraction call returns
+
+Extraction is atomic: one memory carries one fact, in three to sixty words, and a message carrying
+five facts produces five memories. There is no usefulness filter in the prompt, so a dated incidental
+fact is written rather than weighed against whether it will still matter in three months. The
+ceilings are 60 memories per run, 40 in any one scope, and 20 repository memories, and when a window
+overruns one the least salient memories are dropped first rather than the last-listed ones. All
+three ceilings are enforced after decoding, not by the wire schema: a payload the schema rejects is
+never retried, so a hard wire limit would strand the conversation's cursor instead of trimming the
+run. An event keeps its date: a memory about something that happened or will happen states when,
+resolved from the message date into an absolute day, week or month, and a standing fact carried by
+the same message becomes its own memory.
+
+Every memory names its own salience, `core`, `useful`, or `detail`, and at most ten memories in a run
+stay core. Salience never decides what is written, only what the agent is shown first when the
+injection budget is short, and a null tier normalises down to `detail`.
+
+The same call returns the memory's graph, so there is no second model pass and no separate NER step:
+one to six entities per memory (`name`, `type`, and a `memberHandle` when the entity is a person in
+this source) and zero to three relation triples between two of that memory's own entities. The
+decoder drops an entity the memory's own text does not spell out, drops a handle whose person is
+spelled differently, and drops a relation that reaches outside the memory it belongs to, which keeps
+the graph derivable from the text a person can read back on the fact.
+
+#### Which model runs a memory call
+
+Agent chat extraction and member profiles run on the member's own subscription. Everything else runs
+on Reintersect's OpenRouter key. `memory/route.ts` resolves a conversation route immediately before
+extraction, over the same capped window the transcript came from, and `memory/profileRoute.ts`
+resolves a member profile route. Both return a `MemoryModelRoute` and neither can fail: every branch
+that cannot reach a subscription returns the OpenRouter route with a reason.
+
+A conversation route bills the member who triggered the newest assistant message in the window, the
+owner when that turn records no trigger. Which subscription runs the call is the member's question,
+not the conversation's: `MEMORY_SUBSCRIPTION_PROVIDER_ORDER` tries Claude Code first and Codex
+second, whatever the turn itself ran on, because the memory is about that person and belongs on the
+plan that person pays for, and a member holding both plans spends the Anthropic one. A provider the
+member has not connected, whose stored credentials no longer read, or whose live list carries
+nothing selectable hands the route to the next provider rather than to OpenRouter, so OpenRouter is
+what is left once both have been tried. Each attempt opens its own `memory.route.provider` span,
+annotated with the provider and its outcome, which is where a skipped provider is recorded.
+
+A member profile route bills the member the profile is about and walks the same provider order
+through the same `resolveSubscriptionRoute`, so a profile and an extraction never land on different
+plans for one person. The provider on that member's most recently updated conversation is read only
+to prove they have used a personal plan at all; it no longer picks anything. The model is the first
+live, non-fixture candidate from the config override list, then
+`MEMORY_SUBSCRIPTION_MODEL_PREFERENCE`, then the cheapest model the provider offers, then the turn's
+own model, which is a candidate only when the turn ran on the provider the route chose and never on
+a profile. A preferred id also matches its dated snapshot (`claude-sonnet-5-20261001` for
+`claude-sonnet-5`) and nothing else. Reasoning is `low` when the model lists it, else the model's
+default, else nothing: a model with no efforts must not receive one.
+
+The constant preference is Claude Sonnet 5 on Claude Code and GPT-5.6 Luna on Codex, from the
+extraction sweep of 2026-09-16 on the flattened wire schema, three runs each over the eleven
+fixtures with the same judge: Sonnet 5 judged F1 0.975 with every protected fixture passing on
+every run, Luna 0.918, and Haiku 4.5 0.899 with a protected fixture failing and seven times
+Sonnet's output tokens, so Haiku is neither cheaper nor close. Haiku stays reachable only through
+the cheapest-model tier when Sonnet is missing from a member's live list.
+
+| Reason | What the route saw |
+| --- | --- |
+| `routing_disabled` | `AI_MEMORY_SUBSCRIPTION_ROUTING_ENABLED` is off, or the caller asked for OpenRouter routing |
+| `no_trigger` | No turn and no conversation row names a provider |
+| `member_deactivated` | The billed member is gone, deactivated, or in another workspace |
+| `credentials_missing` | The member has connected no provider the route can use |
+| `model_unavailable` | Every provider tried had an empty, unreadable, or unselectable model list |
+| `fixture_model` | The turn ran on a fixture model, which only implements streaming |
+| `usage_limit`, `credentials_rejected`, `billing`, `request_rejected` | The provider refused, so the call falls back with no second attempt |
+| `overloaded`, `rate_limited`, `retries_exhausted` | The provider was busy and the bounded retry did not recover |
+| `invalid_output` | The subscription model returned a wire the schema rejects |
+| `unclassified` | Anything else, including a call that ran past its timeout |
+
+Structured output on a subscription does not go through OpenRouter's JSON mode.
+`ai/subscription/jsonSchema.ts` inlines the wire schema with
+`JSONSchema.fromAST(ast, { topLevelReferenceStrategy: "skip" })`, because `JSONSchema.make` emits a
+root `$ref` plus `$defs` that Anthropic's sanitizer drops and OpenAI strict mode rejects, then wraps
+it in `jsonSchema` with `Schema.decodeUnknownEither` as the validator, so `result.output` is already
+the decoded wire. `ai/subscription/adapter.ts` gives Claude Code
+`providerOptions.anthropic = { structuredOutputMode: "outputFormat", anthropicBeta: ["structured-outputs-2025-11-13"] }`,
+which forces the native `json_schema` output format and coexists with thinking, plus an explicit
+`maxOutputTokens` from `ModelDetails` because the provider's capability table does not know every
+model id. Codex gets `providerOptions.openai = { strictJsonSchema: false }`, since the inlined schema
+carries `minLength`, `maxItems`, and `pattern`. Instructions stay asymmetric the way they are
+everywhere else: Codex takes the prompt through `createCodex({ instructions })`, Claude Code through
+`generateText({ instructions })`.
+
+The subscription call gets one timeout per attempt, a jittered exponential schedule intersected with
+the provider's own `retry-after`, and at most two attempts. Overload, provider unavailability, and a
+rate limit clearing within 30 seconds retry; a usage limit, rejected credentials, billing, and a
+rejected request fall back immediately. Every fallback lands on the OpenRouter call the surface made
+before this existed, so a memory run never fails because a member's plan did. A repair call follows
+the initial call's actual route, an OpenRouter model override included, so the repair sees the
+family that produced the invalid wire and a member is not charged twice after an outage. Member profiles ladder one step further: subscription,
+then OpenRouter, then the deterministic summary.
+
+Backfill, post extraction, the Decisions mirror, circle, workspace, and repository profiles, and the
+eval judge stay on OpenRouter. Backfill passes `routing: "openrouter"` explicitly, so 200
+conversations at concurrency 2 never spend a member's quota, and a backfilled conversation that hits
+the window cap reschedules through the normal job, whose continuation does route to the subscription.
+Posts and the non-member profile scopes have no single member to bill.
+
+#### Repository evidence and its four redaction layers
+
+Coding conversations are the highest-yield source and the largest attack surface, because command
+output is where secrets appear. Tool output is admissible evidence for repository scope only, and
+only from the command and repository tools (`RunCommand`, `GitStatus`, `CheckPullRequest`, and
+their siblings). File tools are excluded outright: their payload is the repository itself, so
+extracting from them would copy source into memory. Evidence is bounded at 12 parts, 1200 characters
+each, 10 000 characters total, clipped tail-first because exit codes and the line that explains a
+failure sit at the end.
+
+Four layers stand between command output and a stored fact:
+
+1. `sanitizeCodingUIStream` already redacted the output when it was persisted.
+2. `redactSecrets` runs again at extraction with the owner's current sensitive values.
+3. `scrubSecretShapes` (`extraction/secrets.ts`) removes shapes rather than known values:
+   `NAME=value` assignments keep the name and lose the value, and GitHub, OpenAI, Slack, and AWS
+   token shapes, JWTs, credentialed connection URLs, bearer tokens, and long hex runs outside the
+   git SHA allowlist are replaced.
+4. The `memory_contains_secret_shape` invariant drops any produced memory whose text, entity names,
+   or relation names still match, in any scope, with no repair attempt, counted as `dropped_secret`.
+
+Repository facts are restricted to `knowledge`, `work_state`, and `decision`, carry no subject
+member, and are capped at 20 per run. The `secretLeakage` eval scorer and a PostHog alert on
+`dropped_secret` are the ongoing gate; `dropped_secret` should be flat zero.
+
+#### Profiles, the Decisions mirror, posts, and backfill
+
+<Note>
+The profile refresh job, the Decisions mirror, post extraction, and the backfill RPC land with the
+rest of the memory build. The contracts below are settled; the job files are not all in the tree yet.
+</Note>
+
+**Profiles.** One scope-parametrised job, `refresh-memory-profile { scopeKind, scopeKey }`, fans out
+from every extraction that touched a scope, on a two minute debounce. It skips when
+`summarizedRevision` already equals `factsRevision` for a model-written summary, reads the newest 120
+current rows grouped by kind, and writes a third-person narrative of 200 to 400 tokens. A failed
+model call falls back to a deterministic header plus the newest 12 bullets, marked
+`summaryKind: "fallback"`. Both paths pass `containsSecretShape` before being written, and the write
+is a compare-and-set against `factsRevision`. A member profile covers the member and the people they
+talk about, so a fact about a partner or a colleague stays in the write-up with that person named
+rather than being dropped for not being about the member themselves. Repository profiles check
+repository access first and skip a repository that has left the installation. A member profile runs
+on that member's own subscription and records `summaryModel` as `<provider>:<modelId>`; every other
+scope runs on OpenRouter and records the OpenRouter model id.
+
+**Decisions mirror.** A published decision becomes a circle-scope memory with no model call:
+`mirror-decision-memory` normalises `"<title>. <summary>"`, clips it at a sentence boundary, and
+supersedes the previous memory for the same post. It carries an `idempotencyKey`, unlike conversation
+extraction, because a decision should mirror exactly once. Decisions mirror to circle scope only;
+workspace-wide knowledge reaches workspace scope through ordinary promotion.
+
+**Posts.** Circle conversations and their replies run the same extraction core, gated by the one
+`agent-memory` flag like everything else. Triggers are the post summary job and comment create and
+edit, on a five minute debounce with its own cursor over post events. The post summary job checks
+the flag before scheduling; the comment mutators in `apps/backend` schedule unconditionally,
+because the backend evaluates no flags, and the job handler's own check is what stops the work.
+
+**Consolidation.** `consolidate-agent-memory {}` runs nightly at 22:45 over every workspace that
+holds a memory, one workspace at a time, behind the same `agent-memory` flag. It skips a workspace
+where nothing was recorded or superseded since the `consolidatedAt` on its workspace profile row, so
+an idle workspace costs one query. For each scope that did move it groups the newest current rows by
+token overlap, sends at most 200 groups in batches of ten to OpenRouter Luna for a merge or keep
+verdict, and writes each merge as one canonical row that supersedes its group and inherits every
+provenance row, entity and relation. Chains deeper than two hops get a `retiredAt` and drop out of
+retrieval and the index. Spend is capped at `MEMORY_CONSOLIDATION_COST_CAP_USD` (2.00 per workspace
+per night), and the pass reports `agent_memory_consolidated` with its counters, its cost and its
+`skipped_reason`. See [Nightly consolidation](/packages/agent-memory#nightly-consolidation).
+
+**Backfill.** `BackfillAgentMemory { organizationId, includePosts, dryRun }` is a Retool RPC that
+enqueues a phased, self-re-enqueuing job: decisions, then conversations newest first, then posts when
+the caller asked for them. It is bounded by 200 conversations, 300 posts, a token budget, and a 30 minute
+runtime, and each conversation still takes its own mutex and cursor, so a backfill and live
+extraction cannot double-write.
+
+#### Prompt republish and the kill switch
+
+`SYSTEM_METADATA_SECTION` in `ai/prompts/sections.ts` gained a paragraph telling the model that a
+metadata value may run over several lines and that `memory:` carries facts Reintersect already holds,
+things it knows rather than something the sender wrote. That section is part of the published
+PostHog prompt, so unlike `MEMORY_SECTION` it is not free to change in code alone.
+
+`REINTERSECT_AGENT_PROMPT_SHA256` in `devPrompt.test.ts` is now
+`8a5a8ea874f611c9561bc96b7ea3d242278319081e2b702cf2f72dcf496bb2ff`. **Republish both
+`reintersect-agent` and `reintersect-agent-execute` in PostHog with the new paragraph immediately
+after deploying.** Until then the model receives the block without the sentence that explains it,
+which reads as a degraded but harmless turn. `preparePromptsAndUserData` warns when the compiled
+prompt lacks the sentence, the same way it warns about a dropped sentinel.
+
+`AGENT_MEMORY_PROCESSING_ENABLED` (default true) is the operations kill switch. Like
+`DECISION_PROCESSING_ENABLED`, it removes the memory jobs (extraction, profiles, the Decisions
+mirror, posts, backfill, reinforcement, the nightly consolidation, and the nightly repository availability sweep; the two
+Meilisearch index jobs stay in the search group) from the worker's consumption list at startup, so work queues up instead of being dropped and resumes when the worker restarts with it
+back on. It is not a product toggle: memory itself is always on, with no member, workspace, or
+rollout flag.
+
 ### Custom tags are an MDX catalog in both directions
 
 Mentions cross the model boundary as a self-closing MDX tag, and the syntax is deliberately

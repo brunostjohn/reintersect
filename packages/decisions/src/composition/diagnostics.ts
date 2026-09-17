@@ -1,10 +1,10 @@
+import type { Handle } from "@reintersect/effect/utils/handleRegistry";
 import type {
   DecisionCompositionModelOutput,
   DecisionCompositionSegment,
   DecisionCompositionWire,
   DecisionMember,
 } from "#schemas";
-import type { Handle } from "#transport/types";
 import type { DecisionGraphIndex } from "./types";
 import { Array, HashSet, Option, pipe } from "effect";
 import { decisionEvidenceRefKey } from "./evidenceReference";

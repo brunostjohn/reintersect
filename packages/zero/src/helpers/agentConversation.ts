@@ -11,7 +11,7 @@ const WRITABLE_PERMISSIONS = sharePermissionsAtLeast("readWrite");
 
 const agentConversationWithGrant =
   (ctx: WithMemberId, permissions: SharePermission[]) =>
-  <T extends Query<"memberAgentConversation", BuilderSchema>>(q: T) =>
+  <TReturn>(q: Query<"memberAgentConversation", BuilderSchema, TReturn>) =>
     q.where("deletedAt", "IS", null).where(({ cmp, exists, or }) =>
       or(
         cmp("memberId", "=", ctx.memberId),

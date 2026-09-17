@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { type MemorySource, sourceKey } from "./provenance";
+
+const CONVERSATION_ID = "conv_8xk2";
+const POST_ID = "post_5m1";
+
+const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: string }> = [
+  {
+    source: {
+      sourceKind: "agentConversation",
+      conversationId: CONVERSATION_ID,
+      userMessageId: "umsg_1",
+    },
+    key: `agentConversation:${CONVERSATION_ID}:user:umsg_1`,
+  },
+  {
+    source: {
+      sourceKind: "agentConversation",
+      conversationId: CONVERSATION_ID,
+      assistantMessageId: "amsg_1",
+    },
+    key: `agentConversation:${CONVERSATION_ID}:assistant:amsg_1`,
+  },
+  {
+    source: { sourceKind: "agentConversation", conversationId: CONVERSATION_ID, eventId: "evt_1" },
+    key: `agentConversation:${CONVERSATION_ID}:event:evt_1`,
+  },
+  {
+    source: { sourceKind: "agentConversation", conversationId: CONVERSATION_ID },
+    key: `agentConversation:${CONVERSATION_ID}:conversation`,
+  },
+  {
+    source: {
+      sourceKind: "codingCommand",
+      conversationId: CONVERSATION_ID,
+      codingCommandId: "cmd_9",
+    },
+    key: "codingCommand:cmd_9",
+  },
+  { source: { sourceKind: "post", postId: POST_ID }, key: `post:${POST_ID}` },
+  { source: { sourceKind: "reply", postId: POST_ID, replyId: "reply_3" }, key: "reply:reply_3" },
+  {
+    source: { sourceKind: "decision", postId: POST_ID, decisionId: "dec_4" },
+    key: "decision:dec_4",
+  },
+  {
+    source: {
+      sourceKind: "manual",
+      conversationId: CONVERSATION_ID,
+      memberId: "mem_41",
+      nonce: "01K4ZP7QW2N8C6V0R3XJ5M9TQD",
+    },
+    key: "manual:mem_41:01K4ZP7QW2N8C6V0R3XJ5M9TQD",
+  },
+];
+
+describe("sourceKey", () => {
+  it.each(sources)("keys the $source.sourceKind source", ({ source, key }) => {
+    expect(sourceKey(source)).toBe(key);
+  });
+
+  it("stays stable across calls", () => {
+    for (const { source } of sources) {
+      expect(sourceKey(source)).toBe(sourceKey(source));
+    }
+  });
+
+  it("gives every source shape a distinct key", () => {
+    const keys = sources.map(({ source }) => sourceKey(source));
+
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("prefers the user message anchor over the assistant and event anchors", () => {
+    expect(
+      sourceKey({
+        sourceKind: "agentConversation",
+        conversationId: CONVERSATION_ID,
+        userMessageId: "umsg_1",
+        assistantMessageId: "amsg_1",
+        eventId: "evt_1",
+      }),
+    ).toBe(`agentConversation:${CONVERSATION_ID}:user:umsg_1`);
+  });
+});

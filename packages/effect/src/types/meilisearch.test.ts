@@ -107,4 +107,82 @@ describe("Meilisearch index definitions", () => {
     expect(comments.embedder.settings.documentTemplate).toContain("contentWithoutMarkdown");
     expect(comments.embedder.settings.documentTemplate).not.toContain("contentMarkdown");
   });
+
+  it("matches memory text alone while embedding a coarse kind signal", () => {
+    const memories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "memories",
+    );
+
+    if (!memories) throw new Error("Missing memories index definition");
+
+    expect(memories.settings.searchableAttributes).toEqual(["text"]);
+    expect(memories.settings.searchableAttributes).not.toContain("kindLabel");
+    expect(memories.settings.displayedAttributes).not.toContain("kindLabel");
+    expect(memories.embedder.settings.documentTemplate).toContain("doc.kindLabel");
+    expect(memories.embedder.settings.documentTemplate).toContain("doc.text");
+  });
+
+  it("keeps memory scope out of the vector and hard-filters it instead", () => {
+    const memories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "memories",
+    );
+
+    if (!memories) throw new Error("Missing memories index definition");
+
+    expect(memories.embedder.settings.documentTemplate).not.toContain("scopeKey");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("memberId");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("teamId");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("repositoryId");
+    expect(memories.settings.filterableAttributes).toContain("status");
+    expect(memories.settings.filterableAttributes).toContain("validUntil");
+    expect(memories.settings.filterableAttributes).toContain("repositoryId");
+    expect(memories.settings.foreignKeys).toStrictEqual([
+      { fieldName: "entityIds", foreignIndexUid: "entities" },
+    ]);
+    expect(memories.settings.filterableAttributes).toContain("entityIds");
+    expect(memories.settings.displayedAttributes).not.toContain("entityIds");
+    expect(memories.settings.stopWords).toEqual(
+      expect.arrayContaining(["who", "where", "is", "the", "my"]),
+    );
+  });
+
+  it("filters memory salience, entities and last use, and sorts by last use", () => {
+    const memories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "memories",
+    );
+
+    if (!memories) throw new Error("Missing memories index definition");
+
+    expect(memories.settings.filterableAttributes).toContain("salience");
+    expect(memories.settings.filterableAttributes).toContain("entities");
+    expect(memories.settings.filterableAttributes).toContain("lastUsedAt");
+    expect(memories.settings.sortableAttributes).toContain("lastUsedAt");
+  });
+
+  it("returns salience, entities and the usage counters to retrieval", () => {
+    const memories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "memories",
+    );
+
+    if (!memories) throw new Error("Missing memories index definition");
+
+    expect(memories.settings.displayedAttributes).toContain("salience");
+    expect(memories.settings.displayedAttributes).toContain("entities");
+    expect(memories.settings.displayedAttributes).toContain("lastUsedAt");
+    expect(memories.settings.displayedAttributes).toContain("useCount");
+  });
+
+  it("keeps entities and usage out of the memory vector", () => {
+    const memories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "memories",
+    );
+
+    if (!memories) throw new Error("Missing memories index definition");
+
+    expect(memories.settings.searchableAttributes).not.toContain("entities");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("entities");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("salience");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("lastUsedAt");
+    expect(memories.embedder.settings.documentTemplate).not.toContain("useCount");
+  });
 });

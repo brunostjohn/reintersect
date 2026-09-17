@@ -1,6 +1,6 @@
+import type { HandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import type { IndexedMessage, PreparedDecisionConversation } from "#conversation/index";
 import type { DecisionObjectReference } from "#conversation/schemas";
-import type { HandleRegistry } from "#transport/types";
 import type { buildExtractionConversationProjection } from "./promptProjection";
 import { Schema } from "effect";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Either, Option, Schema } from "effect";
-import { createHandleRegistry } from "#transport/handleRegistry";
 
 interface TestResolution {
   readonly kind: "member" | "source" | "decision";

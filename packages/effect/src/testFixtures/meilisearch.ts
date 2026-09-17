@@ -4,14 +4,18 @@ import type {
   Key,
   KeysQuery,
   KeysResults,
+  MultiSearchParams,
+  MultiSearchQuery,
   RecordAny,
 } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
+  EntitiesIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
+  MemoriesIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
 import {
@@ -43,6 +47,8 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getPosts: Effect.Effect<MeilisearchTestIndexDocuments<PostsIndexDocument>>;
     getComments: Effect.Effect<MeilisearchTestIndexDocuments<CommentsIndexDocument>>;
     getDecisions: Effect.Effect<MeilisearchTestIndexDocuments<DecisionsIndexDocument>>;
+    getMemories: Effect.Effect<MeilisearchTestIndexDocuments<MemoriesIndexDocument>>;
+    getEntities: Effect.Effect<MeilisearchTestIndexDocuments<EntitiesIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -50,11 +56,23 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
       indexName: MeiliIndexName,
       documentIds: ReadonlyArray<string>,
     ) => Effect.Effect<void>;
+    getSearchRequests: Effect.Effect<ReadonlyArray<MultiSearchQuery>>;
+    setSearchResponses: (responses: ReadonlyArray<ReadonlyArray<RecordAny>>) => Effect.Effect<void>;
+    getEntitySearchRequests: Effect.Effect<ReadonlyArray<MultiSearchQuery>>;
+    setEntitySearchResponses: (
+      responses: ReadonlyArray<ReadonlyArray<RecordAny>>,
+    ) => Effect.Effect<void>;
   }
 >() {}
 
 interface MeilisearchTestStateService extends MeilisearchTestDocumentIdsState {
   readonly fixture: Context.Tag.Service<MeilisearchTest>;
+  readonly recordSearchRequests: (queries: ReadonlyArray<MultiSearchQuery>) => Effect.Effect<void>;
+  readonly getSearchResponses: Effect.Effect<ReadonlyArray<ReadonlyArray<RecordAny>>>;
+  readonly recordEntitySearchRequests: (
+    queries: ReadonlyArray<MultiSearchQuery>,
+  ) => Effect.Effect<void>;
+  readonly getEntitySearchResponses: Effect.Effect<ReadonlyArray<ReadonlyArray<RecordAny>>>;
 }
 
 class MeilisearchTestState extends Context.Tag(
@@ -72,6 +90,8 @@ const MeilisearchTestStateLive = Layer.effect(
     const posts = createMeilisearchTestIndexDocuments<PostsIndexDocument>();
     const comments = createMeilisearchTestIndexDocuments<CommentsIndexDocument>();
     const decisions = createMeilisearchTestIndexDocuments<DecisionsIndexDocument>();
+    const memories = createMeilisearchTestIndexDocuments<MemoriesIndexDocument>();
+    const entities = createMeilisearchTestIndexDocuments<EntitiesIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -81,8 +101,14 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("posts"),
         emptyDocumentIdsEntry("comments"),
         emptyDocumentIdsEntry("decisions"),
+        emptyDocumentIdsEntry("memories"),
+        emptyDocumentIdsEntry("entities"),
       ),
     );
+    const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
+    const searchResponses = yield* Ref.make<ReadonlyArray<ReadonlyArray<RecordAny>>>([]);
+    const entitySearchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
+    const entitySearchResponses = yield* Ref.make<ReadonlyArray<ReadonlyArray<RecordAny>>>([]);
 
     const getDocumentIds = Effect.fn("meilisearch.test.getDocumentIds")(function* (
       indexName: MeiliIndexName,
@@ -107,6 +133,14 @@ const MeilisearchTestStateLive = Layer.effect(
       (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
         Ref.update(documentIds, HashMap.modify(indexName, HashSet.difference(ids))),
     );
+    const recordSearchRequests = Effect.fn("meilisearch.test.recordSearchRequests")(
+      (queries: ReadonlyArray<MultiSearchQuery>) =>
+        Ref.update(searchRequests, EffectArray.appendAll(queries)),
+    );
+    const recordEntitySearchRequests = Effect.fn("meilisearch.test.recordEntitySearchRequests")(
+      (queries: ReadonlyArray<MultiSearchQuery>) =>
+        Ref.update(entitySearchRequests, EffectArray.appendAll(queries)),
+    );
 
     const fixture = {
       getMembers: Effect.succeed(members),
@@ -114,10 +148,18 @@ const MeilisearchTestStateLive = Layer.effect(
       getPosts: Effect.succeed(posts),
       getComments: Effect.succeed(comments),
       getDecisions: Effect.succeed(decisions),
+      getMemories: Effect.succeed(memories),
+      getEntities: Effect.succeed(entities),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
       setDocumentIds,
+      getSearchRequests: Ref.get(searchRequests),
+      setSearchResponses: (responses: ReadonlyArray<ReadonlyArray<RecordAny>>) =>
+        Ref.set(searchResponses, responses),
+      getEntitySearchRequests: Ref.get(entitySearchRequests),
+      setEntitySearchResponses: (responses: ReadonlyArray<ReadonlyArray<RecordAny>>) =>
+        Ref.set(entitySearchResponses, responses),
     } satisfies Context.Tag.Service<MeilisearchTest>;
 
     return {
@@ -125,6 +167,10 @@ const MeilisearchTestStateLive = Layer.effect(
       addDocumentIds,
       getDocumentIds,
       removeDocumentIds,
+      recordSearchRequests,
+      getSearchResponses: Ref.get(searchResponses),
+      recordEntitySearchRequests,
+      getEntitySearchResponses: Ref.get(entitySearchResponses),
     } satisfies MeilisearchTestStateService;
   }),
 );
@@ -153,6 +199,39 @@ const MeilisearchTestService = Layer.effect(
           offset: 0,
           processingTimeMs: 0,
           query: "",
+        }),
+      multiSearch: <Document extends RecordAny>(params: MultiSearchParams) =>
+        Effect.gen(function* () {
+          const [otherQueries, entityQueries] = EffectArray.partition(
+            params.queries,
+            (query) => query.indexUid === "entities",
+          );
+
+          yield* state.recordSearchRequests(otherQueries);
+          yield* state.recordEntitySearchRequests(entityQueries);
+
+          const responses = yield* state.getSearchResponses;
+          const entityResponses = yield* state.getEntitySearchResponses;
+          const hitsFor = (queue: ReadonlyArray<ReadonlyArray<RecordAny>>, index: number) =>
+            pipe(
+              EffectArray.get(queue, index),
+              Option.getOrElse(() => EffectArray.empty<RecordAny>()),
+            ) as Hit<Document>[];
+          const resultOf = (query: MultiSearchQuery, hits: Hit<Document>[]) => ({
+            indexUid: query.indexUid,
+            hits,
+            processingTimeMs: 0,
+            query: query.q ?? "",
+          });
+
+          return {
+            results: [
+              ...otherQueries.map((query, index) => resultOf(query, hitsFor(responses, index))),
+              ...entityQueries.map((query, index) =>
+                resultOf(query, hitsFor(entityResponses, index)),
+              ),
+            ],
+          };
         }),
       getKeys: Effect.fn("meilisearch.getKeys.test")(function* (_params: KeysQuery) {
         return yield* Effect.succeed({
@@ -195,6 +274,16 @@ const MeilisearchTestService = Layer.effect(
       decisions: createMeilisearchTestIndexEffects({
         getDocs: meili.getDecisions,
         indexName: "decisions",
+        state,
+      }),
+      memories: createMeilisearchTestIndexEffects({
+        getDocs: meili.getMemories,
+        indexName: "memories",
+        state,
+      }),
+      entities: createMeilisearchTestIndexEffects({
+        getDocs: meili.getEntities,
+        indexName: "entities",
         state,
       }),
     };

@@ -6,6 +6,7 @@ export * from "./axiomEffectLogger";
 export * from "./defer";
 export * from "./dev";
 export * from "./effectSentry";
+export * from "./handleRegistry";
 export * from "./isBunRuntime";
 export * from "./logAndIgnoreFailure";
 export * from "./objectIf";

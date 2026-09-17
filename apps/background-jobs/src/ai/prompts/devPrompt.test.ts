@@ -20,7 +20,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "26a233d6a73eacefd90b7449bb92da45f3b41b1fc089db463355f9495c2dbfb7";
+  "ea03a07de92e3032df59040a0d3c783c385b300a01b4513a58d7b2759287842d";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -77,6 +77,11 @@ describe("DEV_EXECUTE_PROMPT", () => {
     expect(prompt).toContain(EXECUTE_RUNS_SECTION);
     expect(EXECUTE_RUNS_SECTION).toContain("multiChoice");
     expect(EXECUTE_RUNS_SECTION).toContain("GetConversation");
+  });
+
+  it("tells the model that a metadata value may carry memory over several lines", () => {
+    expect(SYSTEM_METADATA_SECTION).toContain("One key you will see is memory");
+    expect(SYSTEM_METADATA_SECTION).toContain("A value may run over several lines");
   });
 
   it("keeps the hidden brief confidential and overrides the reporting rule for it", () => {

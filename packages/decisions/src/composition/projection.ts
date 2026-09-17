@@ -1,11 +1,11 @@
+import type { Handle } from "@reintersect/effect/utils/handleRegistry";
 import type { DecisionObjectReference } from "#conversation/schemas";
 import type { PreparedDecisionConversation } from "#conversation/types";
 import type { DecidedDecisionExtraction } from "#schemas";
-import type { Handle } from "#transport/types";
+import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Array, HashSet, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
 import { decisionObjectReferenceKey } from "#conversation/types";
-import { createHandleRegistry } from "#transport/handleRegistry";
 import {
   type CompositionHandleRegistry,
   CompositionMemberNotRegisteredError,

@@ -8,6 +8,7 @@ import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services"
 import type { Instructions, ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
+import type { SearchSyncScheduler } from "#services/searchSync";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
   codexProviderOptions,
@@ -42,6 +43,7 @@ import {
   Schedule,
   Scope,
   Stream,
+  Struct,
 } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
@@ -53,6 +55,8 @@ import {
   summarizeCompaction,
 } from "#ai/compaction/index";
 import { createFixtureAdapter } from "#ai/fixtureModel";
+import { makeMemoryBlockState, maybeMemoryBlock, maybeRepositoryTopUp } from "#ai/memoryBlock";
+import { withMemoryBlock } from "#ai/memoryBlockQuery";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingTurnIncompleteError } from "#ai/tools/coding/errors";
 import {
@@ -69,12 +73,17 @@ import {
   SubmitDraftPullRequest,
   WaitCommand,
 } from "#ai/tools/coding/tools";
-import { AgentConversationContext } from "#ai/tools/conversationContext";
+import {
+  AgentConversationContext,
+  type AgentMemoryToolContextValue,
+  type AgentTurnMemoryRecord,
+} from "#ai/tools/conversationContext";
 import {
   ExecuteToolkit,
   ExecuteToolkitLive,
   FullReintersectToolkit,
   FullReintersectToolkitLive,
+  MEMORY_TOOL_NAMES,
   PrivateConversationToolkit,
   PrivateConversationToolkitLive,
 } from "#ai/tools/reintersectToolkit";
@@ -109,6 +118,8 @@ import { turnResultOf } from "./turnResult";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
+type AgentTurnServices = LayersProvidedByMainLive | SearchSyncScheduler;
+
 export interface CreateAgentOptions {
   codingEnabled: boolean;
   attributionMemberId?: string;
@@ -133,6 +144,7 @@ export interface CreateAgentOptions {
   triggeringUserMessageId?: string;
   attributeSenders: boolean;
   turnResult: Ref.Ref<AgentTurnResult>;
+  memoryRecord: Ref.Ref<AgentTurnMemoryRecord>;
 }
 
 export const runAgent = Effect.fn("ai.runAgent")(function* ({
@@ -159,11 +171,12 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   triggeringUserMessageId,
   attributeSenders,
   turnResult,
+  memoryRecord,
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
   const redis = yield* RedisClientService;
   const db = yield* PrismaService;
-  const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
+  const runtime = yield* Effect.runtime<AgentTurnServices>();
   const scope = yield* Effect.scope;
   const codingWorkspace = yield* CodingWorkspace;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
@@ -249,14 +262,38 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       : Effect.void,
   );
 
-  const { privateConversation, sensitiveValues, promptSuffix, sessions, composioTools } =
-    yield* loadAgentTurnContext({
-      codingEnabled,
-      chatId,
-      user: { memberId, orgId, userId },
-      runtime,
-    });
+  const {
+    memoryAvailable,
+    privateConversation,
+    sensitiveValues,
+    promptSuffix,
+    memory,
+    sessions,
+    composioTools,
+  } = yield* loadAgentTurnContext({
+    codingEnabled,
+    chatId,
+    continuationRepositoryId,
+    user: { memberId, orgId, userId },
+    runtime,
+  });
 
+  const memoryState = yield* makeMemoryBlockState;
+  const memoryScopes = yield* Ref.make(memory.allowedScopes);
+
+  const memoryToolContext: AgentMemoryToolContextValue = {
+    allowedScopes: memoryScopes,
+    privateConversation,
+    participantMemberIds: memory.participantMemberIds,
+    triggeringUserMessageId,
+    assistantMessageId: currentReplyMessageId,
+    attributionMemberId: commitInitiator,
+    record: memoryRecord,
+    sensitiveValues,
+    codingEnabled,
+    repositories: memory.repositories,
+  };
+  const memorySubject = { memberId, orgId, userId };
   const resumable = rs.forAI<AgentUIMessage>();
   const providerInstructions = routeAgentInstructions(
     modelProvider,
@@ -299,7 +336,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           Effect.provideService(effect, CurrentAiTrace, childTraceContext(current, toolCallId)),
       });
 
-  const turnRuntime: Runtime.Runtime<LayersProvidedByMainLive> = Option.match(trace, {
+  const turnRuntime: Runtime.Runtime<AgentTurnServices> = Option.match(trace, {
     onNone: () => runtime,
     onSome: (current) => Runtime.provideService(runtime, CurrentAiTrace, current),
   });
@@ -310,11 +347,16 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       effect.pipe(
         Effect.provideService(CurrentUser, { memberId, orgId, userId }),
         Effect.provideService(AgentComposioSessions, sessions),
-        Effect.provideService(AgentConversationContext, { conversationId: chatId, todoSemaphore }),
+        Effect.provideService(AgentConversationContext, {
+          conversationId: chatId,
+          todoSemaphore,
+          memory: memoryToolContext,
+        }),
         withToolTrace(toolCallId),
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
+  const turnTools = memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES);
 
   const executeTools = yield* Effect.if(purpose === "execute", {
     onTrue: () =>
@@ -444,7 +486,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const agentTools = {
     ...composioTools,
     ...clientTools,
-    ...tools,
+    ...turnTools,
     ...executeTools,
     ...privateConversationTools,
     ...(codingEnabled && {
@@ -578,9 +620,57 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             Runtime.runPromise(turnRuntime),
           );
 
-          const base = Option.getOrElse(compacted, () => messages);
+          const memoryBlock = await maybeMemoryBlock({
+            circleLabels: memory.circleLabels,
+            context: memoryToolContext,
+            messages,
+            repositoryLabels: memory.repositories.map(({ label }) => label),
+            state: memoryState,
+            stepNumber: steps.length,
+            subject: memorySubject,
+          }).pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.logWarning("Could not prepare the memory block", { cause, chatId }).pipe(
+                Effect.as(Option.none<string>()),
+              ),
+            ),
+            Runtime.runPromise(turnRuntime),
+          );
 
-          return { messages: withTrailingCacheBreakpoint([...base, ...steered.messages]) };
+          const topUp = await Effect.if(memoryAvailable, {
+            onTrue: () =>
+              maybeRepositoryTopUp({
+                context: memoryToolContext,
+                conversationId: chatId,
+                messages,
+                stepNumber: steps.length,
+                subject: memorySubject,
+              }),
+            onFalse: () => Effect.succeed(Option.none<ModelMessage>()),
+          }).pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.logWarning("Could not top up repository memory", { cause, chatId }).pipe(
+                Effect.as(Option.none<ModelMessage>()),
+              ),
+            ),
+            Runtime.runPromise(turnRuntime),
+          );
+
+          const base = Option.getOrElse(compacted, () => messages);
+          const composed = [
+            ...base,
+            ...steered.messages,
+            ...Option.match(topUp, { onNone: () => [], onSome: (message) => [message] }),
+          ];
+
+          return {
+            messages: withTrailingCacheBreakpoint(
+              Option.match(memoryBlock, {
+                onNone: () => composed,
+                onSome: (block) => [...withMemoryBlock(composed, block)],
+              }),
+            ),
+          };
         },
       });
 
@@ -620,7 +710,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const persisted = yield* Deferred.make<void, PersistAssistantResponseFailure>();
 
-  const stream = yield* createUIMessageStream<AgentUIMessage, LayersProvidedByMainLive>({
+  const stream = yield* createUIMessageStream<AgentUIMessage, AgentTurnServices>({
     originalMessages: uiMessages as AgentUIMessage[],
     generateId: () => replyMessageId,
     onError: streamErrorMessage,

@@ -17,7 +17,20 @@ export const SETUP_ITEM_SLUGS = [
 export const SetupItemSlugSchema = Schema.Literal(...SETUP_ITEM_SLUGS);
 export type SetupItemSlug = typeof SetupItemSlugSchema.Type;
 
+export const TimeZoneSchema = Schema.String.pipe(
+  Schema.pattern(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/u),
+  Schema.maxLength(64),
+);
+
 export const memberClientMutators = {
+  setTimeZone: defineEffectMutator(
+    Schema.Struct({ timeZone: TimeZoneSchema }),
+    Effect.fn("member.setTimeZone.client")(function* ({ args: { timeZone }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+
+      yield* tx.mutate.member.update({ id: memberId, timeZone });
+    }),
+  ),
   updateProfile: defineEffectMutator(
     Schema.Struct({
       firstName: Schema.optional(Schema.String),

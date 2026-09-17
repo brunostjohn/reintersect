@@ -50,6 +50,7 @@
     subtitle: null,
     teamId: null,
     slug: null,
+    timeZone: null,
     deactivated: false,
     setupChecklistDismissedAt: null,
     setupSkippedItems: [],

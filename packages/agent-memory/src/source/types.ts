@@ -1,0 +1,30 @@
+import type {
+  MemoryCircleSourceSchema,
+  MemoryExistingMemorySourceSchema,
+  MemoryExtractionIdentitiesSchema,
+  MemoryExtractionSourceSchema,
+  MemoryMessageIdentitySchema,
+  MemoryNewMessageSourceSchema,
+  MemoryPersonProfileSourceSchema,
+  MemoryPersonSourceSchema,
+  MemoryPriorMessageSourceSchema,
+  MemoryRepositorySourceSchema,
+  MemoryScopeHandleSchema,
+  MemorySourceModeSchema,
+  MemoryWorkspaceSourceSchema,
+} from "./schemas";
+
+export type MemoryScopeHandle = typeof MemoryScopeHandleSchema.Type;
+export type MemorySourceMode = typeof MemorySourceModeSchema.Type;
+export type MemoryWorkspaceSource = typeof MemoryWorkspaceSourceSchema.Type;
+export type MemoryPersonSource = typeof MemoryPersonSourceSchema.Type;
+export type MemoryPersonProfileSource = typeof MemoryPersonProfileSourceSchema.Type;
+export type MemoryCircleSource = typeof MemoryCircleSourceSchema.Type;
+export type MemoryRepositorySource = typeof MemoryRepositorySourceSchema.Type;
+export type MemoryExistingMemorySource = typeof MemoryExistingMemorySourceSchema.Type;
+export type MemoryPriorMessageSource = typeof MemoryPriorMessageSourceSchema.Type;
+export type MemoryNewMessageSource = typeof MemoryNewMessageSourceSchema.Type;
+export type MemoryMessageIdentity = typeof MemoryMessageIdentitySchema.Type;
+export type MemoryExtractionIdentities = typeof MemoryExtractionIdentitiesSchema.Type;
+export type MemoryExtractionSource = typeof MemoryExtractionSourceSchema.Type;
+export type MemoryModelInput = Omit<MemoryExtractionSource, "identities">;

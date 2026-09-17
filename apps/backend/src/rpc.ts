@@ -31,6 +31,7 @@ import {
   TypingScopeSchema,
 } from "@reintersect/effect/schema";
 import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
+import { CodingRepositorySummarySchema } from "@reintersect/effect/types";
 import { Layer, Schema } from "effect";
 import {
   BetterAuthError,
@@ -48,7 +49,6 @@ import {
   BeginConnectionPayloadSchema,
   BeginIntegrationPayloadSchema,
   BegunIntegrationSchema,
-  CodingRepositorySummarySchema,
   ConnectionSchema,
   ConnectionStatusSchema,
   IntegrationProviderSchema,

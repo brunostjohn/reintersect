@@ -1,16 +1,34 @@
 <script lang="ts">
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { queries } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
   import { onDestroy } from "svelte";
   import { clearAnalyticsContext, setAnalyticsContext } from "$lib/analytics";
   import { captureAppOpened } from "$lib/analytics/appOpened";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
   import { posthog } from "$lib/posthog";
 
   const isDesktop = useIsDesktop();
+  const zero = useZero();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+
+  const browserTimeZone = () => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return undefined;
+    }
+  };
+
+  $effect(() => {
+    const member = meMemberQuery.current;
+    const timeZone = browserTimeZone();
+
+    if (!member || timeZone === undefined || member.timeZone === timeZone) return;
+
+    zero.mutate(mutators.member.setTimeZone({ timeZone }));
+  });
   const activeOrg = useZeroQuery(() => queries.orgs.current());
 
   $effect(() => {

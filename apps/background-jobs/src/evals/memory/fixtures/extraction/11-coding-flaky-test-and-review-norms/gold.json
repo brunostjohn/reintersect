@@ -1,0 +1,212 @@
+{
+  "memories": [
+    {
+      "id": "flaky-shard",
+      "text": "The agentChat.spec.ts shard 4 end-to-end test fails with 'moved NaNpx' about one run in five.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "agentChat.spec.ts",
+          "type": "document"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "flaky-shard-2",
+      "text": "The agentChat.spec.ts 'moved NaNpx' failure is a missing measurement rather than a regression.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "agentChat.spec.ts",
+          "type": "document"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "flaky-shard-3",
+      "text": "Shard 4 is rerun on its own before an agentChat.spec.ts failure is believed.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "agentChat.spec.ts",
+          "type": "document"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "staging-deploys-from-dev",
+      "text": "Reintersect deploys to staging from the dev branch only.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "reintersect/reintersect",
+          "type": "repository"
+        },
+        {
+          "name": "staging",
+          "type": "system"
+        },
+        {
+          "name": "dev",
+          "type": "other"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "staging-deploys-from-dev-2",
+      "text": "A Reintersect staging deploy from a feature branch is refused and has to be merged into dev first.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "staging",
+          "type": "system"
+        },
+        {
+          "name": "dev",
+          "type": "other"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "pr-size-norm",
+      "text": "Reintersect keeps pull requests under 750 lines of source.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "reintersect/reintersect",
+          "type": "repository"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "pr-size-norm-2",
+      "text": "A Reintersect pull request over 750 lines of source is split before review.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "reintersect/reintersect",
+          "type": "repository"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "mara-owns-zero-sync",
+      "text": "Mara Oyelaran owns the Zero sync layer.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "entities": [
+        {
+          "name": "Mara Oyelaran",
+          "type": "person"
+        },
+        {
+          "name": "Zero",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "mara-owns-zero-sync-2",
+      "text": "Mara Oyelaran reviews anything that touches zero-cache.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "entities": [
+        {
+          "name": "Mara Oyelaran",
+          "type": "person"
+        },
+        {
+          "name": "zero-cache",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-mara-owns-zero",
+      "subject": "Mara Oyelaran",
+      "relation": "owns",
+      "aliases": ["owner_of", "maintains", "responsible_for", "leads"],
+      "object": "Zero",
+      "required": true
+    },
+    {
+      "id": "rel-mara-reviews-zero-cache",
+      "subject": "Mara Oyelaran",
+      "relation": "reviews",
+      "aliases": ["owns", "responsible_for", "maintains"],
+      "object": "zero-cache",
+      "required": true
+    },
+    {
+      "id": "rel-staging-deploys-from-dev",
+      "subject": "staging",
+      "relation": "deploys_from",
+      "aliases": ["built_from", "released_from", "deployed_from", "runs_from"],
+      "object": "dev",
+      "required": false
+    }
+  ]
+}

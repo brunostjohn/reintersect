@@ -14,6 +14,8 @@ import { DEV_EXECUTE_PROMPT, DEV_PROMPT, promptContextValue } from "./prompts";
 
 const DEV_PROMPT_REF: AiPromptRef = { name: "dev-prompt" };
 
+const MEMORY_METADATA_SENTENCE = "One key you will see is memory";
+
 const promptSelection = (purpose: AgentConversationPurpose) =>
   Match.value(purpose).pipe(
     Match.when("chat", () => ({ name: "reintersect-agent" as const, devPrompt: DEV_PROMPT })),
@@ -181,6 +183,10 @@ export const compileAgentPrompt = Effect.fn("ai.compileAgentPrompt")(function* (
   yield* Effect.logError("Agent prompt is missing the system metadata tag").pipe(
     Effect.unless(() => compiledPrompt.includes(SYSTEM_METADATA_OPEN_TAG)),
   );
+
+  yield* Effect.logWarning(
+    "Agent prompt predates the memory metadata paragraph; republish it in PostHog",
+  ).pipe(Effect.unless(() => compiledPrompt.includes(MEMORY_METADATA_SENTENCE)));
 
   return {
     codingEnabled,

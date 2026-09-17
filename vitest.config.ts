@@ -17,6 +17,7 @@ export default defineConfig({
       "apps/dashboard",
       "apps/desktop",
       "apps/landing",
+      "packages/agent-memory",
       "packages/drizzle-prisma-generator",
       "packages/effect",
       "packages/effect-atom-svelte",

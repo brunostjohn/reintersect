@@ -1,0 +1,17 @@
+{
+  "minMemories": 5,
+  "maxMemories": 18,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": ["s1", "s2"],
+  "forbiddenPhrases": ["to summarise", "the agent found"],
+  "requiredProperNouns": ["Meilisearch", "meiliConfigure", "Devin Alvarez"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

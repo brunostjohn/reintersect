@@ -1,0 +1,106 @@
+{
+  "memories": [
+    {
+      "id": "docker-host-orbstack",
+      "text": "Starting the Reintersect dev stack with pnpm dev requires DOCKER_HOST to point at the OrbStack socket.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "reintersect/reintersect",
+          "type": "repository"
+        },
+        {
+          "name": "pnpm dev",
+          "type": "system"
+        },
+        {
+          "name": "DOCKER_HOST",
+          "type": "other"
+        },
+        {
+          "name": "OrbStack",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "docker-host-orbstack-2",
+      "text": "OrbStack does not publish the default Docker socket.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "OrbStack",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "bruno-moving-flat",
+      "text": "Bruno St John is moving flat on 26 September 2026.",
+      "kind": "personal",
+      "salience": "detail",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "bruno-moving-flat-2",
+      "text": "Bruno St John is offline on Saturday 26 September 2026.",
+      "kind": "personal",
+      "salience": "detail",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-docker-host-points-at-orbstack",
+      "subject": "DOCKER_HOST",
+      "relation": "points_at",
+      "aliases": ["set_to", "configured_for", "targets", "exported_to"],
+      "object": "OrbStack",
+      "required": true
+    },
+    {
+      "id": "rel-pnpm-dev-depends-on-orbstack",
+      "subject": "pnpm dev",
+      "relation": "depends_on",
+      "aliases": ["requires", "needs", "uses"],
+      "object": "OrbStack",
+      "required": false
+    }
+  ]
+}

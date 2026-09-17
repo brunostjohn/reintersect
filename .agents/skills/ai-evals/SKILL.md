@@ -44,6 +44,7 @@ infrastructure failure, not model quality.
 | Run Decisions commands or choose a Decisions profile | `references/decisions-commands-and-profiles.md` |
 | Replay, rescore, rejudge, or interpret a Decisions artifact | `references/decisions-replay-and-scoring.md` |
 | Change Decisions prompts, schemas, or fixtures | `references/decisions-prompts-and-fixtures.md` |
+| Run memory commands or change memory fixtures, scorers, or the memory judge | `references/memory-commands-and-fixtures.md` |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and
 `references/eval-plan-template.md`. If a route proves wrong, stop and switch to the reference for

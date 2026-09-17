@@ -37,7 +37,10 @@ const toUsage = (usage: LanguageModelUsage): AgentMessageUsage => ({
   totalTokens: usage.totalTokens,
 });
 
-const asMetadata = ({ timing, usage }: MessageStreamMetadata): Metadata => ({ timing, usage });
+const asMetadata = ({ timing, usage }: MessageStreamMetadata): Metadata => ({
+  timing,
+  usage,
+});
 
 export const makeMessageTiming = Effect.fn("ai.makeMessageTiming")(function* (
   originalMessages: readonly AgentUIMessage[],

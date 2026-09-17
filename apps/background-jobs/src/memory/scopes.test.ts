@@ -1,0 +1,103 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
+import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { PENDING_CHOICE_CONVERSATION_ID } from "@reintersect/database/agentFixtures";
+import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Effect, Layer } from "effect";
+import { buildMemoryScopeInputs } from "#memory/scopes";
+
+const SHARED_WITH_CIRCLE_CONVERSATION_ID = "ltcvsharedcircle";
+
+const OWNER = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const memberScope = (memberId: string): MemoryScope => ({
+  kind: "member",
+  organizationId: REINTERSECT_ORG_ID,
+  memberId,
+});
+
+const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      createAllDbsLayer({ seed: true }),
+      MeilisearchTestLayer,
+      MemoryRepositoryAccessAllowAll,
+    ),
+  ),
+);
+
+const putMemberProfiles = Effect.gen(function* () {
+  const agentMemory = yield* AgentMemory;
+
+  yield* Effect.forEach(
+    [
+      [BRUNO_MEMBER_ID, "Bruno is interviewing at Stripe next week."],
+      [AUSTIN_MEMBER_ID, "Austin's partner Ana runs the pottery studio."],
+    ] as const,
+    ([memberId, summary]) =>
+      agentMemory.profile.put({
+        factsRevision: 1,
+        model: null,
+        promptVersion: "test",
+        scope: memberScope(memberId),
+        summary,
+        summaryKind: "fallback",
+      }),
+  );
+});
+
+describe("buildMemoryScopeInputs", () => {
+  it.effect(
+    "keeps every author's member scope as a write target but reads none of them in a shared conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* putMemberProfiles;
+
+        const inputs = yield* buildMemoryScopeInputs({
+          authorMemberIds: [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID],
+          conversationId: SHARED_WITH_CIRCLE_CONVERSATION_ID,
+          owner: OWNER,
+          personalExtraction: false,
+          primaryCircleIds: [],
+          repositoryCandidates: [],
+        });
+
+        expect(inputs.scopes).toEqual(
+          expect.arrayContaining([memberScope(BRUNO_MEMBER_ID), memberScope(AUSTIN_MEMBER_ID)]),
+        );
+        expect(inputs.readScopes.some((scope) => scope.kind === "member")).toBe(false);
+        expect(inputs.peopleProfiles).toEqual([]);
+        expect(inputs.people.map(({ handle }) => handle)).toEqual(["m1", "m2"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads the owner's own profile in a private conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* putMemberProfiles;
+
+        const inputs = yield* buildMemoryScopeInputs({
+          authorMemberIds: [BRUNO_MEMBER_ID],
+          conversationId: PENDING_CHOICE_CONVERSATION_ID,
+          owner: OWNER,
+          personalExtraction: true,
+          primaryCircleIds: [],
+          repositoryCandidates: [],
+        });
+
+        expect(inputs.readScopes).toContainEqual(memberScope(BRUNO_MEMBER_ID));
+        expect(inputs.peopleProfiles.map(({ handle }) => handle)).toEqual(["m1"]);
+        expect(inputs.peopleProfiles[0]?.profile.length).toBeGreaterThan(0);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});

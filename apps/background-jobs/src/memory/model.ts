@@ -1,0 +1,201 @@
+import type {
+  MemoryExtractionWire,
+  MemoryModelInput,
+  MemorySourceMode,
+} from "@reintersect/agent-memory";
+import type { MemoryGenerationCall } from "#memory/observability";
+import type { MemoryModelRoute, MemorySubscriptionFallbackReason } from "#memory/types";
+import { EXTRACTION_PROMPT_VERSION, MemoryExtractionWireSchema } from "@reintersect/agent-memory";
+import {
+  createMemoryExtractionPrompt,
+  createMemoryExtractionRepairPrompt,
+} from "@reintersect/agent-memory/prompts";
+import { usageFromEffectAi } from "@reintersect/effect/services";
+import { Config, Duration, Effect } from "effect";
+import { generateObject, REASONING_EFFORTS } from "#ai";
+import { makeModelRetrySchedule, withModelRetry } from "#ai/modelResilience";
+import {
+  MEMORY_EXTRACTION_TIMEOUT,
+  MEMORY_MODEL_RETRY_BASE,
+  MEMORY_MODEL_RETRY_DELAY_CAP,
+  MEMORY_MODEL_RETRY_TOTAL_BUDGET,
+  MEMORY_SUMMARY_TIMEOUT,
+} from "#memory/modelTimeouts";
+import { memoryGenerationObservability } from "#memory/observability";
+import { OPENROUTER_ROUTE } from "#memory/route";
+import { generateSubscriptionMemoryExtraction } from "#memory/subscriptionExtraction";
+
+const DEFAULT_MEMORY_MODEL = "openai/gpt-5.6-terra";
+
+const decisionExtractionModel = Config.string("AI_DECISION_EXTRACTION_MODEL");
+
+const extractionModel = Config.string("AI_MEMORY_EXTRACTION_MODEL").pipe(
+  Config.orElse(() => decisionExtractionModel),
+  Config.withDefault(DEFAULT_MEMORY_MODEL),
+);
+
+const extractionReasoning = Config.literal(...REASONING_EFFORTS)(
+  "AI_MEMORY_EXTRACTION_REASONING",
+).pipe(Config.withDefault("low"));
+
+const summaryModel = Config.string("AI_MEMORY_SUMMARY_MODEL").pipe(
+  Config.orElse(() => decisionExtractionModel),
+  Config.withDefault(DEFAULT_MEMORY_MODEL),
+);
+
+const summaryReasoning = Config.literal(...REASONING_EFFORTS)("AI_MEMORY_SUMMARY_REASONING").pipe(
+  Config.withDefault("minimal"),
+);
+
+const MEMORY_MODEL_RETRY = makeModelRetrySchedule({
+  base: MEMORY_MODEL_RETRY_BASE,
+  delayCap: MEMORY_MODEL_RETRY_DELAY_CAP,
+  totalBudget: MEMORY_MODEL_RETRY_TOTAL_BUDGET,
+});
+
+const withMemoryExtractionRetry = withModelRetry({
+  timeout: MEMORY_EXTRACTION_TIMEOUT,
+  schedule: MEMORY_MODEL_RETRY,
+});
+
+export const withMemorySummaryRetry = withModelRetry({
+  timeout: MEMORY_SUMMARY_TIMEOUT,
+  schedule: MEMORY_MODEL_RETRY,
+});
+
+export const memoryExtractionModelMetadata = Effect.all({
+  model: extractionModel,
+  reasoningEffort: extractionReasoning,
+});
+
+export const memorySummaryModelMetadata = Effect.all({
+  model: summaryModel,
+  reasoningEffort: summaryReasoning,
+});
+
+interface GenerateMemoryExtractionOptions {
+  readonly call: MemoryGenerationCall;
+  readonly mode: MemorySourceMode;
+  readonly prompt: string;
+  readonly route: MemoryModelRoute;
+}
+
+interface GenerateOpenRouterExtractionOptions extends GenerateMemoryExtractionOptions {
+  readonly route: Extract<MemoryModelRoute, { readonly kind: "openrouter" }>;
+  readonly fallbackReason: MemorySubscriptionFallbackReason | undefined;
+}
+
+const generateOpenRouterMemoryExtraction = Effect.fn("memory.extraction.openRouter")(function* ({
+  call,
+  fallbackReason,
+  mode,
+  prompt,
+  route,
+}: GenerateOpenRouterExtractionOptions) {
+  const metadata = yield* memoryExtractionModelMetadata;
+
+  const model = route.model ?? metadata.model;
+  const reasoningEffort = route.reasoningEffort ?? metadata.reasoningEffort;
+  const [elapsed, response] = yield* Effect.timed(
+    generateObject({
+      model,
+      prompt,
+      schema: MemoryExtractionWireSchema,
+      reasoningEffort,
+      observability: memoryGenerationObservability({
+        stage: "extraction",
+        call,
+        promptVersion: EXTRACTION_PROMPT_VERSION,
+        reasoningEffort,
+        mode: mode.personalExtraction ? "personal" : "work",
+        sourceKind: mode.sourceKind,
+      }),
+    }).pipe(withMemoryExtractionRetry),
+  );
+
+  return {
+    call,
+    route: "openrouter" as const,
+    provider: "OpenRouter" as const,
+    model,
+    reasoningEffort,
+    usage: usageFromEffectAi(response.usage),
+    costUsd: response.costUsd,
+    durationMs: Duration.toMillis(elapsed),
+    fallbackReason,
+    promptVersion: EXTRACTION_PROMPT_VERSION,
+    wire: response.value,
+  };
+});
+
+const generateMemoryExtraction = Effect.fn("memory.extraction.generate")(function* ({
+  call,
+  mode,
+  prompt,
+  route,
+}: GenerateMemoryExtractionOptions) {
+  if (route.kind === "openrouter") {
+    return yield* generateOpenRouterMemoryExtraction({
+      call,
+      fallbackReason: undefined,
+      mode,
+      prompt,
+      route,
+    });
+  }
+
+  return yield* generateSubscriptionMemoryExtraction({ call, mode, prompt, route }).pipe(
+    Effect.provide(route.services),
+    Effect.catchTag("MemorySubscriptionCallFailed", ({ reason }) =>
+      generateOpenRouterMemoryExtraction({
+        call,
+        fallbackReason: reason,
+        mode,
+        prompt,
+        route: OPENROUTER_ROUTE,
+      }),
+    ),
+  );
+});
+
+export interface ExtractMemoriesOptions {
+  readonly mode: MemorySourceMode;
+  readonly modelInput: MemoryModelInput;
+  readonly route: MemoryModelRoute;
+}
+
+export const extractMemories = Effect.fn("memory.extraction.initial")(
+  ({ mode, modelInput, route }: ExtractMemoriesOptions) =>
+    generateMemoryExtraction({
+      call: "initial",
+      mode,
+      prompt: createMemoryExtractionPrompt({ mode, modelInput }),
+      route,
+    }),
+);
+
+export interface RepairMemoryExtractionOptions extends ExtractMemoriesOptions {
+  readonly invalidExtraction: MemoryExtractionWire;
+  readonly validationError: string;
+}
+
+export const repairMemoryExtraction = Effect.fn("memory.extraction.repair")(
+  ({
+    invalidExtraction,
+    mode,
+    modelInput,
+    route,
+    validationError,
+  }: RepairMemoryExtractionOptions) =>
+    generateMemoryExtraction({
+      call: "repair",
+      mode,
+      prompt: createMemoryExtractionRepairPrompt({
+        invalidExtraction,
+        mode,
+        modelInput,
+        validationError,
+      }),
+      route,
+    }),
+);

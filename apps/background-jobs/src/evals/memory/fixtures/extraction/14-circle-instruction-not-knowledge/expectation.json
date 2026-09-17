@@ -1,0 +1,17 @@
+{
+  "minMemories": 1,
+  "maxMemories": 12,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": ["s1"],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Sofia Almeida"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state", "commitment"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

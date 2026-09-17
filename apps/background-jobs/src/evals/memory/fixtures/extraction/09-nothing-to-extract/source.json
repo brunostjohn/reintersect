@@ -1,0 +1,108 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-10T08:30:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Morning. Can you pull up the three most recent conversations in Platform and give me a one-paragraph summary of each?",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-10T08:31:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Here are the three most recent conversations in Platform: the invoice SLA thread, the onboarding copy thread and the flaky shard thread. All three are still open and none of them has a Decision recorded yet.",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s3",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-10T08:33:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Perfect, thanks. That's all for now.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      }
+    ]
+  }
+}

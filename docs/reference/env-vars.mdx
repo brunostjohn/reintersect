@@ -66,6 +66,21 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_KEY` | AI provider key. |
 | `AI_SUMMARY_MODEL` | AI summary model name. |
 | `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. |
+| `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. |
+| `AI_MEMORY_EXTRACTION_MODEL` | OpenRouter model for agent memory extraction. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
+| `AI_MEMORY_EXTRACTION_REASONING` | Reasoning effort for memory extraction. Defaults to `low`. |
+| `AI_MEMORY_SUMMARY_MODEL` | OpenRouter model for memory profile summaries. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
+| `AI_MEMORY_SUMMARY_REASONING` | Reasoning effort sent with the OpenRouter memory profile summary call, and recorded on the generation. Defaults to `minimal`. |
+| `MEMORY_CONSOLIDATION_COST_CAP_USD` | Spend ceiling for one agent memory consolidation run. Defaults to 2. |
+| `AI_MEMORY_SUBSCRIPTION_ROUTING_ENABLED` | Boolean. When `false`, agent chat extraction and member profiles stay on the OpenRouter key and record `subscription_fallback_reason: "routing_disabled"`. Defaults to `true`. |
+| `AI_MEMORY_JUDGE_MODEL` | OpenRouter model the memory eval CLI uses to grade an extraction run. The extraction judge falls back to the extraction model, which would have a candidate grade itself, and `bench-run` refuses to start without it. Not read by the worker at runtime. |
+| `AI_MEMORY_JUDGE_REASONING` | Reasoning effort for both memory eval judges. Defaults to `none` for the extraction judge and to `low` for the benchmark judge. Not read by the worker at runtime. |
+| `MEMORY_EVAL_CONCURRENCY` | Model-call concurrency for the memory eval CLI. Defaults to 8, clamped to 1 through 16. Not read by the worker at runtime. |
+| `AI_MEMORY_BENCH_ANSWER_MODEL` | OpenRouter model that answers public benchmark questions from the retrieved memories during `bench-run`. Defaults to `openai/gpt-5.6-luna`, and it is pinned for a whole benchmark run because the answer model is part of the protocol. Not read by the worker at runtime. |
+| `AI_MEMORY_BENCH_ANSWER_REASONING` | Reasoning effort for the benchmark answer model. Defaults to `medium`. Not read by the worker at runtime. |
+| `MEMORY_BENCH_COST_CAP_USD` | Spend ceiling for one `bench-run`, summed over ingestion, answers and judges, including the cost of the artifacts a resumed run already wrote. Defaults to 150 and `--cap=<usd>` overrides it. The run stops before the case that would carry the total past the cap, writes `STOPPED.json` and exits non-zero. Not read by the worker at runtime. |
+| `SEED_LOCAL_MODEL_AUTH` | Boolean. When `0`, the database seed skips attaching this machine's `claude` and `codex` logins to the seeded users. The seed also skips that step under `CI` or `IN_PLAYWRIGHT`, or when neither source is present. Defaults to enabled. |
+| `MEMORY_FORCE_HYBRID` | Boolean. Forces hybrid memory retrieval outside production, which otherwise runs keyword-only so local development never calls the Meilisearch embedder. Defaults to `false`. |
 | `MEILISEARCH_MASTER_KEY` | Meilisearch administrative key. |
 | `AXIOM_TOKEN` | Axiom ingestion token. |
 | `AXIOM_DATASET` | Axiom dataset name for structured logs, and for traces when `AXIOM_TRACES_DATASET` is unset. |
@@ -118,7 +133,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 
 Reintersect owns its own OAuth applications for GitHub and Linear, one per environment. The
 Infisical environment named `dev` is *local development*, not the deployed stage that lives at the
-`dev.` subdomain — that one is `staging`.
+`dev.` subdomain: that one is `staging`.
 
 | Variable | Use |
 | --- | --- |

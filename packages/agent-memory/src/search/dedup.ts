@@ -1,0 +1,258 @@
+import type { Prisma } from "@reintersect/database";
+import type { RecordAny } from "meilisearch";
+import type {
+  IndexedMemoryHit,
+  MemoryDedupCandidate,
+  MemoryDedupFact,
+  MemoryDedupGroup,
+  MemoryNearDuplicateOutcome,
+  MemoryNearDuplicateResult,
+} from "./types";
+import { PrismaService } from "@reintersect/database";
+import { MeilisearchService } from "@reintersect/effect/services";
+import { Effect, Array as EffectArray, HashMap, Option, Order, pipe } from "effect";
+import { memoryStatus, scopeKey } from "#schema/index";
+import { memoryContentHash } from "#store/contentHash";
+import { memoryRowScope } from "#store/rows";
+import { MEMORY_NEAR_DUPLICATE_JACCARD } from "./constants";
+import { buildDedupQueries, buildNearDuplicateQueries } from "./queries";
+import { memoryTokens, specificity, tokenJaccard } from "./similarity";
+import { decodeIndexedMemoryHits } from "./types";
+
+const EXACT_MATCH_SCORE = 1;
+
+const DEDUP_ROW_SELECT = {
+  id: true,
+  organizationId: true,
+  scopeKey: true,
+  repositoryFullName: true,
+  kind: true,
+  text: true,
+  contentHash: true,
+  createdAt: true,
+  supersededAt: true,
+  forgottenAt: true,
+} satisfies Prisma.AgentMemorySelect;
+
+interface DedupRow {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly scopeKey: string;
+  readonly repositoryFullName: string | null;
+  readonly kind: MemoryDedupCandidate["kind"];
+  readonly text: string;
+  readonly contentHash: string;
+  readonly createdAt: Date;
+  readonly supersededAt: Date | null;
+  readonly forgottenAt: Date | null;
+}
+
+export interface FindMemoryDedupCandidatesOptions {
+  readonly facts: ReadonlyArray<MemoryDedupFact>;
+  readonly keywordOnly: boolean;
+  readonly organizationId: string;
+}
+
+const toCandidate = (row: DedupRow, score: number) =>
+  pipe(
+    memoryRowScope(row),
+    Option.map(
+      (scope): MemoryDedupCandidate => ({
+        id: row.id,
+        text: row.text,
+        kind: row.kind,
+        scope,
+        status: memoryStatus(row),
+        contentHash: row.contentHash,
+        createdAt: row.createdAt,
+        score,
+      }),
+    ),
+  );
+
+export const findMemoryDedupCandidates = Effect.fn("agentMemory.findDedupCandidates")(function* ({
+  facts,
+  keywordOnly,
+  organizationId,
+}: FindMemoryDedupCandidatesOptions) {
+  const db = yield* PrismaService;
+  const meilisearch = yield* MeilisearchService;
+
+  if (facts.length === 0) return EffectArray.empty<MemoryDedupGroup>();
+
+  const targets = facts.map((fact, factIndex) => ({
+    contentHash: memoryContentHash(fact.text),
+    fact,
+    factIndex,
+    scopeKey: scopeKey(fact.scope),
+  }));
+  const exactRows = yield* db.agentMemory.findMany({
+    where: {
+      organizationId,
+      scopeKey: { in: EffectArray.dedupe(targets.map((target) => target.scopeKey)) },
+      contentHash: { in: EffectArray.dedupe(targets.map((target) => target.contentHash)) },
+    },
+    select: DEDUP_ROW_SELECT,
+  });
+  const exactByFact = HashMap.fromIterable(
+    targets.map((target) => [
+      target.factIndex,
+      exactRows.filter(
+        (row) => row.scopeKey === target.scopeKey && row.contentHash === target.contentHash,
+      ),
+    ]),
+  );
+  const searched = pipe(
+    targets,
+    EffectArray.filter(({ factIndex }) =>
+      pipe(
+        HashMap.get(exactByFact, factIndex),
+        Option.match({ onNone: () => true, onSome: (rows) => rows.length === 0 }),
+      ),
+    ),
+  );
+
+  const queries = buildDedupQueries({
+    facts: searched.map(({ fact }) => fact),
+    keywordOnly,
+    orgId: organizationId,
+  });
+  const hitsPerQuery = yield* Effect.if(queries.length > 0, {
+    onTrue: () =>
+      meilisearch
+        .multiSearch<RecordAny>({ queries: [...queries] })
+        .pipe(
+          Effect.map(({ results }) => results.map((result): ReadonlyArray<unknown> => result.hits)),
+        ),
+    onFalse: () => Effect.succeed(EffectArray.empty<ReadonlyArray<unknown>>()),
+  });
+  const scoredByFact = yield* Effect.forEach(
+    EffectArray.zip(searched, hitsPerQuery),
+    ([target, hits]) =>
+      decodeIndexedMemoryHits(hits).pipe(
+        Effect.map(
+          (decoded) =>
+            [
+              target.factIndex,
+              decoded.map((hit) => ({ id: hit.id, score: hit._rankingScore ?? EXACT_MATCH_SCORE })),
+            ] as const,
+        ),
+      ),
+  );
+  const hydrated = yield* db.agentMemory.findMany({
+    where: {
+      id: {
+        in: EffectArray.dedupe(scoredByFact.flatMap(([, hits]) => hits.map(({ id }) => id))),
+      },
+      organizationId,
+    },
+    select: DEDUP_ROW_SELECT,
+  });
+  const rowsById = HashMap.fromIterable(hydrated.map((row) => [row.id, row] as const));
+  const scoresByFact = HashMap.fromIterable(scoredByFact);
+
+  return targets.map(({ factIndex }): MemoryDedupGroup => {
+    const exact = pipe(
+      HashMap.get(exactByFact, factIndex),
+      Option.getOrElse(() => EffectArray.empty<DedupRow>()),
+      EffectArray.filterMap((row) => toCandidate(row, EXACT_MATCH_SCORE)),
+    );
+
+    if (exact.length > 0) return { factIndex, candidates: exact };
+
+    return {
+      factIndex,
+      candidates: pipe(
+        HashMap.get(scoresByFact, factIndex),
+        Option.getOrElse(() => EffectArray.empty<{ id: string; score: number }>()),
+        EffectArray.filterMap(({ id, score }) =>
+          pipe(
+            HashMap.get(rowsById, id),
+            Option.flatMap((row) => toCandidate(row, score)),
+          ),
+        ),
+      ),
+    };
+  });
+});
+
+const NO_NEAR_DUPLICATE: MemoryNearDuplicateOutcome = { kind: "none" };
+
+export interface FindNearDuplicatesOptions {
+  readonly facts: ReadonlyArray<MemoryDedupFact>;
+  readonly organizationId: string;
+}
+
+const bySimilarityDescending = Order.mapInput(
+  Order.reverse(Order.number),
+  ({ similarity }: { readonly similarity: number }) => similarity,
+);
+
+const nearDuplicateOutcome = (
+  fact: MemoryDedupFact,
+  hits: ReadonlyArray<IndexedMemoryHit>,
+): MemoryNearDuplicateOutcome => {
+  const tokens = memoryTokens(fact.text);
+  const best = pipe(
+    hits,
+    EffectArray.map((candidate) => ({
+      candidate,
+      similarity: tokenJaccard(tokens, memoryTokens(candidate.text)),
+    })),
+    EffectArray.sort(bySimilarityDescending),
+    EffectArray.head,
+  );
+
+  return Option.match(best, {
+    onNone: () => NO_NEAR_DUPLICATE,
+    onSome: ({ candidate, similarity }) => {
+      if (similarity < MEMORY_NEAR_DUPLICATE_JACCARD) return NO_NEAR_DUPLICATE;
+
+      return specificity(fact.text) > specificity(candidate.text)
+        ? { kind: "supersede", existingId: candidate.id }
+        : { kind: "skip", existingId: candidate.id };
+    },
+  });
+};
+
+export const findNearDuplicates = Effect.fn("agentMemory.findNearDuplicates")(function* ({
+  facts,
+  organizationId,
+}: FindNearDuplicatesOptions) {
+  const meilisearch = yield* MeilisearchService;
+
+  const queries = buildNearDuplicateQueries({ facts, organizationId });
+
+  yield* Effect.annotateCurrentSpan({
+    "memory.near_duplicate.facts": facts.length,
+    "memory.near_duplicate.queries": queries.length,
+  });
+
+  if (queries.length === 0) return EffectArray.empty<MemoryNearDuplicateResult>();
+
+  const { results } = yield* meilisearch.multiSearch<RecordAny>({ queries: [...queries] });
+  const searched = yield* Effect.forEach(
+    EffectArray.zip(EffectArray.take(facts, queries.length), results),
+    ([fact, result], factIndex) =>
+      decodeIndexedMemoryHits(result.hits).pipe(
+        Effect.map(
+          (hits): MemoryNearDuplicateResult => ({
+            factIndex,
+            outcome: nearDuplicateOutcome(fact, hits),
+          }),
+        ),
+      ),
+  );
+  const untouched = pipe(
+    facts,
+    EffectArray.drop(queries.length),
+    EffectArray.map(
+      (_, index): MemoryNearDuplicateResult => ({
+        factIndex: queries.length + index,
+        outcome: NO_NEAR_DUPLICATE,
+      }),
+    ),
+  );
+
+  return [...searched, ...untouched];
+});

@@ -13,6 +13,7 @@ const DOCUMENT_BUILDER_PATHS = {
   comments: "apps/background-jobs/src/jobs/meilisearch/commentDocuments.ts",
   decisions: "apps/background-jobs/src/jobs/meilisearch/decisionDocuments.ts",
   members: "apps/background-jobs/src/jobs/meilisearch/memberDocuments.ts",
+  memories: "apps/background-jobs/src/jobs/meilisearch/memoryDocuments.ts",
   posts: "apps/background-jobs/src/jobs/meilisearch/postDocuments.ts",
 };
 

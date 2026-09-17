@@ -16,8 +16,19 @@ export {
 export {
   PrismaClientService,
   PrismaConnectionError,
+  PrismaDbConstraintError,
+  PrismaForeignKeyConstraintError,
+  PrismaInputValidationError,
+  PrismaMissingRequiredValueError,
+  PrismaRecordNotFoundError,
+  PrismaRelatedRecordNotFoundError,
+  PrismaRelationViolationError,
   PrismaService,
+  PrismaTransactionClientService,
+  PrismaTransactionConflictError,
   PrismaUniqueConstraintError,
+  PrismaValueOutOfRangeError,
+  PrismaValueTooLongError,
 } from "../generatedEffect";
 export * from "../seed/seed";
 export * from "./accessPolicies";

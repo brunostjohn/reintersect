@@ -1,9 +1,11 @@
-import type { FederatedMultiSearchParams, RecordAny } from "meilisearch";
+import type { FederatedMultiSearchParams, MultiSearchParams, RecordAny } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
+  EntitiesIndexDocument,
   MembersIndexDocument,
+  MemoriesIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
 import { Config, Duration, Effect, Option, Redacted, Schedule } from "effect";
@@ -45,6 +47,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const postsIndex = meilisearch.index<PostsIndexDocument>("posts");
       const commentsIndex = meilisearch.index<CommentsIndexDocument>("comments");
       const decisionsIndex = meilisearch.index<DecisionsIndexDocument>("decisions");
+      const memoriesIndex = meilisearch.index<MemoriesIndexDocument>("memories");
+      const entitiesIndex = meilisearch.index<EntitiesIndexDocument>("entities");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -66,6 +70,14 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         decisionsIndex,
         "decisions",
       );
+      const memoriesIndexEffects = createMeilisearchIndexEffects<MemoriesIndexDocument>(
+        memoriesIndex,
+        "memories",
+      );
+      const entitiesIndexEffects = createMeilisearchIndexEffects<EntitiesIndexDocument>(
+        entitiesIndex,
+        "entities",
+      );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
           Effect.tryPromise({
@@ -79,6 +91,18 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
                 }),
               }),
           }).pipe(Effect.withSpan("meilisearch.federatedSearch")),
+        multiSearch: <Document extends RecordAny>(params: MultiSearchParams) =>
+          Effect.tryPromise({
+            try: (signal) =>
+              meilisearch.multiSearch<MultiSearchParams, Document>(params, { signal }),
+            catch: (error) =>
+              new MeilisearchError({
+                cause: new MeilisearchSearchCause({
+                  originalError: Option.some(error),
+                  message: "Failed to search Meilisearch indexes",
+                }),
+              }),
+          }).pipe(Effect.withSpan("meilisearch.multiSearch")),
         getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
           return yield* Effect.tryPromise({
             try: async () => await meilisearch.getKeys(params),
@@ -148,6 +172,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         posts: postsIndexEffects,
         comments: commentsIndexEffects,
         decisions: decisionsIndexEffects,
+        memories: memoriesIndexEffects,
+        entities: entitiesIndexEffects,
       };
     }),
   },

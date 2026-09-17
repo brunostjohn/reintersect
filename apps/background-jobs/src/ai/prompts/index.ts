@@ -3,10 +3,29 @@ export {
   COMPACTION_REQUEST_KIND,
   compactionRequestMessage,
 } from "./compactionPrompt";
-export { promptContextValue } from "./contextValue";
+export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
 export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 export { EXECUTE_RUNS_SECTION } from "./executeSection";
 export { favouritesSection, type MemberFavouriteLabels } from "./favouritesSection";
+export {
+  MEMORY_CIRCLE_PROFILE_LIMIT,
+  MEMORY_QUERY_CHAR_CAP,
+  MEMORY_RELATION_CHAR_CAP,
+  MEMORY_REPOSITORY_LABEL_LIMIT,
+  MEMORY_REPOSITORY_PROFILE_LIMIT,
+  MEMORY_REPOSITORY_TOPUP_LIMIT,
+  MEMORY_TURN_FACT_LIMIT_PRIVATE,
+  MEMORY_TURN_FACT_LIMIT_SHARED,
+  MEMORY_TURN_NAME_LIMIT,
+  MEMORY_TURN_RELATION_LIMIT,
+} from "./memoryBudget";
+export {
+  MEMORY_REPOSITORY_LINES,
+  MEMORY_SECTION,
+  type MemoryProfileEntry,
+  type MemoryProfilesBlockOptions,
+  memoryProfilesBlock,
+} from "./memorySection";
 export {
   AGENT_GLOSSARY_SECTION,
   type AgentCorePromptContext,

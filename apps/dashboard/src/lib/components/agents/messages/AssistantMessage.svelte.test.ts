@@ -44,6 +44,15 @@ vi.mock("$lib/components/agents/messages/messageAttachmentReferences", async (im
 
   return { referencedAttachmentIds: vi.fn(actual.referencedAttachmentIds) };
 });
+vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+vi.mock("$lib/components/zero", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/components/zero")>()),
+  useZeroMutation: () => ({
+    isPending: false,
+    isPendingFor: () => false,
+    mutate: vi.fn(),
+  }),
+}));
 
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
@@ -173,6 +182,7 @@ interface MessagePropsOptions {
   isLastAssistantMessage?: boolean;
   turnSettled?: boolean;
   isCompactionPending?: boolean;
+  conversationId?: string;
 }
 
 const messageProps = ({
@@ -185,6 +195,7 @@ const messageProps = ({
   isLastAssistantMessage = false,
   turnSettled = false,
   isCompactionPending = false,
+  conversationId,
 }: MessagePropsOptions) => {
   const message = {
     id: messageId,
@@ -204,7 +215,7 @@ const messageProps = ({
     isCompactionPending,
     feedbackApi: { clear: vi.fn(() => Promise.resolve()), set: vi.fn(() => Promise.resolve()) },
     turnRewrite: { regenerate: vi.fn(), retryReply: vi.fn() },
-    conversationId: undefined,
+    conversationId,
     reactionsEnabled: false,
   } as unknown as ConversationCore;
 

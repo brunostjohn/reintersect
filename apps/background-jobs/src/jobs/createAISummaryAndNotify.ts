@@ -5,6 +5,8 @@ import { Notifications } from "#exports/services/notifications";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
 import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
+import { memoryEnabled } from "#memory/flag";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 export const CreateAISummaryAndNotify = createJob({
@@ -25,6 +27,7 @@ export const CreateAISummaryAndNotify = createJob({
   }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;
+    const memoryScheduling = yield* MemoryScheduling;
     const searchSync = yield* SearchSyncScheduler;
 
     yield* Effect.annotateCurrentSpan({ teamId, postId, userId, orgId });
@@ -81,6 +84,15 @@ export const CreateAISummaryAndNotify = createJob({
     });
 
     yield* searchSync.schedulePostSync(postId);
+
+    const memoryOn = yield* memoryEnabled({ organizationId: orgId, userId });
+
+    yield* memoryScheduling.schedulePostExtraction({ postId }).pipe(
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Failed to schedule circle memory extraction", { cause, postId }),
+      ),
+      Effect.when(() => memoryOn),
+    );
 
     yield* notify("new-circle-post", {
       payload: {

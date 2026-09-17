@@ -1,0 +1,115 @@
+{
+  "memories": [
+    {
+      "id": "biome-standard",
+      "text": "Reintersect uses Biome for lint and format across the monorepo.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        },
+        {
+          "name": "Biome",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "biome-standard-2",
+      "text": "Reintersect does not use ESLint anywhere.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        },
+        {
+          "name": "ESLint",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "biome-standard-3",
+      "text": "Reintersect does not use Prettier.",
+      "kind": "knowledge",
+      "salience": "core",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        },
+        {
+          "name": "Prettier",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "lint-gate",
+      "text": "Reintersect's CI lint gate is pnpm lint:check.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        },
+        {
+          "name": "pnpm lint:check",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "lint-gate-2",
+      "text": "reviewdog only comments on the lines a pull request added.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "reviewdog",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-reintersect-uses-biome",
+      "subject": "Reintersect",
+      "relation": "uses",
+      "aliases": ["standardises_on", "adopts", "runs", "formats_with", "lints_with"],
+      "object": "Biome",
+      "required": true
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "memories": [
+    {
+      "id": "migration-lands",
+      "text": "The billing migration to Railway lands on 30 September 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Railway",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "devin-drives",
+      "text": "Devin Alvarez drives the billing migration to Railway.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        },
+        {
+          "name": "Railway",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    }
+  ],
+  "relations": []
+}

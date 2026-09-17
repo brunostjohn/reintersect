@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, memoryEditDeduplication } from "@reintersect/background-jobs";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
@@ -496,7 +496,17 @@ export const aiGenerationServerMutators = {
 
       yield* aiClientMutators.editUserMessage.effect({ args, ctx });
 
+      const schedule = yield* BackgroundJobs;
       const session = analytics.sessionFromCtx(ctx);
+
+      yield* defer(
+        schedule("re-extract-edited-message", {
+          payload: { conversationId: args.conversationId, userMessageId: args.userMessageId },
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+          deduplication: memoryEditDeduplication(args.conversationId, args.userMessageId),
+        }),
+      );
 
       yield* defer(
         session.capture("agent_message_edited", {

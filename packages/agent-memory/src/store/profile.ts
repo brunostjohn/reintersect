@@ -1,0 +1,180 @@
+import type { Prisma } from "@reintersect/database";
+import type { MemoryScope, ProfileSummaryKind, ScopeProfile } from "#schema/index";
+import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
+import { Clock, Effect, Array as EffectArray, Match, Option, pipe } from "effect";
+import { scopeKey } from "#schema/index";
+import { MEMORY_ROW_SELECT, memoryRowScope, memoryScopeColumns, toMemoryRow } from "./rows";
+
+export interface GetScopeProfilesOptions {
+  readonly scopes: ReadonlyArray<MemoryScope>;
+}
+
+export interface PutScopeProfileOptions {
+  readonly factsRevision: number;
+  readonly model: string | null;
+  readonly promptVersion: string;
+  readonly scope: MemoryScope;
+  readonly summary: string;
+  readonly summaryKind: ProfileSummaryKind;
+}
+
+export interface ListForSummaryOptions {
+  readonly limit: number;
+  readonly scope: MemoryScope;
+}
+
+const PROFILE_SELECT = {
+  organizationId: true,
+  scopeKey: true,
+  repositoryFullName: true,
+  summary: true,
+  summaryKind: true,
+  factsRevision: true,
+  summarizedRevision: true,
+  updatedAt: true,
+  member: { select: { user: { select: { firstName: true } } } },
+  team: { select: { name: true } },
+  organization: { select: { name: true } },
+} satisfies Prisma.AgentMemoryScopeProfileSelect;
+
+const UNKNOWN_MEMBER_NAME = "Teammate";
+const UNKNOWN_CIRCLE_NAME = "Circle";
+const UNKNOWN_REPOSITORY_NAME = "Repository";
+
+const summaryKindOf = (value: string | null) =>
+  value === "model" || value === "fallback" ? value : null;
+
+const profileWhere = (scopes: ReadonlyArray<MemoryScope>) => ({
+  OR: scopes.map((scope) => ({
+    organizationId: scope.organizationId,
+    scopeKey: scopeKey(scope),
+  })),
+});
+
+export const bumpScopeRevisions = Effect.fn("agentMemory.bumpScopeRevisions")(function* (
+  scopes: ReadonlyArray<MemoryScope>,
+) {
+  const db = yield* PrismaService;
+
+  yield* Effect.forEach(
+    EffectArray.dedupeWith(scopes, (left, right) => scopeKey(left) === scopeKey(right)),
+    (scope) =>
+      db.agentMemoryScopeProfile.upsert({
+        where: {
+          organizationId_scopeKey: {
+            organizationId: scope.organizationId,
+            scopeKey: scopeKey(scope),
+          },
+        },
+        create: { ...memoryScopeColumns(scope), factsRevision: 1 },
+        update: { factsRevision: { increment: 1 } },
+      }),
+    { concurrency: 1 },
+  );
+});
+
+export const getScopeProfiles = Effect.fn("agentMemory.getScopeProfiles")(function* ({
+  scopes,
+}: GetScopeProfilesOptions) {
+  const db = yield* PrismaService;
+
+  if (scopes.length === 0) return EffectArray.empty<ScopeProfile>();
+
+  const rows = yield* db.agentMemoryScopeProfile.findMany({
+    where: profileWhere(scopes),
+    select: PROFILE_SELECT,
+  });
+
+  return pipe(
+    rows,
+    EffectArray.filterMap((row) =>
+      pipe(
+        memoryRowScope(row),
+        Option.map(
+          (scope): ScopeProfile => ({
+            scope,
+            displayName: Match.value(scope).pipe(
+              Match.discriminatorsExhaustive("kind")({
+                member: () => row.member?.user.firstName ?? UNKNOWN_MEMBER_NAME,
+                circle: () => row.team?.name ?? UNKNOWN_CIRCLE_NAME,
+                workspace: () => row.organization.name,
+                repository: () => row.repositoryFullName ?? UNKNOWN_REPOSITORY_NAME,
+              }),
+            ),
+            summary: row.summary,
+            summaryKind: summaryKindOf(row.summaryKind),
+            factsRevision: row.factsRevision,
+            summarizedRevision: row.summarizedRevision,
+            updatedAt: row.updatedAt,
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
+export const putScopeProfile = Effect.fn("agentMemory.putScopeProfile")(function* ({
+  factsRevision,
+  model,
+  promptVersion,
+  scope,
+  summary,
+  summaryKind,
+}: PutScopeProfileOptions) {
+  const db = yield* PrismaService;
+
+  const key = scopeKey(scope);
+  const summarizedAt = new Date(yield* Clock.currentTimeMillis);
+
+  yield* db.agentMemoryScopeProfile.upsert({
+    where: { organizationId_scopeKey: { organizationId: scope.organizationId, scopeKey: key } },
+    create: { ...memoryScopeColumns(scope), factsRevision },
+    update: {},
+  });
+
+  const applied = yield* db.agentMemoryScopeProfile.updateMany({
+    where: {
+      organizationId: scope.organizationId,
+      scopeKey: key,
+      OR: [
+        { summarizedRevision: { lt: factsRevision } },
+        { summarizedRevision: factsRevision, summaryKind: { not: "model" } },
+      ],
+    },
+    data: {
+      summary,
+      summaryKind,
+      summaryModel: model,
+      summaryVersion: promptVersion,
+      summarizedRevision: factsRevision,
+      summarizedAt,
+      refreshFailures: 0,
+    },
+  });
+
+  return applied.count > 0;
+});
+
+export const listForSummary = Effect.fn("agentMemory.listForSummary")(function* ({
+  limit,
+  scope,
+}: ListForSummaryOptions) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.agentMemory.findMany({
+    where: {
+      organizationId: scope.organizationId,
+      scopeKey: scopeKey(scope),
+      ...AGENT_MEMORY_CURRENT_WHERE,
+    },
+    select: MEMORY_ROW_SELECT,
+    orderBy: [
+      { salience: "asc" },
+      { lastUsedAt: { sort: "desc", nulls: "last" } },
+      { createdAt: "desc" },
+    ],
+    take: limit,
+  });
+
+  return pipe(rows, EffectArray.filterMap(toMemoryRow));
+});

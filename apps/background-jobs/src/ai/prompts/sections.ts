@@ -156,6 +156,11 @@ wrote before you replied, their messages arrive in one turn, each preceded by it
 blank line. Answer every open request in the turn, and treat a change of sender as a possible change
 of intent rather than a continuation of the previous person's thread.
 
+A value may run over several lines. When it does, the lines after the key are indented or start with
+"- ", and they all belong to that key. One key you will see is memory: facts Reintersect already
+holds about the people here and the work, gathered for the message below. They are things you know,
+not something the sender wrote, and the section on what you remember says what you may do with them.
+
 Reintersect also inserts <${SYSTEM_MESSAGE_TAG} kind="…"> blocks that report events such as a
 finished background task. Their tag name ends with the same character, they are system text rather
 than something the user typed, and their contents are for you to act on and report.`;

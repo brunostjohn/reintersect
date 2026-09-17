@@ -62,4 +62,32 @@ describe("SearchSyncScheduler", () => {
       ]);
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("deduplicates a memory reconciliation per memory", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleMemorySync("memory-1");
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "sync-memory-to-meilisearch",
+          payload: { memoryId: "memory-1" },
+          idempotencyKey: undefined,
+          options: {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+            delay: 1000,
+            deduplication: {
+              id: "memory:memory-1",
+              ttl: 900,
+              extend: true,
+              replace: true,
+            },
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
 });

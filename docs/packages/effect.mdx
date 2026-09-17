@@ -15,6 +15,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/schema`
 - `@reintersect/effect/types`
 - `@reintersect/effect/utils`
+- `@reintersect/effect/utils/handleRegistry`
 - `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/test`
 - `@reintersect/effect/previewUrls`
@@ -108,8 +109,31 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
-PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe, Vercel Sandbox, WaitTokens, and Web Push.
+`src/services/index.ts` exports services for Analytics, Coding repositories cache, Drizzle, Expo,
+logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe, Vercel
+Sandbox, WaitTokens, and Web Push.
+
+### Coding repositories cache
+
+`src/services/codingRepositoriesCache.ts` holds the Redis-backed list of repositories a workspace's
+GitHub installation can reach: `readCodingRepositories(orgId)` and
+`writeCodingRepositories(orgId, repositories)` over the key `coding-repositories::{orgId}`, with a
+`CODING_REPOSITORIES_TTL` of ten minutes and a `CodingRepositorySummarySchema` entry per repository.
+Reads decode through the schema, so a stale or malformed entry is a cache miss rather than a
+failure.
+
+It lives in the shared package rather than the backend because two consumers need it: the backend's
+coding settings routes and the worker, where `GithubCoding.listRepositoriesCached(orgId)` backs the
+`MemoryRepositoryAccess` capability that decides which repository scopes agent memory may read and
+write. Verifying a repository on the memory path must not cost a GitHub round trip per turn.
+
+### Meilisearch multi-search
+
+`MeilisearchService` exposes `multiSearch(params)` beside the per-index effects and the existing
+`federatedSearch`. Index-scoped effects have no `search` of their own, and `federatedSearch` merges
+results into one list and drops the per-query `_rankingScore`, which hybrid memory retrieval ranks
+on. `multiSearch` wraps `meilisearch.multiSearch` with the same `MeilisearchSearchCause` mapping and
+a `meilisearch.multiSearch` span, and returns the per-query result arrays untouched.
 
 ### Vercel Sandbox service
 
@@ -803,6 +827,20 @@ user becomes display text so a blank Better Auth `name` does not hide the profil
 mobile callers import these helpers from `@reintersect/effect/clientUtils`; server callers import
 them from `@reintersect/effect/utils`.
 
+`@reintersect/effect/utils/handleRegistry` exports `createHandleRegistry(spec)`, the opaque-handle
+allocator both LLM pipelines use. A registry is declared as a map of kind to prefix (and optional
+`singleton`), and hands out namespaced handles such as `m1`, `c2`, or `s14`. `intern` allocates or
+reuses a handle for an identity, `registerExplicit` claims a specific one, `resolve` and
+`resolveAny` read a model-supplied handle back, and `schema(kind)` is a branded `Schema` that only
+accepts that namespace. Overlapping prefixes and empty prefixes are rejected at construction, and a
+handle claimed twice or in the wrong namespace fails with `HandleConflictError`.
+
+Prompts send handles rather than database ids, so a model can only name something the registry
+already contains: an unknown or forbidden entity fails to resolve instead of reaching a write. It is
+a subpath entrypoint because it must stay importable without the server-capable `utils` barrel.
+`@reintersect/decisions` and `@reintersect/agent-memory` both build on it; Decisions re-exports it
+from its transport module for its own callers.
+
 `src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
 
 The same module exports `runAndIgnoreFailure(effect, options, runPromise)` for plain async integration points that need to start an Effect on an app runtime and return a `Promise<void>`.
@@ -822,6 +860,14 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 `LoopsTestServiceLayer` provides the complete Loops service with no network access and is used by the backend and worker during Playwright runs. `LoopsTestLayer` adds the `LoopsTest` fixture, which records contact updates and events for unit-test assertions.
 
 `PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures; `getCapturedAiEvents` holds the `$ai_generation` lane separately from `getCapturedEvents`. `AnalyticsTestLayer` and `AiObservabilityTestLayer` are backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service; `provideTestAiTrace(overrides)` supplies an ambient AI trace for a test effect.
+
+The Meilisearch fixture covers the `memories` index like the other five: `MeilisearchTest.getMemories`
+returns the documents written to it, `getDocumentIds("memories")` and `setDocumentIds` drive the
+reindex orphan scan, and the index effects are wired the same way. It also scripts multi-search:
+`setSearchResponses(responses)` queues one hit array per query in position order and
+`getSearchRequests` returns every `MultiSearchQuery` the code under test sent, so retrieval and
+duplicate-lookup tests assert on the filter string without a live Meilisearch. `federatedSearch`
+keeps its empty-result stub, because nothing scripts it.
 
 `RecentActivityTestLayer` replaces the Redis-backed recent activity service with an in-memory one and adds the `RecentActivityTest` fixture, whose `getRecorded` returns every `{ memberId, entry }` recorded so far, so backend mutator and presence tests assert on recorded activity without Redis timing.
 

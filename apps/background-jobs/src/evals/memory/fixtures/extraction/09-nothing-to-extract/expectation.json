@@ -1,0 +1,17 @@
+{
+  "minMemories": 0,
+  "maxMemories": 0,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["three most recent", "one-paragraph summary", "still open", "thanks"],
+  "requiredProperNouns": [],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

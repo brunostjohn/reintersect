@@ -126,7 +126,7 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
         id: variantPromptId(id),
         conversationId: KITCHEN_SINK_CONVERSATION_ID,
         authorId: memberId,
-        content: labelPrompt(`Variant ${id} — ${name}`),
+        content: labelPrompt(`Variant ${id}: ${name}`),
         createdAt: timestampFor(variantPromptId(id)),
         updatedAt: timestampFor(variantPromptId(id)),
       })),

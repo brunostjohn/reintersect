@@ -227,6 +227,26 @@ describe("generateText", () => {
     ),
   );
 
+  it.effect("passes an explicit reasoning effort to the model and records it", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* generateText({
+        model: MODEL,
+        prompt: "Summarise this",
+        reasoningEffort: "low",
+        observability: textObservability,
+      }).pipe(provideTestAiTrace());
+
+      const [event] = yield* posthog.getCapturedAiEvents;
+
+      expect(event?.properties?.$ai_model_parameters).toStrictEqual({
+        reasoning_effort: "low",
+        stream: false,
+      });
+    }).pipe(Effect.provide(testLayer([{ status: 200, body: chatCompletion("hello") }]))),
+  );
+
   it.effect("wraps failures in GenerateTextError after capturing them", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;

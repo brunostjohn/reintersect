@@ -1,0 +1,135 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [
+    {
+      "handle": "p1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-06T08:00:00.000Z",
+      "text": "Remind me what we settled on for formatting."
+    }
+  ],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-06T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "We're standardising on Biome for lint and format across the monorepo. No ESLint anywhere, and no Prettier.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-06T09:00:30.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Understood: Reintersect standardises on Biome for lint and format across the monorepo, with no ESLint and no Prettier.",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s3",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-06T09:01:10.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "I searched the web for the current Biome release. Biome 2.3 shipped on 1 September 2026 and adds a GritQL plugin API; the changelog also lists a new assist action for import sorting.",
+      "servingRequestOf": "m1"
+    },
+    {
+      "handle": "s4",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-06T09:06:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Remember that our CI lint gate is pnpm lint:check, and reviewdog only comments on the lines a pull request added.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s4",
+        "eventId": "event-s4"
+      }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import type { AgentTurnResult } from "@reintersect/effect/services";
+import type { AgentTurnMemoryRecord } from "#ai/tools/conversationContext";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -15,7 +16,19 @@ import {
   RedisClientService,
   UserModelCredentials,
 } from "@reintersect/effect/services";
-import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Option, Ref, Schema } from "effect";
+import {
+  Cause,
+  Clock,
+  Config,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Number,
+  Option,
+  Ref,
+  Schema,
+} from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
   agentTurnInput,
@@ -29,6 +42,10 @@ import {
   upsertChatAndGetMessages,
   validateOptions,
 } from "#ai/index";
+import {
+  EMPTY_AGENT_TURN_MEMORY_RECORD,
+  memoryReinforcements,
+} from "#ai/tools/conversationContext";
 import { clearCompletedTodos } from "#ai/tools/todoState";
 import {
   consumeCodingCommandContinuation,
@@ -44,6 +61,8 @@ import {
 import { Notifications } from "#exports/services/notifications";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
+import { memoryEnabled } from "#memory/flag";
+import { MemoryScheduling } from "#memory/scheduling";
 import { loadTaskOutcome } from "#notifications/agentAttention";
 import { NotificationKeys } from "#notifications/utils";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
@@ -55,6 +74,54 @@ const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
 ).pipe(Config.withDefault(Duration.seconds(30)));
 
 const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
+
+export const memoryTurnCounters = (record: AgentTurnMemoryRecord) => ({
+  memory_injected_count: record.injectedIds.length,
+  memory_searched_count: record.searchedIds.length,
+  memory_remembered_count: record.rememberedIds.length,
+});
+
+interface ScheduleMemoryReinforcementsOptions {
+  readonly chatId: string;
+  readonly organizationId: string;
+  readonly record: AgentTurnMemoryRecord;
+  readonly streamId: string;
+  readonly usedAtMillis: number;
+}
+
+export const scheduleMemoryReinforcements = Effect.fn("jobs.runGeneration.reinforceMemory")(
+  function* ({
+    chatId,
+    organizationId,
+    record,
+    streamId,
+    usedAtMillis,
+  }: ScheduleMemoryReinforcementsOptions) {
+    const memoryScheduling = yield* MemoryScheduling;
+
+    return yield* Effect.forEach(
+      memoryReinforcements(record),
+      ({ memoryIds, reason }) =>
+        memoryScheduling
+          .scheduleMemoryReinforcement({
+            memoryIds,
+            organizationId,
+            reason,
+            streamId,
+            usedAtMillis,
+          })
+          .pipe(Effect.as(memoryIds.length)),
+      { concurrency: 1 },
+    ).pipe(
+      Effect.map(Number.sumAll),
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Failed to schedule memory reinforcement", { cause, chatId }).pipe(
+          Effect.as(0),
+        ),
+      ),
+    );
+  },
+);
 
 interface ReleaseGenerationRowOptions {
   readonly chatId: string;
@@ -136,6 +203,7 @@ export const RunGeneration = createJob({
     const codingRuntimeScheduling = yield* CodingRuntimeScheduling;
     const queuedMessageScheduling = yield* QueuedMessageScheduling;
     const marketing = yield* MarketingScheduling;
+    const memoryScheduling = yield* MemoryScheduling;
 
     const turnStartedAt = yield* Clock.currentTimeMillis;
     const turnTrigger = agentTurnTrigger({
@@ -370,6 +438,7 @@ export const RunGeneration = createJob({
     });
 
     const turnResult = yield* Ref.make<AgentTurnResult>("answered");
+    const memoryRecord = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
 
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {
@@ -396,6 +465,23 @@ export const RunGeneration = createJob({
           turn_trigger: turnTrigger,
         };
         const result = yield* Ref.get(turnResult);
+        const memoryTurn = yield* Ref.get(memoryRecord);
+
+        const memoryOn = yield* memoryEnabled({
+          organizationId: userData.orgId,
+          userId: userData.userId,
+        });
+        const reinforcedCount = yield* Effect.if(memoryOn, {
+          onTrue: () =>
+            scheduleMemoryReinforcements({
+              chatId,
+              organizationId: userData.orgId,
+              record: memoryTurn,
+              streamId,
+              usedAtMillis: respondedAt,
+            }),
+          onFalse: () => Effect.succeed(0),
+        });
 
         yield* Effect.if(cancelled || failed, {
           onTrue: () =>
@@ -407,6 +493,8 @@ export const RunGeneration = createJob({
           onFalse: () =>
             session.capture("agent_turn_completed", {
               ...turnProperties,
+              ...memoryTurnCounters(memoryTurn),
+              memory_reinforced_count: reinforcedCount,
               result,
               $insert_id: `agent-turn-completed-${streamId}`,
               $set_once: { first_agent_run_at: new Date(respondedAt) },
@@ -461,6 +549,13 @@ export const RunGeneration = createJob({
           payload: { conversationId: chatId },
           idempotencyKey: streamId,
         });
+
+        yield* memoryScheduling.scheduleConversationExtraction({ conversationId: chatId }).pipe(
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning("Failed to schedule memory extraction", { cause, chatId }),
+          ),
+          Effect.when(() => memoryOn && !(failed || responseAlreadyPersisted)),
+        );
 
         yield* Effect.gen(function* () {
           const taskOutcome = yield* loadTaskOutcome(chatId);
@@ -569,6 +664,7 @@ export const RunGeneration = createJob({
         triggeringUserMessageId: newUiMessage?.role === "user" ? newUiMessage.id : undefined,
         attributeSenders: chat.hasMultipleParticipants,
         turnResult,
+        memoryRecord,
       }).pipe(Effect.as(undefined), Effect.fork);
 
       const interrupt = redis.synchronizedFiberInterrupt(streamId);

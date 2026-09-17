@@ -6,6 +6,8 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "posts",
   "comments",
   "decisions",
+  "entities",
+  "memories",
 );
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
@@ -27,6 +29,7 @@ const MeilisearchIndexSettingsSchema = Schema.Struct({
   ),
   searchableAttributes: StringArraySchema,
   sortableAttributes: StringArraySchema,
+  stopWords: Schema.optional(StringArraySchema),
 });
 
 const OpenAiEmbedderSettingsSchema = Schema.Struct({
@@ -59,5 +62,7 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("posts", "posts-openai"),
     makeMeilisearchIndexDefinitionSchema("comments", "comments-openai"),
     makeMeilisearchIndexDefinitionSchema("decisions", "decisions-openai"),
+    makeMeilisearchIndexDefinitionSchema("entities", "entities-openai"),
+    makeMeilisearchIndexDefinitionSchema("memories", "memories-openai"),
   ),
 );

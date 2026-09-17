@@ -1,0 +1,143 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    },
+    {
+      "handle": "m2",
+      "name": "Devin Alvarez",
+      "isOwner": false
+    },
+    {
+      "handle": "m3",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [
+    {
+      "handle": "e1",
+      "text": "Devin Alvarez owns the billing service and is the reviewer of record for payment changes.",
+      "kind": "profile",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "status": "current",
+      "recordedOn": "2026-06-02T09:00:00.000Z"
+    },
+    {
+      "handle": "e2",
+      "text": "Reintersect runs its search indexes on Meilisearch and rebuilds them nightly through the Reindex jobs.",
+      "kind": "knowledge",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "status": "current",
+      "recordedOn": "2026-07-14T09:00:00.000Z"
+    },
+    {
+      "handle": "e3",
+      "text": "Devin Alvarez works on the notifications service.",
+      "kind": "profile",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "status": "superseded",
+      "recordedOn": "2026-03-11T09:00:00.000Z"
+    }
+  ],
+  "priorMessages": [
+    {
+      "handle": "p1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-07T08:30:00.000Z",
+      "text": "Are we settled on who reviews payment changes now?"
+    }
+  ],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-09-07T09:15:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "I handed billing to Priya on 7 September. I'm on the search platform now, and Priya is the reviewer of record for payments from today.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      },
+      {
+        "handle": "m3",
+        "memberId": "member-m3"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [
+      {
+        "handle": "e1",
+        "memoryId": "memory-e1"
+      },
+      {
+        "handle": "e2",
+        "memoryId": "memory-e2"
+      },
+      {
+        "handle": "e3",
+        "memoryId": "memory-e3"
+      }
+    ],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m2",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      }
+    ]
+  }
+}

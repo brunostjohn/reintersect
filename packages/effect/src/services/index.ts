@@ -4,6 +4,7 @@ export * from "./agentEnvironmentVariables";
 export * from "./aiObservability";
 export * from "./analytics";
 export * from "./attio";
+export * from "./codingRepositoriesCache";
 export * from "./composio";
 export * from "./currentUser";
 export * from "./drizzle";

@@ -1,0 +1,188 @@
+import type { Prisma } from "@reintersect/database";
+import type { MemoryConversationEvent } from "#memory/types";
+import { createHash } from "node:crypto";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
+
+export const MEMORY_WINDOW_MAX_EVENTS = 200;
+export const MEMORY_WINDOW_MAX_CHARS = 60_000;
+
+const WINDOW_HASH_LENGTH = 32;
+
+const MEMORY_EVENT_SELECT = {
+  id: true,
+  sortPath: true,
+  userMessage: {
+    select: {
+      id: true,
+      authorId: true,
+      content: true,
+      createdAt: true,
+      author: { select: { user: { select: { firstName: true, lastName: true } } } },
+    },
+  },
+  assistantMessage: {
+    select: {
+      id: true,
+      message: true,
+      modelProvider: true,
+      triggeredById: true,
+      createdAt: true,
+    },
+  },
+  systemEvent: { select: { id: true, kind: true, data: true, actorId: true, createdAt: true } },
+} satisfies Prisma.MemberAgentConversationEventSelect;
+
+export const memoryWindowHash = (events: ReadonlyArray<{ readonly id: string }>) =>
+  createHash("sha256")
+    .update(events.map(({ id }) => id).join("\u0000"))
+    .digest("hex")
+    .slice(0, WINDOW_HASH_LENGTH);
+
+const retractRemovedEvents = Effect.fn("memory.watermark.retract")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+  const agentMemory = yield* AgentMemory;
+
+  const provenance = yield* db.agentMemoryProvenance.findMany({
+    where: { conversationId, eventId: { not: null } },
+    select: { eventId: true },
+    distinct: ["eventId"],
+  });
+  const recordedIds = pipe(
+    provenance,
+    Array.filterMap(({ eventId }) => Option.fromNullable(eventId)),
+  );
+
+  if (Array.isEmptyReadonlyArray(recordedIds)) return;
+
+  const surviving = yield* db.memberAgentConversationEvent.findMany({
+    where: { conversationId, id: { in: [...recordedIds] } },
+    select: { id: true },
+  });
+  const survivingIds = HashSet.fromIterable(surviving.map(({ id }) => id));
+  const missingEventIds = pipe(
+    recordedIds,
+    Array.filter((eventId) => !HashSet.has(survivingIds, eventId)),
+  );
+
+  if (Array.isEmptyReadonlyArray(missingEventIds)) return;
+
+  yield* agentMemory.retractSourceEvents({ conversationId, missingEventIds });
+});
+
+interface DriftOptions {
+  readonly conversationId: string;
+  readonly lastExtractedAt: Date;
+  readonly lastExtractedSortPath: string;
+}
+
+const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
+  conversationId,
+  lastExtractedAt,
+  lastExtractedSortPath,
+}: DriftOptions) {
+  const db = yield* PrismaService;
+
+  const drifted = yield* db.memberAgentConversationEvent
+    .findFirst({
+      where: {
+        conversationId,
+        sortPath: { lte: lastExtractedSortPath },
+        userMessage: { updatedAt: { gt: lastExtractedAt } },
+      },
+      orderBy: [{ sortPath: "asc" }, { id: "asc" }],
+      select: { sortPath: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(drifted)) return lastExtractedSortPath;
+
+  yield* Effect.logInfo("Rewound the memory cursor after an edited message", {
+    conversationId,
+    sortPath: drifted.value.sortPath,
+  });
+  yield* retractRemovedEvents(conversationId);
+
+  const predecessor = yield* db.memberAgentConversationEvent
+    .findFirst({
+      where: { conversationId, sortPath: { lt: drifted.value.sortPath } },
+      orderBy: [{ sortPath: "desc" }, { id: "desc" }],
+      select: { sortPath: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  return Option.getOrNull(Option.map(predecessor, ({ sortPath }) => sortPath));
+});
+
+export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+  const agentMemory = yield* AgentMemory;
+
+  const readAt = new Date(yield* Clock.currentTimeMillis);
+  const cursor = yield* agentMemory.cursors.forConversation(conversationId);
+  const expectedSortPath = Option.getOrNull(
+    Option.flatMap(cursor, ({ lastExtractedSortPath }) =>
+      Option.fromNullable(lastExtractedSortPath),
+    ),
+  );
+  const after = yield* Option.match(cursor, {
+    onNone: () => Effect.succeed(null),
+    onSome: ({ lastExtractedAt, lastExtractedSortPath }) =>
+      lastExtractedSortPath === null || lastExtractedAt === null
+        ? Effect.succeed(lastExtractedSortPath)
+        : rewindForDrift({ conversationId, lastExtractedAt, lastExtractedSortPath }),
+  });
+  const events = yield* db.memberAgentConversationEvent.findMany({
+    where: { conversationId, ...(after === null ? {} : { sortPath: { gt: after } }) },
+    orderBy: [{ sortPath: "asc" }, { id: "asc" }],
+    take: MEMORY_WINDOW_MAX_EVENTS,
+    select: MEMORY_EVENT_SELECT,
+  });
+  const windowHash = memoryWindowHash(events);
+  const rewound = after !== expectedSortPath;
+  const unchanged =
+    !rewound &&
+    Option.match(cursor, {
+      onNone: () => false,
+      onSome: ({ lastWindowHash }) => lastWindowHash === windowHash,
+    });
+
+  return {
+    atEventCap: events.length === MEMORY_WINDOW_MAX_EVENTS,
+    events: events as ReadonlyArray<MemoryConversationEvent>,
+    expectedSortPath,
+    readAt,
+    unchanged,
+    windowHash,
+  };
+});
+
+export interface CapMemoryWindowOptions<Entry extends { readonly text: string }> {
+  readonly budgetChars: number;
+  readonly entries: ReadonlyArray<Entry>;
+}
+
+export const capMemoryWindow = <Entry extends { readonly text: string }>({
+  budgetChars,
+  entries,
+}: CapMemoryWindowOptions<Entry>) => {
+  const capped = Array.reduce(
+    entries,
+    { chars: 0, kept: Array.empty<Entry>(), truncated: false },
+    (accumulated, entry) => {
+      const chars = accumulated.chars + entry.text.length;
+      const fits = chars <= budgetChars || Array.isEmptyReadonlyArray(accumulated.kept);
+
+      return accumulated.truncated || !fits
+        ? { ...accumulated, truncated: true }
+        : { chars, kept: [...accumulated.kept, entry], truncated: false };
+    },
+  );
+
+  return { chars: capped.chars, entries: capped.kept, truncated: capped.truncated };
+};

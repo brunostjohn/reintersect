@@ -1,0 +1,63 @@
+{
+  "name": "@reintersect/agent-memory",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./schema": {
+      "types": "./src/schema/index.ts",
+      "default": "./src/schema/index.ts"
+    },
+    "./access": {
+      "types": "./src/access/index.ts",
+      "default": "./src/access/index.ts"
+    },
+    "./search": {
+      "types": "./src/search/index.ts",
+      "default": "./src/search/index.ts"
+    },
+    "./extraction": {
+      "types": "./src/extraction/index.ts",
+      "default": "./src/extraction/index.ts"
+    },
+    "./prompts": {
+      "types": "./src/prompts/index.ts",
+      "default": "./src/prompts/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect",
+    "meilisearch": "catalog:"
+  },
+  "dependencies": {
+    "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/database": "workspace:*",
+    "@reintersect/effect": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@reintersect/zero": "workspace:*",
+    "effect": "catalog:effect",
+    "meilisearch": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

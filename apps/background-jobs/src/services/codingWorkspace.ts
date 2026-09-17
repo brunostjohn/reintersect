@@ -196,6 +196,10 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
               assertRepositoriesPublished([...(conversations.get(conversationId) ?? [])]),
             );
           }),
+        touchedRepositoryIds: (conversationId: string) =>
+          Ref.get(touchedRepositories).pipe(
+            Effect.map((conversations) => [...(conversations.get(conversationId) ?? [])]),
+          ),
         resetTouchedRepositories: (conversationId: string) =>
           Ref.update(touchedRepositories, (current) =>
             updateConversation(current, conversationId, new Set()),

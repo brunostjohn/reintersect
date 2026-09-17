@@ -12,9 +12,15 @@ import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
 import { type JobLayers, jobsToConsume } from "#jobsList";
 import { MainLive } from "#layers";
+import { MemorySchedulerLive } from "#memory/scheduler";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
 import { RetoolRPCService } from "#retoolRpc/index";
-import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "#rpcs/index";
+import {
+  AcceptFromWaitlist,
+  AddToWaitlist,
+  BackfillAgentMemoryRpc,
+  GetWaitlist,
+} from "#rpcs/index";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
@@ -57,7 +63,7 @@ const Http = HttpLayerRouter.serve(AllRoutes).pipe(
 );
 
 const allJobs = Array.map(
-  jobsToConsume(env.DECISION_PROCESSING_ENABLED),
+  jobsToConsume(env.DECISION_PROCESSING_ENABLED, env.AGENT_MEMORY_PROCESSING_ENABLED),
   (job) => job.layer,
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
@@ -68,6 +74,7 @@ const JobSchedulingLive = Layer.mergeAll(
   CronSchedulerLive,
   DecisionPipelineSchedulerLive,
   MarketingSchedulerLive,
+  MemorySchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
@@ -90,11 +97,13 @@ const RetoolRpcLive = Layer.mergeAll(
   AddToWaitlist.layer,
   GetWaitlist.layer,
   AcceptFromWaitlist.layer,
+  BackfillAgentMemoryRpc.layer,
 );
 
 const minimumLogLevel = process.env.IN_PLAYWRIGHT ? LogLevel.Warning : LogLevel.Trace;
 const RuntimeConfigurationLive = Layer.effectDiscard(
   Effect.logInfo("Configured worker runtime", {
+    agentMemoryProcessingEnabled: env.AGENT_MEMORY_PROCESSING_ENABLED,
     decisionProcessingEnabled: env.DECISION_PROCESSING_ENABLED,
   }),
 );

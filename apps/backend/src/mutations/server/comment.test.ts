@@ -541,6 +541,153 @@ describe("[zero.server] comment.delete", () => {
     ),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "should schedule memory retraction when the deleted reply was the only source",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const replyId = createId();
+        const memoryId = createId();
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: replyId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+        yield* db.agentMemory.create({
+          data: {
+            id: memoryId,
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKind: "workspace",
+            scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+            kind: "knowledge",
+            text: "The launch retro happens on Fridays.",
+            contentHash: `retract-only-source-${memoryId}`,
+            provenance: {
+              create: {
+                sourceKind: "reply",
+                sourceKey: `reply:${replyId}`,
+                postId: testPostId(0),
+                replyId,
+                observedAt: new Date(EVENT_TEST_TIME),
+              },
+            },
+          },
+        });
+
+        yield* runMutator(commentServerMutators.delete, { args: { id: replyId }, ctx });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const retractionJobs = jobs.filter((job) => job.jobId === "retract-memories");
+
+        expect(retractionJobs).toHaveLength(1);
+        expect(retractionJobs[0]?.payload).toEqual({
+          organizationId: REINTERSECT_ORG_ID,
+          memoryIds: [memoryId],
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "should not schedule memory retraction when a surviving reply still backs the memory",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const deletedReplyId = createId();
+        const survivingReplyId = createId();
+        const memoryId = createId();
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: deletedReplyId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME + 1,
+            eventId: createUlid(EVENT_TEST_TIME + 1),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: survivingReplyId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+        yield* db.agentMemory.create({
+          data: {
+            id: memoryId,
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKind: "workspace",
+            scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+            kind: "knowledge",
+            text: "The launch retro happens on Fridays.",
+            contentHash: `retract-shared-source-${memoryId}`,
+            provenance: {
+              create: [
+                {
+                  sourceKind: "reply",
+                  sourceKey: `reply:${deletedReplyId}`,
+                  postId: testPostId(0),
+                  replyId: deletedReplyId,
+                  observedAt: new Date(EVENT_TEST_TIME),
+                },
+                {
+                  sourceKind: "reply",
+                  sourceKey: `reply:${survivingReplyId}`,
+                  postId: testPostId(0),
+                  replyId: survivingReplyId,
+                  observedAt: new Date(EVENT_TEST_TIME),
+                },
+              ],
+            },
+          },
+        });
+
+        yield* runMutator(commentServerMutators.delete, { args: { id: deletedReplyId }, ctx });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(jobs.filter((job) => job.jobId === "retract-memories")).toStrictEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
 });
 
 describe("[zero.server] comment.delete — top commenters scheduling", () => {
@@ -746,6 +893,50 @@ describe("[zero.server] comment.create — activation milestones", () => {
           milestone: "subreply",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-subreply-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "should debounce circle memory extraction for the post a reply belongs to",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: createId(),
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const memoryJobs = jobs.filter((job) => job.jobId === "extract-post-memories");
+
+        expect(memoryJobs).toHaveLength(1);
+        expect(memoryJobs[0]?.payload).toEqual({ postId: testPostId(0) });
+        expect(memoryJobs[0]?.options).toMatchObject({
+          delay: 300_000,
+          deduplication: {
+            id: `memory-post:${testPostId(0)}`,
+            ttl: 295_000,
+            extend: true,
+            replace: true,
+          },
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

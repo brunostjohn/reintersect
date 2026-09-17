@@ -4,6 +4,7 @@ import { Context, type Effect } from "effect";
 export interface SearchSyncSchedulerService {
   schedulePostSync: (postId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   schedulePostDecisionSync: (postId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
+  scheduleMemorySync: (memoryId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 
 export class SearchSyncScheduler extends Context.Tag(

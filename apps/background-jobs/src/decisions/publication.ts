@@ -6,6 +6,7 @@ import {
   DECISION_RUN_REQUESTER_SELECT,
 } from "#decisions/observability";
 import { Notifications } from "#exports/services/notifications";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 interface PublishCurrentDecisionRunOptions {
@@ -91,6 +92,7 @@ export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDeci
   requestedByMemberId,
 }: DeliverPublishedDecisionOptions) {
   const notify = yield* Notifications;
+  const memoryScheduling = yield* MemoryScheduling;
   const searchSync = yield* SearchSyncScheduler;
 
   yield* Effect.annotateCurrentSpan({
@@ -107,5 +109,14 @@ export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDeci
   });
   yield* searchSync.schedulePostSync(postId);
   yield* searchSync.schedulePostDecisionSync(postId);
+  yield* memoryScheduling.scheduleDecisionMirror({ decisionId, postId }).pipe(
+    Effect.catchAll((error) =>
+      Effect.logWarning("Couldn't queue the decision memory mirror", {
+        decisionId,
+        jobId: error.jobId,
+        postId,
+      }),
+    ),
+  );
   yield* publishCurrentDecisionRun({ decisionRunId, failureCode: null });
 });

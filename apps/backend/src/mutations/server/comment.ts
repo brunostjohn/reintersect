@@ -16,6 +16,7 @@ import {
   MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
+import { schedulePostMemoryExtraction, scheduleReplyMemoryRetraction } from "#agentMemorySync";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -95,6 +96,12 @@ export const commentServerMutators = {
             Array.dedupe,
           );
         }),
+      });
+
+      yield* scheduleReplyMemoryRetraction({
+        commentId: id,
+        organizationId: ctx.orgId,
+        replyIds: affectedCommentIds,
       });
 
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
@@ -251,6 +258,7 @@ export const commentServerMutators = {
         scheduleActivation(activationEvent, userId),
       );
       yield* scheduleCommentSync(id).pipe(defer);
+      yield* schedulePostMemoryExtraction(postId).pipe(defer);
       yield* defer(
         activity.record(memberId, {
           kind: "replyCreated",
@@ -301,6 +309,7 @@ export const commentServerMutators = {
       yield* reassociateUploads(memberId, "Comment", id, content);
 
       yield* defer(scheduleCommentSync(id));
+      yield* defer(schedulePostMemoryExtraction(comment.postId));
       yield* defer(activity.record(memberId, { kind: "replyEdited", replyId: id }));
     }),
   ),

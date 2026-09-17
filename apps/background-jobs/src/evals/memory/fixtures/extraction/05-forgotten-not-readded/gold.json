@@ -1,0 +1,80 @@
+{
+  "memories": [
+    {
+      "id": "zero-replica-reset",
+      "text": "After a Postgres reseed the Zero replica desyncs.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Postgres",
+          "type": "system"
+        },
+        {
+          "name": "Zero replica",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "zero-replica-reset-2",
+      "text": "Only containers:reset repairs a desynced Zero replica.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "containers:reset",
+          "type": "system"
+        },
+        {
+          "name": "Zero replica",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "zero-replica-reset-3",
+      "text": "Restarting zero-cache does not repair a desynced Zero replica.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "zero-cache",
+          "type": "system"
+        },
+        {
+          "name": "Zero replica",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-containers-reset-repairs-zero-replica",
+      "subject": "containers:reset",
+      "relation": "repairs",
+      "aliases": ["fixes", "resets", "restores", "resyncs"],
+      "object": "Zero replica",
+      "required": true
+    }
+  ]
+}

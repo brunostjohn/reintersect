@@ -1,0 +1,98 @@
+import type { EffectToolFn } from "@reintersect/effect/ai";
+import { Tool } from "@effect/ai";
+import { AgentMemory, MEMORY_ROW_SELECT, toMemoryRow } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
+import { Array, Clock, Effect, Option, Schema } from "effect";
+import { EntityId, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
+import { MEMORY_POLICY_GUIDANCE, memoryPolicyFailure, presentArgument } from "#ai/tools/memoryLib";
+import { SearchSyncScheduler } from "#services/searchSync";
+
+const REASON_MAX_CHARS = 200;
+const MILLIS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export const Forget = Tool.make("Forget", {
+  description:
+    "Stop remembering one fact. Use it the moment someone says they don't want something remembered, or tells you a stored fact is wrong and gives you nothing to put in its place. Pass the id of the fact, which you get from the memory you were handed or from SearchMemories. It only removes facts you can see, and a personal fact can only be removed by the person it belongs to. Confirm in one short sentence and carry on; don't repeat the fact back to them on the way out.",
+  parameters: {
+    memoryId: Schema.propertySignature(EntityId).annotations({
+      description:
+        "The id of the fact to stop remembering, as shown beside that fact in what you were handed or returned by SearchMemories.",
+    }),
+    reason: Schema.optional(Schema.Trim.pipe(Schema.maxLength(REASON_MAX_CHARS))).annotations({
+      description: "Why it is going, in a few words.",
+    }),
+  },
+  success: Schema.Struct({ forgotten: Schema.Boolean }),
+  failure: ToolExecutionFailedError,
+  dependencies: [CurrentUser, AgentMemory, PrismaService, AnalyticsService, SearchSyncScheduler],
+})
+  .annotate(Tool.Title, "Forget")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
+  memoryId,
+  reason,
+}: Tool.Parameters<typeof Forget>): EffectToolFn<typeof Forget> {
+  const user = yield* CurrentUser;
+  const agentMemory = yield* AgentMemory;
+  const db = yield* PrismaService;
+  const analytics = yield* AnalyticsService;
+  const searchSync = yield* SearchSyncScheduler;
+
+  const id = presentArgument(memoryId);
+
+  if (id === undefined) {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.forgetWithoutId);
+  }
+
+  const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
+  const forgotten = yield* withSafeToolFailure(
+    agentMemory.forget({
+      memoryIds: [id],
+      reason: reason ?? null,
+      subject,
+      surface: "agent_tool",
+    }),
+  );
+
+  if (Array.isEmptyReadonlyArray(forgotten)) return { forgotten: false };
+
+  yield* searchSync
+    .scheduleMemorySync(id)
+    .pipe(
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Could not schedule the memory search sync", { cause, memoryId: id }),
+      ),
+    );
+
+  const now = yield* Clock.currentTimeMillis;
+  const row = yield* db.agentMemory.findUnique({ where: { id }, select: MEMORY_ROW_SELECT }).pipe(
+    Effect.map(Option.fromNullable),
+    Effect.map(Option.flatMap(toMemoryRow)),
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Could not read the forgotten memory for analytics", {
+        cause,
+        memoryId: id,
+      }).pipe(Effect.as(Option.none())),
+    ),
+  );
+
+  yield* Option.match(row, {
+    onNone: () => Effect.void,
+    onSome: (memory) =>
+      analytics.forSubject(user).capture("agent_memory_forgotten", {
+        forget_surface: "agent_tool",
+        scope_kind: memory.scope.kind,
+        kind: memory.kind,
+        age_days: Math.floor((now - memory.createdAt.getTime()) / MILLIS_PER_DAY),
+        repository_id: memory.scope.kind === "repository" ? memory.scope.repositoryId : undefined,
+        $insert_id: `memory-forgotten-${memory.id}`,
+      }),
+  });
+
+  return { forgotten: true };
+});

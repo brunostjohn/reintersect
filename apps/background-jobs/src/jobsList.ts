@@ -1,17 +1,22 @@
 import { Array, HashSet, pipe } from "effect";
 import {
   AddWaitlistContactToAttioAndLoops,
+  BackfillAgentMemory,
   CompactConversation,
   ComposePostDecision,
+  ConsolidateAgentMemory,
   CreateAISummaryAndNotify,
   CreateCommentNotifications,
   DeletedFileCleanup,
   DeleteExpiredMessageBoardActivity,
   DeleteExpiredNotifications,
   DrainQueuedMessages,
+  ExtractConversationMemories,
   ExtractPostDecision,
+  ExtractPostMemories,
   ForceReleaseStuckGenerations,
   GatherPostDecision,
+  MirrorDecisionMemory,
   OnboardUserInMarketing,
   PendingFileCleanup,
   QueuePushNotificationDismissals,
@@ -23,17 +28,23 @@ import {
   RecordUserConvertedInMarketing,
   RecordUserCreatedWorkspaceInMarketing,
   RecordUserSignupInMarketing,
+  ReExtractEditedMessage,
   RefreshIntegrationTokens,
+  RefreshMemoryProfile,
   ReindexCirclesInMeilisearch,
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
+  ReindexEntitiesInMeilisearch,
   ReindexMembersInMeilisearch,
+  ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
+  ReinforceMemories,
   RemoveCircleMemberNotifications,
   RemoveCommentSubtreeArtifacts,
   RemoveNotifications,
   RemovePostDecisionNotifications,
   RemoveWorkspaceMemberNotifications,
+  RetractMemories,
   RevokePersonalCommandEnvironments,
   RunGeneration,
   SaveCodingCaches,
@@ -43,10 +54,12 @@ import {
   SendWaitlistEmail,
   StopCodingSandbox,
   SweepExpiredCodingSandboxes,
+  SweepRepositoryMemoryAvailability,
   SweepStaleGenerations,
   SweepStaleQueuedMessages,
   SyncCircleToMeilisearch,
   SyncCommentToMeilisearch,
+  SyncMemoryToMeilisearch,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
   SyncPostDecisionToMeilisearch,
@@ -59,29 +72,53 @@ import {
 
 export const decisionJobs = [ComposePostDecision, ExtractPostDecision, GatherPostDecision] as const;
 
-const decisionJobIds = pipe(
-  decisionJobs,
-  Array.map(({ id }) => id),
-  HashSet.fromIterable,
-);
+export const agentMemoryJobs = [
+  BackfillAgentMemory,
+  ConsolidateAgentMemory,
+  ExtractConversationMemories,
+  ReExtractEditedMessage,
+  ExtractPostMemories,
+  MirrorDecisionMemory,
+  RefreshMemoryProfile,
+  ReinforceMemories,
+  RetractMemories,
+  SweepRepositoryMemoryAvailability,
+] as const;
+
+const jobIdSet = (definitions: ReadonlyArray<{ readonly id: string }>) =>
+  pipe(
+    definitions,
+    Array.map(({ id }) => id),
+    HashSet.fromIterable,
+  );
+
+const decisionJobIds = jobIdSet(decisionJobs);
+const agentMemoryJobIds = jobIdSet(agentMemoryJobs);
 
 export const jobs = [
   AddWaitlistContactToAttioAndLoops,
+  BackfillAgentMemory,
   CompactConversation,
   CreateAISummaryAndNotify,
   CreateCommentNotifications,
   ComposePostDecision,
+  ConsolidateAgentMemory,
   DeleteExpiredNotifications,
   DeleteExpiredMessageBoardActivity,
   DrainQueuedMessages,
+  ExtractConversationMemories,
+  ReExtractEditedMessage,
   ExtractPostDecision,
+  ExtractPostMemories,
   ForceReleaseStuckGenerations,
   GatherPostDecision,
+  MirrorDecisionMemory,
   DeletedFileCleanup,
   OnboardUserInMarketing,
   PendingFileCleanup,
   StopCodingSandbox,
   SweepExpiredCodingSandboxes,
+  SweepRepositoryMemoryAvailability,
   SweepStaleGenerations,
   SweepStaleQueuedMessages,
   TeardownCodingSandbox,
@@ -91,12 +128,16 @@ export const jobs = [
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
   ReindexMembersInMeilisearch,
+  ReindexEntitiesInMeilisearch,
+  ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
+  ReinforceMemories,
   RecomputeTopCommenters,
   RemoveCircleMemberNotifications,
   RemoveCommentSubtreeArtifacts,
   SyncCircleToMeilisearch,
   SyncCommentToMeilisearch,
+  SyncMemoryToMeilisearch,
   SyncPostDecisionToMeilisearch,
   SyncPostToMeilisearch,
   SyncUserMembersToMeilisearch,
@@ -107,6 +148,8 @@ export const jobs = [
   RecordUserCreatedWorkspaceInMarketing,
   RecordUserSignupInMarketing,
   RefreshIntegrationTokens,
+  RefreshMemoryProfile,
+  RetractMemories,
   RevokePersonalCommandEnvironments,
   RemoveNotifications,
   RemovePostDecisionNotifications,
@@ -123,10 +166,14 @@ export const jobs = [
   WatchCodingCommand,
 ] as const;
 
-export const jobsToConsume = (decisionProcessingEnabled: boolean) =>
+export const jobsToConsume = (
+  decisionProcessingEnabled: boolean,
+  agentMemoryProcessingEnabled = true,
+) =>
   pipe(
     jobs,
     Array.filter(({ id }) => decisionProcessingEnabled || !HashSet.has(decisionJobIds, id)),
+    Array.filter(({ id }) => agentMemoryProcessingEnabled || !HashSet.has(agentMemoryJobIds, id)),
   );
 
 export type Jobs = (typeof jobs)[number];

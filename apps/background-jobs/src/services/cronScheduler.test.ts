@@ -271,6 +271,10 @@ describe("crons", () => {
       "30 21 * * *",
       "45 21 * * *",
       "0 22 * * *",
+      "15 22 * * *",
+      "20 22 * * *",
+      "30 22 * * *",
+      "45 22 * * *",
     ]);
     expect(nightlyCrons.every(({ opts }) => opts.attempts === 6)).toBe(true);
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);

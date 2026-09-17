@@ -1,0 +1,36 @@
+{
+  "memories": [
+    {
+      "id": "invoice-retry-cap",
+      "text": "Reintersect caps invoice delivery retries at 5 attempts.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "invoice-retry-cap-2",
+      "text": "An invoice delivery past 5 attempts goes to the support queue instead of retrying.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

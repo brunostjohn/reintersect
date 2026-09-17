@@ -1,0 +1,125 @@
+import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services";
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { PosthogError, PosthogFeatureFlagCause } from "@reintersect/effect/errors";
+import { PosthogService } from "@reintersect/effect/services";
+import { Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
+import { AGENT_MEMORY_FLAG, memoryEnabled } from "#memory/flag";
+
+const ORGANIZATION_ID = "organization-1";
+const OWNER_USER_ID = "user-owner";
+const ACTING_USER_ID = "user-1";
+
+type FlagCall = readonly [name: string, options: EvaluateFeatureFlagOptions];
+
+interface StubOptions {
+  readonly calls?: FlagCall[];
+  readonly isFeatureEnabled?: (
+    name: string,
+    options: EvaluateFeatureFlagOptions,
+  ) => Effect.Effect<boolean, Error>;
+  readonly owner?: { readonly userId: string } | null;
+}
+
+const stubLayer = ({ calls, isFeatureEnabled, owner = { userId: OWNER_USER_ID } }: StubOptions) =>
+  Layer.mergeAll(
+    Layer.succeed(PosthogService, {
+      isFeatureEnabled: (name: string, options: EvaluateFeatureFlagOptions) => {
+        calls?.push([name, options]);
+
+        return isFeatureEnabled?.(name, options) ?? Effect.succeed(true);
+      },
+    } as never),
+    Layer.succeed(PrismaService, {
+      member: { findFirst: () => Effect.succeed(owner) },
+      user: { findUnique: () => Effect.succeed({ email: "bruno@reintersect.com" }) },
+    } as never),
+  );
+
+const evaluateOutsideDevelopment = async (options: StubOptions & { readonly userId?: string }) => {
+  vi.stubEnv("APP_ENV", "production");
+  vi.resetModules();
+
+  try {
+    const [effect, flag] = await Promise.all([import("effect"), import("#memory/flag")]);
+
+    return await effect.Effect.runPromise(
+      flag
+        .memoryEnabled({ organizationId: ORGANIZATION_ID, userId: options.userId })
+        .pipe(effect.Effect.provide(stubLayer(options))),
+    );
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+};
+
+describe("memoryEnabled", () => {
+  it.effect("keeps the whole memory system on in development", () =>
+    Effect.gen(function* () {
+      const enabled = yield* memoryEnabled({
+        organizationId: ORGANIZATION_ID,
+        userId: ACTING_USER_ID,
+      });
+
+      expect(enabled).toBe(true);
+    }).pipe(Effect.provide(stubLayer({ isFeatureEnabled: () => Effect.succeed(false) }))),
+  );
+
+  it("stays off when the flag is disabled for the person", async () => {
+    expect(
+      await evaluateOutsideDevelopment({
+        isFeatureEnabled: () => Effect.succeed(false),
+        userId: ACTING_USER_ID,
+      }),
+    ).toBe(false);
+  });
+
+  it("fails closed when the flag cannot be evaluated", async () => {
+    expect(
+      await evaluateOutsideDevelopment({
+        isFeatureEnabled: () =>
+          Effect.fail(
+            new PosthogError({
+              cause: new PosthogFeatureFlagCause({
+                originalError: Option.none(),
+                message: "PostHog is unreachable",
+              }),
+            }),
+          ),
+        userId: ACTING_USER_ID,
+      }),
+    ).toBe(false);
+  });
+
+  it("evaluates one flag for the acting person and their email", async () => {
+    const calls: FlagCall[] = [];
+
+    const enabled = await evaluateOutsideDevelopment({ calls, userId: ACTING_USER_ID });
+
+    expect(enabled).toBe(true);
+    expect(calls).toStrictEqual([
+      [
+        AGENT_MEMORY_FLAG,
+        {
+          distinctId: ACTING_USER_ID,
+          groups: { organization: ORGANIZATION_ID },
+          personProperties: { email: "bruno@reintersect.com" },
+        },
+      ],
+    ]);
+  });
+
+  it("falls back to the workspace owner when no person is acting", async () => {
+    const calls: FlagCall[] = [];
+
+    await evaluateOutsideDevelopment({ calls });
+
+    expect(calls.map(([, options]) => options.distinctId)).toStrictEqual([OWNER_USER_ID]);
+  });
+
+  it("stays off for a workspace with no active owner", async () => {
+    expect(await evaluateOutsideDevelopment({ owner: null })).toBe(false);
+  });
+});

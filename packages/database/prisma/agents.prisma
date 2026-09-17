@@ -55,6 +55,8 @@ model MemberAgentConversation {
   codingSandbox           MemberAgentConversationCodingSandbox?
   queuedMessages          MemberAgentConversationQueuedMessage[]
   attachmentUploads       FileUpload[]
+  agentMemoryCursor       AgentMemoryConversationCursor?
+  agentMemoryProvenance   AgentMemoryProvenance[]
 
   @@index([memberId])
   @@index([parentId])
@@ -252,6 +254,7 @@ model MemberAgentConversationCodingCommand {
   environmentSnapshot         MemberAgentConversationCodingCommandEnvironment?
   outputChunks                MemberAgentConversationCodingCommandOutputChunk[]
   previews                    MemberAgentConversationCodingPreview[]
+  agentMemoryProvenance       AgentMemoryProvenance[]
 
   @@unique([sandboxId, vercelSessionId, vercelCommandId], map: "CodingCommand_sandboxId_vercelSessionId_vercelCommandId_key")
   @@index([repositoryId, createdAt])
@@ -334,23 +337,6 @@ model MemberAgentConversationSummary {
   @@index([memberAgentConversationId])
 }
 
-model MemberAgentConversationSystemCoreMemory {
-  id                 String    @id @default(cuid())
-  memberId           String    @unique
-  member             Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  summary            String    @default("")
-  revision           Int       @default(0)
-  summarizedRevision Int       @default(-1)
-  summaryInputHash   String?
-  refreshRevision    Int?
-  refreshInputHash   String?
-  refreshToken       String?
-  refreshStartedAt   DateTime?
-  pendingMutations   Int       @default(0)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-}
-
 model MemberAgentConversationArtifact {
   id                        String                  @id @default(cuid())
   memberAgentConversationId String
@@ -412,46 +398,48 @@ model MemberAgentConversationEvent {
   systemEvent        MemberAgentConversationSystemEvent?      @relation(fields: [systemEventId], references: [id], onDelete: Cascade)
   queuedMessage      MemberAgentConversationQueuedMessage?
 
-  @@index([conversationId, sortPath])
+  @@unique([conversationId, sortPath])
 }
 
 model MemberAgentConversationUserMessage {
-  id             String                                   @id @default(cuid())
-  conversationId String
-  conversation   MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  authorId       String
-  author         Member                                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  id                    String                                   @id @default(cuid())
+  conversationId        String
+  conversation          MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId              String
+  author                Member                                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
   /// [TiptapDocument]
-  content        Json
-  schemaVersion  Int                                      @default(1)
-  createdAt      DateTime                                 @default(now())
-  updatedAt      DateTime                                 @updatedAt
-  event          MemberAgentConversationEvent?
-  reactions      MemberAgentConversationMessageReaction[]
-  attachments    MemberAgentConversationAttachment[]      @relation("AgentUserMessageAttachments")
+  content               Json
+  schemaVersion         Int                                      @default(1)
+  createdAt             DateTime                                 @default(now())
+  updatedAt             DateTime                                 @updatedAt
+  event                 MemberAgentConversationEvent?
+  reactions             MemberAgentConversationMessageReaction[]
+  attachments           MemberAgentConversationAttachment[]      @relation("AgentUserMessageAttachments")
+  agentMemoryProvenance AgentMemoryProvenance[]
 
   @@index([conversationId])
   @@index([authorId])
 }
 
 model MemberAgentConversationAssistantMessage {
-  id              String                                   @id @default(cuid())
-  conversationId  String
-  conversation    MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  triggeredById   String?
-  triggeredBy     Member?                                  @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
+  id                    String                                   @id @default(cuid())
+  conversationId        String
+  conversation          MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  triggeredById         String?
+  triggeredBy           Member?                                  @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
   /// [VercelAIUIMessage]
-  message         Json
-  schemaVersion   Int                                      @default(1)
-  modelProvider   ModelProvider?
-  modelId         String?
-  reasoningEffort ReasoningEffort?
-  createdAt       DateTime                                 @default(now())
-  updatedAt       DateTime                                 @updatedAt
-  event           MemberAgentConversationEvent?
-  feedback        MemberAgentConversationMessageFeedback[]
-  reactions       MemberAgentConversationMessageReaction[]
-  attachments     MemberAgentConversationAttachment[]      @relation("AgentAssistantMessageAttachments")
+  message               Json
+  schemaVersion         Int                                      @default(1)
+  modelProvider         ModelProvider?
+  modelId               String?
+  reasoningEffort       ReasoningEffort?
+  createdAt             DateTime                                 @default(now())
+  updatedAt             DateTime                                 @updatedAt
+  event                 MemberAgentConversationEvent?
+  feedback              MemberAgentConversationMessageFeedback[]
+  reactions             MemberAgentConversationMessageReaction[]
+  attachments           MemberAgentConversationAttachment[]      @relation("AgentAssistantMessageAttachments")
+  agentMemoryProvenance AgentMemoryProvenance[]
 
   @@index([conversationId])
   @@index([triggeredById])

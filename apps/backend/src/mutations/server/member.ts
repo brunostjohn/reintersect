@@ -1,12 +1,18 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
-import { memberClientMutators } from "@reintersect/zero/mutations";
+import { memberClientMutators, TimeZoneSchema } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const memberServerMutators = {
+  setTimeZone: defineServerEffectMutator(
+    Schema.Struct({ timeZone: TimeZoneSchema }),
+    Effect.fn("member.setTimeZone.server")(function* ({ args, ctx }) {
+      yield* memberClientMutators.setTimeZone.effect({ args, ctx });
+    }),
+  ),
   updateProfile: defineServerEffectMutator(
     Schema.Struct({
       firstName: Schema.optional(Schema.String),

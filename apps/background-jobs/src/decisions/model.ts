@@ -1,3 +1,4 @@
+import type { GenerationObservability } from "#ai/generationObservability";
 import {
   COMPOSITION_PROMPT_VERSION,
   createCompositionPrompt,
@@ -13,34 +14,26 @@ import {
   type DecisionExtractionWire,
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
-import { Config, Duration, Effect, Option, Schedule, type Schema } from "effect";
+import { Config, Duration, Effect, Option, type Schema } from "effect";
 import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
-import { countGenerationAttempts, type GenerationObservability } from "#ai/generationObservability";
+import { makeModelRetrySchedule, withModelRetry } from "#ai/modelResilience";
 import { modelResponseUsage } from "#decisions/modelUsage";
 
 const DECISION_MODEL_TIMEOUT = Duration.minutes(3);
 const DECISION_MODEL_RETRY_DELAY_CAP = Duration.seconds(20);
 const DECISION_MODEL_RETRY_TOTAL_BUDGET = Duration.minutes(6);
 export const DECISION_MODEL_RETRY_POLICY_VERSION = "2026-08-20.1";
-const TRANSIENT_DECISION_MODEL_FAILURE =
-  /\b(429|500|502|503|504)\b|rate.?limit|too many requests|timeout|timed out|ECONNRESET|EPIPE|socket hang up|fetch failed/i;
 
-export const isTransientDecisionModelFailure = (error: unknown) =>
-  TRANSIENT_DECISION_MODEL_FAILURE.test(String(error));
+export const DECISION_MODEL_RETRY = makeModelRetrySchedule({
+  base: Duration.seconds(2),
+  delayCap: DECISION_MODEL_RETRY_DELAY_CAP,
+  totalBudget: DECISION_MODEL_RETRY_TOTAL_BUDGET,
+});
 
-export const DECISION_MODEL_RETRY = Schedule.exponential(Duration.seconds(2)).pipe(
-  Schedule.union(Schedule.spaced(DECISION_MODEL_RETRY_DELAY_CAP)),
-  Schedule.jitteredWith({ min: 0.8, max: 1.2 }),
-  Schedule.upTo(DECISION_MODEL_RETRY_TOTAL_BUDGET),
-  Schedule.whileInput(isTransientDecisionModelFailure),
-);
-
-const withDecisionModelRetry = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.timeout(DECISION_MODEL_TIMEOUT),
-    Effect.retry(DECISION_MODEL_RETRY),
-    countGenerationAttempts,
-  );
+const withDecisionModelRetry = withModelRetry({
+  timeout: DECISION_MODEL_TIMEOUT,
+  schedule: DECISION_MODEL_RETRY,
+});
 
 const extractionModel = Config.string("AI_DECISION_EXTRACTION_MODEL").pipe(
   Config.withDefault("openai/gpt-5.6-luna"),

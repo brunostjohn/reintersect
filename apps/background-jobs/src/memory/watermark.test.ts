@@ -1,0 +1,342 @@
+import type { RenderedMemoryEntry } from "#memory/types";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
+import { Array, Effect, Exit, Layer, TestClock } from "effect";
+import {
+  capMemoryWindow,
+  loadMemoryWindow,
+  MEMORY_WINDOW_MAX_EVENTS,
+  memoryWindowHash,
+} from "#memory/watermark";
+
+const CONVERSATION_ID = "memory-watermark-conversation";
+const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
+const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
+const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
+const MODEL_RETURNED_AT = new Date("2026-09-14T11:00:00.000Z");
+
+const bulkSortPath = (index: number) => `b${String(index).padStart(4, "0")}`;
+
+const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(Layer.merge(createAllDbsLayer({ seed: true }), MeilisearchTestLayer)),
+);
+
+const doc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const seedConversation = Effect.fn("test.seedConversation")(function* (
+  sortPaths: ReadonlyArray<string>,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: CONVERSATION_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Memory watermark",
+    },
+  });
+  yield* Effect.forEach(
+    sortPaths,
+    (sortPath) =>
+      Effect.gen(function* () {
+        yield* db.memberAgentConversationUserMessage.create({
+          data: {
+            id: `${sortPath}-message`,
+            conversationId: CONVERSATION_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: doc(`Message ${sortPath}`),
+            createdAt: WRITTEN_AT,
+            updatedAt: WRITTEN_AT,
+          },
+        });
+        yield* db.memberAgentConversationEvent.create({
+          data: {
+            id: `${sortPath}-event`,
+            conversationId: CONVERSATION_ID,
+            sortPath,
+            userMessageId: `${sortPath}-message`,
+          },
+        });
+      }),
+    { concurrency: 1 },
+  );
+});
+
+const seedBulkConversation = Effect.fn("test.seedBulkConversation")(function* (count: number) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: CONVERSATION_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Memory watermark at the event cap",
+    },
+  });
+  yield* db.memberAgentConversationUserMessage.createMany({
+    data: Array.makeBy(count, (index) => ({
+      id: `${bulkSortPath(index)}-message`,
+      conversationId: CONVERSATION_ID,
+      authorId: BRUNO_MEMBER_ID,
+      content: doc(`Message ${index}`),
+      createdAt: WRITTEN_AT,
+      updatedAt: WRITTEN_AT,
+    })),
+  });
+  yield* db.memberAgentConversationEvent.createMany({
+    data: Array.makeBy(count, (index) => ({
+      id: `${bulkSortPath(index)}-event`,
+      conversationId: CONVERSATION_ID,
+      sortPath: bulkSortPath(index),
+      userMessageId: `${bulkSortPath(index)}-message`,
+    })),
+  });
+});
+
+interface SeedCursorOptions {
+  readonly lastExtractedAt: Date;
+  readonly lastExtractedSortPath: string;
+  readonly lastWindowHash?: string;
+}
+
+const seedCursor = Effect.fn("test.seedCursor")(function* (data: SeedCursorOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.agentMemoryConversationCursor.create({
+    data: {
+      conversationId: CONVERSATION_ID,
+      lastExtractedEventId: `${data.lastExtractedSortPath}-event`,
+      lastExtractedSortPath: data.lastExtractedSortPath,
+      lastExtractedAt: data.lastExtractedAt,
+      lastWindowHash: data.lastWindowHash ?? "unrelated-hash",
+    },
+  });
+});
+
+const entry = (eventId: string, text: string) =>
+  ({
+    placement: "new",
+    eventId,
+    sortPath: eventId,
+    role: "person",
+    authorMemberId: null,
+    servingRequestOfMemberId: null,
+    observedOn: EXTRACTED_AT.toISOString(),
+    context: false,
+    evidenceFor: null,
+    repositoryHandle: null,
+    text,
+    identity: {
+      kind: "agentConversation",
+      conversationId: CONVERSATION_ID,
+      messageId: null,
+      eventId,
+      authorMemberId: null,
+    },
+  }) satisfies RenderedMemoryEntry;
+
+describe("loadMemoryWindow", () => {
+  it.effect("reads the events after the cursor in sort path order", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(["a1", "a2", "a3"]);
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a1" });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2", "a3"]);
+      expect(window.expectedSortPath).toBe("a1");
+      expect(window.unchanged).toBe(false);
+      expect(window.atEventCap).toBe(false);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "reports a window that filled the event cap",
+    () =>
+      Effect.gen(function* () {
+        yield* seedBulkConversation(MEMORY_WINDOW_MAX_EVENTS + 1);
+
+        const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+        expect(window.events).toHaveLength(MEMORY_WINDOW_MAX_EVENTS);
+        expect(window.atEventCap).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect("rewinds an edit that landed between the window read and the cursor advance", () =>
+    Effect.gen(function* () {
+      const agentMemory = yield* AgentMemory;
+      const db = yield* PrismaService;
+
+      yield* TestClock.setTime(EXTRACTED_AT);
+      yield* seedConversation(["a1", "a2"]);
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      yield* TestClock.setTime(MODEL_RETURNED_AT);
+      yield* db.memberAgentConversationUserMessage.update({
+        where: { id: "a2-message" },
+        data: { content: doc("Edited while the model was running"), updatedAt: EDITED_AT },
+      });
+      yield* agentMemory.cursors.advanceConversation({
+        conversationId: CONVERSATION_ID,
+        expectedSortPath: window.expectedSortPath,
+        extractedAt: window.readAt,
+        next: {
+          eventId: "a2-event",
+          extractionVersion: "test",
+          sortPath: "a2",
+          windowHash: window.windowHash,
+        },
+      });
+
+      const replayed = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.readAt).toStrictEqual(EXTRACTED_AT);
+      expect(replayed.events.map(({ sortPath }) => sortPath)).toEqual(["a2"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("short circuits when the window has not changed", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(["a1", "a2"]);
+      yield* seedCursor({
+        lastExtractedAt: EXTRACTED_AT,
+        lastExtractedSortPath: "a1",
+        lastWindowHash: memoryWindowHash([{ id: "a2-event" }]),
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.unchanged).toBe(true);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("re-reads a rewound window even when it hashes to what was last extracted", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation(["a1", "a2"]);
+      yield* seedCursor({
+        lastExtractedAt: EXTRACTED_AT,
+        lastExtractedSortPath: "a2",
+        lastWindowHash: memoryWindowHash([{ id: "a2-event" }]),
+      });
+      yield* db.memberAgentConversationUserMessage.update({
+        where: { id: "a2-message" },
+        data: { content: doc("Edited message"), updatedAt: EDITED_AT },
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2"]);
+      expect(window.windowHash).toBe(memoryWindowHash([{ id: "a2-event" }]));
+      expect(window.unchanged).toBe(false);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("rewinds past an edited message and retracts memories from removed events", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation(["a1", "a2", "a3"]);
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a3" });
+      yield* db.memberAgentConversationUserMessage.update({
+        where: { id: "a2-message" },
+        data: { content: doc("Edited message"), updatedAt: EDITED_AT },
+      });
+      yield* db.agentMemory.create({
+        data: {
+          id: "memory-from-removed-event",
+          organizationId: REINTERSECT_ORG_ID,
+          scopeKind: "workspace",
+          scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+          kind: "knowledge",
+          text: "A fact read from a message that no longer exists.",
+          contentHash: "removed-event-fact-hash",
+          provenance: {
+            create: {
+              sourceKind: "agentConversation",
+              sourceKey: "agentConversation:removed",
+              conversationId: CONVERSATION_ID,
+              eventId: "deleted-event",
+              observedAt: EXTRACTED_AT,
+            },
+          },
+        },
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+      const retracted = yield* db.agentMemory.findUniqueOrThrow({
+        where: { id: "memory-from-removed-event" },
+      });
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2", "a3"]);
+      expect(window.expectedSortPath).toBe("a3");
+      expect(retracted.retractedReason).toBe("source_removed");
+      expect(retracted.supersededAt).not.toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("fails the cursor advance when another run moved it first", () =>
+    Effect.gen(function* () {
+      const agentMemory = yield* AgentMemory;
+
+      yield* seedConversation(["a1", "a2"]);
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a1" });
+
+      const exit = yield* agentMemory.cursors
+        .advanceConversation({
+          conversationId: CONVERSATION_ID,
+          expectedSortPath: "stale",
+          extractedAt: EXTRACTED_AT,
+          next: {
+            eventId: "a2-event",
+            extractionVersion: "test",
+            sortPath: "a2",
+            windowHash: "hash",
+          },
+        })
+        .pipe(Effect.exit);
+
+      expect(Exit.isFailure(exit)).toBe(true);
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("capMemoryWindow", () => {
+  it("keeps the oldest prefix that fits the budget", () => {
+    const capped = capMemoryWindow({
+      budgetChars: 10,
+      entries: [entry("a1", "12345"), entry("a2", "12345"), entry("a3", "12345")],
+    });
+
+    expect(capped.entries.map(({ eventId }) => eventId)).toEqual(["a1", "a2"]);
+    expect(capped.truncated).toBe(true);
+  });
+
+  it("keeps the whole window when it fits", () => {
+    const capped = capMemoryWindow({
+      budgetChars: 100,
+      entries: [entry("a1", "12345"), entry("a2", "12345")],
+    });
+
+    expect(capped.entries).toHaveLength(2);
+    expect(capped.truncated).toBe(false);
+  });
+
+  it("always keeps one entry so the cursor can advance", () => {
+    const capped = capMemoryWindow({ budgetChars: 1, entries: [entry("a1", "12345")] });
+
+    expect(capped.entries).toHaveLength(1);
+    expect(capped.truncated).toBe(false);
+  });
+});

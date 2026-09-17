@@ -23,40 +23,18 @@ reactivating existing rows. See [circle membership defaults](/architecture/notif
 | `@reintersect/zero/test` | Test-only PGlite/Prisma/Zero harness, mutator/query runners, shared TipTap content fixtures, and a re-export of the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/test/dbSetup` | Vitest global setup for the shared PGlite snapshot |
 
-`defineEffectMutator`, `defineQuery`, and the error classes are exposed only through the `./effect/*` subpaths: the root entrypoint does not re-export them.
+`defineEffectMutator`, `defineQuery`, and the error classes are exposed only through the `./effect/*` subpaths. The root entrypoint does not re-export them.
 
 The root entrypoint also carries the `declare module "@reintersect/database/zero"` augmentation that registers `Schema` and `SessionContext` (`{ memberId, orgId, userId }`) as the Zero default types. Importing anything from `@reintersect/zero` activates it.
 
 The `./test` and `./mutations` entrypoints re-export those two types so they activate the augmentation on their own. A consumer that reaches only one of those subpaths would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`, followed by an `unknown` mutator `ctx` in every mutation module. `apps/landing` reaches `./mutations` transitively through `@reintersect/background-jobs`.
-
-## Open-post unread replies
-
-The unread control in the bottom post navigation bar shows the total as `N unread` and always navigates to the first unread reply in conversation order. Its arrow points toward that reply. Known positions before and after the reply list retain navigation; unavailable viewport geometry hides the control without marking offscreen replies read. Navigation intent uses `unread_reply_navigation_requested` with `direction: "first"`.
-
-`events.replyReferences({ postId, teamId })` synchronizes reply event metadata and parent event references for one accessible post. It excludes the current member's replies and mention events, and never hydrates comment bodies. The event ULID encodes creation time; the parent event supplies the root reply ID. Creation, server timestamp clamping, and reply-event backfills preserve this timestamp invariant.
-
-`events.postReadWatermark` and `events.threadReadWatermarks` read the current active member's post and thread watermarks for that same authorized post. The dashboard waits for all three queries to complete, captures the baseline once, and releases both watermark subscriptions with `ttl: "none"`. Only references stay live for the visit. This is a fixed set of queries, never one subscription per thread.
-
-Reply-reference, parent-reply-neighbor, and watermark authorization use scalar predicates pinned to the requested post and team and the injected session identity. The membership lookup resolves through the unique `(teamId, memberId)` key, with full user/workspace and active-membership checks retained. The thread-subscriber-to-comment predicate remains non-scalar because one post can contain multiple thread roots.
-
-The post navigation controls preload one next-parent reference when the complete loaded run has no next parent after the reading anchor and its end is not proven. A click consumes a complete current result; stale or pending results use the ordinary cancellable lookup. Preloading does not navigate or fetch reply bodies, and the query is released when the loaded range, anchor, or composer state makes it unnecessary.
-
-Conversation-event pages accept `inclusive: true` for a known navigation cursor. Ordinary pages remain exclusive, and omitted inclusion preserves existing query argument identity. The inclusive page returns the actual destination event and reply relationships; reference metadata is never used as a renderable row.
-
-The post view owns unread state above virtualized rows. Individually observed reply IDs remain seen for the whole visit, including after persistence succeeds; later timestamp advances cannot erase skipped gaps. A post/member/workspace change starts a fresh visit. Same-post reply links retain the baseline and land on the requested reply without marking skipped rows read. Reopening uses persisted range watermarks, so skipped gaps may disappear then; durable per-reply read history is intentionally not provided.
-
-Directional counts and nearest unread targets use binary boundaries in the sorted unread references. Viewport movement does not allocate or scan two filtered reference arrays.
-
-Rows and counters use the same state. Batched watermark writes settle all covered observations together, retry once, and restore affected rows and counts on terminal failure. In a split batch, the newest thread watermark accompanies the post watermark so activity coverage is preserved. Late settlements remain bound to their original visit.
-
-Floating unread pills use actual viewport boundaries, excluding the mobile topbar and the top/bottom control areas. They share the circle feed activity pill treatment and hide while an engaged thread composer is in view. The bottom navigation also hides while the post composer is visible and no unread navigation remains, and returns when scrolling away even if editor focus is retained. Unread navigation stays reachable at the page end while skipped replies remain. Unread jumps preload unloaded destinations and scroll within the post without rewriting its permalink. The bottom bar navigates immediately to parent replies within the loaded contiguous run when that run also contains the anchor. Only destinations beyond that run require the on-demand, reference-only `events.parentReplyNeighbor` query. Next past the final thread reveals the actual page end without focusing an editor. Only the explicit Reply action loads the end and focuses the post composer. Neighbor subscriptions are released after resolution; they are not live visit subscriptions. Veiled permalink landings do not report reads. Qualifying observation requires half of the smaller of the reply and unobscured viewport; resizing recomputes the threshold. The frontend-only `unread_reply_navigation_requested` and `post_navigation_requested` events record navigation intent, not durable read outcomes.
 
 ## Source layout
 
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `position.ts` holds the jittered fractional-index validation shared by favourites and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -195,7 +173,7 @@ it.
 `TeamMember @@unique([teamId, memberId])` with two literals and stays resolvable. Scoping it as
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only
 literal, which matches one row per circle the caller belongs to, resolves to no id, and returns zero
-rows for every caller (see the `zero-scalar-check` skill).
+rows for every caller. See the `zero-scalar-check` skill.
 
 ### Execute conversations
 
@@ -306,6 +284,44 @@ them has a backend override: `apps/backend/src/mutations/server/member.ts` overr
 `updateProfile` and `dismissSetupChecklist`, so `defineMutators` replays the client effect on the
 server for the other three.
 
+### Agent memory
+
+`queries.memories` is the dashboard's whole read path into `@reintersect/agent-memory`, and it is one
+query:
+
+| Query | Returns |
+| --- | --- |
+| `profile({ scopeKind, teamId? })` | The one `agentMemoryScopeProfile` row for a `member`, `circle`, or `workspace` scope, or `undefined`. A circle needs its `teamId`; a missing one matches nothing. |
+
+Settings and a circle's Memory tab show the narrated profile and nothing else, so there is no query
+that lists facts and no dashboard write: memory is invisible everywhere else, and a person who wants
+something forgotten asks the agent, whose `Forget` tool does not go through Zero. Repository profiles
+are not read: the profile table carries no availability gate, so a disconnected repository could not
+be hidden the way `AgentMemory.repositoryAvailable` hides its facts.
+
+"Has a profile" is `summary.length > 0`, never row presence, and the "Refreshed" line reads
+`summarizedAt`: `bumpScopeRevisions` upserts a row and bumps its `updatedAt` for every scope an
+extraction run touched, while only `putScopeProfile` writes a summary and its `summarizedAt`.
+
+`helpers/agentMemory.ts` holds the one combinator. `readableScopeProfile` is the three-armed union
+over `agentMemoryScopeProfile`: the caller's own member row, any circle they belong to, and the
+active workspace.
+
+Scalar hints follow the `zero-scalar-check` rule: a hint is
+present only where the subquery is pinned by literals on both sides of a unique constraint. The
+organization arm pins `ctx.orgId`, and the member arm pins `isMemberFull` on `Member @@unique`. The
+circle arm of `readableScopeProfile` gets no hint, because it matches any
+circle the caller belongs to and would resolve to no id, exactly the failure the citations query
+documents above. `profile` adds the hint back for a circle by threading the literal down:
+`whereExists("team", hasAccessToTeam(ctx, teamId ?? ""), { scalar: true })` pins `Team.id` and then
+both columns of `TeamMember @@unique([teamId, memberId])`, so every level resolves to one id, and an
+absent `teamId` resolves to none rather than to another circle's row.
+
+There is no memory mutator and no backend override for one. Every write to `AgentMemory` comes from
+the worker: extraction, the agent's own `Remember` and `Forget` tools, and the index sync jobs.
+`AgentMemory.forgottenReason` still carries the surface a forget came from, which is now always the
+agent tool.
+
 ## Build and typecheck
 
 - `build` runs tsdown (browser platform, ESM, dts via tsc). `codegen` is an alias for `build`.
@@ -325,20 +341,3 @@ later replays it. Metadata is never used for identity, workspace scoping, or aut
 Server-originated Zero calls carry the current product through `ServerZeroMutatorRuntime`, which
 also preserves MCP attribution across the independent mutator runtime. Post-commit effects retain
 the mutation product through `defer`.
-
-### Post navigation ownership
-
-The virtualized list owns the visible first, last, and center rows, effective viewport insets,
-and user-scroll cancellation. The post toolbar chooses a thread or unread destination and supplies
-its key and event cursor. It does not inspect row DOM geometry or install competing scroll listeners.
-The read observer consumes the same viewport insets through row visibility; toolbar dimensions live
-with the floating pane rather than the unread domain state.
-
-Ordinary Previous, Next, and Reply controls require the list to be ready. Unread indicators additionally
-require the unread baseline and reference query. A slow or failed unread query must not disable
-ordinary navigation. When the viewport is above the reply list, Next starts at the first thread;
-unavailable geometry is not interpreted as the start of the post.
-
-The post composer uses the app layout’s shared keyboard padding and Tiptap’s selection reveal with
-`scrollTarget` for the action row. Post navigation only performs the initial end/focus handoff; it
-does not install a second visual-viewport listener or append a separate keyboard spacer.

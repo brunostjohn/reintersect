@@ -31,24 +31,17 @@ Package exports include:
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
   serialization (`scriptToSSEBody`, `drainScriptChunks`) and positional transcript alignment
   (`scriptRequestTranscript`) shared by the dashboard agent devtools and Playwright fixtures
+- `@reintersect/database/localModelCredentials`: `readLocalModelCredentials`, a plain async reader
+  for the provider CLIs' own credentials (the macOS keychain item `Claude Code-credentials` or
+  `~/.claude/.credentials.json`, and `~/.codex/auth.json`). It decodes both envelopes with
+  `Schema`, tolerates unknown keys, reports an absent source as `Option.none()`, and raises
+  `LocalModelCredentialsDecodeError` naming only the offending key paths. The platform calls
+  (`execFile`, `readFile`) are injectable so tests never touch the real sources. It lives here
+  rather than in `@reintersect/effect` because the seed consumes it and that package depends on
+  this one
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
-
-## Preview identity and credentials
-
-`MemberAgentConversationCodingPreview` persists the hostname, optional repository and command,
-loopback port, `AgentCodingPreviewProtocol` (`http` or `https`) and activation state. Its `(sandboxId, port)` uniqueness keeps a URL
-stable across server restarts. Command deletion clears the association; authorization requires
-a running command in the current sandbox session. Sandbox runtime fields track the provider
-session, gateway origin and idle/maximum preview deadlines.
-
-`MemberAgentConversationCodingSandboxSecret` is a server-only one-to-one table with cascading
-deletion. It is excluded entirely from the Zero generator. The first preview activation
-initializes it with 32 random bytes using an insert-if-absent write; consumers read the database
-winner. The value does not rotate across retries, later turns, provider resumes or rebuilds of
-that logical sandbox. Only a new sandbox database record gets a new value. Never synchronize or
-expose this table in browser data, logs, tools or deployment artifacts.
 
 ## Coding cache preference
 
@@ -63,7 +56,7 @@ The root schema is `prisma/schema.prisma`, with domain model files under `prisma
 
 Important domains:
 
-- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id, never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
+- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: reactions.
@@ -75,6 +68,68 @@ Important domains:
 - `fileUploads.prisma`: file uploads.
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
 - `waitlist.prisma`: waitlist entries.
+- `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
+
+## Agent memory models
+
+`prisma/agentMemory.prisma` adds three enums (`AgentMemoryScopeKind`, `AgentMemoryKind`,
+`AgentMemorySourceKind`) and five models:
+
+| Model | Holds |
+| --- | --- |
+| `AgentMemory` | One remembered fact. Exactly one of `memberId`, `teamId`, `repositoryId` is set for its `scopeKind`, with `scopeKey` mirroring it, plus `kind`, `text`, `contentHash`, the supersession pair, the forget tombstone, `repositoryAvailable`, and `extractionVersion`. |
+| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, or decision, with the quote and `observedAt`. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
+| `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` driving the refresh compare-and-set. |
+| `AgentMemoryConversationCursor` | The extraction watermark for one conversation. Excluded from Zero. |
+| `AgentMemoryPostCursor` | The same watermark over post events. Excluded from Zero. |
+
+The migration hand-appends three rules Prisma cannot express. A `CHECK` on `AgentMemory` and
+`AgentMemoryScopeProfile` pins the scope shape (one scope column set, the others null, `scopeKey`
+equal to `'<kind>:' || <that column>`), so the denormalised key can never disagree with its columns.
+A partial unique index on `("organizationId", "scopeKey", "contentHash")` restricted to
+`supersededAt IS NULL AND forgottenAt IS NULL` is the duplicate backstop across conversations while
+still allowing superseded and forgotten copies of the same text. And `sortPath` became unique per
+parent on `MemberAgentConversationEvent` and `TeamMessageBoardPostEvent`, so the extraction cursor
+can compare `sortPath > last` alone. Scan for duplicate `(conversationId, sortPath)` and
+`(rootPostId, sortPath)` pairs before deploying that migration to an environment with data.
+
+The migration also drops `MemberAgentConversationSystemCoreMemory`, which had no runtime reader and
+is replaced by `AgentMemoryScopeProfile`.
+
+`AgentMemory`, `AgentMemoryProvenance`, and `AgentMemoryScopeProfile` stay in the Zero schema and are
+re-exported as row types from `src/browser.ts` alongside the three enums; the two cursor tables are
+in `excludeTables`. Access is enforced entirely by the registered Zero queries, which is sufficient
+because Zero runs with `enableLegacyQueries: false`.
+
+## Memory access predicates
+
+`src/accessPolicies.ts` owns the Prisma fragments every server-side memory read and write shares:
+
+- `AGENT_MEMORY_CURRENT_WHERE` is the not-superseded, not-forgotten pair.
+- `agentMemoryAccessibleBy(session)` is the four-armed read predicate: the caller's own member-scope
+  rows, circle rows through `teamAccessibleBy`, workspace rows for an active member of the
+  organization, and repository rows for an active member while `repositoryAvailable` is true.
+- `agentMemoryDeletableBy(session)` is the same predicate with the circle arm narrowed to an active
+  `TeamMember` whose role is `owner` or `admin`. Plain circle members read the circle memory tab and
+  cannot delete from it, so the tool and the Zero mutator both use this arm rather than the read one.
+- `agentMemoryScopeWhere(session, scopeKey)` composes the read predicate with one scope.
+
+Repository rows are gated on `repositoryAvailable` rather than on a live GitHub check, because the
+predicate has to work inside a single Prisma query. The nightly availability sweep is what flips the
+column when a repository leaves or rejoins the installation.
+
+## Prisma error re-exports
+
+The main entrypoint re-exports all twelve generated Effect Prisma error leaves
+(`PrismaConnectionError`, `PrismaDbConstraintError`, `PrismaForeignKeyConstraintError`,
+`PrismaInputValidationError`, `PrismaMissingRequiredValueError`, `PrismaRecordNotFoundError`,
+`PrismaRelatedRecordNotFoundError`, `PrismaRelationViolationError`, `PrismaTransactionConflictError`,
+`PrismaUniqueConstraintError`, `PrismaValueOutOfRangeError`, `PrismaValueTooLongError`) plus
+`PrismaTransactionClientService`. Callers that run `PrismaService.$transaction` need the leaves by
+name: the generated implementation squashes defects raised inside the callback into the typed error
+channel, so a transaction body has to match on `PrismaTransactionConflictError` to retry and on
+`PrismaRecordNotFoundError` to map a missing target to a domain error. `@reintersect/agent-memory` is
+the first such consumer.
 
 ## Generators
 
@@ -112,6 +167,13 @@ The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, gene
 direct database workflows. Conversation operations serialize through the lexicographically first
 member ID in the pair; every writer and backfill touching conversation counters must use that same
 selector before reading or writing the counters.
+
+`db:seed:model-auth` runs `seed/modelAuthCli.ts`, which attaches the machine's local Claude Code and
+Codex credentials to every existing `User` row and nothing else. The full seed calls the same
+`seedLocalModelAuth` after its deterministic fixture rows, so this script exists for refreshing the
+copies after a `claude login` or `codex login` without resetting the database. It skips silently
+under `SEED_LOCAL_MODEL_AUTH=0`, `CI`, or `IN_PLAYWRIGHT`, and when neither source exists. See
+[local model subscriptions](/development#local-model-subscriptions).
 
 Event backfills and their verification live in `packages/database/scripts` and are wired as
 `db:backfill:events` (derive post/feed events, materialize `eventCount`/`postCount`/

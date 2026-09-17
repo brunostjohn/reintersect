@@ -108,6 +108,7 @@ export class PosthogService extends Effect.Service<PosthogService>()(
                 flagKeys: [name],
                 groups: options.groups,
                 groupProperties: options.groupProperties,
+                personProperties: options.personProperties,
               }),
             catch: (error) =>
               new PosthogError({

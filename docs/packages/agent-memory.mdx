@@ -1,0 +1,692 @@
+---
+title: Agent memory
+description: Scoped agent memory contracts, storage, retrieval, extraction, and prompt surfaces
+---
+
+`packages/agent-memory` owns what the agent remembers between conversations. A memory is one short,
+self-contained fact recorded against exactly one scope, with provenance back to the Reintersect
+conversation, post, or command it came from. The package is the contract layer: schema types, access
+resolution, the store, retrieval, the extraction wire format, and the prompt texts. The worker owns
+the model calls and the jobs, the dashboard owns the surfaces, and `@reintersect/database` owns the
+tables.
+
+Nothing here talks to a model. `packages/agent-memory` never imports the AI SDK, and the extraction
+prompt is a string the worker sends. That keeps the invariants, handles, and decoding unit-testable
+without a model call, which is also what the eval corpus replays against.
+
+## Scopes and the confidentiality rule
+
+There are four scopes, and a row belongs to exactly one:
+
+| Scope | Key | Who reads it |
+| --- | --- | --- |
+| Member | `member:<memberId>` | That member, and only in their own private conversations. |
+| Circle | `circle:<teamId>` | Active members of the circle. Deletion is owner and admin only. |
+| Workspace | `workspace:<organizationId>` | Any active member of the workspace. |
+| Repository | `repository:<githubRepositoryId>` | Any active member of the workspace, while the repository is still connected. |
+
+Member scope is per member, never per user, so the same person in two workspaces has two separate
+memories. Repository scope is keyed by the GitHub numeric id the coding tools already use, and
+carries a denormalised `repositoryFullName` for the `owner/name` label.
+
+The confidentiality rule is what keeps the four scopes apart: `personal` and `profile` facts may
+only ever live in member scope, member scope is never injected into a shared conversation, and
+circle scope in a shared conversation is restricted to the circle it was shared with, or to the
+intersection of active circle memberships across every party when it was shared with members
+only. Circle, workspace, and repository memory is for
+how the team and the code work, never for facts about a person. The rule is enforced three times,
+in the extraction prompt, in `extraction/invariants.ts`, and again in the `Remember` tool through
+`requireConfidentialityRule`, because a prompt-only guard would leak on the first model mistake.
+
+## Postgres is the source of truth
+
+Five tables carry memory, plus two cursor tables that are excluded from Zero:
+
+| Table | Holds |
+| --- | --- |
+| `AgentMemory` | One fact: scope columns, `scopeKey`, `kind`, `text`, `salience`, `contentHash`, supersession and forget tombstones, the usage counters `lastUsedAt`, `useCount` and `recentUses`, `repositoryAvailable`, `extractionVersion`. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, post, reply, or decision it cites. |
+| `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
+| `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
+| `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
+| `AgentMemoryConversationCursor` | Per conversation extraction watermark: last event, last `sortPath`, last window hash, attempts. |
+| `AgentMemoryPostCursor` | The same watermark over `TeamMessageBoardPostEvent`. |
+
+`AgentMemoryEntity` and `AgentMemoryRelation` join the two cursor tables in the Zero generator's
+`excludeTables`: the graph is a retrieval and ranking structure the worker reads, never a dashboard
+read.
+
+A `CHECK` constraint on `AgentMemory` and `AgentMemoryScopeProfile` pins the scope shape: exactly
+the one column for the row's `scopeKind` is set, the other two are null, and `scopeKey` equals
+`'<kind>:' || <that column>`. The key is denormalised because every retrieval filter, index, and
+Meilisearch document keys on it, and the constraint is what stops the denormalisation drifting from
+the columns it mirrors. A partial unique index on
+`("organizationId", "scopeKey", "contentHash") WHERE "supersededAt" IS NULL AND "forgottenAt" IS NULL`
+is the cross-conversation duplicate backstop.
+
+`scopeKey(scope)` builds the key and `parseScopeKey({ organizationId, scopeKey })` returns an
+`Option`, so a malformed or foreign key resolves to `Option.none` instead of a partially built
+scope. Repository scopes parse with `repositoryFullName: null`, because the label lives on the row
+and is refreshed by the nightly availability sweep, not derived from the key.
+
+### Supersede with history
+
+Facts are never updated in place and never hard deleted by the product. When extraction decides a
+fact has changed, it emits a `supersede` operation naming the row it replaces: the new row is
+inserted, the old row keeps its text and gets `supersededAt` plus `supersededById`. The chain is
+walked to its tip (at most 8 hops) before the update, so two runs racing on the same fact still
+produce one chain rather than a fork. A lost race is reported as `supersedeRaced` and the new row is
+kept as a plain add, because dropping a fact is worse than a near-duplicate that the next run will
+supersede.
+
+`MemoryStatus` is derived, never stored. `memoryStatus({ supersededAt, forgottenAt })` reports
+`forgotten` when a member tombstoned the row, `superseded` when a later extraction replaced it, and
+`current` otherwise. Forgetting wins over supersession.
+
+### Forgotten rows stay indexed
+
+Forgetting writes `forgottenAt`, `forgottenByMemberId`, and `forgottenReason`, and the row stays in
+Postgres and in Meilisearch with `status: "forgotten"`. That is deliberate: retrieval filters
+`status = "current"` so a forgotten fact never reaches the agent, while the extractor's duplicate
+lookup omits the status clause, so the forgotten row is still visible as a duplicate candidate and
+blocks the same fact being learned again. A hard delete would make "forget" mean "forget until the
+next time you mention it". Rows leave the stores only when their organization, member, circle, or
+source row cascades away; there is no hard-erase path yet.
+
+Who may forget what follows the scope: a member scope's owner forgets their own facts; a circle fact
+falls to the circle's owners and admins; a workspace or repository fact falls to the workspace's owners
+and admins; and in any shared scope the person who recorded the fact and the person the fact is
+about may forget it too (`agentMemoryDeletableBy`). Nobody sees or forgets what sits in another
+person's member scope, which is where opinions about colleagues live.
+
+`retractSourceEvents({ conversationId, missingEventIds })` is the other removal path. When a message
+an edit removed was the only evidence for a fact, the row is tombstoned with
+`retractedReason: "source_removed"`.
+
+### Near duplicates are caught before the write
+
+`record` deduplicates on the content hash, which catches the same fact only when it is worded
+identically. The worker runs one more pass before it. `applyNearDuplicates` turns every `add` of a
+run into one keyword-only Meilisearch query over the current rows of that fact's own scope
+(`matchingStrategy: "last"`, `rankingScoreThreshold` 0.5, three candidates, no embedder), at most
+`MEMORY_NEAR_DUPLICATE_QUERY_LIMIT` (40) of them in one `multiSearch`, and scores the new text
+against its closest candidate as a token Jaccard over lowercased words. At or above
+`MEMORY_NEAR_DUPLICATE_JACCARD` (0.6) the fact is a repeat and is dropped, unless its text is
+strictly more specific than the row it repeats, in which case the add becomes a supersede of that
+row. Specificity counts the names `queryEntityCandidates` finds plus the date tokens, a four-digit
+year or a day-month-year phrase, so "Bruno St John ships the notifications rewrite on 30 November
+2026" replaces the undated version of itself instead of sitting beside it.
+
+Facts past the fortieth pass through untouched, and an unreachable index logs a warning and records
+the run unchanged, because the content hash pass inside the transaction still guards. Both outcomes
+reach PostHog on `agent_memory_extracted`: `dedup_near_superseded`, and `dedup_near_skipped`, which
+is also folded into `skipped_duplicate`.
+
+### Salience, entities and relations
+
+Every fact carries one salience tier from `schema/salience.ts`: `core` for identity, ownership and
+settled decisions, `useful` for the current state of work and how things work, `detail` for one
+incidental fact. `DEFAULT_MEMORY_SALIENCE` is `detail`, so an omission normalises down rather than
+up, and `MEMORY_SALIENCE_RANK` orders `core` before `useful` before `detail` wherever a tie is
+broken by tier. Salience never decides what is written, only what is shown first when space is
+short, and the column defaults to `useful` for rows written before the tier existed.
+
+`schema/entity.ts` owns both sides of name matching. `entityCharacterFold` is the shared character
+step: NFKD, drop the combining marks that decomposition exposes, lowercase, drop everything outside
+Unicode letters, Unicode digits, and `. _ - /`, and collapse whitespace. The classes are Unicode
+rather than ASCII, so a name written in Japanese, Cyrillic, Greek, Hebrew or Arabic folds to itself
+instead of to the empty string. `normalizeEntityName` strips surrounding quotes and a trailing `'s`,
+folds, then clips to the wire length; the grounding haystack in `extraction/entities.ts` folds only,
+so both sides of the substring test agree by construction. `normalizeRelationName` reduces a
+relation to `snake_case` over letters and digits and yields nothing at all past three underscore
+separated words, which bounds a channel the prompt deliberately does not ground in the text: a
+relation name is model prose, and "is_recovering_from_surgery" is a personal fact smuggled into a
+shared scope rather than a timeless link. Retrieval's query-side heuristics and the extractor's
+stored names run through the same functions, which is what makes an entity filter an exact match
+rather than a fuzzy one.
+
+An entity may also carry up to `MAX_ALIASES_PER_ENTITY` (`4`) aliases: the other ways the cited
+messages refer to the same thing, such as a first name on its own, "my partner", or "the billing
+thing". `resolveEntityAliases` in `extraction/aliases.ts` keeps an alias only when its normalised
+form appears in the folded text of the cited messages plus the memory text, is not the canonical
+name, and, when it starts with `my ` or `our `, when the memory sits in a member scope, since a
+possessive only means something to its owner. An alias is claimed by the first entity in the memory
+that lists it. An alias that fails lands as `alias_not_in_text`, a normalisable issue that drops the
+alias and keeps the memory. Kept aliases become `AgentMemoryEntityAlias` rows, unique per
+organization, scope, and normalised alias, upserted so the newest recording of an alias wins,
+dropped when the memory that recorded them is superseded, carried onto the canonical memory when
+consolidation merges a group, deleted with their memory on forget, and copied onto the name's
+document in the `entities` Meilisearch index so search by meaning sees them too. `findEntityAliases` reads them back
+for the entities of a retrieved set, which is how the turn's memory block can say `my mum: Ana
+Ferreira` beside the facts: the alias resolved the question at retrieval, and the names line lets
+the model resolve it too.
+
+A person entity written before that person joined the workspace has no `memberId`. Every night
+`linkMemberEntities` gives such entities, and their alias rows, the member whose display name
+normalises to the same string, and leaves a name that two members share alone; the memories
+touched are resynced so the `entities` index carries the member id.
+
+The `entities` document for a name takes the type most of its rows agree on, so one memory that
+calls a system a person does not relabel the name for the index.
+
+Entity rows hang off `memoryId` and carry no status columns, because their memory's lifecycle
+already answers whether they count. Relation rows carry `supersededAt` and `forgottenAt` of their
+own so a graph lookup can filter without joining back to `AgentMemory`, and `record`, `forget` and
+`retractSourceEvents` mirror onto them in the same transaction: a supersede retires the previous
+memory's relations, forgetting a fact forgets its relations, and a retraction supersedes them.
+Both tables are written only for rows the insert actually created, so a replayed batch writes no
+graph.
+
+Entity and relation names are model-written text, so they pass the same secret gate the fact's own
+text does. `containsMemorySecretShape` in `extraction/secrets.ts` scans the text, every entity
+`name`, and every relation `subjectName`, `relation`, and `objectName` through `SECRET_PATTERNS`,
+and `record` drops the whole write when any of them matches, counted as `droppedSecret`.
+
+### Reinforcement
+
+`markMemoriesUsed({ memoryIds, organizationId, reason, usedAt })` is the one write that records a
+read. It is a single parameterised `UPDATE` rather than an ORM call because it sets `lastUsedAt`,
+increments `useCount`, and prepends to `recentUses` keeping the newest `MEMORY_RECENT_USES_KEPT`
+entries, all in one statement, and because it deliberately does not touch `updatedAt`: a read is not
+an edit. It filters on the organization, skips forgotten rows, caps at
+`MAX_MEMORIES_PER_USE_MARK` ids, and returns the ids it actually touched. It never schedules an
+index sync; the worker decides that, because re-indexing on every turn would queue one task per
+injected fact.
+
+### Nightly consolidation
+
+`consolidate-agent-memory` runs at 22:45 and walks every workspace that holds a memory. A workspace
+whose `AgentMemoryScopeProfile` for the workspace scope carries a `consolidatedAt` that nothing has
+moved past is skipped before any model call: the gate is one `exists` over `createdAt > consolidatedAt`
+or `supersededAt > consolidatedAt`, reported as `skipped_reason: "unchanged"`.
+
+Grouping is deterministic and free. For every scope that changed since the last pass, the 2000
+newest current rows are grouped by `duplicateGroups`: same kind, token Jaccard at or above 0.5,
+union-find over the pairs, groups of two or more, largest first, at most 200 groups per workspace.
+`search/similarity.ts` holds the shared `memoryTokens`, `tokenJaccard` and `specificity` that the
+near-duplicate pass uses too, so a repeat is measured the same way before the write and long after it.
+
+The model only decides. Groups go out in batches of ten on OpenRouter Luna at low reasoning effort
+with `CONSOLIDATION_PROMPT_VERSION`, and each verdict is `merge` with one canonical sentence or
+`keep`. The prompt keeps on doubt: a later state that replaced an earlier state is history, not a
+duplicate. A group whose memories cannot all be true at once comes back with `conflict: true`, which
+the run returns for a later pass rather than acting on. Accumulated `costUsd` stops new calls at
+`MEMORY_CONSOLIDATION_COST_CAP_USD` (2.00 per workspace per night), which bounds a workspace that has
+grown a long tail of near-duplicates.
+
+`consolidateGroup` applies one merge in one transaction. The group is superseded first so the partial
+unique index on the content hash cannot reject a canonical that repeats one of their wordings, then
+the canonical row is inserted, then the group is pointed at it through `supersededById`. Every
+provenance row of the group is copied onto the canonical under its own `sourceKey`, so a merged fact
+keeps every conversation it came from, and the entities and relations of the group are unioned onto
+it. Salience is the strongest tier in the group, promoted one level when three or more of its
+memories were recorded in the last 30 days, capped at `core`: a fact people keep repeating matters
+more than a fact recorded once.
+
+Retirement is what stops a chain growing without end. `retireSupersededChains` walks back from every
+current tip, keeps two hops of history, and gives anything deeper a `retiredAt` with its
+`supersededById` repointed at the tip, so the chain stays readable and short. `retiredAt` is part of
+`AGENT_MEMORY_CURRENT_WHERE`, so a retired row leaves retrieval, the profile reads and the dashboard
+in one place, and `loadMemoryDocument` returns none for it, so the sync job deletes its Meilisearch
+document the same way it deletes a hard-deleted row. Nothing is erased: the text, its provenance and
+its place in the chain stay in Postgres.
+
+Every touched id is queued for a Meilisearch sync and every touched scope for a profile refresh
+before the pass marks `consolidatedAt`. PostHog gets one `agent_memory_consolidated` for the
+workspace owner with `groups`, `merged`, `promoted`, `retired`, `conflicts`, `model_calls`,
+`cost_usd`, `duration_ms` and `skipped_reason`.
+
+## The `memories` index and retrieval
+
+The sixth Meilisearch index, `memories`, carries every non-hard-deleted row and embeds its own
+documents with `text-embedding-3-large`, like the other five. There is no vector column in Postgres.
+Scope is never embedded: it is a hard pre-filter, and `kindLabel` is in the embedder template but in
+no attribute list, so the vector carries a coarse type signal without changing keyword matching. The
+index declares no foreign keys; hits are re-hydrated from Postgres under `agentMemoryAccessibleBy`
+like every other index. See [search](/architecture/search) for the index and job inventory.
+
+Retrieval is five steps:
+
+1. `queryEntityCandidates` reads names out of the query text with no model and no network: quoted
+   spans of up to four words, identifiers carrying an internal `/`, `_`, or `.`, and runs of one to
+   four capitalised tokens, where punctuation ends a run, a token starting with a digit is dropped,
+   and a sentence-initial token is dropped only when it is a starter word such as "The", "What", or
+   "Does". Every candidate is normalised with `normalizeEntityName`, deduped, and capped at
+   `MEMORY_ENTITY_QUERY_LIMIT` (`24`).
+2. `confirmQueryEntities` keeps only the candidates some memory in the caller's scopes actually
+   carries: one index-only `agentMemoryEntity.groupBy` on `normalizedName` over `(organizationId,
+   scopeKey IN, normalizedName IN)`, ordered by name and capped at `MEMORY_QUERY_ENTITY_MAX` (`8`).
+   Grouping is what makes the cap a cap on distinct names: the table holds one row per memory per
+   name, so a popular name would otherwise spend the whole budget on its own repeats. There is no
+   org-wide name cache, so a noisy candidate costs nothing beyond that one read. Names the groupBy
+   does not confirm go through two more passes. `findAliasCanonicals` (`search/aliases.ts`) runs
+   one `agentMemoryEntityAlias.findMany` on `(organizationId, scopeKey IN, aliasNormalized IN)` and
+   maps an alias such as "my partner" to the canonical name it was recorded for; an alias is only
+   ever visible in the scope it was recorded in, so a possessive alias in a member scope never
+   reaches a shared search. Confirmed names then pick up their other stored forms: a first name
+   adds the full names it opens ("priya" adds "priya natarajan") and a full name adds its first
+   token when that is a stored name on its own, so a fact tagged either way counts for both. What is still unresolved and at least four characters long goes to
+   `searchEntityIndex` (`search/entityIndex.ts`): one `multiSearch` query per name against the
+   `entities` index, limit 1, ranking score threshold `MEMORY_ENTITY_INDEX_SCORE_THRESHOLD`
+   (`0.6`), hybrid at `MEMORY_ENTITY_INDEX_SEMANTIC_RATIO` (`0.5`) unless the caller is
+   keyword-only, at most `MEMORY_ENTITY_INDEX_LOOKUPS` (`6`) names, so a typo, a prefix, or a
+   paraphrase such as "the search index" lands on the stored name. An index failure logs a warning
+   and confirms nothing. Every confirmed name still comes back as a stored `normalizedName`, which
+   is what keeps the entity filter exact.
+3. `buildRetrievalQuery` produces one `multiSearch` query filtered to the organization, the caller's
+   allowed `scopeKey` set, `status = "current"`, and an unexpired `validUntil`, over-fetching
+   `MEMORY_RETRIEVAL_LIMIT * MEMORY_RETRIEVAL_OVER_FETCH` hits. Hybrid search runs at
+   `semanticRatio: 0.7` against the `memories-openai` embedder with a ranking score threshold of
+   `0.2`. When entities confirm, `buildEntityRetrievalQuery` adds `memoryEntityFilter` (`entities IN
+   [...]`) to that same filter at `MEMORY_ENTITY_QUERY_HIT_LIMIT` (`16`) and both run as two
+   concurrent `multiSearch` calls, so wall time is the slower of the two. The entity leg carries its
+   own catch-all: a failure there logs a warning and contributes no hits, leaving the base ranking
+   intact, while a failing base query fails the retrieval. `RetrieveMemoriesOptions.entity`, which
+   `SearchMemories` passes through, goes through `resolveExplicitEntity` into the base filter
+   instead and skips the candidate search entirely. That resolution normalises the name and reads
+   within the caller's scopes in passes, stopping at the first that returns rows: exact
+   `normalizedName`, then an exact alias through `findAliasCanonicals`, then a whole-word prefix
+   (`normalizedName` starting with `<name> `, so "Bruno" finds "Bruno St John" while "bruno" never
+   finds "brunowski"), then whole-word containment (` <name> ` inside the name, or a name ending in
+   ` <name>`), and last the `entities` index. Each stored pass groups by `normalizedName` and takes
+   at most `MEMORY_QUERY_ENTITY_MAX` (`8`) names, the same cap `confirmQueryEntities` uses. A name
+   that resolves to nothing runs the plain query with no entity
+   filter and annotates `memory.entity_unresolved` on the span, because a model writes a name it
+   read in the conversation and the stored fact may spell it differently. An explicit entity that
+   normalises to nothing still returns no memories rather than falling through to the unfiltered
+   path, so a filter the caller asked for is never silently dropped.
+4. `mergeMemoryHits` folds the query legs into one list, keeping one entry per id at the highest
+   `_rankingScore` and the richer copy of the document, then `rerankMemoryHits` scores what
+   survives. A hit's score is
+   `((_rankingScore ?? 1) + entityBoost + salienceBoost) / maxPossible * memoryDecayWeight`, where
+   `entityBoost` is `MEMORY_ENTITY_BOOST_WEIGHT` (`0.5`) times the share of the query's entities the
+   hit carries, `salienceBoost` is `MEMORY_SALIENCE_BOOST` (`0.05`) for a `core` fact and zero
+   otherwise, and `maxPossible` is `1` plus the boosts the query could actually earn, so a query
+   that named no entity is not scaled down for headroom it cannot use. `memoryDecayWeight` runs from
+   `MEMORY_DECAY_FLOOR` (`0.5`) to `MEMORY_DECAY_CEILING` (`1.25`) on the time since the fact was
+   last used, halving over the kind's `MEMORY_RECENCY_HALF_LIFE_DAYS` (14 days for `work_state` to
+   730 for `decision`), plus `MEMORY_USE_BONUS_PER_USE` (`0.02`) for each of the first
+   `MEMORY_USE_BONUS_MAX_USES` (`5`) uses, so the weight lands between `0.5` and `1.35`. A fact that
+   has never been used decays from `createdAt`, and a use stamped in the future clamps to the
+   ceiling. Ties break on `MEMORY_SALIENCE_RANK` and then on the search order. Decay is applied
+   after the search rather than as a sort, so an old but strongly matching fact still wins over a
+   fresh irrelevant one.
+5. With `hops: 1`, `expandMemoryHop` follows the graph one step before hydration. The seeds are
+   the names on the top `MEMORY_HOP_SEED_HITS` (`6`) reranked hits, ordered by how many of those
+   hits carry them, with the query's confirmed entities first, capped at `MEMORY_HOP_SEED_LIMIT`
+   (`8`). `findNeighbourEntities` reads the other end of up to `MEMORY_HOP_RELATION_LIMIT` (`40`)
+   current relations on the seeds, under the same access, scope, and expiry predicate the relation
+   reads use, and keeps `MEMORY_HOP_NEIGHBOUR_LIMIT` (`8`) of them. The hop query searches for
+   the names themselves (its `q` is the hop names joined, not the user's question, because the
+   question's own top hits already cover what an entity filter on the same text can return),
+   filtered to the neighbours plus the seeds the query did not already name, at most
+   `MEMORY_HOP_FILTER_LIMIT` (`12`) names. Its hits are
+   scaled by `MEMORY_HOP_SCORE_PENALTY` (`0.75`) and merged behind the first hop, so a fact the
+   query matched directly always outranks one reached only through the graph, and a fact found by
+   both keeps its first-hop score. The hop is skipped when the first hop already holds `limit` hits
+   at or above `MEMORY_HOP_SKIP_SCORE` (`0.9`), when no hit names anything, or when nothing
+   resolves, and it runs under `MEMORY_HOP_TIMEOUT` (700 ms): a timeout or a failed hop query
+   logs a warning and returns the first hop untouched, so the hop can never fail a retrieval.
+   The hop query is keyword-only: it is already filtered to the names it searches, so semantic
+   matching would add nothing but an embedding round trip. When the query itself names entities
+   (confirmed candidates or an explicit `entity`), the hop does not wait for the first hits at all:
+   a join leg runs in the same round as the base search, filtered with
+   `_foreign(entityIds, neighbours IN [...])` through the `entities` index's denormalised
+   relation neighbours, penalised the same way, and the serial hop is skipped as `joined`. The join
+   obeys the same `filled` rule: when the first hits already hold `limit` matches at or above
+   `MEMORY_HOP_SKIP_SCORE`, its hits are dropped and the outcome reads `filled`. The
+   base search also runs a keyword leg beside the hybrid one (`MEMORY_KEYWORD_LEG_HIT_LIMIT`,
+   penalised by `MEMORY_KEYWORD_LEG_SCORE_PENALTY`), so an embedder failure inside Meilisearch
+   degrades to keyword results instead of an empty block. Keyword searches over memories use
+   Meilisearch's `frequency` matching strategy over an index with English stop words (question
+   words, auxiliaries, articles, pronouns and fillers, in the memories index definition): with
+   `last`, a question opening with a word no memory contains ("Who maintains the search thing?")
+   could never match, because `last` only ever drops words from the end, and without stop words
+   `frequency` drops the rare content words ("pottery class") before a common "is"; the span records
+   `memory.embedding_failure_suspected` when the hybrid leg is empty and the keyword leg is not.
+6. `hydrateMemoryHits` reads the surviving ids from Postgres under the access predicate, the current
+   filter, and the expiry filter, attaching up to `MEMORY_PROVENANCE_PREVIEW` provenance rows with
+   permalinks. The preview reads each source under the caller's access predicate, so a deleted
+   source conversation drops out of the list entirely and the fact is still returned. A
+   `RetrievedMemory` carries `salience` from the row, `entities` from the indexed document's
+   normalised names, and `hop` (`0` for a direct match, `1` for a fact reached only through the
+   graph), so a caller can rank or render on any of them without a second query. When the same
+   fact came back from two scopes (learned privately and again in a circle), `preferSharedCopies`
+   keeps the copy with the wider reach and drops the other, judged by token Jaccard at or above
+   `MEMORY_CROSS_SCOPE_JACCARD` (`0.8`). Facts reached
+   only through the graph fill at most `MEMORY_HOP_MAX_SHARE` (`0.25`) of the returned set: the
+   direct matches keep their places and the hop fills the remaining quarter, so a well-connected
+   name cannot push the question's own matches out of a short block.
+
+Retrieval spans annotate `memory.query_entity_count`, `memory.entity_hits`,
+`memory.entity_unresolved`, `memory.merged_hits`, and for the hop `memory.hops`,
+`memory.hop_skipped`, `memory.hop_seed_entities`, `memory.hop_neighbours`, `memory.hop_hits`,
+`memory.hop_new_hits`, and `memory.hop_ms`, which is how entity noise, the value of the second
+query, how often a caller's explicit name misses the stored spelling, and what the graph adds are
+watched.
+
+Relations are read separately from the graph tables, never from the index. `findMemoryRelations`
+takes the ids a search returned and their `subject`, and returns their current triples in the rank
+order of those ids, which is what the turn's injected `relations:` list and `SearchMemories` use. It
+proves access itself through `agentMemoryAccessibleBy` and `AGENT_MEMORY_CURRENT_WHERE` rather than
+trusting its caller, because `MemoryRelationOutput.memoryId` puts ids in front of the model and an
+id can come back from anywhere. `exploreEntityRelations` starts from a name instead: it matches
+`subjectNormalized` or `objectNormalized` within `(organizationId, scopeKey IN)`, keeps current
+triples only, and joins to the memory through the same predicate, the current filter, and the
+`validUntil` gate hydration uses, so neither a triple on a memory the caller cannot read nor one on
+a fact that has run past its validity date is ever returned. Both hand back
+`{ subject, relation, object, memoryId, scope }` with the display names as the extractor wrote them.
+`walkEntityRelations` adds a bounded second step for the agent loop: with `depth: 2` it takes the
+other end of every first-step triple, at most `MEMORY_RELATION_WALK_FRONTIER` (`8`) names, and
+reads their current triples under the same predicate, leaving out the ones that touch the entity
+itself so the first step is never repeated, up to `MEMORY_RELATION_WALK_LIMIT` (`60`) triples in
+total. Each triple carries `hop` (`1` or `2`) so a caller can tell a direct connection from one
+reached through a neighbour.
+
+Every tunable lives in `search/constants.ts` so the eval corpus can sweep them in one place.
+
+<Warning>
+Local development runs keyword-only. `AgentMemory` computes `keywordOnly = dev && !MEMORY_FORCE_HYBRID`,
+so an ordinary stack never calls the embedder: hybrid search would need `OPENAI_API_KEY` and would
+spend embedding credits on every seed row. Retrieval still works, with `matchingStrategy: "frequency"` and
+a `0.1` threshold, but semantic recall is not what production does. Set `MEMORY_FORCE_HYBRID=true` and
+run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` when you need to exercise the
+real path.
+</Warning>
+
+## The `AgentMemory` service
+
+`AgentMemory` is an `Effect.Service` over `PrismaService` and `MeilisearchService`. It reads
+`MEMORY_FORCE_HYBRID` once at construction and supplies `keywordOnly` to every search call, so no
+caller decides retrieval mode.
+
+| Method | Options | Returns |
+| --- | --- | --- |
+| `retrieve` | `{ subject, scopes, query, entity?, entityIndex?, hops?, limit? }` | `RetrievedMemory[]`, current rows only, reranked and hydrated. `entity` pins one normalised name into the filter and skips the query-side candidate search. `entityIndex: false` keeps an unresolved name out of the entities index, which is what the turn's memory block passes and what `SearchMemories` leaves on. `hops: 1` follows the names in the first hits one step through their relations before hydration; the default is `0`. |
+| `relations.forMemories` | `{ memoryIds, subject, limit? }` | The current triples on those memories, in the rank order of the ids, joined to the memories the subject may read. |
+| `relations.walk` | `{ entity, depth, scopes, subject, limit? }` | The first step and, with `depth: 2`, the triples on the connected names, each stamped with `hop`. |
+| `findDedupCandidates` | `{ organizationId, facts, candidatesPerFact? }` | `MemoryDedupGroup[]`. Exact-hash pre-pass plus one `multiSearch` of at most `MEMORY_DEDUP_MAX_QUERIES` queries, including superseded and forgotten rows. |
+| `nearDuplicates` | `{ organizationId, facts }` | One `MemoryNearDuplicateResult` per fact: `none`, `skip`, or `supersede` with the id it repeats. Keyword-only, current rows of the fact's own scope. |
+| `record` | `{ organizationId, operations, extractionVersion }` | `{ added, superseded, skippedDuplicate, blockedByForget, supersedeRaced, touchedScopes }`. |
+| `forget` | `{ subject, memoryIds, reason, surface }` | The ids actually tombstoned. Rows the subject cannot see return nothing rather than failing. |
+| `markUsed` | `{ memoryIds, organizationId, reason, usedAt }` | The ids whose usage counters moved. Forgotten rows and rows outside the organization are skipped. |
+| `retractSourceEvents` | `{ conversationId, missingEventIds }` | `{ retracted, touchedScopes }`. |
+| `profile.get` | `{ scopes }` | The `ScopeProfile` for each scope that has one. |
+| `profile.put` | `{ scope, summary, summaryKind, model, factsRevision, promptVersion }` | CAS write, applied only while `summarizedRevision < factsRevision`, stamping `summarizedAt`. |
+| `profile.listForSummary` | `{ scope, limit }` | Current rows most salient first, then most recently used, then newest, the input to a profile refresh. |
+| `consolidate.group` | `{ organizationId, scope, canonical, supersedesIds }` | `{ canonicalId, supersededIds }`. One transaction: supersede the group, insert the canonical, copy their provenance, union their graph, bump the scope revision. |
+| `consolidate.retire` | `{ organizationId, scope, keepHops }` | The ids given a `retiredAt` and repointed at their chain tip. |
+| `workspace.state` | `organizationId` | `Option` of the last `consolidatedAt` on the workspace profile row. |
+| `workspace.changedSince` | `{ organizationId, since }` | Whether any memory was recorded or superseded after that time. |
+| `workspace.markConsolidated` | `{ organizationId, at }` | Upserts the workspace profile row with the time of the pass. |
+| `cursors.forConversation` | `conversationId` | The conversation watermark. |
+| `cursors.advanceConversation` | `{ conversationId, expectedSortPath, next }` | CAS advance; a mismatch fails with `MemoryCursorConflictError`. |
+| `cursors.forPost` / `cursors.advancePost` | `postId` / `{ postId, expectedSortPath, next }` | The same pair over post events. |
+| `access.allowedScopesForConversation` | `{ conversationId, subject, extraRepositoryIds? }` | The scopes this conversation may read and write. |
+
+`MemorySubject` is `{ memberId, orgId, userId }`, the same shape as the activity session, so callers
+pass the current user through unchanged.
+
+`allowedScopesForConversation` is the only place the circle intersection is computed. It reads the
+conversation once (owner, participants, member grants, circle grants, sandbox repositories) plus one
+`teamMember.findMany`, drops deactivated members from the party set, and grants the shared circles
+alone when the conversation carries any circle grant (their members can read the conversation and
+need not share the parties' other circles); without a circle grant it intersects circles across
+every party. Repository scope is deliberately not intersected: GitHub
+installation access is workspace-level and every party is an active workspace member, so
+intersecting would hide a repository from people who can already open it. Member scope is returned
+only for a private conversation.
+
+Failures are `Schema.TaggedError` leaves: `InvalidMemoryScopeError`, `MemoryNotFoundError`,
+`MemoryScopeForbiddenError`, and `MemoryCursorConflictError`.
+
+### Repository access is a capability, not a dependency
+
+`MemoryRepositoryAccess` is a `Context.Tag` with one method,
+`accessibleRepositoryIds({ orgId, repositoryIds })`, returning `{ verified, degraded }`. The package
+cannot depend on the worker's `GithubCoding` service, so the capability is injected: the worker binds
+it to the ten-minute Redis coding-repositories cache with a `listRepositories` fallback, and tests
+bind `MemoryRepositoryAccessAllowAll` or `MemoryRepositoryAccessDegraded`.
+
+Degraded means the GitHub lookup failed, and it returns `degraded: true` with an empty verified set
+rather than an error. Callers then keep repositories that came from the conversation's own sandbox
+rows, because those rows proved access when they were created, and drop every other id. A GitHub
+outage therefore narrows what memory can be written, it does not fail the turn and it does not open
+a repository the caller never had.
+
+## The extraction contract
+
+### Modes
+
+`personalExtraction` is on only when the source is a private, non-execute conversation whose whole
+window was written by the owner. In that mode the model runs exhaustive personal extraction and the
+`personal` kind is available. A personal memory may be about the owner or about anyone the owner
+talks about, a partner, a parent, a friend or a colleague, and it always lands in the owner's member
+scope: `aboutMemberId` names that person when they resolve to a member of this workspace and is
+`null` when they do not, so a fact about someone outside the workspace is still kept and still
+private to the owner. An opinion or a judgement about another person remains outside memory in every
+scope, and no personal memory ever reaches circle, repository or workspace scope. Shared
+conversations, execute runs, and posts run the six work kinds (`preference`, `profile`, `work_state`,
+`knowledge`, `commitment`, `decision`) with no personal kind at all. `prompts/extraction.ts`
+carries the two blocks that swap in and out of the instructions.
+
+`extraction/invariants.ts` follows the same split: `personal_scope` still rejects any personal memory
+outside member scope, and `about_member_mismatch` pins `aboutMember` to the scope owner for every
+kind except `personal`, which is the one kind whose subject may differ from the member scope holding
+it. `decode.ts` therefore carries the model's `aboutMember` through for a personal memory and forces
+the scope owner for everything else.
+
+### Wire schema
+
+`extraction/schemas.ts` is the `generateObject` contract, nullable rather than optional throughout
+and with `onExcessProperty: "error"`, like the Decisions pipeline:
+
+```ts
+{
+  memories: [{
+    text,                                     // 1..700 chars, 3..60 words after decoding
+    kind,                                     // one of the seven MemoryKinds
+    salience,                                 // "core" | "useful" | "detail", or null for "detail"
+    scope,                                    // { kind: "member", memberHandle } | { kind: "circle", circleHandle }
+                                              // | { kind: "repository", repositoryHandle } | { kind: "workspace" }
+    aboutMember,                              // member handle or null
+    validUntil,                               // YYYY-MM-DD or null
+    operation,                                // "add" | "supersede"
+    supersedes,                               // memory handle, or null on an add
+    sources: [{ messageHandle, quote }],      // 1..4
+    entities: [{ name, type, memberHandle }], // at most 12, trimmed to 6
+    relations: [{ subject, relation, object }] // at most 8, trimmed to 3
+  }]                                          // 60 is a hint, not a wire rule
+}
+```
+
+`salience` is nullable rather than optional for the same reason every other field is: the inlined
+JSON schema requires every property, so a model that has nothing to say has to say null, and null
+normalises to `detail` instead of failing the payload. The wire caps on `entities` and `relations`
+are deliberately looser than the stored caps in `schema/entity.ts`, so an over-eager list is trimmed
+by invariant with a reported issue rather than rejected as an invalid payload.
+
+A memory is one flat object, never a union of an `add` shape and a `supersede` shape, because a
+per-memory union doubles the grammar the provider compiles. Measured on 2026-09-16 against the
+schema `@effect/ai` derives, Anthropic answered `400 invalid_request_error: The compiled grammar is
+too large` for both `anthropic/claude-sonnet-5` and `claude-haiku-4.5` on the two-variant union and
+accepted the flattened one with everything else identical, and dropping `pattern`, `minLength`,
+`maxItems`, titles and descriptions did not help. `ai/subscription/jsonSchema.test.ts` pins the
+serialised size under 4500 characters and pins every union down to the nullable pairs plus the four
+scope shapes, on both the tool derivation and the subscription inliner. The pairing rule moved to
+the resolver instead: `supersede_target_missing` and `supersede_target_on_add` repair the two
+mismatches in place.
+
+`MAX_MEMORIES_PER_RUN` is carried as a `jsonSchema` annotation on the `memories` array rather than
+as a `maxItems` refinement, so the provider still sees the ceiling but a 61st memory does not fail
+the decode. A rejected decode would strand the run: schema failures are not retried, the cursor
+never advances, and the window comes back on the next turn. The run cap is applied by `run_cap` in
+`extraction/batch.ts` instead, which drops the least salient memories past the sixtieth.
+
+One schema serves both model routes. The OpenRouter call hands it to `generateObject` as is. A
+subscription call inlines it first, because `JSONSchema.make` emits a root `$ref` plus `$defs` that
+Anthropic's sanitizer drops and OpenAI strict mode rejects: `ai/subscription/jsonSchema.ts` in the
+worker emits the fully inlined form with
+`JSONSchema.fromAST(ast, { topLevelReferenceStrategy: "skip" })`, a root object with
+`additionalProperties: false` throughout, every property required, and nullables as an `anyOf` with
+null, then validates it with `Schema.decodeUnknownEither` from this package, so both routes decode
+against the same contract.
+
+### Handles
+
+Nothing in the wire format carries a database id. Every entity the model may name is interned in a
+handle registry (`@reintersect/effect/utils/handleRegistry`) under a namespace prefix: `m` members,
+`c` circles, `r` repositories, `e` existing memories, `s` new messages. `p` is reserved for prior
+messages and deliberately left unregistered, so a fact grounded in context the model was shown but
+may not cite fails to resolve instead of being silently accepted. Resolution is structural: a circle
+the conversation cannot write to is simply not in the registry.
+
+### Invariants
+
+`extraction/invariants.ts` declares 39 validation codes across three severities. `repairable` issues
+are the ones the repair prompt can fix (unknown handles, a scope the conversation is not allowed,
+a retired supersede target, a third-party attribution on the wrong kind). `normalisable` issues are
+fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a duplicate of
+an existing row, and the three ceiling codes `run_cap`, `scope_cap` and `repository_cap`).
+`memory_contains_secret_shape` is the one `critical` code: an item whose text matches a secret
+shape is dropped outright, in any scope, with no repair attempt, and is counted as `dropped_secret`
+in analytics. Repairing a secret would mean sending it to
+the model a second time. The secret scan covers the whole write, not only its text: the same
+invariant reads every entity `name` and every relation `subject`, `relation`, and `object` through
+`containsMemorySecretShape`, because those names are model-written text from the same payload.
+
+The nine operation, graph and salience codes are all `normalisable` and all repaired in place, so a
+memory is never lost to them:
+
+| Code | What it fixes |
+| --- | --- |
+| `supersede_target_missing` | A `supersede` naming no handle is recorded as an `add`. |
+| `supersede_target_on_add` | A handle on an `add` is dropped and nothing is retired. |
+| `salience_unknown` | A null salience becomes `detail`. |
+| `core_salience_cap` | Core memories past `MAX_CORE_MEMORIES_PER_RUN` become `useful`, in array order, after batch filtering. |
+| `entity_name_not_in_text` | An entity whose normalised name is not a substring of the normalised text is dropped. |
+| `entity_member_mismatch` | A `memberHandle` that does not resolve, or whose display name is spelled differently, is dropped and the entity is kept with no `memberId`. |
+| `entities_cap` | Entities past `MAX_ENTITIES_PER_MEMORY` are dropped, after deduplication by normalised name. |
+| `relation_entity_unknown` | A relation whose subject or object is not a surviving entity of the same memory, or whose relation name does not normalise to anything, is dropped. |
+| `relations_cap` | Relations past `MAX_RELATIONS_PER_MEMORY` are dropped, after deduplication on the triple. |
+
+### Salience, entities and relations on the way in
+
+`extraction/salience.ts` and `extraction/entities.ts` are the two resolvers between the wire and
+`MemoryWrite`. `resolveSalience` normalises a missing tier down; `capCoreSalience` runs last, after
+the batch caps and duplicate filtering, so the ten core places are spent on memories that are
+actually recorded.
+
+`resolveMemoryGraph({ context, entities, relations, path, text })` is the whole graph contract in one
+pure function. An entity has to be spelled out by its own memory's text, which is what stops the
+model inventing names or carrying one memory's subject onto the next; matching runs over the
+normalised forms so an accent or a possessive does not lose a person. A person whose `memberHandle`
+resolves is the one exception: the roster spelling is already in the prompt input, so "Devin Park"
+is kept on a memory whose text says "Devin". A `memberHandle` is honoured when the person's display
+name and the entity name are equal or one is a whole-word prefix of the other, so a short form costs
+neither the link nor the entity, and a handle that names somebody else costs the link alone. Two
+spellings of one normalised name fold into one entity, preferring the one that resolved a member.
+Relations are resolved against the surviving entities of the same memory and rewritten onto their
+canonical spelling, so the stored triple always joins two rows that exist.
+
+### Batch caps run by salience
+
+`extraction/batch.ts` orders candidates by `MEMORY_SALIENCE_RANK` and then by their original
+position before it applies `MAX_MEMORIES_PER_RUN`, `MAX_MEMORIES_PER_SCOPE_PER_RUN` and
+`MAX_REPOSITORY_MEMORIES_PER_RUN`, so a window that overruns a ceiling loses its least salient
+memories rather than its last-listed ones. Duplicate resolution follows the same order: two
+candidates with the same content hash in the same scope keep the more salient one, and the longer
+text breaks a tie.
+
+### Repair once, then drop
+
+A failed decode runs the repair prompt at most once, and only for `repairable` issues. Items that
+still offend are dropped and the rest of the batch is recorded. Memory is deliberately lossy
+tolerant here, unlike Decisions, which fails the run: a missing fact costs one turn of context and
+the next extraction sees the same window, while a failed run costs the whole window. The repair runs
+on the route the initial call actually used.
+
+### Which model ran it
+
+The worker picks the model per call, not this package. `apps/background-jobs/src/memory/types.ts`
+holds `MemoryModelRoute`, either `{ kind: "openrouter", model?, reasoningEffort? }` on Reintersect's
+key or `{ kind: "subscription", userId, modelProvider, model, reasoningEffort, services }` on a
+member's own plan, and `MemoryModelCallRecord`, one row per model call carrying its route, provider,
+model, reasoning effort, usage, cost, duration, and fallback reason. An attempt returns the last
+call's fields plus every record, so summed usage, `billedTo`, and the first fallback reason reach
+analytics without a second pass. [The AI architecture page](/architecture/ai) has the route
+resolution, the per-provider structured output mechanism, and the fallback ladder.
+
+## Prompts and versions
+
+`prompts/` holds the extraction instructions (header, mode block, tail), the repair variant, and the
+profile prompt. `createMemoryExtractionPrompt`, `createMemoryExtractionRepairPrompt`, and
+`createMemoryProfilePrompt` take the projected source and return the string the worker sends.
+`profile/fallback.ts` holds `profileFallbackSummary`, the deterministic header-plus-bullets summary
+used when the profile model call fails.
+
+Three sections after `# MEMORY KINDS` carry the atomic contract. `# GRANULARITY: ONE FACT PER MEMORY`
+opens the header definition out into worked splits and states that there is no usefulness filter, so
+an incidental fact with a date is written rather than weighed. `# SALIENCE` defines the three tiers
+and the ten-core allowance. `# ENTITIES AND RELATIONS` defines the per-memory graph: names copied
+from the memory's own text, one spelling per thing across the run, and timeless snake_case relation
+names between two of that memory's own entities. The prompt's limits, the wire caps, and the
+invariants all agree on the same numbers, and a snapshot test pins the rendered text in both modes
+alongside presence and absence assertions for these sections.
+
+`versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
+`MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. Bump the
+stage version whenever its persisted contract changes: `extractionVersion` is stored on every row
+and on the cursor, so the version is what tells you which prompt produced a fact.
+
+## Transactions
+
+This package is the first consumer of `PrismaService.$transaction`. `record`, `forget`, and
+`retractSourceEvents` each wrap their writes in one transaction, because a partially applied
+supersede would leave a scope with two current copies of a fact.
+
+The transaction body holds only Prisma calls and pure data. The generated Effect Prisma client
+squashes defects raised inside the callback into the typed error channel, so any other effect run in
+there loses its own failure semantics. `PrismaTransactionConflictError` gets a bounded jittered
+retry through `retryOnTransactionConflict`, and a `PrismaRecordNotFoundError` on a supersede target
+maps to `MemoryNotFoundError`.
+
+The transaction does not make a replayed job idempotent, because a retried job re-runs a committed
+transaction. Idempotency comes from the content hash pre-pass, `createMany({ skipDuplicates: true })`,
+and the `@@unique([memoryId, sourceKey])` constraint on provenance.
+
+## Zero reads
+
+Dashboard reads go through `packages/zero`, not through this package, and there is one of them.
+`memories.profile` reads one `AgentMemoryScopeProfile` row for a member, circle, or workspace scope:
+Settings and the circle's Memory tab show that narrative and no list of facts. Nothing else in the
+product shows memory, so no dashboard surface names a single fact and there is no dashboard write.
+A person who wants something forgotten asks the agent, and the agent's `Forget` tool does it.
+
+The profile card reads `summarizedAt` for its "Refreshed" line and treats a non-empty `summary` as
+"has a profile". `bumpScopeRevisions` upserts and increments `factsRevision` on every scope an
+extraction run touched, whether or not a summary was written, so the row's `updatedAt` would say
+"refreshed" for a profile the model has never seen; `summarizedAt` is written only by
+`putScopeProfile`, next to the summary it belongs to. A row that exists with an empty summary is a
+scope waiting for its first refresh, and the card shows its empty state.
+
+## Export surface
+
+The entrypoints are `packages/agent-memory/package.json`, and each one's barrel is the list of what
+it exports. The store surface has no entrypoint of its own and is reached through the root barrel.
+
+## Related docs
+
+- [Memory in the agent pipeline](/architecture/ai#memory)
+- [Search indices and sync jobs](/architecture/search)
+- [The Zero memory profile query](/packages/zero)
+- [Access predicates and tables](/packages/database)
+
+
+## Edits
+
+Editing a message after it was extracted does not edit the facts. The backend's `editUserMessage`
+mutator schedules `re-extract-edited-message`, which retracts every fact whose only sources are that
+message's event (`retractSourceEvents`), rewinds the conversation cursor to the event before it
+(`rewindConversationCursor`, which clears the cursor when the edited message was the first), and
+runs extraction again from there, so the edited wording is what gets remembered.

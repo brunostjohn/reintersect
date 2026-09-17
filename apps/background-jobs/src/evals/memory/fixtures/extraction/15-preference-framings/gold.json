@@ -1,0 +1,59 @@
+{
+  "memories": [
+    {
+      "id": "short-answers",
+      "text": "Bruno St John wants every answer kept under three lines.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "command-first",
+      "text": "Bruno St John wants the command shown first and the explanation after it.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "no-summary",
+      "text": "Bruno St John does not want a summary added at the end of replies.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

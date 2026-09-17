@@ -46,6 +46,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Library builds | `tsdown` |
 | Strict maintainability review | `thermo-nuclear-code-quality-review` |
 | Maintainability gardening and pre-stack cleanup | `bonsai-pruning` |
+| Shaping new dashboard UI and polishing changes to existing UI | `impeccable` |
 | Creating or splitting PRs, dev merges, prod deploys, pushing dev to main | `pr-flow` |
 
 Treat the current code and package manifests as the source of truth when instructions drift.
@@ -172,6 +173,11 @@ Report stale instructions; update them only when the task scope includes them.
 - Prefer `$derived` for computed state. Reserve `$effect` for external synchronization.
 - In Svelte files, `let` is limited to `$state`, `$bindable`, and values whose reassignment is
   required by those state flows.
+- Every new or changed dashboard UI component ships a Storybook story beside it that covers its
+  loading, error, empty and populated states. Fake Zero through `setContext(ZERO_CONTEXT_KEY, ...)`
+  with a `materialize` stub the way `MemoryProfilePlayground.svelte` does.
+- Shape new UI with the `impeccable` skill's shape mode before writing markup, and take changes to
+  existing UI through its polish mode before handoff.
 
 ## Compatibility and review
 

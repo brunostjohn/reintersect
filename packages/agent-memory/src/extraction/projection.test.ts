@@ -1,0 +1,118 @@
+import type { MemoryExtractionSource } from "#source/types";
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { projectMemorySource } from "./projection";
+
+const source = {
+  mode: { personalExtraction: false, sourceKind: "circle_conversation" },
+  currentDate: "2026-09-14",
+  workspace: { name: "Reintersect", profile: "The workspace ships an agent." },
+  people: [{ handle: "m1", name: "Bruno", isOwner: false }],
+  peopleProfiles: [{ handle: "m1", profile: "Bruno runs the agent work." }],
+  circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
+  repositories: [
+    {
+      handle: "r1",
+      label: "reintersect/reintersect",
+      defaultBranch: "dev",
+      origin: "named",
+      profile: null,
+    },
+  ],
+  existingMemories: [
+    {
+      handle: "e1",
+      text: "The search index rebuild runs nightly.",
+      kind: "knowledge",
+      scope: { kind: "workspace" },
+      status: "current",
+      recordedOn: "2026-09-01",
+    },
+  ],
+  priorMessages: [
+    { handle: "p1", from: "m1", role: "person", observedOn: "2026-09-10", text: "Earlier." },
+  ],
+  newMessages: [
+    {
+      handle: "s1",
+      from: "m1",
+      role: "person",
+      observedOn: "2026-09-12",
+      context: false,
+      evidenceFor: null,
+      repositoryHandle: null,
+      text: "The rewrite ships this week.",
+      servingRequestOf: null,
+    },
+  ],
+  identities: {
+    organizationId: "org_secret",
+    members: [{ handle: "m1", memberId: "member_secret" }],
+    circleIds: [{ handle: "c1", teamId: "team_secret" }],
+    repositoryIds: [{ handle: "r1", repositoryId: "904812" }],
+    memoryIds: [{ handle: "e1", memoryId: "memory_secret" }],
+    messageIds: [
+      {
+        handle: "s1",
+        kind: "agentConversation",
+        conversationId: "conversation_secret",
+        messageId: "message_secret",
+        eventId: "event_secret",
+        authorMemberId: "member_secret",
+      },
+    ],
+  },
+} satisfies MemoryExtractionSource;
+
+describe("projectMemorySource", () => {
+  it("embeds every model-facing section", () => {
+    const { modelInput } = projectMemorySource(source);
+
+    expect(Object.keys(modelInput).sort()).toStrictEqual(
+      [
+        "circles",
+        "currentDate",
+        "existingMemories",
+        "mode",
+        "newMessages",
+        "peopleProfiles",
+        "priorMessages",
+        "repositories",
+        "workspace",
+        "people",
+      ].sort(),
+    );
+  });
+
+  it("leaks no persistent identifier into the model input", () => {
+    const { modelInput } = projectMemorySource(source);
+    const payload = JSON.stringify(modelInput);
+
+    expect(payload).not.toContain("identities");
+    for (const secret of [
+      "org_secret",
+      "member_secret",
+      "team_secret",
+      "904812",
+      "memory_secret",
+      "conversation_secret",
+      "message_secret",
+      "event_secret",
+    ]) {
+      expect(payload).not.toContain(secret);
+    }
+  });
+
+  it("returns the identity map for the worker", () => {
+    const { identities } = projectMemorySource(source);
+
+    expect(identities).toStrictEqual(source.identities);
+  });
+
+  it("returns a registry built from the same handles", () => {
+    const { registry } = projectMemorySource(source);
+
+    expect(Option.isSome(registry.resolve("member", "m1"))).toBe(true);
+    expect(Option.isSome(registry.resolve("memory", "e1"))).toBe(true);
+  });
+});

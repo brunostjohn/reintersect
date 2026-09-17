@@ -32,4 +32,5 @@ export interface EvaluateFeatureFlagOptions {
   readonly distinctId: string;
   readonly groups?: Record<string, string>;
   readonly groupProperties?: Record<string, Record<string, string>>;
+  readonly personProperties?: Record<string, string>;
 }

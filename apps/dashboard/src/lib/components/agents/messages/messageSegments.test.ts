@@ -24,6 +24,29 @@ describe("getAssistantMessageSegments", () => {
     ]);
   });
 
+  it("leaves the chain empty for every memory tool, so memory never shows up in a transcript", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "tool-SearchMemories", state: "output-available", toolCallId: "search-1" },
+      { type: "tool-Remember", state: "output-available", toolCallId: "remember-1" },
+      { type: "tool-Forget", state: "output-available", toolCallId: "forget-1" },
+      { type: "tool-ExploreRelations", state: "output-available", toolCallId: "relations-1" },
+    );
+
+    expect(getAssistantMessageSegments(messageParts)).toEqual([
+      {
+        key: "chain-0",
+        type: "chain",
+        complete: false,
+        parts: [],
+        startedAt: 1000,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+      },
+    ]);
+    expect(dropDanglingChainSegment(getAssistantMessageSegments(messageParts))).toEqual([]);
+  });
+
   it("groups contiguous activity and preserves the opening index as its key", () => {
     const initial = parts(
       { type: "step-start", startedAt: 1000 },

@@ -10,6 +10,7 @@ import {
 import { Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { Notifications } from "#exports/services/notifications";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { ComposePostDecision } from "./composePostDecision";
 
@@ -22,6 +23,7 @@ describe("ComposePostDecision", () => {
     const notify = vi.fn(() => Effect.void);
     const schedulePostSync = vi.fn(() => Effect.void);
     const schedulePostDecisionSync = vi.fn(() => Effect.void);
+    const scheduleDecisionMirror = vi.fn(() => Effect.void);
     const updateMany = vi.fn((_input: unknown) => Effect.succeed({ count: 1 }));
     const updatePrivate = vi.fn((_input: unknown) => Effect.succeed({}));
     const findDecision = vi.fn(() => Effect.succeed({ id: "decision-1" }));
@@ -55,6 +57,16 @@ describe("ComposePostDecision", () => {
       Layer.succeed(SearchSyncScheduler, {
         schedulePostSync,
         schedulePostDecisionSync,
+        scheduleMemorySync: vi.fn(() => Effect.void),
+      }),
+      Layer.succeed(MemoryScheduling, {
+        scheduleConversationExtraction: () => Effect.void,
+        rescheduleConversationExtraction: () => Effect.void,
+        scheduleProfileRefresh: () => Effect.void,
+        scheduleDecisionMirror,
+        schedulePostExtraction: () => Effect.void,
+        scheduleBackfill: () => Effect.void,
+        scheduleMemoryReinforcement: () => Effect.void,
       }),
       OpenRouterStub,
       AiObservabilityTestLayer,
@@ -79,6 +91,10 @@ describe("ComposePostDecision", () => {
       });
       expect(schedulePostSync).toHaveBeenCalledWith("post-1");
       expect(schedulePostDecisionSync).toHaveBeenCalledWith("post-1");
+      expect(scheduleDecisionMirror).toHaveBeenCalledWith({
+        decisionId: "decision-1",
+        postId: "post-1",
+      });
       expect(updateMany).toHaveBeenCalledWith({
         where: {
           id: "run-1",

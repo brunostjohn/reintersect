@@ -1,5 +1,5 @@
 import type { Prisma } from "../generatedClient/client";
-import type { SharePermission } from "../generatedClient/enums";
+import type { SharePermission, TeamRole } from "../generatedClient/enums";
 
 export interface ActivitySession {
   memberId: string;
@@ -18,9 +18,7 @@ export const activeSessionMemberWhere = (session: ActivitySession): Prisma.Membe
   deactivated: false,
 });
 
-export const activeSessionTeamMemberWhere = (
-  session: ActivitySession,
-): Prisma.TeamMemberWhereInput => ({
+const activeSessionTeamMemberWhere = (session: ActivitySession): Prisma.TeamMemberWhereInput => ({
   memberId: session.memberId,
   disabled: false,
   member: activeSessionMemberWhere(session),
@@ -60,3 +58,104 @@ export const agentConversationWritableBy = (
   session: ActivitySession,
 ): Prisma.MemberAgentConversationWhereInput =>
   agentConversationWithGrant(session, WRITABLE_SHARE_PERMISSIONS);
+
+export const AGENT_MEMORY_CURRENT_WHERE = {
+  supersededAt: null,
+  forgottenAt: null,
+  retiredAt: null,
+} satisfies Prisma.AgentMemoryWhereInput;
+
+const CIRCLE_MEMORY_DELETE_ROLES: TeamRole[] = ["owner", "admin"];
+
+const activeSessionWorkspaceWhere = (session: ActivitySession): Prisma.OrganizationWhereInput => ({
+  members: { some: activeSessionMemberWhere(session) },
+});
+
+const memberMemoryArm = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
+  scopeKind: "member",
+  memberId: session.memberId,
+  member: activeSessionMemberWhere(session),
+});
+
+const workspaceMemoryArm = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
+  scopeKind: "workspace",
+  organization: activeSessionWorkspaceWhere(session),
+});
+
+const repositoryMemoryArm = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
+  scopeKind: "repository",
+  repositoryAvailable: true,
+  organization: activeSessionWorkspaceWhere(session),
+});
+
+const circleMemoryArm = (team: Prisma.TeamWhereInput): Prisma.AgentMemoryWhereInput => ({
+  scopeKind: "circle",
+  team,
+});
+
+const teamMemoryDeletableBy = (session: ActivitySession): Prisma.TeamWhereInput => ({
+  orgId: session.orgId,
+  teamMembers: {
+    some: { ...activeSessionTeamMemberWhere(session), role: { in: CIRCLE_MEMORY_DELETE_ROLES } },
+  },
+});
+
+export const agentMemoryAccessibleBy = (
+  session: ActivitySession,
+): Prisma.AgentMemoryWhereInput => ({
+  organizationId: session.orgId,
+  OR: [
+    memberMemoryArm(session),
+    circleMemoryArm(teamAccessibleBy(session)),
+    workspaceMemoryArm(session),
+    repositoryMemoryArm(session),
+  ],
+});
+
+const WORKSPACE_MEMORY_DELETE_ROLES = ["owner", "admin"];
+
+const workspaceMemoryDeletableBy = (session: ActivitySession): Prisma.OrganizationWhereInput => ({
+  members: {
+    some: { ...activeSessionMemberWhere(session), role: { in: WORKSPACE_MEMORY_DELETE_ROLES } },
+  },
+});
+
+const sharedMemoryOwnArm = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
+  scopeKind: { in: ["circle", "workspace", "repository"] },
+  OR: [
+    { provenance: { some: { authorMemberId: session.memberId } } },
+    { aboutMemberId: session.memberId },
+  ],
+  AND: [
+    {
+      OR: [
+        circleMemoryArm(teamAccessibleBy(session)),
+        workspaceMemoryArm(session),
+        repositoryMemoryArm(session),
+      ],
+    },
+  ],
+});
+
+export const agentMemoryDeletableBy = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
+  organizationId: session.orgId,
+  OR: [
+    memberMemoryArm(session),
+    circleMemoryArm(teamMemoryDeletableBy(session)),
+    { scopeKind: "workspace", organization: workspaceMemoryDeletableBy(session) },
+    {
+      scopeKind: "repository",
+      repositoryAvailable: true,
+      organization: workspaceMemoryDeletableBy(session),
+    },
+    sharedMemoryOwnArm(session),
+  ],
+});
+
+export const agentMemoryScopeWhere = (
+  session: ActivitySession,
+  scopeKey: string,
+): Prisma.AgentMemoryWhereInput => ({
+  ...agentMemoryAccessibleBy(session),
+  scopeKey,
+});

@@ -85,6 +85,44 @@ export interface CommentsIndexDocument {
   contentWithoutMarkdown: string;
 }
 
+export interface MemoriesIndexDocument {
+  id: string;
+  orgId: string;
+  scopeKey: string;
+  scopeKind: "member" | "circle" | "workspace" | "repository";
+  memberId: string | null;
+  teamId: string | null;
+  repositoryId: string | null;
+  kind: string;
+  kindLabel: string;
+  salience: string;
+  status: "current" | "superseded" | "forgotten";
+  text: string;
+  entities: ReadonlyArray<string>;
+  entityIds: ReadonlyArray<string>;
+  validUntil: number;
+  createdAt: number;
+  lastUsedAt: number;
+  useCount: number;
+  updatedAt: number;
+}
+
+export interface EntitiesIndexDocument {
+  id: string;
+  orgId: string;
+  scopeKey: string;
+  scopeKind: "member" | "circle" | "workspace" | "repository";
+  name: string;
+  normalizedName: string;
+  type: string;
+  memberId: string | null;
+  aliases: ReadonlyArray<string>;
+  neighbours: ReadonlyArray<string>;
+  gloss: string;
+  memoryCount: number;
+  updatedAt: number;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author: MembersIndexDocument;
@@ -103,7 +141,9 @@ export type MeiliIndexDocument =
   | CirclesIndexDocument
   | PostsIndexDocument
   | CommentsIndexDocument
-  | DecisionsIndexDocument;
+  | DecisionsIndexDocument
+  | MemoriesIndexDocument
+  | EntitiesIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -117,6 +157,8 @@ export type MeiliIndexByName = {
   posts: PostsIndexDocument;
   comments: CommentsIndexDocument;
   decisions: DecisionsIndexDocument;
+  memories: MemoriesIndexDocument;
+  entities: EntitiesIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(

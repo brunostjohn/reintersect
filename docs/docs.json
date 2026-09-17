@@ -78,6 +78,7 @@
             "pages": [
               "packages/overview",
               "packages/dev-stack",
+              "packages/agent-memory",
               "packages/database",
               "packages/decisions",
               "packages/effect",

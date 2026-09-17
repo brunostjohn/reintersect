@@ -85,6 +85,10 @@
     "./agentFixtures": {
       "types": "./src/agentFixtures/index.ts",
       "default": "./src/agentFixtures/index.ts"
+    },
+    "./localModelCredentials": {
+      "types": "./src/localModelCredentials.ts",
+      "default": "./src/localModelCredentials.ts"
     }
   },
   "imports": {
@@ -113,6 +117,7 @@
     "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts && bun scripts/loadtest-agents.ts && bun scripts/loadtest-agent-conversations.ts'",
     "db:pushseed": "bun db:push && bun db:seed",
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
+    "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
@@ -124,7 +129,7 @@
     "@reintersect/drizzle-prisma-generator": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@rocicorp/zero": "catalog:",
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "basti": "^1.7.1",
     "cross-env": "catalog:",
     "effect-prisma-generator": "0.7.1",

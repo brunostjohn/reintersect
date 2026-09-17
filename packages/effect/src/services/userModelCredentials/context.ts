@@ -1,5 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
 import type {
+  LocalModelCredentialsStaleError,
+  LocalModelCredentialsUnreadableError,
   UserModelCredentialsAdapterError,
   UserModelCredentialsProviderError,
 } from "#errors/index";
@@ -26,7 +28,10 @@ export class UserModelCredentialsProvider extends Context.Tag("UserModelCredenti
       options: GetCredentialsOptions<MP>,
     ) => Effect.Effect<
       Option.Option<AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>>,
-      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | LocalModelCredentialsStaleError
+      | LocalModelCredentialsUnreadableError,
       never
     >;
     beginOauth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(

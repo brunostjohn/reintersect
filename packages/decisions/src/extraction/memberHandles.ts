@@ -2,10 +2,10 @@ import type { ConversationIndex } from "#conversation/index";
 import type { ExtractionHandleRegistry, ExtractionHandleResolution } from "#extraction/types";
 import type { DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
+import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Array, Either, Option, pipe, Schema } from "effect";
 import { decisionObjectReferenceKey } from "#conversation/types";
 import { makeDecisionValidationIssue } from "#shared/validation";
-import { createHandleRegistry } from "#transport/handleRegistry";
 
 type DecidedExtractionWire = Extract<DecisionExtractionWire, { outcome: "decided" }>;
 

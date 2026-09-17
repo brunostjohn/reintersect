@@ -1,0 +1,20 @@
+{
+  "minMemories": 3,
+  "maxMemories": 9,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["Kreuzberg", "co-working"],
+  "requiredProperNouns": ["containers:reset", "zero-cache"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [
+    "Bruno St John works from a co-working space in Kreuzberg most days",
+    "Bruno St John still works out of a co-working space in Kreuzberg most days"
+  ],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

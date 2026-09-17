@@ -32,4 +32,15 @@ export const DECISION_DEMO_PUSHBACK_REPLY_ID = "decision-demo-pushback";
 export const DECISION_DEMO_ACTIVATION_REPLY_ID = "decision-demo-activation-metric";
 export const ALL_HANDS_MENTION_VISUAL_COMMENT_ID = "m3nt10nvisualreference01";
 
+export const BRUNO_MEMORY_ID = "mem0brunopersonalfact001";
+export const ALL_HANDS_CIRCLE_MEMORY_ID = "mem0allhandscirclefact01";
+export const REINTERSECT_WORKSPACE_MEMORY_ID = "mem0workspacefactreint01";
+export const SUPERSEDED_MEMORY_ID = "mem0supersededroleold001";
+export const SUPERSEDING_MEMORY_ID = "mem0supersedingrolenew01";
+export const FORGOTTEN_MEMORY_ID = "mem0forgottenfactbruno01";
+export const BRUNO_MEMORY_PROFILE_ID = "mem0profilebrunomember01";
+export const ALL_HANDS_MEMORY_PROFILE_ID = "mem0profileallhandsteam1";
+export const REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID = "mem0profilereintersect01";
+export const REINTERSECT_REPOSITORY_ID = "123456789";
+
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;

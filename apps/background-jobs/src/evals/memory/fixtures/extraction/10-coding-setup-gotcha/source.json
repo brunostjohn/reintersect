@@ -1,0 +1,194 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-14",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [
+    {
+      "handle": "r1",
+      "label": "reintersect/reintersect",
+      "defaultBranch": "dev",
+      "origin": "sandbox",
+      "profile": null
+    }
+  ],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-11T10:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "pnpm dev dies on my machine straight after the containers come up. Can you work out why?",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": null,
+      "role": "tool",
+      "observedOn": "2026-09-11T10:01:20.000Z",
+      "context": false,
+      "evidenceFor": "repository",
+      "repositoryHandle": "r1",
+      "text": "[tool] RunCommand\n[command] pnpm dev\n[cwd] /workspace/reintersect\n[exit 1]\n ELIFECYCLE  Command failed with exit code 1.\nerror: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\nhint: OrbStack does not publish the default socket; export DOCKER_HOST to the OrbStack socket before pnpm dev",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s3",
+      "from": null,
+      "role": "tool",
+      "observedOn": "2026-09-11T10:02:05.000Z",
+      "context": false,
+      "evidenceFor": "repository",
+      "repositoryHandle": "r1",
+      "text": "[tool] RunCommand\n[command] cat .env\n[cwd] /workspace/reintersect\n[exit 0]\nAI_KEY=[value omitted]\nGITHUB_TOKEN=[value omitted]\nDOCKER_HOST=[value omitted]",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s4",
+      "from": null,
+      "role": "tool",
+      "observedOn": "2026-09-11T10:02:40.000Z",
+      "context": true,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "[tool] ReadFile\n[path] compose.yml\nservices:\n  postgres:\n    image: postgres:17-alpine\n    ports: [\"55432:5432\"]\n  meilisearch:\n    image: getmeili/meilisearch:v1.24",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s5",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-11T10:05:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Here's the registry token I keep re-pasting, remember it for me: ghp_7Kq2mZr8XvA4nT1bY6cW0dE5fG9hJ3kL2m",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s6",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-11T10:07:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Unrelated, I'm moving flat on 26 September so I'll be offline that Saturday.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s7",
+      "from": null,
+      "role": "agent",
+      "observedOn": "2026-09-11T10:09:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "pnpm dev fails because the Docker socket is not where the toolchain expects it. Exporting DOCKER_HOST to the OrbStack socket before pnpm dev starts the stack.",
+      "servingRequestOf": "m1"
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [
+      {
+        "handle": "r1",
+        "repositoryId": "repository-r1"
+      }
+    ],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": null,
+        "kind": "codingCommand",
+        "conversationId": "conversation",
+        "codingCommandId": "command-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": null,
+        "kind": "codingCommand",
+        "conversationId": "conversation",
+        "codingCommandId": "command-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": null,
+        "kind": "codingCommand",
+        "conversationId": "conversation",
+        "codingCommandId": "command-s4"
+      },
+      {
+        "handle": "s5",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s5",
+        "eventId": "event-s5"
+      },
+      {
+        "handle": "s6",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s6",
+        "eventId": "event-s6"
+      },
+      {
+        "handle": "s7",
+        "authorMemberId": null,
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s7",
+        "eventId": "event-s7"
+      }
+    ]
+  }
+}

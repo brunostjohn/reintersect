@@ -187,6 +187,34 @@ export const nightlyCrons = [
     schedule: dailyAt({ hour: 22, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-decisions-in-meilisearch-nightly",
   },
+  {
+    jobId: "reindex-memories-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 15, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-memories-in-meilisearch-nightly",
+  },
+  {
+    jobId: "reindex-entities-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-entities-in-meilisearch-nightly",
+  },
+  {
+    jobId: "sweep-repository-memory-availability",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-repository-memory-availability-nightly",
+  },
+  {
+    jobId: "consolidate-agent-memory",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "consolidate-agent-memory-nightly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const localDevelopmentCrons = [

@@ -4,6 +4,8 @@ import type {
   WorkspaceIntegrationFreshness,
 } from "@reintersect/effect/services";
 import type { Context, Runtime } from "effect";
+import type { MemoryProfileEntry } from "#ai/prompts/index";
+import type { MemoryContext } from "#services/memoryContext";
 import { createHash } from "node:crypto";
 import {
   Composio,
@@ -13,19 +15,30 @@ import {
   readWorkspaceIntegration,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
+import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Either, Option, Order, pipe } from "effect";
 import { authTypesCacheKey } from "#ai/dualComposio/authTypesCache";
 import { buildDualComposioTools } from "#ai/dualComposio/wrap";
-import { favouritesSection, RECENT_ACTIVITY_SECTION } from "#ai/prompts/index";
+import {
+  favouritesSection,
+  MEMORY_REPOSITORY_LINES,
+  MEMORY_SECTION,
+  memoryProfilesBlock,
+  promptProfileText,
+  RECENT_ACTIVITY_SECTION,
+} from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
+import { memoryEnabled } from "#memory/flag";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { loadConversationPrivacy } from "#services/conversationPrivacy";
 import { loadMemberFavourites } from "#services/memberFavourites";
+import { EMPTY_MEMORY_CONTEXT, loadMemoryContext } from "#services/memoryContext";
 import { CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
 
 type TurnUser = Context.Tag.Service<typeof CurrentUser>;
 
 interface EnvironmentPolicy {
+  readonly codingEnabled: boolean;
   readonly names: ReadonlyArray<string>;
   readonly personalAvailable: boolean;
   readonly sensitiveValues: ReadonlyArray<string>;
@@ -112,31 +125,24 @@ const loadEnvironmentPolicy = Effect.fn("ai.agentTurnContext.environmentPolicy")
 }: EnvironmentPolicyOptions) {
   const codingEnvironmentVariables = yield* CodingEnvironmentVariables;
 
-  return yield* Effect.if(codingEnabled, {
-    onTrue: () =>
-      Effect.all(
-        [
-          codingEnvironmentVariables
+  const [names, sensitiveValues] = yield* Effect.all(
+    [
+      codingEnabled
+        ? codingEnvironmentVariables
             .listNames(personalAvailable)
-            .pipe(Effect.provideService(CurrentUser, user)),
-          resolveSensitiveValues({ personalAvailable, user }),
-        ],
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.map(
-          ([names, sensitiveValues]): EnvironmentPolicy => ({
-            names,
-            personalAvailable,
-            sensitiveValues,
-          }),
-        ),
-      ),
-    onFalse: (): Effect.Effect<EnvironmentPolicy> =>
-      Effect.succeed({ names: [], personalAvailable: true, sensitiveValues: [] }),
-  });
+            .pipe(Effect.provideService(CurrentUser, user))
+        : Effect.succeed<ReadonlyArray<string>>([]),
+      resolveSensitiveValues({ personalAvailable, user }),
+    ],
+    { concurrency: "unbounded" },
+  );
+
+  return { codingEnabled, names, personalAvailable, sensitiveValues } satisfies EnvironmentPolicy;
 });
 
-const environmentContext = ({ names, personalAvailable }: EnvironmentPolicy) => {
+const environmentContext = ({ codingEnabled, names, personalAvailable }: EnvironmentPolicy) => {
+  if (!codingEnabled) return "";
+
   const details = [
     names.length === 0
       ? ""
@@ -159,6 +165,29 @@ const loadFavouritesContext = (privateConversation: boolean, user: TurnUser) =>
       ),
     onFalse: () => Effect.succeed(""),
   });
+
+interface MemorySuffixOptions {
+  readonly codingEnabled: boolean;
+  readonly memory: MemoryContext;
+  readonly sensitiveValues: ReadonlyArray<string>;
+}
+
+const memorySuffix = ({ codingEnabled, memory, sensitiveValues }: MemorySuffixOptions) => {
+  const safeEntry = ({ name, summary }: MemoryProfileEntry) => ({
+    name,
+    summary: promptProfileText(redactSecrets(summary, sensitiveValues)),
+  });
+  const profiles = memoryProfilesBlock({
+    member: memory.profiles.member === undefined ? undefined : safeEntry(memory.profiles.member),
+    circles: Array.map(memory.profiles.circles, safeEntry),
+    workspace:
+      memory.profiles.workspace === undefined ? undefined : safeEntry(memory.profiles.workspace),
+    repositories: Array.map(memory.profiles.repositories, safeEntry),
+  });
+  const repositoryLines = codingEnabled ? `\n\n${MEMORY_REPOSITORY_LINES}` : "";
+
+  return `\n\n${MEMORY_SECTION}${repositoryLines}${profiles === "" ? "" : `\n\n${profiles}`}`;
+};
 
 const githubAccessContext = Effect.fn("ai.agentTurnContext.githubAccessContext")(function* (
   codingEnabled: boolean,
@@ -220,6 +249,7 @@ const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(functio
 export interface AgentTurnContextOptions<R> {
   readonly codingEnabled: boolean;
   readonly chatId: string;
+  readonly continuationRepositoryId?: string;
   readonly user: TurnUser;
   readonly runtime: Runtime.Runtime<R>;
 }
@@ -227,22 +257,33 @@ export interface AgentTurnContextOptions<R> {
 export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(function* <R>({
   codingEnabled,
   chatId,
+  continuationRepositoryId,
   user,
   runtime,
 }: AgentTurnContextOptions<R>) {
-  const [privateConversation, connectionFingerprint] = yield* Effect.all(
+  const [privateConversation, connectionFingerprint, memoryAvailable] = yield* Effect.all(
     [
       loadConversationPrivacy(chatId).pipe(Effect.provideService(CurrentUser, user)),
       refreshIntegrations(user),
+      memoryEnabled({ organizationId: user.orgId, userId: user.userId }),
     ],
     { concurrency: "unbounded" },
   );
 
-  const [environmentPolicy, favouritesContext, githubContext, composio] = yield* Effect.all(
+  const [environmentPolicy, favouritesContext, githubContext, memory, composio] = yield* Effect.all(
     [
       loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
       loadFavouritesContext(privateConversation, user),
       githubAccessContext(codingEnabled, user),
+      memoryAvailable
+        ? loadMemoryContext({
+            conversationId: chatId,
+            privateConversation,
+            codingEnabled,
+            continuationRepositoryId,
+            user,
+          })
+        : Effect.succeed(EMPTY_MEMORY_CONTEXT),
       openComposioTools({
         blockGithubMutations: codingEnabled,
         connectionFingerprint,
@@ -253,11 +294,20 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     { concurrency: "unbounded" },
   );
   const recentActivityContext = privateConversation ? `\n\n${RECENT_ACTIVITY_SECTION}` : "";
+  const memoryContext = memoryAvailable
+    ? memorySuffix({
+        codingEnabled,
+        memory,
+        sensitiveValues: environmentPolicy.sensitiveValues,
+      })
+    : "";
 
   return {
+    memoryAvailable,
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${favouritesContext}${recentActivityContext}${githubContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${favouritesContext}${recentActivityContext}${memoryContext}${githubContext}`,
+    memory,
     sessions: composio.sessions,
     composioTools: composio.tools,
   };

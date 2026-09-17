@@ -1,0 +1,150 @@
+import type { Effect } from "effect";
+import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import { Context, Schema } from "effect";
+
+export const MEMORY_CONVERSATION_EXTRACTION_DELAY_MS = 30_000;
+
+export const MEMORY_PROFILE_REFRESH_DELAY_MS = 120_000;
+
+const MEMORY_PROFILE_DEDUPLICATION_TTL_MS = 115_000;
+
+export const MEMORY_EXTRACTION_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+} as const;
+
+const DEDUPLICATION_HEADROOM_MS = 1000;
+
+export const memoryConversationDeduplication = (conversationId: string, delayMs: number) => ({
+  id: `memory-conversation:${conversationId}`,
+  ttl: Math.max(delayMs - DEDUPLICATION_HEADROOM_MS, 1),
+  extend: true,
+  replace: true,
+});
+
+export interface ScheduleProfileRefreshOptions {
+  readonly organizationId: string;
+  readonly scopeKey: string;
+}
+
+export const memoryProfileDeduplication = ({
+  organizationId,
+  scopeKey,
+}: ScheduleProfileRefreshOptions) => ({
+  id: `memory-profile:${organizationId}:${scopeKey}`,
+  ttl: MEMORY_PROFILE_DEDUPLICATION_TTL_MS,
+  extend: true,
+  replace: true,
+});
+
+export const memoryDecisionMirrorKey = (decisionId: string) => `memory-decision-${decisionId}`;
+
+export const MemoryReinforcementReasonSchema = Schema.Literal("injected", "searched", "remembered");
+
+export type MemoryReinforcementReason = typeof MemoryReinforcementReasonSchema.Type;
+
+export interface ScheduleMemoryReinforcementOptions {
+  readonly memoryIds: ReadonlyArray<string>;
+  readonly organizationId: string;
+  readonly reason: MemoryReinforcementReason;
+  readonly streamId: string;
+  readonly usedAtMillis: number;
+}
+
+export const memoryReinforcementKey = (streamId: string, reason: MemoryReinforcementReason) =>
+  `memory-reinforce-${streamId}-${reason}`;
+
+export interface ScheduleDecisionMirrorOptions {
+  readonly decisionId: string;
+  readonly postId: string;
+}
+
+export interface ScheduleConversationExtractionOptions {
+  readonly conversationId: string;
+}
+
+export interface RescheduleConversationExtractionOptions
+  extends ScheduleConversationExtractionOptions {
+  readonly delayMs: number;
+}
+
+export interface SchedulePostExtractionOptions {
+  readonly delayMs?: number;
+  readonly postId: string;
+}
+
+export const MEMORY_BACKFILL_CONTINUATION_DELAY_MS = 60_000;
+
+export type MemoryBackfillPhase = "decisions" | "conversations" | "posts";
+
+export interface MemoryBackfillCursor {
+  readonly at: string;
+  readonly id: string;
+}
+
+export interface MemoryBackfillProgress {
+  readonly added: number;
+  readonly conversations: number;
+  readonly decisions: number;
+  readonly droppedInvalid: number;
+  readonly failed: number;
+  readonly posts: number;
+  readonly skippedDuplicate: number;
+  readonly startedAtMs: number;
+  readonly superseded: number;
+}
+
+export interface ScheduleBackfillOptions {
+  readonly cursor?: MemoryBackfillCursor | null;
+  readonly delayMs?: number;
+  readonly includePosts: boolean;
+  readonly organizationId: string;
+  readonly phase?: MemoryBackfillPhase;
+  readonly progress?: MemoryBackfillProgress;
+  readonly runId: string;
+  readonly tokensSpent?: number;
+}
+
+export interface MemoryBackfillKeyOptions {
+  readonly cursor: MemoryBackfillCursor | null;
+  readonly organizationId: string;
+  readonly phase: MemoryBackfillPhase;
+  readonly runId: string;
+}
+
+export const memoryBackfillKey = ({
+  cursor,
+  organizationId,
+  phase,
+  runId,
+}: MemoryBackfillKeyOptions) =>
+  `backfill-agent-memory-${organizationId}-${runId}-${phase}${cursor === null ? "" : `-${cursor.id}`}`;
+
+export interface MemorySchedulingService {
+  readonly scheduleConversationExtraction: (
+    options: ScheduleConversationExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly rescheduleConversationExtraction: (
+    options: RescheduleConversationExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleProfileRefresh: (
+    options: ScheduleProfileRefreshOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleDecisionMirror: (
+    options: ScheduleDecisionMirrorOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly schedulePostExtraction: (
+    options: SchedulePostExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleBackfill: (
+    options: ScheduleBackfillOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleMemoryReinforcement: (
+    options: ScheduleMemoryReinforcementOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+}
+
+export class MemoryScheduling extends Context.Tag("@reintersect/background-jobs/MemoryScheduling")<
+  MemoryScheduling,
+  MemorySchedulingService
+>() {}

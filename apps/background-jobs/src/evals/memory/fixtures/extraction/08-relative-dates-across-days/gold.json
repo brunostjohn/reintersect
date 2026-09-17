@@ -1,0 +1,85 @@
+{
+  "memories": [
+    {
+      "id": "streaming-rewrite-shipped",
+      "text": "Reintersect's streaming rewrite shipped on 23 August 2026.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "streaming-rewrite-shipped-2",
+      "text": "Reintersect's old streaming transport is gone for good after 23 August 2026.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "bruno-support-rotation",
+      "text": "Bruno St John is on support rotation for two weeks from 7 September 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "zero-migration-freeze",
+      "text": "The Zero migration freeze lifts on 27 September 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Zero",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "zero-migration-freeze-2",
+      "text": "No schema change is planned before the Zero migration freeze lifts on 27 September 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Zero",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

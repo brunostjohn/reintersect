@@ -1,0 +1,59 @@
+{
+  "memories": [
+    {
+      "id": "devin-out",
+      "text": "Devin Alvarez is out until 3 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "priya-covers",
+      "text": "Priya Natarajan covers billing on-call until 3 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "cutover-review",
+      "text": "The Railway cutover review is on 5 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Railway",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    }
+  ],
+  "relations": []
+}

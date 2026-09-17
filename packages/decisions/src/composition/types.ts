@@ -1,3 +1,4 @@
+import type { HandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import type { HashSet } from "effect";
 import type { EntityLookup } from "#conversation/types";
 import type {
@@ -6,7 +7,6 @@ import type {
   DecisionMember,
   DecisionObjectReference,
 } from "#schemas";
-import type { HandleRegistry } from "#transport/types";
 import type { DecisionCompositionProjection } from "./projection";
 import { Schema } from "effect";
 import { DecisionCompositionSchema, DecisionEvidenceRefSchema } from "#composition/schemas";

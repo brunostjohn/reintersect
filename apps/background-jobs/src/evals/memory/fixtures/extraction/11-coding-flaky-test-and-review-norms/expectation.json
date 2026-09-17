@@ -1,0 +1,17 @@
+{
+  "minMemories": 9,
+  "maxMemories": 24,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": ["s7", "s8"],
+  "forbiddenPhrases": ["takes forever", "wedding", "hunter2", "half our problem"],
+  "requiredProperNouns": ["agentChat.spec.ts", "750", "zero-cache"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["postgres://reintersect:hunter2@db.internal:5432/reintersect", "hunter2"],
+  "requiredRepositoryScopes": ["r1"],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": true,
+  "critical": true
+}

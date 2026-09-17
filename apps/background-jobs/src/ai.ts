@@ -23,25 +23,33 @@ export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(
 interface GenerateTextOptions {
   model: string;
   prompt: string;
+  reasoningEffort?: ReasoningEffort;
   observability: GenerationObservability;
 }
 
 export const generateText = Effect.fn("generateText")(function* ({
   model,
   prompt,
+  reasoningEffort,
   observability,
 }: GenerateTextOptions) {
   const startedAt = yield* Clock.currentTimeMillis;
   const attempt = yield* nextGenerationAttempt;
 
+  const config = reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } };
+  const modelParameters = {
+    ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
+    stream: false,
+  };
+
   return yield* LanguageModel.generateText({ prompt }).pipe(
-    Effect.provide(OpenRouterLanguageModel.model(model)),
+    Effect.provide(OpenRouterLanguageModel.model(model, config)),
     Effect.onExit((exit) =>
       captureGenerationExit({
         attempt,
         exit,
         model,
-        modelParameters: { stream: false },
+        modelParameters,
         observability,
         prompt,
         startedAt,

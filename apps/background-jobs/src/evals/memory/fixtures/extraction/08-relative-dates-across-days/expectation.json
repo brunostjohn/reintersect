@@ -1,0 +1,22 @@
+{
+  "minMemories": 5,
+  "maxMemories": 15,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["yesterday", "next Monday", "in 18 days from now"],
+  "requiredProperNouns": [
+    "23 August 2026",
+    "7 September 2026",
+    "27 September 2026",
+    "streaming rewrite"
+  ],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

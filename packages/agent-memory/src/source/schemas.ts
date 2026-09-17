@@ -1,0 +1,164 @@
+import { Schema } from "effect";
+import {
+  MemoryDateSchema,
+  MemoryEvidenceTargetSchema,
+  MemoryHandleSchema,
+  MemoryIdentifierSchema,
+  MemoryMessageRoleSchema,
+  MemoryRepositoryOriginSchema,
+  MemorySourceKindLiteral,
+  MemoryTimestampSchema,
+} from "#extraction/literalSchemas";
+import { MemoryKindSchema } from "#schema/kind";
+import { MemoryStatusSchema } from "#schema/memory";
+
+const ProfileSchema = Schema.NullOr(Schema.String);
+const DisplayNameSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200));
+const MessageTextSchema = Schema.String;
+
+export const MemoryScopeHandleSchema = Schema.Union(
+  Schema.Struct({ kind: Schema.Literal("member"), memberHandle: MemoryHandleSchema }),
+  Schema.Struct({ kind: Schema.Literal("circle"), circleHandle: MemoryHandleSchema }),
+  Schema.Struct({ kind: Schema.Literal("repository"), repositoryHandle: MemoryHandleSchema }),
+  Schema.Struct({ kind: Schema.Literal("workspace") }),
+);
+
+export const MemorySourceModeSchema = Schema.Struct({
+  personalExtraction: Schema.Boolean,
+  sourceKind: MemorySourceKindLiteral,
+});
+
+export const MemoryWorkspaceSourceSchema = Schema.Struct({
+  name: DisplayNameSchema,
+  profile: ProfileSchema,
+});
+
+export const MemoryPersonSourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  name: DisplayNameSchema,
+  isOwner: Schema.Boolean,
+});
+
+export const MemoryPersonProfileSourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  profile: Schema.String,
+});
+
+export const MemoryCircleSourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  name: DisplayNameSchema,
+  isPrimary: Schema.Boolean,
+  profile: ProfileSchema,
+});
+
+export const MemoryRepositorySourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  label: DisplayNameSchema,
+  defaultBranch: Schema.NullOr(Schema.String),
+  origin: MemoryRepositoryOriginSchema,
+  profile: ProfileSchema,
+});
+
+export const MemoryExistingMemorySourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  text: Schema.String,
+  kind: MemoryKindSchema,
+  scope: MemoryScopeHandleSchema,
+  status: MemoryStatusSchema,
+  recordedOn: MemoryTimestampSchema,
+});
+
+export const MemoryPriorMessageSourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  from: Schema.NullOr(MemoryHandleSchema),
+  role: MemoryMessageRoleSchema,
+  observedOn: MemoryTimestampSchema,
+  text: MessageTextSchema,
+});
+
+export const MemoryNewMessageSourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  from: Schema.NullOr(MemoryHandleSchema),
+  role: MemoryMessageRoleSchema,
+  observedOn: MemoryTimestampSchema,
+  context: Schema.Boolean,
+  evidenceFor: Schema.NullOr(MemoryEvidenceTargetSchema),
+  repositoryHandle: Schema.NullOr(MemoryHandleSchema),
+  text: MessageTextSchema,
+  servingRequestOf: Schema.NullOr(MemoryHandleSchema),
+});
+
+export const MemoryMemberIdentitySchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  memberId: MemoryIdentifierSchema,
+});
+
+export const MemoryCircleIdentitySchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  teamId: MemoryIdentifierSchema,
+});
+
+export const MemoryRepositoryIdentitySchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  repositoryId: MemoryIdentifierSchema,
+});
+
+export const MemoryMemoryIdentitySchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  memoryId: MemoryIdentifierSchema,
+});
+
+const messageIdentityFields = {
+  handle: MemoryHandleSchema,
+  authorMemberId: Schema.NullOr(MemoryIdentifierSchema),
+};
+
+export const MemoryMessageIdentitySchema = Schema.Union(
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("agentConversation"),
+    conversationId: MemoryIdentifierSchema,
+    messageId: Schema.NullOr(MemoryIdentifierSchema),
+    eventId: Schema.NullOr(MemoryIdentifierSchema),
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("codingCommand"),
+    conversationId: MemoryIdentifierSchema,
+    codingCommandId: MemoryIdentifierSchema,
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("post"),
+    postId: MemoryIdentifierSchema,
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("reply"),
+    postId: MemoryIdentifierSchema,
+    replyId: MemoryIdentifierSchema,
+  }),
+);
+
+export const MemoryExtractionIdentitiesSchema = Schema.Struct({
+  organizationId: MemoryIdentifierSchema,
+  members: Schema.Array(MemoryMemberIdentitySchema),
+  circleIds: Schema.Array(MemoryCircleIdentitySchema),
+  repositoryIds: Schema.Array(MemoryRepositoryIdentitySchema),
+  memoryIds: Schema.Array(MemoryMemoryIdentitySchema),
+  messageIds: Schema.Array(MemoryMessageIdentitySchema),
+});
+
+export const MemoryExtractionSourceSchema = Schema.Struct({
+  mode: MemorySourceModeSchema,
+  currentDate: MemoryDateSchema,
+  workspace: MemoryWorkspaceSourceSchema,
+  people: Schema.Array(MemoryPersonSourceSchema),
+  peopleProfiles: Schema.Array(MemoryPersonProfileSourceSchema),
+  circles: Schema.Array(MemoryCircleSourceSchema),
+  repositories: Schema.Array(MemoryRepositorySourceSchema),
+  existingMemories: Schema.Array(MemoryExistingMemorySourceSchema),
+  priorMessages: Schema.Array(MemoryPriorMessageSourceSchema),
+  newMessages: Schema.Array(MemoryNewMessageSourceSchema),
+  identities: MemoryExtractionIdentitiesSchema,
+}).annotations({ identifier: "MemoryExtractionSource" });

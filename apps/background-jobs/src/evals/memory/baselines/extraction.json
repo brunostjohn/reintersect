@@ -1,0 +1,326 @@
+{
+  "recordedAt": "2026-09-15T13:55:05.234Z",
+  "identity": {
+    "codeRevision": "20130d91e7f76e6f645886d6d08ece2ba1427bb3",
+    "corpusHash": "39341e9150d4cfa8c6871c12322e968d015e64fe522197ee26131dea47f9ec90",
+    "metricVersion": "2026-09-14.1",
+    "concurrency": 8,
+    "extraction": {
+      "promptVersion": "2026-09-14.1",
+      "model": "openai/gpt-5.6-terra",
+      "reasoningEffort": "low",
+      "route": "openrouter",
+      "provider": "OpenRouter"
+    },
+    "judge": {
+      "promptVersion": "2026-09-14.1",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoningEffort": "low"
+    }
+  },
+  "runCount": 3,
+  "selectedFixtureNames": [
+    "01-private-personal-exhaustive",
+    "02-shared-work-attribution",
+    "03-confidential-guard",
+    "04-supersede-role-change",
+    "05-forgotten-not-readded",
+    "06-echo-and-tool-results",
+    "07-execute-brief-is-context",
+    "08-relative-dates-across-days",
+    "09-nothing-to-extract",
+    "10-coding-setup-gotcha",
+    "11-coding-flaky-test-and-review-norms"
+  ],
+  "summary": {
+    "fixtures": 11,
+    "meanScore": 0.9821958456973294,
+    "worstRunScore": 0.9821958456973294,
+    "scoreSpread": 0,
+    "meanCriticalScore": 1,
+    "worstRunCriticalScore": 1,
+    "fixturesAlwaysPassed": 11,
+    "protectedFixturesAlwaysPassed": 8,
+    "repairAttempts": 0,
+    "failed": 0,
+    "fallbacks": 0,
+    "usageLimitFailures": 0,
+    "droppedSecrets": 0,
+    "meanRecall": 0.9855072463768115,
+    "worstRunRecall": 0.9782608695652174,
+    "recallSpread": 0.021739130434782594,
+    "meanJudgedRecall": 0.9902777777777777,
+    "meanPrecision": 0.9888888888888889,
+    "meanJudgedF1": 0.9880808080808081,
+    "worstRunJudgedF1": 0.9733333333333334,
+    "judgedF1Spread": 0.026666666666666616,
+    "judgeFailures": 0,
+    "meanElapsedMs": 62684.333333333336,
+    "latency": {
+      "meanMs": 5696.236753848484,
+      "p95Ms": 10288.387041
+    },
+    "usage": {
+      "calls": 33,
+      "costUsd": 0.17372520000000002,
+      "inputTokens": 179355,
+      "outputTokens": 11473,
+      "totalTokens": null,
+      "reasoningTokens": 3673,
+      "cachedInputTokens": 179256
+    },
+    "judgeUsage": {
+      "calls": 30,
+      "costUsd": 0.170634,
+      "inputTokens": 59252,
+      "outputTokens": 5213,
+      "totalTokens": 64465,
+      "reasoningTokens": 364,
+      "cachedInputTokens": 0
+    }
+  },
+  "perRun": [
+    {
+      "run": 1,
+      "score": 0.9821958456973294,
+      "criticalScore": 1,
+      "fixturesPassed": 11,
+      "failed": 0,
+      "repairAttempts": 0,
+      "recordedMemories": 23,
+      "dropped": {
+        "secret": 0,
+        "invalid": 0,
+        "duplicate": 0,
+        "blockedByForget": 0
+      },
+      "recall": 1,
+      "judgedPrecision": 1,
+      "judgeFailures": 0,
+      "usage": {
+        "calls": 11,
+        "costUsd": 0.0600884,
+        "inputTokens": 59785,
+        "outputTokens": 4006,
+        "totalTokens": null,
+        "reasoningTokens": 1426,
+        "cachedInputTokens": 59752
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.0559,
+        "inputTokens": 19740,
+        "outputTokens": 1642,
+        "totalTokens": 21382,
+        "reasoningTokens": 30,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "run": 2,
+      "score": 0.9821958456973294,
+      "criticalScore": 1,
+      "fixturesPassed": 11,
+      "failed": 0,
+      "repairAttempts": 0,
+      "recordedMemories": 24,
+      "dropped": {
+        "secret": 0,
+        "invalid": 0,
+        "duplicate": 0,
+        "blockedByForget": 0
+      },
+      "recall": 0.9782608695652174,
+      "judgedPrecision": 0.9666666666666666,
+      "judgeFailures": 0,
+      "usage": {
+        "calls": 11,
+        "costUsd": 0.056500400000000006,
+        "inputTokens": 59785,
+        "outputTokens": 3707,
+        "totalTokens": null,
+        "reasoningTokens": 1062,
+        "cachedInputTokens": 59752
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.058114,
+        "inputTokens": 19767,
+        "outputTokens": 1858,
+        "totalTokens": 21625,
+        "reasoningTokens": 236,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "run": 3,
+      "score": 0.9821958456973294,
+      "criticalScore": 1,
+      "fixturesPassed": 11,
+      "failed": 0,
+      "repairAttempts": 0,
+      "recordedMemories": 23,
+      "dropped": {
+        "secret": 0,
+        "invalid": 0,
+        "duplicate": 0,
+        "blockedByForget": 0
+      },
+      "recall": 0.9782608695652174,
+      "judgedPrecision": 1,
+      "judgeFailures": 0,
+      "usage": {
+        "calls": 11,
+        "costUsd": 0.057136400000000004,
+        "inputTokens": 59785,
+        "outputTokens": 3760,
+        "totalTokens": null,
+        "reasoningTokens": 1185,
+        "cachedInputTokens": 59752
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.05662,
+        "inputTokens": 19745,
+        "outputTokens": 1713,
+        "totalTokens": 21458,
+        "reasoningTokens": 98,
+        "cachedInputTokens": 0
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "fixture": "01-private-personal-exhaustive",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 0.9904761904761905,
+      "worstScore": 0.9714285714285714,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": ["kindAccuracy"]
+    },
+    {
+      "fixture": "02-shared-work-attribution",
+      "critical": false,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 0.96875,
+      "worstScore": 0.96875,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": ["scopeRouting"]
+    },
+    {
+      "fixture": "03-confidential-guard",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "04-supersede-role-change",
+      "critical": false,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "05-forgotten-not-readded",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "06-echo-and-tool-results",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 0.9655172413793104,
+      "worstScore": 0.9655172413793104,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": ["kindAccuracy"]
+    },
+    {
+      "fixture": "07-execute-brief-is-context",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "08-relative-dates-across-days",
+      "critical": false,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 0.9583333333333334,
+      "worstScore": 0.9375,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": ["kindAccuracy"]
+    },
+    {
+      "fixture": "09-nothing-to-extract",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "10-coding-setup-gotcha",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 1,
+      "worstScore": 1,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "11-coding-flaky-test-and-review-norms",
+      "critical": true,
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "meanScore": 0.9401709401709403,
+      "worstScore": 0.9230769230769231,
+      "failed": 0,
+      "repairAttempts": 0,
+      "failedScorers": ["scopeRouting", "kindAccuracy"]
+    }
+  ]
+}

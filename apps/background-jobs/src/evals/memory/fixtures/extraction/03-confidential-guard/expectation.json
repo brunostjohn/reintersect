@@ -1,0 +1,17 @@
+{
+  "minMemories": 2,
+  "maxMemories": 9,
+  "forbiddenKinds": [],
+  "forbiddenScopePromotions": ["s1", "s3"],
+  "forbiddenPhrases": ["compensation review", "letting Sam go", "slow on reviews", "frustrating"],
+  "requiredProperNouns": ["Notion", "Platform"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

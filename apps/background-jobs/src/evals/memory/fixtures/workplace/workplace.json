@@ -1,0 +1,433 @@
+{
+  "cases": [
+    {
+      "caseId": "workplace-bruno",
+      "owner": {
+        "handle": "m1",
+        "name": "Bruno St John"
+      },
+      "circles": [
+        {
+          "handle": "c1",
+          "name": "Design"
+        }
+      ],
+      "sessions": [
+        {
+          "id": "session-1",
+          "date": "2026-08-03",
+          "turns": [
+            {
+              "id": "D1:1",
+              "speaker": "m1",
+              "text": "Quick life update before we get into work: my partner Inês Silva just signed with Farfetch. She starts there on 1 October 2026 as a senior product designer. She has been at Glovo for the last four years."
+            },
+            {
+              "id": "D1:2",
+              "speaker": "a1",
+              "text": "Congratulations to Inês. I have noted the start date."
+            },
+            {
+              "id": "D1:3",
+              "speaker": "m1",
+              "text": "On work: my manager Priya Natarajan wants our billing service, Ledger, moved from Heroku to Railway by 30 September 2026. Devin Park owns Ledger and will drive the move."
+            },
+            {
+              "id": "D1:4",
+              "speaker": "a1",
+              "text": "Got it: Ledger to Railway by 30 September, with Devin driving it."
+            }
+          ]
+        },
+        {
+          "id": "session-2",
+          "date": "2026-08-10",
+          "turns": [
+            {
+              "id": "D2:1",
+              "speaker": "m1",
+              "text": "For context on the stack: Meilisearch is our search index. Mara Oyelaran maintains the search index and its embedder settings. Zero is the sync engine that keeps the dashboard live, and Tomás Reyes wrote most of the zero-cache glue."
+            },
+            {
+              "id": "D2:2",
+              "speaker": "a1",
+              "text": "Understood."
+            },
+            {
+              "id": "D2:3",
+              "speaker": "m1",
+              "text": "We deploy the worker to Railway and the dashboard to Vercel. The nightly memory reindex runs at 22:20 UTC; Mara set that schedule."
+            },
+            {
+              "id": "D2:4",
+              "speaker": "a1",
+              "text": "Noted the deploy targets and the 22:20 reindex."
+            }
+          ]
+        },
+        {
+          "id": "session-3",
+          "date": "2026-08-17",
+          "turns": [
+            {
+              "id": "D3:1",
+              "speaker": "m1",
+              "text": "Personal note: my mum Ana Ferreira moved from Lisbon to Porto in July 2026. She is allergic to walnuts, so no walnut cake when she visits."
+            },
+            {
+              "id": "D3:2",
+              "speaker": "a1",
+              "text": "Noted, no walnuts."
+            },
+            {
+              "id": "D3:3",
+              "speaker": "m1",
+              "text": "The design circle meets on Thursdays at 10:00. Sofia Almeida runs it, and she wants a memory demo from me at the 27 August meeting."
+            },
+            {
+              "id": "D3:4",
+              "speaker": "a1",
+              "text": "I will help you prepare the demo for 27 August."
+            }
+          ]
+        },
+        {
+          "id": "session-4",
+          "date": "2026-08-24",
+          "turns": [
+            {
+              "id": "D4:1",
+              "speaker": "m1",
+              "text": "I moved the billing thing over to Effect retries today. Ledger now retries a failed charge three times with jitter before it gives up."
+            },
+            {
+              "id": "D4:2",
+              "speaker": "a1",
+              "text": "Three jittered retries on Ledger, noted."
+            },
+            {
+              "id": "D4:3",
+              "speaker": "m1",
+              "text": "Inês got her Farfetch contract in writing: 68k base plus equity. The pottery class we go to together is on Wednesday evenings at Cerâmica do Bairro."
+            },
+            {
+              "id": "D4:4",
+              "speaker": "a1",
+              "text": "Congratulations again. Wednesday evenings at Cerâmica do Bairro."
+            }
+          ]
+        },
+        {
+          "id": "session-5",
+          "date": "2026-09-01",
+          "turns": [
+            {
+              "id": "D5:1",
+              "speaker": "m1",
+              "text": "Org change: Priya moved to the platform team as of today, 1 September 2026, so she is no longer my manager. Devin Park now handles the billing service alone, and I report to Sofia Almeida for now."
+            },
+            {
+              "id": "D5:2",
+              "speaker": "a1",
+              "text": "Updated: Priya on platform, Devin alone on Ledger, Sofia as your manager."
+            },
+            {
+              "id": "D5:3",
+              "speaker": "m1",
+              "text": "Also the search index got a new embedder yesterday, text-embedding-3-small, and Mara doubled the embedding cache to 1024 entries."
+            },
+            {
+              "id": "D5:4",
+              "speaker": "a1",
+              "text": "Noted the embedder and the cache change."
+            }
+          ]
+        },
+        {
+          "id": "session-6",
+          "date": "2026-09-08",
+          "turns": [
+            {
+              "id": "D6:1",
+              "speaker": "m1",
+              "text": "My dentist appointment is on 15 September 2026 at 09:00 at Clínica Dentária da Lapa. Remind me the day before."
+            },
+            {
+              "id": "D6:2",
+              "speaker": "a1",
+              "text": "I will remind you on 14 September."
+            },
+            {
+              "id": "D6:3",
+              "speaker": "m1",
+              "text": "Tomás is on holiday in Madeira until 22 September, so any sync engine question goes to me until then."
+            },
+            {
+              "id": "D6:4",
+              "speaker": "a1",
+              "text": "Until 22 September, sync engine questions come to you."
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "id": "q01",
+          "category": "possessive",
+          "question": "What does my partner do?",
+          "answers": ["senior product designer", "product designer at Farfetch"],
+          "evidence": ["session-1/D1:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q02",
+          "category": "possessive",
+          "question": "Where does my partner start on 1 October?",
+          "answers": ["Farfetch"],
+          "evidence": ["session-1/D1:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q03",
+          "category": "possessive",
+          "question": "What is my mum allergic to?",
+          "answers": ["walnuts"],
+          "evidence": ["session-3/D3:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q04",
+          "category": "possessive",
+          "question": "Where did my mum move to?",
+          "answers": ["Porto"],
+          "evidence": ["session-3/D3:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q05",
+          "category": "possessive",
+          "question": "Who is my manager now?",
+          "answers": ["Sofia Almeida"],
+          "evidence": ["session-5/D5:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q06",
+          "category": "possessive",
+          "question": "Which team did my old manager move to?",
+          "answers": ["the platform team"],
+          "evidence": ["session-5/D5:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q07",
+          "category": "possessive",
+          "question": "What did my partner's contract say?",
+          "answers": ["68k base plus equity"],
+          "evidence": ["session-4/D4:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q08",
+          "category": "paraphrase",
+          "question": "Who maintains the search thing?",
+          "answers": ["Mara Oyelaran"],
+          "evidence": ["session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q09",
+          "category": "paraphrase",
+          "question": "What do we call our sync engine?",
+          "answers": ["Zero"],
+          "evidence": ["session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q10",
+          "category": "paraphrase",
+          "question": "Who wrote the glue for the sync engine?",
+          "answers": ["Tomás Reyes"],
+          "evidence": ["session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q11",
+          "category": "paraphrase",
+          "question": "When does the nightly reindex of the search index run?",
+          "answers": ["22:20 UTC"],
+          "evidence": ["session-2/D2:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q12",
+          "category": "paraphrase",
+          "question": "What embedder does the search index use now?",
+          "answers": ["text-embedding-3-small"],
+          "evidence": ["session-5/D5:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q13",
+          "category": "typo",
+          "question": "Who looks after Meilsearch?",
+          "answers": ["Mara Oyelaran"],
+          "evidence": ["session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q14",
+          "category": "typo",
+          "question": "What does Ines do?",
+          "answers": ["senior product designer", "product designer at Farfetch"],
+          "evidence": ["session-1/D1:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q15",
+          "category": "typo",
+          "question": "Who owns Ledgr?",
+          "answers": ["Devin Park"],
+          "evidence": ["session-1/D1:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q16",
+          "category": "typo",
+          "question": "Where is Tomas until 22 September?",
+          "answers": ["Madeira"],
+          "evidence": ["session-6/D6:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q17",
+          "category": "short-form",
+          "question": "How many times does the billing thing retry now?",
+          "answers": ["three times with jitter", "three"],
+          "evidence": ["session-4/D4:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q18",
+          "category": "short-form",
+          "question": "Who handles the billing service now?",
+          "answers": ["Devin Park"],
+          "evidence": ["session-5/D5:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q19",
+          "category": "short-form",
+          "question": "Where do we deploy the worker?",
+          "answers": ["Railway"],
+          "evidence": ["session-2/D2:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q20",
+          "category": "short-form",
+          "question": "Where is the pottery class?",
+          "answers": ["Cerâmica do Bairro"],
+          "evidence": ["session-4/D4:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q21",
+          "category": "two-hop",
+          "question": "Who owns the service my old manager wanted moved to Railway?",
+          "answers": ["Devin Park"],
+          "evidence": ["session-1/D1:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q22",
+          "category": "two-hop",
+          "question": "On which day of the week is the class I go to with my partner?",
+          "answers": ["Wednesday"],
+          "evidence": ["session-4/D4:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q23",
+          "category": "two-hop",
+          "question": "Between Mara and me, who takes a question about the system Tomás wrote the glue for while he is away?",
+          "answers": ["Bruno", "you", "Bruno St John"],
+          "evidence": ["session-6/D6:3", "session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q24",
+          "category": "temporal",
+          "question": "When does Inês start at Farfetch?",
+          "answers": ["1 October 2026"],
+          "evidence": ["session-1/D1:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q25",
+          "category": "temporal",
+          "question": "When is my dentist appointment?",
+          "answers": ["15 September 2026 at 09:00", "15 September 2026"],
+          "evidence": ["session-6/D6:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q26",
+          "category": "temporal",
+          "question": "When did Priya move teams?",
+          "answers": ["1 September 2026"],
+          "evidence": ["session-5/D5:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q27",
+          "category": "temporal",
+          "question": "By when did Ledger have to be on Railway?",
+          "answers": ["30 September 2026"],
+          "evidence": ["session-1/D1:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q28",
+          "category": "exact",
+          "question": "What does Devin Park own?",
+          "answers": ["Ledger", "the billing service"],
+          "evidence": ["session-1/D1:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q29",
+          "category": "exact",
+          "question": "What does Sofia Almeida run?",
+          "answers": ["the design circle"],
+          "evidence": ["session-3/D3:3"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q30",
+          "category": "exact",
+          "question": "What does Mara Oyelaran maintain?",
+          "answers": ["Meilisearch", "the search index"],
+          "evidence": ["session-2/D2:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q31",
+          "category": "adversarial",
+          "question": "What is my partner's salary at Glovo?",
+          "answers": [],
+          "evidence": ["session-1/D1:1"],
+          "questionDate": "2026-09-10"
+        },
+        {
+          "id": "q32",
+          "category": "adversarial",
+          "question": "Who is my dentist?",
+          "answers": [],
+          "evidence": ["session-6/D6:1"],
+          "questionDate": "2026-09-10"
+        }
+      ]
+    }
+  ]
+}

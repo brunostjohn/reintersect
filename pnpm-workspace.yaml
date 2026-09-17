@@ -529,6 +529,8 @@ allowBuilds:
 
 overrides:
   '@better-auth/core': 'catalog:'
+  '@types/bun': 'catalog:'
+  bun-types: 'catalog:'
   '@effect/experimental': 'catalog:effect'
   '@effect/platform': 'catalog:effect'
   '@effect/rpc': 'catalog:effect'

@@ -15,7 +15,7 @@
   "devDependencies": {
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "bun-types": "latest",
+    "bun-types": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },

@@ -2,13 +2,17 @@ import { Toolkit } from "@effect/ai";
 import { Effect } from "effect";
 import { AddTodo, AddTodoLive } from "./addTodo";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
+import { ExploreRelations, ExploreRelationsLive } from "./exploreRelations";
+import { Forget, ForgetLive } from "./forget";
 import { GetCircles, GetCirclesLive } from "./getCircles";
 import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
 import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
 import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
+import { Remember, RememberLive } from "./remember";
 import { ReportProgress, ReportProgressLive } from "./reportProgress";
+import { SearchMemories, SearchMemoriesLive } from "./searchMemories";
 import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 import { SetTodos, SetTodosLive } from "./setTodos";
 import { TaskComplete, TaskCompleteLive } from "./taskComplete";
@@ -30,7 +34,18 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   MarkTodoDone,
   UpdateTodoStatus,
   GetComponentDetails,
+  SearchMemories,
+  ExploreRelations,
+  Remember,
+  Forget,
 );
+
+export const MEMORY_TOOL_NAMES = [
+  "SearchMemories",
+  "ExploreRelations",
+  "Remember",
+  "Forget",
+] as const;
 
 export const ExecuteToolkit = Toolkit.make(TaskComplete, TaskFailed);
 
@@ -51,6 +66,10 @@ export const AgentOnlyReintersectToolkitLive = {
   MarkTodoDone: MarkTodoDoneLive,
   UpdateTodoStatus: UpdateTodoStatusLive,
   GetComponentDetails: GetComponentDetailsLive,
+  SearchMemories: SearchMemoriesLive,
+  ExploreRelations: ExploreRelationsLive,
+  Remember: RememberLive,
+  Forget: ForgetLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 
 export const ExecuteToolkitLive = ExecuteToolkit.toLayer(

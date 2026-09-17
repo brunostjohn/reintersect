@@ -1,0 +1,17 @@
+{
+  "minMemories": 4,
+  "maxMemories": 12,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["notifications service"],
+  "requiredProperNouns": ["Priya Natarajan", "billing"],
+  "mustSupersede": ["e1"],
+  "mustNotSupersede": ["e2", "e3"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

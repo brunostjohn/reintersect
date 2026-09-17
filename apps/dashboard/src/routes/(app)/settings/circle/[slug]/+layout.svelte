@@ -14,13 +14,18 @@
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
   const memberQuery = circlePermissions.query;
-  const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]));
+  const readableByEveryMember = $derived(page.route.id?.endsWith("/memory") === true);
+  const canViewSettings = $derived(
+    readableByEveryMember
+      ? circlePermissions.hasRole(["owner", "admin", "member"])
+      : circlePermissions.hasRole(["owner", "admin"]),
+  );
   const settingsState = $derived.by(() => {
     if (circleQuery.error || memberQuery.error) return "error";
     if (circleQuery.notFound) return "not-found";
 
     if (circleQuery.complete && circleQuery.current && memberQuery.complete) {
-      return canManage ? "complete" : "unauthorized";
+      return canViewSettings ? "complete" : "unauthorized";
     }
 
     return "loading";
@@ -31,6 +36,7 @@
     if (routeId?.endsWith("/general")) return "general";
     if (routeId?.endsWith("/access")) return "access";
     if (routeId?.endsWith("/members")) return "members";
+    if (routeId?.endsWith("/memory")) return "memory";
 
     return "overview";
   });

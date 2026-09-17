@@ -1,0 +1,41 @@
+{
+  "memories": [
+    {
+      "id": "incident-review-doc",
+      "text": "The incident review doc lives in the Platform circle's pinned conversation in Reintersect.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Platform",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "incident-review-doc-2",
+      "text": "The incident review doc is not in Notion.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Notion",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}
