@@ -116,6 +116,42 @@ describe("circles.byId", () => {
 
 describe("circles.myCircles", () => {
   it.effect(
+    "keeps activity visible when its historical resolver is deactivated",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const activityId = deterministicUlid(Date.UTC(2032, 0, 1), "former-resolver");
+        yield* db.member.update({ where: { id: FABIA_MEMBER_ID }, data: { deactivated: true } });
+        yield* db.teamMessageBoardActivity.create({
+          data: {
+            id: activityId,
+            createdAt: new Date("2032-01-01T00:00:00.000Z"),
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            actorMemberId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const circles = yield* runZQL(
+          circleQueries.myCircles.fn({ args: undefined, ctx: brunoContext }),
+        );
+        const outside = yield* runZQL(
+          circleQueries.unseenActivityOutsidePost.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, excludedPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(
+          circles.find(({ teamId }) => teamId === ALL_HANDS_TEAM_ID)?.team?.messageBoardActivity
+            ?.id,
+        ).toBe(activityId);
+        expect(outside?.id).toBe(activityId);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "relates only the latest activity from another member",
     () =>
       Effect.gen(function* () {

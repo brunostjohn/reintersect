@@ -559,6 +559,7 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
     decision_run_id: string;
     decision_id?: string;
+    post_event_id?: string;
     latency_ms: number;
     delivery_incomplete: boolean;
     participant_count: number;

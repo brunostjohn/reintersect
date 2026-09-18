@@ -74,6 +74,35 @@ Run creation is guarded at the other end. The shared `decide` mutator locks the 
 
 `TeamMessageBoardPostDecision` records are immutable revisions. `currentDecisionId` and `latestDecisionRunId` are unique database-backed pointer relations, while `decisions` and `decisionRuns` remain the full history. Zero and search reads follow the pointers rather than guessing from history order. History rows own their database foreign keys back to the post so deleting a post still cascades through its runs and decisions.
 
+### Resolution history and activity
+
+A successfully saved decision records a `postResolved` conversation event and post activity in
+the publication transaction. This advances activity sorting and circle activity; a failed or
+superseded attempt does not. Updating a decision creates another historical event. Removing the
+current decision preserves previous decisions and their timeline events.
+
+The existing `decision_published` analytics outcome includes `post_event_id` for correlation.
+New publications choose their creation timestamp after acquiring the locks and advance it past
+the existing circle activity and top-level post-event timestamps when necessary. Historical
+backfill timestamps remain unchanged. The publication transaction locks Team then Post and checks
+`latestDecisionRunId` before creating the decision. The Post lock remains held through commit, so
+another resolve or removal cannot change that pointer between the check and publication.
+
+After deploying the schema and worker, backfill retained decisions at their original timestamps.
+The default invocation reports missing events without writing:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:post-resolutions
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:post-resolutions --apply
+```
+
+These commands target the managed local stack. For a deployed database, run the same package
+script in the approved environment with its database configuration. The backfill uses bounded
+pages and one transaction per decision, rechecks the row under team/post locks, and is safe to
+rerun. It inserts missing events and activity, increments only newly inserted event counts, and
+never regresses a newer feed or circle activity head. It leaves read markers and notification
+delivery untouched. Deactivated resolvers retain their member identity. A retained decision with no resolver still gets a timeline event, but does not create actorless unread activity or advance activity heads.
+
 ### Resolution closeout sources
 
 An optional resolution note remains a Tiptap document on

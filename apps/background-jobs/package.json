@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "ai:devtools": "devtools",
+    "db:backfill:post-resolutions": "bun run src/backfills/postResolutionEventsCli.ts",
     "build": "bun run build.ts",
     "evals": "bun run src/evals/evalCli.ts",
     "format": "biome format --write .",

@@ -185,6 +185,22 @@ which conflicts with the `FOR KEY SHARE` locks every unrelated insert referencin
 takes for its foreign-key checks. The deployment ordering lives in
 `/operations/release-runbook`.
 
+`TeamMessageBoardPostEvent.postResolved` links to one immutable decision through the unique
+nullable `decisionId` relation. Its event ID is the deterministic ULID of the decision's creation
+time and `post-resolved:<decisionId>`, shared with its `TeamMessageBoardActivity` row. Resolution
+publication writes these rows and advances the feed and circle activity heads in the same
+transaction as `currentDecisionId`. The worker and resolution backfill acquire the team lock
+before the post lock, exactly as Zero's `findLockedAccessiblePostWithTeam` does for reply creation.
+Mention participants also lock teams before posts. The worker regression test compares its SQL lock sequence with that Zero
+helper. Replays do not increment `eventCount` again or recreate compacted activity.
+Activity actor references remain required: member removal deactivates the retained member row.
+A historical decision without a resolver still receives its timeline event and increments
+`eventCount`, but creates no activity row and does not advance activity heads.
+
+The resolution-specific backfill lives in the background-jobs package. See
+[resolution history](/packages/decisions#resolution-history-and-activity) for its dry-run and
+apply commands. It preserves read markers and does not replay notifications.
+
 Keep browser-compatible Zero query and client helpers on `@reintersect/database/zero/internals`.
 Server-only query execution (`executePostgresQuery` and `ZQLDatabase`) belongs to
 `@reintersect/database/zero/server`; re-exporting it from the client internals entrypoint pulls

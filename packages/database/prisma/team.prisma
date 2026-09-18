@@ -118,6 +118,7 @@ model TeamMessageBoardPostDecision {
   resolvedById          String?
   resolvedBy            Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
   participants          TeamMessageBoardPostDecisionParticipant[]
+  event                 TeamMessageBoardPostEvent?
   agentMemoryProvenance AgentMemoryProvenance[]
   createdAt             DateTime                                  @default(now())
   updatedAt             DateTime                                  @default(now()) @updatedAt
@@ -252,6 +253,7 @@ model TeamMessageBoardPostComment {
 enum TeamMessageBoardPostEventKind {
   reply
   postMentioned
+  postResolved
 }
 
 model TeamMessageBoardPostEvent {
@@ -271,6 +273,8 @@ model TeamMessageBoardPostEvent {
   sourceComment   TeamMessageBoardPostComment?  @relation("PostEventSourceComment", fields: [sourceCommentId], references: [id], onDelete: SetNull)
   actorMemberId   String?
   actorMember     Member?                       @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
+  decisionId      String?                       @unique
+  decision        TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])

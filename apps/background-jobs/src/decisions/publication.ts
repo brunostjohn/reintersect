@@ -61,7 +61,9 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
         postId: true,
         createdAt: true,
         resultDecisionId: true,
-        decision: { select: { participants: { select: { role: true } } } },
+        decision: {
+          select: { participants: { select: { role: true } }, event: { select: { id: true } } },
+        },
         post: { select: { teamId: true } },
         requestedByMember: DECISION_RUN_REQUESTER_SELECT,
       },
@@ -74,6 +76,7 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
           post_id: run.postId,
           decision_run_id: decisionRunId,
           decision_id: run.resultDecisionId ?? undefined,
+          post_event_id: run.decision?.event?.id,
           latency_ms: now - run.createdAt.getTime(),
           delivery_incomplete: failureCode !== null,
           participant_count: run.decision?.participants.length ?? 0,

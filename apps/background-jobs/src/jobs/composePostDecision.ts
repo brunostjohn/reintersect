@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import {
   createProductionDecisionRenderContext,
   DecisionExtractionSchema,
@@ -14,6 +15,10 @@ import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { decisionSummaryText } from "#decisions/decisionText";
 import { captureDecisionRunEvent, withDecisionRunTraceContext } from "#decisions/observability";
 import { deliverPublishedDecision, publishCurrentDecisionRun } from "#decisions/publication";
+import {
+  lockResolutionPostInTransaction,
+  recordPostResolutionActivityInTransaction,
+} from "#decisions/resolutionActivity";
 import { failDecisionRun, loadActiveDecisionRun } from "#decisions/runState";
 import { createJob } from "#lib/jobs/index";
 
@@ -104,9 +109,20 @@ export const ComposePostDecision = createJob({
     });
     const published = yield* db.$transaction(
       Effect.gen(function* () {
+        yield* lockResolutionPostInTransaction(run.post.teamId, run.postId);
+
         const currentPost = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: run.postId },
-          select: { latestDecisionRunId: true },
+          select: {
+            latestDecisionRunId: true,
+            team: { select: { latestActivityId: true } },
+            events: {
+              where: { parentId: null },
+              orderBy: { sortPath: "desc" },
+              take: 1,
+              select: { id: true },
+            },
+          },
         });
         const now = yield* Clock.currentTimeMillis;
 
@@ -119,10 +135,17 @@ export const ComposePostDecision = createJob({
           return Option.none();
         }
 
+        const priorEventIds = Array.filterMap(
+          [currentPost.team.latestActivityId, currentPost.events[0]?.id],
+          (id) => Option.fromNullable(id).pipe(Option.filter(isUlid)),
+        );
+        const publicationTime = Math.max(
+          now,
+          ...Array.map(priorEventIds, (id) => decodeUlidTime(id) + 1),
+        );
         const existing = yield* db.teamMessageBoardPostDecision.findUnique({
           where: { sourceRunId: run.id },
         });
-        const created = existing === null;
         const decisionId = run.resultDecisionId ?? createId();
         const decision = yield* existing === null
           ? db.teamMessageBoardPostDecision.create({
@@ -134,26 +157,18 @@ export const ComposePostDecision = createJob({
                 document,
                 summaryText,
                 resolvedById: run.requestedByMemberId,
+                createdAt: new Date(publicationTime),
                 participants: { create: participants },
               },
             })
           : Effect.succeed(existing);
 
-        const fenced = yield* db.teamMessageBoardPost.updateMany({
-          where: { id: run.postId, latestDecisionRunId: run.id },
+        yield* db.teamMessageBoardPost.update({
+          where: { id: run.postId },
           data: { currentDecisionId: decision.id },
         });
-        if (fenced.count === 0) {
-          if (created) {
-            yield* db.teamMessageBoardPostDecision.delete({ where: { id: decision.id } });
-          }
-          yield* db.teamMessageBoardPostDecisionRun.update({
-            where: { id: run.id },
-            data: { status: "superseded", completedAt: new Date(now) },
-          });
-          yield* captureSuperseded;
-          return Option.none();
-        }
+
+        yield* recordPostResolutionActivityInTransaction({ decision, teamId: run.post.teamId });
 
         yield* db.teamMessageBoardPostDecisionRun.update({
           where: { id: run.id },
