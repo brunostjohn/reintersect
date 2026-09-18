@@ -131,8 +131,9 @@
     source: "dropdown",
     onOpenDialog: () => onExecute?.(),
   }));
+  const canDecide = $derived(decisionsFeatureFlag.flagValue || decisionState.decided);
   const hasConversationActions = $derived(
-    decisionsFeatureFlag.flagValue || (executeIntent.enabled && onExecute !== undefined),
+    canDecide || (executeIntent.enabled && onExecute !== undefined),
   );
 
   const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
@@ -191,11 +192,11 @@
 
   <DropdownContextMenu.Separator />
   {#if hasConversationActions}
-    {#if decisionsFeatureFlag.flagValue}
+    {#if canDecide}
       <DropdownContextMenu.Item
         closeOnSelect
         disabled={decisionState.pending}
-        deferSelectUntilClosed={onResolve !== undefined}
+        deferSelectUntilClosed={decisionState.decided || onResolve !== undefined}
         onSelect={handleDecideSelect}
       >
         <Gavel class="mr-2 size-4" />

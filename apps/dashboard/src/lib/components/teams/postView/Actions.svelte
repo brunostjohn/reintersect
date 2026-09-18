@@ -32,6 +32,9 @@
 
   const z = useZero();
   const decisions = usePostDecisionState();
+  const decisionLabel = $derived(
+    decisions.decided ? "Update decision" : "Resolve this conversation",
+  );
   const executeIntent = useExecuteIntent(() => ({
     postId: post.id,
     teamId: post.teamId,
@@ -105,7 +108,7 @@
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
-  {#if decisions.enabled && !decisions.decided}
+  {#if decisions.enabled}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
@@ -119,14 +122,14 @@
               "aspect-square rounded-full p-0 text-muted-foreground transition-colors hover:text-primary",
               variant === "floating" ? "size-11" : "size-10 md:size-auto md:p-2",
             )}
-            aria-label="Resolve this conversation"
+            aria-label={decisionLabel}
           >
             <Gavel class={variant === "floating" ? "!size-5" : "!size-5 md:!size-4"} />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-        <p>{decisions.pending ? "Working on it…" : "Resolve this conversation"}</p>
+        <p>{decisions.pending ? "Working on it…" : decisionLabel}</p>
         {#if !decisions.pending}
           <HoldToSkipHint />
         {/if}

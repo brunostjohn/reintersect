@@ -49,7 +49,7 @@ class PostDecisionState implements PostDecisionModel {
   }
 
   get enabled() {
-    return this.#decisionsFeatureFlag.flagValue;
+    return this.#decisionsFeatureFlag.flagValue || this.decided;
   }
 
   get decision() {

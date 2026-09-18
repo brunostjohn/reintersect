@@ -144,6 +144,11 @@
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
+    if (decisions.decided) {
+      updateDecisionDialogOpen = true;
+      return;
+    }
+
     resolveDialogOpen = true;
   };
   let deleteDialogOpen = $state(false);
