@@ -80,7 +80,7 @@ test("resolve notes survive a narrow pane and are shared by both post menus", as
   await expect(header).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(editor).toHaveText(note);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
   await page.setViewportSize({ width: 1440, height: 900 });

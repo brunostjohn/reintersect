@@ -139,8 +139,14 @@ test.describe("Similar conversations in the composer", () => {
     );
     expect(scopedRequests).toHaveLength(1);
 
-    await title.fill("");
-    await content.fill("");
+    await title.click();
+    await title.press("ControlOrMeta+A");
+    await title.press("Backspace");
+    await expect(title).toHaveText("");
+    await content.click();
+    await content.press("ControlOrMeta+A");
+    await content.press("Backspace");
+    await expect(content).toHaveText("");
     await expect(suggestions).toHaveCount(0);
   });
 
