@@ -80,6 +80,7 @@ export const createVercelDeployCommand = Effect.fn("vercel.createDeployCommand")
 }) {
   const { cwd, target } = yield* releaseOptions({ app, environment, releaseSha });
   const dryRunArgs = dryRun ? ["--dry"] : [];
+  const waitArgs = dryRun ? [] : ["--no-wait"];
   return {
     args: [
       "deploy",
@@ -87,6 +88,7 @@ export const createVercelDeployCommand = Effect.fn("vercel.createDeployCommand")
       "--prebuilt",
       "--archive=tgz",
       target.deployFlag,
+      ...waitArgs,
       "--meta",
       `releaseSha=${releaseSha}`,
       ...dryRunArgs,
