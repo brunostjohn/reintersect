@@ -97,6 +97,7 @@ const fixtureLayers = Layer.mergeAll(
     schedulePostExtraction: () => Effect.void,
     scheduleBackfill: () => Effect.void,
     scheduleMemoryReinforcement: () => Effect.void,
+    scheduleCodingSessionExtraction: () => Effect.void,
   }),
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
     Layer.provide(FetchHttpClient.layer),
