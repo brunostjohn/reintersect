@@ -461,3 +461,11 @@ image URLs or file names.
 
 Focus restoration retains the opener for the viewer session rather than reading the
 caller's reactive request during teardown, when that request may already be cleared.
+
+`patches/photoswipe@5.4.4.patch` makes explicit viewer destruction synchronous during
+image decoding, opening, and closing. PhotoSwipe 5.4.4 otherwise delegates destruction
+to a close operation that can return without disposing an opening viewer. The patch
+stops active animations and prevents delayed opening callbacks from reactivating a
+destroyed viewer; ordinary animated close behavior stays intact. The image gallery
+owns this patch. Remove it when the pinned upstream version passes the destruction
+regressions without modification.

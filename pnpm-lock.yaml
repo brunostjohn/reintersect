@@ -1291,6 +1291,7 @@ patchedDependencies:
   ai: 750688aefe149c27eff53979fd188311e41284b285ee31da0ecae8343885882b
   better-auth: 74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6
   bits-ui: 9dc5636c39883855f62bdd8b85b00fd8e3d0b26ede5a00dfeba218a25b7d6d79
+  photoswipe@5.4.4: 072ccef05ac5579b396e01ecb0d4abbf0df661b511e3f6bbaa277a53922cf377
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
   svelte-sonner@1.1.1: 1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1
   svelte-streamdown@3.1.2: 9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff
@@ -5224,7 +5225,7 @@ importers:
         version: 1.6.0
       photoswipe:
         specifier: 'catalog:'
-        version: 5.4.4
+        version: 5.4.4(patch_hash=072ccef05ac5579b396e01ecb0d4abbf0df661b511e3f6bbaa277a53922cf377)
       shiki:
         specifier: 'catalog:'
         version: 4.0.2
@@ -60935,7 +60936,7 @@ snapshots:
     dependencies:
       split2: 4.2.0
 
-  photoswipe@5.4.4: {}
+  photoswipe@5.4.4(patch_hash=072ccef05ac5579b396e01ecb0d4abbf0df661b511e3f6bbaa277a53922cf377): {}
 
   picocolors@1.1.1: {}
 

@@ -564,6 +564,7 @@ patchedDependencies:
   ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
+  photoswipe@5.4.4: patches/photoswipe@5.4.4.patch
   rivetkit: patches/rivetkit.patch
   svelte-sonner@1.1.1: patches/svelte-sonner@1.1.1.patch
   svelte-streamdown@3.1.2: patches/svelte-streamdown@3.1.2.patch

@@ -28,7 +28,9 @@ test.describe("stream resume", () => {
     await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
 
     const conversationId = conversationIdFromPage(adminPage);
-    await expect(adminPage.getByText("Taking it slow")).toBeVisible({ timeout: 30_000 });
+    await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible({
+      timeout: 30_000,
+    });
 
     await adminPage.reload({ waitUntil: "load" });
 
@@ -62,7 +64,9 @@ test.describe("stream resume", () => {
     await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
 
     const conversationId = conversationIdFromPage(adminPage);
-    await expect(adminPage.getByText("Taking it slow")).toBeVisible({ timeout: 30_000 });
+    await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible({
+      timeout: 30_000,
+    });
 
     await adminPage.locator('a[href="/agents"]').first().click();
     await expect(adminPage).toHaveURL(/\/agents$/);
@@ -70,7 +74,9 @@ test.describe("stream resume", () => {
     await adminPage.locator(`a[href="/agents/${conversationId}"]`).click();
     await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
 
-    await expect(adminPage.getByText("Taking it slow")).toBeVisible({ timeout: 10_000 });
+    await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(adminPage.getByText(/couldn't reach|Lost connection/)).toHaveCount(0);
     await expect(stopGeneratingButton(adminPage)).toBeVisible();
 

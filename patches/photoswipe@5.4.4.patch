@@ -1,0 +1,89 @@
+diff --git a/dist/photoswipe.esm.js b/dist/photoswipe.esm.js
+index 0b278f640123c8f1fe8b4c10514e9a0a58c2b83f..b981af48a77403b31fa21476800655f256971c68 100644
+--- a/dist/photoswipe.esm.js
++++ b/dist/photoswipe.esm.js
+@@ -6070,6 +6070,7 @@ class Opener {
+ 
+   _initiate() {
+     var _this$pswp$element, _this$pswp$element2;
++    if (!this.pswp.isOpen) return;
+ 
+     (_this$pswp$element = this.pswp.element) === null || _this$pswp$element === void 0 || _this$pswp$element.style.setProperty('--pswp-transition-duration', this._duration + 'ms');
+     this.pswp.dispatch(this.isOpening ? 'openingAnimationStart' : 'closingAnimationStart'); // legacy event
+@@ -6101,6 +6102,7 @@ class Opener {
+     const {
+       pswp
+     } = this;
++    if (!pswp.isOpen) return;
+     this.isOpen = this.isOpening;
+     this.isClosed = this.isClosing;
+     this.isOpening = false;
+@@ -6786,14 +6788,18 @@ class PhotoSwipe extends PhotoSwipeBase {
+   destroy() {
+     var _this$element;
+ 
+-    if (!this.isDestroying) {
+-      this.options.showHideAnimationType = 'none';
+-      this.close();
++    if (!this.isOpen) {
+       return;
+     }
++    this.isOpen = false;
++    if (!this.isDestroying) {
++      this.isDestroying = true;
++      this.dispatch('close');
++    }
+ 
+     this.dispatch('destroy');
+     this._listeners = {};
++    this.animations.activeAnimations.slice().forEach(animation => this.animations.stop(animation));
+ 
+     if (this.scrollWrap) {
+       this.scrollWrap.ontouchmove = null;
+diff --git a/src/js/opener.js b/src/js/opener.js
+index 72a98a9e4f771afb9cc1e9dea34e1027b6ac5e6d..ba7447b507116c6e9ceee633a189e687939f7f62 100644
+--- a/src/js/opener.js
++++ b/src/js/opener.js
+@@ -275,6 +275,7 @@ class Opener {
+ 
+   /** @private */
+   _initiate() {
++    if (!this.pswp.isOpen) return;
+     this.pswp.element?.style.setProperty('--pswp-transition-duration', this._duration + 'ms');
+ 
+     this.pswp.dispatch(
+@@ -307,6 +308,7 @@ class Opener {
+   /** @private */
+   _onAnimationComplete() {
+     const { pswp } = this;
++    if (!pswp.isOpen) return;
+     this.isOpen = this.isOpening;
+     this.isClosed = this.isClosing;
+     this.isOpening = false;
+diff --git a/src/js/photoswipe.js b/src/js/photoswipe.js
+index de4742b7a946ae5e2a93922a4f22f75f821a8166..b43d50df9952f13f3a32121e900e1a0683b97e99 100644
+--- a/src/js/photoswipe.js
++++ b/src/js/photoswipe.js
+@@ -513,15 +513,19 @@ class PhotoSwipe extends PhotoSwipeBase {
+    * - removes elements from DOM
+    */
+   destroy() {
+-    if (!this.isDestroying) {
+-      this.options.showHideAnimationType = 'none';
+-      this.close();
++    if (!this.isOpen) {
+       return;
+     }
++    this.isOpen = false;
++    if (!this.isDestroying) {
++      this.isDestroying = true;
++      this.dispatch('close');
++    }
+ 
+     this.dispatch('destroy');
+ 
+     this._listeners = {};
++    this.animations.activeAnimations.slice().forEach((animation) => this.animations.stop(animation));
+ 
+     if (this.scrollWrap) {
+       this.scrollWrap.ontouchmove = null;
