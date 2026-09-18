@@ -11,6 +11,7 @@
 
   const { decision }: Props = $props();
 
+  const noteId = $props.id();
   let noteOpen = $state(false);
 
   const participants = $derived(decision.participants);
@@ -94,7 +95,7 @@
             type="button"
             class="ml-0.5 inline-flex shrink-0 cursor-pointer items-center text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-expanded={noteOpen}
-            aria-controls={`decision-resolution-note-${decision.id}`}
+            aria-controls={noteId}
             onclick={() => (noteOpen = !noteOpen)}
           >
             with note
@@ -106,7 +107,7 @@
 
   {#if resolutionNote}
     <div
-      id={`decision-resolution-note-${decision.id}`}
+      id={noteId}
       class="decision-resolution-note-grid"
       class:decision-resolution-note-grid-open={noteOpen}
       aria-hidden={!noteOpen}

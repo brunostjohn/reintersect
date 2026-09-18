@@ -1,7 +1,7 @@
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, ResponsiveDialog, useIsPhone } from "@reintersect/ui";
   import { useStartPostDecision } from "$lib/hooks";
 
   interface Props {
@@ -14,6 +14,7 @@
   let { open = $bindable(), postId, teamId, isUpdate }: Props = $props();
 
   const startDecision = useStartPostDecision();
+  const isPhone = useIsPhone();
 
   let submitting = $state(false);
 
@@ -49,51 +50,63 @@
   };
 </script>
 
-<Dialog.Root bind:open>
-  <Dialog.Content
-    hideClose
-    onOpenAutoFocus={(event) => {
+<ResponsiveDialog.Root bind:open drawerRepositionInputs={false}>
+  <ResponsiveDialog.Content
+    dialogHideClose
+    dialogOnOpenAutoFocus={(event) => {
       event.preventDefault();
       tiptap.editor.commands.focus();
     }}
-    class="w-[min(calc(100vw-2rem),40rem)] max-w-none gap-4 p-5 sm:rounded-xl"
+    class="flex max-h-[90dvh] flex-col gap-0 overflow-clip p-0 sm:max-w-[40rem] sm:rounded-xl"
+    drawerClass="max-h-[92dvh]"
   >
-    <Dialog.Header class="space-y-1.5 pr-8">
-      <Dialog.Title class="text-base">Resolve this conversation?</Dialog.Title>
-      <Dialog.Description class="text-sm">
+    <ResponsiveDialog.Header class="shrink-0 space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
+      <ResponsiveDialog.Title class="text-base">Resolve this conversation?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Description class="text-sm">
         The decision will be recorded along with the tradeoffs, constraints and goal, so it can
         inform future decisions.
-      </Dialog.Description>
-    </Dialog.Header>
-    <Dialog.Close
-      class="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Close"
-      disabled={submitting}
-    >
-      <X class="size-4" />
-    </Dialog.Close>
-    <div class="space-y-1.5">
-      <Tiptap
-        controller={tiptap}
-        aria-label="Anything to clarify? (optional)"
-        class="max-h-[40vh] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
-        fuckYourPadding
-      />
-      <p class="text-xs text-muted-foreground">
-        A note here helps when the conversation left things unclear. Most conversations need
-        nothing.
-      </p>
-    </div>
-    <Dialog.Footer class="gap-2">
-      <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}>Cancel</Button>
+      </ResponsiveDialog.Description>
+    </ResponsiveDialog.Header>
+    {#if !isPhone.current}
       <Button
-        class="bg-brand-600 text-white hover:bg-brand-700"
+        variant="ghost"
+        class="absolute right-3 top-3 size-8 rounded-full p-0 text-muted-foreground hover:text-foreground"
+        aria-label="Close"
+        disabled={submitting}
+        onclick={() => (open = false)}
+      >
+        <X class="size-4" />
+      </Button>
+    {/if}
+    <div class="flex min-h-0 min-w-0 flex-col px-5">
+      <div class="min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto">
+        <Tiptap
+          controller={tiptap}
+          aria-label="Anything to clarify? (optional)"
+          class="max-h-[min(30dvh,16rem)] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
+          fuckYourPadding
+        />
+        <p class="text-xs text-muted-foreground">
+          A note here helps when the conversation left things unclear. Most conversations need
+          nothing.
+        </p>
+      </div>
+    </div>
+    <ResponsiveDialog.Footer
+      class="shrink-0 gap-2 p-5 pt-4"
+      drawerClass="pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+    >
+      {#if !isPhone.current}
+        <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}>Cancel</Button>
+      {/if}
+      <Button
+        class="min-h-11 bg-brand-600 text-white hover:bg-brand-700"
         onclick={handleResolve}
         disabled={submitting}
         data-testid="resolveConversationSubmit"
       >
         Resolve
       </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
+    </ResponsiveDialog.Footer>
+  </ResponsiveDialog.Content>
+</ResponsiveDialog.Root>

@@ -21,6 +21,7 @@ const config = {
   },
 
   kit: {
+    alias: { "$storybook/*": "./.storybook/*" },
     adapter: adapterStatic({ fallback: "index.html" }),
     paths: {
       // The SPA/navigation-fallback shell is served for deep routes (service

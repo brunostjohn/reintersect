@@ -950,6 +950,17 @@ Set `PUBLIC_FEATUREBASE_APP_ID` in the dashboard environment for the widget to l
 | `test` | Vitest. |
 | `e2e` | Playwright with Infisical. |
 
+### Storybook previews
+
+Stories that supply their own component tree use `<Story asChild>` so fixture providers wrap the
+component. Decision fixtures live in `.storybook` through the `$storybook` alias and supply Zero,
+phone breakpoint, and tooltip context without requiring backend services.
+
+Automatic Svelte prop documentation is disabled because its TypeScript analysis stalls previews
+on the dashboard's large dependency graph. Controls can still use explicit `argTypes`.
+Storybook excludes its Svelte renderer from dependency prebundling so Vite resolves local
+component imports normally.
+
 ## Mobile app shell
 
 The `(app)` layout renders a phone-only topbar that auto-hides on scroll for touch devices and falls back to a static topbar on tablets. The main `<main id="main-content">` element is padded so content does not slide under the topbar.
