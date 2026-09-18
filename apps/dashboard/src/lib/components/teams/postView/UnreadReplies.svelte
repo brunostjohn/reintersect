@@ -6,9 +6,11 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Reply from "@lucide/svelte/icons/reply";
+  import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { POST_FLOATING_SURFACE_CLASS } from "$lib/components/teams/postView/postFloatingSurface";
   import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
@@ -223,7 +225,7 @@
   };
 
   const iconClass =
-    "pointer-events-auto relative inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
+    "pointer-events-auto relative inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
 </script>
 
 {#if pane.bounds && controller && listReady}
@@ -231,16 +233,17 @@
   <nav
     aria-label="Post navigation"
     data-testid="post-unread-navigation"
-    class="pointer-events-none fixed z-30 flex justify-center transition-[opacity,transform] duration-150 motion-reduce:transition-none"
-    class:opacity-0={navigationHidden}
-    class:translate-y-2={navigationHidden}
+    class="pointer-events-none fixed z-30 flex justify-center"
+    aria-hidden={navigationHidden}
     style:left="{bounds.left}px"
     style:width="{bounds.width}px"
-    style:top="{bounds.bottom - 52}px"
+    style:top="{bounds.bottom - 68}px"
     inert={navigationHidden}
   >
     <div
-      class="pointer-events-auto flex items-center gap-1 rounded-full border border-border/80 bg-popover/95 p-1 shadow-sm backdrop-blur-sm"
+      class={cn(POST_FLOATING_SURFACE_CLASS, "pointer-events-auto flex items-center gap-1 p-1 [&>button]:h-10 [&>button]:text-sm transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
+      class:opacity-0={navigationHidden}
+      class:translate-y-2={navigationHidden}
     >
       <button
         type="button"
@@ -300,6 +303,6 @@
   class="pointer-events-none fixed z-30 -translate-x-1/2 rounded bg-popover px-2 py-1 text-xs text-foreground empty:hidden"
   class:sr-only={!(notice || controller?.navigationFailed)}
   style:left="{(pane.bounds?.left ?? 0) + (pane.bounds?.width ?? 0) / 2}px"
-  style:top="{(pane.bounds?.bottom ?? 0) - 84}px"
+  style:top="{(pane.bounds?.bottom ?? 0) - 100}px"
   >{controller?.navigationFailed ? "Could not load that reply. Try again." : notice}</span
 >

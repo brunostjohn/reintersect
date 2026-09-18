@@ -36,7 +36,9 @@ test.describe("Realtime post activity", () => {
   test("shows another viewer until they leave the post", async ({ adminPage, post, userPage }) => {
     await Promise.all([post.navigateTo({ page: adminPage }), post.navigateTo({ page: userPage })]);
 
-    const presenceIndicator = adminPage.getByText("1 here", { exact: true });
+    const presenceIndicator = adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByText("1 here", { exact: true });
     await expect(presenceIndicator).toBeVisible();
 
     await userPage.goto("/", { waitUntil: "load" });

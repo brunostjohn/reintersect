@@ -33,7 +33,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();
@@ -74,7 +77,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();
@@ -105,7 +111,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();
@@ -135,7 +144,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();
@@ -158,7 +170,10 @@ test.describe("Editing posts", () => {
 
     await userPage.goto(post.url, { waitUntil: "load" });
 
-    await userPage.locator("svelte=PostActionsDropdown").click();
+    await userPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
 
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
 
@@ -179,7 +194,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();
@@ -216,7 +234,10 @@ test.describe("Editing posts", () => {
     });
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
 
     const editor = adminPage.locator("svelte=EditPostEditor").first();

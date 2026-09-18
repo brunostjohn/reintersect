@@ -16,6 +16,7 @@
     getConversationEventPageQuery,
     queries,
   } from "@reintersect/zero";
+  import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -32,10 +33,12 @@
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
+  import FloatingPostHeader from "$lib/components/teams/postView/FloatingPostHeader.svelte";
   import { floatingReplyPane } from "$lib/components/teams/postView/floatingReplyPane.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ConversationNudge from "$lib/components/teams/postView/nudges/ConversationNudge.svelte";
   import { useConversationNudges } from "$lib/components/teams/postView/nudges/useConversationNudges.svelte";
+  import { pinnedPostHeader } from "$lib/components/teams/postView/pinnedPostHeader.svelte";
   import { providePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import {
     type PostExecuteOpenOptions,
@@ -44,6 +47,7 @@
   import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
@@ -118,8 +122,30 @@
   const titleEditKey = $derived(postTitleEditKey(post.id));
   const contentEditKey = $derived(postContentEditKey(post.id));
   const isEditing = $derived(editDrafts.has(contentEditKey));
+  let titleRef = $state<HTMLDivElement>();
+  let floatingHeaderRef = $state<HTMLDivElement>();
+  const hasDesktopHeader = $derived((pane.bounds?.width ?? 0) >= 640);
+  const pinnedHeader = pinnedPostHeader(() => ({
+    scrollElement: appShell.mainContent,
+    title: titleRef,
+    header: floatingHeaderRef,
+    enabled: hasDesktopHeader && !isEditing,
+  }));
+
+  const backToTop = () => {
+    appShell.mainContent?.scrollTo({
+      top: 0,
+      behavior: "instant",
+    });
+    analytics.capture("post_navigation_requested", { post_id: post.id, destination: "top" });
+  };
+
   const isOwnPost = $derived(post.author?.user?.id === auth.userId);
   const presence = usePostPresence(() => post.id, { viewing: true });
+  let resolveDialogOpen = $state(false);
+  const openResolveDialog = () => {
+    resolveDialogOpen = true;
+  };
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
   let executeDialogOpen = $state(false);
@@ -180,7 +206,32 @@
 
 <Header {post} {teamSlug} />
 
-<div
+<ResolveConversationDialog
+  bind:open={resolveDialogOpen}
+  postId={post.id}
+  teamId={post.teamId}
+  isUpdate={decisions.decided}
+/>
+
+{#if hasDesktopHeader && pane.bounds}
+  <FloatingPostHeader
+    {post}
+    {teamSlug}
+    viewerCount={presence.viewerCount}
+    visible={pinnedHeader.visible}
+    bounds={pane.bounds}
+    bind:ref={floatingHeaderRef}
+    onBackToTop={backToTop}
+    onResolve={openResolveDialog}
+    onDelete={() => (deleteDialogOpen = true)}
+    onUpdateDecision={() => (updateDecisionDialogOpen = true)}
+    onExecute={() => openExecuteDialog({ source: "actions_bar" })}
+    onEdit={isOwnPost ? handleEdit : undefined}
+  />
+{/if}
+
+<article
+  aria-label="Original post"
   class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
   inert={startCovered && !isEditing}
 >
@@ -227,14 +278,16 @@
         {#if isEditing}
           <EditPostEditor postId={post.id} {titleEditKey} {contentEditKey} />
         {:else}
-          <MaybeStaticContent
-            {...testIdProps("postTitle")}
-            content={post.title as unknown as JSONContent}
-            memoKey={`${post.id}:title:${post.updatedAt}`}
-            type="title"
-            config={READ_ONLY_TITLE_CONFIG}
-            class="text-2xl font-semibold tracking-tight sm:text-3xl"
-          />
+          <div bind:this={titleRef}>
+            <MaybeStaticContent
+              {...testIdProps("postTitle")}
+              content={post.title as unknown as JSONContent}
+              memoKey={`${post.id}:title:${post.updatedAt}`}
+              type="title"
+              config={READ_ONLY_TITLE_CONFIG}
+              class="text-2xl font-semibold tracking-tight sm:text-3xl"
+            />
+          </div>
 
           <DecisionBlock teamId={post.teamId} />
           <ConversationNudge {nudges} kind="decide" />
@@ -255,12 +308,17 @@
         {#if !isEditing}
           <div class="flex flex-wrap items-center gap-0">
             <PostReactionList {post} hideTooltipOnPhone />
-            <Actions {post} onExecute={() => openExecuteDialog({ source: "actions_bar" })} />
+            <Actions
+              {post}
+              onResolve={openResolveDialog}
+              onExecute={() => openExecuteDialog({ source: "actions_bar" })}
+            />
           </div>
         {/if}
       </div>
     </DropdownContextMenu.Area>
     <PostPreviewDropdownActions
+      onResolve={openResolveDialog}
       currentActivityId={post.feedEvent?.activitySortPath ?? null}
       {post}
       {teamSlug}
@@ -286,7 +344,7 @@
   {#if startCovered}
     {@render edgeCover("start")}
   {/if}
-</div>
+</article>
 
 <UnreadReplies
   {pane}
@@ -330,7 +388,7 @@
   pageSize={CONVERSATION_EVENTS_PAGE_SIZE}
   itemSize={200}
   overscan={replyOverscan}
-  viewportInsetTop={pane.viewportInsets.top}
+  viewportInsetTop={Math.max(pane.viewportInsets.top, pinnedHeader.viewportInset)}
   viewportInsetBottom={pane.viewportInsets.bottom}
   class="mx-auto max-w-screen-xl"
 >

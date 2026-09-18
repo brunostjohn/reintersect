@@ -1,4 +1,4 @@
-const POST_UNREAD_BOTTOM_INSET = 56;
+const POST_UNREAD_BOTTOM_INSET = 72;
 
 export const floatingReplyPane = (getElement: () => HTMLElement | null) => {
   let topInset = $state(0);
@@ -10,10 +10,10 @@ export const floatingReplyPane = (getElement: () => HTMLElement | null) => {
       const rect = element.getBoundingClientRect();
       topInset = Number.parseFloat(getComputedStyle(element).paddingTop) || 0;
       bounds = {
-        left: rect.left,
+        left: rect.left + element.clientLeft,
         top: rect.top + topInset,
         bottom: rect.bottom,
-        width: rect.width,
+        width: element.clientWidth,
       };
     };
     measure();

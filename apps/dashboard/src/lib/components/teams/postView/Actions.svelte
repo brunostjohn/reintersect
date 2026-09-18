@@ -11,7 +11,6 @@
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import MessageBoardPostReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
-  import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
   import HoldToSkipHint from "./HoldToSkipHint.svelte";
@@ -20,9 +19,11 @@
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     onSubmitReaction?: (e: Emoji) => void;
     onExecute: () => void;
+    onResolve: () => void;
+    variant?: "default" | "floating";
   }
 
-  const { post, onSubmitReaction, onExecute }: Props = $props();
+  const { post, onSubmitReaction, onExecute, onResolve, variant = "default" }: Props = $props();
 
   let reactionPickerOpen = $state(false);
   const handlePressAddReaction = () => {
@@ -38,14 +39,13 @@
     onOpenDialog: onExecute,
   }));
 
-  let resolveDialogOpen = $state(false);
   const handleDecide = (event: MouseEvent) => {
     if (event.altKey) {
       void decisions.resolve({ mode: "resolve" }, "alt_click");
       return;
     }
 
-    resolveDialogOpen = true;
+    onResolve();
   };
 
   const handleSubmitReaction = (e: Emoji) => {
@@ -70,38 +70,41 @@
   };
 </script>
 
-<div class="mr-1 flex items-center">
-  <Tooltip.Root delayDuration={700}>
-    <Tooltip.Trigger>
-      {#snippet child({ props: tooltipProps })}
-        <MessageBoardPostReactionPicker
-          bind:open={reactionPickerOpen}
-          onEmojiClick={handleSubmitReaction}
-        >
-          <Popover.Trigger>
-            {#snippet child({ props: popoverProps })}
-              <Button
-                {...mergeProps(tooltipProps, popoverProps, {
-                  onclick: createNonPropagatingHandler(handlePressAddReaction),
-                })}
-                variant="ghost"
-                aria-label="Add reaction"
-                class={cn(
-                  "aspect-square size-10 rounded-full p-0 transition-colors hover:text-primary md:size-auto md:p-2",
-                  reactionPickerOpen ? "text-primary" : "text-muted-foreground"
-                )}
-              >
-                <SmilePlus class="!size-5 md:!size-4" />
-              </Button>
-            {/snippet}
-          </Popover.Trigger>
-        </MessageBoardPostReactionPicker>
-      {/snippet}
-    </Tooltip.Trigger>
-    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-      <p>Add a reaction</p>
-    </Tooltip.Content>
-  </Tooltip.Root>
+<div class={cn("flex items-center", variant === "default" && "mr-1")}>
+  {#if variant === "default"}
+    <Tooltip.Root delayDuration={700}>
+      <Tooltip.Trigger>
+        {#snippet child({ props: tooltipProps })}
+          <MessageBoardPostReactionPicker
+            bind:open={reactionPickerOpen}
+            onEmojiClick={handleSubmitReaction}
+          >
+            <Popover.Trigger>
+              {#snippet child({ props: popoverProps })}
+                <Button
+                  {...mergeProps(tooltipProps, popoverProps, {
+                    onclick: createNonPropagatingHandler(handlePressAddReaction),
+                  })}
+                  variant="ghost"
+                  aria-label="Add reaction"
+                  class={cn(
+                    "aspect-square rounded-full p-0 transition-colors hover:text-primary",
+                    "size-10 md:size-auto md:p-2",
+                    reactionPickerOpen ? "text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <SmilePlus class="!size-5 md:!size-4" />
+                </Button>
+              {/snippet}
+            </Popover.Trigger>
+          </MessageBoardPostReactionPicker>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+        <p>Add a reaction</p>
+      </Tooltip.Content>
+    </Tooltip.Root>
+  {/if}
   {#if decisions.enabled && !decisions.decided}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
@@ -112,10 +115,13 @@
             })}
             variant="ghost"
             disabled={decisions.pending}
-            class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
+            class={cn(
+              "aspect-square rounded-full p-0 text-muted-foreground transition-colors hover:text-primary",
+              variant === "floating" ? "size-11" : "size-10 md:size-auto md:p-2",
+            )}
             aria-label="Resolve this conversation"
           >
-            <Gavel class="!size-5 md:!size-4" />
+            <Gavel class={variant === "floating" ? "!size-5" : "!size-5 md:!size-4"} />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
@@ -128,15 +134,6 @@
     </Tooltip.Root>
   {/if}
   {#if executeIntent.enabled}
-    <ExecuteActionButton intent={executeIntent} />
+    <ExecuteActionButton intent={executeIntent} {variant} />
   {/if}
 </div>
-
-{#if decisions.enabled}
-  <ResolveConversationDialog
-    bind:open={resolveDialogOpen}
-    postId={post.id}
-    teamId={post.teamId}
-    isUpdate={decisions.decided}
-  />
-{/if}

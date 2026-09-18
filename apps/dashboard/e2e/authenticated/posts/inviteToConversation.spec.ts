@@ -70,7 +70,10 @@ test.describe("Invite people to this conversation", () => {
 
     await post.navigateTo({ page: adminPage });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await adminPage.getByRole("menuitem", { name: "Invite people" }).click();
 
     await expect(adminPage).toHaveURL(

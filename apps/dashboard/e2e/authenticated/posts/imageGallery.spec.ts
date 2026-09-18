@@ -183,7 +183,10 @@ test("desktop click zoom, dragging, and pointer close preserve unobtrusive focus
 
 test("edit-mode image action opens the complete editor gallery", async ({ page, galleryPost }) => {
   await galleryPost.navigateTo({ page });
-  await page.locator("svelte=PostActionsDropdown").click();
+  await page
+    .getByRole("article", { name: "Original post", exact: true })
+    .getByRole("button", { name: "More options", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
 
   const editor = page.locator("svelte=EditPostEditor").first();

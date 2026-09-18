@@ -52,6 +52,10 @@
 <Dialog.Root bind:open>
   <Dialog.Content
     hideClose
+    onOpenAutoFocus={(event) => {
+      event.preventDefault();
+      tiptap.editor.commands.focus();
+    }}
     class="w-[min(calc(100vw-2rem),40rem)] max-w-none gap-4 p-5 sm:rounded-xl"
   >
     <Dialog.Header class="space-y-1.5 pr-8">

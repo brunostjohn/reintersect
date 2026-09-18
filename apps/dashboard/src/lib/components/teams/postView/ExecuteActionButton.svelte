@@ -7,9 +7,10 @@
 
   interface Props {
     intent: ExecuteIntentState;
+    variant?: "default" | "floating";
   }
 
-  const { intent }: Props = $props();
+  const { intent, variant = "default" }: Props = $props();
 
   const handleClick = createNonPropagatingHandler((event: MouseEvent) => {
     void intent.request({ skipDialog: event.altKey });
@@ -26,12 +27,13 @@
         aria-disabled={intent.blockedReason ? "true" : undefined}
         disabled={intent.pending}
         class={cn(
-          "aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2",
+          "aspect-square rounded-full p-0 text-muted-foreground transition-colors hover:text-primary",
+          variant === "floating" ? "size-11" : "size-10 md:size-auto md:p-2",
           { "cursor-not-allowed": intent.blockedReason !== undefined }
         )}
         {...testIdProps("executeConversation")}
       >
-        <Bot class="!size-5 md:!size-4" />
+        <Bot class={variant === "floating" ? "!size-5" : "!size-5 md:!size-4"} />
       </Button>
     {/snippet}
   </Tooltip.Trigger>

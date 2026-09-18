@@ -1,24 +1,30 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
 
   interface Props {
     postId: string;
     teamSlug: string;
     live?: boolean;
+    variant?: "default" | "floating";
   }
 
-  const { postId, teamSlug, live = true }: Props = $props();
+  const { postId, teamSlug, live = true, variant = "default" }: Props = $props();
 </script>
 
 {#snippet moreOptionsButton(buttonProps: Record<string, unknown>)}
   <button
     {...buttonProps}
     type="button"
-    class="group flex aspect-square size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+    class={cn(
+      "group flex aspect-square items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground",
+      variant === "floating" ? "size-11" : "size-7",
+    )}
     aria-label="More options"
   >
-    <Ellipsis class="!size-4 text-muted-foreground hover:text-foreground" />
+    <Ellipsis
+      class={cn(variant === "floating" ? "!size-5" : "!size-4", "text-muted-foreground hover:text-foreground")}
+    />
   </button>
 {/snippet}
 

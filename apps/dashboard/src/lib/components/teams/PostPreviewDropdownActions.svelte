@@ -42,8 +42,10 @@
     onDelete: () => void;
     onUpdateDecision: () => void;
     onExecute?: () => void;
+    onResolve?: () => void;
     onEdit?: () => void;
     onMarkRead?: () => void;
+    dropdownAlign?: "start" | "center" | "end";
   }
 
   const {
@@ -54,8 +56,10 @@
     onDelete,
     onUpdateDecision,
     onExecute,
+    onResolve,
     onEdit,
     onMarkRead = () => {},
+    dropdownAlign = "start",
   }: Props = $props();
 
   const auth = useAuthContext();
@@ -107,6 +111,11 @@
       onUpdateDecision();
       return;
     }
+    if (onResolve) {
+      onResolve();
+      return;
+    }
+
     void startDecision({
       postId: post.id,
       teamId: post.teamId,
@@ -140,6 +149,7 @@
 />
 
 <DropdownContextMenu.Content
+  {dropdownAlign}
   mobileAccessibleLabel="Conversation actions"
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
@@ -185,6 +195,7 @@
       <DropdownContextMenu.Item
         closeOnSelect
         disabled={decisionState.pending}
+        deferSelectUntilClosed={onResolve !== undefined}
         onSelect={handleDecideSelect}
       >
         <Gavel class="mr-2 size-4" />

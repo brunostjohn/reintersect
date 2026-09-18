@@ -43,7 +43,10 @@ const test = isolatedTest.extend<{ circle: TestCircle; post: TestPost }>({
   },
 });
 
-const executeButton = (page: Page) => page.getByTestId("executeConversation");
+const executeButton = (page: Page) =>
+  page
+    .getByRole("article", { name: "Original post", exact: true })
+    .getByTestId("executeConversation");
 const executeDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Execute this conversation?" });
 const runCards = (page: Page) => page.getByTestId("agentRunCard");
@@ -254,6 +257,7 @@ test.describe("execute a conversation", () => {
     await expect(userPage.locator("[data-permalink-ring]").first()).toBeVisible({
       timeout: 15_000,
     });
+    await awaitServerMutations(userPage);
   });
 
   test("deletes a run from the post view on client acceptance", async ({

@@ -64,7 +64,10 @@ test.describe("Creating & deleting posts", () => {
     const postTitleOnPage = adminPage.getByTestId("postTitle").getByText(title);
     await expect(postTitleOnPage).toBeVisible();
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
 
     await adminPage.getByRole("menuitem", { name: /delete/i }).waitFor();
     await adminPage.getByRole("menuitem", { name: /delete/i }).click();
@@ -124,7 +127,10 @@ test.describe("Creating & deleting posts", () => {
     const postUrl = adminPage.url();
     await userPage.goto(postUrl, { waitUntil: "load" });
 
-    await userPage.locator("svelte=PostActionsDropdown").click();
+    await userPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
 
     await expect(userPage.getByRole("menuitem", { name: "Delete conversation" })).not.toBeVisible();
 
@@ -143,7 +149,10 @@ test.describe("Creating & deleting posts", () => {
       postContent,
     });
 
-    await adminPage.locator("svelte=PostActionsDropdown").click();
+    await adminPage
+      .getByRole("article", { name: "Original post", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
 
     await expect(adminPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
     await expect(adminPage.getByRole("menuitem", { name: "Invite people" })).toBeVisible();

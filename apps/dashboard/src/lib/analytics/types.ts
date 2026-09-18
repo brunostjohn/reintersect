@@ -142,7 +142,7 @@ export interface FrontendAnalyticsEventProperties {
   };
   post_navigation_requested: {
     post_id: string;
-    destination: "previous" | "next" | "reply";
+    destination: "previous" | "next" | "reply" | "top";
   };
   unread_reply_navigation_requested: {
     post_id: string;
