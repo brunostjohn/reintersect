@@ -30,6 +30,7 @@ const withVisibleEventKinds =
     query.where(({ or, and, cmp, exists }) =>
       or(
         cmp("kind", "=", "reply"),
+        cmp("kind", "=", "postResolved"),
         and(
           cmp("kind", "=", "postMentioned"),
           exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost), {
@@ -306,6 +307,32 @@ export const eventQueries = {
         .related("reply", (q) =>
           q
             .related("author", (q) => q.related("user"))
+            .related("reactions", commentReactions)
+            .related("subscribers", myCommentSub(ctx)),
+        )
+        .related("sourcePost", (q) => q.related("team"))
+        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("actorMember", (q) => q.related("user"))
+        .one(),
+  ),
+  conversationEventByRowKey: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String, rowKey: Schema.String }),
+    ({ args: { postId, teamId, rowKey }, ctx }) =>
+      withVisibleEventKinds(ctx)(
+        builder.teamMessageBoardPostEvent
+          .where(({ or, cmp }) => or(cmp("id", "=", rowKey), cmp("replyId", "=", rowKey)))
+          .whereExists(
+            "rootPost",
+            (q) =>
+              q
+                .where("id", "=", postId)
+                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+            { scalar: true },
+          ),
+      )
+        .related("reply", (replyQuery) =>
+          replyQuery
+            .related("author", (authorQuery) => authorQuery.related("user"))
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )

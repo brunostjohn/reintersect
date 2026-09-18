@@ -1,10 +1,16 @@
 import { expect, test, vi } from "vitest";
 import { useDecisionRevision } from "./useDecisionRevision.svelte";
 
-const mocks = vi.hoisted(() => ({ useZeroQuery: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  useZeroQuery: vi.fn(),
+  byId: vi.fn((args) => ({ name: "decisions.byId", args })),
+  nextForPost: vi.fn((args) => ({ name: "decisions.nextForPost", args })),
+}));
 
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: mocks.useZeroQuery }));
-vi.mock("@reintersect/zero", () => ({ queries: {} }));
+vi.mock("@reintersect/zero", () => ({
+  queries: { decisions: { byId: mocks.byId, nextForPost: mocks.nextForPost } },
+}));
 
 test.each([
   { phase: "loading", currentDecisionId: "new-decision", status: "superseded" },
@@ -45,4 +51,42 @@ test.each([
     status: scenario.status,
     supersededAt: scenario.status === "superseded" ? (successor?.createdAt ?? null) : null,
   });
+});
+
+test("loads only the selected revision and requests a successor only while viewing an older revision", () => {
+  const options = $state({ decisionId: "old", postId: "post", active: false });
+  const row = $state({
+    current: {
+      id: "old",
+      postId: "post",
+      createdAt: 100,
+      post: { currentDecisionId: "old" },
+    },
+  });
+  mocks.useZeroQuery.mockClear().mockReturnValueOnce(row).mockReturnValueOnce({});
+  useDecisionRevision(() => options);
+  const [revisionQuery, successorQuery] = mocks.useZeroQuery.mock.calls.map(
+    ([getQuery]) => getQuery,
+  );
+
+  expect(revisionQuery()).toBeUndefined();
+  expect(successorQuery()).toBeUndefined();
+
+  options.active = true;
+  expect(revisionQuery()).toEqual({
+    name: "decisions.byId",
+    args: { decisionId: "old", postId: "post" },
+  });
+  expect(successorQuery()).toBeUndefined();
+  expect(mocks.useZeroQuery.mock.calls[0][1]).toEqual({ ttl: "5m" });
+
+  row.current.post.currentDecisionId = "new";
+  expect(successorQuery()).toEqual({
+    name: "decisions.nextForPost",
+    args: { postId: "post", createdAfter: 100 },
+  });
+
+  options.active = false;
+  expect(revisionQuery()).toBeUndefined();
+  expect(successorQuery()).toBeUndefined();
 });

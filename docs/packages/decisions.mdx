@@ -81,7 +81,40 @@ the publication transaction. This advances activity sorting and circle activity;
 superseded attempt does not. Updating a decision creates another historical event. Removing the
 current decision preserves previous decisions and their timeline events.
 
-The existing `decision_published` analytics outcome includes `post_event_id` for correlation.
+The inline event names the resolver and opens the decision saved for that event. Desktop hover
+shows a preview; click or tap opens the complete read-only revision using the same content and
+contributor footer as the post's decision card. `ResolvedDecisionEvent` owns only the timeline
+label and preview intent; `DecisionViewer` owns one selected revision, scrolling, and view analytics.
+Both use `useDecisionRevision` for authorized loading and successor status.
+
+The timeline does not request historical decision content on page load. Desktop pointer or keyboard
+intent activates the selected revision query; mobile waits for the drawer to open. The rich hover
+card uses the stored document, contributors, resolve-time reply count, circle, and current resolver.
+Zero synchronizes whole rows, so those related rows and their scalar fields arrive together,
+including the current-decision row used to reach its resolver.
+Opening the viewer reuses the same query and its five-minute cache; the hidden preview releases
+its active view while the viewer is open. The successor lookup returns one whole later decision row
+and runs only for an active preview or viewer of a non-current revision. No full history list is fetched.
+
+Story-only providers and fixtures live in `apps/dashboard/.storybook` through the `$storybook` alias.
+A bounded scroll area keeps long decisions and
+resolution notes reachable. Active decisions have no history warning. Replaced decisions show
+the immediate successor's publication date in a pinned, full-width superseded strip. Revision status
+comes from the current-decision pointer independently of the successor lookup: while replacement
+metadata is loading or unavailable, the superseded strip and current-decision action remain visible
+without a date. The strip's
+"View current" action replaces the open viewer with the post's current decision and resets its
+scroll position; reopening the timeline event still shows the original revision. Superseded content
+uses quieter text colours while retaining its full provenance footer. The hover preview follows
+the mention-card shell with circle, post breadcrumb, two-line excerpt, and contributor avatars;
+its replacement action opens the current decision in the same viewer. Removed decisions without a successor
+are labeled "Decision removed" and "Saved here for reference", without inventing a removal time. The existing
+`decision_published` analytics outcome includes `post_event_id` for correlation.
+`decision_viewed.decision_surface` distinguishes the current post card from a timeline view. These display
+refinements reuse that outcome rather than emitting a separate analytics event. The decision
+viewer shows its scrollbar whenever content overflows. Resolve and update use mobile drawers
+with a single purple primary action, inset note fields, and bounded scrolling; desktop dialogs
+retain Cancel. Both forms preserve the existing optimistic submission and analytics boundaries.
 New publications choose their creation timestamp after acquiring the locks and advance it past
 the existing circle activity and top-level post-event timestamps when necessary. Historical
 backfill timestamps remain unchanged. The publication transaction locks Team then Post and checks

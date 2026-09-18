@@ -42,6 +42,65 @@ const queryConversation = (ctx: typeof brunoCtx, limit: number) =>
 
 describe("events.conversationEvents", () => {
   it.effect(
+    "includes resolution history in pages, cursors and individual event reads",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const id = deterministicUlid(Date.UTC(2031, 0, 1), "resolved-history");
+        const postId = ALL_HANDS_DISCUSSION_POST_ID;
+        const teamId = ALL_HANDS_TEAM_ID;
+
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: { id: "historical-run", postId, status: "published" },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: "historical-decision",
+            postId,
+            sourceRunId: "historical-run",
+            titleText: "The original decision",
+            document: { type: "doc", content: [] },
+            summaryText: "Historical decision",
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id,
+            rootPostId: postId,
+            kind: "postResolved",
+            sortPath: id,
+            decisionId: "historical-decision",
+          },
+        });
+
+        const args = { postId, teamId, limit: 10, dir: "backward" as const, start: null };
+        const page = yield* runZQL(eventQueries.conversationEvents.fn({ args, ctx: brunoCtx }));
+        const cursors = yield* runZQL(
+          eventQueries.conversationEventCursors.fn({ args, ctx: brunoCtx }),
+        );
+        const single = yield* runZQL(
+          eventQueries.conversationEventById.fn({ args: { postId, teamId, id }, ctx: brunoCtx }),
+        );
+        const inaccessible = yield* runZQL(
+          eventQueries.conversationEvents.fn({
+            args,
+            ctx: { memberId: "outsider", userId: "outsider", orgId: SANDBOX_ORG_ID },
+          }),
+        );
+
+        expect(page.map((event) => event.id)).toContain(id);
+        expect(cursors.map((event) => event.id)).toContain(id);
+        expect(single).toMatchObject({
+          kind: "postResolved",
+          decisionId: "historical-decision",
+          actorMemberId: null,
+        });
+        expect(inaccessible).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "relates only newer post activity from other circle members",
     () =>
       Effect.gen(function* () {
@@ -299,6 +358,83 @@ describe("events.conversationEvents", () => {
   );
 
   it.effect(
+    "conversationEventByRowKey resolves reply and nonreply event keys with access control",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = ALL_HANDS_DISCUSSION_POST_ID;
+        const teamId = ALL_HANDS_TEAM_ID;
+        const resolutionId = deterministicUlid(Date.UTC(2031, 0, 2), "row-key-resolution");
+        const replyEvent = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: { rootPostId: postId, kind: "reply", replyId: { not: null } },
+          select: { id: true, replyId: true },
+        });
+        expect(replyEvent.replyId).toEqual(expect.any(String));
+        if (replyEvent.replyId === null) {
+          return yield* Effect.die("Seeded reply event must have a reply id");
+        }
+
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: resolutionId,
+            rootPostId: postId,
+            kind: "postResolved",
+            sortPath: resolutionId,
+          },
+        });
+
+        const resolve = (rowKey: string, ctx = brunoCtx) =>
+          runZQL(
+            eventQueries.conversationEventByRowKey.fn({
+              args: { postId, teamId, rowKey },
+              ctx,
+            }),
+          );
+
+        const resolved = yield* resolve(resolutionId);
+        const reply = yield* resolve(replyEvent.replyId);
+        const wrongPost = yield* runZQL(
+          eventQueries.conversationEventByRowKey.fn({
+            args: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID, teamId, rowKey: resolutionId },
+            ctx: brunoCtx,
+          }),
+        );
+        const wrongTeam = yield* runZQL(
+          eventQueries.conversationEventByRowKey.fn({
+            args: { postId, teamId: FABIA_TEAM_ID, rowKey: resolutionId },
+            ctx: brunoCtx,
+          }),
+        );
+
+        expect(resolved).toMatchObject({ id: resolutionId, kind: "postResolved" });
+        expect(reply).toMatchObject({
+          id: replyEvent.id,
+          replyId: replyEvent.replyId,
+          kind: "reply",
+        });
+        expect(wrongPost).toBeUndefined();
+        expect(wrongTeam).toBeUndefined();
+
+        yield* db.teamMember.deleteMany({ where: { member: { id: FABIA_MEMBER_ID } } });
+
+        const denied = yield* resolve(resolutionId, {
+          memberId: FABIA_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        });
+        const deniedReply = yield* resolve(replyEvent.replyId, {
+          memberId: FABIA_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        });
+
+        expect(denied).toBeUndefined();
+        expect(deniedReply).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "returns mention events only when the viewer can access the source post",
     () =>
       Effect.gen(function* () {
@@ -361,8 +497,19 @@ describe("events.conversationEvents", () => {
             ctx: brunoCtx,
           }),
         );
+        const deniedByRowKey = yield* runZQL(
+          eventQueries.conversationEventByRowKey.fn({
+            args: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              rowKey: hiddenId,
+            },
+            ctx: brunoCtx,
+          }),
+        );
 
         expect(deniedById).toBeUndefined();
+        expect(deniedByRowKey).toBeUndefined();
 
         const sourcePost = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
@@ -407,10 +554,21 @@ describe("events.conversationEvents", () => {
             ctx: fabiaCtx,
           }),
         );
+        const revokedByRowKey = yield* runZQL(
+          eventQueries.conversationEventByRowKey.fn({
+            args: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              rowKey: hiddenId,
+            },
+            ctx: fabiaCtx,
+          }),
+        );
 
         expect(afterMention).toEqual([]);
         expect(afterMentionCursors).toEqual([]);
         expect(revokedById).toBeUndefined();
+        expect(revokedByRowKey).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

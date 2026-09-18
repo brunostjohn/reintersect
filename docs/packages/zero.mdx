@@ -125,7 +125,7 @@ and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
 
 ### Conversation mention visibility
 
-Event pages, cursor queries, and event lookups share `withVisibleEventKinds`. Replies remain
+Event pages, cursor queries, and event lookups share `withVisibleEventKinds`. Replies and resolution events remain
 eligible independently of mention-source access; mention events require access to their source
 post's circle. The source-post existence check uses `flip: false` to avoid enumerating accessible
 posts before checking the requested events. It is not scalar because sources are not pinned to

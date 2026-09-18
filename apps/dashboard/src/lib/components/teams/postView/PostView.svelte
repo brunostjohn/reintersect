@@ -364,10 +364,10 @@
   listDir="forward"
   listContextParams={{ postId: post.id }}
   getSingleQuery={({ id }) => ({
-    query: queries.events.conversationEventByReplyId({
+    query: queries.events.conversationEventByRowKey({
       postId: post.id,
       teamId: post.teamId,
-      replyId: id,
+      rowKey: id,
     }),
     options: { ttl: "1m" },
   })}
@@ -393,7 +393,7 @@
   class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, previousEvent, nextEvent)}
-    <ConversationEventRow {event} {previousEvent} {nextEvent} {teamSlug} />
+    <ConversationEventRow {event} {previousEvent} {nextEvent} teamId={post.teamId} {teamSlug} />
   {/snippet}
   {#snippet permalinkNotFound()}
     <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>

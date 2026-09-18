@@ -14,6 +14,7 @@
   import PostReference from "$lib/components/teams/postView/PostReference.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import ResolvedDecisionEvent from "$lib/components/teams/postView/ResolvedDecisionEvent.svelte";
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
   import ThreadFooter from "$lib/components/teams/postView/ThreadFooter.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
@@ -24,10 +25,11 @@
     event: ConversationEvent;
     previousEvent?: ConversationEvent | null | undefined;
     nextEvent?: ConversationEvent | null | undefined;
+    teamId: string;
     teamSlug: string;
   }
 
-  const { event, previousEvent, nextEvent, teamSlug }: Props = $props();
+  const { event, previousEvent, nextEvent, teamId, teamSlug }: Props = $props();
 
   const composer = useThreadComposerState();
   const rowSync = useRowSync<ConversationEvent>();
@@ -43,7 +45,7 @@
   );
 
   const rootReplyId = $derived.by(() => {
-    if (!event.reply) return null;
+    if (event.kind !== "reply" || !event.reply) return null;
     if (depth === 0) return event.reply.id;
     return event.reply.repliesToId ?? event.reply.id;
   });
@@ -181,7 +183,15 @@
       </div>
     </div>
   {/if}
-{:else if event.reply}
+{:else if event.kind === "postResolved"}
+  <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
+    <div
+      class="relative flex min-h-11 items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+    >
+      <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+    </div>
+  </div>
+{:else if event.kind === "reply" && event.reply}
   <div
     class={cn(
       "mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8",
@@ -222,6 +232,6 @@
       {/if}
     </div>
   </div>
-{:else}
+{:else if event.kind === "reply"}
   <ReplySkeleton />
 {/if}

@@ -16,6 +16,7 @@ import {
   clampSortPath,
   createUlid,
   decodeUlidTime,
+  deterministicUlid,
 } from "@reintersect/database/ulid";
 import {
   agentConversationTypingRedisKey,
@@ -693,6 +694,10 @@ interface CreateTestPostDecisionOptions {
   resolvedByMemberId: string;
   summaryText?: string;
   titleText?: string;
+  document?: JSONContent;
+  participantMemberIds?: readonly string[];
+  commentCountAtResolve?: number;
+  resolutionNote?: JSONContent;
 }
 
 /**
@@ -704,21 +709,37 @@ export const createTestPostDecision = async ({
   resolvedByMemberId,
   summaryText = `E2E decision summary ${shortId()}`,
   titleText = `E2E Decision ${shortId()}`,
+  document,
+  participantMemberIds = [],
+  commentCountAtResolve,
+  resolutionNote,
 }: CreateTestPostDecisionOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const decisionId = createId();
     const runId = createId();
+    const candidate = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+      where: { id: post.id },
+      select: { teamId: true },
+    });
 
     yield* db.$transaction(
       Effect.gen(function* () {
+        yield* db.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${candidate.teamId} FOR UPDATE`,
+        );
+        yield* db.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "TeamMessageBoardPost" WHERE "id" = ${post.id} FOR UPDATE`,
+        );
+
         const postRow = yield* db.teamMessageBoardPost
           .findUnique({ where: { id: post.id }, select: { commentCount: true } })
           .pipe(Effect.andThen(Option.fromNullable));
 
         yield* db.teamMessageBoardPostDecisionRun.create({
           data: {
-            commentCountAtResolve: postRow.commentCount,
+            commentCountAtResolve: commentCountAtResolve ?? postRow.commentCount,
+            resolutionNote,
             completedAt: new Date(),
             id: runId,
             postId: post.id,
@@ -726,15 +747,22 @@ export const createTestPostDecision = async ({
             status: "published",
           },
         });
-        yield* db.teamMessageBoardPostDecision.create({
+        const decision = yield* db.teamMessageBoardPostDecision.create({
           data: {
-            document: textDocument(summaryText),
+            document: document ?? textDocument(summaryText),
             id: decisionId,
             postId: post.id,
             resolvedById: resolvedByMemberId,
             sourceRunId: runId,
             summaryText,
             titleText,
+            participants: {
+              create: participantMemberIds.map((memberId, rank) => ({
+                memberId,
+                rank,
+                role: "contributor",
+              })),
+            },
           },
         });
         yield* db.teamMessageBoardPostDecisionRun.update({
@@ -743,7 +771,48 @@ export const createTestPostDecision = async ({
         });
         yield* db.teamMessageBoardPost.update({
           where: { id: post.id },
-          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+          data: {
+            currentDecisionId: decisionId,
+            latestDecisionRunId: runId,
+            eventCount: { increment: 1 },
+          },
+        });
+        const eventId = deterministicUlid(
+          decision.createdAt.getTime(),
+          `post-resolved:${decision.id}`,
+        );
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: eventId,
+            kind: "postResolved",
+            rootPostId: post.id,
+            sortPath: eventId,
+            decisionId,
+            actorMemberId: resolvedByMemberId,
+          },
+        });
+        yield* db.teamMessageBoardActivity.create({
+          data: {
+            id: eventId,
+            createdAt: decision.createdAt,
+            teamId: candidate.teamId,
+            postId: post.id,
+            actorMemberId: resolvedByMemberId,
+          },
+        });
+        yield* db.teamMessageBoardEvent.updateMany({
+          where: {
+            postId: post.id,
+            OR: [{ activitySortPath: null }, { activitySortPath: { lt: eventId } }],
+          },
+          data: { activitySortPath: eventId },
+        });
+        yield* db.team.updateMany({
+          where: {
+            id: candidate.teamId,
+            OR: [{ latestActivityId: null }, { latestActivityId: { lt: eventId } }],
+          },
+          data: { latestActivityId: eventId },
         });
       }),
     );
