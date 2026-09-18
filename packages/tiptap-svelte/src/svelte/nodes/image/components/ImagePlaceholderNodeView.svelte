@@ -4,13 +4,15 @@
   import { cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { getAbortSignal, getContext, untrack } from "svelte";
+  import { getContext, onDestroy, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
+    type UploadVariables,
   } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { blurhashImageFile } from "#svelte/nodes/image/utils.ts";
   import { invariant } from "#svelte/utils.ts";
   import {
     getPreferredImageDimensions,
@@ -31,7 +33,7 @@
     height: number | null;
   }
 
-  const { node, selected, editor }: NodeViewProps = $props();
+  const { node, selected, editor, updateAttributes }: NodeViewProps = $props();
 
   const {
     id: placeholderId,
@@ -50,7 +52,33 @@
 
   const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   invariant(uploadProvider, "Upload provider context not found");
-  const uploadMutation = createMutation(() => uploadProvider.uploadMutationOptions);
+  const uploadFile = uploadProvider.uploadMutationOptions.mutationFn;
+  invariant(uploadFile, "Upload mutation function not found");
+  const uploadController = new AbortController();
+  onDestroy(() => uploadController.abort());
+
+  let isPreparing = $state(true);
+  const uploadMutation = createMutation(() => ({
+    ...uploadProvider.uploadMutationOptions,
+    mutationFn: async (variables: UploadVariables, context) => {
+      isPreparing = true;
+      uploadController.signal.throwIfAborted();
+      const blur =
+        blurhash && width && height
+          ? { hash: blurhash, width, height }
+          : await blurhashImageFile(variables.file);
+      uploadController.signal.throwIfAborted();
+      updateAttributes({
+        blurhash: blur?.hash ?? null,
+        width: blur?.width ?? null,
+        height: blur?.height ?? null,
+      });
+      isPreparing = false;
+
+      const result = await uploadFile(variables, context);
+      return { ...result, blur };
+    },
+  }));
 
   const getFile = (): File | undefined =>
     editor.storage.fileHandler?.pendingFiles.get(placeholderId);
@@ -61,21 +89,21 @@
     }
   };
 
-  const upload = (file: File, abortSignal?: AbortSignal) =>
+  const upload = (file: File) =>
     uploadMutation.mutate(
-      { file, abortSignal },
+      { file, abortSignal: uploadController.signal },
       {
-        onSuccess: ({ id }) => {
+        onSuccess: ({ id, blur }) => {
+          editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
+          cleanupPreview();
           editor.commands.replaceImagePlaceholder(placeholderId, {
             id,
             title,
             src: id,
-            blurhash: blurhash ?? undefined,
-            width: width ?? realWidth,
-            height: height ?? realHeight,
+            blurhash: blur?.hash,
+            width: blur?.width ?? realWidth,
+            height: blur?.height ?? realHeight,
           });
-          editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
-          cleanupPreview();
         },
         onError: (error) => {
           toast.error("Failed to upload image", {
@@ -95,7 +123,7 @@
         });
         return;
       }
-      upload(file, getAbortSignal());
+      upload(file);
     });
   });
 
@@ -133,7 +161,9 @@
           class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white"
         >
           <LoaderCircle class="size-8 animate-spin" />
-          <span class="text-sm font-medium">Uploading...</span>
+          <span class="text-sm font-medium" role="status">
+            {isPreparing ? "Preparing image..." : "Uploading..."}
+          </span>
         </div>
       {:else if uploadMutation.isError}
         <div

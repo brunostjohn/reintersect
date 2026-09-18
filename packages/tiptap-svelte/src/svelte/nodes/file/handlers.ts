@@ -3,7 +3,6 @@ import { createId } from "@paralleldrive/cuid2";
 import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
-import { blurhashImageFile } from "#svelte/nodes/image/utils.ts";
 import { invariant } from "#svelte/utils.ts";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
@@ -93,15 +92,13 @@ const processFile = async (editor: Editor, file: File, pos?: number) => {
   }
 };
 
-const handleImageFile = async (editor: Editor, file: File, insertPosition: number) => {
+const handleImageFile = (editor: Editor, file: File, insertPosition: number) => {
   const placeholderId = createId();
   const previewUrl = URL.createObjectURL(file);
 
   // Hand the File to the FileHandler storage so the placeholder NodeView can
   // pick it up by id without round-tripping the bytes through ProseMirror state.
   editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
-
-  const blur = await blurhashImageFile(file);
 
   insertPlaceholder({
     editor,
@@ -114,9 +111,6 @@ const handleImageFile = async (editor: Editor, file: File, insertPosition: numbe
         type: file.type,
         size: file.size,
         previewUrl,
-        blurhash: blur?.hash ?? null,
-        width: blur?.width ?? null,
-        height: blur?.height ?? null,
       },
     },
   });

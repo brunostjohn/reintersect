@@ -13,11 +13,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { FileHandler } from "./fileHandler";
 import { HandleFilePaste } from "./handlers";
 
-vi.mock("#svelte/nodes/image/utils.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("#svelte/nodes/image/utils.ts")>()),
-  blurhashImageFile: vi.fn().mockResolvedValue(undefined),
-}));
-
 const editors: Editor[] = [];
 
 const createEditor = () => {
@@ -55,12 +50,12 @@ afterAll(() => {
 });
 
 describe("file paste selection", () => {
-  it("moves the cursor after an image placeholder and keeps it there after upload", async () => {
+  it("inserts an image placeholder synchronously and keeps the cursor after it through upload", () => {
     const editor = createEditor();
 
     HandleFilePaste(editor, [new File(["image"], "image.png", { type: "image/png" })]);
 
-    await vi.waitFor(() => expect(getBlock(editor, "imagePlaceholder")).toBeDefined());
+    expect(getBlock(editor, "imagePlaceholder")).toBeDefined();
     const placeholder = getBlock(editor, "imagePlaceholder");
     expect(editor.state.selection).toBeInstanceOf(TextSelection);
     expect(editor.state.selection.$from.parent.type.name).toBe("paragraph");
