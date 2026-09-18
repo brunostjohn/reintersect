@@ -6,6 +6,18 @@ export type ConversationEvent = NonNullable<
   QueryResultType<typeof queries.events.conversationEvents>
 >[number];
 
+export type DecisionRevisionRecord = NonNullable<QueryResultType<typeof queries.decisions.byId>>;
+
+export type DecisionRevisionState =
+  | { kind: "loading" | "error" | "unavailable" }
+  | {
+      kind: "ready";
+      decision: DecisionRevisionRecord;
+      currentDecisionId: string | null;
+      supersededAt: number | null;
+      status: "current" | "superseded" | "removed";
+    };
+
 export type ConversationEventReply = NonNullable<ConversationEvent["reply"]>;
 
 export type DecisionPost = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;

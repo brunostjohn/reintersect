@@ -2,13 +2,46 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess } from "#helpers/index";
+import { hasAccess, inAccessibleTeamBySession } from "#helpers/index";
 
 const RESOLVED_BY_ME_DECISIONS_DEFAULT_LIMIT = 1;
 
 const ANY_VISIBLE_DECISIONS_DEFAULT_LIMIT = 1;
 
 export const decisionQueries = {
+  byId: defineQuery(
+    Schema.Struct({ decisionId: Schema.String, postId: Schema.String }),
+    ({ args: { decisionId, postId }, ctx }) =>
+      builder.teamMessageBoardPostDecision
+        .where("id", "=", decisionId)
+        .where("postId", "=", postId)
+        .whereExists("post", inAccessibleTeamBySession(ctx))
+        .related("resolvedBy", (member) => member.related("user"))
+        .related("participants", (participants) =>
+          participants.orderBy("rank", "asc").related("member", (member) => member.related("user")),
+        )
+        .related("sourceRun")
+        .related("post", (post) =>
+          post
+            .related("team")
+            .related("currentDecision", (current) =>
+              current.related("resolvedBy", (member) => member.related("user")),
+            ),
+        )
+        .one(),
+  ),
+  nextForPost: defineQuery(
+    Schema.Struct({ createdAfter: Schema.Number, postId: Schema.String }),
+    ({ args: { createdAfter, postId }, ctx }) =>
+      builder.teamMessageBoardPostDecision
+        .where("postId", "=", postId)
+        .where("createdAt", ">", createdAfter)
+        .whereExists("post", inAccessibleTeamBySession(ctx))
+        .orderBy("createdAt", "asc")
+        .orderBy("id", "asc")
+        .limit(1)
+        .one(),
+  ),
   resolvedByMe: defineQuery(
     Schema.Struct({ limit: Schema.optional(Schema.Number) }),
     ({ args: { limit }, ctx }) =>

@@ -33,6 +33,7 @@ const austinSession = {
 };
 
 interface SeedResolvedDecisionOptions {
+  createdAt?: Date;
   postId: string;
   resolvedById: string;
 }
@@ -40,10 +41,12 @@ interface SeedResolvedDecisionOptions {
 const seedResolvedDecision = Effect.fn("test.seedResolvedDecision")(function* ({
   postId,
   resolvedById,
+  createdAt,
 }: SeedResolvedDecisionOptions) {
   const db = yield* PrismaService;
   const runId = createId();
   const decisionId = createId();
+  const createdAtData = createdAt === undefined ? {} : { createdAt };
 
   yield* db.teamMessageBoardPostDecisionRun.create({
     data: { id: runId, postId, resultDecisionId: decisionId, status: "published" },
@@ -57,6 +60,7 @@ const seedResolvedDecision = Effect.fn("test.seedResolvedDecision")(function* ({
       document: validParagraphContent,
       summaryText: `Decision ${decisionId}`,
       resolvedById,
+      ...createdAtData,
     },
   });
 
@@ -68,6 +72,179 @@ const resolvedByMeDecisions = (ctx: DecisionSession, limit: number) =>
 
 const anyVisibleDecisions = (ctx: DecisionSession, limit: number) =>
   runZQL(decisionQueries.anyVisible.fn({ args: { limit }, ctx }));
+
+const nextForPostDecision = (ctx: DecisionSession, postId: string, createdAfter: number) =>
+  runZQL(decisionQueries.nextForPost.fn({ args: { createdAfter, postId }, ctx }));
+
+describe("decisions.byId", () => {
+  it.effect(
+    "returns the requested historical version after replacement and removal",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const originalId = yield* seedResolvedDecision({ postId, resolvedById: AUSTIN_MEMBER_ID });
+        const replacementId = yield* seedResolvedDecision({
+          postId,
+          resolvedById: BRUNO_MEMBER_ID,
+        });
+        yield* db.teamMessageBoardPostDecisionRun.update({
+          where: { resultDecisionId: originalId },
+          data: { commentCountAtResolve: 15, resolutionNote: validParagraphContent },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: postId },
+          data: { currentDecisionId: replacementId },
+        });
+
+        const original = yield* runZQL(
+          decisionQueries.byId.fn({ args: { decisionId: originalId, postId }, ctx: brunoSession }),
+        );
+        expect(original?.id).toBe(originalId);
+        expect(original?.resolvedBy?.id).toBe(AUSTIN_MEMBER_ID);
+        expect(original?.document).toEqual(validParagraphContent);
+        expect(original?.sourceRun?.commentCountAtResolve).toBe(15);
+        expect(original?.sourceRun?.resolutionNote).toEqual(validParagraphContent);
+        expect(original?.post?.team?.id).toBeDefined();
+        expect(original?.post?.currentDecision?.id).toBe(replacementId);
+        expect(original?.post?.currentDecision?.resolvedBy?.user?.id).toBe(BRUNO_USER_ID);
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: postId },
+          data: { currentDecisionId: null },
+        });
+        const retained = yield* runZQL(
+          decisionQueries.byId.fn({ args: { decisionId: originalId, postId }, ctx: brunoSession }),
+        );
+        expect(retained?.id).toBe(originalId);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects a mismatched post, inaccessible circle, and foreign workspace",
+    () =>
+      Effect.gen(function* () {
+        const visibleId = yield* seedResolvedDecision({
+          postId: testPostId(0),
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+        const hiddenId = yield* seedResolvedDecision({
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+        const mismatched = yield* runZQL(
+          decisionQueries.byId.fn({
+            args: { decisionId: visibleId, postId: testPostId(1) },
+            ctx: brunoSession,
+          }),
+        );
+        const hidden = yield* runZQL(
+          decisionQueries.byId.fn({
+            args: { decisionId: hiddenId, postId: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+            ctx: brunoSession,
+          }),
+        );
+        const foreign = yield* runZQL(
+          decisionQueries.byId.fn({
+            args: { decisionId: visibleId, postId: testPostId(0) },
+            ctx: { ...brunoSession, orgId: "another-workspace" },
+          }),
+        );
+
+        expect(mismatched).toBeUndefined();
+        expect(hidden).toBeUndefined();
+        expect(foreign).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("decisions.nextForPost", () => {
+  it.effect(
+    "returns the immediate next decision rather than the latest decision",
+    () =>
+      Effect.gen(function* () {
+        const postId = testPostId(0);
+        const firstCreatedAt = new Date("2200-01-01T00:00:00.000Z");
+        const nextCreatedAt = new Date("2200-01-01T00:00:01.000Z");
+        const latestCreatedAt = new Date("2200-01-01T00:00:02.000Z");
+        const firstId = yield* seedResolvedDecision({
+          createdAt: firstCreatedAt,
+          postId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+        const nextId = yield* seedResolvedDecision({
+          createdAt: nextCreatedAt,
+          postId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+        const latestId = yield* seedResolvedDecision({
+          createdAt: latestCreatedAt,
+          postId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+
+        const next = yield* nextForPostDecision(brunoSession, postId, firstCreatedAt.getTime());
+
+        expect(next?.id).toBe(nextId);
+        expect(next?.id).not.toBe(latestId);
+        expect(next?.id).not.toBe(firstId);
+        expect(next?.createdAt).toBe(nextCreatedAt.getTime());
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns no decision after the retained history",
+    () =>
+      Effect.gen(function* () {
+        const postId = testPostId(0);
+        const createdAt = new Date("2200-01-01T00:00:00.000Z");
+        yield* seedResolvedDecision({
+          createdAt,
+          postId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+
+        const next = yield* nextForPostDecision(brunoSession, postId, createdAt.getTime());
+
+        expect(next).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes decisions from inaccessible circles and workspaces",
+    () =>
+      Effect.gen(function* () {
+        const hiddenPostId = FABIA_ONLY_MENTION_VISUAL_POST_ID;
+        const visiblePostId = testPostId(0);
+        const createdAt = new Date("2200-01-01T00:00:00.000Z");
+        yield* seedResolvedDecision({
+          createdAt,
+          postId: hiddenPostId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+        yield* seedResolvedDecision({
+          createdAt,
+          postId: visiblePostId,
+          resolvedById: AUSTIN_MEMBER_ID,
+        });
+
+        const hidden = yield* nextForPostDecision(brunoSession, hiddenPostId, 0);
+        const foreign = yield* nextForPostDecision(
+          { ...brunoSession, orgId: "another-workspace" },
+          visiblePostId,
+          0,
+        );
+
+        expect(hidden).toBeUndefined();
+        expect(foreign).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
 
 describe("decisions.resolvedByMe", () => {
   it.effect(

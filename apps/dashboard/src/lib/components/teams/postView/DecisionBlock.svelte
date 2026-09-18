@@ -33,6 +33,7 @@
       is_participant: decision.participants.some(
         (participant) => participant.memberId === auth.memberId,
       ),
+      decision_surface: "post",
     });
   });
 </script>

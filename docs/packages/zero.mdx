@@ -131,6 +131,19 @@ post's circle. The source-post existence check uses `flip: false` to avoid enume
 posts before checking the requested events. It is not scalar because sources are not pinned to
 one literal post. See [join-direction guidance](/architecture/zero#choosing-a-join-direction).
 
+Resolution events carry a nullable `decisionId` pointing to the immutable decision recorded at
+that moment. `decisions.byId({ decisionId, postId })` loads that revision on preview intent and
+checks active circle membership, user identity, and workspace through the owning post. It preserves
+the requested revision; replaced and removed decisions remain readable to authorized members.
+The related post includes its circle and current decision resolver for the mention-style preview.
+"View current" explicitly loads `currentDecisionId` through the same authorized query. Full decision documents are not joined into conversation event pages.
+`decisions.nextForPost({ postId, createdAfter })` uses the same access boundary and returns only
+the earliest later decision. The timeline uses its creation time for the superseded notice,
+rather than the latest decision's time when several replacements exist.
+
+Activity queries exclude the viewer's own actions and retain actions by deactivated members.
+Historical decisions without a resolver remain visible in the timeline without creating unread activity.
+
 ### Post references
 
 `posts.reference({ postId })` returns the authorized post with only its author/user and circle

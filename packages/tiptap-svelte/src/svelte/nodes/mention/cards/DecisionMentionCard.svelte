@@ -1,0 +1,175 @@
+<script lang="ts">
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import HistoryIcon from "@lucide/svelte/icons/history";
+  import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
+
+  interface Contributor {
+    id: string;
+    name: string;
+    imageUrl?: string;
+  }
+
+  interface Props {
+    circleName?: string | null;
+    circleEmoji?: string | null;
+    circleHref?: string;
+    parentTitle: string;
+    title: string;
+    content?: unknown;
+    createdAt: number;
+    supersededAt?: number | null;
+    status: "current" | "superseded" | "removed";
+    replyCount?: number;
+    contributors?: readonly Contributor[];
+    currentResolverName?: string;
+    onopen: () => void;
+    oncurrent?: () => void;
+  }
+
+  const {
+    circleName,
+    circleEmoji,
+    circleHref,
+    parentTitle,
+    title,
+    content,
+    createdAt,
+    supersededAt = null,
+    status,
+    replyCount,
+    contributors = [],
+    currentResolverName,
+    onopen,
+    oncurrent,
+  }: Props = $props();
+
+  const timestamp = useTimestamp(() => ({ time: new Date(createdAt), live: false }));
+  const historical = $derived(status !== "current");
+  const supersededDate = $derived(
+    supersededAt == null
+      ? ""
+      : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(
+          new Date(supersededAt),
+        ),
+  );
+  const currentActionLabel = $derived(
+    currentResolverName ? `Replaced by ${currentResolverName}` : "View current",
+  );
+
+  const SEGMENT_CLASS =
+    "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
+</script>
+
+<div class="flex flex-col gap-2.5 px-4 pb-3 pt-3.5">
+  <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    {#if circleHref}
+      <a href={circleHref} class="flex min-w-0 items-center gap-1.5 {SEGMENT_CLASS}">
+        <span class="select-none text-[11px] leading-none">{circleEmoji ?? "#"}</span>
+        <span class="min-w-0 truncate font-medium">{circleName}</span>
+      </a>
+    {:else}
+      <div class="flex min-w-0 items-center gap-1.5 {SEGMENT_CLASS}">
+        <span class="select-none text-[11px] leading-none">{circleEmoji ?? "#"}</span>
+        <span class="min-w-0 truncate font-medium">{circleName}</span>
+      </div>
+    {/if}
+    {#if historical}
+      <span
+        class="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground/70"
+      >
+        <HistoryIcon class="size-3" aria-hidden="true" />
+        {#if status === "removed"}
+          Decision removed
+        {:else}
+          Superseded
+          {#if supersededDate}
+            {supersededDate}
+          {/if}
+        {/if}
+      </span>
+    {:else}
+      <time class="ml-auto shrink-0 select-none whitespace-nowrap text-muted-foreground/70">
+        {timestamp.time}
+      </time>
+    {/if}
+  </div>
+
+  <button
+    type="button"
+    class="block w-full text-left {SEGMENT_CLASS}"
+    aria-label={`Open decision: ${title}`}
+    onclick={onopen}
+  >
+    <p class="truncate text-[13px] leading-[1.35] text-muted-foreground">{parentTitle}</p>
+    <div class="mt-2 flex gap-2.5">
+      <div
+        class="w-[3px] shrink-0 self-stretch rounded-full {historical ? 'bg-muted' : 'bg-brand-600'}"
+      ></div>
+      <div class="min-w-0">
+        <p
+          class="[text-wrap:pretty] text-[15px] font-medium leading-[1.3] {historical
+            ? 'text-foreground/70 dark:text-[hsl(240_5%_72%)]'
+            : 'text-foreground'}"
+        >
+          {title}
+        </p>
+        {#if content != null}
+          <PreviewExcerpt
+            {content}
+            class="mt-1.5 text-[13px] leading-[1.5] {historical
+              ? 'text-muted-foreground/70'
+              : 'text-muted-foreground'} [&>p]:line-clamp-2 [&>p]:max-h-[39px] [&>p]:[mask-image:none]"
+          />
+        {/if}
+      </div>
+    </div>
+  </button>
+
+  <div
+    class="flex min-w-0 items-center gap-[7px] whitespace-nowrap text-xs text-muted-foreground/80"
+  >
+    {#if contributors.length > 0}
+      <div class="flex shrink-0 items-center pl-[5px]">
+        {#each contributors.slice(0, 3) as contributor (contributor.id)}
+          <FacehashAvatar
+            id={contributor.id}
+            name={contributor.name}
+            imageUrl={contributor.imageUrl}
+            class="-ml-[5px] size-4 shrink-0 ring-[1.5px] ring-primary-foreground"
+          />
+        {/each}
+      </div>
+    {/if}
+    <p class="min-w-0 flex-1 truncate">
+      {#if replyCount === undefined}
+        Based on replies from
+        <span class="font-medium text-muted-foreground"
+          >{contributors.length}
+          {contributors.length === 1 ? "contributor" : "contributors"}</span
+        >
+      {:else}
+        Based on
+        <span class="font-medium text-muted-foreground"
+          >{replyCount} {replyCount === 1 ? "reply" : "replies"}</span
+        >
+        from
+        <span class="font-medium text-muted-foreground"
+          >{contributors.length}
+          {contributors.length === 1 ? "contributor" : "contributors"}</span
+        >
+      {/if}
+    </p>
+    {#if status === "superseded" && oncurrent}
+      <button
+        type="button"
+        class="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-brand-600 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-brand-400 dark:hover:text-brand-300"
+        aria-label={currentActionLabel}
+        onclick={() => oncurrent?.()}
+      >
+        {currentActionLabel}
+        <ArrowRight class="size-[11px]" aria-hidden="true" />
+      </button>
+    {/if}
+  </div>
+</div>

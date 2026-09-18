@@ -385,6 +385,7 @@ export interface FrontendAnalyticsEventProperties {
     target_circle_id?: string;
     is_resolver: boolean;
     is_participant: boolean;
+    decision_surface: "post" | "timeline";
   };
   agent_shared_conversation_opened: {
     conversation_id: string;

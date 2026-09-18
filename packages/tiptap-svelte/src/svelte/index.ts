@@ -50,6 +50,7 @@ export {
   type UploadVariables,
 } from "./nodes/file/uploadProviderContext";
 export {
+  DecisionMentionCard,
   getMentionDisplayLabel,
   getPostMentionDisplayLabel,
   InteractiveMention,

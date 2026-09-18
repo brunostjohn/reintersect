@@ -185,6 +185,15 @@ link needs its circle slug, which arrives asynchronously through a second query;
 the control renders without an `href` rather than emitting a URL that would navigate somewhere
 wrong.
 
+`DecisionMentionCard` is the presentational sibling of the post and reply mention cards. It accepts
+circle metadata, decision title and stored Tiptap document, contributor avatars and counts, and an explicit current,
+superseded, or removed status independent of its optional replacement date. Removed records show
+“Decision removed” with the muted history styling. The
+application owns data access and the `onopen` / `oncurrent` callbacks, so the same card
+can open a decision viewer from a timeline event or a future decision reference. It does not define
+a new editor mention type or fetch its own decision records. Its two-line excerpt uses the same
+`PreviewExcerpt` renderer as post and reply cards, preserving inline formatting and mention pills.
+
 ## Bubble menu
 
 `src/svelte/editor/ui/bubbleMenu` exposes a `BubbleMenu` component and a `BubbleMenuWrapper` that controls when the menu is shown. The wrapper uses [`@floating-ui/dom`](https://floating-ui.com/) to position the menu against the current selection and hides automatically inside code blocks or when only a link mark is selected.
