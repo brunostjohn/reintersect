@@ -56,7 +56,7 @@
         <a
           {...props}
           {href}
-          class="{chipClass} transition-colors hover:text-foreground hover:underline hover:underline-offset-4 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+          class="{chipClass} transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
           {...testIdProps("startedFromChip")}
         >
           <CornerUpLeft class="size-3 shrink-0" aria-hidden="true" />

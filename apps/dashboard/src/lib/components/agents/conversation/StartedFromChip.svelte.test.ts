@@ -47,7 +47,7 @@ describe("StartedFromChip", () => {
     render(StartedFromChipTestHost, { postId: "post-1" });
 
     const chip = screen.getByTestId("startedFromChip");
-    expect(chip.className).toContain("hover:underline");
+    expect(chip.className).not.toContain("underline");
     expect(chip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
