@@ -29,7 +29,7 @@ export const authorize = Effect.fn("preview.authorize")(function* ({
 }: AuthorizeOptions) {
   const env = yield* WorkerEnv;
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
-  const cookie = sessionCookieHeader(request.headers);
+  const cookie = sessionCookieHeader(request.headers, env.PREVIEW_PROXY_AUTH_COOKIE_PREFIX);
 
   return yield* HttpClientRequest.post(
     new URL("/internal/previews/authorize", env.PREVIEW_PROXY_BACKEND_URL),

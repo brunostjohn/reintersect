@@ -23,6 +23,7 @@
         }
       ],
       "vars": {
+        "PREVIEW_PROXY_AUTH_COOKIE_PREFIX": "reintersect-staging",
         "PREVIEW_PROXY_ROOT": "staging.previews.corp.reintersect.com",
         "PREVIEW_PROXY_BACKEND_URL": "https://dev.api-internal.corp.reintersect.com",
         "PREVIEW_PROXY_DASHBOARD_URL": "https://dev.dashboard-internal.corp.reintersect.com",
@@ -38,6 +39,7 @@
         }
       ],
       "vars": {
+        "PREVIEW_PROXY_AUTH_COOKIE_PREFIX": "reintersect",
         "PREVIEW_PROXY_ROOT": "previews.reintersect.com",
         "PREVIEW_PROXY_BACKEND_URL": "https://api.reintersect.com",
         "PREVIEW_PROXY_DASHBOARD_URL": "https://app.reintersect.com",

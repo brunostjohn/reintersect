@@ -1,8 +1,8 @@
 import { Cookies, Headers } from "@effect/platform";
 import { Option, Record } from "effect";
 
-const AUTH_COOKIE_NAME = /^(?:__Secure-|__Host-)?better-auth(?:-[a-z0-9-]+)?\./u;
-const SESSION_COOKIE_NAME = /^(?:__Secure-)?better-auth\.session_token$/u;
+const CLOUD_AUTH_COOKIE_PREFIXES = ["reintersect", "reintersect-staging"];
+const SECURE_COOKIE_PREFIX = "__Secure-";
 const DOMAIN_ATTRIBUTE = /^domain=/iu;
 
 const cookieEntries = (headers: Headers.Headers) =>
@@ -13,14 +13,22 @@ const cookieEntries = (headers: Headers.Headers) =>
 
 const cookieName = (entry: string) => entry.slice(0, entry.indexOf("=")).trim();
 
-export const sessionCookieHeader = (headers: Headers.Headers) =>
+const unsecureCookieName = (name: string) =>
+  name.startsWith(SECURE_COOKIE_PREFIX) ? name.slice(SECURE_COOKIE_PREFIX.length) : name;
+
+const cloudAuthCookieName = (name: string) =>
+  CLOUD_AUTH_COOKIE_PREFIXES.some((prefix) => unsecureCookieName(name).startsWith(`${prefix}.`));
+
+export const sessionCookieHeader = (headers: Headers.Headers, authCookiePrefix: string) =>
   cookieEntries(headers)
-    .filter((entry) => SESSION_COOKIE_NAME.test(cookieName(entry)))
+    .filter(
+      (entry) => unsecureCookieName(cookieName(entry)) === `${authCookiePrefix}.session_token`,
+    )
     .join("; ");
 
 export const applicationCookieHeader = (headers: Headers.Headers) =>
   cookieEntries(headers)
-    .filter((entry) => !AUTH_COOKIE_NAME.test(cookieName(entry)))
+    .filter((entry) => !cloudAuthCookieName(cookieName(entry)))
     .join("; ");
 
 const hostScoped = (cookie: Cookies.Cookie, hostname: string) =>
@@ -43,7 +51,7 @@ interface ApplicationSetCookiesOptions {
 
 const applicationSetCookie = (header: string, hostname: string) =>
   Record.values(Cookies.fromSetCookie(header).cookies).some(
-    (cookie) => !AUTH_COOKIE_NAME.test(cookie.name) && hostScoped(cookie, hostname),
+    (cookie) => !cloudAuthCookieName(cookie.name) && hostScoped(cookie, hostname),
   );
 
 export const applicationSetCookies = ({ setCookie, hostname }: ApplicationSetCookiesOptions) =>

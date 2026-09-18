@@ -6,6 +6,7 @@ import { PreviewProxy } from "#index";
 import { ExecutionCtx, WorkerEnv } from "#platform";
 
 export const CONFIG: CloudflareBindings = {
+  PREVIEW_PROXY_AUTH_COOKIE_PREFIX: "reintersect",
   PREVIEW_PROXY_ROOT: "previews.reintersect.com",
   PREVIEW_PROXY_BACKEND_URL: "https://api.reintersect.com",
   PREVIEW_PROXY_DASHBOARD_URL: "https://app.reintersect.com",

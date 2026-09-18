@@ -11,7 +11,8 @@ it("streams an upload through the authorized destination without changing its pa
     method: "POST",
     body: "upload",
     headers: {
-      cookie: "better-auth.session_token=session; app=one",
+      cookie:
+        "__Secure-reintersect.session_token=session; reintersect-staging.session_token=staging; reintersect-localdev.session_token=local; customer.session_token=customer; app=one",
       authorization: "Bearer app",
     },
   });
@@ -22,7 +23,9 @@ it("streams an upload through the authorized destination without changing its pa
     expect(await result.text()).toBe("app-response");
     const [controlUrl, control] = transport.mock.calls[0];
     expect(String(controlUrl)).toBe("https://api.reintersect.com/internal/previews/authorize");
-    expect(new Headers(control?.headers).get("cookie")).toBe("better-auth.session_token=session");
+    expect(new Headers(control?.headers).get("cookie")).toBe(
+      "__Secure-reintersect.session_token=session",
+    );
     expect(new Headers(control?.headers).get("authorization")).toBe("Bearer control-secret");
     const [targetUrl, target] = transport.mock.calls[1];
     expect(String(targetUrl)).toBe("https://sandbox-one.vercel.run/api/deep?x=1");
@@ -30,7 +33,9 @@ it("streams an upload through the authorized destination without changing its pa
     expect(target?.redirect).toBe("manual");
     expect(await new Response(target?.body).text()).toBe("upload");
     expect(new Headers(target?.headers).get("authorization")).toBe("Bearer app");
-    expect(new Headers(target?.headers).get("cookie")).toBe("app=one");
+    expect(new Headers(target?.headers).get("cookie")).toBe(
+      "reintersect-localdev.session_token=local; customer.session_token=customer; app=one",
+    );
   } finally {
     await handler.dispose();
   }
@@ -44,7 +49,10 @@ it("returns every app cookie to the browser while withholding platform cookies",
       new Response("ok", {
         headers: [
           ["set-cookie", "app=one; Path=/"],
-          ["set-cookie", "better-auth.session_token=bad"],
+          ["set-cookie", "reintersect.session_token=bad"],
+          ["set-cookie", "reintersect-staging.session_data=bad"],
+          ["set-cookie", "reintersect-localdev.session_token=local"],
+          ["set-cookie", "customer.session_token=customer"],
           ["set-cookie", "second=two; HttpOnly"],
         ],
       }),
@@ -54,7 +62,12 @@ it("returns every app cookie to the browser while withholding platform cookies",
   try {
     const result = await call(handler, new Request(PUBLIC_URL));
 
-    expect(result.headers.getSetCookie()).toEqual(["app=one; Path=/", "second=two; HttpOnly"]);
+    expect(result.headers.getSetCookie()).toEqual([
+      "app=one; Path=/",
+      "reintersect-localdev.session_token=local",
+      "customer.session_token=customer",
+      "second=two; HttpOnly",
+    ]);
     expect(result.headers.get("cache-control")).toBe("private, no-store");
   } finally {
     await handler.dispose();

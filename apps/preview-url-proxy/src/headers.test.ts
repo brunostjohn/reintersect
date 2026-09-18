@@ -10,10 +10,11 @@ describe("preview credential boundary", () => {
       sessionCookieHeader(
         Headers.fromInput({
           cookie:
-            "app=one; better-auth.session_data=cache; __Secure-better-auth.session_token=real; fake-better-auth.session_token=bad",
+            "app=one; __Secure-reintersect-staging.session_token=staging; __Secure-reintersect.session_token=production; reintersect-localdev.session_token=local; customer.session_token=customer",
         }),
+        "reintersect-staging",
       ),
-    ).toBe("__Secure-better-auth.session_token=real");
+    ).toBe("__Secure-reintersect-staging.session_token=staging");
   });
 
   it("preserves app auth while replacing spoofed gateway and forwarding headers", () => {
@@ -21,7 +22,8 @@ describe("preview credential boundary", () => {
       publicUrl: new URL(`${PUBLIC_URL}/nested?x=1`),
       target: AUTHORIZATION.target,
       headers: Headers.fromInput({
-        cookie: "app=one; __Secure-better-auth.session_token=real; better-auth.session_data=cache",
+        cookie:
+          "app=one; __Secure-reintersect.session_token=production; reintersect-staging.session_data=cache; reintersect-localdev.session_token=local; customer.session_token=customer",
         authorization: "Bearer app-token",
         "X-Reintersect-Preview-Port": "22",
         "X-Reintersect-Preview-Secret": "bad",
@@ -32,7 +34,9 @@ describe("preview credential boundary", () => {
       }),
     });
 
-    expect(headers.cookie).toBe("app=one");
+    expect(headers.cookie).toBe(
+      "app=one; reintersect-localdev.session_token=local; customer.session_token=customer",
+    );
     expect(headers.authorization).toBe("Bearer app-token");
     expect(headers["x-reintersect-preview-port"]).toBe("3000");
     expect(headers["x-reintersect-preview-secret"]).toBe("gateway-secret");

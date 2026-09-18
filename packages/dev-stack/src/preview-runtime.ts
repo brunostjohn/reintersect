@@ -24,6 +24,7 @@ export const preparePreviewRuntime = Effect.fn("devStack.preparePreviewRuntime")
     workers_dev: false,
     dev: { ip: "127.0.0.1", port: previewPort(lease.ports.dev), local_protocol: "http" },
     vars: {
+      PREVIEW_PROXY_AUTH_COOKIE_PREFIX: environment.PREVIEW_PROXY_AUTH_COOKIE_PREFIX,
       PREVIEW_PROXY_BACKEND_URL: environment.PREVIEW_PROXY_BACKEND_URL,
       PREVIEW_PROXY_ROOT: previewRoot(lease),
       PREVIEW_PROXY_DASHBOARD_URL: lease.urls.dashboard,

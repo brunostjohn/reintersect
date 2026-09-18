@@ -77,6 +77,7 @@ export const createStackEnvironment = (
     STACK_BACKEND_URL: backendUrl,
     STACK_PREVIEW_PROXY_ROOT: previewRoot(lease),
     STACK_PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
+    PREVIEW_PROXY_AUTH_COOKIE_PREFIX: "reintersect-localdev",
     PREVIEW_PROXY_ROOT: previewRoot(lease),
     PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
     PREVIEW_PROXY_BACKEND_URL: `http://127.0.0.1:${lease.ports.dev.backend}`,
