@@ -97,6 +97,7 @@ interface ShareWithMemberOptions {
 
 export const shareWithMember = async ({ page, granteeName }: ShareWithMemberOptions) => {
   await sharePill(page).click();
+  await page.getByRole("button", { name: "Add people or circles" }).click();
   await stageShareEntry(page, granteeName);
   await shareCommitButton(page).click();
   await expect(shareCommitButton(page)).toHaveCount(0, { timeout: 15_000 });

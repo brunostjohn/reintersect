@@ -1,12 +1,20 @@
 <script lang="ts">
   import Share2 from "@lucide/svelte/icons/share-2";
-  import { Button, cn, Drawer, IsPhone, Popover, Tooltip } from "@reintersect/ui";
+  import UserRoundPlus from "@lucide/svelte/icons/user-round-plus";
+  import { Button, Drawer, IsPhone, Popover } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import AvatarStack from "$lib/components/agents/rows/AvatarStack.svelte";
+  import {
+    conversationHasShares,
+    conversationSharedWithCount,
+    conversationShareEntries,
+  } from "$lib/components/agents/rows/shareEntries";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { testIdProps } from "$lib/utils";
-  import ShareConversationContent from "./ShareConversationContent.svelte";
-  import { shareSurfaceDescription } from "./shareCopy";
+  import ShareConversationDialog from "./ShareConversationDialog.svelte";
+  import SharedAccessList from "./SharedAccessList.svelte";
+  import { useConversationShares } from "./useConversationShares.svelte";
 
   interface Props {
     conversationId: string;
@@ -17,19 +25,19 @@
 
   const auth = useAuthContext();
   const isPhone = new IsPhone();
-
   const convo = useZeroQuery(() => queries.ai.conversation({ id: conversationId }));
-  const description = $derived(shareSurfaceDescription(convo.current?.memberId === auth.memberId));
-
+  const isOwner = $derived(convo.current?.memberId === auth.memberId);
+  const hasShares = $derived(convo.current !== undefined && conversationHasShares(convo.current));
+  const entries = $derived(
+    convo.current && hasShares ? conversationShareEntries(convo.current) : [],
+  );
+  const shares = useConversationShares(() => ({ conversationId, onLeft }));
   let open = $state(false);
+  let addOpen = $state(false);
 
-  const handleLeft = () => {
+  const addPeople = () => {
     open = false;
-    onLeft?.();
-  };
-
-  const handleDone = () => {
-    open = false;
+    addOpen = true;
   };
 </script>
 
@@ -40,16 +48,13 @@
         {@render trigger(props)}
       {/snippet}
     </Drawer.Trigger>
-
-    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
-      <Drawer.Header class="text-left">
-        <Drawer.Title>Share conversation</Drawer.Title>
-        <Drawer.Description>{description}</Drawer.Description>
+    <Drawer.Content class="max-h-[85dvh] bg-primary-foreground">
+      <Drawer.Header class="px-6 pb-2 text-left">
+        <Drawer.Title class="text-xs font-semibold text-muted-foreground"
+          >In this conversation</Drawer.Title
+        >
       </Drawer.Header>
-
-      <div class="min-w-0 overflow-y-auto px-4 pb-6">
-        <ShareConversationContent {conversationId} onLeft={handleLeft} onDone={handleDone} />
-      </div>
+      <div class="overflow-y-auto px-4 pb-6">{@render menu()}</div>
     </Drawer.Content>
   </Drawer.Root>
 {:else}
@@ -59,47 +64,61 @@
         {@render trigger(props)}
       {/snippet}
     </Popover.Trigger>
-
     <Popover.Content
       align="end"
-      class="w-96 p-4"
+      sideOffset={6}
+      class="w-[264px] rounded-xl border-card-foreground/15 bg-primary-foreground p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
       {...testIdProps("shareConversationPopoverContent")}
     >
-      <div class="mb-5 flex flex-col gap-1">
-        <p class="text-sm font-semibold">Share conversation</p>
-        <p class="text-muted-foreground text-xs">{description}</p>
-      </div>
-
-      <ShareConversationContent {conversationId} onLeft={handleLeft} onDone={handleDone} />
+      <h2 class="px-2 py-1.5 text-xs font-semibold text-muted-foreground">In this conversation</h2>
+      {@render menu()}
     </Popover.Content>
   </Popover.Root>
 {/if}
 
-{#snippet trigger(props: Record<string, unknown>)}
-  <Tooltip.Provider>
-    <Tooltip.Root delayDuration={700}>
-      <Tooltip.Trigger>
-        {#snippet child({ props: tooltipProps })}
-          <span {...tooltipProps} class="inline-flex">
-            <Button
-              {...props}
-              size="icon"
-              variant="ghost"
-              aria-label="Share conversation"
-              class={cn(
-                "bg-background/60 text-muted-foreground rounded-full backdrop-blur",
-                { "border-border/60 border": isPhone.current, "bg-accent text-primary": open },
-              )}
-            >
-              <Share2 class="size-4" />
-            </Button>
-          </span>
-        {/snippet}
-      </Tooltip.Trigger>
+<ShareConversationDialog {conversationId} bind:open={addOpen} />
 
-      <Tooltip.Content side="bottom">
-        <p>Share conversation</p>
-      </Tooltip.Content>
-    </Tooltip.Root>
-  </Tooltip.Provider>
+{#snippet menu()}
+  {#if convo.current}
+    <SharedAccessList
+      owner={convo.current.member}
+      circleGrants={convo.current.sharedWithCircles ?? []}
+      memberGrants={convo.current.sharedWithMembers ?? []}
+      {isOwner}
+      {shares}
+    />
+    {#if isOwner}
+      <div class="mx-1 my-1.5 h-px bg-card-foreground/10"></div>
+      <Button
+        variant="ghost"
+        class="h-9 w-full justify-start gap-2.5 rounded-lg px-2 text-sm font-normal hover:bg-muted/50"
+        onclick={addPeople}
+      >
+        <span class="grid w-6 place-items-center text-muted-foreground"
+          ><UserRoundPlus class="size-4" /></span
+        >
+        Add people or circles
+      </Button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet trigger(props: Record<string, unknown>)}
+  <Button
+    {...props}
+    variant="ghost"
+    aria-label="Share conversation"
+    class="group/share h-9 gap-1 rounded-full border border-transparent bg-primary-foreground py-0 pl-1.5 pr-1.5 hover:bg-accent"
+  >
+    {#if hasShares && convo.current}
+      <AvatarStack
+        {entries}
+        size="md"
+        sharedWithCount={conversationSharedWithCount(convo.current)}
+      />
+    {/if}
+    <span class="grid size-[26px] place-items-center [&_svg]:size-[15px]"
+      ><Share2 class="size-[15px] text-foreground" /></span
+    >
+  </Button>
 {/snippet}

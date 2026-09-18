@@ -7,17 +7,18 @@
     entries: readonly AvatarStackEntry[];
     sharedWithCount: number;
     max?: number;
+    size?: "sm" | "md";
     class?: string;
   }
 
-  const { entries, sharedWithCount, max = 3, class: className }: Props = $props();
+  const { entries, sharedWithCount, max = 3, size = "sm", class: className }: Props = $props();
 
   const visible = $derived(entries.slice(0, max));
   const overflow = $derived(Math.max(0, entries.length - max));
 </script>
 
 <div
-  class={cn("flex items-center -space-x-2", className)}
+  class={cn("flex items-center", size === "md" ? "-space-x-1" : "-space-x-2", className)}
   role="img"
   aria-label={`Shared with ${sharedWithCount} ${sharedWithCount === 1 ? "participant" : "participants"}`}
 >
@@ -26,11 +27,11 @@
       <RowAvatar
         memberId={entry.id}
         user={entry.user}
-        class="ring-background size-5 rounded-full ring-2 [@media(hover:hover)]:group-hover/row:ring-muted"
+        class={cn("ring-background rounded-full ring-2 [@media(hover:hover)]:group-hover/row:ring-muted", size === "md" ? "size-[22px] ring-primary-foreground group-hover/share:ring-accent" : "size-5")}
       />
     {:else}
       <span
-        class="bg-muted ring-muted grid size-5 shrink-0 place-items-center rounded-full text-[10px] ring-2 [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-background"
+        class={cn("bg-muted ring-background grid shrink-0 place-items-center rounded-full leading-none ring-2 [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-muted", size === "md" ? "size-[22px] bg-zinc-700 text-xs ring-primary-foreground group-hover/share:ring-accent" : "size-5 text-[10px]")}
         title={entry.name}
       >
         {entry.emoji ?? "#"}
@@ -40,7 +41,7 @@
 
   {#if overflow > 0}
     <span
-      class="bg-muted text-muted-foreground ring-background grid size-5 shrink-0 place-items-center rounded-full text-[9px] font-medium tabular-nums ring-2 [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-muted"
+      class={cn("bg-muted text-muted-foreground ring-background grid shrink-0 place-items-center rounded-full font-medium tabular-nums ring-2 [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-muted", size === "md" ? "size-[22px] bg-zinc-700 text-[9px] font-semibold text-zinc-50 ring-primary-foreground group-hover/share:ring-accent" : "size-5 text-[9px]")}
     >
       +{overflow}
     </span>

@@ -20,6 +20,11 @@ test.describe("seeded phone share surfaces", () => {
 
     await sharePill(adminPage).click();
 
+    const accessDrawer = adminPage.getByRole("dialog", { name: "In this conversation" });
+    await expect(accessDrawer).toBeVisible();
+    await accessDrawer.getByRole("button", { name: "Add people or circles" }).click();
+    await expect(accessDrawer).toHaveCount(0);
+
     const drawer = adminPage.getByRole("dialog", { name: "Share conversation" });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText("People and circles you add can read and reply")).toBeVisible();

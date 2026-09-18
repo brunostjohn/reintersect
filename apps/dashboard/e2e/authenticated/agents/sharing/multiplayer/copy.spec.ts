@@ -11,7 +11,6 @@ import {
   openSharedConversation,
   shareAccessRow,
   sharePill,
-  shareSearchInput,
   stopSharingButton,
   sharedAgentTest as test,
 } from "$e2e/authenticated/agents/sharing/helpers";
@@ -93,7 +92,7 @@ test.describe("conversation copies", () => {
     expect(copyMeta.hasMultipleParticipants).toBe(true);
 
     await sharePill(userPage).click();
-    await expect(shareSearchInput(userPage)).toBeVisible();
+    await expect(userPage.getByRole("button", { name: "Add people or circles" })).toBeVisible();
     await expect(shareAccessRow(userPage, workspaceActors.user.name)).toContainText("Owner");
     await expect(userPage.getByTestId("shareAccessRow")).toHaveCount(1);
     await userPage.keyboard.press("Escape");

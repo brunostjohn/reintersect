@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "$app/state";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
 import {
   conversationsQuery,
@@ -117,6 +118,12 @@ const visitConversation = (pathname: string, shallowRoutedId?: string) => {
 
 const seeMoreLink = () => screen.getByText("See more").closest("a");
 
+const AUTH_CONTEXT = new Map([
+  [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }],
+]);
+
+const renderAgents = () => render(Agents, { context: AUTH_CONTEXT });
+
 beforeEach(() => {
   cleanup();
   resetConversationsQuery();
@@ -128,7 +135,7 @@ describe("Agents sidebar", () => {
   it("hides See more when the page exactly fills the sidebar", () => {
     resetConversationsQuery({ current: makeConversations(10) });
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
     expect(screen.queryByText("See more")).toBeNull();
@@ -137,7 +144,7 @@ describe("Agents sidebar", () => {
   it("hides See more for a single conversation", () => {
     resetConversationsQuery({ current: makeConversations(1) });
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getAllByTestId("agentButton")).toHaveLength(1);
     expect(screen.queryByText("See more")).toBeNull();
@@ -146,7 +153,7 @@ describe("Agents sidebar", () => {
   it("shows See more once the page overflows the sidebar, without rendering the overflow", () => {
     resetConversationsQuery({ current: makeConversations(11) });
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
     expect(screen.getByText("See more")).toBeTruthy();
@@ -162,7 +169,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents/conversation-15");
 
-    render(Agents);
+    renderAgents();
 
     const rows = screen.getAllByTestId("agentButton");
 
@@ -181,7 +188,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents", "conversation-15");
 
-    render(Agents);
+    renderAgents();
 
     const rows = screen.getAllByTestId("agentButton");
 
@@ -199,7 +206,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents/conversation-15");
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
 
@@ -225,7 +232,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents/conversation-3");
 
-    render(Agents);
+    renderAgents();
 
     const rows = screen.getAllByTestId("agentButton");
 
@@ -244,7 +251,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents/conversation-15");
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
     expect(screen.queryByText("Conversation 15")).toBeNull();
@@ -262,7 +269,7 @@ describe("Agents sidebar", () => {
     };
     visitConversation("/agents/conversation-15");
 
-    render(Agents);
+    renderAgents();
 
     const rows = screen.getAllByTestId("agentButton");
 
@@ -275,7 +282,7 @@ describe("Agents sidebar", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     visitConversation("/agents/all");
 
-    render(Agents);
+    renderAgents();
 
     expect(seeMoreLink()?.dataset.active).toBe("true");
     expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
@@ -283,7 +290,7 @@ describe("Agents sidebar", () => {
     cleanup();
     visitConversation("/agents/conversation-3");
 
-    render(Agents);
+    renderAgents();
 
     expect(seeMoreLink()?.dataset.active).toBe("false");
   });
@@ -291,7 +298,7 @@ describe("Agents sidebar", () => {
   it("offers a new conversation even when there are none to list", () => {
     resetConversationsQuery({ notFound: true });
 
-    render(Agents);
+    renderAgents();
 
     expect(screen.getByText("New Agent")).toBeTruthy();
     expect(screen.queryByText("Start a conversation and it will show up here.")).toBeNull();

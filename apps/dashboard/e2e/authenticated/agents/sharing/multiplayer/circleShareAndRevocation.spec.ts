@@ -49,6 +49,7 @@ test.describe("circle shares and revocation", () => {
     const { conversationId } = await createEchoConversation({ page: adminPage, title });
 
     await sharePill(adminPage).click();
+    await adminPage.getByRole("button", { name: "Add people or circles" }).click();
     await stageShareEntry(adminPage, workspaceActors.user.name);
     await stageShareEntry(adminPage, circle.name);
     await shareCommitButton(adminPage).click();
@@ -81,9 +82,10 @@ test.describe("circle shares and revocation", () => {
     await waitForGenerationSettled(conversationId);
 
     await sharePill(userPage).click();
-    await shareAccessRow(userPage, workspaceActors.user.name)
-      .getByRole("button", { name: "Leave" })
-      .click();
+    await userPage.getByRole("button", { name: "Leave conversation", exact: true }).click();
+    const confirmation = userPage.getByRole("alertdialog", { name: "Leave conversation?" });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole("button", { name: "Leave conversation", exact: true }).click();
 
     await userPage.waitForURL(/\/agents$/, { timeout: 15_000 });
     await expect

@@ -4,6 +4,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import UsersRound from "@lucide/svelte/icons/users-round";
   import { cn, DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -22,6 +23,7 @@
     DeleteConversationDialog,
     UnreadDot,
   } from "$lib/components/agents/rows";
+  import { conversationHasShares } from "$lib/components/agents/rows/shareEntries";
   import { ShareConversationDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
@@ -46,6 +48,7 @@
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const isOwner = $derived(agent.memberId === auth.memberId);
+  const isShared = $derived(!isOwner || conversationHasShares(agent));
   const canRename = $derived(!!agent.title && agent.title !== "New Chat");
   const isGenerating = $derived(isConversationGenerating(agent));
 
@@ -103,9 +106,17 @@
               onclick={closeMobileSidebar}
             >
               {@render agentAvatar()}
-              <p class="truncate" class:font-medium={readState.hasUnread}>
-                {agent.title ?? "New Chat"}
-              </p>
+              <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                <span class="truncate" class:font-medium={readState.hasUnread}
+                  >{agent.title ?? "New Chat"}</span
+                >
+                {#if isShared}
+                  <UsersRound
+                    class="size-3.5 shrink-0 text-muted-foreground"
+                    aria-label={isOwner ? "Shared chat" : "Shared with you"}
+                  />
+                {/if}
+              </span>
             </a>
           {/snippet}
         </Sidebar.MenuButton>

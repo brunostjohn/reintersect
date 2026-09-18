@@ -93,7 +93,7 @@ test.describe("seeded shared conversation", () => {
     await expect(shareCommitButton(userPage)).toHaveCount(0);
     await expect(shareAccessRow(userPage, "Fabia Becaus")).toBeVisible();
     await expect(
-      shareAccessRow(userPage, "Fabia Becaus").getByRole("button", { name: "Leave" }),
+      userPage.getByRole("button", { name: "Leave conversation", exact: true }),
     ).toBeVisible();
     await userPage.keyboard.press("Escape");
 
