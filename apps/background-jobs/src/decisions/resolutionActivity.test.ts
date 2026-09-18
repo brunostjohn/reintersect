@@ -12,7 +12,7 @@ import { deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { findLockedAccessiblePostWithTeam } from "@reintersect/zero/mutations";
 import { createAllDbsLayer, runTransaction } from "@reintersect/zero/test";
-import { Effect, Exit } from "effect";
+import { Array, Effect, Exit, Order } from "effect";
 import { vi } from "vitest";
 import { backfillPostResolutionEvents } from "#backfills/postResolutionEvents";
 import {
@@ -318,6 +318,12 @@ describe("post resolution activity", () => {
         const currentEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
           where: { decisionId: currentDecision.id },
         });
+        expect(oldEvent.kind).toBe(
+          oldEvent.sortPath < currentEvent.sortPath ? "postResolved" : "postDecisionUpdated",
+        );
+        expect(currentEvent.kind).toBe(
+          currentEvent.sortPath < oldEvent.sortPath ? "postResolved" : "postDecisionUpdated",
+        );
         expect(oldEvent.actorMemberId).toBeNull();
         expect(
           yield* db.teamMessageBoardActivity.findUnique({ where: { id: oldEvent.id } }),
@@ -352,6 +358,102 @@ describe("post resolution activity", () => {
           createdEvents: 0,
           skippedDecisions: 0,
         });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect(
+    "repairs tied historical events in place and keeps orphan resolutions authoritative",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const decisions = yield* Effect.all([
+          createDecision(BRUNO_MEMBER_ID),
+          createDecision(null),
+        ]);
+        const events = Array.sort(
+          decisions.map((decision) => ({
+            id: deterministicUlid(decision.createdAt.getTime(), `post-resolved:${decision.id}`),
+            decisionId: decision.id,
+            rootPostId: decision.postId,
+            kind: "postResolved" as const,
+            sortPath: deterministicUlid(
+              decision.createdAt.getTime(),
+              `post-resolved:${decision.id}`,
+            ),
+            actorMemberId: decision.resolvedById,
+          })),
+          Order.mapInput(Order.string, (event: { sortPath: string }) => event.sortPath),
+        );
+        yield* db.teamMessageBoardPostEvent.createMany({ data: events });
+        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const originalEvents = yield* db.teamMessageBoardPostEvent.findMany({
+          where: { id: { in: events.map((event) => event.id) } },
+          orderBy: { sortPath: "asc" },
+        });
+
+        expect(yield* backfillPostResolutionEvents({ apply: false })).toMatchObject({
+          misclassifiedEvents: 1,
+          reclassifiedEvents: 0,
+        });
+        expect(
+          yield* db.teamMessageBoardPostEvent.findMany({
+            where: { id: { in: events.map((event) => event.id) } },
+            orderBy: { sortPath: "asc" },
+          }),
+        ).toEqual(originalEvents);
+        expect(yield* backfillPostResolutionEvents({ apply: true })).toMatchObject({
+          reclassifiedEvents: 1,
+        });
+        expect(
+          yield* db.teamMessageBoardPostEvent.findMany({
+            where: { id: { in: events.map((event) => event.id) } },
+            orderBy: { sortPath: "asc" },
+          }),
+        ).toEqual(
+          originalEvents.map((event, index) => ({
+            ...event,
+            kind: index === 0 ? "postResolved" : "postDecisionUpdated",
+          })),
+        );
+        expect(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          }),
+        ).toEqual(before);
+        expect(yield* backfillPostResolutionEvents({ apply: true })).toMatchObject({
+          reclassifiedEvents: 0,
+        });
+
+        yield* db.teamMessageBoardPostDecision.delete({ where: { id: events[0].decisionId } });
+        const orphan = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { id: events[0].id },
+        });
+        expect(orphan.decisionId).toBeNull();
+        expect(yield* backfillPostResolutionEvents({ apply: true })).toMatchObject({
+          reclassifiedEvents: 0,
+        });
+        const nextDecision = yield* createDecision(BRUNO_MEMBER_ID);
+        const later = yield* db.teamMessageBoardPostDecision.update({
+          where: { id: nextDecision.id },
+          data: { createdAt: new Date("2026-09-02T12:00:00.000Z") },
+        });
+        yield* db.$transaction(
+          Effect.gen(function* () {
+            yield* lockResolutionPostInTransaction(ALL_HANDS_TEAM_ID, later.postId);
+            yield* recordPostResolutionActivityInTransaction({
+              decision: later,
+              teamId: ALL_HANDS_TEAM_ID,
+            });
+          }),
+        );
+        expect(
+          yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+            where: { decisionId: later.id },
+          }),
+        ).toMatchObject({ kind: "postDecisionUpdated" });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

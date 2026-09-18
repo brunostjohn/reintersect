@@ -76,9 +76,10 @@ Run creation is guarded at the other end. The shared `decide` mutator locks the 
 
 ### Resolution history and activity
 
-A successfully saved decision records a `postResolved` conversation event and post activity in
-the publication transaction. This advances activity sorting and circle activity; a failed or
-superseded attempt does not. Updating a decision creates another historical event. Removing the
+The first successfully saved decision records a `postResolved` conversation event; subsequent
+decisions record `postDecisionUpdated`. Both record post activity in the publication transaction. This advances activity sorting and circle activity; a failed or
+superseded attempt does not. The event kind is chosen from complete historical ordering under the team/post locks, including
+retained events whose decision was deleted. Clearing the current decision does not reset that history. Removing the
 current decision preserves previous decisions and their timeline events.
 
 The inline event names the resolver and opens the decision saved for that event. Desktop hover
@@ -121,18 +122,27 @@ backfill timestamps remain unchanged. The publication transaction locks Team the
 `latestDecisionRunId` before creating the decision. The Post lock remains held through commit, so
 another resolve or removal cannot change that pointer between the check and publication.
 
-After deploying the schema and worker, backfill retained decisions at their original timestamps.
-The default invocation reports missing events without writing:
+Backfill retained decisions and correct existing event kinds at their original timestamps.
+The default invocation reports missing and misclassified events without writing:
 
 ```sh
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:post-resolutions
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:post-resolutions --apply
 ```
 
+Apply the `postDecisionUpdated` enum migration before running the backfill or deploying the new
+publisher. Deploy readers that recognize both kinds before applying the backfill; older readers
+ignore the new kind. The migration only adds the enum value; it does not rewrite existing data.
+Dry runs report `missingEvents` and `misclassifiedEvents` without writes. Apply runs additionally
+report `createdEvents` and `reclassifiedEvents`; a second apply should report zero for both.
+
 These commands target the managed local stack. For a deployed database, run the same package
 script in the approved environment with its database configuration. The backfill uses bounded
-pages and one transaction per decision, rechecks the row under team/post locks, and is safe to
-rerun. It inserts missing events and activity, increments only newly inserted event counts, and
+post pages and one transaction per post under team/post locks, and is safe to rerun. It
+reclassifies existing decision events so only the earliest timeline event is `postResolved`,
+including timestamp ties and events whose decision link is now null. Existing event IDs, sort paths,
+decision links, actors, and activity rows remain unchanged during reclassification. It also inserts
+missing events and activity, increments only newly inserted event counts, and
 never regresses a newer feed or circle activity head. It leaves read markers and notification
 delivery untouched. Deactivated resolvers retain their member identity. A retained decision with no resolver still gets a timeline event, but does not create actorless unread activity or advance activity heads.
 

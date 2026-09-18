@@ -99,3 +99,9 @@
     {@render eventRow(false, longNameEvent)}
   </DecisionStoryProvider>
 </Story>
+
+<Story asChild name="Updated decision">
+  <DecisionStoryProvider state="populated">
+    {@render eventRow(false, { ...event, kind: "postDecisionUpdated" })}
+  </DecisionStoryProvider>
+</Story>

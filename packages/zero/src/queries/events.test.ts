@@ -73,6 +73,15 @@ describe("events.conversationEvents", () => {
           },
         });
 
+        const updateId = deterministicUlid(Date.UTC(2031, 0, 2), "updated-history");
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: updateId,
+            rootPostId: postId,
+            kind: "postDecisionUpdated",
+            sortPath: updateId,
+          },
+        });
         const args = { postId, teamId, limit: 10, dir: "backward" as const, start: null };
         const page = yield* runZQL(eventQueries.conversationEvents.fn({ args, ctx: brunoCtx }));
         const cursors = yield* runZQL(
@@ -88,6 +97,15 @@ describe("events.conversationEvents", () => {
           }),
         );
 
+        const update = yield* runZQL(
+          eventQueries.conversationEventByRowKey.fn({
+            args: { postId, teamId, rowKey: updateId },
+            ctx: brunoCtx,
+          }),
+        );
+        expect(update).toMatchObject({ id: updateId, kind: "postDecisionUpdated" });
+        expect(page.map((event) => event.id)).toContain(updateId);
+        expect(cursors.map((event) => event.id)).toContain(updateId);
         expect(page.map((event) => event.id)).toContain(id);
         expect(cursors.map((event) => event.id)).toContain(id);
         expect(single).toMatchObject({

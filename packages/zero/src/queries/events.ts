@@ -31,6 +31,7 @@ const withVisibleEventKinds =
       or(
         cmp("kind", "=", "reply"),
         cmp("kind", "=", "postResolved"),
+        cmp("kind", "=", "postDecisionUpdated"),
         and(
           cmp("kind", "=", "postMentioned"),
           exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost), {

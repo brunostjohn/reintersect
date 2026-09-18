@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { deterministicUlid } from "@reintersect/database/ulid";
-import { Effect } from "effect";
+import { Array, Effect, Order } from "effect";
 
 interface RecordPostResolutionActivityOptions {
   decision: {
@@ -25,17 +25,53 @@ export const lockResolutionPostInTransaction = Effect.fn("decision.lockResolutio
   );
 });
 
+export const loadPostResolutionHistory = Effect.fn("decision.loadResolutionHistory")(function* (
+  postId: string,
+) {
+  const db = yield* PrismaService;
+
+  const decisions = yield* db.teamMessageBoardPostDecision.findMany({
+    where: { postId },
+    select: {
+      id: true,
+      postId: true,
+      createdAt: true,
+      resolvedById: true,
+      event: { select: { sortPath: true } },
+    },
+  });
+  const events = yield* db.teamMessageBoardPostEvent.findMany({
+    where: { rootPostId: postId, kind: { in: ["postResolved", "postDecisionUpdated"] } },
+    select: { id: true, sortPath: true, kind: true },
+  });
+  const [firstSortPath] = Array.sort(
+    [
+      ...Array.map(
+        decisions,
+        (decision) =>
+          decision.event?.sortPath ??
+          deterministicUlid(decision.createdAt.getTime(), `post-resolved:${decision.id}`),
+      ),
+      ...Array.map(events, (event) => event.sortPath),
+    ],
+    Order.string,
+  );
+
+  return { decisions, events, firstSortPath };
+});
+
 export const recordPostResolutionActivityInTransaction = Effect.fn(
   "decision.recordResolutionActivity",
 )(function* ({ decision, teamId }: RecordPostResolutionActivityOptions) {
   const db = yield* PrismaService;
 
   const id = deterministicUlid(decision.createdAt.getTime(), `post-resolved:${decision.id}`);
+  const history = yield* loadPostResolutionHistory(decision.postId);
   const inserted = yield* db.teamMessageBoardPostEvent.createMany({
     data: [
       {
         id,
-        kind: "postResolved",
+        kind: id === history.firstSortPath ? "postResolved" : "postDecisionUpdated",
         rootPostId: decision.postId,
         sortPath: id,
         decisionId: decision.id,

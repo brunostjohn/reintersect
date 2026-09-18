@@ -13,7 +13,9 @@ vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
   useIsPhone: () => mocks.phone,
 }));
-vi.mock("$lib/components/zero", () => ({ useZero: () => ({ context: {} }) }));
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ context: {} }),
+}));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("./useDecisionRevision.svelte", () => ({
   useDecisionRevision: mocks.revision,
@@ -79,3 +81,28 @@ test.each([false, true])(
     }
   },
 );
+
+test.each([
+  ["postResolved", "resolved this conversation"],
+  ["postDecisionUpdated", "updated this decision"],
+])("labels a %s decision without relying on loaded timeline rows", async (kind, label) => {
+  const id = createUlid(2000);
+  mocks.revision.mockReturnValue({ state: { kind: "loading" } });
+  const target = document.createElement("div");
+  const event = {
+    id,
+    sortPath: id,
+    kind,
+    rootPostId: "post",
+    decisionId: null,
+    actorMemberId: null,
+  } as ConversationEvent;
+  const component = mount(ResolvedDecisionEvent, { target, props: { event, teamId: "circle" } });
+  flushSync();
+
+  try {
+    expect(target.textContent).toContain(label);
+  } finally {
+    await unmount(component);
+  }
+});

@@ -131,6 +131,12 @@ post's circle. The source-post existence check uses `flip: false` to avoid enume
 posts before checking the requested events. It is not scalar because sources are not pinned to
 one literal post. See [join-direction guidance](/architecture/zero#choosing-a-join-direction).
 
+`postResolved` and `postDecisionUpdated` are both visible decision activity events. Their stored
+kind determines the timeline wording: "resolved this conversation" for the first decision and
+"updated this decision" for later revisions. Both use the same row component, without another
+query or any dependency on the currently loaded timeline page. Unknown event kinds render nothing
+and do not receive timeline connectors on older clients.
+
 Resolution events carry a nullable `decisionId` pointing to the immutable decision recorded at
 that moment. `decisions.byId({ decisionId, postId })` loads that revision on preview intent and
 checks active circle membership, user identity, and workspace through the owning post. It preserves

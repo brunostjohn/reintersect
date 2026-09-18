@@ -254,6 +254,7 @@ enum TeamMessageBoardPostEventKind {
   reply
   postMentioned
   postResolved
+  postDecisionUpdated
 }
 
 model TeamMessageBoardPostEvent {

@@ -114,81 +114,74 @@
       authorImage: comment.author?.user?.image ?? null,
     };
   });
-  const linksToNextMention = $derived(
-    event.kind === "postMentioned" && nextEvent != null && nextEvent.kind === "postMentioned",
-  );
-  const linksToPreviousMention = $derived(
-    event.kind === "postMentioned" &&
-      previousEvent != null &&
-      previousEvent.kind === "postMentioned",
-  );
+  const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>
+    candidate?.kind === "postResolved" || candidate?.kind === "postDecisionUpdated";
+
+  const isActivityEvent = (candidate: ConversationEvent | null | undefined) =>
+    candidate?.kind === "postMentioned" || isDecisionEvent(candidate);
+
+  const linksToNextEvent = $derived(isActivityEvent(nextEvent));
+  const linksToPreviousEvent = $derived(isActivityEvent(previousEvent));
 </script>
 
-{#if event.kind === "postMentioned"}
-  {#if mentionSource !== null}
-    <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
-      <div
-        class="relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
-      >
-        {#if linksToNextMention}
-          <span
-            class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px]"
-            aria-hidden="true"
-          ></span>
-        {/if}
-
-        {#if linksToPreviousMention}
-          <span
-            class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px]"
-            aria-hidden="true"
-          ></span>
-        {/if}
-
-        <p class="flex min-w-0 items-center">
-          {#if event.actorMemberId !== null}
-            <PersonReference
-              memberId={event.actorMemberId}
-              name={mentionActorName}
-              user={event.actorMember?.user ?? null}
-              class="shrink-0"
-            />
-          {:else}
-            <span class="shrink-0">{mentionActorName}</span>
-          {/if}
-          <span class="shrink-0">&nbsp;mentioned this post in&nbsp;</span>
-          <PostReference
-            postId={mentionSource.id}
-            fallbackTitle={mentionSourceTitle}
-            sourceComment={mentionSourceComment}
-            class="min-w-0"
-          />
-        </p>
-        <span
-          class="shrink-0 whitespace-nowrap tabular-nums"
-          title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
-        >
-          · {mentionTimeLabel}
-        </span>
-      </div>
-    </div>
-  {:else}
-    <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
-      <div
-        class="flex items-center gap-2 py-2 pl-[17px] pr-3 sm:pl-[21px] sm:pr-4"
-        role="status"
-        aria-label="Loading mention event"
-      >
-        <Skeleton class="size-5 shrink-0 rounded-full" />
-        <Skeleton class="h-3 w-56 max-w-[60%]" />
-      </div>
-    </div>
-  {/if}
-{:else if event.kind === "postResolved"}
+{#if isActivityEvent(event)}
   <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
     <div
-      class="relative flex min-h-11 items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+      class={cn(
+        "relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4",
+        isDecisionEvent(event) && "min-h-11",
+      )}
     >
-      <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+      {#if linksToNextEvent}
+        <span
+          class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px]"
+          aria-hidden="true"
+        ></span>
+      {/if}
+
+      {#if linksToPreviousEvent}
+        <span
+          class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px]"
+          aria-hidden="true"
+        ></span>
+      {/if}
+
+      {#if event.kind === "postMentioned"}
+        {#if mentionSource !== null}
+          <p class="flex min-w-0 items-center">
+            {#if event.actorMemberId !== null}
+              <PersonReference
+                memberId={event.actorMemberId}
+                name={mentionActorName}
+                user={event.actorMember?.user ?? null}
+                class="shrink-0"
+              />
+            {:else}
+              <span class="shrink-0">{mentionActorName}</span>
+            {/if}
+            <span class="shrink-0">&nbsp;mentioned this post in&nbsp;</span>
+            <PostReference
+              postId={mentionSource.id}
+              fallbackTitle={mentionSourceTitle}
+              sourceComment={mentionSourceComment}
+              class="min-w-0"
+            />
+          </p>
+          <span
+            class="shrink-0 whitespace-nowrap tabular-nums"
+            title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
+          >
+            · {mentionTimeLabel}
+          </span>
+        {:else}
+          <div class="flex items-center gap-2" role="status" aria-label="Loading mention event">
+            <Skeleton class="size-5 shrink-0 rounded-full" />
+            <Skeleton class="h-3 w-56 max-w-[60%]" />
+          </div>
+        {/if}
+      {:else if isDecisionEvent(event)}
+        <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+      {/if}
     </div>
   </div>
 {:else if event.kind === "reply" && event.reply}

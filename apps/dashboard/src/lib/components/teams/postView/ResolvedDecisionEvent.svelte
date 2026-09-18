@@ -24,6 +24,9 @@
   const z = useZero();
   const isPhone = useIsPhone();
   const prefetchIntent = usePrefetchIntent();
+  const eventLabel = $derived(
+    event.kind === "postDecisionUpdated" ? "updated this decision" : "resolved this conversation",
+  );
   const decisionId = $derived(event.decisionId ?? null);
   let previewOpen = $state(false);
   let selectedDecisionId = $state<string | null>(null);
@@ -73,7 +76,7 @@
     <span class="max-w-[40%] shrink-0 truncate">{actorName}</span>
   {/if}
   {#if decisionId === null}
-    <span>resolved this conversation</span>
+    <span>{eventLabel}</span>
   {:else if isPhone.current}
     <button
       type="button"
@@ -83,7 +86,7 @@
       aria-expanded={open}
       onclick={openDetails}
     >
-      <span class="truncate">resolved this conversation</span>
+      <span class="truncate">{eventLabel}</span>
     </button>
   {:else}
     <HoverCard.Root bind:open={previewOpen} openDelay={700} closeDelay={120}>
@@ -99,7 +102,7 @@
             aria-expanded={open}
             onclick={openDetails}
           >
-            <span class="truncate">resolved this conversation</span>
+            <span class="truncate">{eventLabel}</span>
           </button>
         {/snippet}
       </HoverCard.Trigger>
