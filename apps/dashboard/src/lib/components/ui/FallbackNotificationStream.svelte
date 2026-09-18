@@ -59,12 +59,17 @@
     const browserNotification = new Notification(title, options);
 
     browserNotification.onclick = () => {
+      if (isDesktop.current) {
+        void app.focus({ steal: true });
+      } else {
+        window.focus();
+      }
+
       browserNotification.close();
       if (!isEphemeralNotificationData(delivery.data)) {
         z.tryMutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
       }
       void closeBrowserNotificationsByIds([delivery.id]);
-      if (isDesktop.current) void app.focus({ steal: true });
       void goto(
         toNotificationOpenPath({
           notificationId: delivery.id,

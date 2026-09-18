@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   closeBrowserNotificationsByIds: vi.fn(),
   closeNotification: vi.fn(),
   dockBounce: vi.fn(),
+  desktopFocus: vi.fn(),
   focus: false,
   getBrowserNotificationIds: vi.fn<() => Promise<string[]>>(),
   goto: vi.fn(),
@@ -53,7 +54,7 @@ vi.mock("@reintersect/zero", () => ({
 vi.mock("@todesktop/client-core", () => ({
   app: {
     dock: { bounce: mocks.dockBounce },
-    focus: vi.fn(),
+    focus: mocks.desktopFocus,
   },
   nativeWindow: { flashFrame: vi.fn() },
   platform: { os: { getOSPlatform: () => "darwin" } },
@@ -75,7 +76,7 @@ vi.mock("$lib/components/notifications/subscription", () => ({
   notificationSubscriptionAtom: {},
 }));
 vi.mock("$lib/components/zero", () => ({
-  useZero: () => ({ mutate: mocks.mutate, wakeUp: mocks.wakeUp }),
+  useZero: () => ({ tryMutate: mocks.mutate, wakeUp: mocks.wakeUp }),
 }));
 vi.mock("$lib/effect", () => ({
   PushRPCClient: {},
@@ -161,11 +162,13 @@ describe("FallbackNotificationStream", () => {
       mocks.order.push("wakeUp");
     });
     vi.stubGlobal("Notification", TestNotification);
+    vi.spyOn(window, "focus").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -326,6 +329,44 @@ describe("FallbackNotificationStream", () => {
       expect(mocks.closeBrowserNotificationsByIds).toHaveBeenCalledExactlyOnceWith([
         "notification-2",
       ]),
+    );
+  });
+
+  it.each([false, true])(
+    "focuses the browser tab before opening a notification (ephemeral=%s)",
+    async (ephemeral) => {
+      render(FallbackNotificationStream);
+      await tick();
+
+      emitStreamEvent({ ...delivery, data: { ephemeral } });
+      expect(window.focus).not.toHaveBeenCalled();
+      expect(mocks.lastBrowserNotification).toBeDefined();
+      mocks.lastBrowserNotification?.onclick?.();
+
+      expect(window.focus).toHaveBeenCalledOnce();
+      expect(window.focus).toHaveBeenCalledBefore(mocks.closeNotification);
+      expect(window.focus).toHaveBeenCalledBefore(mocks.goto);
+      expect(mocks.desktopFocus).not.toHaveBeenCalled();
+      expect(mocks.mutate).toHaveBeenCalledTimes(ephemeral ? 0 : 1);
+      expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+        "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=browser&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
+      );
+    },
+  );
+
+  it("focuses the desktop app before opening a desktop notification", async () => {
+    mocks.isDesktop = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(delivery);
+    mocks.lastBrowserNotification?.onclick?.();
+
+    expect(mocks.desktopFocus).toHaveBeenCalledExactlyOnceWith({ steal: true });
+    expect(mocks.desktopFocus).toHaveBeenCalledBefore(mocks.goto);
+    expect(window.focus).not.toHaveBeenCalled();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=desktop&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
     );
   });
 
