@@ -1,25 +1,97 @@
 import { describe, expect, it } from "vitest";
-import { MCP_APPROVAL_STEP, MCP_CLIENTS, matchClientId } from "./clients";
+import { MCP_APPROVAL_STEP, MCP_CLIENTS, matchClientId, PLUGIN_HOSTS } from "./clients";
 
 const SERVER_URL = "https://api.reintersect.com/mcp";
 
-const stepsFor = (id: string) =>
-  MCP_CLIENTS.find((client) => client.id === id)?.steps(SERVER_URL) ?? [];
+const ALL_TARGETS = [...PLUGIN_HOSTS, ...MCP_CLIENTS];
 
-describe("MCP_CLIENTS", () => {
-  it("offers every client the mock lists, in order", () => {
-    expect(MCP_CLIENTS.map((client) => client.id)).toStrictEqual([
-      "coding-agents",
-      "claude",
+const stepsFor = (id: string) =>
+  ALL_TARGETS.find((client) => client.id === id)?.steps(SERVER_URL) ?? [];
+
+const snippetsOf = (targets: ReadonlyArray<(typeof ALL_TARGETS)[number]>) =>
+  targets.flatMap((client) =>
+    client.steps(SERVER_URL).flatMap((step) => (step.snippet ? [step.snippet] : [])),
+  );
+
+describe("PLUGIN_HOSTS", () => {
+  it("offers every host the plugin ships for, in order", () => {
+    expect(PLUGIN_HOSTS.map((host) => host.id)).toStrictEqual([
       "claude-code",
+      "codex",
       "cursor",
-      "chatgpt",
-      "other",
+      "opencode",
     ]);
   });
 
-  it("gives every client exactly three steps with a non-empty title", () => {
-    for (const client of MCP_CLIENTS) {
+  it("installs Claude Code and Codex from the public marketplace", () => {
+    expect(stepsFor("claude-code")[0]?.snippet).toMatchObject({
+      language: "bash",
+      value:
+        "claude plugin marketplace add reintersect/agent-plugins\nclaude plugin install reintersect@reintersect",
+    });
+    expect(stepsFor("codex")[0]?.snippet).toMatchObject({
+      language: "bash",
+      value:
+        "codex plugin marketplace add reintersect/agent-plugins\ncodex plugin add reintersect@reintersect",
+    });
+  });
+
+  it("points Cursor at the GitHub marketplace URL and signs in from a shell", () => {
+    const [install, login] = stepsFor("cursor");
+
+    expect(install?.snippet?.value).toBe(
+      "cursor-agent plugin marketplace add https://github.com/reintersect/agent-plugins\ncursor-agent plugin install reintersect@reintersect",
+    );
+    expect(login?.snippet).toMatchObject({
+      language: "bash",
+      value: "node ~/.cursor/plugins/*/reintersect/dist/reintersect-agent.mjs login",
+    });
+  });
+
+  it("emits valid opencode.json with the plugin and its MCP server", () => {
+    const config = stepsFor("opencode")[0]?.snippet;
+
+    expect(config?.language).toBe("json");
+    expect(JSON.parse(config?.value ?? "")).toStrictEqual({
+      plugin: ["@reintersect/opencode"],
+      mcp: {
+        reintersect: { type: "local", command: ["npx", "-y", "@reintersect/opencode", "mcp"] },
+      },
+    });
+  });
+
+  it("uses each host's own slash command to sign in", () => {
+    expect(stepsFor("claude-code")[1]?.snippet?.value).toBe("/reintersect:login");
+    expect(stepsFor("codex")[1]?.snippet?.value).toBe("/reintersect:login");
+    expect(stepsFor("opencode")[1]?.snippet?.value).toBe("/reintersect-login");
+  });
+
+  it("never asks for the server URL, because the plugin discovers it", () => {
+    const values = snippetsOf(PLUGIN_HOSTS).map((snippet) => snippet.value);
+
+    expect(values.length).toBeGreaterThan(0);
+    expect(values.some((value) => value.includes(SERVER_URL))).toBe(false);
+  });
+});
+
+describe("MCP_CLIENTS", () => {
+  it("offers every direct client, in order", () => {
+    expect(MCP_CLIENTS.map((client) => client.id)).toStrictEqual(["claude", "chatgpt", "other"]);
+  });
+
+  it("interpolates the live server URL into every snippet that names it", () => {
+    const withUrl = snippetsOf(MCP_CLIENTS)
+      .map((snippet) => snippet.value)
+      .filter((value) => value.includes("reintersect.com"));
+
+    expect(withUrl.length).toBeGreaterThan(0);
+    expect(withUrl.every((value) => value.includes(SERVER_URL))).toBe(true);
+  });
+});
+
+describe("every setup target", () => {
+  it("has exactly three steps with a non-empty title", () => {
+    for (const client of ALL_TARGETS) {
       const steps = client.steps(SERVER_URL);
 
       expect(steps).toHaveLength(3);
@@ -27,36 +99,15 @@ describe("MCP_CLIENTS", () => {
     }
   });
 
-  it("interpolates the live server URL into every snippet that names it", () => {
-    const snippets = MCP_CLIENTS.flatMap((client) =>
-      client.steps(SERVER_URL).flatMap((step) => (step.snippet ? [step.snippet.value] : [])),
-    );
-    const withUrl = snippets.filter((snippet) => snippet.includes("reintersect.com"));
-
-    expect(withUrl.length).toBeGreaterThan(0);
-    expect(withUrl.every((snippet) => snippet.includes(SERVER_URL))).toBe(true);
-  });
-
-  it("emits valid JSON for the config-file client", () => {
-    const cursor = stepsFor("cursor")[1]?.snippet;
-
-    expect(cursor?.language).toBe("json");
-    expect(JSON.parse(cursor?.value ?? "")).toStrictEqual({
-      mcpServers: { reintersect: { url: SERVER_URL } },
-    });
-  });
-
   it("labels every snippet so the copy control says what it copies", () => {
-    const snippets = MCP_CLIENTS.flatMap((client) =>
-      client.steps(SERVER_URL).flatMap((step) => (step.snippet ? [step.snippet] : [])),
-    );
+    const snippets = snippetsOf(ALL_TARGETS);
 
     expect(snippets.length).toBeGreaterThan(0);
     expect(snippets.every((snippet) => snippet.label.trim().length > 0)).toBe(true);
   });
 
-  it("names the approval the same way on every client's last step", () => {
-    for (const client of MCP_CLIENTS) {
+  it("names the approval the same way on every last step", () => {
+    for (const client of ALL_TARGETS) {
       const steps = client.steps(SERVER_URL);
       const last = steps[steps.length - 1];
 
@@ -65,30 +116,11 @@ describe("MCP_CLIENTS", () => {
   });
 
   it("never restates a step title in its own description", () => {
-    for (const client of MCP_CLIENTS) {
+    for (const client of ALL_TARGETS) {
       for (const step of client.steps(SERVER_URL)) {
         expect(step.description ?? "").not.toContain(step.title);
       }
     }
-  });
-
-  it("uses the CLI command for Claude Code", () => {
-    expect(stepsFor("claude-code")[0]?.snippet?.value).toBe(
-      `claude mcp add --transport http reintersect ${SERVER_URL}`,
-    );
-  });
-
-  it("installs the coding-agent plugin from the public marketplace", () => {
-    const [install, login] = stepsFor("coding-agents");
-
-    expect(install?.snippet?.language).toBe("bash");
-    expect(install?.snippet?.value).toContain(
-      "claude plugin marketplace add reintersect/agent-plugins",
-    );
-    expect(install?.description).toContain(
-      "codex plugin marketplace add reintersect/agent-plugins",
-    );
-    expect(login?.snippet?.value).toBe("/reintersect:login");
   });
 });
 
@@ -100,7 +132,10 @@ describe("matchClientId", () => {
     ["Claude Code", "claude-code"],
     ["claude-code", "claude-code"],
     ["  CLAUDE CODE  ", "claude-code"],
+    ["Codex", "codex"],
+    ["OpenAI Codex", "codex"],
     ["Cursor", "cursor"],
+    ["OpenCode", "opencode"],
     ["ChatGPT", "chatgpt"],
     ["OpenAI Connector", "chatgpt"],
   ])("maps %s to the %s tab", (name, expected) => {

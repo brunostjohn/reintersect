@@ -22,7 +22,7 @@ export const HOST_LABELS: Record<AgentCodingSessionHost, string> = {
 export const HOST_CLIENTS: Record<AgentCodingSessionHost, McpClientId | undefined> = {
   claudeCode: "claude-code",
   cursor: "cursor",
-  codex: "chatgpt",
-  opencode: "coding-agents",
+  codex: "codex",
+  opencode: "opencode",
   other: undefined,
 };

@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { SVGAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
 
   interface Props extends SVGAttributes<SVGSVGElement> {
     class?: string;
@@ -9,14 +8,7 @@
   const { class: className, ...rest }: Props = $props();
 </script>
 
-<svg
-  width="123"
-  height="133"
-  viewBox="0 0 123 133"
-  fill="currentColor"
-  {...rest}
-  class={cn(className)}
->
+<svg width="123" height="133" viewBox="0 0 123 133" fill="currentColor" {...rest} class={className}>
   <title>Reintersect</title>
   <path
     d="M61.1751 78.3041C67.9323 78.3041 73.4101 72.8263 73.4101 66.0691C73.4101 59.3118 67.9323 53.834 61.1751 53.834C54.4179 53.834 48.9401 59.3118 48.9401 66.0691C48.9401 72.8263 54.4179 78.3041 61.1751 78.3041Z"

@@ -1,13 +1,32 @@
+import type { Component } from "svelte";
 import type { McpClient, McpClientId } from "./types";
 import Braces from "@lucide/svelte/icons/braces";
-import Terminal from "@lucide/svelte/icons/terminal";
+import SquareTerminal from "@lucide/svelte/icons/square-terminal";
 import { Array, Option } from "effect";
+import LogoOnly from "$lib/components/LogoOnly.svelte";
 import ClaudeIcon from "$lib/components/ui/settings/parts/agents/ClaudeCodeIcon.svelte";
 import OpenAIIcon from "$lib/components/ui/settings/parts/agents/OpenAIIcon.svelte";
 import ClaudeCodeIcon from "./ClaudeCodeIcon.svelte";
 import CursorIcon from "./CursorIcon.svelte";
 
 export const MCP_APPROVAL_STEP = "Pick a workspace, then choose Allow access.";
+
+export const PLUGIN_REPOSITORY_URL = "https://github.com/reintersect/agent-plugins";
+
+const PLUGIN_MARKETPLACE = "reintersect/agent-plugins";
+
+const PLUGIN_BINDING_STEP = `${MCP_APPROVAL_STEP} This machine stays signed in to that workspace.`;
+
+export const CLIENT_ICONS: Record<McpClientId, Component> = {
+  claude: ClaudeIcon,
+  "claude-code": ClaudeCodeIcon,
+  codex: OpenAIIcon,
+  cursor: CursorIcon,
+  opencode: SquareTerminal,
+  chatgpt: OpenAIIcon,
+  "coding-agents": LogoOnly,
+  other: Braces,
+};
 
 const jsonSnippet = (value: Record<string, unknown>) => ({
   label: "the config",
@@ -27,39 +46,104 @@ const textSnippet = (label: string, value: string) => ({
   value,
 });
 
-const PLUGIN_MARKETPLACE = "reintersect/agent-plugins";
+const bashSnippet = (label: string, lines: ReadonlyArray<string>) => ({
+  label,
+  language: "bash" as const,
+  value: lines.join("\n"),
+});
 
-export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
+const marketplaceInstall = (cli: string, installVerb: string) =>
+  bashSnippet("the install commands", [
+    `${cli} plugin marketplace add ${PLUGIN_MARKETPLACE}`,
+    `${cli} plugin ${installVerb} reintersect@reintersect`,
+  ]);
+
+export const PLUGIN_HOSTS: ReadonlyArray<McpClient> = [
   {
-    id: "coding-agents",
-    label: "Coding agents",
-    icon: Terminal,
+    id: "claude-code",
+    label: "Claude Code",
+    icon: CLIENT_ICONS["claude-code"],
     steps: () => [
+      { title: "Install the plugin", snippet: marketplaceInstall("claude", "install") },
       {
-        title: "Install the plugin",
-        description: `Cursor: cursor-agent plugin marketplace add https://github.com/${PLUGIN_MARKETPLACE}, then install Reintersect from Customize. Codex: codex plugin marketplace add ${PLUGIN_MARKETPLACE}, then codex plugin add reintersect@reintersect. OpenCode: add "@reintersect/opencode" to the plugin array in opencode.json plus the mcp entry from its README.`,
-        snippet: {
-          label: "the Claude Code commands",
-          language: "bash",
-          value: `claude plugin marketplace add ${PLUGIN_MARKETPLACE} && claude plugin install reintersect@reintersect`,
-        },
-      },
-      {
-        title: "Sign in once",
+        title: "Sign in",
         description:
-          "Run it in any of the agents (/reintersect-login in OpenCode); the browser opens once per machine.",
+          "Run it inside Claude Code. It opens your browser and prints the URL, so it works over SSH.",
         snippet: textSnippet("the command", "/reintersect:login"),
       },
-      {
-        title: "Approve in the browser",
-        description: `${MCP_APPROVAL_STEP} From then on your coding agent recalls what Reintersect knows about the repository and the team, and sends what it learns back.`,
-      },
+      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
     ],
   },
   {
+    id: "codex",
+    label: "Codex",
+    icon: CLIENT_ICONS.codex,
+    steps: () => [
+      { title: "Install the plugin", snippet: marketplaceInstall("codex", "add") },
+      {
+        title: "Sign in",
+        description:
+          "Run it inside Codex. It opens your browser and prints the URL, so it works over SSH.",
+        snippet: textSnippet("the command", "/reintersect:login"),
+      },
+      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+    ],
+  },
+  {
+    id: "cursor",
+    label: "Cursor",
+    icon: CLIENT_ICONS.cursor,
+    steps: () => [
+      {
+        title: "Install the plugin",
+        snippet: bashSnippet("the install commands", [
+          `cursor-agent plugin marketplace add https://github.com/${PLUGIN_MARKETPLACE}`,
+          "cursor-agent plugin install reintersect@reintersect",
+        ]),
+      },
+      {
+        title: "Sign in from a terminal",
+        description: "Cursor has no slash commands, so sign in from your shell instead.",
+        snippet: bashSnippet("the command", [
+          "node ~/.cursor/plugins/*/reintersect/dist/reintersect-agent.mjs login",
+        ]),
+      },
+      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+    ],
+  },
+  {
+    id: "opencode",
+    label: "OpenCode",
+    icon: CLIENT_ICONS.opencode,
+    steps: () => [
+      {
+        title: "Add the plugin to opencode.json",
+        description: "In the project, or in ~/.config/opencode/opencode.json for every project.",
+        snippet: jsonSnippet({
+          plugin: ["@reintersect/opencode"],
+          mcp: {
+            reintersect: {
+              type: "local",
+              command: ["npx", "-y", "@reintersect/opencode", "mcp"],
+            },
+          },
+        }),
+      },
+      {
+        title: "Sign in",
+        description: "Run it inside OpenCode. It opens your browser and prints the URL.",
+        snippet: textSnippet("the command", "/reintersect-login"),
+      },
+      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+    ],
+  },
+];
+
+export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
+  {
     id: "claude",
     label: "Claude",
-    icon: ClaudeIcon,
+    icon: CLIENT_ICONS.claude,
     steps: (serverUrl) => [
       {
         title: "Add a custom connector",
@@ -74,52 +158,9 @@ export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
     ],
   },
   {
-    id: "claude-code",
-    label: "Claude Code",
-    icon: ClaudeCodeIcon,
-    steps: (serverUrl) => [
-      {
-        title: "Run this in your terminal",
-        snippet: {
-          label: "the command",
-          language: "bash",
-          value: `claude mcp add --transport http reintersect ${serverUrl}`,
-        },
-      },
-      {
-        title: "Sign in from Claude Code",
-        description: "Run /mcp, select reintersect, then choose Authenticate.",
-        snippet: textSnippet("/mcp", "/mcp"),
-      },
-      {
-        title: "Approve in the browser",
-        description: `${MCP_APPROVAL_STEP} Claude Code stores the token itself, so there's nothing to paste back.`,
-      },
-    ],
-  },
-  {
-    id: "cursor",
-    label: "Cursor",
-    icon: CursorIcon,
-    steps: (serverUrl) => [
-      {
-        title: "Open Settings → MCP → New MCP server",
-        description: "Cursor opens mcp.json for editing.",
-      },
-      {
-        title: "Add this entry",
-        snippet: jsonSnippet({ mcpServers: { reintersect: { url: serverUrl } } }),
-      },
-      {
-        title: 'Click "Needs login" next to reintersect',
-        description: `A browser tab opens. ${MCP_APPROVAL_STEP}`,
-      },
-    ],
-  },
-  {
     id: "chatgpt",
     label: "ChatGPT",
-    icon: OpenAIIcon,
+    icon: CLIENT_ICONS.chatgpt,
     steps: (serverUrl) => [
       {
         title: "Turn on Developer mode",
@@ -136,7 +177,7 @@ export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
   {
     id: "other",
     label: "Other",
-    icon: Braces,
+    icon: CLIENT_ICONS.other,
     steps: (serverUrl) => [
       { title: "Point your client at the endpoint", snippet: urlSnippet(serverUrl) },
       {
@@ -156,7 +197,9 @@ const CLIENT_NAME_PATTERNS = [
   { pattern: /\breintersect for coding agents\b/u, id: "coding-agents" },
   { pattern: /\bclaude[\s-]?code\b/u, id: "claude-code" },
   { pattern: /\bclaude\b/u, id: "claude" },
+  { pattern: /\bcodex\b/u, id: "codex" },
   { pattern: /\bcursor\b/u, id: "cursor" },
+  { pattern: /\bopencode\b/u, id: "opencode" },
   { pattern: /\b(?:chatgpt|openai)\b/u, id: "chatgpt" },
 ] as const satisfies ReadonlyArray<{ pattern: RegExp; id: McpClientId }>;
 

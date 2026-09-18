@@ -3,9 +3,11 @@ import type { Component } from "svelte";
 export type McpClientId =
   | "claude"
   | "claude-code"
-  | "coding-agents"
+  | "codex"
   | "cursor"
+  | "opencode"
   | "chatgpt"
+  | "coding-agents"
   | "other";
 
 export type McpSnippetLanguage = "bash" | "json" | "text";

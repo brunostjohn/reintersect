@@ -3,9 +3,13 @@
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { eq, McpRPCClient } from "$lib/effect";
+  import { MCP_CLIENTS, PLUGIN_HOSTS, PLUGIN_REPOSITORY_URL } from "./clients";
   import { toMcpConnectionRow } from "./connectionRows";
   import McpConnections from "./McpConnections.svelte";
   import McpSetup from "./McpSetup.svelte";
+
+  const PLUGIN_HEADING = "Coding agents";
+  const CLIENTS_HEADING = "MCP clients";
 
   const connectionsQuery = createQuery(() =>
     eq.queryOptions({
@@ -29,15 +33,43 @@
         <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">MCP</h1>
       </div>
       <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">
-        Connect Claude, Cursor, and other MCP clients to your workspace.
+        Bring what your team knows into your coding agents and MCP clients.
       </p>
     </div>
   </header>
 
-  <div class="mb-8 space-y-2">
-    <span class="block text-sm font-medium text-muted-foreground">Setup</span>
-    <McpSetup />
-  </div>
+  <section aria-labelledby="mcp-plugin-heading" class="mb-8 space-y-3">
+    <div class="space-y-1">
+      <h2 id="mcp-plugin-heading" class="text-sm font-medium text-muted-foreground">
+        {PLUGIN_HEADING}
+      </h2>
+      <p class="text-[13px] leading-relaxed text-muted-foreground">
+        The
+        <a
+          href={PLUGIN_REPOSITORY_URL}
+          target="_blank"
+          rel="noreferrer"
+          class="text-foreground underline decoration-muted-foreground/40 underline-offset-2 transition-colors hover:decoration-foreground"
+          >Reintersect plugin</a
+        >
+        gives Claude Code, Codex, Cursor and OpenCode your team's memory and sends back what the
+        agent learns. One sign-in covers every agent on the machine.
+      </p>
+    </div>
+    <McpSetup clients={PLUGIN_HOSTS} initial="claude-code" label={PLUGIN_HEADING} />
+  </section>
+
+  <section aria-labelledby="mcp-clients-heading" class="mb-8 space-y-3">
+    <div class="space-y-1">
+      <h2 id="mcp-clients-heading" class="text-sm font-medium text-muted-foreground">
+        {CLIENTS_HEADING}
+      </h2>
+      <p class="text-[13px] leading-relaxed text-muted-foreground">
+        Any MCP client can connect directly over Streamable HTTP.
+      </p>
+    </div>
+    <McpSetup clients={MCP_CLIENTS} initial="claude" label={CLIENTS_HEADING} />
+  </section>
 
   <div class="space-y-2">
     <span class="block text-sm font-medium text-muted-foreground">Connected clients</span>

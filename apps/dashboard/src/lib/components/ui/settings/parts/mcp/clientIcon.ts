@@ -1,7 +1,7 @@
 import type { McpClientId } from "./types";
 import Braces from "@lucide/svelte/icons/braces";
-import { Array, Option } from "effect";
-import { MCP_CLIENTS, matchClientId } from "./clients";
+import { Option } from "effect";
+import { CLIENT_ICONS, matchClientId } from "./clients";
 
 const parseUrl = Option.liftThrowable((value: string) => new URL(value));
 
@@ -17,7 +17,4 @@ export const resolveClientId = (name: string, clientName: string | null) =>
   matchClientId(name) ?? matchClientId(clientName ?? "");
 
 export const clientIconFor = (client: McpClientId | undefined) =>
-  Array.findFirst(MCP_CLIENTS, ({ id }) => id === client).pipe(
-    Option.map(({ icon }) => icon),
-    Option.getOrElse(() => Braces),
-  );
+  client === undefined ? Braces : CLIENT_ICONS[client];
