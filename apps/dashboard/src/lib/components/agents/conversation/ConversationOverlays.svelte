@@ -13,23 +13,23 @@
   const { core }: Props = $props();
 </script>
 
-{#if core.convo.current !== undefined && core.conversationId !== undefined}
-  <div class="absolute right-4 top-3 z-20">
-    <ShareConversationPopover
-      conversationId={core.conversationId}
-      onLeft={() => goto(resolve("/agents"))}
-    />
-  </div>
-{/if}
-
-{#if core.convo.current?.copiedFromId != null || core.convo.current?.initiatedFromPostId != null}
-  {@const convo = core.convo.current}
-  <div class="absolute left-4 top-3 z-20 flex items-center gap-2">
-    {#if convo.copiedFromId != null}
-      <CopiedFromChip copiedFromId={convo.copiedFromId} />
+<div class="pointer-events-none absolute inset-x-4 top-3 z-20 flex items-start gap-3">
+  <div
+    class="flex min-w-0 flex-1 flex-col items-start gap-2 [&>*]:pointer-events-auto [&>*]:max-w-full"
+  >
+    {#if core.convo.current?.copiedFromId != null}
+      <CopiedFromChip copiedFromId={core.convo.current.copiedFromId} />
     {/if}
-    {#if convo.initiatedFromPostId != null}
-      <StartedFromChip postId={convo.initiatedFromPostId} />
+    {#if core.convo.current?.initiatedFromPostId != null}
+      <StartedFromChip postId={core.convo.current.initiatedFromPostId} />
     {/if}
   </div>
-{/if}
+  {#if core.convo.current !== undefined && core.conversationId !== undefined}
+    <div class="pointer-events-auto shrink-0">
+      <ShareConversationPopover
+        conversationId={core.conversationId}
+        onLeft={() => goto(resolve("/agents"))}
+      />
+    </div>
+  {/if}
+</div>
