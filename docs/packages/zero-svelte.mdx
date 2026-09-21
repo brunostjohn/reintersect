@@ -35,6 +35,10 @@ For example, pass `member.user ?? null` to `AvatarWrapper` when that relation is
 An omitted user enables its ID-based person query; explicit `null` keeps the existing avatar
 fallback without creating another query while a parent relation is unavailable.
 
+The add-members dialog owns `orgs.orgMembers({ search: undefined })` while its content is visible,
+using a one-minute TTL. It releases its query after the closing animation finishes.
+Its circle metadata and existing-members queries follow the same content lifetime.
+
 The sidebar search control warms `searches({ limit: 30 })` during intent. The search route owns
 the matching query when opened, including keyboard navigation without prior pointer intent.
 New Agent suggestions retain their separate ten-row history query while those suggestions are

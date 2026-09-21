@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { SvelteMap } from "svelte/reactivity";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import { profileName, userDisplayName } from "@reintersect/effect/clientUtils";
@@ -9,17 +10,19 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   type OrgMember = QueryResultType<typeof queries.orgs.orgMembers>[number];
+  type OrgMemberWithUser = OrgMember & { user: NonNullable<OrgMember["user"]> };
   type CircleMember = QueryResultType<typeof queries.circles.members>[number];
 
   interface StagedMember {
     memberId: string;
-    firstName: string;
-    lastName: string;
+    user: NonNullable<OrgMember["user"]>;
   }
 
   interface Props {
     selectedMembers: SvelteMap<string, StagedMember>;
     search: string;
+    orgMembers: OrgMember[];
+    loading: boolean;
     filteredResults: OrgMember[];
     matchingExistingMembers: CircleMember[];
     onSelect: (member: OrgMember) => void;
@@ -29,6 +32,8 @@
   let {
     selectedMembers,
     search = $bindable(),
+    orgMembers,
+    loading,
     filteredResults,
     matchingExistingMembers,
     onSelect,
@@ -38,6 +43,14 @@
   let popoverOpen = $state(false);
   let inputRef: HTMLInputElement | null = $state(null);
   let commandRef: CommandRef = $state(null)!;
+
+  const orgMemberUsers = $derived(
+    new Map(
+      orgMembers
+        .filter((member): member is OrgMemberWithUser => !!member.user)
+        .map((member) => [member.id, member.user]),
+    ),
+  );
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" && popoverOpen && commandRef) {
@@ -98,8 +111,12 @@
         <Search class="size-4 shrink-0 text-muted-foreground" />
         {#each selectedMembers as [id, member] (id)}
           <Badge variant="secondary" class="flex items-center gap-1 py-0.5 pl-1 pr-1.5">
-            <AvatarWrapper memberId={id} class="size-4" />
-            <span>{profileName(member)}</span>
+            <AvatarWrapper
+              memberId={id}
+              user={orgMemberUsers.get(id) ?? member.user}
+              class="size-4"
+            />
+            <span>{profileName(orgMemberUsers.get(id) ?? member.user)}</span>
             <button
               type="button"
               class="ml-0.5 rounded-full p-0.5 hover:bg-muted"
@@ -139,39 +156,50 @@
       inputRef?.focus();
     }}
   >
-    {#if search && hasResults}
-      <Command.Root shouldFilter={false} bind:commandRef>
-        <Command.List>
-          {#each filteredResults as member (member.id)}
-            <Command.Item
-              value={member.id}
-              onSelect={() => {
-                onSelect(member);
-                popoverOpen = false;
-                inputRef?.focus();
-              }}
-            >
-              <AvatarWrapper memberId={member.id} class="size-6" />
-              <span>
-                {userDisplayName(member.user)}
-              </span>
-            </Command.Item>
-          {/each}
-          {#if matchingExistingMembers.length > 0}
-            <Command.Separator />
-            <Command.Group heading="Already in this circle">
-              {#each matchingExistingMembers as teamMember (teamMember.id)}
-                <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
-                  <AvatarWrapper memberId={teamMember.member?.id ?? ""} class="size-6" />
-                  <span>
-                    {userDisplayName(teamMember.member?.user)}
-                  </span>
-                </Command.Item>
-              {/each}
-            </Command.Group>
-          {/if}
-        </Command.List>
-      </Command.Root>
+    {#if search}
+      {#if hasResults}
+        <Command.Root shouldFilter={false} bind:commandRef>
+          <Command.List>
+            {#each filteredResults as member (member.id)}
+              <Command.Item
+                value={member.id}
+                onSelect={() => {
+                  onSelect(member);
+                  popoverOpen = false;
+                  inputRef?.focus();
+                }}
+              >
+                <AvatarWrapper memberId={member.id} user={member.user ?? null} class="size-6" />
+                <span>
+                  {userDisplayName(member.user)}
+                </span>
+              </Command.Item>
+            {/each}
+            {#if matchingExistingMembers.length > 0}
+              <Command.Separator />
+              <Command.Group heading="Already in this circle">
+                {#each matchingExistingMembers as teamMember (teamMember.id)}
+                  <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
+                    <AvatarWrapper
+                      memberId={teamMember.member?.id ?? ""}
+                      user={teamMember.member?.user ?? null}
+                      class="size-6"
+                    />
+                    <span>
+                      {userDisplayName(teamMember.member?.user)}
+                    </span>
+                  </Command.Item>
+                {/each}
+              </Command.Group>
+            {/if}
+          </Command.List>
+        </Command.Root>
+      {:else if loading}
+        <div class="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground" role="status">
+          <LoaderCircle class="size-4 animate-spin" />
+          Loading teammates…
+        </div>
+      {/if}
     {/if}
   </Popover.Content>
 </Popover.Root>

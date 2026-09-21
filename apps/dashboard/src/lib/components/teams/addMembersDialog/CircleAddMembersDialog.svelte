@@ -14,12 +14,17 @@
 
   interface StagedMember {
     memberId: string;
-    firstName: string;
-    lastName: string;
+    user: NonNullable<QueryResultType<typeof queries.orgs.orgMembers>[number]["user"]>;
   }
 
   const slug = $derived(addMembersDialogState.slug);
   const open = $derived(addMembersDialogState.open);
+  let contentActive = $state(false);
+  const queriesActive = $derived(open || contentActive);
+
+  $effect(() => {
+    if (open) contentActive = true;
+  });
 
   let search = $state("");
   const searchValue = new Debounced(() => search, 50);
@@ -29,13 +34,18 @@
   const isPhone = new IsPhone();
 
   const thisCircleQuery = useZeroQuery(() =>
-    slug ? queries.circles.thisCircle({ circleSlug: slug }) : undefined,
+    queriesActive && slug ? queries.circles.thisCircle({ circleSlug: slug }) : undefined,
   );
 
-  const orgMembersQuery = useZeroQuery(() => queries.orgs.orgMembers({ search: undefined }));
+  const orgMembersQuery = useZeroQuery(
+    () => (queriesActive && slug ? queries.orgs.orgMembers({ search: undefined }) : undefined),
+    { ttl: "1m" },
+  );
 
   const existingMembersQuery = useZeroQuery(() =>
-    slug ? queries.circles.members({ circleSlug: slug, searchValue: undefined }) : undefined,
+    queriesActive && slug
+      ? queries.circles.members({ circleSlug: slug, searchValue: undefined })
+      : undefined,
   );
 
   const circleDisplayName = $derived(
@@ -44,6 +54,10 @@
 
   const existingMembers = $derived(
     existingMembersQuery.current?.filter((tm) => tm.member?.user) ?? [],
+  );
+  const orgMembersLoading = $derived(orgMembersQuery.loading || orgMembersQuery.stale);
+  const existingMembersLoading = $derived(
+    existingMembersQuery.loading || existingMembersQuery.stale,
   );
 
   const filteredResults = $derived.by(() => {
@@ -74,10 +88,11 @@
   let isPending = $state(false);
 
   const handleSelectMember = (member: QueryResultType<typeof queries.orgs.orgMembers>[number]) => {
+    if (!member.user) return;
+
     selectedMembers.set(member.id, {
       memberId: member.id,
-      firstName: member.user?.firstName ?? "",
-      lastName: member.user?.lastName ?? "",
+      user: member.user,
     });
     search = "";
   };
@@ -120,15 +135,15 @@
   const handleClosed = () => {
     if (addMembersDialogState.open) return;
 
+    contentActive = false;
     search = "";
     selectedMembers.clear();
     isPending = false;
   };
 
   const handleOpenChange = (value: boolean) => {
-    if (!value) {
-      addMembersDialogState.open = false;
-    }
+    if (value) contentActive = true;
+    else addMembersDialogState.open = false;
   };
 </script>
 
@@ -166,6 +181,8 @@
     <MemberSearchInput
       {selectedMembers}
       bind:search
+      orgMembers={orgMembersQuery.current ?? []}
+      loading={orgMembersLoading}
       {filteredResults}
       {matchingExistingMembers}
       onSelect={handleSelectMember}
@@ -176,7 +193,12 @@
       {@render inviteButton()}
     {/if}
 
-    <ExistingMembersList slug={slug ?? ""} circleName={circleDisplayName} {existingMembers} />
+    <ExistingMembersList
+      slug={slug ?? ""}
+      circleName={circleDisplayName}
+      {existingMembers}
+      loading={existingMembersLoading}
+    />
   </div>
 {/snippet}
 
