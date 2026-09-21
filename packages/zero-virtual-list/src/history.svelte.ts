@@ -89,6 +89,8 @@ export class HistoryAnchor<TStartRow> {
     const historyKey = this.#options.historyKey();
     const navigation = navigationOf();
     if (historyKey === undefined || navigation === null) return;
+    const entry = navigation.currentEntry;
+    if (entry === null || entry === undefined) return;
     if (this.#options.suppressed()) return;
 
     const anchor = this.#options.captureAnchor();
@@ -99,7 +101,7 @@ export class HistoryAnchor<TStartRow> {
       contextHash: this.#options.contextHash(),
       savedAt: Date.now(),
     };
-    const state = navigation.currentEntry?.getState();
+    const state = entry.getState();
     const base = typeof state === "object" && state !== null ? (state as object) : {};
     navigation.updateCurrentEntry({ state: { ...base, [storageKeyOf(historyKey)]: seed } });
   }

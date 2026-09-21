@@ -56,6 +56,10 @@ published as a full row.
 Navigation query definitions read pending class state inside explicit `$derived.by` callbacks.
 This preserves reactive activation when query options are eagerly evaluated while navigation is idle.
 
+History capture runs on `scrollend` and `pagehide` and merges the anchor into the current navigation
+entry's existing state. Capture skips when the Navigation API or its current entry is unavailable,
+including during navigation teardown. Disposing the list removes both listeners without capturing.
+
 Read `navigationPending` / `navigationFailed` for loading and retry feedback.
 Missing rows, query errors, and the ten-second timeout preserve the current content. Another
 navigation replaces the pending request; wheel, touch, pointer, or keyboard input cancels pending

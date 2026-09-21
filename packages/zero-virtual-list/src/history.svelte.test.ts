@@ -1,5 +1,5 @@
 import { flushSync } from "svelte";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createScroller } from "#__test__/listHarness.svelte";
 import { type AnchorCapture, HistoryAnchor, type HistorySeed } from "./history.svelte";
 
@@ -53,6 +53,113 @@ const storedSeed = (holder: { state: unknown }) =>
   (holder.state as Record<string, HistorySeed<StartRow>>)["zvl:list-a"];
 
 describe("HistoryAnchor", () => {
+  test.each([null, undefined])("skips capture when currentEntry is %s", (currentEntry) => {
+    const updateCurrentEntry = vi.fn(() => {
+      throw new DOMException("The object is in an invalid state.", "InvalidStateError");
+    });
+    Object.assign(globalThis, { navigation: { currentEntry, updateCurrentEntry } });
+    const { anchor, scroller, dispose } = mountAnchor();
+
+    try {
+      expect(() => anchor.capture()).not.toThrow();
+      scroller.element.dispatchEvent(new Event("scrollend"));
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(updateCurrentEntry).not.toHaveBeenCalled();
+      expect(anchor.readSeed()).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test("skips capture without the Navigation API", () => {
+    const { anchor, scroller, dispose } = mountAnchor();
+
+    try {
+      expect(() => anchor.capture()).not.toThrow();
+      scroller.element.dispatchEvent(new Event("scrollend"));
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(anchor.readSeed()).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test("skips pagehide capture after the navigation entry becomes unavailable", () => {
+    const holder = installNavigation({ other: "kept" });
+    const { anchor, scroller, dispose } = mountAnchor();
+
+    try {
+      scroller.element.dispatchEvent(new Event("scrollend"));
+      const savedState = holder.state;
+      Object.assign(globalThis.navigation, { currentEntry: null });
+      const update = vi
+        .spyOn(globalThis.navigation, "updateCurrentEntry")
+        .mockImplementation(() => {
+          throw new DOMException("The object is in an invalid state.", "InvalidStateError");
+        });
+
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(update).not.toHaveBeenCalled();
+      expect(holder.state).toBe(savedState);
+      expect(anchor.readSeed()).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test("captures on pagehide and restores the saved anchor after remount", () => {
+    const holder = installNavigation({ other: "kept" });
+    const mounted = mountAnchor();
+    window.dispatchEvent(new Event("pagehide"));
+    mounted.dispose();
+
+    const restored = mountAnchor();
+    expect(restored.anchor.readSeed()).toEqual(storedSeed(holder));
+    expect(restored.anchor.readSeed()?.anchorStartRow).toEqual({ id: "r7" });
+    expect((holder.state as Record<string, unknown>).other).toBe("kept");
+    restored.dispose();
+  });
+
+  test("captures when an available entry has no saved state", () => {
+    const holder = installNavigation();
+    holder.state = undefined;
+    const { anchor, dispose } = mountAnchor();
+
+    anchor.capture();
+
+    expect(storedSeed(holder)?.anchorKey).toBe("r7");
+    dispose();
+  });
+
+  test("removes capture listeners on teardown", () => {
+    const holder = installNavigation();
+    const { scroller, dispose } = mountAnchor();
+    dispose();
+
+    scroller.element.dispatchEvent(new Event("scrollend"));
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(storedSeed(holder)).toBeUndefined();
+  });
+
+  test("propagates unexpected capture failures", () => {
+    installNavigation();
+    const failure = new Error("unexpected update failure");
+    vi.spyOn(globalThis.navigation, "updateCurrentEntry").mockImplementation(() => {
+      throw failure;
+    });
+    const { anchor, dispose } = mountAnchor();
+
+    try {
+      expect(() => anchor.capture()).toThrow(failure);
+    } finally {
+      dispose();
+    }
+  });
+
   test("captures the anchor on scrollend and merges navigation state", () => {
     const holder = installNavigation({ other: "kept" });
     const { scroller, dispose } = mountAnchor();
