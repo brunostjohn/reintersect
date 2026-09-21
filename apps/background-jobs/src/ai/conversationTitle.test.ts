@@ -100,6 +100,14 @@ describe("normalizeGeneratedTitle", () => {
 });
 
 describe("fallbackTitle", () => {
+  it("uses the issue key instead of leaking external-reference transport into the title", () => {
+    expect(
+      fallbackTitle(
+        'Investigate <ExternalReference provider="linear" identifier="REI-123" url="https://linear.app/acme/issue/REI-123" title="saved title" />',
+      ),
+    ).toBe("Investigate REI-123");
+  });
+
   it("uses the first non-empty line with markdown markers removed", () => {
     expect(fallbackTitle("\n\n## read this: market trends\nthen research")).toBe(
       "read this: market trends",

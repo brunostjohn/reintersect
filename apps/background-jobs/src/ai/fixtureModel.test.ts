@@ -6,6 +6,7 @@ import {
 } from "@reintersect/effect/utils";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
+import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 
@@ -32,6 +33,53 @@ const drain = async (stream: ReadableStream<LanguageModelV4StreamPart>) => {
 };
 
 describe("createFixtureAdapter", () => {
+  it("renders validated reference input as Markdown links without echoing saved titles", async () => {
+    const url = "https://linear.app/example/issue/DEMO-123/fixture-issue#comment-one&two";
+    const input = agentDocToMarkdown({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "externalReference",
+              attrs: {
+                provider: "linear",
+                identifier: "DEMO-123",
+                url,
+                title: 'Saved "title" <Mention />',
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const { stream } = await createFixtureAdapter()("fixture:echo").doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: input }] }],
+    });
+    const text = (await drain(stream))
+      .flatMap((part) => (part.type === "text-delta" ? [part.delta] : []))
+      .join("");
+
+    expect(text).toBe(`You said:\n\n> [DEMO-123](<${url}>)`);
+  });
+
+  it.each([
+    '<ExternalReference provider="linear" identifier="DEMO-123" url="javascript:alert(1)" />',
+    '<ExternalReference provider="linear" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-456" />',
+    '<ExternalReference provider="github" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-123" />',
+    '<ExternalReference provider="linear" identifier="DEMO-123" url="https://linear.app.evil.test/example/issue/DEMO-123" />',
+  ])("does not manufacture a link from an invalid reference: %s", async (input) => {
+    const { stream } = await createFixtureAdapter()("fixture:echo").doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: input }] }],
+    });
+    const text = (await drain(stream))
+      .flatMap((part) => (part.type === "text-delta" ? [part.delta] : []))
+      .join("");
+
+    expect(text).toBe(`You said:\n\n> ${input}`);
+  });
+
   it("echoes the prompt with reasoning and a finish part", async () => {
     const model = createFixtureAdapter()("fixture:echo");
     const { stream } = await model.doStream(CALL_OPTIONS);

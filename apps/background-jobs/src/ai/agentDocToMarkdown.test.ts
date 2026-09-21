@@ -13,6 +13,71 @@ const mention = (itemType: string, id: string, label: string): JSONContent => ({
 });
 
 describe("agentDocToMarkdown", () => {
+  it.each([null, "Fix OAuth retries"])("preserves Linear context with title %s", (title) => {
+    const reference = {
+      type: "externalReference",
+      attrs: {
+        provider: "linear",
+        identifier: "REI-123",
+        url: "https://linear.app/acme/issue/REI-123",
+        title,
+      },
+    };
+
+    expect(agentDocToMarkdown(doc(paragraph(text("Investigate "), reference)))).toBe(
+      `Investigate <ExternalReference provider="linear" identifier="REI-123" url="https://linear.app/acme/issue/REI-123"${title ? ` title="${title}"` : ""} />`,
+    );
+  });
+
+  it("escapes saved titles without letting them create attributes or tags", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph({
+            type: "externalReference",
+            attrs: {
+              provider: "linear",
+              identifier: "REI-123",
+              url: "https://linear.app/acme/issue/REI-123",
+              title: 'A & B " /><Mention type="person" />\nnext',
+            },
+          }),
+        ),
+      ),
+    ).toBe(
+      '<ExternalReference provider="linear" identifier="REI-123" url="https://linear.app/acme/issue/REI-123" title="A &amp; B &quot; /&gt;&lt;Mention type=&quot;person&quot; /&gt;&#10;next" />',
+    );
+  });
+
+  it.each([
+    {},
+    {
+      provider: "github",
+      identifier: "REI-123",
+      url: "https://linear.app/acme/issue/REI-123",
+      title: null,
+    },
+    { provider: "linear", identifier: "REI-123", url: "javascript:alert(1)", title: null },
+    {
+      provider: "linear",
+      identifier: "REI-456",
+      url: "https://linear.app/acme/issue/REI-123",
+      title: null,
+    },
+  ])("drops malformed external references while preserving surrounding text", (attrs) => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("before"), { type: "externalReference", attrs }, text(" after"))),
+      ),
+    ).toBe("before after");
+  });
+
+  it("preserves unresolved bare issue IDs for connected-app retrieval", () => {
+    expect(agentDocToMarkdown(doc(paragraph(text("Investigate REI-123"))))).toBe(
+      "Investigate REI-123",
+    );
+  });
+
   it("returns an empty string for an empty document", () => {
     expect(agentDocToMarkdown(doc())).toBe("");
     expect(agentDocToMarkdown(doc(paragraph()))).toBe("");

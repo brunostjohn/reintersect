@@ -4,6 +4,7 @@ import type {
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { heading, prose } from "@reintersect/database/agentFixtures";
+import { parseExternalReferenceUrl } from "@reintersect/effect/schema";
 import { SYSTEM_MESSAGE_TAG, stripSystemMetadata } from "@reintersect/effect/utils";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -125,6 +126,19 @@ const codexSummaryParts = () => [
 const COMPACTION_REQUEST_OPEN_TAG = `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_REQUEST_KIND}"`;
 
 const isCompactionRequest = (text: string) => text.startsWith(COMPACTION_REQUEST_OPEN_TAG);
+
+const externalReferenceLinks = (text: string) =>
+  text.replaceAll(
+    /<ExternalReference provider="linear" identifier="([A-Z][A-Z0-9]*-[1-9][0-9]*)" url="([^"]+)"(?: title="[^"]*")? \/>/g,
+    (token, identifier: string, encodedUrl: string) => {
+      const url = encodedUrl.replaceAll("&amp;", "&");
+      const target = parseExternalReferenceUrl(url);
+
+      return target?.identifier === identifier && target.url === url
+        ? `[${identifier}](<${url}>)`
+        : token;
+    },
+  );
 
 const promptText = (prompt: LanguageModelV4Prompt) =>
   pipe(
@@ -277,7 +291,7 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
   }
 
   const recovered = modelId === "fixture:flaky" ? "Recovered after the overload.\n\n" : "";
-  const quoted = promptText(options.prompt).split("\n").join("\n> ");
+  const quoted = externalReferenceLinks(promptText(options.prompt)).split("\n").join("\n> ");
 
   return {
     chunkDelayInMs: 30,

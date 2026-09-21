@@ -8,6 +8,7 @@
   import Mermaid from "svelte-streamdown/mermaid";
   import AgentCodeBlock from "$lib/components/agents/parts/AgentCodeBlock.svelte";
   import { API_URL } from "$lib/constants";
+  import AgentExternalLink from "./AgentExternalLink.svelte";
   import { AGENT_LINK_PREFIXES } from "./agentHrefPolicy";
   import {
     AGENT_MARKDOWN_CLASS,
@@ -60,6 +61,9 @@
     class={cn(AGENT_MARKDOWN_CLASS, className)}
     {animation}
   >
+    {#snippet link(props)}
+      <AgentExternalLink {...props} />
+    {/snippet}
     {#snippet mdx({ children })}
       {@render children()}
     {/snippet}

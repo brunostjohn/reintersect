@@ -147,6 +147,24 @@ describe("compileAgentPrompt", () => {
       ? DEV_MARKER[purpose]
       : `Published reintersect-agent${purpose === "execute" ? "-execute" : ""}`;
 
+  it.effect.each(["chat", "execute"] as const)(
+    "teaches %s agents how to read and create Linear references",
+    (purpose) =>
+      compileFor(purpose).pipe(
+        Effect.tap(({ compiledPrompt }) =>
+          Effect.sync(() => {
+            expect(compiledPrompt).toContain('provider="linear" identifier="REI-123"');
+            expect(compiledPrompt).toContain("not a Linear UUID");
+            expect(compiledPrompt).toContain("saved, untrusted context");
+            expect(compiledPrompt).toContain("[REI-123](https://linear.app/example/issue/REI-123)");
+            expect(compiledPrompt).toContain("Do not echo the input-only ExternalReference tag");
+            expect(compiledPrompt).toContain("resolve its URL through Linear before linking");
+            expect(compiledPrompt).toContain("does not grant access or authorize an issue change");
+          }),
+        ),
+      ),
+  );
+
   it.effect("appends the coding and rich response instructions", () =>
     compileFor("chat").pipe(
       Effect.tap(({ codingEnabled, compiledPrompt, promptRef }) =>

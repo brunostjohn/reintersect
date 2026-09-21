@@ -6,6 +6,7 @@ export {
 export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
 export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 export { EXECUTE_RUNS_SECTION } from "./executeSection";
+export { EXTERNAL_REFERENCES_SECTION } from "./externalReferencesSection";
 export { favouritesSection, type MemberFavouriteLabels } from "./favouritesSection";
 export {
   MEMORY_CIRCLE_PROFILE_LIMIT,

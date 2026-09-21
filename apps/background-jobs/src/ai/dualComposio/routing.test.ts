@@ -52,6 +52,29 @@ describe("routeMultiExecute toolkit matching", () => {
 });
 
 describe("routeMultiExecute", () => {
+  it("routes Linear issue reads through the connected workspace", () => {
+    const authTypes = buildToolkitAuthTypes([connected("notion")], [connected("linear")]);
+
+    expect(
+      routeMultiExecute(
+        [{ tool_slug: "LINEAR_GET_ISSUE", arguments: { id: "REI-123" } }],
+        authTypes,
+      ),
+    ).toStrictEqual({ kind: "workspace" });
+  });
+
+  it("requires an explicit workspace choice when Linear has both connection types", () => {
+    const authTypes = buildToolkitAuthTypes([connected("linear")], [connected("linear")]);
+
+    expect(routeMultiExecute([{ tool_slug: "LINEAR_GET_ISSUE" }], authTypes).kind).toBe("reject");
+    expect(
+      routeMultiExecute(
+        [{ tool_slug: "LINEAR_GET_ISSUE", auth: "workspace", arguments: { id: "REI-123" } }],
+        authTypes,
+      ),
+    ).toStrictEqual({ kind: "workspace" });
+  });
+
   it("routes workspace-only toolkits to the workspace session without an auth arg", () => {
     const route = routeMultiExecute(
       [{ tool_slug: "POSTHOG_LIST_INSIGHTS", arguments: {} }],

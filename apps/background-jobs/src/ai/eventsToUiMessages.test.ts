@@ -10,6 +10,7 @@ import {
   SYSTEM_METADATA_SENTINEL,
   stripSystemMetadata,
 } from "@reintersect/effect/utils";
+import { convertToModelMessages } from "ai";
 import { describe, expect, it } from "vitest";
 import { eventsToUiMessages } from "#ai/eventsToUiMessages";
 
@@ -93,6 +94,54 @@ const senderBlock = (sender: string) =>
   `${SYSTEM_METADATA_OPEN_TAG}\nsender: ${sender}\n${SYSTEM_METADATA_CLOSE_TAG}`;
 
 describe("eventsToUiMessages", () => {
+  it.each([null, "Investigate retry behavior"])(
+    "carries a stored Linear reference with title %s into model input",
+    async (title) => {
+      const reference = {
+        type: "externalReference",
+        attrs: {
+          provider: "linear",
+          identifier: "REI-123",
+          url: "https://linear.app/acme/issue/REI-123/retry-behavior#comment-example",
+          title,
+        },
+      };
+      const event: AgentConversationEventRow = {
+        ...emptyEvent,
+        id: "linear-event",
+        sortPath: "01",
+        userMessage: {
+          id: "linear-message",
+          author: { user: ada },
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Read this issue and its comments: " }, reference],
+              },
+            ],
+          },
+        },
+      };
+      const restoredEvent = JSON.parse(JSON.stringify(event)) as AgentConversationEventRow;
+      const messages = eventsToUiMessages([restoredEvent], single);
+      const modelMessages = await convertToModelMessages(messages);
+
+      expect(modelMessages).toEqual([
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Read this issue and its comments: <ExternalReference provider="linear" identifier="REI-123" url="https://linear.app/acme/issue/REI-123/retry-behavior#comment-example"${title ? ` title="${title}"` : ""} />`,
+            },
+          ],
+        },
+      ]);
+    },
+  );
+
   it("returns nothing for no events", () => {
     expect(eventsToUiMessages([], single)).toStrictEqual([]);
   });

@@ -1,8 +1,34 @@
 import type { JSONContent } from "@tiptap/core";
-import { serializeAgentMention } from "@reintersect/tiptap/isomorphic";
+import {
+  ExternalReferenceAttrsSchema,
+  serializeAgentMention,
+} from "@reintersect/tiptap/isomorphic";
+import { Option, Schema } from "effect";
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
+
+const externalReferenceToken = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {
+    onNone: () => "",
+    onSome: ({ provider, identifier, url, title }) => {
+      const attributes = Object.entries({ provider, identifier, url, ...(title ? { title } : {}) })
+        .map(([key, attributeValue]) => {
+          const escaped = attributeValue
+            .replaceAll("&", "&amp;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll("\n", "&#10;")
+            .replaceAll("\r", "&#13;");
+
+          return `${key}="${escaped}"`;
+        })
+        .join(" ");
+
+      return `<ExternalReference ${attributes} />`;
+    },
+  });
 
 const mentionToken = (attrs: JSONContent["attrs"]) => {
   const itemType = attrs?.itemType;
@@ -28,6 +54,7 @@ const inlineToMarkdown = (node: JSONContent): string => {
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return "\n";
   if (node.type === "mention") return mentionToken(node.attrs);
+  if (node.type === "externalReference") return externalReferenceToken(node.attrs);
   if (node.type === "emoji") return emojiToken(node.attrs);
 
   return (node.content ?? []).map(inlineToMarkdown).join("");
@@ -64,7 +91,12 @@ const listToMarkdown = (node: JSONContent): string => {
 const blockToMarkdown = (node: JSONContent): string => {
   if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
   if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
-  if (node.type === "text" || node.type === "mention" || node.type === "emoji") {
+  if (
+    node.type === "text" ||
+    node.type === "mention" ||
+    node.type === "emoji" ||
+    node.type === "externalReference"
+  ) {
     return inlineToMarkdown(node);
   }
 

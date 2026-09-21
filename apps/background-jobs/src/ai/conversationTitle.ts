@@ -13,6 +13,7 @@ const WRAPPING_CHARACTERS = /^[\s"'`*_#]+|[\s"'`*_.]+$/gu;
 const WHITESPACE_RUN = /\s+/gu;
 const LEADING_MARKDOWN = /^(?:[#>*-]+|\d+\.)\s+/u;
 const MENTION_TAG = /<Mention\b(?:[^>]*?\slabel="([^"]*)")?[^>]*\/>/gu;
+const EXTERNAL_REFERENCE_TAG = /<ExternalReference\b[^>]*?\sidentifier="([^"]+)"[^>]*\/>/gu;
 const RESAMPLE_SCHEDULE = Schedule.recurs(1);
 
 export class ConversationTitleRejected extends Schema.TaggedError<ConversationTitleRejected>()(
@@ -73,7 +74,9 @@ const truncateAtWord = (text: string) => {
 
 export const fallbackTitle = (message: string) =>
   pipe(
-    message.replaceAll(MENTION_TAG, (_tag, label: string | undefined) => label ?? ""),
+    message
+      .replaceAll(MENTION_TAG, (_tag, label: string | undefined) => label ?? "")
+      .replaceAll(EXTERNAL_REFERENCE_TAG, "$1"),
     String.split("\n"),
     Array.map((line) => collapseWhitespace(line.replace(LEADING_MARKDOWN, ""))),
     Array.findFirst((line) => line.length > 0),

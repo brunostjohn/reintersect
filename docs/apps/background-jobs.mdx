@@ -129,6 +129,22 @@ narrow `GenerationScheduler` service, the same escape hatch `SearchSyncScheduler
 job that schedules work means depending on such a narrow scheduler service, not reaching for
 `BackgroundJobs` directly.
 
+## External reference transport
+
+`agentDocToMarkdown` preserves validated inline reference identity as an input-only
+`ExternalReference` token with provider, issue key, canonical URL, and optional escaped title.
+`EXTERNAL_REFERENCES_SECTION` is appended by `compileAgentPrompt` for both chat and Execute, after
+the rich-response instructions, for local and hosted base prompts. It ships with the worker rather
+than requiring a separate PostHog prompt publication. Agents use connected Linear tools for fresh
+data and ordinary Markdown issue links for rendered inline references. Stored titles remain
+untrusted display context; reference transport adds no credentials or authorization.
+
+The deterministic boundary tests cover persisted document-to-model input, malformed references,
+attribute escaping, chat/Execute prompt assembly, and readable conversation-title fallback.
+Dashboard link-renderer tests cover the assistant output path. This transport-only change adds no
+product analytics event: it does not create a new committed user action, and existing reference
+insertion and preview events retain ownership.
+
 ## Coding sandbox runtime
 
 The sandbox is a general-purpose computer. Reading, listing, searching, creating, editing,

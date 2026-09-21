@@ -10,7 +10,12 @@ import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
 import { CODING_AGENT_PROMPT } from "./codingPrompt";
 import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
-import { DEV_EXECUTE_PROMPT, DEV_PROMPT, promptContextValue } from "./prompts";
+import {
+  DEV_EXECUTE_PROMPT,
+  DEV_PROMPT,
+  EXTERNAL_REFERENCES_SECTION,
+  promptContextValue,
+} from "./prompts";
 
 const DEV_PROMPT_REF: AiPromptRef = { name: "dev-prompt" };
 
@@ -190,7 +195,7 @@ export const compileAgentPrompt = Effect.fn("ai.compileAgentPrompt")(function* (
 
   return {
     codingEnabled,
-    compiledPrompt: `${compiledPrompt}${codingEnabled ? `\n\n${CODING_AGENT_PROMPT}` : ""}\n\n${AGENT_RICH_RESPONSES_PROMPT}`,
+    compiledPrompt: `${compiledPrompt}${codingEnabled ? `\n\n${CODING_AGENT_PROMPT}` : ""}\n\n${AGENT_RICH_RESPONSES_PROMPT}\n\n${EXTERNAL_REFERENCES_SECTION}`,
     promptRef,
   };
 });
