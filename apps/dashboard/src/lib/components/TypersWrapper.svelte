@@ -3,6 +3,7 @@
   import { profileName } from "@reintersect/effect/clientUtils";
   import { Separator } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { watch } from "runed";
   import { useZeroQuery } from "$lib/components/zero";
   import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
   import { dev, wrapApollo } from "$lib/utils";
@@ -17,35 +18,54 @@
 
   const { typers = [], class: className, containerClass, separatorAfter = false }: Props = $props();
 
+  const activeTyperIds = $derived(
+    dev && typers.length === 0 ? typingIndicatorDevTools.forcedMemberIds : typers,
+  );
+
   const membersQuery = useZeroQuery(() =>
-    typers.length > 0 ? queries.people.typersMembers({ typers }) : undefined,
+    activeTyperIds.length > 0
+      ? queries.people.typersMembers({ typers: activeTyperIds })
+      : undefined,
   );
 
-  const members: TypingIndicatorMember[] = $derived(
-    (membersQuery.current ?? [])
-      .filter(({ id }) => typers.includes(id))
-      .flatMap(({ id, user }) => {
-        if (!user) return [];
-        const { firstName, image, lastName } = user;
-        return [
-          {
-            fullName: profileName({ firstName, lastName }),
-            firstName: firstName ?? "",
-            id,
-            image: wrapApollo(image),
-            initials: `${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`,
-            lastName: lastName ?? "",
-          },
-        ];
-      }),
+  let members = $state<TypingIndicatorMember[]>([]);
+  const loadedMembers: TypingIndicatorMember[] = $derived(
+    (membersQuery.current ?? []).flatMap(({ id, user }) => {
+      if (!user) return [];
+      const { firstName, image, lastName } = user;
+      return [
+        {
+          fullName: profileName({ firstName, lastName }),
+          firstName: firstName ?? "",
+          id,
+          image: wrapApollo(image),
+          initials: `${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`,
+          lastName: lastName ?? "",
+        },
+      ];
+    }),
   );
 
-  const effectiveMembers: TypingIndicatorMember[] = $derived(
-    members.length > 0 || !dev ? members : typingIndicatorDevTools.forcedMembers,
+  watch.pre(
+    [
+      () => activeTyperIds,
+      () => loadedMembers,
+      () => membersQuery.complete,
+      () => membersQuery.stale,
+    ],
+    ([activeIds, incoming, complete, stale]) => {
+      const previous = complete && !stale ? [] : members;
+      members = activeIds.flatMap((id) => {
+        const member =
+          incoming.find((profile) => profile.id === id) ??
+          previous.find((profile) => profile.id === id);
+        return member ? [member] : [];
+      });
+    },
   );
 </script>
 
-<TypingIndicator members={effectiveMembers} class={className} {containerClass} />
-{#if separatorAfter && effectiveMembers.length > 0}
+<TypingIndicator {members} class={className} {containerClass} />
+{#if separatorAfter && members.length > 0}
   <Separator />
 {/if}

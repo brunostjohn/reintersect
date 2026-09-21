@@ -1,0 +1,93 @@
+import { cleanup, render } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
+import TypersWrapperPlayground from "./TypersWrapperPlayground.svelte";
+
+vi.mock("$lib/utils", () => ({ dev: true, wrapApollo: () => undefined }));
+vi.mock("svelte/motion", () => ({ prefersReducedMotion: { current: true } }));
+
+const ALEX = { id: "alex", firstName: "Alex", lastName: "Morgan" };
+const JORDAN = { id: "jordan", firstName: "Jordan", lastName: "Lee" };
+
+beforeEach(() => {
+  typingIndicatorDevTools.setWorkspace("workspace");
+  typingIndicatorDevTools.selectedMemberCount = 0;
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
+});
+
+afterEach(cleanup);
+
+describe("typing member continuity", () => {
+  it("resolves simulated workspace IDs through Zero and gives live typing precedence", async () => {
+    typingIndicatorDevTools.setWorkspaceMembers("workspace", [{ id: "alex", name: "Alex" }]);
+    typingIndicatorDevTools.selectedMemberCount = 1;
+    const view = render(TypersWrapperPlayground, { typers: [], profiles: [ALEX, JORDAN] });
+    expect(view.container.textContent).toContain("Alex");
+    expect(view.container.textContent).not.toContain("Jordan");
+
+    await view.rerender({ typers: ["jordan"] });
+    expect(view.container.textContent).not.toContain("Alex");
+    expect(view.container.textContent).toContain("Jordan");
+  });
+
+  it("keeps an existing typer while a second member query loads, then merges client data", async () => {
+    const view = render(TypersWrapperPlayground, { typers: ["alex"], profiles: [ALEX] });
+    expect(view.container.textContent).toContain("Alex");
+
+    await view.rerender({ typers: ["alex", "jordan"], profiles: [], state: "loading" });
+    expect(view.container.textContent).toContain("Alex");
+
+    await view.rerender({ profiles: [JORDAN] });
+    expect(view.container.textContent).toContain("Alex");
+    expect(view.container.textContent).toContain("Jordan");
+
+    await view.rerender({ profiles: [{ ...ALEX, firstName: "Alexandra" }] });
+    expect(view.container.textContent).toContain("Alexandra");
+    expect(view.container.textContent).toContain("Jordan");
+  });
+
+  it("preserves profiles on incomplete empty and error results, clearing only on complete empty", async () => {
+    const view = render(TypersWrapperPlayground, { typers: ["alex"], profiles: [ALEX] });
+    await view.rerender({ profiles: [], state: "loading" });
+    expect(view.container.textContent).toContain("Alex");
+
+    await view.rerender({ state: "error" });
+    expect(view.container.textContent).toContain("Alex");
+
+    await view.rerender({ state: "complete" });
+    expect(view.container.textContent).not.toContain("Alex");
+  });
+
+  it("removes departed typers during loading and does not resurrect them from the cache", async () => {
+    const view = render(TypersWrapperPlayground, {
+      typers: ["alex", "jordan"],
+      profiles: [ALEX, JORDAN],
+    });
+    await view.rerender({ typers: ["jordan"], profiles: [], state: "loading" });
+    expect(view.container.textContent).not.toContain("Alex");
+    expect(view.container.textContent).toContain("Jordan");
+
+    await view.rerender({ typers: [] });
+    expect(view.container.textContent).not.toContain("Jordan");
+
+    await view.rerender({ typers: ["alex", "jordan"] });
+    expect(view.container.textContent).not.toContain("Alex");
+    expect(view.container.textContent).not.toContain("Jordan");
+  });
+
+  it("drops missing profiles when a partial result becomes complete", async () => {
+    const view = render(TypersWrapperPlayground, {
+      typers: ["alex", "jordan"],
+      profiles: [ALEX, JORDAN],
+    });
+    await view.rerender({ profiles: [JORDAN], state: "loading" });
+    expect(view.container.textContent).toContain("Alex");
+
+    await view.rerender({ state: "complete" });
+    expect(view.container.textContent).not.toContain("Alex");
+    expect(view.container.textContent).toContain("Jordan");
+  });
+});

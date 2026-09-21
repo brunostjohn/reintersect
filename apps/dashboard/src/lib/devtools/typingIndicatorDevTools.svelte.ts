@@ -1,52 +1,17 @@
 const CYCLE_INTERVAL_MS = 2500;
 
-const SIMULATED_MEMBERS = [
-  {
-    firstName: "Alex",
-    fullName: "Alex Morgan",
-    id: "dev-typing-alex-morgan",
-    image: undefined,
-    initials: "AM",
-    lastName: "Morgan",
-  },
-  {
-    firstName: "Jordan",
-    fullName: "Jordan Lee",
-    id: "dev-typing-jordan-lee",
-    image: undefined,
-    initials: "JL",
-    lastName: "Lee",
-  },
-  {
-    firstName: "Sam",
-    fullName: "Sam Rivera",
-    id: "dev-typing-sam-rivera",
-    image: undefined,
-    initials: "SR",
-    lastName: "Rivera",
-  },
-  {
-    firstName: "Taylor",
-    fullName: "Taylor Kim",
-    id: "dev-typing-taylor-kim",
-    image: undefined,
-    initials: "TK",
-    lastName: "Kim",
-  },
-  {
-    firstName: "Casey",
-    fullName: "Casey Patel",
-    id: "dev-typing-casey-patel",
-    image: undefined,
-    initials: "CP",
-    lastName: "Patel",
-  },
-];
+export interface TypingIndicatorDevToolsMember {
+  id: string;
+  name: string;
+}
 
 class TypingIndicatorDevTools {
   #cycleStep = $state(0);
   #cycleTimer: ReturnType<typeof setInterval> | undefined;
   #cycling = $state(false);
+  #workspaceKey = $state<string | null>(null);
+  #workspaceMembers = $state<readonly TypingIndicatorDevToolsMember[]>([]);
+  #memberLoadState = $state<"loading" | "error" | "ready">("loading");
   #selectedMemberCount = $state(0);
 
   get cycling() {
@@ -65,6 +30,22 @@ class TypingIndicatorDevTools {
     }
   }
 
+  get workspaceMembers() {
+    return this.#workspaceMembers;
+  }
+
+  get memberLoadState() {
+    return this.#memberLoadState;
+  }
+
+  set memberLoadState(value: "loading" | "error" | "ready") {
+    this.#memberLoadState = value;
+  }
+
+  get forcedMemberIds() {
+    return this.#workspaceMembers.slice(0, this.forcedMemberCount).map(({ id }) => id);
+  }
+
   get forcedMemberCount() {
     if (!this.#cycling) return this.#selectedMemberCount;
     return Math.abs(this.#selectedMemberCount - this.#cycleStep);
@@ -76,7 +57,7 @@ class TypingIndicatorDevTools {
 
   set selectedMemberCount(value: number) {
     const cycling = this.#cycling;
-    this.#selectedMemberCount = Math.max(0, Math.min(value, SIMULATED_MEMBERS.length));
+    this.#selectedMemberCount = Math.max(0, Math.min(value, this.#workspaceMembers.length));
 
     if (this.#selectedMemberCount === 0) {
       this.cycling = false;
@@ -86,13 +67,26 @@ class TypingIndicatorDevTools {
     if (cycling) this.cycling = true;
   }
 
-  get forcedMembers() {
-    return SIMULATED_MEMBERS.slice(0, this.forcedMemberCount);
+  setWorkspace(workspaceKey: string | null) {
+    if (this.#workspaceKey === workspaceKey) return;
+
+    this.#workspaceKey = workspaceKey;
+    this.#workspaceMembers = [];
+    this.#memberLoadState = "loading";
+    this.#selectedMemberCount = 0;
+    this.cycling = false;
+  }
+
+  setWorkspaceMembers(workspaceKey: string, members: readonly TypingIndicatorDevToolsMember[]) {
+    this.setWorkspace(workspaceKey);
+    this.#workspaceMembers = members;
+    if (this.#selectedMemberCount > members.length) {
+      this.selectedMemberCount = members.length;
+    }
   }
 
   dispose() {
-    this.#stopCycle();
-    this.#cycling = false;
+    this.setWorkspace(null);
   }
 
   #stopCycle() {

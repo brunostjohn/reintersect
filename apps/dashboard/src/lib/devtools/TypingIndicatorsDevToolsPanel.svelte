@@ -9,7 +9,7 @@
   <div>
     <h2 class="text-lg font-medium">Typing indicators</h2>
     <p class="mt-1 max-w-xl text-sm text-muted-foreground">
-      Simulate typing activity anywhere an indicator can appear on the current page.
+      Simulate typing with real workspace members through the normal Zero member query.
     </p>
   </div>
 
@@ -23,6 +23,8 @@
           class:border-primary={typingIndicatorDevTools.selectedMemberCount === count}
           class:bg-primary={typingIndicatorDevTools.selectedMemberCount === count}
           class:text-primary-foreground={typingIndicatorDevTools.selectedMemberCount === count}
+          disabled={count > typingIndicatorDevTools.workspaceMembers.length}
+          aria-pressed={typingIndicatorDevTools.selectedMemberCount === count}
           onclick={() => (typingIndicatorDevTools.selectedMemberCount = count)}
         >
           {count}
@@ -30,6 +32,18 @@
       {/each}
     </div>
   </fieldset>
+
+  {#if typingIndicatorDevTools.memberLoadState === "error"}
+    <p class="text-sm text-destructive">Could not load workspace members.</p>
+  {:else if typingIndicatorDevTools.memberLoadState === "loading" && typingIndicatorDevTools.workspaceMembers.length === 0}
+    <p class="text-sm text-muted-foreground">Loading workspace members…</p>
+  {:else if typingIndicatorDevTools.workspaceMembers.length === 0}
+    <p class="text-sm text-muted-foreground">No other workspace members are available.</p>
+  {:else}
+    <p class="text-sm text-muted-foreground">
+      Available: {typingIndicatorDevTools.workspaceMembers.map(({ name }) => name).join(", ")}.
+    </p>
+  {/if}
 
   <div class="flex max-w-xl items-center justify-between gap-4 rounded-lg border p-3">
     <div>

@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { setContext } from "svelte";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import TypersWrapper from "./TypersWrapper.svelte";
+
+  interface Profile {
+    id: string;
+    firstName: string;
+    lastName: string;
+  }
+
+  interface Props {
+    typers: string[];
+    profiles?: Profile[];
+    state?: "loading" | "complete" | "error";
+  }
+
+  const { typers, profiles = [], state = "complete" }: Props = $props();
+
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "typing-story",
+    context: { memberId: "self", orgId: "workspace", userId: "self-user" },
+    current: {},
+    destroyView: () => undefined,
+    materialize: (
+      _query: unknown,
+      _refetch: unknown,
+      _options: unknown,
+      args: { typers: string[] },
+    ) => ({
+      get current() {
+        return profiles
+          .filter(({ id }) => args.typers.includes(id))
+          .map(({ id, firstName, lastName }) => ({
+            id,
+            user: { firstName, lastName, image: null },
+          }));
+      },
+      get details() {
+        if (state === "loading") return { type: "unknown" };
+        if (state === "error") {
+          return { type: "error", error: { name: "QueryError", message: "Unavailable" } };
+        }
+        return { type: "complete" };
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+</script>
+
+<TypersWrapper {typers} />

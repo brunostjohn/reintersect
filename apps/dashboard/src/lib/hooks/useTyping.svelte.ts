@@ -1,4 +1,5 @@
-import type { TypingScope } from "@reintersect/effect/schema";
+import { activityScopeKey, type TypingScope } from "@reintersect/effect/schema";
+import { watch } from "runed";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useRealtimeActivity } from "$lib/realtimeActivity";
 
@@ -17,19 +18,22 @@ class TypingHook {
   constructor(getScope: () => MaybeTypingScope) {
     this.#getScope = getScope;
     this.scope = $derived(this.#getScope());
+    const scopeKey = $derived(
+      isTypingScope(this.scope) ? activityScopeKey(this.scope, this.#auth.memberId) : null,
+    );
     // Self is already excluded server-side and again in the store's snapshot handler.
     this.activeTypers = $derived(
       isTypingScope(this.scope) ? this.#store.getTypers(this.scope, this.#auth.memberId) : [],
     );
 
-    $effect(() => {
+    watch([() => scopeKey, () => this.#auth.memberId], ([, memberId]) => {
       const { scope } = this;
       if (!isTypingScope(scope)) return;
 
-      const unregisterTypingScope = this.#store.registerTypingScope(scope, this.#auth.memberId);
+      const unregisterTypingScope = this.#store.registerTypingScope(scope, memberId);
 
       return () => {
-        this.#store.stopTyping(scope, this.#auth.memberId);
+        this.#store.stopTyping(scope, memberId);
         unregisterTypingScope();
       };
     });

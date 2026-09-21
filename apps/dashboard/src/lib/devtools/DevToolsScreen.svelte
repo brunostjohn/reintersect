@@ -13,6 +13,7 @@
   import QueuesDevToolsPanel from "$lib/devtools/QueuesDevToolsPanel.svelte";
   import TanstackDevToolsPanel from "$lib/devtools/TanstackDevToolsPanel.svelte";
   import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
+  import TypingIndicatorsDevToolsRuntime from "$lib/devtools/TypingIndicatorsDevToolsRuntime.svelte";
   import ZeroDevTools from "$lib/devtools/ZeroDevTools.svelte";
 
   type ToolKey =
@@ -149,6 +150,10 @@
   const SelectedToolComponent = $derived(selectedToolOption.component);
   const selectedToolAvailable = $derived(selectedToolOption.condition?.() ?? true);
 </script>
+
+{#if page.route.id?.startsWith("/(app)")}
+  <TypingIndicatorsDevToolsRuntime />
+{/if}
 
 {#if devToolsStore.open}
   <div
