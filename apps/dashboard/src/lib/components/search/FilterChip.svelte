@@ -1,28 +1,25 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { crossfade } from "svelte/transition";
-  import type { MultiToggleState } from "$lib/hooks";
 
   interface Props {
     children?: Snippet;
-    key: "everything" | "conversations" | "people" | "circles";
-    multiToggleState: MultiToggleState<
-      readonly ("everything" | "conversations" | "people" | "circles")[]
-    >;
+    pressed: boolean;
+    onclick: () => void | Promise<void>;
     send: ReturnType<typeof crossfade>[0];
     receive: ReturnType<typeof crossfade>[1];
   }
 
-  const { children, key, multiToggleState, send, receive }: Props = $props();
-
-  const pressed = $derived(multiToggleState.get(key));
-  const onPressedChange = $derived((pressed: boolean) => multiToggleState.set(key, pressed));
+  const { children, pressed, onclick, send, receive }: Props = $props();
 </script>
 
 <button
   type="button"
-  aria-pressed={pressed ? "true" : undefined}
-  onclick={() => onPressedChange(!pressed)}
+  aria-pressed={pressed}
+  {onclick}
+  onkeydown={(event) => {
+    if (event.key === "Enter") event.stopPropagation();
+  }}
   class="relative flex h-fit items-center gap-2 rounded-md px-2 py-1 text-muted-foreground transition-all"
   class:hover:text-primary={!pressed}
   class:text-primary={pressed}
@@ -37,16 +34,3 @@
   {/if}
   <p class="z-10 text-sm transition-all">{@render children?.()}</p>
 </button>
-<!-- <Toggle
-  class={cn("h-fit px-2 py-1", pressed && "bg-accent text-accent-foreground")}
-  {pressed}
-  {onPressedChange}
->
-  <p
-    class="text-sm transition-all"
-    class:text-muted-foreground={!pressed}
-    class:text-primary={pressed}
-  >
-    {@render children?.()}
-  </p>
-</Toggle> -->

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MeiliIndexName, MeiliSearchDocument } from "@reintersect/backend/meilisearch";
   import type { SearchFilter } from "$lib/analytics";
+  import type { Snapshot } from "./$types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import { Command } from "@reintersect/ui";
@@ -8,6 +9,8 @@
   import { resource } from "runed";
   import { onMount } from "svelte";
   import { crossfade, fade } from "svelte/transition";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
@@ -17,7 +20,7 @@
     SearchResultsSkeleton,
   } from "$lib/components/search";
   import { localRuntime, MEILISEARCH_URL } from "$lib/constants";
-  import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
+  import { useTitle } from "$lib/hooks";
   import { searchIsPending } from "./searchProgress";
 
   const authContext = useAuthContext();
@@ -39,11 +42,31 @@
   const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
   const ACTIVE_MEMBERS_FILTER = "deactivated = false";
   const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
-  const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
   const activeFilter = $derived(
-    possibleFilters.find((filter) => multiToggleState.get(filter)) ?? "everything",
+    possibleFilters.find((filter) => page.url.searchParams.get(filter) === "true") ?? "everything",
   );
   type SearchPageFilter = (typeof possibleFilters)[number];
+
+  const toggleFilter = (filter: SearchPageFilter) => {
+    const nextFilter = activeFilter === filter ? "everything" : filter;
+    if (nextFilter === activeFilter) return;
+
+    const url = new URL(page.url);
+    for (const name of possibleFilters) url.searchParams.delete(name);
+    if (nextFilter !== "everything") {
+      url.searchParams.set("everything", "false");
+      url.searchParams.set(nextFilter, "true");
+    }
+
+    return goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+  };
+
+  export const snapshot: Snapshot<string> = {
+    capture: () => search,
+    restore: (value) => {
+      search = value;
+    },
+  };
 
   const createPostsQuery = (searchTerm: string) =>
     ({
@@ -202,30 +225,6 @@
     return () => window.clearTimeout(timeout);
   });
 
-  const moveToggleBy = (offset: number) => {
-    const currentActiveToggle = possibleFilters.find((filter) => multiToggleState.get(filter));
-    if (!currentActiveToggle) return;
-
-    const currentIndex = possibleFilters.indexOf(currentActiveToggle);
-    const newIndex = (currentIndex + offset + possibleFilters.length) % possibleFilters.length;
-
-    multiToggleState.set(possibleFilters[newIndex], true);
-  };
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey || e.altKey) && e.shiftKey && e.key === "ArrowLeft") {
-      e.preventDefault();
-      e.stopPropagation();
-      moveToggleBy(-1);
-    }
-
-    if (!(e.metaKey || e.ctrlKey || e.altKey) && e.shiftKey && e.key === "ArrowRight") {
-      e.preventDefault();
-      e.stopPropagation();
-      moveToggleBy(1);
-    }
-  };
-
   const [send, receive] = crossfade({
     fallback: (e) => fade(e, { duration: 100 }),
     duration: 200,
@@ -247,21 +246,29 @@
         {#snippet child({ props })}
           <input
             {...props}
+            onkeydown={(event) => {
+              if (event.key === "Home" || event.key === "End") event.stopPropagation();
+            }}
             type="text"
             class="h-full w-full bg-transparent text-lg outline-none ring-0 ring-transparent placeholder:text-lg"
             placeholder="Search or ask a question..."
             bind:value={search}
             bind:this={searchBox}
-            onkeydown={handleKeyDown}
           >
         {/snippet}
       </Command.Input>
     </div>
     <div class="flex w-full shrink-0 items-center gap-1 border-b px-4 py-2">
-      <FilterChip key="everything" {multiToggleState} {send} {receive}>Everything</FilterChip>
-      <FilterChip key="conversations" {multiToggleState} {send} {receive}>Conversations</FilterChip>
-      <FilterChip key="people" {multiToggleState} {send} {receive}>People</FilterChip>
-      <FilterChip key="circles" {multiToggleState} {send} {receive}>Circles</FilterChip>
+      {#each possibleFilters as filter (filter)}
+        <FilterChip
+          pressed={activeFilter === filter}
+          onclick={() => toggleFilter(filter)}
+          {send}
+          {receive}
+        >
+          {filter.charAt(0).toUpperCase() + filter.slice(1)}
+        </FilterChip>
+      {/each}
     </div>
 
     <Command.List class="min-h-0 max-h-none max-w-full flex-1 overflow-y-auto px-2">

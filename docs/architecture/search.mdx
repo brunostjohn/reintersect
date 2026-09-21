@@ -81,6 +81,12 @@ Deploying a change to these fields is an ordered gate: migrate first, then recon
 
 Non-local dashboard post searches use the `posts-openai` embedder with a `0.5` semantic ratio. Post embeddings include the title, summary when present, the decision title when the conversation is resolved, and up to 200 words of plain-text content. A post embedding deliberately excludes `decisionDocumentText`: the flattened decision record is unbounded and sits ahead of the content clause, so within Meilisearch's 4000-byte `documentTemplateMaxBytes` default it would crowd the conversation out of its own vector and make a search for the original problem match a resolved post worse than an unresolved one. Keyword search over `decisionDocumentText` is unaffected because it remains a searchable attribute. Decision embeddings put the title first, then the summary, then the context when it is non-empty, with no template-level word cap. Comment embeddings include up to 100 words of plain-text content. This keeps exact matching and semantic retrieval balanced for long, information-rich conversations. Dashboard multi-search requests also send the authenticated user ID in the `X-MS-USER-ID` header so Meilisearch Cloud can associate search analytics across sessions and devices.
 
+## Dashboard navigation and keyboard ownership
+
+The search route stores query text in a SvelteKit snapshot so browser Back restores the previous search. The selected filter comes from `page.url`; filter changes use `goto` with `replaceState`, `noScroll`, and `keepFocus` enabled. Keep filter writes immediate: the shared throttled query-toggle can outlive navigation, and shallow history replacement does not update SvelteKit's route URL. A fresh Search navigation starts with an empty query and the default filter.
+
+The command list owns result navigation. Query inputs retain native text selection and Home/End behavior; filter buttons handle Enter without bubbling to the command list's result activation. Tab and Shift+Tab retain ordinary focus navigation.
+
 ## Indexing jobs
 
 | Job | Use |
