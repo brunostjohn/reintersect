@@ -45,6 +45,104 @@ const tiptap = createTiptap({
 });
 ```
 
+## External reference adapter
+
+`ExternalReference` supplies the editor node view; `ExternalReferenceNode` supplies the gated
+read-only view. `setExternalReferenceAdapter`, `getExternalReferenceAdapter`, and
+`useExternalReferenceAdapter` share application-owned query options, asynchronous resolution,
+and a workspace/member scope key. A host without an adapter still renders the local icon and
+issue identifier. No provider icon request or Open Graph fetch is needed.
+
+`PasteExternalReferenceLinks` runs before internal mention-link resolution in posts, comments,
+messages, and agent prompts. An exact Linear issue URL becomes an atom immediately. A standalone
+issue identifier remains text until a workspace lookup supplies its canonical URL. Enrichment
+replaces only the unchanged mapped paste range in the same workspace, adds no undo step, and
+cannot resurrect an undone paste. Selected text, code blocks, and arbitrary prose are untouched.
+Existing clipboard HTML links and reference nodes retain their source targets; their visible labels
+are never reinterpreted as identifiers in the destination workspace. Agent prompts, whose schema
+does not retain ordinary link marks, can convert a single recognized Linear HTML anchor directly
+to its source reference. Unsupported or mixed HTML follows the editor's normal paste path without
+bare-ID inference. Successful enrichment uses
+the returned canonical identifier and URL together, including after an issue moves teams.
+
+The chip truncates its title on one line. Desktop hover or keyboard focus opens issue details;
+mobile tap opens a drawer. Preview queries mount only while open and reuse the dashboard adapter's
+30-second freshness window. Focus can move between the chip and preview controls without closing
+the card. Desktop uses a non-trapping popover with one component-owned hover timer. Tab enters
+the portalled controls, Shift+Tab returns to the chip, and Tab from the final control continues
+through the document. Escape closes and restores chip focus. Pointer opening never takes focus.
+The installed Bits UI LinkPreview removes descendant tab stops, so it is not suitable for this
+preview's retry/settings controls. Editable chips are native preview buttons because Firefox
+refuses focus on anchors inside these non-editable inline nodes, even with explicit tab indices.
+Read-only chips remain native links. Editor modified/middle clicks open the issue separately;
+the preview's Open in Linear action retains native link behavior. No global editor shortcut is
+overridden.
+Unused entries expire after two minutes. Successful search pages seed the individual issue cache.
+The adapter partitions entries by workspace/member and reactive
+workspace/personal connection identity, status where available, and update timestamp. Relinking or
+disconnecting changes the query scope; old in-flight results cannot populate the new scope. Issue
+keys ignore navigation fragments/title slugs while preserving the Linear workspace boundary, and
+each caller's fragment is restored for navigation. Provider-side access changes may remain unseen
+until revalidation; the short TTL is not an immediate-revocation guarantee. Copying
+retains canonical attributes in HTML and identifier, title, and URL in plain text. Agent Markdown
+uses the same reference view for recognized plain-label links and preserves custom labels.
+
+The optional `searchQueryOptions(query, filter)` adapter returns TanStack query options
+consumed by the local `useLinearIssueSearch` hook. That hook owns debounce, result availability,
+connection recovery, and guarded retry; the picker retains keyboard selection, ARIA, and editor
+insertion. Reactive getters keep query, filter, and adapter changes connected to the query owner.
+The adapter's search capability enables `/linear` in the slash menu, including
+agent prompts and messages. Choosing Linear keeps focus in the composer and switches the popup
+to a dedicated issue picker. Type `/linear <issue ID, title, or issue URL>`; a 200 ms debounce begins
+text searches after two characters. Recognized issue URLs can exceed the 200-character text limit,
+up to 4096 characters. An empty query shows recently updated issues. The picker shows up to
+20 results with no pagination; refine the query to find a more specific issue. All issues, Assigned to me,
+and Active filter results on the server. Assigned to me uses the current member's linked Linear
+account ID, independently of their Reintersect email, within results available to the workspace
+connection. Missing or revoked account linkage shows a personal-account connection prompt, not an
+empty issue list. A linked user absent from the connected workspace gets a distinct wrong-account
+explanation and the same personal settings recovery; old results are hidden. Active includes
+triage, unstarted, and started.
+The optional `linearAccountSettingsHref` and permission-aware `linearWorkspaceSettingsHref` are
+supplied by the host application. Search connection actions open settings in a new tab so the
+draft stays in place. Users without workspace-management permission see an administrator-specific
+explanation instead. After connecting, the user can check the connection again. No navigation path
+is hard-coded in the editor.
+Title-first rows highlight matches above status, identifier, and assignee. Selecting a result
+replaces the command range with the same inline reference and a trailing space.
+
+Arrow keys move through filters, results, and recovery/retry actions. Home/End select
+the first/last action; Enter activates it. Tab and Shift+Tab cycle filters forward and backward
+while focus stays in the composer, matching mentions. Escape dismisses without deleting the typed
+command. The picker has no keyboard footer or scrollbar gutter. Query, filter, or scope changes reset selection. Pending and empty states never
+submit the composer. The selected filter survives connection refreshes and reconnects while the
+query and active result selection reset to the new scope. Changing the query hides previous-query
+rows; same-query background refreshes and transient failures retain loaded rows with
+refresh/retry feedback. Access errors hide
+cached results. Search cache entries are scoped by connection-aware workspace/member identity,
+query, and filter and expire after two minutes unused. The
+auth context's reactive getters are read inside query factories and the popup's keyed boundary,
+so changing workspace or member refreshes the query without copying auth into local state. This picker does
+not add results to `@` or Meilisearch.
+
+Rate-limited search and preview states show a deadline-based countdown and disable Retry or Load
+more until it expires. Disabled actions are excluded from keyboard selection; eligible cached
+details and same-query rows remain visible. Timers stop at expiry and unmount. Expiry enables an
+explicit retry rather than automatically issuing requests. The dashboard stores the longest
+observed cooldown per connection-aware scope and checks it before both search and resolve RPCs,
+so changing query/filter or opening another issue cannot bypass the same browser's cooldown.
+Fresh cache hits still work. This is browser-local coordination, not a distributed quota limiter.
+
+The optional `onReferenceInserted({ provider, source })` adapter callback reports a successful
+editor transaction. `source` is `paste_url`, `paste_identifier`, or `search`; URL enrichment does
+not report a second insertion. Identifier pastes that fail, are undone, or are edited away before
+resolution report nothing. The dashboard owns the `external_reference_inserted` event and sends
+only provider and source. It measures insertion into a draft, not a published message or a completed agent task.
+Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
+
+Zero supplies existing connection metadata for cache boundaries, not ticket data. Blocks, issue
+creation, other providers, durable snapshots, and Zero ticket synchronization remain outside this slice.
+
 ## Mention adapter
 
 Mention consumers provide one application adapter containing search, image URL resolution, and optional pasted-link resolution. The package owns the editor mechanics, suggestion UI, paste transaction, graceful fallback, visuals, responsive detail drawers, hover cards, live Zero queries, target resolution, and navigation. The dashboard owns search credentials, CDN policy, accepted permalink origins, and the paste-time lookup that turns a recognized URL into a complete mention node:
@@ -109,7 +207,7 @@ The `posts`, `comments`, `messages`, `title`, and `agentPrompt` presets enable `
 ### The `agentPrompt` surface
 
 `agentPrompt` backs the agent chat composer and is the most restrictive sendable surface: lists and
-mentions only. The restriction is enforced at the schema level in `@reintersect/tiptap`'s
+mentions and external issue references only. The restriction is enforced at the schema level in `@reintersect/tiptap`'s
 `getBaseExtensions` and `getServerExtensions` (see the [core package page](/packages/tiptap)), so
 pasted rich content is dropped by ProseMirror's own parser.
 

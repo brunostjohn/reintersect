@@ -55,7 +55,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     EditorIdExtension.configure({
       editorId,
     }),
-    SlashCommandExtension,
+    SlashCommandExtension.configure({ contexts }),
     Placeholder.configure({
       placeholder: () => placeholder,
     }),

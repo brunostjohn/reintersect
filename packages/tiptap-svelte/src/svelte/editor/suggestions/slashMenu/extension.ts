@@ -5,15 +5,17 @@ import { Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
-import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
   consumeSuggestionKeydown,
   fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
-} from "../floatingPosition";
+} from "#svelte/editor/suggestions/floatingPosition.ts";
+import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import { blocks } from "./blocks";
-import SlashMenu from "./SlashMenu.svelte";
+import { linearSearchCommand, linearSearchQuery } from "./linear";
+import SlashSuggestion from "./SlashSuggestion.svelte";
 
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
   name: "SlashCommand",
@@ -23,23 +25,32 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
       items: blocks,
       menuLabel: "Block commands",
       dismissWhenEmpty: false,
+      contexts: new Map(),
     };
   },
 
   addProseMirrorPlugins() {
-    const { menuLabel, dismissWhenEmpty } = this.options;
+    const { menuLabel, dismissWhenEmpty, contexts } = this.options;
+    const adapter = getExternalReferenceAdapter(contexts);
 
     return [
       Suggestion({
         char: "/",
+        allowSpaces: true,
+        allow: ({ state }) =>
+          !(
+            state.selection.$from.parent.type.spec.code ||
+            state.selection.$from.marks().some((mark) => mark.type.name === "code")
+          ),
         command: ({ editor, props, range }) => {
           props.command({ editor, range });
         },
         editor: this.editor,
         items: ({ query }) => {
-          const availableItems = this.options.items.filter(
-            ({ available }) => available?.() !== false,
-          );
+          const availableItems = [
+            ...this.options.items,
+            ...(adapter?.searchQueryOptions ? [linearSearchCommand] : []),
+          ].filter(({ available }) => available?.() !== false);
 
           return query.trim() === ""
             ? availableItems
@@ -56,8 +67,10 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
           const { editor } = this;
           const suggestionState = useSuggestionState();
           const suggestionId = `${editor.commands.getEditorId()}-slashmenu`;
-          let renderer: SvelteRenderer<typeof SlashMenu, ComponentProps<typeof SlashMenu>> | null =
-            null;
+          let renderer: SvelteRenderer<
+            typeof SlashSuggestion,
+            ComponentProps<typeof SlashSuggestion>
+          > | null = null;
           let container: HTMLElement | null = null;
           let cleanupAutoUpdate: (() => void) | null = null;
           let currentClientRect: (() => DOMRect | null) | null = null;
@@ -93,14 +106,15 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               container.style.width = "max-content";
               getSuggestionAppendTarget(editor).appendChild(container);
 
-              renderer = new SvelteRenderer(SlashMenu, {
+              renderer = new SvelteRenderer(SlashSuggestion, {
                 element: container,
-                context: new Map(),
+                context: contexts,
                 props: {
                   editor,
                   items: currentItems,
                   range: currentRange,
                   menuLabel,
+                  query: props.query,
                   onNoResultsSelect: dismissSuggestion,
                 },
               });
@@ -109,7 +123,11 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               syncRange(props.range);
               suggestionState.attachSuggestion(suggestionId, true);
 
-              if (dismissWhenEmpty && props.items.length === 0) {
+              if (
+                linearSearchQuery(props.query) === undefined &&
+                props.items.length === 0 &&
+                (dismissWhenEmpty || props.query.includes(" "))
+              ) {
                 dismissSuggestion();
                 return;
               }
@@ -139,13 +157,18 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
                 return;
               }
 
-              if (dismissWhenEmpty && props.items.length === 0) {
+              if (
+                linearSearchQuery(props.query) === undefined &&
+                props.items.length === 0 &&
+                (dismissWhenEmpty || props.query.includes(" "))
+              ) {
                 dismissSuggestion();
                 return;
               }
 
               syncItems(props.items);
               syncRange(props.range);
+              renderer?.updateProps({ query: props.query });
               suggestionState.setIsOpen(suggestionId, true);
 
               currentClientRect = props.clientRect;

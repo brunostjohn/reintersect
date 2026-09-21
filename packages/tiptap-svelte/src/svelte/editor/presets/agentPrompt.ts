@@ -49,9 +49,10 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
-    ...(slashCommands.length > 0
+    ...(slashCommands.length > 0 || getExternalReferenceAdapter(contexts)?.searchQueryOptions
       ? [
           SlashCommandExtension.configure({
+            contexts,
             items: slashCommands,
             menuLabel: "Conversation commands",
             dismissWhenEmpty: true,

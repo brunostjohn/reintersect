@@ -11,6 +11,7 @@ export interface SlashMenuItem {
 }
 
 export interface SlashCommandOptions {
+  contexts: Map<unknown, unknown>;
   items: SlashMenuItem[];
   menuLabel: string;
   dismissWhenEmpty: boolean;

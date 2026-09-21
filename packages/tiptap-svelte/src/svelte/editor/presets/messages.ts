@@ -14,6 +14,7 @@ import {
 } from "#svelte/editor/editorExtensions/index.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
+import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
   ExternalReference,
@@ -53,6 +54,16 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     EditorIdExtension.configure({
       editorId,
     }),
+    ...(getExternalReferenceAdapter(contexts)?.searchQueryOptions
+      ? [
+          SlashCommandExtension.configure({
+            contexts,
+            items: [],
+            menuLabel: "Insert reference",
+            dismissWhenEmpty: true,
+          }),
+        ]
+      : []),
     Placeholder.configure({
       placeholder: () => placeholder,
     }),
