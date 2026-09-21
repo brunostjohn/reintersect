@@ -1,0 +1,166 @@
+import { composeStories, type composeStory } from "@storybook/sveltekit";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
+import * as memberResult from "$lib/components/search/MemberResult.stories.svelte";
+import * as postIdResult from "$lib/components/search/PostIdResult.stories.svelte";
+import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
+import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
+import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
+import * as circleActions from "$lib/components/teams/CircleActions.stories.svelte";
+import * as inviteTrigger from "$lib/components/teams/InviteTrigger.stories.svelte";
+import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
+import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
+import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
+import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
+import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$lib/components/Head.svelte", () => ({ default: () => undefined }));
+vi.mock("$lib/components/UpdatePlease.svelte", () => ({ default: () => undefined }));
+vi.mock("$lib/posthog", () => ({
+  posthog: {
+    _isIdentified: () => false,
+    getFeatureFlagResult: () => undefined,
+    onFeatureFlags: () => () => undefined,
+  },
+}));
+
+const { networkRequest } = vi.hoisted(() => {
+  const fetchRequest = vi.fn(() => Promise.reject(new Error("Unexpected story network request")));
+  vi.stubGlobal("fetch", fetchRequest);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+
+  return { networkRequest: fetchRequest };
+});
+
+const modules = {
+  reactionChip,
+  memberResult,
+  postIdResult,
+  circleActions,
+  inviteTrigger,
+  teamSidebar,
+  circleDialog,
+  existingMembers,
+  memberSearch,
+  memberDrawer,
+  mobileMembers,
+  userRow,
+  orgPicker,
+} as unknown as Record<string, Parameters<typeof composeStories>[0]>;
+
+const composed = Object.fromEntries(
+  Object.entries(modules).map(([name, stories]) => [name, composeStories(stories)]),
+) as Record<string, Record<string, ReturnType<typeof composeStory>>>;
+const cases = Object.entries(composed).flatMap(([group, stories]) =>
+  Object.entries(stories).map(([name, story]) => ({ name: `${group}/${name}`, story })),
+);
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", networkRequest);
+});
+
+afterEach(() => {
+  cleanup();
+  expect(networkRequest).not.toHaveBeenCalled();
+});
+
+describe("portable Svelte CSF stories", () => {
+  it("extracts at least one story from every fixture module", () => {
+    for (const stories of Object.values(composed)) {
+      expect(Object.keys(stories).length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(cases)("renders $name with its real fixture providers", async ({ story }) => {
+    render(story.Component, { props: story.props });
+    await tick();
+  });
+
+  it("renders joined avatars in member search results when the popover opens", async () => {
+    const story = composed.memberSearch.SearchResults;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const input = screen.getByPlaceholderText("Search for a teammate...");
+    await fireEvent.input(input, { target: { value: "br" } });
+
+    expect(await screen.findByText("Bruno St John")).not.toBeNull();
+  });
+
+  it("renders the populated menu through the CSF wrapper", async () => {
+    const story = composed.circleActions.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("Add members")).not.toBeNull();
+    expect(screen.getByText("Add to favorites")).not.toBeNull();
+  });
+
+  it("toggles the reaction in the composed story", async () => {
+    const story = composed.reactionChip.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add 🎉 reaction. 1 person has reacted." }),
+    );
+    const reacted = screen.getByRole("button", {
+      name: "Remove 🎉 reaction. 2 people have reacted.",
+    });
+    expect(reacted.getAttribute("aria-pressed")).toBe("true");
+
+    await fireEvent.click(reacted);
+    expect(
+      screen
+        .getByRole("button", { name: "Add 🎉 reaction. 1 person has reacted." })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+  });
+
+  it("selects and confirms a member through the composed dialog", async () => {
+    const story = composed.circleDialog.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    await fireEvent.input(screen.getByPlaceholderText("Search for a teammate..."), {
+      target: { value: "br" },
+    });
+    await fireEvent.click(await screen.findByRole("option", { name: "Bruno St John" }));
+
+    expect(screen.getByText("Bruno St John")).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("changes a role and removes a member through the composed existing-members story", async () => {
+    const story = composed.existingMembers.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const roleTrigger = screen.getByRole("button", { name: "Member" });
+    await fireEvent.keyDown(roleTrigger, { key: "Enter" });
+    expect(await screen.findByRole("option", { name: "Admin" })).not.toBeNull();
+    await fireEvent.keyDown(roleTrigger, { key: "Home" });
+    await fireEvent.keyDown(roleTrigger, { key: "Enter" });
+
+    expect(screen.getByRole("button", { name: "Admin" })).not.toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(screen.queryByText("Fabia Becaus")).toBeNull());
+  });
+});

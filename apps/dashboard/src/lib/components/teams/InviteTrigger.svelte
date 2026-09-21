@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
+  import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
   import { openAddMembersDialog } from "./addMembersDialogState.svelte";
 
   interface Props {
@@ -9,11 +10,14 @@
   }
 
   const { class: className, disabled = false, slug }: Props = $props();
+
+  const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 </script>
 
 <Button
   class={className}
   {disabled}
+  {@attach memberPrefetchIntent.attach}
   onclick={() => {
     openAddMembersDialog(slug);
   }}

@@ -6,6 +6,7 @@
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
 
   interface Props {
     canAddMembers: boolean;
@@ -16,6 +17,7 @@
   const { canAddMembers, members, slug }: Props = $props();
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 </script>
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
@@ -53,6 +55,7 @@
           type="button"
           class="flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted-foreground/25 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onclick={() => openAddMembersDialog(slug)}
+          {@attach memberPrefetchIntent.attach}
         >
           <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
             <Plus class="size-3.5" />

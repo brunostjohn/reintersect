@@ -149,11 +149,12 @@ turns one app-shell subscription into a number of independently hydrated queries
 the collection size.
 
 For navigable collections, mount the target's prefetch on user intent (`pointerenter`,
-`focusin`, and primary touch `pointerdown`). Touch contact starts speculative loading before
-the eventual click without preventing scrolling or changing navigation. Dashboard circle,
+`focusin`, and primary-button `pointerdown` for mouse, pen, and touch). Pressing starts speculative
+loading before the eventual click without preventing scrolling or changing navigation. Dashboard circle,
 person, and post targets use `usePrefetchIntent`: keep the prefetch
-mounted while hovered, focused, or pressed by touch, then release its handle when all end.
-Touch release or cancellation clears pressed intent. Moving focus between
+mounted while hovered, focused, or pressed, then release its handle when all end.
+Primary pointer release, cancellation, or exit clears pressed intent. Touch `pointerenter`
+does not arm hover intent. Moving focus between
 children must not release it. These target prefetches explicitly use `INTENT_PREFETCH_TTL` (`"2m"`);
 notification targets retain their existing `"1m"` TTL. Agent conversation links use the same
 two-minute intent retention.

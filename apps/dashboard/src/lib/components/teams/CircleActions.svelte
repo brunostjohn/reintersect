@@ -22,6 +22,7 @@
     useAgentMemoryFeature,
     useCirclePermissions,
   } from "$lib/hooks";
+  import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
   import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
@@ -37,6 +38,7 @@
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memoryFeature = useAgentMemoryFeature();
+  const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   const isPublic = $derived(thisCircleQuery.current?.visibility === "public");
@@ -54,10 +56,12 @@
 {/if}
 
 {#if canAddMembers}
-  <DropdownContextMenu.Item onSelect={() => openAddMembersDialog(slug)}>
-    <UserPlus class="mr-2 size-4" />
-    <span>Add members</span>
-  </DropdownContextMenu.Item>
+  <div {@attach memberPrefetchIntent.attach}>
+    <DropdownContextMenu.Item onSelect={() => openAddMembersDialog(slug)}>
+      <UserPlus class="mr-2 size-4" />
+      <span>Add members</span>
+    </DropdownContextMenu.Item>
+  </div>
 {/if}
 
 {#if canEdit}

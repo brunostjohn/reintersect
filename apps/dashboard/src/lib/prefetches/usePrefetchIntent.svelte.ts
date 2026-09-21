@@ -6,11 +6,11 @@ export const INTENT_PREFETCH_TTL = "2m" satisfies TTL;
 export const usePrefetchIntent = (onIntent?: () => void) => {
   let hovered = $state(false);
   let focused = $state(false);
-  let touching = $state(false);
+  let pressed = $state(false);
 
   return {
     get active() {
-      return hovered || focused || touching;
+      return hovered || focused || pressed;
     },
     attach: (element: HTMLElement) => {
       const controller = new AbortController();
@@ -19,9 +19,9 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
         element,
         "pointerdown",
         (event) => {
-          if (event.pointerType !== "touch" || !event.isPrimary || event.button !== 0) return;
+          if (!event.isPrimary || event.button !== 0) return;
 
-          touching = true;
+          pressed = true;
           onIntent?.();
         },
         options,
@@ -40,8 +40,9 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
       on(
         element,
         "pointerleave",
-        () => {
+        (event) => {
           hovered = false;
+          if (event.isPrimary) pressed = false;
         },
         options,
       );
@@ -49,9 +50,9 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
         element,
         "pointerup",
         (event) => {
-          if (event.pointerType !== "touch" || !event.isPrimary) return;
+          if (!event.isPrimary) return;
 
-          touching = false;
+          pressed = false;
         },
         options,
       );
@@ -60,7 +61,7 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
         "pointercancel",
         (event) => {
           hovered = false;
-          if (event.pointerType === "touch" && event.isPrimary) touching = false;
+          if (event.isPrimary) pressed = false;
         },
         options,
       );
@@ -86,7 +87,7 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
         controller.abort();
         hovered = false;
         focused = false;
-        touching = false;
+        pressed = false;
       };
     },
   };

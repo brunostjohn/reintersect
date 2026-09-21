@@ -86,49 +86,84 @@ test("touch does not arm hover and pointer cancellation releases it", async () =
   expect(intent.active).toBe(false);
 });
 
-test("primary touch pointerdown warms before click and releases on pointerup", async () => {
-  const { action, intent, onIntent, pointer } = await setup();
+test.each(["mouse", "pen", "touch"])(
+  "primary %s pointerdown warms before click and releases on pointerup",
+  async (pointerType) => {
+    const { action, intent, onIntent, pointer } = await setup();
 
-  const down = pointer("pointerdown", {
-    button: 0,
-    isPrimary: true,
-    pointerType: "touch",
-    target: action,
-  });
+    const down = pointer("pointerdown", {
+      button: 0,
+      isPrimary: true,
+      pointerType,
+      target: action,
+    });
+    expect(intent.active).toBe(true);
+    expect(onIntent).toHaveBeenCalledOnce();
+    expect(down.defaultPrevented).toBe(false);
+
+    pointer("pointerup", { isPrimary: true, pointerType, target: action });
+    expect(intent.active).toBe(false);
+    pointer("click", { target: action });
+    expect(onIntent).toHaveBeenCalledOnce();
+  },
+);
+
+test.each(["mouse", "pen", "touch"])(
+  "secondary and non-primary %s pointers do not arm or release a primary intent",
+  async (pointerType) => {
+    const { action, intent, onIntent, pointer } = await setup();
+
+    pointer("pointerdown", {
+      button: 0,
+      isPrimary: false,
+      pointerType,
+      target: action,
+    });
+    pointer("pointerdown", { button: 1, isPrimary: true, pointerType, target: action });
+    pointer("pointerdown", { button: 2, isPrimary: true, pointerType, target: action });
+    expect(intent.active).toBe(false);
+    expect(onIntent).not.toHaveBeenCalled();
+
+    pointer("pointerdown", {
+      button: 0,
+      isPrimary: true,
+      pointerType,
+      target: action,
+    });
+    pointer("pointerup", { isPrimary: false, pointerType, target: action });
+    pointer("pointercancel", { isPrimary: false, pointerType, target: action });
+    pointer("pointerleave", { isPrimary: false, pointerType });
+    expect(intent.active).toBe(true);
+    expect(onIntent).toHaveBeenCalledOnce();
+
+    pointer("pointercancel", { isPrimary: true, pointerType, target: action });
+    expect(intent.active).toBe(false);
+  },
+);
+
+test.each(["mouse", "pen"])(
+  "%s drag outside releases pressed intent before an outside pointerup",
+  async (pointerType) => {
+    const { intent, pointer } = await setup();
+    pointer("pointerenter", { pointerType });
+    pointer("pointerdown", { pointerType });
+    expect(intent.active).toBe(true);
+
+    pointer("pointerleave", { pointerType });
+    expect(intent.active).toBe(false);
+    pointer("pointerup", { pointerType, target: document.body });
+    expect(intent.active).toBe(false);
+  },
+);
+
+test("mouse release preserves hover until exit", async () => {
+  const { intent, pointer } = await setup();
+  pointer("pointerenter");
+  pointer("pointerdown");
+  pointer("pointerup");
   expect(intent.active).toBe(true);
-  expect(onIntent).toHaveBeenCalledOnce();
-  expect(down.defaultPrevented).toBe(false);
 
-  pointer("pointerup", { isPrimary: true, pointerType: "touch", target: action });
-  expect(intent.active).toBe(false);
-  pointer("click", { target: action });
-  expect(onIntent).toHaveBeenCalledOnce();
-});
-
-test("secondary and non-primary touch pointers do not arm or release a primary intent", async () => {
-  const { action, intent, onIntent, pointer } = await setup();
-
-  pointer("pointerdown", {
-    button: 0,
-    isPrimary: false,
-    pointerType: "touch",
-    target: action,
-  });
-  pointer("pointerdown", { button: 1, isPrimary: true, pointerType: "touch", target: action });
-  expect(intent.active).toBe(false);
-  expect(onIntent).not.toHaveBeenCalled();
-
-  pointer("pointerdown", {
-    button: 0,
-    isPrimary: true,
-    pointerType: "touch",
-    target: action,
-  });
-  pointer("pointerup", { isPrimary: false, pointerType: "touch", target: action });
-  expect(intent.active).toBe(true);
-  expect(onIntent).toHaveBeenCalledOnce();
-
-  pointer("pointercancel", { isPrimary: true, pointerType: "touch", target: action });
+  pointer("pointerleave");
   expect(intent.active).toBe(false);
 });
 

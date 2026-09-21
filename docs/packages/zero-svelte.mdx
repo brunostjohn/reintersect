@@ -35,8 +35,9 @@ For example, pass `member.user ?? null` to `AvatarWrapper` when that relation is
 An omitted user enables its ID-based person query; explicit `null` keeps the existing avatar
 fallback without creating another query while a parent relation is unavailable.
 
-The add-members dialog owns `orgs.orgMembers({ search: undefined })` while its content is visible,
-using a one-minute TTL. It releases its query after the closing animation finishes.
+Circle invite controls warm `orgs.orgMembers({ search: undefined })` on hover, focus, and primary
+touch press. The add-members dialog owns that same query while its content is visible, using a
+one-minute TTL. It releases its query after the closing animation finishes.
 Its circle metadata and existing-members queries follow the same content lifetime.
 
 The sidebar search control warms `searches({ limit: 30 })` during intent. The search route owns
