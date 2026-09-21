@@ -12,8 +12,13 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
+import {
+  ExternalReference,
+  getExternalReferenceAdapter,
+} from "#svelte/nodes/externalReference/index.ts";
 import {
   FileHandler,
   File as FileNode,
@@ -61,6 +66,8 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
     Mention.configure({ contexts }),
+    ExternalReference.configure({ contexts }),
+    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     FileHandler.configure({
       allowedMimeTypes: [],

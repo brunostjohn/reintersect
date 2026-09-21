@@ -21,6 +21,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { APIClient, eq } from "$lib/effect";
+  import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
   import { getDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
   import { parseMentionLink, resolveCachedOrComplete } from "$lib/mentions/mentionLinks";
   import { createMentionSearch } from "$lib/mentions/searchMentions";
@@ -37,6 +38,8 @@
   }
 
   const { children }: Props = $props();
+
+  useExternalReferences();
 
   setImageGalleryAnalytics((outcome) => {
     switch (outcome.event) {

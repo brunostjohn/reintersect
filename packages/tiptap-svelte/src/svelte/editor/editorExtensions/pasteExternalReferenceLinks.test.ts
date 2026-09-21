@@ -1,0 +1,346 @@
+/// <reference lib="es2024.promise" />
+// @vitest-environment jsdom
+
+import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import { ExternalReference, PasteCleanup } from "@reintersect/tiptap/isomorphic";
+import { Editor } from "@tiptap/core";
+import { Link } from "@tiptap/extension-link";
+import { Slice } from "@tiptap/pm/model";
+import { StarterKit } from "@tiptap/starter-kit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
+import { PasteMarkdown } from "./pasteMarkdown";
+
+const editors: Editor[] = [];
+const url = "https://linear.app/acme/issue/REI-123";
+const details = {
+  provider: "linear" as const,
+  identifier: "REI-123",
+  url,
+  title: "Fix retries",
+  description: null,
+  status: null,
+  assignee: null,
+  priority: null,
+  project: null,
+  statusType: null,
+  statusColor: null,
+  priorityValue: null,
+  teamName: null,
+  updatedAt: null,
+};
+
+const setup = (adapter?: ExternalReferenceAdapter, withLink = true) => {
+  const editor = new Editor({
+    element: document.createElement("div"),
+    extensions: [
+      StarterKit.configure({ link: false }),
+      ...(withLink ? [Link] : []),
+      PasteMarkdown,
+      ExternalReference().baseNodeCreate(),
+      PasteExternalReferenceLinks.configure({ adapter }),
+      PasteCleanup,
+    ],
+    content: "<p></p>",
+  });
+  editors.push(editor);
+  const paste = (text: string) => {
+    const event = new Event("paste", { cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: (type: string) => (type === "text/plain" ? text : "") },
+    });
+    return editor.view.someProp("handlePaste", (handler) =>
+      handler(editor.view, event as ClipboardEvent, Slice.empty),
+    );
+  };
+  const pasteHtml = (html: string, text: string) => {
+    const event = new Event("paste", { cancelable: true });
+    const getClipboardData = (type: string) => {
+      if (type === "text/plain") return text;
+      if (type === "text/html") return html;
+      return "";
+    };
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: getClipboardData },
+    });
+    return { event, handled: editor.view.pasteHTML(html, event as ClipboardEvent) };
+  };
+  return { editor, paste, pasteHtml, content: () => editor.getJSON().content?.[0]?.content };
+};
+
+const resolver = () => {
+  const pending = Promise.withResolvers<typeof details>();
+  const adapter: ExternalReferenceAdapter = {
+    onReferenceInserted: vi.fn(),
+    resolve: vi.fn(() => pending.promise),
+    scopeKey: vi.fn(() => "workspace-1"),
+    queryOptions: () => ({ queryKey: ["reference"], queryFn: () => pending.promise }),
+  };
+  return { adapter, pending };
+};
+
+afterEach(() => {
+  editors.splice(0).forEach((editor) => {
+    editor.destroy();
+  });
+});
+
+describe("external reference paste", () => {
+  it("reports a URL insertion once without sending issue content to the callback", async () => {
+    const { adapter, pending } = resolver();
+    const { paste } = setup(adapter);
+    paste(url);
+    pending.resolve(details);
+    await pending.promise;
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "linear",
+      source: "paste_url",
+    });
+  });
+
+  it("reports an identifier only once it becomes an inserted reference", async () => {
+    const { adapter, pending } = resolver();
+    const { paste } = setup(adapter);
+    paste("REI-123");
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+    pending.resolve(details);
+    await pending.promise;
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "linear",
+      source: "paste_identifier",
+    });
+  });
+  it.each(["codeBlock", "code"])("preserves pasted text inside %s", (format) => {
+    const { adapter } = resolver();
+    const { editor, paste, content } = setup(adapter);
+    if (format === "codeBlock") editor.commands.setCodeBlock();
+    if (format === "code") editor.commands.setCode();
+
+    expect(paste(url)).not.toBe(true);
+    expect(paste("REI-123")).not.toBe(true);
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(content()).toBeUndefined();
+  });
+
+  it("round-trips canonical HTML without losing identity or title", () => {
+    const { editor } = setup();
+    editor.commands.setContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "externalReference",
+              attrs: {
+                provider: details.provider,
+                identifier: details.identifier,
+                url,
+                title: details.title,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const original = editor.getJSON();
+    const html = editor.getHTML();
+    editor.commands.setContent(html);
+    expect(editor.getJSON()).toEqual(original);
+  });
+
+  it("preserves canonical references from rich HTML without resolving their text", () => {
+    const { adapter } = resolver();
+    const { editor, pasteHtml, content } = setup(adapter);
+    const html = `<p><span data-type="externalReference" data-provider="linear" data-identifier="${details.identifier}" data-url="${url}" data-title="${details.title}">REI-123 · Fix retries (${url})</span></p>`;
+
+    const { handled } = pasteHtml(html, details.identifier);
+
+    expect(handled).toBe(true);
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: {
+        identifier: details.identifier,
+        url,
+        title: details.title,
+      },
+    });
+    editor.commands.undo();
+    expect(content()).toBeUndefined();
+  });
+
+  it("preserves a pasted HTML link target without resolving its text", () => {
+    const { adapter } = resolver();
+    const { pasteHtml, content } = setup(adapter);
+    const sourceUrl = "https://linear.app/source/issue/REI-123";
+    const { handled } = pasteHtml(`<p><a href="${sourceUrl}">REI-123</a></p>`, "REI-123");
+
+    expect(handled).toBe(true);
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      text: details.identifier,
+      marks: [{ type: "link", attrs: { href: sourceUrl } }],
+    });
+  });
+
+  it("preserves a Linear anchor when the target schema drops links", () => {
+    const { adapter } = resolver();
+    const { pasteHtml, content } = setup(adapter, false);
+    const sourceUrl = "https://linear.app/source/issue/REI-123";
+    const { handled } = pasteHtml(`<p><a href="${sourceUrl}">REI-123</a></p>`, "REI-123");
+
+    expect(handled).toBe(true);
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: details.identifier, url: sourceUrl, title: null },
+    });
+  });
+
+  it("does not infer an ID from an unsupported anchor when links are dropped", () => {
+    const { adapter } = resolver();
+    const { pasteHtml, content } = setup(adapter, false);
+    const { handled } = pasteHtml(
+      '<p><a href="https://example.com/REI-123">REI-123</a></p>',
+      "REI-123",
+    );
+
+    expect(handled).toBe(true);
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(content()?.[0]).toMatchObject({ type: "text", text: details.identifier });
+    expect(content()?.[0]?.type).not.toBe("externalReference");
+  });
+
+  it("upgrades a plain URL during a DOM paste", () => {
+    const { pasteHtml, content } = setup();
+
+    expect(pasteHtml(`<p>${url}</p>`, url).handled).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: details.identifier, url, title: null },
+    });
+  });
+
+  it("upgrades a plain-text URL parsed by the Markdown clipboard extension", () => {
+    const { editor, content } = setup();
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: (type: string) => (type === "text/plain" ? url : ""), files: [] },
+    });
+
+    editor.view.dom.dispatchEvent(event);
+
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: details.identifier, url, title: null },
+    });
+    expect(editor.commands.undo()).toBe(true);
+    expect(content()).toBeUndefined();
+  });
+
+  it("preserves a Markdown link label and target alongside external-reference paste", () => {
+    const { editor, content } = setup();
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: {
+        getData: (type: string) => (type === "text/plain" ? `[Issue](${url})` : ""),
+        files: [],
+      },
+    });
+
+    editor.view.dom.dispatchEvent(event);
+
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      text: "Issue",
+      marks: [{ type: "link", attrs: { href: url } }],
+    });
+  });
+
+  it("uses canonical details for a URL alias after resolution", async () => {
+    const { adapter, pending } = resolver();
+    const { paste, content } = setup(adapter);
+    const oldUrl = "https://linear.app/acme/issue/REI-123/old-title#comment-1";
+    const canonical = {
+      ...details,
+      identifier: "REI-456",
+      url: "https://linear.app/acme/issue/REI-456/new-title#comment-1",
+    };
+
+    paste(oldUrl);
+    pending.resolve(canonical);
+    await pending.promise;
+
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: {
+        identifier: canonical.identifier,
+        url: canonical.url,
+      },
+    });
+  });
+  it("inserts a URL chip immediately without a connection", () => {
+    const { paste, content } = setup();
+    expect(paste(url)).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: "REI-123", url, title: null },
+    });
+  });
+
+  it("resolves a bare ID and keeps enrichment in the paste undo step", async () => {
+    const { adapter, pending } = resolver();
+    const { editor, paste, content } = setup(adapter);
+    paste("REI-123");
+    expect(content()?.[0]).toMatchObject({ type: "text", text: "REI-123" });
+    pending.resolve(details);
+    await pending.promise;
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { title: details.title, url },
+    });
+    editor.commands.undo();
+    expect(content()).toBeUndefined();
+  });
+
+  it.each(["edit", "undo", "scope"])("ignores a late ID result after %s", async (change) => {
+    const { adapter, pending } = resolver();
+    const { editor, paste, content } = setup(adapter);
+    paste("REI-123");
+    if (change === "edit") editor.commands.insertContentAt({ from: 2, to: 3 }, "x");
+    if (change === "undo") editor.commands.undo();
+    if (change === "scope") vi.mocked(adapter.scopeKey).mockReturnValue("workspace-2");
+    pending.resolve(details);
+    await pending.promise;
+    expect(content()?.some((node) => node.type === "externalReference") ?? false).toBe(false);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it("retains text after failed ID lookup", async () => {
+    const { adapter, pending } = resolver();
+    const { paste, content } = setup(adapter);
+    paste("REI-123");
+    pending.reject(new Error("Unavailable"));
+    await pending.promise.catch(() => undefined);
+    expect(content()?.[0]).toMatchObject({ type: "text", text: "REI-123" });
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "REI-123\n",
+    " REI-123",
+    "REI-123 ",
+    "See REI-123 please",
+    "https://linear.app/acme/settings",
+    "REI-",
+    "https://example.com",
+  ])("leaves %s alone", (text) => {
+    const { adapter } = resolver();
+    const { paste, content } = setup(adapter);
+    expect(paste(text)).not.toBe(true);
+    expect(content()).toBeUndefined();
+    expect(adapter.resolve).not.toHaveBeenCalled();
+  });
+});

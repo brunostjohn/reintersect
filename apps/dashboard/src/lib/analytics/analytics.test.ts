@@ -58,6 +58,9 @@ describe("analytics payloads", () => {
     });
     expect(() => analytics.capture("app_opened", { app_surface: "web" })).not.toThrow();
     expect(() =>
+      analytics.capture("external_reference_inserted", { provider: "linear", source: "paste_url" }),
+    ).not.toThrow();
+    expect(() =>
       analytics.capture("notification_toast_presented", {
         notification_id: "notification-1",
         notification_type: "new-direct-message",

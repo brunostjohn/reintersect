@@ -121,6 +121,10 @@ export interface ConversationNudgeEventProperties {
 }
 
 export interface FrontendAnalyticsEventProperties {
+  external_reference_inserted: {
+    provider: "linear";
+    source: "paste_url" | "paste_identifier" | "search";
+  };
   sign_in_session_failed: {
     method: "email_otp";
     reason: "missing_session";
