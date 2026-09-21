@@ -34,7 +34,7 @@
   import { Travel } from "./travel.svelte";
   import { createOptionsThunk } from "./virtualizerOptions.svelte";
 
-  const LIST_SKELETON_DELAY_MS = 200;
+  const LIST_SKELETON_DELAY_MS = 300;
   const VEIL_SKELETON_DELAY_MS = 120;
   const EDGE_INDICATOR_DELAY_MS = 150;
 

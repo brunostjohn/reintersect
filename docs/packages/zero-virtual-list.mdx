@@ -126,6 +126,9 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`, `overlay(geometry)`.
 
+The initial `listSkeleton` waits 300ms before appearing while the list has no rows. Permalink
+veils and edge indicators retain their separate delays.
+
 ## The overlay layer
 
 `overlay` renders inside the sizer, above every row (`z-index: 2`), in a full-size wrapper

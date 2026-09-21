@@ -321,16 +321,19 @@ describe("ZeroVirtualList DOM contract", () => {
 });
 
 describe("ZeroVirtualList branch precedence", () => {
-  test("the initial list skeleton appears only after the loader delay when no count is known", () => {
+  test("the initial list skeleton waits 300 ms", () => {
     vi.useFakeTimers();
     const scroller = createScroller(600);
     const { queryByTestId } = render(Harness, { scroller: scroller.element, listDir: "forward" });
     flushSync();
 
+    vi.advanceTimersByTime(299);
+    flushSync();
+
     expect(queryByTestId("list-skeleton")).toBeNull();
     expect(queryByTestId("empty")).toBeNull();
 
-    vi.advanceTimersByTime(250);
+    vi.advanceTimersByTime(1);
     flushSync();
 
     expect(queryByTestId("list-skeleton")).not.toBeNull();
