@@ -1,6 +1,6 @@
 import type { FavouriteRow } from "$lib/components/favourites";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import Favourites from "$lib/components/ui/sidebar/favourites/Favourites.svelte";
 
@@ -155,6 +155,18 @@ beforeAll(() => {
 beforeEach(() => {
   cleanup();
   favouritesState.rows = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class IntersectionObserverStub {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("Favourites sidebar", () => {

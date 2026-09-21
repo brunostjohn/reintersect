@@ -160,6 +160,19 @@ two-minute intent retention.
 The destination route must still mount its own query; a prefetch improves latency but never owns
 correctness.
 
+Circle sidebar rows also mount `CirclePrefetches` when the row is visible in the sidebar and
+shows an unread count or the purple activity dot. Muted and read rows remain intent-only. An
+intersection observer bounds warming to rows visible through the sidebar's scroll container;
+the sidebar must be open, including the mobile drawer. Closing it, scrolling a row out of view,
+or clearing its activity releases this owner unless user intent still holds it. The same
+two-minute TTL applies after release, and the shared app page-size profile keeps these preloads
+identical to the destination's first page. Count-only updates do not restart unchanged preloads.
+Visit baselines remain plain maps so the destination can capture its entry baseline during
+derived evaluation. Navigation publishes an immutable visit identity, allowing retained sidebar
+preloads to refresh their baseline after leaving or switching circles. The feed prefetch derives
+primitive query arguments so navigation and membership updates retain its handle when the
+arguments are unchanged.
+
 Post/reply references and notification post targets share `usePostPrefetch(() => ({ active,
 postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. It owns post details,
 subscription state, the initial event page, and optional reply-target warming. Supplying a known
@@ -205,7 +218,8 @@ Before adding or moving a prefetch, verify all of the following:
 - Its query name and arguments exactly match the destination query, including pagination direction,
   cursor shape, ordering, and insertion order.
 - A global mount is justified by app-wide demand rather than convenience.
-- A collection fan-out is bounded by explicit user intent instead of the number of available rows.
+- A collection fan-out is bounded by explicit user intent or visible activity rows instead of the
+  number of available rows.
 - The before/after active-query count and hydration cost are measured with the inspector.
 - After sweeping targets and leaving them, active handles return to baseline; inactive retained
   queries may remain until TTL expiry. Check re-entry and immediate navigation without hover time.

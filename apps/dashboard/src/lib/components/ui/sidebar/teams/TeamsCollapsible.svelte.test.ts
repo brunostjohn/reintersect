@@ -1,0 +1,267 @@
+import type { ComponentProps } from "svelte";
+import type TeamsCollapsible from "./TeamsCollapsible.svelte";
+import { cleanup, render } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
+import TeamsCollapsiblePlayground from "./TeamsCollapsiblePlayground.svelte";
+
+type RowProps = ComponentProps<typeof TeamsCollapsible>;
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+
+const SESSION = { memberId: "member-me", orgId: "org-1", userId: "user-me" };
+
+const TEAM = {
+  id: "team-1",
+  name: "Product",
+  slug: "product",
+  emoji: "🌱",
+  description: null,
+  image: null,
+  visibility: "public",
+  postCount: 1,
+  eventCount: 1,
+  orgId: SESSION.orgId,
+  latestActivityId: null,
+  messageBoardActivity: undefined,
+} satisfies RowProps["team"];
+
+const ROW_PROPS = {
+  isOwner: false,
+  lastSeenActivityId: null,
+  notificationCount: 0,
+  notificationMode: "all",
+  notificationsMutedAt: null,
+  notificationsMutedUntil: null,
+  team: TEAM,
+} satisfies RowProps;
+
+interface ObserverRecord {
+  callback: IntersectionObserverCallback;
+  target: Element | undefined;
+  disconnect: Mock<() => void>;
+}
+
+const observers: ObserverRecord[] = [];
+
+beforeEach(() => {
+  observers.length = 0;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class RecordingIntersectionObserver {
+      readonly record: ObserverRecord;
+
+      constructor(callback: IntersectionObserverCallback) {
+        this.record = { callback, target: undefined, disconnect: vi.fn() };
+        observers.push(this.record);
+      }
+
+      observe(target: Element) {
+        this.record.target = target;
+      }
+
+      disconnect() {
+        this.record.disconnect();
+      }
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
+  const sidebar = $state({
+    open: true,
+    openMobile: mobile,
+    isMobile: mobile,
+    state: "expanded",
+    setOpenMobile: vi.fn(),
+  });
+  const circlePrefetches: Array<{ cleanup: Mock<() => void> }> = [];
+  const preload = vi.fn((query: { query: { queryName: string } }) => {
+    const handle = { cleanup: vi.fn(), complete: Promise.resolve() };
+    if (query.query.queryName === "circles.thisCircle") circlePrefetches.push(handle);
+
+    return handle;
+  });
+  const context = new Map<unknown, unknown>([
+    [AUTH_CTX_KEY, SESSION],
+    [Symbol.for("scn-sidebar"), sidebar],
+    [
+      ZERO_CONTEXT_KEY,
+      {
+        clientID: "test",
+        context: SESSION,
+        current: { preload },
+        destroyView: vi.fn(),
+        materialize: () => ({
+          current: { teamId: TEAM.id, lastSeenActivityId: null },
+          details: { type: "complete" },
+          destroy: vi.fn(),
+          updateTTL: vi.fn(),
+        }),
+      },
+    ],
+  ]);
+  const rowProps = { ...ROW_PROPS, ...overrides };
+  const view = render(TeamsCollapsibleHarness, { props: { rowProps }, context });
+  await tick();
+
+  const observer = observers.find(({ target }) => target?.matches("li"));
+  if (!observer?.target) throw new Error("Expected a circle row observer");
+
+  const intersect = async (visible: boolean, ratio = visible ? 1 : 0) => {
+    observer.callback(
+      [
+        {
+          target: observer.target,
+          isIntersecting: visible,
+          intersectionRatio: ratio,
+        } as IntersectionObserverEntry,
+      ],
+      {} as IntersectionObserver,
+    );
+    await tick();
+  };
+  const activePrefetches = () =>
+    circlePrefetches.filter((handle) => handle.cleanup.mock.calls.length === 0);
+
+  return { activePrefetches, circlePrefetches, intersect, observer, rowProps, sidebar, view };
+};
+
+test("warms a visible unread circle and releases it when it leaves the viewport", async () => {
+  const fixture = await setup({ notificationCount: 2 });
+  expect(fixture.activePrefetches()).toHaveLength(0);
+
+  await fixture.intersect(true, 0);
+  expect(fixture.activePrefetches()).toHaveLength(0);
+  await fixture.intersect(true);
+  expect(fixture.activePrefetches()).toHaveLength(1);
+  await fixture.intersect(false);
+  expect(fixture.activePrefetches()).toHaveLength(0);
+});
+
+test("warms an ambient-activity circle without a numeric count", async () => {
+  const fixture = await setup({
+    team: {
+      ...TEAM,
+      messageBoardActivity: {
+        id: "activity-1",
+        teamId: TEAM.id,
+        postId: "post-1",
+        replyId: null,
+        actorMemberId: "member-other",
+        createdAt: 1,
+      },
+    },
+  });
+  await fixture.intersect(true);
+
+  expect(fixture.view.getByText("New activity")).toBeTruthy();
+  expect(fixture.activePrefetches()).toHaveLength(1);
+});
+
+test.each([
+  { name: "read", overrides: {} },
+  { name: "muted", overrides: { notificationCount: 2, notificationsMutedAt: 1 } },
+])("does not automatically warm a visible $name circle", async ({ overrides }) => {
+  const fixture = await setup(overrides);
+  await fixture.intersect(true);
+
+  expect(fixture.activePrefetches()).toHaveLength(0);
+});
+
+test.each([false, true])(
+  "releases activity warming when the sidebar closes (mobile=%s)",
+  async (mobile) => {
+    const fixture = await setup({ notificationCount: 2 }, mobile);
+    await fixture.intersect(true);
+    expect(fixture.activePrefetches()).toHaveLength(1);
+
+    if (mobile) fixture.sidebar.openMobile = false;
+    else fixture.sidebar.open = false;
+    await tick();
+    expect(fixture.activePrefetches()).toHaveLength(0);
+
+    if (mobile) fixture.sidebar.openMobile = true;
+    else fixture.sidebar.open = true;
+    await tick();
+    expect(fixture.activePrefetches()).toHaveLength(1);
+  },
+);
+
+test("responds to arriving activity without restarting an already warm circle", async () => {
+  const fixture = await setup();
+  await fixture.intersect(true);
+  expect(fixture.activePrefetches()).toHaveLength(0);
+
+  await fixture.view.rerender({ rowProps: { ...fixture.rowProps, notificationCount: 2 } });
+  expect(fixture.activePrefetches()).toHaveLength(1);
+  await fixture.view.rerender({ rowProps: { ...fixture.rowProps, notificationCount: 3 } });
+  expect(fixture.circlePrefetches).toHaveLength(1);
+});
+
+test.each([
+  { enter: "pointerenter", exit: "pointerleave", pointerType: "mouse" },
+  { enter: "focusin", exit: "focusout", pointerType: "mouse" },
+  { enter: "pointerdown", exit: "pointerup", pointerType: "touch" },
+])(
+  "preserves $enter intent independently of activity visibility",
+  async ({ enter, exit, pointerType }) => {
+    const fixture = await setup({ notificationCount: 2 });
+    const row = fixture.view.getByTestId("circleButton").closest("li");
+    if (row === null) throw new Error("Expected a circle row");
+
+    const dispatch = (type: string) => {
+      const event = new Event(type, { cancelable: true });
+      Object.defineProperties(event, {
+        pointerType: { value: pointerType },
+        isPrimary: { value: true },
+        button: { value: 0 },
+      });
+      row.dispatchEvent(event);
+    };
+
+    dispatch(enter);
+    await tick();
+    expect(fixture.activePrefetches()).toHaveLength(1);
+    await fixture.intersect(true);
+    await fixture.view.rerender({ rowProps: { ...fixture.rowProps, notificationCount: 0 } });
+    await fixture.intersect(false);
+    expect(fixture.circlePrefetches).toHaveLength(1);
+    expect(fixture.activePrefetches()).toHaveLength(1);
+
+    dispatch(exit);
+    await tick();
+    expect(fixture.activePrefetches()).toHaveLength(0);
+  },
+);
+
+test("disconnects visibility observation and prefetch ownership on unmount", async () => {
+  const fixture = await setup({ notificationCount: 2 });
+  await fixture.intersect(true);
+  fixture.view.unmount();
+  await tick();
+
+  expect(fixture.observer.disconnect).toHaveBeenCalledOnce();
+  expect(fixture.activePrefetches()).toHaveLength(0);
+});
+
+test.each(["populated", "loading", "error", "empty"] as const)(
+  "renders the %s story with its own contexts",
+  async (state) => {
+    const view = render(TeamsCollapsiblePlayground, { state });
+    await tick();
+
+    expect(view.getByText("Circles")).toBeTruthy();
+  },
+);

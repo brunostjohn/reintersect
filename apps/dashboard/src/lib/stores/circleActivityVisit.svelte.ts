@@ -6,8 +6,13 @@ interface BaselineOptions {
   teamId: string;
 }
 
+interface CircleVisit {
+  readonly circleSlug: string | null;
+}
+
 class CircleActivityVisit {
-  #circleSlug: string | null = null;
+  #visit: CircleVisit = { circleSlug: null };
+  #publishedVisit = $state.raw(this.#visit);
   readonly #baselines = new Map<string, string | null>();
   readonly #advancing = new Map<string, string>();
   readonly #openedActivityByPostId = new Map<string, string>();
@@ -21,7 +26,8 @@ class CircleActivityVisit {
   }
 
   prefetchBaseline({ circleSlug, persistedActivityId, teamId }: BaselineOptions) {
-    if (this.#circleSlug !== circleSlug || !this.#baselines.has(teamId)) {
+    void this.#publishedVisit;
+    if (this.#visit.circleSlug !== circleSlug || !this.#baselines.has(teamId)) {
       return persistedActivityId;
     }
 
@@ -29,7 +35,8 @@ class CircleActivityVisit {
   }
 
   enterCircle(circleSlug: string) {
-    if (this.#enterCircle(circleSlug)) this.#publishOpenedActivity();
+    this.#enterCircle(circleSlug);
+    this.#publishedVisit = this.#visit;
   }
 
   openPost({
@@ -53,6 +60,7 @@ class CircleActivityVisit {
   }
 
   hasOpenedActivity(postId: string, activityId: string) {
+    void this.#publishedVisit;
     void this.#openedActivityRevision;
     const openedActivityId = this.#openedActivityByPostId.get(postId);
     return openedActivityId !== undefined && openedActivityId >= activityId;
@@ -71,19 +79,18 @@ class CircleActivityVisit {
   }
 
   leaveCircleArea() {
-    if (this.#circleSlug === null) return;
+    if (this.#visit.circleSlug === null) return;
 
     this.#clear();
-    this.#circleSlug = null;
-    this.#publishOpenedActivity();
+    this.#visit = { circleSlug: null };
+    this.#publishedVisit = this.#visit;
   }
 
   #enterCircle(circleSlug: string) {
-    if (this.#circleSlug === circleSlug) return false;
+    if (this.#visit.circleSlug === circleSlug) return;
 
     this.#clear();
-    this.#circleSlug = circleSlug;
-    return true;
+    this.#visit = { circleSlug };
   }
 
   #clear() {

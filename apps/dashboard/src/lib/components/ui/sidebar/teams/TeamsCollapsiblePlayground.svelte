@@ -1,0 +1,136 @@
+<script lang="ts">
+  import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
+  import { setContext } from "svelte";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { useSidebarSections } from "$lib/preferences";
+  import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
+  import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
+  import TeamsCollapsible from "./TeamsCollapsible.svelte";
+  import TeamsEmptyState from "./TeamsEmptyState.svelte";
+  import TeamsError from "./TeamsError.svelte";
+  import TeamsSkeleton from "./TeamsSkeleton.svelte";
+
+  interface Props {
+    state?: "populated" | "loading" | "error" | "empty";
+    scrollable?: boolean;
+  }
+
+  const { state = "populated", scrollable = false }: Props = $props();
+
+  const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
+  const CIRCLES = [
+    { slug: "product", name: "Product", emoji: "🌱", unread: 3, ambient: false, muted: false },
+    { slug: "design", name: "Design", emoji: "🎨", unread: 0, ambient: true, muted: false },
+    {
+      slug: "engineering",
+      name: "Engineering",
+      emoji: "🔧",
+      unread: 0,
+      ambient: false,
+      muted: false,
+    },
+    { slug: "general", name: "General", emoji: "💬", unread: 2, ambient: true, muted: true },
+  ];
+  const circles = $derived(
+    Array.from({ length: scrollable ? 4 : 1 }, (_, group) =>
+      CIRCLES.map((circle) => ({
+        ...circle,
+        slug: `${circle.slug}-${group}`,
+        name: group === 0 ? circle.name : `${circle.name} ${group + 1}`,
+      })),
+    ).flat(),
+  );
+
+  setContext(AUTH_CTX_KEY, SESSION);
+  setIsPhoneContext();
+  provideCircleFeedPageSize();
+  provideCircleActivityVisit();
+  useSidebarSections().bindUser(SESSION.userId);
+
+  const mutationResult = () => ({
+    client: Promise.resolve({ type: "success" }),
+    server: Promise.resolve({ type: "success" }),
+  });
+
+  // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize boundary
+  const materialize = (
+    _query: unknown,
+    _refetch: () => void,
+    _options: unknown,
+    args: { teamSlug?: string } | undefined,
+    queryName: string | undefined,
+  ) => ({
+    current:
+      queryName === "circles.meMember"
+        ? { teamId: args?.teamSlug, lastSeenActivityId: null, role: "member" }
+        : undefined,
+    details: { type: "complete" },
+    destroy: () => undefined,
+    updateTTL: () => undefined,
+  });
+
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: SESSION,
+    current: {
+      preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }),
+    },
+    mutate: mutationResult,
+    destroyView: () => undefined,
+    materialize,
+  });
+</script>
+
+<div class="w-72 bg-background p-2 text-foreground">
+  <Sidebar.Provider class="min-h-0">
+    <Sidebar.Content class="max-h-64">
+      <SidebarSection sectionKey="circles" label="Circles">
+        <Sidebar.Menu>
+          {#if state === "loading"}
+            <TeamsSkeleton />
+          {:else if state === "error"}
+            <TeamsError onRetry={() => undefined} />
+          {:else if state === "empty"}
+            <TeamsEmptyState isAdmin={false} onClickCreateCircle={() => undefined} />
+          {:else}
+            {#each circles as circle (circle.slug)}
+              <TeamsCollapsible
+                isOwner={false}
+                lastSeenActivityId={null}
+                notificationCount={circle.unread}
+                notificationMode="all"
+                notificationsMutedAt={circle.muted ? 1 : null}
+                notificationsMutedUntil={null}
+                team={{
+                  id: circle.slug,
+                  slug: circle.slug,
+                  name: circle.name,
+                  emoji: circle.emoji,
+                  description: null,
+                  image: null,
+                  visibility: "public",
+                  postCount: 1,
+                  eventCount: 1,
+                  orgId: SESSION.orgId,
+                  latestActivityId: null,
+                  messageBoardActivity: circle.ambient
+                    ? {
+                        id: `activity-${circle.slug}`,
+                        teamId: circle.slug,
+                        postId: `post-${circle.slug}`,
+                        replyId: null,
+                        actorMemberId: "member-other",
+                        createdAt: 1,
+                      }
+                    : undefined,
+                }}
+              />
+            {/each}
+          {/if}
+        </Sidebar.Menu>
+      </SidebarSection>
+    </Sidebar.Content>
+  </Sidebar.Provider>
+</div>

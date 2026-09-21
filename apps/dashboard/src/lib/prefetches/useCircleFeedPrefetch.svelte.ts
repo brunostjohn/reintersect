@@ -34,27 +34,30 @@ export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchO
     };
   });
 
-  const _feedPrefetch = usePrefetch(() => {
+  const teamId = $derived.by(() => {
+    const target = getTarget();
+    return memberQuery.current?.teamId === target?.teamId ? target?.teamId : undefined;
+  });
+
+  const afterActivityId = $derived.by(() => {
     const target = getTarget();
     const member = memberQuery.current;
-    if (target?.teamId === undefined || member?.teamId !== target.teamId) {
-      return { queries: undefined, ttl };
-    }
+    if (target === undefined || member === undefined || teamId === undefined) return;
 
-    const afterActivityId =
+    return (
       visit.prefetchBaseline({
         circleSlug: target.circleSlug,
         persistedActivityId: member.lastSeenActivityId,
-        teamId: target.teamId,
-      }) ?? undefined;
-
-    return {
-      queries: getInitialCircleFeedQuery({
-        afterActivityId,
-        limit: pageSize,
-        teamId: target.teamId,
-      }),
-      ttl,
-    };
+        teamId,
+      }) ?? undefined
+    );
   });
+
+  const _feedPrefetch = usePrefetch(() => ({
+    queries:
+      teamId === undefined
+        ? undefined
+        : getInitialCircleFeedQuery({ afterActivityId, limit: pageSize, teamId }),
+    ttl,
+  }));
 };

@@ -29,6 +29,10 @@ describe("CircleActivityVisit", () => {
 
     expect(() => flushSync()).not.toThrow();
     expect(result.current).toEqual({ baseline: "activity-1", opened: true });
+
+    visit.enterCircle("friends");
+    flushSync();
+    expect(result.current).toEqual({ baseline: "activity-1", opened: false });
     cleanup();
   });
 

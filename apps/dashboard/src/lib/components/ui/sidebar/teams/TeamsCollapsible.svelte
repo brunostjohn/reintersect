@@ -6,6 +6,7 @@
   import Lock from "@lucide/svelte/icons/lock";
   import { circlePath } from "@reintersect/effect/schema";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { useIntersectionObserver } from "runed";
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
@@ -42,7 +43,9 @@
     ...rest
   }: Props = $props();
 
-  const href = $derived(circlePath({ teamSlug: team.slug }));
+  const circleSlug = $derived(team.slug);
+  const teamId = $derived(team.id);
+  const href = $derived(circlePath({ teamSlug: circleSlug }));
   const isActive = $derived(page.url.pathname === href || page.url.pathname.startsWith(`${href}/`));
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
@@ -67,17 +70,30 @@
   };
 
   const prefetchIntent = usePrefetchIntent();
+  let row = $state<HTMLLIElement | null>(null);
+  let visible = $state(false);
+  const sidebarOpen = $derived(sidebar.isMobile ? sidebar.openMobile : sidebar.open);
+  const activityPrefetch = $derived(sidebarOpen && visible && (isNotify || hasAmbientActivity));
+
+  useIntersectionObserver(
+    () => row,
+    (entries) => {
+      const entry = entries.at(-1);
+      visible = Boolean(entry?.isIntersecting && entry.intersectionRatio > 0);
+    },
+    { threshold: 0.01 },
+  );
 </script>
 
 <LeaveCircleDialog teamId={team.id} {isOwner} bind:open={leaveDialogOpen} />
 
-{#if prefetchIntent.active}
-  <CirclePrefetches slug={team.slug} teamId={team.id} />
+{#if prefetchIntent.active || activityPrefetch}
+  <CirclePrefetches slug={circleSlug} {teamId} />
 {/if}
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem {...rest} {@attach prefetchIntent.attach}>
+    <Sidebar.MenuItem {...rest} bind:ref={row} {@attach prefetchIntent.attach}>
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         {isActive}
