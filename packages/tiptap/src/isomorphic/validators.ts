@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Array, Effect, Either, HashMap, ParseResult, Schema } from "effect";
+import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
@@ -43,7 +44,15 @@ const knownNodeIssues = (
     knownNodeIssues(child, [...path, "content", index]),
   );
 
-  return [...ownIssues, ...knownMarkIssues(node, path), ...childIssues];
+  const referenceIssues =
+    node.type === "externalReference"
+      ? attrsIssues(Schema.decodeUnknownEither(ExternalReferenceAttrsSchema)(node.attrs), [
+          ...path,
+          "attrs",
+        ])
+      : [];
+
+  return [...ownIssues, ...referenceIssues, ...knownMarkIssues(node, path), ...childIssues];
 };
 
 const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({
@@ -100,7 +109,9 @@ export const validateTiptapDocument = Effect.fn("tiptap.validateDocument")((inpu
 
 export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(
   Schema.filter((content) =>
-    hasNode(content, "mention") ? "Mentions are not allowed in post titles" : true,
+    hasNode(content, ["mention", "externalReference"])
+      ? "Mentions are not allowed in post titles"
+      : true,
   ),
 );
 

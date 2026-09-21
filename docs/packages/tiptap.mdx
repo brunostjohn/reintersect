@@ -63,13 +63,35 @@ editor UI and node views live in `@reintersect/tiptap-svelte`.
 ## The `agentPrompt` content type
 
 `agentPrompt` backs the agent chat composer and is the most restrictive sendable content type:
-lists and mentions only. Headings, every mark (bold, italic, underline, strike, code, link), code
+lists, mentions, and external issue references only. Headings, every mark (bold, italic, underline, strike, code, link), code
 blocks, blockquotes, horizontal rules, files, and images are disabled in `getStarterKit` for both
 `getBaseExtensions` and `getServerExtensions`, so the restriction is enforced by the **schema**
 rather than by a sanitizer — pasted rich content is dropped by ProseMirror's own parser, and
 content smuggled in programmatically cannot round-trip. `getServerExtensions` also omits the
 file/image nodes for this type so server rendering matches the canonical schema. The composer
 preset and its send behavior live in `@reintersect/tiptap-svelte`.
+
+## External issue references
+
+`ExternalReference`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
+`parseExternalReferenceUrl`, `parseExternalReferenceIdentifier`, `externalReferenceLabel`, and
+`externalReferenceText` are exported from `isomorphic`. The inline atom stores `provider`,
+`identifier`, canonical issue `url`, and nullable snapshot `title`. Linear is the only supported
+provider. URL and identifier recognition share the browser-safe Effect schema helpers.
+
+Agent prompts and rich documents accept this node; titles do not. Server conversion, text
+projections, and agent input retain the identifier and URL even before enrichment. A title is
+display data, not an authorization decision or an instruction to the model. Invalid identities
+are rejected by document validation. The Svelte package owns paste resolution and previews;
+the core package never fetches provider data.
+
+The worker's `agentDocToMarkdown` projects valid references into input-only
+`<ExternalReference provider="linear" identifier="REI-123" url="..." title="..." />` tokens.
+It escapes attributes, omits absent titles, and preserves the canonical issue URL, including comment
+anchors. The issue key is not a Linear UUID. Agents use existing connected-app tools for current
+issue data and answer with ordinary Markdown issue links, which the dashboard renders using the
+shared inline reference and preview. This adds no issue snapshots, comment fetching, or access
+grants; general document and clipboard text conversion stays unchanged.
 
 ## Mention conversion
 

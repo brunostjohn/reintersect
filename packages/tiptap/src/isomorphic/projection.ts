@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
+import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 
 export type ProjectedSegment =
@@ -42,6 +43,7 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
       ),
     ),
     Match.when("hardBreak", () => [textSegment("\n")]),
+    Match.when("externalReference", () => [textSegment(externalReferenceText(node.attrs))]),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
         nodeType === "listItem" ? Option.some(textSegment("- ")) : Option.none(),
@@ -120,6 +122,7 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
       ),
     ),
     Match.when("hardBreak", () => [previewText("\n")]),
+    Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
     Match.when("codeBlock", () => codeBlockPreview(node)),
     Match.when("heading", () => [
       ...pipe(

@@ -113,7 +113,7 @@ export const takeTopLevelBlocks = (content: JSONContent | null | undefined, max:
   return { ...content, content: content.content.slice(0, max) };
 };
 
-const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention"] as const;
+const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention", "externalReference"] as const;
 const INTERACTIVE_MARKS = ["provenance"] as const;
 
 export const hasNode = (

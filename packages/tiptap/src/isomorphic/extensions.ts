@@ -3,6 +3,7 @@ import type { TiptapContentType } from "./contentTypes";
 import { StarterKit } from "@tiptap/starter-kit";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
+import { ExternalReference } from "./externalReference";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
 import { Provenance } from "./provenance";
@@ -71,7 +72,12 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
   }
 
   if (options.type === "agentPrompt") {
-    return [starterKit, Mention().baseNodeCreate(), Emoji.configure()];
+    return [
+      starterKit,
+      Mention().baseNodeCreate(),
+      ExternalReference().baseNodeCreate(),
+      Emoji.configure(),
+    ];
   }
 
   const richTextExtensions = [
@@ -81,6 +87,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ImagePlaceholder,
     Image,
     Mention().baseNodeCreate(),
+    ExternalReference().baseNodeCreate(),
     Emoji.configure(),
   ];
 

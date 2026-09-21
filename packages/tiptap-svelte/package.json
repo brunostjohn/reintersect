@@ -68,6 +68,7 @@
     "esm-env": "catalog:",
     "fuse.js": "catalog:",
     "hast-util-to-html": "^9.0.1",
+    "marked": "catalog:",
     "remove-markdown": "catalog:",
     "runed": "catalog:",
     "svelte-sonner": "catalog:",

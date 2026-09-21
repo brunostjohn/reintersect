@@ -8,6 +8,7 @@ export * from "./decisionDetails";
 export * from "./editorExtensions";
 export * from "./emoji";
 export * from "./extensions";
+export * from "./externalReference";
 export * from "./memoExtension";
 export * from "./mention";
 export * from "./nodes";

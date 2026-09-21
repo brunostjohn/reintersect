@@ -6,6 +6,7 @@ export * from "./apiKey";
 export * from "./authorizationGrant";
 export * from "./claudeCode";
 export * from "./codex";
+export * from "./externalReferences";
 export * from "./integrations";
 export * as Linear from "./linear";
 export * from "./marketing";

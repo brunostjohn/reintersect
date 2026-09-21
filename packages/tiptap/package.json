@@ -242,6 +242,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@reintersect/effect": "workspace:*",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/extension-details": "catalog:",
     "@tiptap/html": "catalog:",

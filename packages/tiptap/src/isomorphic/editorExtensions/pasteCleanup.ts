@@ -24,6 +24,7 @@ import { isReintersectClipboardHtml } from "#isomorphic/clipboardOrigin.ts";
  */
 const PROTECTED_NODES_SELECTOR = [
   '[data-type="mention"]',
+  '[data-type="externalReference"]',
   '[data-type="emoji"]',
   "file",
   "file-placeholder",

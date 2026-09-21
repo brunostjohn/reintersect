@@ -688,6 +688,9 @@ catalogs:
     lucide:
       specifier: 1.28.0
       version: 1.28.0
+    marked:
+      specifier: 18.0.5
+      version: 18.0.5
     meilisearch:
       specifier: 0.59.0
       version: 0.59.0
@@ -4495,6 +4498,9 @@ importers:
 
   packages/tiptap:
     dependencies:
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
       '@tiptap/extension-details':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/extension-text-style@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1)))(@tiptap/pm@3.23.1)
@@ -5018,6 +5024,9 @@ importers:
       hast-util-to-html:
         specifier: ^9.0.1
         version: 9.0.5
+      marked:
+        specifier: 'catalog:'
+        version: 18.0.5
       remove-markdown:
         specifier: 'catalog:'
         version: 0.6.2

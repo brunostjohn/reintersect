@@ -68,6 +68,10 @@
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"
     },
+    "./schema/externalReferences": {
+      "types": "./src/schema/externalReferences/index.ts",
+      "default": "./src/schema/externalReferences/index.ts"
+    },
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"

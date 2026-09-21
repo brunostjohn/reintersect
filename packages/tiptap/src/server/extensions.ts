@@ -2,7 +2,12 @@ import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Emoji, getDecisionDetailsExtensions, Provenance } from "#isomorphic/index.ts";
+import {
+  Emoji,
+  ExternalReference,
+  getDecisionDetailsExtensions,
+  Provenance,
+} from "#isomorphic/index.ts";
 import { Mention } from "./mention";
 
 export interface ServerExtensionOptions {
@@ -115,13 +120,14 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
   const starterKit = getStarterKit(options);
 
   if (options.type === "agentPrompt") {
-    return [starterKit, Emoji.configure(), Mention];
+    return [starterKit, Emoji.configure(), Mention, ExternalReference().baseNodeCreate()];
   }
 
   const extensions = [
     starterKit,
     Emoji.configure(),
     Mention,
+    ...(options.type === "title" ? [] : [ExternalReference().baseNodeCreate()]),
     File,
     Image,
     PlaceholderNode("filePlaceholder"),
