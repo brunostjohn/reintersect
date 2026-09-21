@@ -1,43 +1,62 @@
 <script module lang="ts">
-  import type { ReactionActor } from "$lib/components/reactions/reactionActors";
+  import type {
+    ReactionActor,
+    ReactionActorUser,
+    ReactionGroup,
+  } from "$lib/components/reactions/reactionActors";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import ReactionChip from "./ReactionChip.svelte";
+  import ReactionChipStoryHarness from "./ReactionChipStoryHarness.svelte";
 
-  const { Story } = defineMeta({
-    title: "Dashboard/Reactions/Reaction chip",
-    component: ReactionChip,
+  const storyUser = (key: string, firstName: string, lastName: string): ReactionActorUser => ({
+    id: `user-${key}`,
+    name: `${firstName} ${lastName}`,
+    firstName,
+    lastName,
+    image: null,
   });
 
-  const POPULATED_ACTOR: ReactionActor = {
-    id: "reaction-austin",
-    userId: "user-austin",
-    memberId: "member-austin",
-    firstName: "Austin",
-    lastName: "Powers",
-    user: {
-      id: "user-austin",
-      name: "Austin Powers",
-      firstName: "Austin",
-      lastName: "Powers",
-      image: null,
-    },
+  const storyActor = (key: string, firstName: string, lastName: string): ReactionActor => {
+    const user = storyUser(key, firstName, lastName);
+
+    return {
+      id: `reaction-${key}`,
+      userId: user.id,
+      memberId: `member-${key}`,
+      firstName,
+      lastName,
+      user,
+    };
   };
 
-  const CURRENT_USER_ACTOR: ReactionActor = {
-    id: "reaction-story-user",
-    userId: "user-story",
-    memberId: "member-story",
-    firstName: "Ada",
-    lastName: "Lovelace",
-    user: {
-      id: "user-story",
-      name: "Ada Lovelace",
-      firstName: "Ada",
-      lastName: "Lovelace",
-      image: null,
-    },
-  };
+  const VIEWER = storyActor("viewer", "Sam", "Rivera");
+  const ALEX = storyActor("alex", "Alex", "Morgan");
+  const PRIYA = storyActor("priya", "Priya", "Shah");
+  const MATEO = storyActor("mateo", "Mateo", "Lopez");
+  const JUNE = storyActor("june", "June", "Park");
+  const NOAH = storyActor("noah", "Noah", "Williams");
+  const LENA = storyActor("lena", "Lena", "Fischer");
+  const OMAR = storyActor("omar", "Omar", "Hassan");
+
+  const HIGH_COUNT_ACTORS: ReactionActor[] = Array.from({ length: 128 }, (_, index) => {
+    const key = `teammate-${index + 1}`;
+
+    return storyActor(key, "Teammate", `${index + 1}`);
+  });
+
+  const GROUPS: ReactionGroup[] = [
+    { emoji: "❌", actors: [VIEWER, ALEX] },
+    { emoji: "👍", actors: [VIEWER, PRIYA] },
+    { emoji: "🔥", actors: [VIEWER, ALEX, PRIYA] },
+    { emoji: "👏", actors: [ALEX] },
+    { emoji: "🦎", actors: [VIEWER, PRIYA] },
+    { emoji: "✨", actors: [ALEX, PRIYA, MATEO, JUNE] },
+    { emoji: "😂", actors: HIGH_COUNT_ACTORS },
+    { emoji: "💖", actors: [VIEWER, JUNE, LENA] },
+    { emoji: "🚀", actors: [MATEO, NOAH] },
+    { emoji: "🤝", actors: [PRIYA, LENA, OMAR] },
+  ];
 
   const MISSING_USER_ACTOR: ReactionActor = {
     id: "reaction-missing-user",
@@ -47,83 +66,30 @@
     lastName: "Joined User",
     user: null,
   };
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Reactions/Reaction chip",
+    component: ReactionChipStoryHarness,
+    parameters: { layout: "centered" },
+  });
 </script>
 
-<script lang="ts">
-  import { setIsPhoneContext } from "@reintersect/ui";
+<Story name="Interactive groups" args={{ groups: GROUPS }} />
 
-  let populatedActors = $state<ReactionActor[]>([POPULATED_ACTOR]);
-  let reactedActors = $state<ReactionActor[]>([CURRENT_USER_ACTOR]);
-  let emptyActors = $state<ReactionActor[]>([]);
+<Story name="Read-only groups" args={{ groups: GROUPS, readOnly: true }} />
 
-  const addPopulatedReaction = () => {
-    populatedActors = [...populatedActors, CURRENT_USER_ACTOR];
-  };
+<Story name="Empty" args={{ groups: [] }} />
 
-  const removePopulatedReaction = () => {
-    populatedActors = populatedActors.filter((actor) => actor.userId !== CURRENT_USER_ACTOR.userId);
-  };
+<Story
+  name="Light mode"
+  parameters={{ darkMode: { current: "light" } }}
+  args={{ groups: GROUPS }}
+/>
 
-  const addReactedReaction = () => {
-    reactedActors = [CURRENT_USER_ACTOR];
-  };
-
-  const removeReactedReaction = () => {
-    reactedActors = [];
-  };
-
-  const addEmptyReaction = () => {
-    emptyActors = [CURRENT_USER_ACTOR];
-  };
-
-  const removeEmptyReaction = () => {
-    emptyActors = [];
-  };
-
-  setIsPhoneContext();
-</script>
-
-<Story asChild name="Populated">
-  <AvatarDataStoryProvider>
-    <ReactionChip
-      actors={populatedActors}
-      emoji="🎉"
-      onReact={addPopulatedReaction}
-      onUnreact={removePopulatedReaction}
-    />
-  </AvatarDataStoryProvider>
-</Story>
-
-<Story asChild name="Reacted">
-  <AvatarDataStoryProvider>
-    <ReactionChip
-      actors={reactedActors}
-      emoji="💡"
-      onReact={addReactedReaction}
-      onUnreact={removeReactedReaction}
-    />
-  </AvatarDataStoryProvider>
-</Story>
-
-<Story asChild name="Read only">
-  <AvatarDataStoryProvider>
-    <ReactionChip actors={[POPULATED_ACTOR]} emoji="👍" live={false} />
-  </AvatarDataStoryProvider>
-</Story>
+<Story name="Dark mode" parameters={{ darkMode: { current: "dark" } }} args={{ groups: GROUPS }} />
 
 <Story asChild name="Missing joined user">
   <AvatarDataStoryProvider>
     <ReactionChip actors={[MISSING_USER_ACTOR]} emoji="👀" />
-  </AvatarDataStoryProvider>
-</Story>
-
-<Story asChild name="Empty">
-  <AvatarDataStoryProvider>
-    <ReactionChip
-      actors={emptyActors}
-      emoji="🎉"
-      onReact={addEmptyReaction}
-      onUnreact={removeEmptyReaction}
-    />
   </AvatarDataStoryProvider>
 </Story>

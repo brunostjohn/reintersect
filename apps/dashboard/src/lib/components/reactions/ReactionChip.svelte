@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ReactionActor } from "$lib/components/reactions/reactionActors";
   import { profileName } from "@reintersect/effect/clientUtils";
-  import { cn, mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
+  import { mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
@@ -76,19 +76,6 @@
   };
 
   const colourStore = useEmojiColour(() => ({ emoji }));
-  const outerClass =
-    "group/chip relative m-0.5 flex select-none items-center justify-center rounded-md p-0.5";
-  const innerClass =
-    "relative flex h-full w-full items-center gap-2 rounded-[calc(0.375rem-2px)] px-2 py-1";
-  const overlayClass = $derived(
-    cn(
-      "pointer-events-none absolute inset-0 rounded-[calc(0.375rem-2px)] bg-muted transition-all",
-      isReacted
-        ? "bg-opacity-80 md:group-hover/chip:bg-opacity-50"
-        : "bg-opacity-100 md:group-hover/chip:bg-opacity-75",
-    ),
-  );
-
   const tooltipProps = $derived(tooltipTestId ? testIdProps(tooltipTestId) : {});
 
   const prefersReducedMotion = () =>
@@ -114,28 +101,30 @@
 </script>
 
 {#snippet chipContent()}
-  <div class={innerClass} style={colourStore.backgroundStyle}>
-    <div class={overlayClass} aria-hidden="true"></div>
-    <p class="relative text-sm leading-none">
+  <span class="reaction-glass" aria-hidden="true">
+    <span class="reaction-tint" style={colourStore.backgroundStyle}></span>
+  </span>
+  <span class="relative flex items-center gap-1.5 px-2.5 py-1.5">
+    <span class="text-sm leading-none">
       {emoji}
-    </p>
-    <div class="relative">
-      <p
-        class="relative min-w-[1ch] text-center text-xs leading-none text-transparent tabular-nums"
+    </span>
+    <span class="relative">
+      <span
+        class="block min-w-[1ch] text-center text-xs font-medium leading-none text-transparent tabular-nums"
+        aria-hidden="true"
       >
         {count}
-      </p>
+      </span>
       {#key count}
-        <p
-          class="absolute inset-0 min-w-[1ch] text-center text-xs leading-none text-muted-foreground tabular-nums"
-          style={colourStore.textStyle}
+        <span
+          class="absolute inset-0 min-w-[1ch] text-center text-xs font-medium leading-none text-foreground tabular-nums"
           transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
         >
           {count + (isLizard ? 1 : 0)}
-        </p>
+        </span>
       {/key}
-    </div>
-  </div>
+    </span>
+  </span>
 {/snippet}
 
 {#snippet chipButton(props: ChipProps)}
@@ -145,11 +134,8 @@
     aria-pressed={isReacted}
     aria-disabled={canToggle ? undefined : true}
     aria-label={reactionAriaLabel}
-    class:bg-muted-foreground={colourStore.isLoading}
-    class:bg-opacity-20={colourStore.isLoading && !isReacted}
-    class:bg-opacity-50={colourStore.isLoading && isReacted}
-    style={isReacted ? colourStore.borderStyleReacted : colourStore.borderStyleUnreacted}
-    class={outerClass}
+    style:--emoji-edge={colourStore.edgeColour}
+    class="reaction-chip relative m-[3px] flex min-h-7 select-none items-center justify-center rounded-full"
   >
     {@render chipContent()}
   </button>
@@ -186,3 +172,116 @@
     {@render chipButton({})}
   {/if}
 </span>
+
+<style>
+  .reaction-chip {
+    --glass-edge: hsl(var(--foreground) / 0.09);
+    --glass-ring-width: 0px;
+    --glass-shadow: hsl(var(--foreground) / 0.05);
+    --glass-tint-opacity: 0.2;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :global(.dark) .reaction-chip {
+    --glass-edge: hsl(0 0% 100% / 0.06);
+    --glass-shadow: hsl(0 0% 0% / 0.28);
+    --glass-tint-opacity: 0.175;
+  }
+
+  .reaction-glass {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+    background: linear-gradient(to bottom, hsl(var(--background) / 0.6), hsl(var(--muted) / 0.16));
+    box-shadow:
+      0 0 0 var(--glass-ring-width) var(--glass-edge),
+      0 1px 2px var(--glass-shadow);
+    backdrop-filter: blur(8px) saturate(1.2);
+    transition: box-shadow 150ms ease-out;
+  }
+
+  :global(.dark) .reaction-glass {
+    background: linear-gradient(
+      to bottom,
+      hsl(var(--foreground) / 0.09),
+      hsl(var(--foreground) / 0.035)
+    );
+  }
+
+  .reaction-tint {
+    position: absolute;
+    inset: 0;
+    opacity: var(--glass-tint-opacity);
+    transition: opacity 150ms ease-out;
+  }
+
+  .reaction-chip[aria-pressed="true"] {
+    --glass-tint-opacity: 0.4;
+    --glass-edge: color-mix(
+      in srgb,
+      var(--emoji-edge, hsl(var(--foreground) / 0.5)) 75%,
+      hsl(var(--background))
+    );
+    --glass-ring-width: 1.5px;
+  }
+
+  :global(.dark) .reaction-chip[aria-pressed="true"] {
+    --glass-tint-opacity: 0.3;
+    --glass-edge: color-mix(
+      in srgb,
+      var(--emoji-edge, hsl(var(--foreground) / 0.5)) 70%,
+      hsl(var(--foreground) / 0.5)
+    );
+  }
+
+  .reaction-chip:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 0;
+  }
+
+  .reaction-chip[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .reaction-chip:not([aria-disabled="true"]):hover {
+      --glass-tint-opacity: 0.3;
+    }
+
+    .reaction-chip[aria-pressed="true"]:not([aria-disabled="true"]):hover {
+      --glass-tint-opacity: 0.5;
+    }
+
+    :global(.dark) .reaction-chip:not([aria-disabled="true"]):hover {
+      --glass-tint-opacity: 0.25;
+    }
+
+    :global(.dark) .reaction-chip[aria-pressed="true"]:not([aria-disabled="true"]):hover {
+      --glass-tint-opacity: 0.375;
+    }
+  }
+
+  .reaction-chip:not([aria-disabled="true"]):active .reaction-glass {
+    box-shadow: 0 0 0 var(--glass-ring-width) var(--glass-edge);
+  }
+
+  @media (pointer: coarse) {
+    .reaction-chip {
+      min-height: 44px;
+      min-width: 44px;
+    }
+
+    .reaction-glass {
+      inset-block: 8px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reaction-glass,
+    .reaction-tint {
+      transition: none;
+    }
+  }
+</style>
