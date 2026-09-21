@@ -12,6 +12,7 @@ export * from "./expo";
 export * from "./foreignTurnAnalytics";
 export * from "./generationTrace";
 export * from "./integrations";
+export * from "./linearIssues";
 export * from "./log";
 export * from "./loops";
 export * from "./marketing";

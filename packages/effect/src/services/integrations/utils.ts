@@ -4,7 +4,8 @@ import type {
 } from "#types/integrations";
 import { IntegrationProvider } from "@reintersect/database";
 import { Effect, Match } from "effect";
-import { backendUrl } from "#utils/appUrl";
+import { appUrl, backendUrl } from "#utils/appUrl";
+import { dev } from "#utils/dev";
 
 const GITHUB_SPECIFICS_SELECT = {
   accessToken: true,
@@ -40,8 +41,19 @@ export const ENSURE_FRESH_CONCURRENCY = 2;
 export const tokenExpiryOf = (specifics: object) =>
   "expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null;
 
-export const redirectUriFor = (provider: IntegrationProvider) =>
-  new URL(`/integrations/${provider.toLowerCase()}/callback`, backendUrl).toString();
+export const redirectUriFor = (provider: IntegrationProvider) => {
+  const path = `/integrations/${provider.toLowerCase()}/callback`;
+  const stackDomain =
+    /^https:\/\/dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*\.reintersect\.local):1355$/u.exec(
+      new URL(appUrl).origin,
+    )?.[1];
+
+  if (dev && stackDomain && new URL(backendUrl).origin === `https://api.${stackDomain}:1355`) {
+    return new URL(`/__api${path}`, appUrl).toString();
+  }
+
+  return new URL(path, backendUrl).toString();
+};
 
 export const collectFreshnessOutcomes = <A, E, R>(
   providers: ReadonlyArray<IntegrationProvider> | undefined,

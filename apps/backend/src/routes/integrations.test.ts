@@ -1,10 +1,31 @@
 import type { BeginWorkspaceIntegrationOptions } from "@reintersect/effect/services";
-import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
+import { Headers, HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { AnalyticsTestLayer } from "@reintersect/effect/test";
-import { type Context, Effect, Layer } from "effect";
+import {
+  ExternalReferenceDisconnected,
+  ExternalReferenceInvalidTarget,
+  ExternalReferenceNotFound,
+  ExternalReferenceRateLimited,
+  ExternalReferenceUnavailable,
+  ExternalReferenceWorkspaceMismatch,
+  LinearAccountRequired,
+  LinearAccountWorkspaceMismatch,
+} from "@reintersect/effect/schema";
+import { LinearIssues, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  Cause,
+  type Context,
+  Deferred,
+  Effect,
+  Equal,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  TestClock,
+} from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { IntegrationsRPCLive } from "#routes/integrations";
 import { IntegrationsRPC } from "#rpc";
@@ -114,6 +135,13 @@ const runBegin = (role: string, onBegin: (call: BeginWorkspaceIntegrationOptions
       ),
     ),
     Effect.provideService(CurrentPaid, paidFor(role)),
+    Effect.provideService(
+      LinearIssues,
+      LinearIssues.make({
+        resolve: () => Effect.die("Unexpected Linear lookup"),
+        search: () => Effect.die("Unexpected Linear search"),
+      }),
+    ),
   );
 
 interface WorkspaceRepository {
@@ -141,6 +169,13 @@ const runListRepositories = (role: string, onRequest: (url: string) => void) =>
       ),
     ),
     Effect.provideService(CurrentPaid, paidFor(role)),
+    Effect.provideService(
+      LinearIssues,
+      LinearIssues.make({
+        resolve: () => Effect.die("Unexpected Linear lookup"),
+        search: () => Effect.die("Unexpected Linear search"),
+      }),
+    ),
   );
 
 describe("integrations.beginWorkspaceIntegration", () => {
@@ -204,5 +239,366 @@ describe("integrations.listWorkspaceGithubRepositories", () => {
       expect(error._tag).toBe("UnauthorizedError");
       expect(urls).toHaveLength(0);
     }),
+  );
+});
+
+describe("integrations.resolveExternalReference", () => {
+  it.effect("searches only the authenticated workspace for a paid member", () =>
+    Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("SearchLinearIssues");
+      const result = yield* handler(
+        { query: "demo", filter: "assigned", cursor: "native-cursor" },
+        Headers.empty,
+      );
+
+      expect(result.issues).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
+        ),
+      ),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.die("Unexpected Linear lookup"),
+          search: ({ orgId, query, filter, memberId, cursor }) => {
+            expect(orgId).toBe("org_1");
+            expect(query).toBe("demo");
+            expect(filter).toBe("assigned");
+            expect(memberId).toBe(paidFor("member").member.id);
+            expect(cursor).toBe("native-cursor");
+
+            return Effect.succeed({ issues: [], nextCursor: null });
+          },
+        }),
+      ),
+    ),
+  );
+  it.effect("lets a paid member resolve using only the authenticated workspace", () =>
+    Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+      const result = yield* handler(
+        { target: { provider: "linear", identifier: "REI-123" } },
+        Headers.empty,
+      );
+
+      expect(result.identifier).toBe("REI-123");
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
+        ),
+      ),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          search: () => Effect.die("Unexpected Linear search"),
+          resolve: ({ orgId, target }) => {
+            expect(orgId).toBe("org_1");
+            expect(target).toEqual({ provider: "linear", identifier: "REI-123" });
+
+            return Effect.succeed({
+              provider: "linear",
+              identifier: "REI-123",
+              url: "https://linear.app/acme/issue/REI-123",
+              title: "Demo",
+              description: null,
+              status: null,
+              assignee: null,
+              priority: null,
+              project: null,
+              statusType: null,
+              statusColor: null,
+              priorityValue: null,
+              teamName: null,
+              updatedAt: null,
+            });
+          },
+        }),
+      ),
+    ),
+  );
+});
+
+const LINEAR_ISSUE = {
+  provider: "linear" as const,
+  identifier: "REI-123",
+  url: "https://linear.app/acme/issue/REI-123",
+  title: "Confidential issue title",
+  description: "Confidential issue description",
+  status: null,
+  assignee: "Sensitive assignee",
+  priority: null,
+  project: "Confidential project",
+  statusType: null,
+  statusColor: null,
+  priorityValue: null,
+  teamName: null,
+  updatedAt: null,
+};
+
+const resolveReference = IntegrationsRPC.accessHandler("ResolveExternalReference").pipe(
+  Effect.flatMap((handler) => handler({ target: LINEAR_ISSUE }, Headers.empty)),
+);
+
+const searchReferences = IntegrationsRPC.accessHandler("SearchLinearIssues").pipe(
+  Effect.flatMap((handler) =>
+    handler({ query: "Confidential search text", filter: "assigned" }, Headers.empty),
+  ),
+);
+
+const linearAnalyticsLayer = IntegrationsRPCLive.pipe(
+  Layer.provideMerge(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
+);
+
+describe("external reference request analytics", () => {
+  it.effect("records one successful search with safe counts, identity, filter, and latency", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const result = yield* searchReferences;
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(result.issues).toEqual([LINEAR_ISSUE]);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        event: "external_reference_request_completed",
+        distinctId: "user_1",
+        groups: { organization: "org_1" },
+        properties: {
+          user_id: "user_1",
+          member_id: "member_1",
+          workspace_id: "org_1",
+          provider: "linear",
+          operation: "search",
+          outcome: "success",
+          failure_category: "none",
+          search_filter: "assigned",
+          result_count: 1,
+          duration_ms: 125,
+        },
+      });
+      expect(Object.keys(events[0]?.properties ?? {}).sort()).toEqual(
+        [
+          "app_version",
+          "environment",
+          "member_id",
+          "surface",
+          "user_id",
+          "workspace_id",
+          "product",
+          "provider",
+          "operation",
+          "outcome",
+          "failure_category",
+          "search_filter",
+          "result_count",
+          "duration_ms",
+        ].sort(),
+      );
+      expect(JSON.stringify(events)).not.toMatch(/Confidential|Sensitive|REI-123|linear\.app/);
+    }).pipe(
+      Effect.provide(linearAnalyticsLayer),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.die("Unexpected lookup"),
+          search: () =>
+            TestClock.adjust(125).pipe(Effect.as({ issues: [LINEAR_ISSUE], nextCursor: null })),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("records successful resolve without search properties", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const result = yield* resolveReference;
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(result).toEqual(LINEAR_ISSUE);
+      expect(events).toHaveLength(1);
+      expect(events[0]?.properties).toMatchObject({
+        operation: "resolve",
+        outcome: "success",
+        result_count: 1,
+        failure_category: "none",
+      });
+      expect(events[0]?.properties).not.toHaveProperty("search_filter");
+      expect(JSON.stringify(events)).not.toMatch(/Confidential|Sensitive|REI-123|linear\.app/);
+    }).pipe(
+      Effect.provide(linearAnalyticsLayer),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.succeed(LINEAR_ISSUE),
+          search: () => Effect.die("Unexpected search"),
+        }),
+      ),
+    ),
+  );
+
+  const message = "Sensitive remote error with credentials and issue title";
+
+  for (const [error, category] of [
+    [new ExternalReferenceDisconnected({ message }), "disconnected"],
+    [new ExternalReferenceNotFound({ message }), "not_found"],
+    [new ExternalReferenceWorkspaceMismatch({ message }), "workspace_mismatch"],
+    [new ExternalReferenceUnavailable({ message }), "unavailable"],
+    [new ExternalReferenceInvalidTarget({ message }), "invalid_target"],
+    [new LinearAccountRequired({ message }), "account_required"],
+    [new LinearAccountWorkspaceMismatch({ message }), "account_workspace_mismatch"],
+    [new ExternalReferenceRateLimited({ message, retryAt: 60_000 }), "rate_limited"],
+  ] as const) {
+    it.effect(
+      `classifies ${category} once without changing the failure or leaking its message`,
+      () =>
+        Effect.gen(function* () {
+          const posthog = yield* PosthogTest;
+          const exit = yield* searchReferences.pipe(Effect.exit);
+          const events = yield* posthog.getCapturedEvents;
+
+          expect(Equal.equals(exit, Exit.fail(error))).toBe(true);
+          expect(events).toHaveLength(1);
+          expect(events[0]?.properties).toMatchObject({
+            operation: "search",
+            outcome: "failure",
+            failure_category: category,
+            result_count: 0,
+          });
+          expect(JSON.stringify(events)).not.toMatch(/Sensitive|credentials|Confidential|retryAt/);
+        }).pipe(
+          Effect.provide(linearAnalyticsLayer),
+          Effect.provideService(CurrentPaid, paidFor("member")),
+          Effect.provideService(
+            LinearIssues,
+            LinearIssues.make({
+              resolve: () => Effect.die("Unexpected lookup"),
+              search: () => Effect.fail(error),
+            }),
+          ),
+        ),
+    );
+  }
+
+  it.effect("preserves successful reads when analytics delivery fails", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* posthog.failCaptures;
+      expect(yield* resolveReference).toEqual(LINEAR_ISSUE);
+      expect(yield* posthog.getCaptureAttempts).toHaveLength(1);
+      expect(yield* posthog.getCapturedEvents).toEqual([]);
+    }).pipe(
+      Effect.provide(linearAnalyticsLayer),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.succeed(LINEAR_ISSUE),
+          search: () => Effect.die("Unexpected search"),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("preserves request failures when analytics delivery also fails", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* posthog.failCaptures;
+      const exit = yield* resolveReference.pipe(Effect.exit);
+
+      expect(Equal.equals(exit, Exit.fail(new ExternalReferenceUnavailable({ message })))).toBe(
+        true,
+      );
+      expect(yield* posthog.getCaptureAttempts).toHaveLength(1);
+      expect(yield* posthog.getCapturedEvents).toEqual([]);
+    }).pipe(
+      Effect.provide(linearAnalyticsLayer),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.fail(new ExternalReferenceUnavailable({ message })),
+          search: () => Effect.die("Unexpected search"),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("records cancellation once without turning it into a request error", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+
+      return yield* Effect.gen(function* () {
+        const posthog = yield* PosthogTest;
+        const fiber = yield* Effect.fork(resolveReference);
+
+        yield* Deferred.await(started);
+        const exit = yield* Fiber.interrupt(fiber);
+        const events = yield* posthog.getCapturedEvents;
+
+        expect(Exit.isInterrupted(exit)).toBe(true);
+        expect(events).toHaveLength(1);
+        expect(events[0]?.properties).toMatchObject({
+          operation: "resolve",
+          outcome: "failure",
+          failure_category: "interrupted",
+          result_count: 0,
+        });
+      }).pipe(
+        Effect.provide(linearAnalyticsLayer),
+        Effect.provideService(CurrentPaid, paidFor("member")),
+        Effect.provideService(
+          LinearIssues,
+          LinearIssues.make({
+            resolve: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+            search: () => Effect.die("Unexpected search"),
+          }),
+        ),
+      );
+    }),
+  );
+
+  const defect = new Error("Sensitive internal error");
+
+  it.effect("preserves defects without recording raw exception text", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const exit = yield* resolveReference.pipe(Effect.exit);
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      if (Exit.isFailure(exit)) {
+        expect(Cause.failureOption(exit.cause)).toEqual(Option.none());
+        expect(Option.getOrUndefined(Cause.dieOption(exit.cause))).toMatchObject({
+          name: "Error",
+          message: defect.message,
+        });
+      }
+      expect(events).toHaveLength(1);
+      expect(events[0]?.properties).toMatchObject({
+        operation: "resolve",
+        outcome: "failure",
+        failure_category: "unexpected",
+        result_count: 0,
+      });
+      expect(JSON.stringify(events)).not.toContain("Sensitive");
+    }).pipe(
+      Effect.provide(linearAnalyticsLayer),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(
+        LinearIssues,
+        LinearIssues.make({
+          resolve: () => Effect.die(defect),
+          search: () => Effect.die("Unexpected search"),
+        }),
+      ),
+    ),
   );
 });

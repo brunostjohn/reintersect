@@ -10,6 +10,7 @@ import {
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
+  LinearIssues,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -42,6 +43,18 @@ const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
+);
+
+const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      RedisClientService.Default,
+      PrismaLayer,
+      FetchHttpClient.layer,
+      Composio.Default,
+      AnalyticsLayer,
+    ),
+  ),
 );
 
 export const MainLiveUnmemoized = Layer.mergeAll(
@@ -84,16 +97,9 @@ export const MainLiveUnmemoized = Layer.mergeAll(
       ),
     ),
   ),
-  WorkspaceIntegrationsLive.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        RedisClientService.Default,
-        PrismaLayer,
-        FetchHttpClient.layer,
-        Composio.Default,
-        AnalyticsLayer,
-      ),
-    ),
+  WorkspaceIntegrationsLayer,
+  LinearIssues.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
   ),
 );
 

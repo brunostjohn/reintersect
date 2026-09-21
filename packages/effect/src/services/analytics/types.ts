@@ -45,6 +45,26 @@ export interface PreviewOutcomeProperties {
 }
 
 export interface BackendAnalyticsEventProperties {
+  external_reference_request_completed: {
+    provider: "linear";
+    operation: "resolve" | "search";
+    outcome: "success" | "failure";
+    failure_category:
+      | "none"
+      | "disconnected"
+      | "not_found"
+      | "workspace_mismatch"
+      | "unavailable"
+      | "invalid_target"
+      | "account_required"
+      | "account_workspace_mismatch"
+      | "rate_limited"
+      | "interrupted"
+      | "unexpected";
+    duration_ms: number;
+    result_count: number;
+    search_filter?: "all" | "assigned" | "active";
+  };
   agent_attachment_upload_completed: {
     attachment_id: string;
     conversation_id: string;

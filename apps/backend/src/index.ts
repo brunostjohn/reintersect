@@ -14,6 +14,7 @@ import {
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
+  LinearIssues,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -293,6 +294,9 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
+  LinearIssues.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
+  ),
   GithubCoding.Default.pipe(
     Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
   ),

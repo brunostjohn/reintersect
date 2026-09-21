@@ -48,6 +48,72 @@ credentials. Cache transfers themselves use operational spans rather than produc
 
 `@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.
 
+### External issue reference reads
+
+Provider recognition and schemas live under `schema/externalReferences/`. `linear.ts` owns
+Linear URL/identifier parsing, metadata, and search contracts. Each provider exposes a typed
+`parseUrl` returning a target or `undefined`, not separate test/parse passes. `index.ts` owns the
+static provider list and explicit schema unions discriminated by `provider`. Add future providers
+as modules and register their parsers and schemas there; do not add Linear-only fields to the
+shared display fields in `common.ts`. Recognition remains synchronous and performs no fetching.
+
+`ExternalReferenceTarget`, `ExternalReferenceDetails`, the `ExternalReferenceError` union, and
+pure URL/identifier parsers are exported from `schema/externalReferences` and re-exported from
+`schema`. Editor packages use the narrow entrypoint so declaration generation does not traverse
+unrelated AI and database schemas. The existing unbundled schema build emits this module and its
+declarations alongside the schema barrel. `LinearIssues` is exported from `services`
+and accepts an authenticated caller's organization plus a Linear target. The backend exposes it
+through the paid-member `Integrations.ResolveExternalReference` RPC.
+
+The service refreshes the existing workspace integration, rereads its active credential, and
+executes a fixed, timeout-bounded Linear GraphQL query. It verifies the returned organization
+against the connected account and the canonical issue workspace against a supplied URL. It never
+falls back to a personal connection, follows arbitrary URLs, or accepts caller-supplied GraphQL.
+Expected errors are safe disconnected, invalid-target, not-found, workspace-mismatch,
+rate-limited, and unavailable leaves. Details are bounded display fields, not a durable mirror of Linear.
+
+`ExternalReferenceRateLimited.retryAt` is a UTC epoch-millisecond deadline. The shared HTTP boundary
+recognizes HTTP 429 and GraphQL `RATELIMITED`, including HTTP 400 responses. It uses exhausted
+request, endpoint-request, and complexity reset headers or `Retry-After`, preserving the latest
+valid future deadline. Missing or invalid timing metadata uses a 30-second fallback. Authentication
+and permission failures take precedence over mixed rate-limit errors; throttling does not become
+a reconnect prompt. The service does not automatically retry or coordinate quotas across callers.
+
+`Integrations.SearchLinearIssues` accepts an empty query, a trimmed title/identifier query of
+2–200 characters, or a recognized Linear issue URL of up to 4096 characters, plus an `all`,
+`assigned`, or `active` filter and optional `cursor`. It returns up to 20 reference details per
+page, ordered by recent update, and a nullable `nextCursor`. The cursor is Linear's native opaque
+cursor, bounded to 1024 characters. Exact identifiers and recognized URLs use `issue(id:)` so
+Linear can resolve an old identifier after a team move. The returned current identifier and URL
+must agree, and the requested identifier must be current or appear in the provider's
+`previousIdentifiers`. URL results must also match the requested canonical workspace. Exact
+results exclude archived/trashed issues and have no next page. Unsupported URLs
+are rejected before provider IO. Other queries match a case-insensitive title substring, not fuzzy
+or full-description search. Empty queries return recently updated
+issues. Assigned uses the authenticated member's linked Linear user ID from
+`IntegrationConnection.accountExternalId`, not email or the workspace connection owner. The
+identity lookup is scoped to that member and organization and reads no personal token. A missing
+identity, missing provider specifics, or explicitly revoked connection returns `LinearAccountRequired`.
+An expired personal token alone does not invalidate this stored identity: the search still uses
+workspace credentials. Before an Assigned search, a bounded `users(first: 1, filter: { id: { eq } })`
+lookup checks that identity through the workspace credential and verifies the returned organization.
+Only a successful, correctly scoped lookup without that user returns `LinearAccountWorkspaceMismatch`.
+Provider failures remain their own errors, not false account mismatches. This filter does not
+establish a new personal-access or shared-chat policy.
+Active includes triage, unstarted, and started states. Exact identifiers and recent issues obey
+the selected filter too. Every data response checks the returned organization, even for empty results.
+A null-data exact lookup returns no matches only when all GraphQL errors identify the issue root
+as `ENTITY_NOT_FOUND`; mixed, unknown, authentication, and permission failures remain errors. It does
+not use Meilisearch or personal credentials, and it does not accept a caller-selected member,
+workspace, assignee, or GraphQL document.
+
+The backend owns `external_reference_request_completed` telemetry at the terminal RPC operation
+boundary. Its closed fields record provider, operation, optional search filter, outcome, failure
+category, duration in milliseconds, and result count. Existing authenticated identity metadata is
+retained; queries, issue identifiers, URLs, titles, descriptions, credentials, and raw errors are
+not included. Analytics delivery failure cannot change the original request result. Browser-cache
+hits do not emit another backend request event.
+
 ### Linear webhook payloads
 
 `schema/linear` is the one namespaced export in that barrel (`export * as Linear from "./linear"`),
@@ -678,7 +744,14 @@ retained for refreshing legacy app-flavoured rows; only those rows carry refresh
 selection falls out of `refreshToken` presence), `GITHUB_APP_SLUG`,
 `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, plus `COMPOSIO_GITHUB_AUTH_CONFIG_ID` and
 `COMPOSIO_LINEAR_AUTH_CONFIG_ID` for the two custom bearer-token auth configs. The redirect URI is
-derived from `backendUrl`, so it follows the dev stack without extra configuration. Like every other
+derived from `backendUrl` outside managed HTTPS dev stacks. In a matching managed dev stack,
+`redirectUriFor` uses the dashboard origin plus `/__api/integrations/{provider}/callback` for both
+authorization and code exchange. The dashboard proxy removes cookie domains, making login cookies
+host-only; a callback on the separate API host cannot receive them. Register the exact dashboard
+proxy callback in the development OAuth app, and restart the connection flow after changing it.
+Production, staging, and plain localhost callbacks retain their existing backend URLs. Existing
+integration outcome analytics remain the owner; callback routing adds no separate event.
+Like every other
 runtime secret in this repo these live in Infisical and are deliberately absent from `turbo.json`,
 whose env lists cover build- and cache-affecting variables only.
 

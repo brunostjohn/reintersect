@@ -1,11 +1,13 @@
 import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
+  LinearIssues,
   readWorkspaceIntegration,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
 import { Array, Effect, Option } from "effect";
+import { observeExternalReferenceRequest } from "#analytics/externalReferences";
 import { IntegrationError, IntegrationNotConfiguredCause } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { IntegrationsRPC } from "#rpc";
@@ -19,6 +21,34 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
     const workspaceIntegrations = yield* WorkspaceIntegrations;
 
     return {
+      SearchLinearIssues: Effect.fn("integrations.searchLinearIssues")(function* ({
+        query,
+        filter,
+        cursor,
+      }) {
+        const { org, member } = yield* CurrentPaid;
+        const linearIssues = yield* LinearIssues;
+
+        return yield* observeExternalReferenceRequest(
+          linearIssues.search({ orgId: org.id, query, filter, cursor, memberId: member.id }),
+          {
+            operation: "search",
+            searchFilter: filter,
+            resultCount: (result) => result.issues.length,
+          },
+        );
+      }),
+      ResolveExternalReference: Effect.fn("integrations.resolveExternalReference")(function* ({
+        target,
+      }) {
+        const { org } = yield* CurrentPaid;
+        const linearIssues = yield* LinearIssues;
+
+        return yield* observeExternalReferenceRequest(
+          linearIssues.resolve({ orgId: org.id, target }),
+          { operation: "resolve", resultCount: () => 1 },
+        );
+      }),
       BeginWorkspaceIntegration: Effect.fn("integrations.beginWorkspaceIntegration")(function* ({
         provider,
         returnTo,

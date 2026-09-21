@@ -23,6 +23,13 @@ import {
   AgentEnvironmentVariableStoreError,
   CompletedOauthSchema,
   DeviceAuthProgressSchema,
+  ExternalReferenceDetails,
+  ExternalReferenceError,
+  ExternalReferenceTarget,
+  LinearIssueSearchCursor,
+  LinearIssueSearchFilter,
+  LinearIssueSearchQuery,
+  LinearIssueSearchResults,
   ModelDetails,
   ModelProviderSchema,
   NotificationStreamEventSchema,
@@ -498,6 +505,20 @@ export class AgentsRPC extends RpcGroup.make(
 ).middleware(PaidRpcMiddleware) {}
 
 export class IntegrationsRPC extends RpcGroup.make(
+  Rpc.make("SearchLinearIssues", {
+    payload: Schema.Struct({
+      query: LinearIssueSearchQuery,
+      filter: LinearIssueSearchFilter,
+      cursor: Schema.optional(LinearIssueSearchCursor),
+    }),
+    success: LinearIssueSearchResults,
+    error: ExternalReferenceError,
+  }),
+  Rpc.make("ResolveExternalReference", {
+    payload: Schema.Struct({ target: ExternalReferenceTarget }),
+    success: ExternalReferenceDetails,
+    error: ExternalReferenceError,
+  }),
   Rpc.make("BeginWorkspaceIntegration", {
     payload: BeginIntegrationPayloadSchema,
     success: BegunIntegrationSchema,
