@@ -1,6 +1,6 @@
 import { isElementNode } from "./dom";
 
-const MENTION_SELECTOR = '[data-type="mention"]';
+const MENTION_SELECTOR = '[data-type="mention"], [data-type="externalReference"]';
 const TEXT_BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, blockquote, pre, li";
 
 interface SelectTripleClickedBlockOptions {

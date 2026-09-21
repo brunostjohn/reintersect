@@ -2,6 +2,7 @@ import type { ClipboardPayload } from "#svelte/clipboard.ts";
 // Import the isomorphic barrel, not a deep path: tsdown bundles dist/isomorphic
 // into a single index.js, so deep imports don't exist in the published dist.
 import {
+  externalReferenceText,
   REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
   REI_CLIPBOARD_ORIGIN_VALUE,
 } from "@reintersect/tiptap/isomorphic";
@@ -55,6 +56,34 @@ const BLOCK_ELEMENTS = new Set([
   "SUMMARY",
   "UL",
 ]);
+
+const canonicalizeExternalReferences = (root: HTMLElement) => {
+  const references = Array.from(
+    root.querySelectorAll<HTMLElement>('[data-type="externalReference"]'),
+  );
+
+  for (const reference of references) {
+    const canonical = root.ownerDocument.createElement("span");
+    for (const attribute of [
+      "data-type",
+      "data-provider",
+      "data-identifier",
+      "data-url",
+      "data-title",
+    ]) {
+      const value = reference.getAttribute(attribute);
+      if (value !== null) canonical.setAttribute(attribute, value);
+    }
+    canonical.textContent = externalReferenceText({
+      provider: reference.getAttribute("data-provider"),
+      identifier: reference.getAttribute("data-identifier"),
+      url: reference.getAttribute("data-url"),
+      title: reference.getAttribute("data-title"),
+    });
+    reference.replaceWith(canonical);
+  }
+  return references.length > 0;
+};
 
 const canonicalizeMentions = (root: HTMLElement): boolean => {
   const mentions = Array.from(root.querySelectorAll<HTMLElement>('[data-type="mention"]'));
@@ -178,6 +207,7 @@ export const buildClipboardPayload = ({
   // markup emitted by the editor extension so partial selections cannot leak UI
   // chrome or paste as an image plus unstructured text.
   const hasMentions = canonicalizeMentions(root);
+  const hasReferences = canonicalizeExternalReferences(root);
 
   // cloneContents ignores user-select/pointer-events, so interactive-node UI
   // chrome must be scrubbed explicitly: buttons, aria-hidden decorations, and
@@ -191,7 +221,10 @@ export const buildClipboardPayload = ({
 
   return {
     html: root.outerHTML,
-    text: hasMentions ? serializeCanonicalText(root) : plainText || (root.textContent ?? ""),
+    text:
+      hasMentions || hasReferences
+        ? serializeCanonicalText(root)
+        : plainText || (root.textContent ?? ""),
   };
 };
 

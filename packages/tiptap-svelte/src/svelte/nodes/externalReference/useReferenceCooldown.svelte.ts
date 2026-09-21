@@ -1,0 +1,40 @@
+import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+import { useInterval, watch } from "runed";
+
+export const useReferenceCooldown = (getError: () => unknown) => {
+  const rateLimit = $derived.by(() => {
+    const error = getError();
+    return Schema.is(ExternalReferenceRateLimited)(error) ? error : undefined;
+  });
+  let now = $state(Date.now());
+  const seconds = $derived(Math.max(0, Math.ceil(((rateLimit?.retryAt ?? now) - now) / 1000)));
+  const interval = useInterval(1000, {
+    immediate: false,
+    callback: () => {
+      now = Date.now();
+      if (!rateLimit || rateLimit.retryAt <= now) interval.pause();
+    },
+  });
+
+  watch(
+    () => rateLimit?.retryAt,
+    (retryAt) => {
+      now = Date.now();
+      if (retryAt !== undefined && retryAt > now) interval.resume();
+      else interval.pause();
+    },
+  );
+
+  return {
+    get active() {
+      return seconds > 0;
+    },
+    get message() {
+      if (!rateLimit) return undefined;
+      if (seconds === 0) return "You can try again now.";
+
+      return `Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+    },
+  };
+};

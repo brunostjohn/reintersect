@@ -152,6 +152,7 @@ img.ProseMirror-separator {
 
 .tiptapEditor span[data-node-view-wrapper] {
   display: inline-block;
+  max-width: 100%;
 }
 
 .tiptapEditor.compactProse {

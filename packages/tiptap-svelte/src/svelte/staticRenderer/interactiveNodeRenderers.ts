@@ -2,6 +2,7 @@ import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import type { Node } from "@tiptap/pm/model";
 import { createRender } from "@humanspeak/svelte-render";
 import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
@@ -21,6 +22,9 @@ export const interactiveNodeRenderers: Record<
   string,
   (options: NodeOptions) => ComponentRenderConfig
 > = {
+  externalReference: createNodeViewRenderer(({ node }) =>
+    createRender(ExternalReferenceNode, { ...node.attrs }),
+  ),
   image: createNodeViewRenderer(({ node }) => createRender(ImageNode, { ...node.attrs })),
   codeBlock: createNodeViewRenderer(({ node }) =>
     createRender(InteractiveCodeBlock, {

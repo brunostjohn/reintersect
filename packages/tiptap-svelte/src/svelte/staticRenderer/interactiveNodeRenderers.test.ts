@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Schema } from "@tiptap/pm/model";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 
@@ -12,6 +13,9 @@ vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default:
 vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/mention/MentionNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
+  default: vi.fn(),
+}));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");
@@ -22,6 +26,17 @@ const schema = new Schema({
     paragraph: { content: "inline*", group: "block" },
     text: { group: "inline" },
     mention: { atom: true, group: "inline", inline: true },
+    externalReference: {
+      atom: true,
+      group: "inline",
+      inline: true,
+      attrs: {
+        provider: { default: "linear" },
+        identifier: { default: "REI-123" },
+        url: { default: "https://linear.app/reintersect/issue/REI-123" },
+        title: { default: "Example issue" },
+      },
+    },
     image: { atom: true, group: "block" },
     file: { atom: true, group: "block" },
     codeBlock: {
@@ -45,6 +60,7 @@ afterEach(async () => {
 describe("interactiveNodeRenderers", () => {
   it.each([
     ["mention", "span"],
+    ["externalReference", "span"],
     ["image", "div"],
     ["file", "div"],
     ["codeBlock", "div"],
@@ -56,6 +72,16 @@ describe("interactiveNodeRenderers", () => {
     expect(config.component).toBe(StaticNodeViewWrapper);
     expect(config.props).toEqual({ as });
     expect(config.children).toHaveLength(1);
+  });
+
+  it("passes reference attributes to the external-reference component", () => {
+    const node = schema.node("externalReference");
+    const config = interactiveNodeRenderers.externalReference({ node });
+
+    expect(config.children[0]).toMatchObject({
+      component: ExternalReferenceNode,
+      props: node.attrs,
+    });
   });
 
   it("passes the complete code-block text to the interactive renderer", () => {

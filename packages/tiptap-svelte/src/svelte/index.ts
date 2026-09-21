@@ -21,6 +21,7 @@ export {
 } from "@reintersect/tiptap/isomorphic";
 export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext.ts";
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+export * from "#svelte/nodes/externalReference/index.ts";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";

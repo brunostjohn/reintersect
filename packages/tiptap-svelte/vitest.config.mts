@@ -34,7 +34,7 @@ export default defineConfig({
         extends: true,
         test: {
           include: ["src/**/*.test.{ts,tsx}"],
-          server: { deps: { inline: ["photoswipe"] } },
+          server: { deps: { inline: ["photoswipe", "bits-ui"] } },
         },
       },
       ...(withStorybook

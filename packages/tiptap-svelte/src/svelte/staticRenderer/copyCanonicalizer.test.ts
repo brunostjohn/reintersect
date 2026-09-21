@@ -20,6 +20,23 @@ const rangeOverNodeContents = (node: Node) => {
 };
 
 describe("buildClipboardPayload", () => {
+  it("copies a partial issue selection as one canonical reference with its URL", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p><a data-type="externalReference" data-provider="linear" data-identifier="REI-123" data-url="https://linear.app/acme/issue/REI-123" data-title="Fix retries"><svg aria-hidden="true"></svg><span>REI-123 · Fix retries</span></a></p>';
+    const label = editor.querySelector("a > span")?.firstChild;
+    if (!label) throw new Error("reference label missing");
+    const range = document.createRange();
+    range.setStart(label, 2);
+    range.setEnd(label, 5);
+    const payload = buildClipboardPayload({ ranges: [range], container, plainText: "I-1" });
+
+    expect(payload?.text).toBe("REI-123 · Fix retries (https://linear.app/acme/issue/REI-123)");
+    expect(payload?.html).toContain('data-type="externalReference"');
+    expect(payload?.html).toContain('data-url="https://linear.app/acme/issue/REI-123"');
+    expect(payload?.html).not.toContain("<svg");
+    expect(payload?.html).not.toContain("<a");
+  });
   it("wraps a full selection in the origin marker without leaking wrapper divs", () => {
     const { container, editor } = setup();
     const payload = buildClipboardPayload({
