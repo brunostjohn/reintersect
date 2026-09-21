@@ -28,6 +28,13 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 | `src/types.ts` | Public mutation lifecycle, failure, reporter, and definition types. |
 | `src/zeroMutation.svelte.ts` | `createUseZeroMutation` — creates a TanStack-backed mutation hook with a host-local error notifier. The hook handles structured Zero results, optimistic or authoritative settlement, invocation context, and late server failure handling. |
 
+## Joined rows and intent preloads
+
+The sidebar search control warms `searches({ limit: 30 })` during intent. The search route owns
+the matching query when opened, including keyboard navigation without prior pointer intent.
+New Agent suggestions retain their separate ten-row history query while those suggestions are
+displayed or their existing New Agent link is being prefetched.
+
 ## Mutation lifecycle
 
 The dashboard binds `createUseZeroMutation` to its toast notifier and exports the result as

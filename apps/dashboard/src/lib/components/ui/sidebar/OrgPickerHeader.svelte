@@ -18,6 +18,7 @@
   import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useSearchPrefetchIntent } from "$lib/prefetches/useSearchPrefetchIntent.svelte";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, wrapApollo } from "$lib/utils";
 
@@ -67,6 +68,7 @@
   const sidebar = Sidebar.useSidebar();
   const isTabletOrBelow = new IsTabletOrBelow();
   const activeCircle = useActiveCircle();
+  const searchIntent = useSearchPrefetchIntent();
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -167,6 +169,7 @@
         class="aspect-square size-10 shrink-0 p-2"
         href="/search"
         onclick={closeMobileSidebar}
+        {@attach searchIntent.attach}
       >
         <Search class="size-4" />
         <span class="sr-only">Search</span>
@@ -191,6 +194,7 @@
         })}
         href="/search"
         onclick={closeMobileSidebar}
+        {@attach searchIntent.attach}
       >
         <Search class="size-4" />
         <span class="sr-only">Search</span>

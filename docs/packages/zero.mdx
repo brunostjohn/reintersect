@@ -263,6 +263,11 @@ completion state in the relational layer, so the dashboard treats every row as o
 Existing-conversation links use the shared agent intent hook; the app shell warms sidebar
 metadata and models without fanning out transcript queries.
 
+The sidebar's initial query fetches eleven conversations: ten displayed rows and one overflow
+row for the See more link. Its preload uses the same helper and limit. An active conversation
+outside the displayed ten uses a separate singular query; the full conversation list keeps its
+own paginated query.
+
 `AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 30. Destination loading and transcript prefetching
 both use `getInitialAgentConversationEventPageQuery`, preserving the exact query identity.
 The same page-size constant also controls subsequent transcript pages. The virtual list limits

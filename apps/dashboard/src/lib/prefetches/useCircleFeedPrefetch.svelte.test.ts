@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { useZeroQuery } from "$lib/components/zero";
 import { useCircleFeedPrefetch } from "./useCircleFeedPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
@@ -26,12 +27,12 @@ vi.mock("@reintersect/zero-svelte", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: (getQuery: () => unknown) => ({
+  useZeroQuery: vi.fn((getQuery: () => unknown) => ({
     get current() {
       getQuery();
       return mocks.nextMemberRow;
     },
-  }),
+  })),
 }));
 
 vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
@@ -55,11 +56,9 @@ test("warms membership before the target circle row resolves", () => {
     ttl: "1m",
   });
 
-  expect(mocks.prefetchOptions[0]?.()).toEqual({
-    queries: { kind: "meMember", teamSlug: "all-hands" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[1]?.()).toEqual({ queries: undefined, ttl: "1m" });
+  expect(mocks.prefetchOptions[0]?.()).toEqual({ queries: undefined, ttl: "1m" });
+  expect(mocks.memberQuery).toHaveBeenCalledWith({ teamSlug: "all-hands" });
+  expect(useZeroQuery).toHaveBeenCalledWith(expect.any(Function), { ttl: "1m" });
 });
 
 test.each([15, 25])(
@@ -76,7 +75,7 @@ test.each([15, 25])(
       ttl: "1m",
     });
 
-    const feedPrefetch = mocks.prefetchOptions[1]?.();
+    const feedPrefetch = mocks.prefetchOptions[0]?.();
 
     expect(mocks.prefetchBaseline).toHaveBeenCalledWith({
       circleSlug: "all-hands",

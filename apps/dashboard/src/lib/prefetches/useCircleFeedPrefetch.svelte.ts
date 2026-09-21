@@ -26,14 +26,6 @@ export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchO
     { ttl },
   );
 
-  const _memberPrefetch = usePrefetch(() => {
-    const target = getTarget();
-    return {
-      queries: target ? queries.circles.meMember({ teamSlug: target.circleSlug }) : undefined,
-      ttl,
-    };
-  });
-
   const teamId = $derived.by(() => {
     const target = getTarget();
     return memberQuery.current?.teamId === target?.teamId ? target?.teamId : undefined;

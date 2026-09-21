@@ -1,0 +1,76 @@
+<script lang="ts">
+  import { Sidebar } from "@reintersect/ui";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { setContext } from "svelte";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
+  import OrgPickerHeader from "./OrgPickerHeader.svelte";
+
+  interface Props {
+    state?: "populated" | "loading" | "error" | "empty";
+  }
+
+  const props: Props = $props();
+  const state = $derived(props.state ?? "populated");
+  const SESSION = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
+  const queryClient = new QueryClient();
+
+  const organization = {
+    id: SESSION.orgId,
+    name: "Acme workspace",
+    logo: null,
+  };
+  const organizations = [
+    {
+      ...organization,
+      members: { createdAt: 2, notifications: [] },
+    },
+    {
+      id: "org-other",
+      name: "Other workspace",
+      logo: null,
+      members: { createdAt: 1, notifications: [{}] },
+    },
+  ];
+
+  setActiveCircleContext();
+
+  const stateDetails = () => {
+    if (state === "loading") return { type: "unknown" as const };
+    if (state === "error") return { type: "error" as const, error: { message: "Unavailable" } };
+
+    return { type: "complete" as const };
+  };
+
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: SESSION,
+    current: {
+      preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }),
+    },
+    destroyView: () => undefined,
+    // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize boundary
+    materialize: (
+      _query: unknown,
+      _refetch: () => void,
+      _options: unknown,
+      _args: unknown,
+      queryName: string | undefined,
+    ) => ({
+      get current() {
+        if (state === "loading" || state === "error") return undefined;
+        if (state === "empty") return queryName === "orgs.current" ? undefined : [];
+        return queryName === "orgs.current" ? organization : organizations;
+      },
+      details: stateDetails(),
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+</script>
+
+<QueryClientProvider client={queryClient}>
+  <Sidebar.Provider class="min-h-72 w-72 bg-background text-foreground">
+    <OrgPickerHeader />
+  </Sidebar.Provider>
+</QueryClientProvider>

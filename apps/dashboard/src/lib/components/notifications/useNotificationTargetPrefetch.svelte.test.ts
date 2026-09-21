@@ -98,6 +98,13 @@ vi.mock("$lib/stores/circleFeedPageSize", () => ({
   useCircleFeedPageSize: () => 25,
 }));
 
+const activePrefetches = () =>
+  new Set(
+    mocks.prefetchOptions
+      .map((getOptions) => getOptions())
+      .filter(({ queries }) => queries !== undefined),
+  );
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
@@ -115,20 +122,14 @@ test("prefetches post details before the reply target's team is known", () => {
     flushSync();
   });
 
-  expect(mocks.prefetchOptions).toHaveLength(17);
   expect(mocks.materializeOptions).toHaveBeenCalledTimes(4);
   expect(mocks.materializeOptions.mock.calls.every(([options]) => options.ttl === "1m")).toBe(true);
-  expect(mocks.prefetchOptions[0]?.()).toEqual({
-    queries: { kind: "post", postId: "post-1" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[1]?.()).toEqual({
-    queries: { kind: "watermark", postId: "post-1" },
-    ttl: "1m",
-  });
-  for (const slot of mocks.prefetchOptions.slice(2)) {
-    expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
-  }
+  expect(activePrefetches()).toEqual(
+    new Set([
+      { queries: { kind: "post", postId: "post-1" }, ttl: "1m" },
+      { queries: { kind: "watermark", postId: "post-1" }, ttl: "1m" },
+    ]),
+  );
 
   dispose();
 });
@@ -251,23 +252,20 @@ test("prefetches the circle and its feed for circle targets", () => {
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[10]?.()).toEqual({
-    queries: { kind: "thisCircle", circleSlug: "all-hands" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[11]?.()).toEqual({
-    queries: { kind: "meMember", teamSlug: "all-hands" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[12]?.()).toEqual({
-    queries: {
-      afterActivityId: "activity-entry",
-      kind: "circleFeed",
-      limit: 25,
-      teamId: "team-9",
-    },
-    ttl: "1m",
-  });
+  expect(activePrefetches()).toEqual(
+    new Set([
+      { queries: { kind: "thisCircle", circleSlug: "all-hands" }, ttl: "1m" },
+      {
+        queries: {
+          afterActivityId: "activity-entry",
+          kind: "circleFeed",
+          limit: 25,
+          teamId: "team-9",
+        },
+        ttl: "1m",
+      },
+    ]),
+  );
 
   dispose();
 });
@@ -278,21 +276,19 @@ test("prefetches the conversation, first events page, and queue for agent target
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[13]?.()).toEqual({
-    queries: { kind: "agentConversation", id: "conversation-6" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[14]?.()).toEqual({
-    queries: { kind: "agentEvents", conversationId: "conversation-6" },
-    ttl: "1m",
-  });
-  expect(mocks.prefetchOptions[15]?.()).toEqual({
-    queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" },
-    ttl: "1m",
-  });
-  for (const slot of mocks.prefetchOptions.slice(0, 12)) {
-    expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
-  }
+  expect(activePrefetches()).toEqual(
+    new Set([
+      { queries: { kind: "agentConversation", id: "conversation-6" }, ttl: "1m" },
+      {
+        queries: { kind: "agentEvents", conversationId: "conversation-6" },
+        ttl: "1m",
+      },
+      {
+        queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" },
+        ttl: "1m",
+      },
+    ]),
+  );
 
   dispose();
 });
