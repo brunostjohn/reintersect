@@ -25,7 +25,11 @@
   <ul class="flex w-full flex-col gap-1" aria-label="Circle members">
     {#if meMemberQuery.current}
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
-        <AvatarWrapper memberId={meMemberQuery.current.id} class="size-6" />
+        <AvatarWrapper
+          memberId={meMemberQuery.current.id}
+          user={meMemberQuery.current.user ?? null}
+          class="size-6"
+        />
         <p class="min-w-0 truncate text-sm">
           {userDisplayName(meMemberQuery.current.user)}
         </p>
@@ -33,7 +37,11 @@
     {/if}
     {#each members ?? [] as member (member.id)}
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
-        <AvatarWrapper memberId={member.memberId} class="size-6" />
+        <AvatarWrapper
+          memberId={member.memberId}
+          user={member.member?.user ?? null}
+          class="size-6"
+        />
         <p class="min-w-0 truncate text-sm">
           {userDisplayName(member.member?.user)}
         </p>

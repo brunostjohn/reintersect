@@ -173,7 +173,7 @@
           {/if}
           {#each actors as actor (actor.userId ?? actor.memberId ?? actor.id)}
             <div class="flex items-center gap-2">
-              <AvatarWrapper memberId={actor.memberId} class="size-4" />
+              <AvatarWrapper memberId={actor.memberId} user={actor.user ?? null} class="size-4" />
               <p class="text-sm">
                 {profileName(actor)}
               </p>

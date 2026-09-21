@@ -60,6 +60,7 @@ class MembersTableController {
       memberId: member.id,
       memberRole: teamMember.role,
       subtitle: member.subtitle,
+      user,
     } satisfies MemberDrawerDetails;
   });
 

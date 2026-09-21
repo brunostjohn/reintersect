@@ -20,6 +20,7 @@ export const membersTableColumns = (
         firstName: row?.original?.member?.user?.firstName ?? "",
         lastName: row?.original?.member?.user?.lastName ?? "",
         id: row.original?.member?.id ?? "",
+        user: row.original?.member?.user ?? null,
       }),
   },
   {

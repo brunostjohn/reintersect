@@ -3,20 +3,28 @@
   import { AvatarWrapper } from "$lib/components";
   import { useAuthContext } from "$lib/components/authGuard/context";
 
+  interface User {
+    firstName?: string | null;
+    image?: string | null;
+    lastName?: string | null;
+    name?: string | null;
+  }
+
   interface Props {
     firstName: string;
     lastName: string;
     id: string;
+    user: User | null;
   }
 
-  const { firstName, lastName, id }: Props = $props();
+  const { firstName, lastName, id, user }: Props = $props();
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
 </script>
 
 <div class="flex items-center gap-2">
-  <AvatarWrapper memberId={id} class="size-6" />
+  <AvatarWrapper memberId={id} user={user ?? null} class="size-6" />
   <p class="text-sm font-medium">
     {#if !isMe}
       {profileName({ firstName, lastName })}

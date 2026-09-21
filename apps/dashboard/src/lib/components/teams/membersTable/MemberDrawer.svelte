@@ -33,7 +33,11 @@
   >
     <Drawer.Header class="shrink-0 px-5 pb-0 pt-6 text-left">
       <div class="flex items-center gap-4 pr-6">
-        <AvatarWrapper memberId={member.memberId} class="size-16 shrink-0" />
+        <AvatarWrapper
+          memberId={member.memberId}
+          user={member.user ?? null}
+          class="size-16 shrink-0"
+        />
         <div class="min-w-0">
           <Drawer.Title class="truncate text-xl font-semibold">
             {profileName(member)}

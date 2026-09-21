@@ -35,7 +35,11 @@
     class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
   >
     <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
-      <AvatarWrapper memberId={item.selectedPost.authorId} class="size-4" />
+      <AvatarWrapper
+        memberId={item.selectedPost.authorId}
+        user={item.selectedPost.author?.user ?? null}
+        class="size-4"
+      />
       <p>
         {item.selectedPost?.author?.user?.firstName}
         in {item.selectedPost?.team?.emoji}

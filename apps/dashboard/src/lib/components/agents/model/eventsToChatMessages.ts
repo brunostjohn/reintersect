@@ -1,4 +1,5 @@
 import type { AgentMessageFeedbackRating } from "@reintersect/effect/schema";
+import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
 
 export interface MessageFeedback {
   id: string;
@@ -11,11 +12,7 @@ export interface MessageReaction {
   emoji: string;
   member?: {
     id: string;
-    user?: {
-      id: string;
-      firstName?: string | null;
-      lastName?: string | null;
-    };
+    user?: ReactionActorUser | null;
   };
 }
 

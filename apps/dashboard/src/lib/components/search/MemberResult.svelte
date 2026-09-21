@@ -41,7 +41,11 @@
   </div>
   <ChevronRight class="size-4 text-muted-foreground" />
   <div class="flex items-center gap-1">
-    <AvatarWrapper memberId={item.selectedMember!.id} class="size-5" />
+    <AvatarWrapper
+      memberId={item.selectedMember!.id}
+      user={item.selectedMember?.user ?? null}
+      class="size-5"
+    />
     <p>{userDisplayName(item.selectedMember?.user)}</p>
   </div>
 </Command.Item>
