@@ -56,9 +56,12 @@
 
 {#if redirectChecked}
   <div
-    class="flex min-h-svh flex-col items-center justify-center gap-6 bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none p-6 md:p-10"
+    class="flex h-svh shrink-0 flex-col items-center overflow-y-auto bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none p-6 md:p-10"
   >
-    <div class="w-full" class:max-w-sm={!(page.url.pathname === "/auth/no-subscription")}>
+    <div
+      class="my-auto w-full shrink-0"
+      class:max-w-sm={!(page.url.pathname === "/auth/no-subscription")}
+    >
       {@render children()}
     </div>
   </div>

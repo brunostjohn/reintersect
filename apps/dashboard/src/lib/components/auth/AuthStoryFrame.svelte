@@ -48,10 +48,10 @@
 </script>
 
 <div
-  class="flex min-h-svh flex-col bg-background px-6 py-10 text-foreground"
+  class="flex h-svh shrink-0 flex-col overflow-y-auto bg-background px-6 py-10 text-foreground"
   class:auth-story-glass={glass}
 >
-  <div class="mx-auto my-auto w-full max-w-sm">
+  <div class="mx-auto my-auto w-full max-w-sm shrink-0">
     <QueryClientProvider client={queryClient}> {@render children()} </QueryClientProvider>
   </div>
 </div>

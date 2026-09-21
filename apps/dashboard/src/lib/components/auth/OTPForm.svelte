@@ -6,6 +6,7 @@
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { onMount } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { toast } from "svelte-sonner";
   import { superForm } from "sveltekit-superforms";
   import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
@@ -33,6 +34,7 @@
 
   const queryClient = useQueryClient();
   const authQuery = createAuthQuery();
+  const canAutoFocus = new MediaQuery("(hover: hover) and (pointer: fine)", false);
 
   let hasInvalidOTP = $state(false);
 
@@ -68,28 +70,16 @@
 
   const { form: formData, enhance, delayed, submit } = form;
 
-  let otpRoot: HTMLElement | null = null;
-
-  const configureOTPInputs = (root: HTMLElement) => {
-    for (const input of root.querySelectorAll<HTMLInputElement>("input")) {
-      input.setAttribute("autocomplete", "one-time-code");
-      input.setAttribute("data-1p-ignore", "true");
-      input.setAttribute("data-bwignore", "true");
-      input.setAttribute("data-lpignore", "true");
-    }
-  };
+  let otpRoot = $state<HTMLElement | null>(null);
 
   const focusOTPInput = () => {
+    if (!canAutoFocus.current) return;
+
     otpRoot?.querySelector<HTMLInputElement>("input")?.focus();
   };
 
   const otpInputBehavior = (root: HTMLElement) => {
     otpRoot = root;
-
-    requestAnimationFrame(() => {
-      configureOTPInputs(root);
-      focusOTPInput();
-    });
 
     return {
       destroy() {
@@ -264,6 +254,10 @@
                 <Label for="otp-{id}" class="sr-only">One Time Passcode</Label>
                 <InputOTP.Root
                   {...props}
+                  autofocus={canAutoFocus.current}
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-lpignore="true"
                   maxlength={6}
                   pattern="^[0-9]*$"
                   class="w-full"
