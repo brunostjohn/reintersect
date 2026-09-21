@@ -1,3 +1,4 @@
+import { CIRCLE_FEED_MOBILE_PAGE_SIZE, CIRCLE_FEED_PAGE_SIZE } from "@reintersect/zero";
 import { describe, expect, test } from "vitest";
 import {
   LOOKAHEAD_FLOOR_PX,
@@ -25,6 +26,29 @@ const inputsFor = (surface: Surface, mean: number) => ({
 const measuredInputs = (surface: Surface) => inputsFor(surface, surface.measuredMean);
 
 describe("lookaheadPx", () => {
+  test.each([
+    { pageSize: CIRCLE_FEED_MOBILE_PAGE_SIZE, viewportHeight: 844 },
+    { pageSize: CIRCLE_FEED_PAGE_SIZE, viewportHeight: 900 },
+  ])(
+    "keeps a $pageSize-row circle page ahead of the paging threshold",
+    ({ pageSize, viewportHeight }) => {
+      const pageEstimatePx = pageSize * 340;
+
+      for (const mean of [144, 340, 640, 1200]) {
+        for (const chasing of [false, true]) {
+          expect(
+            lookaheadPx({
+              viewportHeight,
+              pageContentPx: pageSize * mean,
+              pageEstimatePx,
+              chasing,
+            }),
+          ).toBeLessThan(pageEstimatePx);
+        }
+      }
+    },
+  );
+
   test("never asks for more runway than a landed page buys back", () => {
     for (const surface of SURFACES) {
       for (const mean of [4, 16, 48, 72, 96, 144, 208, 352, 640, 1200]) {

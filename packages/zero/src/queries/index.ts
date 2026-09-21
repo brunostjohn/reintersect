@@ -43,7 +43,8 @@ export const queries = defineQueries({
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 50;
-export const CIRCLE_FEED_PAGE_SIZE = 50;
+export const CIRCLE_FEED_PAGE_SIZE = 25;
+export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
 export const NOTIFICATIONS_PAGE_SIZE = 100;
@@ -174,6 +175,7 @@ export const getInitialConversationEventPageQuery = (options: {
 
 interface InitialCircleFeedQueryOptions {
   afterActivityId?: string;
+  limit: number;
   teamId: string;
 }
 
@@ -182,7 +184,6 @@ export const getInitialCircleFeedQuery = (options: InitialCircleFeedQueryOptions
     ...options,
     sort: "activity",
     dir: "backward",
-    limit: CIRCLE_FEED_PAGE_SIZE,
     start: null,
   });
 

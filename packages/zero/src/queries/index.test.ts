@@ -1,29 +1,46 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+  CIRCLE_FEED_MOBILE_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
   getAgentConversationEventPageQuery,
+  getCircleFeedPageQuery,
   getConversationEventPageQuery,
   getInitialAgentConversationEventPageQuery,
   getInitialCircleFeedQuery,
 } from "#queries/index";
 
 describe("getInitialCircleFeedQuery", () => {
-  it("includes the activity baseline in the canonical first-page arguments", () => {
-    expect(
-      getInitialCircleFeedQuery({
+  it.each([CIRCLE_FEED_MOBILE_PAGE_SIZE, CIRCLE_FEED_PAGE_SIZE])(
+    "matches the mounted feed query with a %i-row page and activity baseline",
+    (limit) => {
+      const prefetch = getInitialCircleFeedQuery({
         afterActivityId: "activity-1",
+        limit,
         teamId: "team-1",
-      }).args,
-    ).toEqual({
-      afterActivityId: "activity-1",
-      dir: "backward",
-      limit: CIRCLE_FEED_PAGE_SIZE,
-      sort: "activity",
-      start: null,
-      teamId: "team-1",
-    });
-  });
+      });
+      expect(prefetch.args).toEqual({
+        afterActivityId: "activity-1",
+        dir: "backward",
+        limit,
+        sort: "activity",
+        start: null,
+        teamId: "team-1",
+      });
+      expect(JSON.stringify(prefetch.args)).toBe(
+        JSON.stringify(
+          getCircleFeedPageQuery({
+            teamId: "team-1",
+            sort: "activity",
+            afterActivityId: "activity-1",
+            limit,
+            start: null,
+            dir: "backward",
+          }).args,
+        ),
+      );
+    },
+  );
 });
 
 describe("conversation navigation query identity", () => {

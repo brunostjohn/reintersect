@@ -94,6 +94,10 @@ vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
   useCircleActivityVisitContext: () => ({ prefetchBaseline: mocks.prefetchBaseline }),
 }));
 
+vi.mock("$lib/stores/circleFeedPageSize", () => ({
+  useCircleFeedPageSize: () => 25,
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
@@ -259,6 +263,7 @@ test("prefetches the circle and its feed for circle targets", () => {
     queries: {
       afterActivityId: "activity-entry",
       kind: "circleFeed",
+      limit: 25,
       teamId: "team-9",
     },
     ttl: "1m",

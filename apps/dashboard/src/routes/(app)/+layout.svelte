@@ -34,6 +34,7 @@
   import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
+  import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
   import { setIdleContext } from "$lib/stores/idle.svelte";
   import ErrorBoundary from "./ErrorBoundary.svelte";
 
@@ -65,6 +66,7 @@
 
   const appShell = setAppShellContext();
   const circleActivityVisit = provideCircleActivityVisit();
+  provideCircleFeedPageSize();
   setNotificationReadContext();
   setIdleContext();
   setRealtimeActivityContext();

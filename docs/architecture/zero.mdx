@@ -250,10 +250,13 @@ Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current d
 ```ts
 import { getInitialCircleFeedQuery, queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
+import { useCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
+
+const pageSize = useCircleFeedPageSize();
 
 // Uses the 10m default TTL — rows stay warm after this component unmounts.
 usePrefetch(() => ({
-  queries: getInitialCircleFeedQuery({ teamId }),
+  queries: getInitialCircleFeedQuery({ teamId, limit: pageSize }),
 }));
 
 // Override the TTL when a query needs a different lifetime.

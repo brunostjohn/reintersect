@@ -3,7 +3,7 @@
   import type { PageProps } from "./$types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { NotificationKeys } from "@reintersect/effect/schema";
-  import { CIRCLE_FEED_PAGE_SIZE, getCircleFeedPageQuery, queries } from "@reintersect/zero";
+  import { getCircleFeedPageQuery, queries } from "@reintersect/zero";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
@@ -29,6 +29,7 @@
     useTitle,
   } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
 
   type FeedEvent = NonNullable<QueryResultType<typeof queries.events.circleFeed>>[number];
 
@@ -40,6 +41,7 @@
   const { data }: PageProps = $props();
 
   const appShell = useAppShellContext();
+  const pageSize = useCircleFeedPageSize();
   const permalink = usePermalinkHash(() => "conversation");
   const sort = "activity" as const;
 
@@ -140,7 +142,7 @@
     {getRowKey}
     {shouldHoldLiveRow}
     {mergeHeldLiveRow}
-    pageSize={CIRCLE_FEED_PAGE_SIZE}
+    {pageSize}
     itemSize={340}
     class="py-2"
   >

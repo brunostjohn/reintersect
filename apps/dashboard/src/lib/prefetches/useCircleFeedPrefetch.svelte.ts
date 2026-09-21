@@ -3,6 +3,7 @@ import { getInitialCircleFeedQuery, queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
+import { useCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
 
 interface CircleFeedPrefetchTarget {
   circleSlug: string;
@@ -16,6 +17,7 @@ interface UseCircleFeedPrefetchOptions {
 
 export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchOptions) => {
   const visit = useCircleActivityVisitContext();
+  const pageSize = useCircleFeedPageSize();
   const memberQuery = useZeroQuery(
     () => {
       const target = getTarget();
@@ -47,7 +49,11 @@ export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchO
       }) ?? undefined;
 
     return {
-      queries: getInitialCircleFeedQuery({ afterActivityId, teamId: target.teamId }),
+      queries: getInitialCircleFeedQuery({
+        afterActivityId,
+        limit: pageSize,
+        teamId: target.teamId,
+      }),
       ttl,
     };
   });

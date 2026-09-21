@@ -112,7 +112,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `mergeHeldLiveRow(current, incoming)` | no | Merges visible fields while a matching live change is pending. Preserve every field used by `toStartRow` so the loaded row keeps its current position until pending changes are applied. |
 | `listContextParams` | yes | Identity-compared. Must change whenever the query closure's captured arguments do, or the list will not reset on a filter change. |
 | `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
-| `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`. |
+| `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`, or its app-scoped selection of those constants. Circle feeds select 15 on phones and 25 otherwise once per app mount. Keep the size stable and identical to the initial preload limit. |
 | `listDir` | no | Sort order of the visible list, not a page direction. Default `"backward"` (newest first). |
 | `initialAnchor` | no | `"end"` starts at the bottom (DMs). |
 | `stationaryReader` | no | Keeps the reader's content stationary through size changes above the viewport: repays a compensation write the browser clamped because the sizer had not grown yet, compensates above-fold re-measures even while scrolling backward, and on iOS holds those deltas in content space (rows shift, not `scrollTop`) until the touch settles. Only end-anchored lists that mount never-measured rows above the reader need it; agent chat passes it. See [virtual-svelte](/packages/virtual-svelte#compensation-writes-that-outrun-the-sizer). |
