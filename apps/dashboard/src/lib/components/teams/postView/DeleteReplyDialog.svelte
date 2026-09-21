@@ -1,7 +1,8 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useRowSync, useZero } from "$lib/components/zero";
+  import { useRowSync, useZeroMutation } from "$lib/components/zero";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -12,29 +13,35 @@
 
   let { open = $bindable(), replyId, onDeleted }: Props = $props();
 
-  const z = useZero();
   const rowSync = useRowSync();
 
   // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
   rowSync?.refresh(replyId);
 
-  const handleDelete = async () => {
-    const { client } = z.mutate(
-      mutators.comment.delete({
-        id: replyId,
-      }),
-    );
+  const deleteReply = useZeroMutation(() => ({
+    mutator: mutators.comment.delete,
+    key: ({ id }) => id,
+    errorMessage: "Failed to delete reply",
+    onSuccess: () => {
+      onDeleted();
+      open = false;
+    },
+    onServerSettled: (outcome, { id }) => {
+      if (outcome.type !== "success") return;
 
-    await client;
+      editDrafts.cancel(commentEditKey(id));
+    },
+  }));
 
-    editDrafts.cancel(commentEditKey(replyId));
-    onDeleted();
-    open = false;
+  const handleDelete = () => {
+    if (deleteReply.isPendingFor(replyId)) return;
+
+    void deleteReply.mutate({ id: replyId });
   };
 </script>
 
 <AlertDialog.Root bind:open>
-  <AlertDialog.Content>
+  <AlertDialog.Content escapeKeydownBehavior={deleteReply.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
@@ -44,12 +51,19 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={deleteReply.isPending}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        disabled={deleteReply.isPending}
         onclick={handleDelete}
-        >Delete my reply</AlertDialog.Action
       >
+        {#if deleteReply.isPending}
+          <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
+          Deleting…
+        {:else}
+          Delete my reply
+        {/if}
+      </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>

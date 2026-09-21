@@ -1,9 +1,10 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useRowSync, useZero } from "$lib/components/zero";
+  import { useRowSync, useZeroMutation } from "$lib/components/zero";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -20,32 +21,37 @@
     redirectToCircleAfterDelete = false,
   }: Props = $props();
 
-  const z = useZero();
   const rowSync = useRowSync();
 
-  const handleDelete = async () => {
-    const { client } = z.mutate(
-      mutators.post.delete({
-        postId,
-        teamSlug,
-      }),
-    );
+  const deletePost = useZeroMutation(() => ({
+    mutator: mutators.post.delete,
+    key: (args) => args.postId,
+    errorMessage: "Failed to delete conversation",
+    onSuccess: async (args) => {
+      rowSync?.remove([args.postId]);
+      open = false;
 
-    await client;
+      if (redirectToCircleAfterDelete) {
+        await goto(resolve(`/circles/${args.teamSlug}`));
+      }
+    },
+    onServerSettled: (outcome, args) => {
+      if (outcome.type !== "success") return;
 
-    editDrafts.cancel(postTitleEditKey(postId));
-    editDrafts.cancel(postContentEditKey(postId));
-    rowSync?.remove([postId]);
-    open = false;
+      editDrafts.cancel(postTitleEditKey(args.postId));
+      editDrafts.cancel(postContentEditKey(args.postId));
+    },
+  }));
 
-    if (redirectToCircleAfterDelete) {
-      await goto(resolve(`/circles/${teamSlug}`));
-    }
+  const handleDelete = () => {
+    if (deletePost.isPendingFor(postId)) return;
+
+    void deletePost.mutate({ postId, teamSlug });
   };
 </script>
 
 <AlertDialog.Root bind:open>
-  <AlertDialog.Content>
+  <AlertDialog.Content escapeKeydownBehavior={deletePost.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
@@ -55,12 +61,19 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={deletePost.isPending}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class="bg-destructive text-foreground hover:bg-destructive/90"
+        disabled={deletePost.isPending}
         onclick={handleDelete}
-        >Delete conversation</AlertDialog.Action
       >
+        {#if deletePost.isPending}
+          <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
+          Deleting…
+        {:else}
+          Delete conversation
+        {/if}
+      </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
