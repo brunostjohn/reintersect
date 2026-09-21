@@ -148,9 +148,12 @@ Do not fan out global prefetches by iterating every circle, person, post, or oth
 turns one app-shell subscription into a number of independently hydrated queries proportional to
 the collection size.
 
-For navigable collections, mount the target's prefetch on user intent (`pointerenter` and
-`focusin`). Dashboard circle, person, and post targets use `usePrefetchIntent`: keep the prefetch
-mounted while hovered or focused, then release its handle when both end. Moving focus between
+For navigable collections, mount the target's prefetch on user intent (`pointerenter`,
+`focusin`, and primary touch `pointerdown`). Touch contact starts speculative loading before
+the eventual click without preventing scrolling or changing navigation. Dashboard circle,
+person, and post targets use `usePrefetchIntent`: keep the prefetch
+mounted while hovered, focused, or pressed by touch, then release its handle when all end.
+Touch release or cancellation clears pressed intent. Moving focus between
 children must not release it. These target prefetches explicitly use `INTENT_PREFETCH_TTL` (`"2m"`);
 notification targets retain their existing `"1m"` TTL. Agent conversation links use the same
 two-minute intent retention.
@@ -186,7 +189,7 @@ is authoritative; reconnects require server reconfirmation. Do not promise insta
 from cached rows alone or remove the virtual list's completeness guards to improve preloading.
 
 Wire each intent owner to one target with `{@attach prefetchIntent.attach}`. The attachment owns
-its listeners and clears hover/focus on removal, without replacing the target's event props.
+its listeners and clears hover, focus, and touch press on removal, without replacing the target's event props.
 Wrapper components must forward attachment props to their DOM element. Keep reactive route/query
 reads in the event callback, not attachment setup, so they do not recreate listeners mid-intent.
 

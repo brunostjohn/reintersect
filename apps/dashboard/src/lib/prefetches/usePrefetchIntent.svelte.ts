@@ -6,14 +6,26 @@ export const INTENT_PREFETCH_TTL = "2m" satisfies TTL;
 export const usePrefetchIntent = (onIntent?: () => void) => {
   let hovered = $state(false);
   let focused = $state(false);
+  let touching = $state(false);
 
   return {
     get active() {
-      return hovered || focused;
+      return hovered || focused || touching;
     },
     attach: (element: HTMLElement) => {
       const controller = new AbortController();
       const options = { signal: controller.signal };
+      on(
+        element,
+        "pointerdown",
+        (event) => {
+          if (event.pointerType !== "touch" || !event.isPrimary || event.button !== 0) return;
+
+          touching = true;
+          onIntent?.();
+        },
+        options,
+      );
       on(
         element,
         "pointerenter",
@@ -35,9 +47,20 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
       );
       on(
         element,
+        "pointerup",
+        (event) => {
+          if (event.pointerType !== "touch" || !event.isPrimary) return;
+
+          touching = false;
+        },
+        options,
+      );
+      on(
+        element,
         "pointercancel",
-        () => {
+        (event) => {
           hovered = false;
+          if (event.pointerType === "touch" && event.isPrimary) touching = false;
         },
         options,
       );
@@ -63,6 +86,7 @@ export const usePrefetchIntent = (onIntent?: () => void) => {
         controller.abort();
         hovered = false;
         focused = false;
+        touching = false;
       };
     },
   };

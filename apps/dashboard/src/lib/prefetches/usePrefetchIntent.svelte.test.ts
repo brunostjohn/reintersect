@@ -4,6 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import PrefetchIntentHarness from "./PrefetchIntentHarness.test.svelte";
 import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
 
+interface PointerOptions {
+  button?: number;
+  isPrimary?: boolean;
+  pointerType?: string;
+  target?: EventTarget;
+}
+
 const setup = async () => {
   const onIntent = vi.fn();
   const intent = usePrefetchIntent(onIntent);
@@ -16,10 +23,14 @@ const setup = async () => {
   const detach = intent.attach(row);
   await tick();
 
-  const pointer = (type: string, pointerType = "mouse") => {
-    const event = new Event(type);
+  const pointer = (type: string, options: PointerOptions = {}) => {
+    const { button = 0, isPrimary = true, pointerType = "mouse", target = row } = options;
+    const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, "pointerType", { value: pointerType });
-    row.dispatchEvent(event);
+    Object.defineProperty(event, "isPrimary", { value: isPrimary });
+    Object.defineProperty(event, "button", { value: button });
+    target.dispatchEvent(event);
+    return event;
   };
 
   return { action, detach, intent, link, onIntent, pointer, row };
@@ -66,12 +77,78 @@ test("focus exit preserves hover until the pointer also leaves", async () => {
 
 test("touch does not arm hover and pointer cancellation releases it", async () => {
   const { intent, onIntent, pointer } = await setup();
-  pointer("pointerenter", "touch");
+  pointer("pointerenter", { pointerType: "touch" });
   expect(intent.active).toBe(false);
   expect(onIntent).not.toHaveBeenCalled();
-  pointer("pointerenter", "pen");
+  pointer("pointerenter", { pointerType: "pen" });
   expect(intent.active).toBe(true);
-  pointer("pointercancel", "pen");
+  pointer("pointercancel", { pointerType: "pen" });
+  expect(intent.active).toBe(false);
+});
+
+test("primary touch pointerdown warms before click and releases on pointerup", async () => {
+  const { action, intent, onIntent, pointer } = await setup();
+
+  const down = pointer("pointerdown", {
+    button: 0,
+    isPrimary: true,
+    pointerType: "touch",
+    target: action,
+  });
+  expect(intent.active).toBe(true);
+  expect(onIntent).toHaveBeenCalledOnce();
+  expect(down.defaultPrevented).toBe(false);
+
+  pointer("pointerup", { isPrimary: true, pointerType: "touch", target: action });
+  expect(intent.active).toBe(false);
+  pointer("click", { target: action });
+  expect(onIntent).toHaveBeenCalledOnce();
+});
+
+test("secondary and non-primary touch pointers do not arm or release a primary intent", async () => {
+  const { action, intent, onIntent, pointer } = await setup();
+
+  pointer("pointerdown", {
+    button: 0,
+    isPrimary: false,
+    pointerType: "touch",
+    target: action,
+  });
+  pointer("pointerdown", { button: 1, isPrimary: true, pointerType: "touch", target: action });
+  expect(intent.active).toBe(false);
+  expect(onIntent).not.toHaveBeenCalled();
+
+  pointer("pointerdown", {
+    button: 0,
+    isPrimary: true,
+    pointerType: "touch",
+    target: action,
+  });
+  pointer("pointerup", { isPrimary: false, pointerType: "touch", target: action });
+  expect(intent.active).toBe(true);
+  expect(onIntent).toHaveBeenCalledOnce();
+
+  pointer("pointercancel", { isPrimary: true, pointerType: "touch", target: action });
+  expect(intent.active).toBe(false);
+});
+
+test("touch intent coexists with hover and focus and nested targets", async () => {
+  const { action, intent, link, pointer } = await setup();
+
+  pointer("pointerenter");
+  link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  pointer("pointerdown", {
+    button: 0,
+    isPrimary: true,
+    pointerType: "touch",
+    target: action,
+  });
+  pointer("pointerleave");
+  expect(intent.active).toBe(true);
+
+  pointer("pointerup", { isPrimary: true, pointerType: "touch", target: action });
+  expect(intent.active).toBe(true);
+  link.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
   expect(intent.active).toBe(false);
 });
 
@@ -91,12 +168,24 @@ test("detaching clears both intents and removes listeners before reattaching", a
   const { detach, intent, link, onIntent, pointer, row } = await setup();
   pointer("pointerenter");
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  pointer("pointerdown", {
+    button: 0,
+    isPrimary: true,
+    pointerType: "touch",
+    target: link,
+  });
   expect(intent.active).toBe(true);
 
   detach();
   expect(intent.active).toBe(false);
   onIntent.mockClear();
   pointer("pointerenter");
+  pointer("pointerdown", {
+    button: 0,
+    isPrimary: true,
+    pointerType: "touch",
+    target: link,
+  });
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   expect(intent.active).toBe(false);
   expect(onIntent).not.toHaveBeenCalled();
