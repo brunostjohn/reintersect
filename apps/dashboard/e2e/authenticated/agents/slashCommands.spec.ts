@@ -36,7 +36,7 @@ const runCompactCommand = async (page: Page, input: Locator) => {
 };
 
 test.describe("agent slash commands", () => {
-  test("offers the menu once there is history, dismisses cleanly, and still sends unmatched paths", async ({
+  test("offers Linear before history, adds conversation commands after history, and sends unmatched paths", async ({
     adminPage,
   }) => {
     const input = await openAgentComposer(adminPage);
@@ -44,7 +44,8 @@ test.describe("agent slash commands", () => {
 
     await input.click();
     await input.pressSequentially("/");
-    await expect(slashMenu(adminPage)).not.toBeVisible();
+    await expect(slashMenu(adminPage).getByRole("menuitem", { name: /Linear/ })).toBeVisible();
+    await expect(compactItem(adminPage)).not.toBeVisible();
     await clearComposer(input);
 
     const path = `/usr/bin/${shortId()}`;

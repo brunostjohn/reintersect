@@ -128,7 +128,9 @@ const toEntry = (
   }
 
   if (event.assistantMessage !== null) {
-    return { role: "assistant", message: event.assistantMessage.message as AgentUIMessage };
+    const message = event.assistantMessage.message as AgentUIMessage;
+
+    return message.parts.length === 0 ? null : { role: "assistant", message };
   }
 
   return null;

@@ -10,7 +10,7 @@ import {
   SYSTEM_METADATA_SENTINEL,
   stripSystemMetadata,
 } from "@reintersect/effect/utils";
-import { convertToModelMessages } from "ai";
+import { convertToModelMessages, validateUIMessages } from "ai";
 import { describe, expect, it } from "vitest";
 import { eventsToUiMessages } from "#ai/eventsToUiMessages";
 
@@ -94,6 +94,26 @@ const senderBlock = (sender: string) =>
   `${SYSTEM_METADATA_OPEN_TAG}\nsender: ${sender}\n${SYSTEM_METADATA_CLOSE_TAG}`;
 
 describe("eventsToUiMessages", () => {
+  it("omits an assistant turn stopped before its first part when resuming", async () => {
+    const stopped = {
+      ...emptyEvent,
+      id: "stopped",
+      sortPath: "02",
+      assistantMessage: {
+        id: "assistant-stopped",
+        message: { id: "assistant-stopped", role: "assistant", parts: [] },
+      },
+    } satisfies AgentConversationEventRow;
+    const messages = eventsToUiMessages(
+      [userEvent("01", "Start working"), stopped, userEvent("03", "Resume working")],
+      single,
+    );
+
+    await expect(validateUIMessages({ messages })).resolves.toEqual(messages);
+    expect(messages.map(textOf)).toEqual(["Start working\n\nResume working"]);
+    expect(stopped.assistantMessage.message.parts).toEqual([]);
+  });
+
   it.each([null, "Investigate retry behavior"])(
     "carries a stored Linear reference with title %s into model input",
     async (title) => {

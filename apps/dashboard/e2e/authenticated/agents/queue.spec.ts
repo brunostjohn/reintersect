@@ -1,6 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { awaitServerMutations, shortId } from "$e2e/fixtures";
-import { getConversationQueueState, getQueuedMessages } from "$e2e/fixtures/agentQueue";
+import {
+  emptyStoppedAssistantMessage,
+  getConversationQueueState,
+  getQueuedMessages,
+} from "$e2e/fixtures/agentQueue";
 import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
@@ -170,6 +174,8 @@ test.describe("agent message queue", () => {
     await expect(queuePausedHint(adminPage)).toBeVisible();
     await expect(queuePausedHint(adminPage)).toContainText("Queue paused. Resume to keep sending.");
 
+    await expectStreamReleased(conversationId);
+    await emptyStoppedAssistantMessage(conversationId);
     await pickAgentModel(adminPage, "Fixture: Echo");
 
     const resumePrompt = `Nudge the queue ${shortId()}`;

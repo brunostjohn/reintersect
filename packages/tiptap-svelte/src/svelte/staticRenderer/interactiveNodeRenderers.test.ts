@@ -118,7 +118,7 @@ describe("interactiveNodeRenderers", () => {
 
   it("renders inline node-view wrappers as atomic inline boxes", () => {
     const inlineNodeViewRule = tiptapCss.match(
-      /\.tiptapEditor span\[data-node-view-wrapper\]\s*\{\s*display:\s*inline-block;\s*\}/,
+      /\.tiptapEditor span\[data-node-view-wrapper\]\s*\{[^}]*\}/,
     )?.[0];
 
     if (!inlineNodeViewRule) throw new Error("Inline node-view CSS rule was not found");
@@ -143,5 +143,6 @@ describe("interactiveNodeRenderers", () => {
 
     if (!wrapper) throw new Error("Inline node-view wrapper was not rendered");
     expect(getComputedStyle(wrapper).display).toBe("inline-block");
+    expect(getComputedStyle(wrapper).maxWidth).toBe("100%");
   });
 });
