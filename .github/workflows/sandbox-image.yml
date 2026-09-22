@@ -216,6 +216,10 @@ jobs:
     name: Release the image to the worker 🚀
     timeout-minutes: 15
     needs: [resolve, smoke]
+    if: |
+      always() &&
+      needs.resolve.result == 'success' &&
+      needs.smoke.result == 'success'
     concurrency:
       group: ${{ needs.resolve.outputs.stage == 'production' && 'production' || 'dev' }}
       cancel-in-progress: false

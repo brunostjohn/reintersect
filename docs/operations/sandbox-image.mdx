@@ -309,6 +309,8 @@ toggle.
 
 `build` is skipped when the tag already exists, unless the run is a pull request or `force` is
 set. The manifest diff fails with `run pnpm sandbox:verify and commit sandbox/manifest.json`.
+`release` runs whenever `resolve` and `smoke` succeed, so a re-run on a tag that already exists
+still releases it; without that explicit condition GitHub propagates the skipped `build` to it.
 
 `release` shares the stage's deployment concurrency group with the main push workflow
 (`production` or `dev`) and never cancels in progress, so an image release and an application
