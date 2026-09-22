@@ -87,7 +87,7 @@ jobs:
           INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
           for name in VERCEL_TOKEN VERCEL_TEAM_ID VERCEL_TEAM_SLUG VERCEL_SANDBOX_PROJECT_SLUG; do
             value="$(pnpm infisical secrets get "$name" --env=${{ steps.stage.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
-            echo "::add-mask::$value"
+            case "$name" in VERCEL_TOKEN|VERCEL_TEAM_ID) echo "::add-mask::$value" ;; esac
             export "$name"="$value"
           done
           image="vcr.vercel.com/$VERCEL_TEAM_SLUG/$VERCEL_SANDBOX_PROJECT_SLUG/reintersect-sandbox"
