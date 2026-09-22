@@ -1306,6 +1306,9 @@ importers:
       '@effect/platform':
         specifier: 0.97.1
         version: 0.97.1(effect@3.22.1)
+      '@infisical/cli':
+        specifier: 'catalog:'
+        version: 0.34.2
       '@vercel/sandbox':
         specifier: 2.8.0
         version: 2.8.0
@@ -1331,9 +1334,6 @@ importers:
       '@effect/language-service':
         specifier: catalog:effect
         version: 0.87.0
-      '@infisical/cli':
-        specifier: 'catalog:'
-        version: 0.34.2
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.57.0

@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@effect/platform": "catalog:effect",
+    "@infisical/cli": "catalog:",
     "@vercel/sandbox": "2.8.0",
     "effect": "catalog:effect"
   },
@@ -25,7 +26,6 @@
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
     "@effect/language-service": "catalog:effect",
-    "@infisical/cli": "catalog:",
     "@playwright/test": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/svelte-language-server": "catalog:",
