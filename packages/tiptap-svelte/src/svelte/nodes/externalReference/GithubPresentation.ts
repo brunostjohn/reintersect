@@ -1,0 +1,53 @@
+import type { GithubReferenceDetails } from "@reintersect/effect/schema";
+
+export const githubActionState = (status: string | null, conclusion: string | null) => {
+  if (status === "in_progress") return "Running";
+  if (status && status !== "completed") return status.replaceAll("_", " ");
+  if (conclusion === "success") return "Success";
+  if (conclusion === "failure" || conclusion === "timed_out" || conclusion === "startup_failure")
+    return "Failed";
+  if (conclusion === "cancelled") return "Cancelled";
+  if (conclusion === "skipped") return "Skipped";
+  if (conclusion) return conclusion.replaceAll("_", " ");
+
+  return "Status unavailable";
+};
+
+export const githubReferenceState = (details: GithubReferenceDetails) => {
+  if (details.kind === "pull_request") {
+    if (details.state === "merged") return "Merged";
+    if (details.state === "closed") return "Closed";
+    if (details.draft) return "Draft";
+
+    return "Open";
+  }
+  if (details.kind === "repository") return details.archived ? "Archived" : "Repository";
+  if (details.kind === "workflow") return details.state?.replaceAll("_", " ") ?? "Workflow";
+
+  return githubActionState(details.status, details.conclusion);
+};
+
+export const githubDuration = (durationMs: number | null) => {
+  if (durationMs === null) return null;
+
+  const seconds = Math.floor(durationMs / 1000);
+  const minutes = Math.floor(seconds / 60);
+
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
+
+  return `${seconds}s`;
+};
+
+interface GithubActionTiming {
+  status: string | null;
+  startedAt: string | null;
+  durationMs: number | null;
+}
+
+export const githubElapsedDuration = (action: GithubActionTiming, now: number) => {
+  if (action.status !== "in_progress") return action.durationMs;
+
+  const startedAt = Date.parse(action.startedAt ?? "");
+  return Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : action.durationMs;
+};

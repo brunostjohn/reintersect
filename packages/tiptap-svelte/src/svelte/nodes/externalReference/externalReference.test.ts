@@ -209,7 +209,7 @@ describe("external references", () => {
 
     await vi.waitFor(() => expect(document.body.textContent).toContain("In Progress"));
     expect(fetchIssue).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain("<script>unsafe()</script>");
+    expect(document.body.textContent).not.toContain("unsafe()");
     expect(document.body.textContent).toContain("Reintersect");
     expect(document.body.textContent).toContain("Updated 2h ago");
     expect(document.body.textContent).not.toContain("Demo Person");

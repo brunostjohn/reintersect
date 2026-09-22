@@ -39,7 +39,7 @@
   href={undefined}
   draggable="false"
   class={cn(
-    "mention-chip notiptap inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border px-1.5 align-middle font-normal leading-[inherit] no-underline decoration-transparent",
+    "mention-chip notiptap inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border px-1.5 align-middle -translate-y-[0.1em] font-normal leading-[inherit] no-underline decoration-transparent",
     isSelf
       ? "border-brand-500/35 bg-brand-500/15 text-brand-800 dark:border-brand-400/40 dark:bg-brand-400/20 dark:text-brand-200"
       : "border-border/80 bg-muted/80 text-foreground/85",

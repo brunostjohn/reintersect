@@ -34,7 +34,7 @@ it("keeps HTML inert and drops link destinations and remote image loads", () => 
     "<script>alert(1)</script>\n\n[danger](javascript:alert(1)) ![alt](https://example.com/image.png)",
   );
   const encoded = JSON.stringify(document);
-  expect(encoded).toContain("<script>alert(1)</script>");
+  expect(encoded).not.toContain("alert(1)");
   expect(encoded).not.toContain("javascript:");
   expect(encoded).not.toContain("example.com/image.png");
   expect(encoded).not.toContain('"type":"image"');
@@ -58,10 +58,10 @@ it("keeps raw embed markup inert", () => {
   const html = '<iframe src="https://example.com/embed"></iframe>';
   const segments = projectPreviewSegments(linearDescriptionDocument(html));
 
-  expect(segments).toContainEqual(expect.objectContaining({ type: "text", text: html }));
+  expect(segments).toEqual([]);
 });
 
-it("keeps inline and nested HTML as text in the browser", () => {
+it("extracts readable text from inline and nested HTML", () => {
   const segments = projectPreviewSegments(
     linearDescriptionDocument(
       'Before <strong>literal</strong> after\n\n- <img src="https://example.com/image.png" onerror="alert(1)">',
@@ -71,7 +71,22 @@ it("keeps inline and nested HTML as text in the browser", () => {
     .map((segment) => (segment.type === "text" ? segment.text : segment.attrs.text))
     .join("");
 
-  expect(text).toContain("Before <strong>literal</strong> after");
-  expect(text).toContain('<img src="https://example.com/image.png" onerror="alert(1)">');
+  expect(text).toContain("Before literal after");
+  expect(text).not.toContain("<img");
   expect(segments.every((segment) => segment.type === "text" && !segment.marks.bold)).toBe(true);
+});
+
+it("cleans HTML README headers while preserving literal code examples", () => {
+  const document = linearDescriptionDocument(
+    '<p align="center"><img src="icon.svg" width="80" alt="Logo" /></p><h1 align="center">Reintersect</h1>\n\n## What is this?\n\nA home for **teams** &amp; work.\n\n`<p>example</p>`\n\n```html\n<img src="example.png">\n```',
+  );
+  const text = JSON.stringify(document);
+  expect(text).not.toContain("align=");
+  expect(text).not.toContain("icon.svg");
+  expect(text).toContain("Reintersect");
+  expect(text).toContain("What is this?");
+  expect(document.content?.[0]?.type).toBe("heading");
+  expect(document.content?.[1]?.type).toBe("heading");
+  expect(text).toContain("<p>example</p>");
+  expect(document.content).toContainEqual(expect.objectContaining({ type: "codeBlock" }));
 });

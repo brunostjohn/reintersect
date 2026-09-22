@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Token, Tokens } from "marked";
+import { htmlToPlainText } from "@reintersect/tiptap/isomorphic";
 import { Lexer } from "marked";
 
 const textNode = (text: string, marks: JSONContent["marks"] = []): JSONContent[] =>
@@ -43,6 +44,29 @@ const tokenNodes = (token: Token, marks: JSONContent["marks"] = []): JSONContent
       return [{ type: "hardBreak" }];
     case "link":
       return children(token.tokens);
+    case "html": {
+      const html = token.raw
+        .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+        .replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+
+      return html.split(/(<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]\s*>)/gi).flatMap((fragment) => {
+        const heading = /^<h([1-6])\b[^>]*>/i.exec(fragment);
+        const text = htmlToPlainText(
+          fragment.replace(/<\/?(?:p|div|h[1-6]|li|tr|blockquote|br|hr)\b[^>]*>/gi, "\n"),
+        );
+        const content = (token.block ? text.trim() : text)
+          .split(/\n+/)
+          .flatMap((line, index) => [
+            ...(index > 0 ? [{ type: "hardBreak" }] : []),
+            ...textNode(line, marks),
+          ]);
+
+        if (!content.length) return [];
+        if (heading) return [{ type: "heading", attrs: { level: Number(heading[1]) }, content }];
+
+        return token.block ? [{ type: "paragraph", content }] : content;
+      });
+    }
     case "image":
     case "escape":
       return textNode(token.text, marks);
