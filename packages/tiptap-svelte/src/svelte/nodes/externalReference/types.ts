@@ -14,6 +14,7 @@ export interface ExternalReferenceAdapter {
   }) => void;
   linearAccountSettingsHref?: string;
   linearWorkspaceSettingsHref?: string;
+  githubWorkspaceSettingsHref?: string;
   searchQueryOptions?: (
     query: string,
     filter?: LinearIssueSearchFilter,
@@ -22,7 +23,7 @@ export interface ExternalReferenceAdapter {
     target: ExternalReferenceTarget,
   ) => CreateQueryOptions<ExternalReferenceDetails, Error>;
   resolve: (target: ExternalReferenceTarget) => Promise<ExternalReferenceDetails>;
-  scopeKey: () => string;
+  scopeKey: (provider?: ExternalReferenceTarget["provider"]) => string;
 }
 
 export interface ExternalReferenceProps extends ExternalReferenceAttrs {

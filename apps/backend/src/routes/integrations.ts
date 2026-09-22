@@ -1,12 +1,13 @@
 import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
+  GithubReferences,
   LinearIssues,
   readWorkspaceIntegration,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Match, Option } from "effect";
 import { observeExternalReferenceRequest } from "#analytics/externalReferences";
 import { IntegrationError, IntegrationNotConfiguredCause } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
@@ -32,6 +33,7 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         return yield* observeExternalReferenceRequest(
           linearIssues.search({ orgId: org.id, query, filter, cursor, memberId: member.id }),
           {
+            provider: "linear",
             operation: "search",
             searchFilter: filter,
             resultCount: (result) => result.issues.length,
@@ -42,12 +44,25 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         target,
       }) {
         const { org } = yield* CurrentPaid;
-        const linearIssues = yield* LinearIssues;
 
-        return yield* observeExternalReferenceRequest(
-          linearIssues.resolve({ orgId: org.id, target }),
-          { operation: "resolve", resultCount: () => 1 },
+        const request = Match.value(target).pipe(
+          Match.discriminatorsExhaustive("provider")({
+            github: (githubTarget) =>
+              Effect.flatMap(GithubReferences, (github) =>
+                github.resolve({ orgId: org.id, target: githubTarget }),
+              ),
+            linear: (linearTarget) =>
+              Effect.flatMap(LinearIssues, (linear) =>
+                linear.resolve({ orgId: org.id, target: linearTarget }),
+              ),
+          }),
         );
+
+        return yield* observeExternalReferenceRequest(request, {
+          provider: target.provider,
+          operation: "resolve",
+          resultCount: () => 1,
+        });
       }),
       BeginWorkspaceIntegration: Effect.fn("integrations.beginWorkspaceIntegration")(function* ({
         provider,

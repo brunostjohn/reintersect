@@ -122,7 +122,7 @@ export interface ConversationNudgeEventProperties {
 
 export interface FrontendAnalyticsEventProperties {
   external_reference_inserted: {
-    provider: "linear";
+    provider: "linear" | "github";
     source: "paste_url" | "paste_identifier" | "search";
   };
   sign_in_session_failed: {

@@ -46,7 +46,7 @@ export interface PreviewOutcomeProperties {
 
 export interface BackendAnalyticsEventProperties {
   external_reference_request_completed: {
-    provider: "linear";
+    provider: "linear" | "github";
     operation: "resolve" | "search";
     outcome: "success" | "failure";
     failure_category:

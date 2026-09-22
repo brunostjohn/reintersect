@@ -1,4 +1,5 @@
 import { Array, Option, Schema } from "effect";
+import { GITHUB_REFERENCE_PROVIDER, GithubReferenceDetails, GithubReferenceTarget } from "./github";
 import {
   LINEAR_REFERENCE_PROVIDER,
   LinearAccountRequired,
@@ -10,13 +11,19 @@ import {
 export * from "./github";
 export * from "./linear";
 
-export const EXTERNAL_REFERENCE_PROVIDERS = [LINEAR_REFERENCE_PROVIDER] as const;
+export const EXTERNAL_REFERENCE_PROVIDERS = [
+  LINEAR_REFERENCE_PROVIDER,
+  GITHUB_REFERENCE_PROVIDER,
+] as const;
 
-export const ExternalReferenceTarget = Schema.Union(LinearReferenceTarget);
+export const ExternalReferenceTarget = Schema.Union(LinearReferenceTarget, GithubReferenceTarget);
 
 export type ExternalReferenceTarget = typeof ExternalReferenceTarget.Type;
 
-export const ExternalReferenceDetails = Schema.Union(LinearReferenceDetails);
+export const ExternalReferenceDetails = Schema.Union(
+  LinearReferenceDetails,
+  GithubReferenceDetails,
+);
 
 export type ExternalReferenceDetails = typeof ExternalReferenceDetails.Type;
 

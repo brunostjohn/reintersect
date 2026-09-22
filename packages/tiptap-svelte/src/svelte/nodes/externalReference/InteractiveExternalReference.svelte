@@ -1,10 +1,14 @@
 <script lang="ts">
   import type { ExternalReferenceProps } from "./types";
+  import { parseExternalReferenceUrl } from "@reintersect/effect/schema/externalReferences";
   import { cn, Drawer, mergeProps, Popover, useIsPhone } from "@reintersect/ui";
   import { onDestroy } from "svelte";
+  import { on } from "svelte/events";
   import { useExternalReferenceAdapter } from "./adapter";
+  import CachedChipContent from "./CachedChipContent.svelte";
   import ChipContent from "./ChipContent.svelte";
   import Preview from "./Preview.svelte";
+  import { referencePresentation } from "./presentation";
   import { EXTERNAL_REFERENCE_CHIP_CLASS } from "./visual";
 
   const {
@@ -20,6 +24,8 @@
   const adapter = useExternalReferenceAdapter();
   const isPhone = useIsPhone();
 
+  const reference = $derived(parseExternalReferenceUrl(url));
+  const presentation = $derived(referencePresentation({ provider, identifier, url, title }));
   const accessibleLabel = $derived([identifier, label ?? title].filter(Boolean).join(", "));
   let open = $state(false);
   let triggerElement = $state<HTMLElement | null>(null);
@@ -37,6 +43,22 @@
     cancelHover();
     open = next;
   };
+
+  $effect(() => {
+    if (!open || isPhone.current) return;
+
+    return on(document, "pointerover", (event) => {
+      if (event.pointerType === "touch" || !(event.target instanceof Element)) return;
+
+      const nextTrigger = event.target.closest(
+        '[data-type="externalReference"], [data-type="mention"]',
+      );
+
+      if (nextTrigger && nextTrigger !== triggerElement && !cardElement?.contains(nextTrigger)) {
+        setOpen(false);
+      }
+    });
+  });
 
   const pointerEnter = (event: PointerEvent) => {
     if (isPhone.current || event.pointerType === "touch") return;
@@ -113,13 +135,13 @@
 
 {#snippet details()}
   {#if open}
-    {#if adapter}
-      <Preview target={{ provider, identifier, url, title }} {adapter} />
+    {#if adapter && reference}
+      <Preview target={reference} {adapter} />
     {:else}
       <div class="space-y-2 p-4 text-sm">
-        <p>Issue details aren’t available here.</p>
+        <p>{presentation.providerName} details aren’t available here.</p>
         <a href={url} target="_blank" rel="noopener noreferrer" class="text-xs underline"
-          >Open in Linear</a
+          >Open in {presentation.providerName}</a
         >
       </div>
     {/if}
@@ -133,9 +155,13 @@
         {@render chip(trigger.props)}
       {/snippet}
     </Drawer.Trigger>
-    <Drawer.Content class="max-h-[85dvh] overflow-y-auto pb-6 pt-2">
-      <Drawer.Title class="sr-only">{accessibleLabel} issue details</Drawer.Title>
-      {@render details()}
+    <Drawer.Content class="max-h-[85dvh] pt-2">
+      <Drawer.Title class="sr-only"
+        >{accessibleLabel} {presentation.typeLabel} details</Drawer.Title
+      >
+      <div class="min-h-0 overflow-y-auto overscroll-contain pb-6">
+        {@render details()}
+      </div>
     </Drawer.Content>
   </Drawer.Root>
 {:else}
@@ -147,11 +173,11 @@
     </Popover.Trigger>
     <Popover.Content
       bind:ref={cardElement}
-      class="w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+      class="relative before:absolute before:inset-x-0 before:h-2 data-[side=bottom]:before:-top-2 data-[side=top]:before:-bottom-2 w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${accessibleLabel} issue details`}
+      aria-label={`${accessibleLabel} ${presentation.typeLabel} details`}
       trapFocus={false}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onCloseAutoFocus={(event) => event.preventDefault()}
@@ -184,10 +210,19 @@
     rel={editable ? undefined : "noopener noreferrer"}
     draggable="false"
     class={cn(EXTERNAL_REFERENCE_CHIP_CLASS, className)}
-    aria-label={`Linear issue: ${accessibleLabel}`}
+    aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${accessibleLabel}`}
     aria-haspopup="dialog"
     aria-expanded={open}
   >
-    <ChipContent {identifier} {title} {label} />
+    {#if adapter && reference && provider === "github"}
+      <CachedChipContent
+        attrs={{ provider, identifier, url, title, label }}
+        target={reference}
+        {adapter}
+        {open}
+      />
+    {:else}
+      <ChipContent {provider} {identifier} {url} {title} {label} />
+    {/if}
   </svelte:element>
 {/snippet}

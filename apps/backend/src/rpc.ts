@@ -515,7 +515,9 @@ export class IntegrationsRPC extends RpcGroup.make(
     error: ExternalReferenceError,
   }),
   Rpc.make("ResolveExternalReference", {
-    payload: Schema.Struct({ target: ExternalReferenceTarget }),
+    payload: Schema.Struct({
+      target: ExternalReferenceTarget,
+    }),
     success: ExternalReferenceDetails,
     error: ExternalReferenceError,
   }),

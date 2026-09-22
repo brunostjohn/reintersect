@@ -11,8 +11,13 @@ import {
   ExternalReferenceWorkspaceMismatch,
   LinearAccountRequired,
   LinearAccountWorkspaceMismatch,
+  parseGithubReferenceUrl,
 } from "@reintersect/effect/schema";
-import { LinearIssues, WorkspaceIntegrations } from "@reintersect/effect/services";
+import {
+  GithubReferences,
+  LinearIssues,
+  WorkspaceIntegrations,
+} from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import {
   Cause,
@@ -81,10 +86,17 @@ interface DependencyOptions {
   readonly onBegin: (call: BeginWorkspaceIntegrationOptions) => void;
   readonly integration: unknown;
   readonly onRequest: (url: string) => void;
+  readonly resolveGithub?: GithubReferences["resolve"];
 }
 
-const dependencies = ({ onBegin, integration, onRequest }: DependencyOptions) =>
+const dependencies = ({ onBegin, integration, onRequest, resolveGithub }: DependencyOptions) =>
   Layer.mergeAll(
+    Layer.succeed(
+      GithubReferences,
+      GithubReferences.make({
+        resolve: resolveGithub ?? (() => Effect.die("Unexpected GitHub lookup")),
+      }),
+    ),
     Layer.succeed(WorkspaceIntegrations, {
       begin: (call: BeginWorkspaceIntegrationOptions) => {
         onBegin(call);
@@ -599,6 +611,113 @@ describe("external reference request analytics", () => {
           search: () => Effect.die("Unexpected search"),
         }),
       ),
+    ),
+  );
+});
+
+const GITHUB_WORKFLOW = {
+  provider: "github" as const,
+  kind: "workflow" as const,
+  owner: "acme",
+  repo: "repo",
+  identifier: "acme/repo/actions/workflows/ci.yml",
+  url: "https://github.com/acme/repo/actions/workflows/ci.yml",
+  title: "Confidential CI",
+  description: null,
+  state: "active",
+  path: ".github/workflows/ci.yml",
+};
+
+const githubAnalyticsLayer = (resolveGithub: GithubReferences["resolve"]) =>
+  IntegrationsRPCLive.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        dependencies({ onBegin: noop, integration: null, onRequest: noop, resolveGithub }),
+        Layer.succeed(
+          LinearIssues,
+          LinearIssues.make({
+            resolve: () => Effect.die("Unexpected Linear lookup"),
+            search: () => Effect.die("Unexpected Linear search"),
+          }),
+        ),
+      ),
+    ),
+  );
+
+const resolveGithubReference = IntegrationsRPC.accessHandler("ResolveExternalReference").pipe(
+  Effect.flatMap((handler) => {
+    const target = parseGithubReferenceUrl(GITHUB_WORKFLOW.url);
+
+    if (!target) return Effect.die("Invalid fixture URL");
+    return handler({ target }, Headers.empty);
+  }),
+);
+
+describe("GitHub reference RPC", () => {
+  it.effect("dispatches to GitHub for a regular member and records safe provider analytics", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const result = yield* resolveGithubReference;
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(result).toEqual(GITHUB_WORKFLOW);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        event: "external_reference_request_completed",
+        properties: {
+          provider: "github",
+          operation: "resolve",
+          outcome: "success",
+          result_count: 1,
+        },
+      });
+      expect(JSON.stringify(events)).not.toMatch(/Confidential|acme|github.com|ci.yml/);
+    }).pipe(
+      Effect.provide(
+        githubAnalyticsLayer(({ orgId, target }) => {
+          expect(orgId).toBe("org_1");
+          expect(target.provider).toBe("github");
+          return Effect.succeed(GITHUB_WORKFLOW);
+        }),
+      ),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+    ),
+  );
+
+  it.effect("reports GitHub terminal failures without leaking provider details", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const failure = yield* resolveGithubReference.pipe(Effect.flip);
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(failure._tag).toBe("ExternalReferenceNotFound");
+      expect(events).toHaveLength(1);
+      expect(events[0]?.properties).toMatchObject({
+        provider: "github",
+        outcome: "failure",
+        failure_category: "not_found",
+        result_count: 0,
+      });
+      expect(JSON.stringify(events)).not.toContain("Confidential");
+    }).pipe(
+      Effect.provide(
+        githubAnalyticsLayer(() =>
+          Effect.fail(new ExternalReferenceNotFound({ message: "Confidential provider detail" })),
+        ),
+      ),
+      Effect.provideService(CurrentPaid, paidFor("member")),
+    ),
+  );
+
+  it.effect("keeps successful resolution independent of analytics delivery", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* posthog.failCaptures;
+      expect(yield* resolveGithubReference).toEqual(GITHUB_WORKFLOW);
+    }).pipe(
+      Effect.provide(githubAnalyticsLayer(() => Effect.succeed(GITHUB_WORKFLOW))),
+      Effect.provideService(CurrentPaid, paidFor("member")),
     ),
   );
 });

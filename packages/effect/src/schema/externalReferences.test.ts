@@ -46,8 +46,22 @@ describe("external reference recognition", () => {
     expect(Schema.decodeUnknownSync(ExternalReferenceTarget)(parsed)).toEqual(parsed);
   });
 
-  it("does not invent a target for unregistered providers or non-issue links", () => {
-    expect(parseExternalReferenceUrl("https://github.com/acme/repo/pull/123")).toBeUndefined();
+  it.each([
+    ["https://github.com/acme/repo", "repository"],
+    ["https://github.com/acme/repo/pull/123", "pull_request"],
+    ["https://github.com/acme/repo/actions/workflows/ci.yml", "workflow"],
+    ["https://github.com/acme/repo/actions/runs/456", "run"],
+    ["https://github.com/acme/repo/actions/runs/456/job/789", "job"],
+  ])("dispatches and decodes GitHub URL %s", (url, kind) => {
+    const target = parseExternalReferenceUrl(url);
+
+    expect(target).toMatchObject({ provider: "github", kind, url });
+    expect(Schema.decodeUnknownSync(ExternalReferenceTarget)(target)).toEqual(target);
+    expect(parseExternalReferenceIdentifier(url)).toBeUndefined();
+  });
+
+  it("does not invent a target for unsupported resources or non-issue links", () => {
+    expect(parseExternalReferenceUrl("https://github.com/acme/repo/issues/123")).toBeUndefined();
     expect(parseExternalReferenceUrl("https://linear.app/acme/settings")).toBeUndefined();
     expect(Schema.is(ExternalReferenceTarget)({ provider: "github", identifier: "REI-123" })).toBe(
       false,

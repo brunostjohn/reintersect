@@ -7,6 +7,7 @@ import {
   ExternalReferenceWorkspaceMismatch,
   LinearAccountRequired,
   LinearAccountWorkspaceMismatch,
+  parseGithubReferenceUrl,
 } from "@reintersect/effect/schema";
 import { createQuery, QueryClient } from "@tanstack/svelte-query";
 import { flushSync } from "svelte";
@@ -36,8 +37,16 @@ const personalConnection = $state({
   accountExternalId: "person-1",
   updatedAt: 1,
 });
+const githubConnection = $state({
+  provider: "Github",
+  organizationId: "workspace-1",
+  id: "github-shared",
+  accountExternalId: "github-1",
+  status: "Active",
+  updatedAt: 1,
+});
 const connections = $state({
-  workspace: [sharedConnection],
+  workspace: [sharedConnection, githubConnection],
   personal: [personalConnection],
   admin: true,
 });
@@ -128,6 +137,8 @@ beforeEach(() => {
   mocks.provide.mockClear();
   mocks.capture.mockReset();
   mocks.read.mockReset().mockResolvedValue(details);
+  githubConnection.updatedAt = 1;
+  githubConnection.status = "Active";
   sharedConnection.updatedAt = 1;
   sharedConnection.accountExternalId = "linear-1";
   personalConnection.updatedAt = 1;
@@ -138,6 +149,34 @@ afterEach(() => queryClient.clear());
 afterAll(() => mocks.dispose());
 
 describe("workspace external reference cache", () => {
+  it.each([0, 31_000])("refreshes persisted data only when stale (age %s)", async (age) => {
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({
+      ...defaults,
+      queries: { ...defaults.queries, refetchOnMount: false },
+    });
+    const adapter = setup();
+    const options = adapter.queryOptions(target);
+    queryClient.setQueryData(options.queryKey, details, { updatedAt: Date.now() - age });
+    const dispose = $effect.root(() => {
+      createQuery(
+        () => adapter.queryOptions(target),
+        () => queryClient,
+      );
+    });
+    try {
+      flushSync();
+      if (age > 30_000) {
+        await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
+      } else {
+        expect(mocks.read).not.toHaveBeenCalled();
+      }
+    } finally {
+      dispose();
+      queryClient.setDefaultOptions(defaults);
+    }
+  });
+
   it("offers workspace recovery only to admins and owners", () => {
     const adapter = setup();
     expect(adapter.linearWorkspaceSettingsHref).toBe("/settings/workspace/integrations");
@@ -476,5 +515,61 @@ describe("workspace external reference cache", () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe("GitHub reference cache", () => {
+  const github = parseGithubReferenceUrl(
+    "https://github.com/acme/repo/actions/workflows/ci.yml#first",
+  );
+  if (!github) throw new Error("Invalid fixture URL");
+  const githubDetails = {
+    ...github,
+    title: "CI",
+    description: null,
+    state: "active",
+    path: ".github/workflows/ci.yml",
+  };
+
+  it("separates provider rate limits and recovers from GitHub reconnection", async () => {
+    const adapter = setup();
+    mocks.read.mockRejectedValueOnce(
+      new ExternalReferenceRateLimited({ message: "GitHub limit", retryAt: Date.now() + 60_000 }),
+    );
+    await expect(adapter.resolve(github)).rejects.toMatchObject({
+      _tag: "ExternalReferenceRateLimited",
+    });
+    mocks.read.mockResolvedValueOnce(details);
+    expect(await adapter.resolve(target)).toEqual(details);
+    mocks.read.mockResolvedValue(githubDetails);
+    githubConnection.updatedAt = 2;
+    expect(await adapter.resolve(github)).toEqual(githubDetails);
+    expect(mocks.read).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares fragment variants without conflating workflow filename case", async () => {
+    const adapter = setup();
+    mocks.read.mockResolvedValue(githubDetails);
+    await adapter.resolve(github);
+    const second = parseGithubReferenceUrl(github.url.replace("#first", "#second"));
+    const differentCase = parseGithubReferenceUrl(github.url.replace("ci.yml", "CI.yml"));
+    if (!(second && differentCase)) throw new Error("Invalid fixture URL");
+    expect((await adapter.resolve(second)).url).toBe(second.url);
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(adapter.queryOptions(differentCase).queryKey).not.toEqual(
+      adapter.queryOptions(github).queryKey,
+    );
+  });
+
+  it("changes GitHub cache identity independently of the Linear connection", () => {
+    const adapter = setup();
+    const before = adapter.queryOptions(github).queryKey;
+    sharedConnection.updatedAt = 2;
+    expect(adapter.queryOptions(github).queryKey).toEqual(before);
+    githubConnection.status = "Disconnected";
+    expect(adapter.queryOptions(github).queryKey).not.toEqual(before);
+    expect(adapter.githubWorkspaceSettingsHref).toBe("/settings/workspace/integrations");
+    connections.admin = false;
+    expect(adapter.githubWorkspaceSettingsHref).toBeUndefined();
   });
 });

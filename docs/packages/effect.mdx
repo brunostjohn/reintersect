@@ -65,6 +65,50 @@ declarations alongside the schema barrel. `LinearIssues` is exported from `servi
 and accepts an authenticated caller's organization plus a Linear target. The backend exposes it
 through the paid-member `Integrations.ResolveExternalReference` RPC.
 
+### GitHub reference resolution
+
+`GithubReferenceTarget`, `GithubReferenceDetails`, `GITHUB_REFERENCE_PROVIDER`, and
+`parseGithubReferenceUrl` are exported alongside the Linear schemas. Targets distinguish
+repositories, pull requests, workflow pages, workflow runs (including explicit attempts), and
+jobs. Each target must match its canonical HTTPS `github.com` URL and resource identity.
+Enterprise hosts, arbitrary API URLs, and identifier-only lookup are unsupported.
+
+`GithubReferences.resolve({ orgId, target })` refreshes and rereads the workspace GitHub App
+installation. Missing, revoked, suspended, inactive, or expired credentials cannot authorize a
+request. The authenticated RPC supplies `orgId`; clients cannot choose a workspace or token.
+Reads use fixed GitHub REST endpoints, suppress redirects, verify returned resource identities,
+and have a ten-second total deadline. There is no personal-token or anonymous fallback.
+Secondary throttling signaled by a GitHub 403 message uses the same cooldown error as header-based
+rate limits. The primary quota reset only extends that cooldown when the primary quota is exhausted.
+The existing GitHub App requires Metadata read, Pull requests read, Actions read, Checks read,
+Commit statuses read, and Contents read for the complete cards.
+
+Repository details include a README excerpt (at most 4,000 characters from files at most 100 KB)
+and an open-PR count from a one-item paginated response. PR details include a combined check-run
+and legacy-status summary; incomplete pages return `checks: null` rather than partial counts.
+`checks.runUrl` points to the newest created Actions run for the exact head SHA and repository
+whose check suite is represented in the displayed check summary. Runs absent from that summary are excluded; workflow purpose is not inferred from its trigger.
+The lookup is bounded to 100 runs; missing, inaccessible, unassociated, or incomplete run lists leave the URL null.
+Run details include at most 100 jobs from the resolved run attempt and the total count, plus
+failed-step names and timestamps. Missing supplemental resources return nullable fields or
+`jobsUnavailable`; other provider failures retain the typed error boundary. Run completion time
+uses the completed run's `updated_at`; duration is derived from that and `run_started_at`.
+Job durations use the job's actual start/completion timestamps. Single-job details also include
+ordered steps with their status, conclusion, and elapsed duration; absent step metadata is null.
+Step timestamps may be omitted by GitHub, in which case their duration is unknown. Run titles
+prefer GitHub's display title, preserving custom run names, with the commit summary as a fallback.
+Parent workflow name and run number are nullable and verified against the job’s repository and run.
+No logs or artifacts are fetched.
+
+The paid `Integrations.ResolveExternalReference` RPC accepts both provider contracts and uses an
+exhaustive provider resolver map. `external_reference_request_completed` records the provider,
+outcome, and bounded failure category, never repository names, URLs, titles, or content.
+The editor's `ExternalReferenceTarget`/`ExternalReferenceDetails` unions and recognition registry
+include both providers. GitHub URLs become inline references with type-specific hover cards;
+there is no GitHub search endpoint.
+
+### Linear reference resolution
+
 The service refreshes the existing workspace integration, rereads its active credential, and
 executes a fixed, timeout-bounded Linear GraphQL query. It verifies the returned organization
 against the connected account and the canonical issue workspace against a supplied URL. It never

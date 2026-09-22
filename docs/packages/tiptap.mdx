@@ -71,13 +71,16 @@ content smuggled in programmatically cannot round-trip. `getServerExtensions` al
 file/image nodes for this type so server rendering matches the canonical schema. The composer
 preset and its send behavior live in `@reintersect/tiptap-svelte`.
 
-## External issue references
+## External references
 
 `ExternalReference`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
 `parseExternalReferenceUrl`, `parseExternalReferenceIdentifier`, `externalReferenceLabel`, and
 `externalReferenceText` are exported from `isomorphic`. The inline atom stores `provider`,
-`identifier`, canonical issue `url`, and nullable snapshot `title`. Linear is the only supported
-provider. URL and identifier recognition share the browser-safe Effect schema helpers.
+`identifier`, canonical `url`, and nullable snapshot `title`. Supported providers are Linear issues
+and GitHub repositories, pull requests, Actions workflows, runs, and jobs. URL and identifier
+recognition share the browser-safe Effect schema helpers. GitHub references are recognized by URL
+only; the full resolution target (kind, repository, resource IDs) is derived from the canonical URL
+and is never persisted in the document node.
 
 Agent prompts and rich documents accept this node; titles do not. Server conversion, text
 projections, and agent input retain the identifier and URL even before enrichment. A title is
@@ -87,8 +90,8 @@ the core package never fetches provider data.
 
 The worker's `agentDocToMarkdown` projects valid references into input-only
 `<ExternalReference provider="linear" identifier="REI-123" url="..." title="..." />` tokens.
-It escapes attributes, omits absent titles, and preserves the canonical issue URL, including comment
-anchors. The issue key is not a Linear UUID. Agents use existing connected-app tools for current
+GitHub uses the same token with `provider="github"`. The serializer escapes attributes, omits
+absent titles, and preserves the canonical URL, including anchors. The issue key is not a Linear UUID. Agents use existing connected-app tools for current
 issue data and answer with ordinary Markdown issue links, which the dashboard renders using the
 shared inline reference and preview. This adds no issue snapshots, comment fetching, or access
 grants; general document and clipboard text conversion stays unchanged.

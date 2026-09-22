@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+  import type { LinearReferenceDetails } from "@reintersect/effect/schema";
   import { cn } from "@reintersect/ui";
   import LinearStatusIcon from "#svelte/nodes/externalReference/LinearStatusIcon.svelte";
   import { highlightSubsequence } from "#svelte/nodes/mention/suggestionState.svelte.ts";
 
   interface Props {
-    issues: readonly ExternalReferenceDetails[];
+    issues: readonly LinearReferenceDetails[];
     query: string;
     menuId: string;
     selectedId: string;
@@ -13,7 +13,7 @@
     refreshing: boolean;
     retryDisabled: boolean;
     cooldownMessage?: string;
-    onSelect: (issue: ExternalReferenceDetails) => void;
+    onSelect: (issue: LinearReferenceDetails) => void;
     onHover: (id: string) => void;
     onRetry: () => void;
   }

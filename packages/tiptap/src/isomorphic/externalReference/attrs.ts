@@ -8,7 +8,7 @@ import { Option, Schema } from "effect";
 export { parseExternalReferenceIdentifier };
 
 export const ExternalReferenceAttrsSchema = Schema.Struct({
-  provider: Schema.Literal("linear"),
+  provider: Schema.Literal("linear", "github"),
   identifier: Schema.String,
   url: Schema.String,
   title: Schema.NullOr(Schema.String.pipe(Schema.maxLength(1024))),
@@ -29,7 +29,9 @@ export type ExternalReferenceAttrs = typeof ExternalReferenceAttrsSchema.Type;
 export const parseExternalReferenceUrl = (value: string) => {
   const target = parseReferenceUrl(value);
 
-  return target ? { ...target, title: null } : undefined;
+  return target
+    ? { provider: target.provider, identifier: target.identifier, url: target.url, title: null }
+    : undefined;
 };
 
 export const externalReferenceLabel = ({ identifier, title }: ExternalReferenceAttrs) =>

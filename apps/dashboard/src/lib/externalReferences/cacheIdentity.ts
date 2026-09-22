@@ -2,6 +2,16 @@ import type { ExternalReferenceDetails, ExternalReferenceTarget } from "@reinter
 import { parseExternalReferenceUrl } from "@reintersect/effect/schema";
 
 export const referenceQueryKey = (scope: string, target: ExternalReferenceTarget) => {
+  if (target.provider === "github") {
+    return [
+      "externalReference",
+      scope,
+      target.provider,
+      target.identifier,
+      { url: target.url.split("#")[0] },
+    ];
+  }
+
   const parsed = target.url ? parseExternalReferenceUrl(target.url) : undefined;
   const workspace =
     parsed && parsed.identifier === target.identifier.toUpperCase()

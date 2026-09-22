@@ -1,8 +1,5 @@
 <script lang="ts">
-  import type {
-    ExternalReferenceDetails,
-    LinearIssueSearchFilter,
-  } from "@reintersect/effect/schema";
+  import type { LinearIssueSearchFilter, LinearReferenceDetails } from "@reintersect/effect/schema";
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
@@ -95,7 +92,7 @@
     };
   });
 
-  const selectIssue = (issue: ExternalReferenceDetails) => {
+  const selectIssue = (issue: LinearReferenceDetails) => {
     if (editor.isDestroyed || adapter.scopeKey() !== scope || mismatchedQuery || denied) return;
     if (range.to > editor.state.doc.content.size || range.from < 0) return;
     if (linearSearchQuery(editor.state.doc.textBetween(range.from, range.to).slice(1)) !== query)

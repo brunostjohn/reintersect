@@ -2,6 +2,7 @@
   import type { ExternalReferenceProps } from "./types";
   import { cn } from "@reintersect/ui";
   import ChipContent from "./ChipContent.svelte";
+  import { referencePresentation } from "./presentation";
   import { EXTERNAL_REFERENCE_CHIP_CLASS } from "./visual";
 
   const {
@@ -12,6 +13,8 @@
     label,
     class: className,
   }: ExternalReferenceProps = $props();
+
+  const presentation = $derived(referencePresentation({ provider, identifier, url, title }));
 </script>
 
 <a
@@ -25,7 +28,7 @@
   rel="noopener noreferrer"
   draggable="false"
   class={cn(EXTERNAL_REFERENCE_CHIP_CLASS, className)}
-  aria-label={`Linear issue: ${[identifier, label ?? title].filter(Boolean).join(", ")}`}
+  aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${[identifier, label ?? title].filter(Boolean).join(", ")}`}
 >
-  <ChipContent {identifier} {title} {label} />
+  <ChipContent {provider} {identifier} {url} {title} {label} />
 </a>

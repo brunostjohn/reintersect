@@ -13,6 +13,7 @@ import {
   Composio,
   DrizzleClientLive,
   DrizzleLive,
+  GithubReferences,
   IntegrationsLive,
   LinearIssues,
   LivePrismaLayer,
@@ -294,6 +295,9 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
+  GithubReferences.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
+  ),
   LinearIssues.Default.pipe(
     Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
   ),

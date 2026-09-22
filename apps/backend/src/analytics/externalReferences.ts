@@ -7,6 +7,7 @@ import { CurrentPaid } from "#middleware/paid/definition";
 type RequestProperties = BackendAnalyticsEventProperties["external_reference_request_completed"];
 
 interface ObserveExternalReferenceRequestOptions<A> {
+  provider: RequestProperties["provider"];
   operation: RequestProperties["operation"];
   searchFilter?: RequestProperties["search_filter"];
   resultCount: (result: A) => number;
@@ -40,7 +41,7 @@ export const observeExternalReferenceRequest = Effect.fn("analytics.externalRefe
         Effect.gen(function* () {
           const finishedAt = yield* Clock.currentTimeMillis;
           const properties: RequestProperties = {
-            provider: "linear",
+            provider: options.provider,
             operation: options.operation,
             ...(options.searchFilter && { search_filter: options.searchFilter }),
             duration_ms: Math.max(0, finishedAt - startedAt),

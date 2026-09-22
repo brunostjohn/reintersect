@@ -3,6 +3,8 @@ import {
   ExternalReferenceDisconnected,
   ExternalReferenceError,
   type ExternalReferenceRateLimited,
+  type ExternalReferenceTarget,
+  ExternalReferenceUnavailable,
   LinearIssueSearchQuery,
 } from "@reintersect/effect/schema";
 import { setExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
@@ -26,6 +28,12 @@ const rethrowExternalReferenceFailure = (error: unknown) => {
   throw Schema.is(ExternalReferenceQueryFailure)(error) ? error.failure : error;
 };
 
+interface ReferenceCooldownOptions {
+  scope: string;
+  provider: ExternalReferenceTarget["provider"];
+  error: ExternalReferenceRateLimited;
+}
+
 export const useExternalReferences = () => {
   const auth = useAuthContext();
   const queryClient = useQueryClient();
@@ -34,17 +42,19 @@ export const useExternalReferences = () => {
   const personal = useZeroQuery(() => queries.integrations.integrationConnections({}));
   queryClient.setQueryDefaults(["externalReference"], { staleTime: 30_000, gcTime: 120_000 });
   queryClient.setQueryDefaults(["externalReferenceCooldown"], { gcTime: 86_400_000 });
-  const scopeKey = () => {
+  const scopeKey: ExternalReferenceAdapter["scopeKey"] = (provider = "linear") => {
+    const integrationProvider = provider === "github" ? "Github" : "Linear";
     const shared = workspace.current?.find(
-      (row) => row.provider === "Linear" && row.organizationId === auth.orgId,
+      (row) => row.provider === integrationProvider && row.organizationId === auth.orgId,
     );
     const owned = personal.current?.find(
-      (row) => row.provider === "Linear" && row.memberId === auth.memberId,
+      (row) => provider === "linear" && row.provider === "Linear" && row.memberId === auth.memberId,
     );
 
     return JSON.stringify([
       auth.orgId,
       auth.memberId,
+      provider,
       shared ? [shared.id, shared.accountExternalId, shared.status, shared.updatedAt] : null,
       owned ? [owned.id, owned.accountExternalId, owned.updatedAt] : null,
     ]);
@@ -61,9 +71,9 @@ export const useExternalReferences = () => {
       if (cooldown && cooldown.retryAt > now) return yield* cooldown;
     });
 
-  const recordCooldown = (scope: string, error: ExternalReferenceRateLimited) =>
+  const recordCooldown = ({ scope, provider, error }: ReferenceCooldownOptions) =>
     Effect.sync(() => {
-      if (scope !== scopeKey()) return;
+      if (scope !== scopeKey(provider)) return;
 
       queryClient.setQueryData<ExternalReferenceRateLimited>(
         ["externalReferenceCooldown", scope],
@@ -72,7 +82,7 @@ export const useExternalReferences = () => {
     });
 
   const queryOptions: ExternalReferenceAdapter["queryOptions"] = (target) => {
-    const scope = scopeKey();
+    const scope = scopeKey(target.provider);
 
     const options = eq.queryOptions({
       queryKey: referenceQueryKey(scope, target),
@@ -80,7 +90,7 @@ export const useExternalReferences = () => {
         Effect.gen(function* () {
           const client = yield* IntegrationsRPCClient;
 
-          if (scope !== scopeKey()) {
+          if (scope !== scopeKey(target.provider)) {
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
@@ -89,12 +99,18 @@ export const useExternalReferences = () => {
             .ResolveExternalReference({ target })
             .pipe(
               Effect.tapErrorTag("ExternalReferenceRateLimited", (error) =>
-                recordCooldown(scope, error),
+                recordCooldown({ scope, provider: target.provider, error }),
               ),
             );
 
-          if (scope !== scopeKey()) {
+          if (scope !== scopeKey(target.provider)) {
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
+          }
+
+          if (details.provider !== target.provider) {
+            return yield* new ExternalReferenceUnavailable({
+              message: "Unexpected reference provider.",
+            });
           }
 
           return { ...details, url: details.url.replace(/#.*$/s, "") };
@@ -109,6 +125,7 @@ export const useExternalReferences = () => {
       staleTime: 30_000,
       gcTime: 120_000,
       retry: false,
+      refetchOnMount: true,
       refetchOnWindowFocus: false,
     };
   };
@@ -118,6 +135,11 @@ export const useExternalReferences = () => {
       analytics.capture("external_reference_inserted", { provider, source }),
     linearAccountSettingsHref: resolve("/settings/agents/connectors"),
     get linearWorkspaceSettingsHref() {
+      return permissions.hasRole(["admin", "owner"])
+        ? resolve("/settings/workspace/integrations")
+        : undefined;
+    },
+    get githubWorkspaceSettingsHref() {
       return permissions.hasRole(["admin", "owner"])
         ? resolve("/settings/workspace/integrations")
         : undefined;
@@ -144,7 +166,7 @@ export const useExternalReferences = () => {
               })
               .pipe(
                 Effect.tapErrorTag("ExternalReferenceRateLimited", (error) =>
-                  recordCooldown(scope, error),
+                  recordCooldown({ scope, provider: "linear", error }),
                 ),
               );
 

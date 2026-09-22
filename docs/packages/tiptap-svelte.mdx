@@ -65,10 +65,13 @@ to its source reference. Unsupported or mixed HTML follows the editor's normal p
 bare-ID inference. Successful enrichment uses
 the returned canonical identifier and URL together, including after an issue moves teams.
 
-The chip truncates its title on one line. Desktop hover or keyboard focus opens issue details;
+The chip truncates its title on one line. Desktop hover or keyboard focus opens reference details;
 mobile tap opens a drawer. Preview queries mount only while open and reuse the dashboard adapter's
-30-second freshness window. Focus can move between the chip and preview controls without closing
-the card. Desktop uses a non-trapping popover with one component-owned hover timer. Tab enters
+30-second freshness window. Reference queries explicitly refetch stale data on mount, overriding
+the dashboard's persisted-cache default so reloading cannot indefinitely retain old details.
+Focus can move between the chip and preview controls without closing
+the card. Hovering another reference or mention dismisses the previous reference card even when
+its trigger or controls retain focus. Desktop uses a non-trapping popover with one component-owned hover timer. Tab enters
 the portalled controls, Shift+Tab returns to the chip, and Tab from the final control continues
 through the document. Escape closes and restores chip focus. Pointer opening never takes focus.
 The installed Bits UI LinkPreview removes descendant tab stops, so it is not suitable for this
@@ -141,7 +144,40 @@ only provider and source. It measures insertion into a draft, not a published me
 Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
 
 Zero supplies existing connection metadata for cache boundaries, not ticket data. Blocks, issue
-creation, other providers, durable snapshots, and Zero ticket synchronization remain outside this slice.
+creation, durable snapshots, and Zero ticket synchronization remain outside this slice.
+
+GitHub URL pastes support repositories, pull requests, Actions workflows, runs, and jobs. The
+shared provider registry reconstructs their full targets from canonical node URLs; persisted
+nodes retain only provider, identifier, URL, and title. GitHub has no search picker. Cards show
+repository README excerpts, PR checks and diff statistics, or run/job progress in an inset jobs
+panel that scrolls through up to 100 jobs, with each row linking directly to its GitHub job page.
+Larger runs link to GitHub for the remaining jobs.
+Run job lists prioritize active, errored, successful, pending, then skipped jobs, preserving provider
+order within each group. Cancelled jobs join errors; neutral completions join successes.
+Single-job cards show a scrollable stage list with per-step status and duration instead of repeating the job title, plus a parent workflow/run link in the footer and a start/completion timestamp.
+Card headers and titles remain direct GitHub links; populated cards omit a redundant open button.
+Desktop reference popovers include an invisible hover bridge across their trigger gap, so moving
+from the chip into card links does not trigger delayed dismissal.
+Mobile reference drawers scroll an inner content area, leaving the Vaul shell stationary so its
+background extension cannot cover the footer links on short screens.
+PR check counts link to the latest accessible workflow run associated with the displayed check suites
+on the current head commit, falling back to the PR checks page when that association is unavailable.
+Repository display names capitalize their first letter without changing identity or URLs. Headers show owner/repository and an accessible visibility icon. A matching leading README
+title is omitted case-insensitively, preserving subsequent headings and content. The host supplies the permission-aware `githubWorkspaceSettingsHref` recovery link.
+The shared Markdown excerpt parser extracts text from embedded HTML, preserving headings and block breaks
+without rendering tags or loading images. Fenced and inline code remain literal.
+
+Open pull requests and known queued or running Actions refresh every 30 seconds while open and every 60 seconds while
+closed, updating the chip icon from the shared cache. Open cards update elapsed run/job durations
+locally each second from their start timestamps; completed durations remain provider-reported.
+The display clock stops on close and skips hidden-page updates, without extra provider requests. Merged or closed pull requests and completed Actions stop polling. Hidden tabs
+pause intervals. Mounted interactive GitHub mentions warm their shared metadata cache on page load, including
+virtualizer overscan rows. Static document nodes do not start lookups; no extra viewport observer is used.
+Access failures hide cached details and stop polling. Rate limits pause automatic refresh until the
+provider cooldown expires, then retry on the open or closed polling schedule. Transient GitHub
+fetch failures get at most two retries, five seconds apart, including initial metadata warm-up. GitHub
+query keys and cooldowns use its workspace installation scope independently of Linear connections,
+preserve workflow filename case, and share navigation fragments without losing their destination.
 
 ## Mention adapter
 

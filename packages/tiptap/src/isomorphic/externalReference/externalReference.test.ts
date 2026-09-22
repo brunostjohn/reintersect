@@ -1,4 +1,5 @@
 import { getSchema } from "@tiptap/core";
+import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { hasInteractiveNode, isEmptyContent } from "#isomorphic/contentHelpers.ts";
@@ -56,6 +57,56 @@ describe("external references", () => {
     expect(externalReferenceText({ ...attrs, title: null })).toBe(`REI-123 (${attrs.url})`);
     expect(parseExternalReferenceUrl(attrs.url)).toEqual({ ...attrs, title: null });
   });
+
+  it.each([
+    ["https://github.com/acme/repo", "acme/repo"],
+    ["https://github.com/acme/repo/pull/123", "acme/repo#123"],
+    ["https://github.com/acme/repo/actions/workflows/ci.yml", "acme/repo/actions/workflows/ci.yml"],
+    ["https://github.com/acme/repo/actions/runs/456", "acme/repo/actions/runs/456"],
+    ["https://github.com/acme/repo/actions/runs/456/job/789", "acme/repo/actions/runs/456/job/789"],
+  ])(
+    "preserves minimal GitHub reference identity across document boundaries: %s",
+    async (url, identifier) => {
+      const githubAttrs = { provider: "github" as const, identifier, url, title: null };
+      const githubDocument = {
+        type: "doc",
+        content: [{ type: "paragraph", content: [makeExternalReferenceNode(githubAttrs)] }],
+      };
+
+      const extensions = getBaseExtensions({ type: "agentPrompt" });
+
+      expect(generateJSON(generateHTML(githubDocument, extensions), extensions)).toEqual(
+        githubDocument,
+      );
+      expect(parseExternalReferenceUrl(`${url}?utm_source=tracking`)).toEqual(githubAttrs);
+      expect(
+        await Effect.runPromise(
+          validateTiptapDocument({ type: "agentPrompt", document: githubDocument }),
+        ),
+      ).toEqual(githubDocument);
+      expect(
+        getSchema(getBaseExtensions({ type: "agentPrompt" }))
+          .nodeFromJSON(githubDocument)
+          .toJSON(),
+      ).toEqual(githubDocument);
+      expect(await Effect.runPromise(convertToPlainText("agentPrompt", githubDocument))).toBe(
+        `${identifier} (${url})`,
+      );
+      expect(await Effect.runPromise(convertToMarkdown("agentPrompt", githubDocument))).toContain(
+        url,
+      );
+      expect(projectDocumentSegments(githubDocument)[0]).toEqual({
+        type: "text",
+        text: `${identifier} (${url})`,
+      });
+      expect(
+        Schema.is(ExternalReferenceAttrsSchema)({ ...githubAttrs, identifier: "wrong/repo" }),
+      ).toBe(false);
+      expect(Schema.is(ExternalReferenceAttrsSchema)({ ...githubAttrs, provider: "linear" })).toBe(
+        false,
+      );
+    },
+  );
 
   it("rejects malformed and mismatched persisted identities", () => {
     for (const invalid of [

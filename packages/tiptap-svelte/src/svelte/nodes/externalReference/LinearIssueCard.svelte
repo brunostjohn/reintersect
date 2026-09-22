@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+  import type { LinearReferenceDetails } from "@reintersect/effect/schema";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { useIsPhone, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
@@ -9,7 +9,7 @@
   import { linearDescriptionDocument } from "./linearDescription";
 
   interface Props {
-    issue: ExternalReferenceDetails;
+    issue: LinearReferenceDetails;
   }
 
   const { issue }: Props = $props();

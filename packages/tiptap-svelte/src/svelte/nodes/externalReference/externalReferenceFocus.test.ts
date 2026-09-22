@@ -118,6 +118,35 @@ describe.each([false, true])(
       expect(document.activeElement).toBe(outside);
     });
 
+    it.each(["externalReference", "mention"])(
+      "closes a focused card when hovering another %s",
+      async (type) => {
+        mounted.push(
+          mount(Harness, {
+            target: document.body,
+            props: { adapter, interactive: true, editable },
+          }),
+        );
+        flushSync();
+        const trigger = requiredElement<HTMLElement>('[data-type="externalReference"]');
+        trigger.focus();
+        await vi.waitFor(() => expect(document.body.textContent).toContain("Try again"));
+        const retry = requiredElement<HTMLButtonElement>('div[role="dialog"] button');
+        retry.focus();
+        flushSync();
+        retry.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+        flushSync();
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        const next = document.createElement("a");
+        next.dataset.type = type;
+        document.body.append(next);
+        next.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+        flushSync();
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+        expect(document.contains(retry)).toBe(false);
+      },
+    );
+
     it("allows Escape to dismiss while a recovery control has focus", async () => {
       mounted.push(
         mount(Harness, { target: document.body, props: { adapter, interactive: true, editable } }),

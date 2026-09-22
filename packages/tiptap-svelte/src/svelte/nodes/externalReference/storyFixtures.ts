@@ -1,4 +1,4 @@
-import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import type { LinearReferenceDetails } from "@reintersect/effect/schema";
 import type { ExternalReferenceAdapter } from "./types";
 import {
   ExternalReferenceNotFound,
@@ -18,7 +18,7 @@ export type LinearReferenceStoryMode =
   | "cooldown"
   | "cachedCooldown";
 
-export const LINEAR_STORY_ISSUE: ExternalReferenceDetails = {
+export const LINEAR_STORY_ISSUE: LinearReferenceDetails = {
   provider: "linear",
   identifier: "DEMO-123",
   url: "https://linear.app/example/issue/DEMO-123",
@@ -39,7 +39,7 @@ export const LINEAR_STORY_ISSUE: ExternalReferenceDetails = {
 export const createLinearStoryAdapter = (mode: LinearReferenceStoryMode) => {
   const retryAt = Date.now() + 30_000;
   const readIssue = () => {
-    if (mode === "loading") return new Promise<ExternalReferenceDetails>(() => undefined);
+    if (mode === "loading") return new Promise<LinearReferenceDetails>(() => undefined);
     if (mode === "error")
       return Promise.reject(new ExternalReferenceUnavailable({ message: "Fixture unavailable" }));
     if (mode === "empty")

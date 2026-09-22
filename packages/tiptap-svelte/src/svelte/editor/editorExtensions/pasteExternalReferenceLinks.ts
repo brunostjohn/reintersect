@@ -1,5 +1,6 @@
 import type { Node, Slice } from "@tiptap/pm/model";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import { parseExternalReferenceUrl as parseReferenceTarget } from "@reintersect/effect/schema/externalReferences";
 import {
   ExternalReferenceAttrsSchema,
   makeExternalReferenceNode,
@@ -10,6 +11,7 @@ import { Extension } from "@tiptap/core";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Option, Schema } from "effect";
+import { referenceDetailLabel } from "#svelte/nodes/externalReference/presentation.ts";
 
 interface PasteExternalReferenceLinksOptions {
   adapter?: ExternalReferenceAdapter;
@@ -55,13 +57,19 @@ const parsePastedReferenceAnchor = (event: ClipboardEvent, text: string) => {
 
 const parsePastedReferenceTarget = (event: ClipboardEvent, text: string) => {
   const pastedAnchor = parsePastedReferenceAnchor(event, text);
-  if (pastedAnchor) return { ...pastedAnchor, target: pastedAnchor.reference };
+  if (pastedAnchor)
+    return {
+      ...pastedAnchor,
+      target: pastedAnchor.reference ? parseReferenceTarget(pastedAnchor.reference.url) : undefined,
+    };
 
   const reference = parseExternalReferenceUrl(text);
   return {
     hasAnchor: false,
     reference,
-    target: reference ?? parseExternalReferenceIdentifier(text),
+    target: reference
+      ? parseReferenceTarget(reference.url)
+      : parseExternalReferenceIdentifier(text),
   };
 };
 
@@ -100,10 +108,10 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
       const { content } = view.state.doc.slice(pending.from, pending.to);
       const attrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(result);
       if (
-        scope === adapter?.scopeKey() &&
+        Option.isSome(attrs) &&
+        scope === adapter?.scopeKey(attrs.value.provider) &&
         content.childCount === 1 &&
-        content.firstChild?.eq(original) &&
-        Option.isSome(attrs)
+        content.firstChild?.eq(original)
       ) {
         tr.replaceWith(
           pending.from,
@@ -168,7 +176,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
             }
             if (!resolving) return true;
 
-            const scope = adapter.scopeKey();
+            const scope = adapter.scopeKey(target.provider);
 
             void adapter.resolve(target).then(
               (details) =>
@@ -180,7 +188,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
                     provider: details.provider,
                     identifier: details.identifier,
                     url: details.url,
-                    title: details.title,
+                    title: referenceDetailLabel(details),
                   },
                 }),
               () => finishReference({ token, original, scope }),

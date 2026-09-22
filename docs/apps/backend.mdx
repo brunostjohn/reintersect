@@ -147,6 +147,13 @@ run ourselves. `src/routes/integrations.ts` implements it against the `Integrati
 | `BeginIntegration` | Stores state and PKCE in Redis and returns the provider's authorize URL. |
 | `ReconcileGithubInstallation` | Reports whether the GitHub App is installed anywhere and where to install it. |
 
+`ResolveExternalReference` resolves Linear issues and GitHub repository, pull-request, workflow,
+run, and job URLs for the authenticated workspace. Its exhaustive provider map delegates to
+`LinearIssues` or `GithubReferences`; request analytics wrap both paths. GitHub resolution uses
+the workspace App installation and returns bounded display metadata for inline hover cards.
+`SearchLinearIssues` remains Linear-only. See [Effect package reference resolution](/packages/effect)
+for contracts, credential boundaries, and supplemental-data limits.
+
 Disconnecting an owned provider is not an RPC. It is the `integrations.disconnect` Zero mutator, so
 the dashboard row disappears optimistically and Zero rolls it back if the server rejects. The server
 override in `src/mutations/server/integrations.ts` deletes the `integrationConnection` row inside the
