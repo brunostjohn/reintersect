@@ -26,13 +26,13 @@ interface SandboxFixture {
   readonly sandbox: VercelSandboxInstance;
 }
 
-const repositoryPath = "/vercel/sandbox/repositories/example";
+const repositoryPath = "/reintersect/sandbox/repositories/example";
 
 const commandOutput = (command: string, nodeVersion: string | undefined) => {
   if (command.includes("node --version")) return nodeVersion ?? "v24.18.0";
   if (command.includes("pnpm --version")) return "11.15.1";
-  if (command.includes("echo /vercel/sandbox super-secret")) {
-    return "cwd=/vercel/sandbox super-secret";
+  if (command.includes("echo /reintersect/sandbox super-secret")) {
+    return "cwd=/reintersect/sandbox super-secret";
   }
   return "ok";
 };
@@ -87,7 +87,7 @@ const makeSandbox = (
       const command = Buffer.from(encodedCommand, "base64").toString("utf8");
       commands.push({ command, environment, timeoutMs });
       const output = commandOutput(command, options.nodeVersion);
-      const directory = `/vercel/sandbox/.reintersect/commands/${runtimeCommandId}`;
+      const directory = `/reintersect/sandbox/.reintersect/commands/${runtimeCommandId}`;
       commandFiles.set(
         `${directory}/output.ndjson`,
         `${JSON.stringify({ stream: "stdout", data: Buffer.from(output).toString("base64") })}\n`,
@@ -266,7 +266,7 @@ versions = { npm = "11.6.2", pnpm = "11.15.1", yarn = "1.22.22" }`,
     }),
   );
 
-  it.effect("installs and starts Docker through the Ubuntu sandbox runtime", () =>
+  it.effect("reuses the daemon acquisition already booted instead of booting again", () =>
     Effect.gen(function* () {
       const { effect, fixture } = runWithSandbox({
         [`${repositoryPath}/reintersect.toml`]: `version = 1
@@ -279,11 +279,25 @@ images = ["postgres:17-alpine"]`,
       const commands = fixture.commands.map(({ command }) => command);
 
       expect(commands).toHaveLength(2);
-      expect(commands[0]).toContain("apt-get install -y --no-install-recommends docker.io");
-      expect(commands[0]).toContain("nohup dockerd");
-      expect(commands[0]).toContain("docker info >/dev/null");
-      expect(commands[0]).not.toMatch(/dnf|systemctl|service/);
-      expect(commands[1]).toContain("sudo docker pull -- 'postgres:17-alpine'");
+      expect(commands[0]).toMatch(/; docker info >\/dev\/null$/);
+      expect(commands[0]).not.toContain("boot.sh");
+      expect(commands[1]).toContain("docker pull -- 'postgres:17-alpine'");
+      expect(commands[1]).not.toContain("sudo");
+    }),
+  );
+
+  it.effect("trusts the image manifest instead of validating an unpinned image tool", () =>
+    Effect.gen(function* () {
+      const { effect, fixture } = runWithSandbox({
+        [`${repositoryPath}/reintersect.toml`]: `version = 1
+
+[toolchain]
+tools = ["node"]`,
+      });
+      const result = yield* effect;
+
+      expect(fixture.commands).toEqual([]);
+      expect(result.steps).toEqual([]);
     }),
   );
 
@@ -312,7 +326,7 @@ setup = ["echo super-secret"]`,
         [`${repositoryPath}/reintersect.toml`]: `version = 1
 
 [toolchain]
-setup = ["echo /vercel/sandbox super-secret"]`,
+setup = ["echo /reintersect/sandbox super-secret"]`,
       });
       const result = yield* effect;
 

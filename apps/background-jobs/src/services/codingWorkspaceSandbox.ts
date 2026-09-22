@@ -1,6 +1,5 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
-import { posix } from "node:path";
 import { PrismaService } from "@reintersect/database";
 import { PREVIEW_GATEWAY_PORT } from "@reintersect/effect/previewUrls";
 import {
@@ -8,44 +7,37 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Array, Duration, Effect, Option, Order, pipe, Ref } from "effect";
+import { Array, Clock, Duration, Effect, Option, Order, pipe, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import {
-  appendCodingSystemEvent,
-  markCodingCommandTerminal,
-  touchCodingSandboxTurn,
-} from "#exports/services/codingRuntime";
-import {
-  COMMAND_INPUT_PATH,
-  COMMAND_INPUT_SOURCE,
-  COMMAND_RUNNER_HASH_PATH,
-  COMMAND_RUNNER_PATH,
-  COMMAND_RUNNER_SOURCE,
-  COMMAND_RUNTIME_DIR,
-} from "#services/codingCommandRunner";
+import { markCodingCommandTerminal, touchCodingSandboxTurn } from "#exports/services/codingRuntime";
+import { appendConversationSystemEvent } from "#exports/services/conversationSystemEvents";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
-import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
 import {
-  GIT_CREDENTIAL_HELPER_COMMAND,
-  installSystemPackagesCommand,
-} from "#services/codingWorkspaceProvisioning";
+  BOOT_SCRIPT_PATH,
+  CODING_SANDBOX_IMAGE,
+  decodeImageManifest,
+  IMAGE_MANIFEST_PATH,
+} from "#services/codingSandboxImage";
+import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
-import { environmentFailure, hash, shellQuote } from "./codingWorkspaceHelpers";
+import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
+import { configureGitIdentity, REPOSITORIES_PATH } from "./codingWorkspaceRepositoryClone";
 import { synchronizeCodingRuntimeSession } from "./codingWorkspaceSession";
-import {
-  type CodingSandboxLease,
-  CodingSandboxLeaseCache,
-  SANDBOX_BASE_ENVIRONMENT,
-  SANDBOX_DISPLAY_DIR,
-  SANDBOX_WORKSPACE_DIR,
-} from "./codingWorkspaceTypes";
+import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 
 const CODING_SANDBOX_SESSION_TIMEOUT = Duration.minutes(35);
-const DISPLAY_LINK_COMMAND = `[ -L ${shellQuote(SANDBOX_DISPLAY_DIR)} ] || { mkdir -p -- ${shellQuote(posix.dirname(SANDBOX_DISPLAY_DIR))} && ln -s -- ${shellQuote(SANDBOX_WORKSPACE_DIR)} ${shellQuote(SANDBOX_DISPLAY_DIR)}; }`;
+const SANDBOX_IMAGE_CHANGED_MESSAGE =
+  "The sandbox image changed; the next turn rebuilds the environment.";
+const REPOSITORY_SETUP_REBUILD_SUMMARY = "The sandbox was rebuilt; setup re-ran during restore.";
+const SANDBOX_REBUILT_SUMMARY =
+  "The coding environment was rebuilt on the current sandbox image. Repository working copies were restored; uncommitted edits from the previous sandbox are gone, so inspect local state before continuing.";
+const SANDBOX_STATE_COMMAND = `${shellQuote(BOOT_SCRIPT_PATH)}; base64 -w0 ${shellQuote(IMAGE_MANIFEST_PATH)}`;
+const BOOT_STATUS_LINE = /^reintersect-boot .*$/m;
+const BOOT_DAEMON_STOPPED = /\b(?:dbus|avahi|docker)=0\b/;
 
 const credentialKey = (repositoryIds: ReadonlyArray<string>) =>
   pipe(repositoryIds, Array.dedupe, Array.sort(Order.string), Array.join(","));
@@ -71,11 +63,10 @@ const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositories")(fun
           orgId,
           repositoryId: repository.githubRepositoryId,
         });
-        const repositoriesPath = `${SANDBOX_WORKSPACE_DIR}/repositories`;
-        const localPath = `${repositoriesPath}/${repository.owner}-${repository.name}`;
+        const localPath = `${REPOSITORIES_PATH}/${repository.owner}-${repository.name}`;
         const branch = repository.branchName;
         const cleared = yield* wrapper.executeCommand({
-          command: `mkdir -p -- ${shellQuote(repositoriesPath)} && rm -rf -- ${shellQuote(localPath)}`,
+          command: `rm -rf -- ${shellQuote(localPath)}`,
         });
         if (cleared.exitCode !== 0) {
           return yield* new CodingEnvironmentUnavailableError({
@@ -154,6 +145,70 @@ const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositories")(fun
   );
 });
 
+const bootSandboxImage = Effect.fn("codingWorkspace.bootSandboxImage")(function* (
+  wrapper: VercelSandboxInstance,
+) {
+  const probe = yield* wrapper
+    .executeCommand({ command: SANDBOX_STATE_COMMAND })
+    .pipe(environmentFailure("check its own state"));
+  const bootStatus = BOOT_STATUS_LINE.exec(probe.stdout)?.[0] ?? "";
+
+  yield* Effect.logInfo("The coding sandbox reported its boot state").pipe(
+    Effect.annotateLogs({ boot: bootStatus }),
+  );
+  yield* Effect.logWarning("A coding sandbox daemon is not running").pipe(
+    Effect.annotateLogs({ boot: bootStatus }),
+    Effect.when(() => BOOT_DAEMON_STOPPED.test(bootStatus)),
+  );
+
+  return yield* decodeImageManifest(probe.stdout.trim().split("\n").at(-1) ?? "").pipe(
+    Option.match({
+      onNone: () =>
+        Effect.fail(
+          new CodingEnvironmentUnavailableError({
+            message: "The coding environment is not running the expected sandbox image.",
+          }),
+        ),
+      onSome: Effect.succeed,
+    }),
+  );
+});
+
+interface ReplaceStaleSandboxOptions {
+  readonly backgroundTurn: boolean;
+  readonly imageStale: boolean;
+  readonly row: Pick<
+    MemberAgentConversationCodingSandbox,
+    "leaseCommittedAt" | "vercelSandboxName"
+  >;
+}
+
+const replaceStaleSandbox = Effect.fn("codingWorkspace.replaceStaleSandbox")(function* ({
+  backgroundTurn,
+  imageStale,
+  row,
+}: ReplaceStaleSandboxOptions) {
+  const vercel = yield* VercelSandbox;
+
+  if (!imageStale || row.leaseCommittedAt === null) return;
+  if (backgroundTurn) {
+    return yield* new CodingEnvironmentUnavailableError({
+      message: SANDBOX_IMAGE_CHANGED_MESSAGE,
+      suggestedRecovery: "Open the repository again so the next turn rebuilds the environment.",
+    });
+  }
+
+  yield* vercel.getSandboxWithoutResume(row.vercelSandboxName).pipe(
+    Effect.flatMap((previous) => previous.stop),
+    Effect.scoped,
+    Effect.ignore,
+  );
+  yield* vercel.deleteSandbox(row.vercelSandboxName).pipe(
+    Effect.catchTag("VercelSandboxNotFoundError", () => Effect.void),
+    environmentFailure("replace its previous sandbox"),
+  );
+});
+
 const finishStoppingSandbox = Effect.fn("codingWorkspace.finishStoppingSandbox")(function* (
   row: Pick<MemberAgentConversationCodingSandbox, "id" | "lifecycleRevision" | "vercelSandboxName">,
 ) {
@@ -213,10 +268,16 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   }
   yield* finishStoppingSandbox(row).pipe(Effect.when(() => row.state === "Stopping"));
 
+  const image = yield* CODING_SANDBOX_IMAGE.pipe(
+    environmentFailure("read its sandbox image configuration"),
+  );
+  const imageStale = row.imageRef !== image;
+  yield* replaceStaleSandbox({ backgroundTurn: options.touchTurn === false, imageStale, row });
+
   const wrapper = yield* vercel
     .createSandbox({
+      image,
       name: row.vercelSandboxName,
-      environment: SANDBOX_BASE_ENVIRONMENT,
       networkPolicy: "allow-all",
       ports: [PREVIEW_GATEWAY_PORT],
     })
@@ -249,56 +310,13 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
     .extendTimeout(Duration.toMillis(CODING_SANDBOX_SESSION_TIMEOUT))
     .pipe(environmentFailure("extend its session"));
 
-  const runnerBundleHash = hash(`${COMMAND_RUNNER_SOURCE}${COMMAND_INPUT_SOURCE}`).slice(0, 32);
-  const probe = yield* wrapper
-    .executeCommand({
-      command: `test -f ${shellQuote(COMMAND_RUNNER_PATH)}; echo "runner=$?"; mkdir -p -- ${shellQuote(`${SANDBOX_WORKSPACE_DIR}/repositories`)} ${shellQuote(COMMAND_RUNTIME_DIR)} && { test "$(cat ${shellQuote(COMMAND_RUNNER_HASH_PATH)} 2>/dev/null)" = ${shellQuote(runnerBundleHash)}; echo "current=$?"; command -v rg >/dev/null 2>&1; echo "rg=$?"; command -v gh >/dev/null 2>&1; echo "gh=$?"; ${GIT_CREDENTIAL_HELPER_COMMAND} >/dev/null 2>&1; echo "helper=$?"; ${DISPLAY_LINK_COMMAND} >/dev/null 2>&1; echo "link=$?"; }`,
-    })
-    .pipe(environmentFailure("check its own state"));
-  if (probe.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't report its own state.",
-    });
-  }
-  const runnerPresent = /(?:^|\n)runner=0(?:\n|$)/.test(probe.stdout);
-  const runnerCurrent = /(?:^|\n)current=0(?:\n|$)/.test(probe.stdout);
-  const searchToolPresent = /(?:^|\n)rg=0(?:\n|$)/.test(probe.stdout);
-  const githubCliPresent = /(?:^|\n)gh=0(?:\n|$)/.test(probe.stdout);
-  const credentialHelperConfigured = /(?:^|\n)helper=0(?:\n|$)/.test(probe.stdout);
-  const displayPathLinked = /(?:^|\n)link=0(?:\n|$)/.test(probe.stdout);
-  const rebuilt = row.leaseCommittedAt !== null && !runnerPresent;
-  yield* Effect.all(
-    [
-      wrapper.writeFile({ path: COMMAND_RUNNER_PATH, content: COMMAND_RUNNER_SOURCE }),
-      wrapper.writeFile({ path: COMMAND_INPUT_PATH, content: COMMAND_INPUT_SOURCE }),
-    ],
-    { concurrency: 2 },
-  ).pipe(
-    Effect.zipRight(
-      wrapper.writeFile({ path: COMMAND_RUNNER_HASH_PATH, content: runnerBundleHash }),
-    ),
-    Effect.unless(() => runnerCurrent),
-  );
-  const missingPackages = Array.filterMap(
-    [
-      { name: "ripgrep", present: searchToolPresent },
-      { name: "gh", present: githubCliPresent },
-    ],
-    ({ name, present }) => (present ? Option.none() : Option.some(name)),
-  );
-  yield* Effect.forEach(
-    missingPackages,
-    (name) =>
-      wrapper
-        .executeCommand({ command: installSystemPackagesCommand([name]), timeoutMs: 120_000 })
-        .pipe(Effect.ignore),
-    { discard: true },
-  );
-  yield* Effect.logWarning("The sandbox git credential helper could not be configured").pipe(
-    Effect.unless(() => credentialHelperConfigured),
-  );
-  yield* Effect.logWarning("The sandbox display path could not be linked to the workspace").pipe(
-    Effect.unless(() => displayPathLinked),
+  const imageManifest = yield* bootSandboxImage(wrapper);
+  const rebuilt = row.leaseCommittedAt !== null && (imageStale || wrapper.created);
+
+  yield* configureGitIdentity(wrapper, orgId).pipe(
+    environmentFailure("set the Git author for commits"),
+    Effect.ignore,
+    Effect.when(() => wrapper.created),
   );
 
   const scheduling = yield* Effect.serviceOption(CodingRuntimeScheduling);
@@ -316,6 +334,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
         vercelSandboxName: wrapper.id,
         state: "Running",
         leaseCommittedAt: new Date(),
+        imageRef: image,
       },
     });
     yield* wrapper.commitLease;
@@ -327,24 +346,26 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       });
       yield* Effect.forEach(
         interruptedCommands,
-        ({ id }) =>
-          markCodingCommandTerminal({ commandId: id, state: "Lost" }).pipe(
-            Effect.flatMap((transitioned) =>
-              Option.match(scheduling, {
-                onNone: () => Effect.void,
-                onSome: (service) =>
-                  service.scheduleContinuation(id).pipe(Effect.when(() => transitioned)),
-              }),
-            ),
-          ),
+        ({ id }) => markCodingCommandTerminal({ commandId: id, state: "Lost" }),
         { discard: true },
       );
+      yield* Option.match(scheduling, {
+        onNone: () => Effect.void,
+        onSome: (service) => service.scheduleContinuations(conversationId),
+      });
+      yield* db.memberAgentConversationTask.updateMany({
+        where: { conversationId, kind: "RepositorySetup", state: "Running" },
+        data: {
+          state: "Lost",
+          finishedAt: new Date(yield* Clock.currentTimeMillis),
+          summary: REPOSITORY_SETUP_REBUILD_SUMMARY,
+        },
+      });
       yield* restoreRepositories(row.id, wrapper, setup);
-      yield* appendCodingSystemEvent({
+      yield* appendConversationSystemEvent({
         conversationId,
         kind: "coding-sandbox-rebuilt",
-        summary:
-          "The coding environment was rebuilt after its previous sandbox became unavailable. Repository working copies were restored; inspect local state before continuing.",
+        data: { summary: SANDBOX_REBUILT_SUMMARY },
       });
     }
   } else if (options.touchTurn !== false && row.state !== "Running") {
@@ -372,7 +393,12 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   );
   const githubCredential = (repositoryIds: ReadonlyArray<string>) =>
     mintCredential(credentialKey(repositoryIds));
-  const lease: CodingSandboxLease = { row: currentRow, wrapper, githubCredential };
+  const lease: CodingSandboxLease = {
+    row: currentRow,
+    wrapper,
+    image: imageManifest,
+    githubCredential,
+  };
   yield* Option.match(leaseCache, {
     onNone: () => Effect.void,
     onSome: (leases) =>

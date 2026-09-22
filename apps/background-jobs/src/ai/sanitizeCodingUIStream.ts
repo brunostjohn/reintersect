@@ -2,7 +2,6 @@ import type { InferUIMessageChunk } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { redactExactValues, redactSecrets } from "@reintersect/effect/utils";
 import { Predicate, Stream } from "effect";
-import { visibleRuntimeText } from "#services/codingWorkspaceHelpers";
 
 type Chunk = InferUIMessageChunk<AgentUIMessage>;
 type ActiveCalls = ReadonlyMap<string, string>;
@@ -17,7 +16,6 @@ const SOURCE_FAITHFUL_TOOLS = new Set([
   "DeleteFile",
   "GitDiff",
 ]);
-const RUNTIME_PATH_INPUT_TOOLS = new Set(["RunCommand", "StartCommand", "RunCode", "PublishFiles"]);
 
 interface SanitizerContext {
   readonly codingToolNames: ReadonlySet<string>;
@@ -37,19 +35,13 @@ const mapUnknownStrings = (value: unknown, transform: (text: string) => string):
 const redactUnknown = (value: unknown, context: SanitizerContext) =>
   mapUnknownStrings(value, (text) => redactSecrets(text, context.sensitiveValues));
 
-const visibleRuntimeUnknown = (value: unknown, context: SanitizerContext) =>
-  mapUnknownStrings(value, (text) => visibleRuntimeText(text, context.sensitiveValues));
-
 const sourceFaithfulUnknown = (value: unknown, context: SanitizerContext) =>
   mapUnknownStrings(value, (text) => redactExactValues(text, context.sensitiveValues));
 
 const sanitizeInput = (value: unknown, toolName: string, context: SanitizerContext) => {
   if (SOURCE_FAITHFUL_TOOLS.has(toolName)) return sourceFaithfulUnknown(value, context);
 
-  const redactEntry = RUNTIME_PATH_INPUT_TOOLS.has(toolName)
-    ? visibleRuntimeUnknown
-    : redactUnknown;
-  if (!Predicate.isRecord(value)) return redactEntry(value, context);
+  if (!Predicate.isRecord(value)) return redactUnknown(value, context);
   const environment = Predicate.isRecord(value.env) ? value.env : undefined;
 
   return Object.fromEntries(
@@ -57,7 +49,7 @@ const sanitizeInput = (value: unknown, toolName: string, context: SanitizerConte
       key,
       key === "env" && environment !== undefined
         ? Object.fromEntries(Object.keys(environment).map((name) => [name, "[Redacted]"]))
-        : redactEntry(entry, context),
+        : redactUnknown(entry, context),
     ]),
   );
 };
@@ -89,7 +81,7 @@ const sanitizeInputChunk = (
       {
         ...chunk,
         input: sanitizeInput(chunk.input, chunk.toolName, context),
-        errorText: visibleRuntimeText(chunk.errorText, context.sensitiveValues),
+        errorText: redactSecrets(chunk.errorText, context.sensitiveValues),
       },
     ];
   }
@@ -111,7 +103,7 @@ const sanitizeOutputChunk = (
   if (chunk.type === "tool-output-error") {
     return [
       without(calls, chunk.toolCallId),
-      { ...chunk, errorText: visibleRuntimeText(chunk.errorText, context.sensitiveValues) },
+      { ...chunk, errorText: redactSecrets(chunk.errorText, context.sensitiveValues) },
     ];
   }
   if (chunk.type === "tool-output-denied") {

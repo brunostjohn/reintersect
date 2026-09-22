@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { PosthogError, PosthogFeatureFlagCause } from "@reintersect/effect/errors";
 import { PosthogService } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { AGENT_MEMORY_FLAG, memoryEnabled } from "#memory/flag";
 
@@ -65,6 +65,20 @@ describe("memoryEnabled", () => {
 
       expect(enabled).toBe(true);
     }).pipe(Effect.provide(stubLayer({ isFeatureEnabled: () => Effect.succeed(false) }))),
+  );
+
+  it.effect("stays off under Playwright so no E2E run bills a memory generation", () =>
+    Effect.gen(function* () {
+      const enabled = yield* memoryEnabled({
+        organizationId: ORGANIZATION_ID,
+        userId: ACTING_USER_ID,
+      });
+
+      expect(enabled).toBe(false);
+    }).pipe(
+      Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["IN_PLAYWRIGHT", "true"]]))),
+      Effect.provide(stubLayer({ isFeatureEnabled: () => Effect.succeed(true) })),
+    ),
   );
 
   it("stays off when the flag is disabled for the person", async () => {

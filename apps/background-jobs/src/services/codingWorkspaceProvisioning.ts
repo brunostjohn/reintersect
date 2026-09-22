@@ -49,30 +49,10 @@ export const provisionToolCommand = ({ root, tool, version }: ProvisionToolComma
 export const withSystemPackageLock = (command: string) =>
   `sudo flock --close --exclusive /run/lock/reintersect-apt.lock sh -ec ${shellQuote(command)}`;
 
-export const installSystemPackagesCommand = (packages: ReadonlyArray<string>) =>
-  withSystemPackageLock(
-    `apt-get update && env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -- ${Array.dedupe(packages).map(shellQuote).join(" ")}`,
-  );
+export const installSystemPackagesCommand = (packages: ReadonlyArray<string>) => {
+  const install = `env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -- ${Array.dedupe(packages).map(shellQuote).join(" ")}`;
 
-export const GIT_CREDENTIAL_HELPER_COMMAND =
-  "git config --global credential.https://github.com.helper '!gh auth git-credential'";
+  return withSystemPackageLock(`${install} || (apt-get update && ${install})`);
+};
 
-export const START_DOCKER_COMMAND = [
-  "if ! command -v docker >/dev/null 2>&1; then",
-  withSystemPackageLock(
-    "if ! command -v docker >/dev/null 2>&1; then apt-get update && env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends docker.io; fi",
-  ),
-  "fi",
-  `sudo flock --close --exclusive /run/lock/reintersect-docker.lock sh -ec ${shellQuote(
-    [
-      "if ! docker info >/dev/null 2>&1; then",
-      "nohup dockerd >/tmp/reintersect-dockerd.log 2>&1 </dev/null &",
-      "for attempt in $(seq 1 30); do",
-      "docker info >/dev/null 2>&1 && break",
-      "sleep 1",
-      "done",
-      "fi",
-      "docker info >/dev/null",
-    ].join("\n"),
-  )}`,
-].join("\n");
+export const START_DOCKER_COMMAND = "docker info >/dev/null";

@@ -1,0 +1,260 @@
+name: Sandbox image 📦
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - "sandbox/**"
+      - ".github/workflows/sandbox-image.yml"
+      - ".github/scripts/sandbox-*.mjs"
+  pull_request:
+    paths:
+      - "sandbox/**"
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Which stage to publish the image for"
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      force:
+        description: "Rebuild and push even when the tag already exists"
+        type: boolean
+        default: false
+
+jobs:
+  resolve:
+    name: Resolve image tag 🔢
+    timeout-minutes: 10
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    outputs:
+      stage: ${{ steps.stage.outputs.stage }}
+      infisical_env: ${{ steps.stage.outputs.infisical_env }}
+      manifest_hash: ${{ steps.hash.outputs.manifest_hash }}
+      tag: ${{ steps.hash.outputs.tag }}
+      image: ${{ steps.registry.outputs.image }}
+      image_ref: ${{ steps.registry.outputs.image_ref }}
+      exists: ${{ steps.registry.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install release helper runtime 📦
+        run: pnpm --filter reintersect install --frozen-lockfile
+      - name: Select the target stage 🎯
+        id: stage
+        env:
+          DISPATCH_STAGE: ${{ inputs.stage }}
+        run: |
+          if [ -n "$DISPATCH_STAGE" ]; then
+            stage="$DISPATCH_STAGE"
+          elif [ "${{ github.ref_name }}" = "main" ]; then
+            stage="production"
+          else
+            stage="staging"
+          fi
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+          if [ "$stage" = "production" ]; then
+            echo "infisical_env=prod" >> "$GITHUB_OUTPUT"
+          else
+            echo "infisical_env=staging" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Hash the sandbox sources 🔢
+        id: hash
+        run: |
+          manifest_hash="$(bash sandbox/scripts/manifest-hash.sh)"
+          echo "manifest_hash=$manifest_hash" >> "$GITHUB_OUTPUT"
+          echo "tag=${{ steps.stage.outputs.stage }}-$manifest_hash" >> "$GITHUB_OUTPUT"
+      - name: Resolve the registry reference 🔎
+        id: registry
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          for name in VERCEL_TOKEN VERCEL_TEAM_ID VERCEL_TEAM_SLUG VERCEL_SANDBOX_PROJECT_SLUG; do
+            value="$(pnpm infisical secrets get "$name" --env=${{ steps.stage.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
+            echo "::add-mask::$value"
+            export "$name"="$value"
+          done
+          image="vcr.vercel.com/$VERCEL_TEAM_SLUG/$VERCEL_SANDBOX_PROJECT_SLUG/reintersect-sandbox"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$image:${{ steps.hash.outputs.tag }}" >> "$GITHUB_OUTPUT"
+          printf '%s' "$VERCEL_TOKEN" | docker login vcr.vercel.com --username "$VERCEL_TEAM_ID" --password-stdin
+          if docker buildx imagetools inspect "$image:${{ steps.hash.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build and verify image 🔨
+    timeout-minutes: 90
+    needs: resolve
+    if: |
+      needs.resolve.outputs.exists != 'true' ||
+      inputs.force ||
+      github.event_name == 'pull_request'
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Set up Docker Buildx 🐳
+        uses: useblacksmith/setup-docker-builder@v2
+        with:
+          cache-key: reintersect/sandbox/Dockerfile
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install release helper runtime 📦
+        run: pnpm --filter reintersect install --prod --frozen-lockfile
+      - name: Log in to the Vercel Container Registry 🔑
+        if: github.event_name != 'pull_request'
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          for name in VERCEL_TOKEN VERCEL_TEAM_ID; do
+            value="$(pnpm infisical secrets get "$name" --env=${{ needs.resolve.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
+            echo "::add-mask::$value"
+            export "$name"="$value"
+          done
+          printf '%s' "$VERCEL_TOKEN" | docker login vcr.vercel.com --username "$VERCEL_TEAM_ID" --password-stdin
+      - name: Build the sandbox image 🔨
+        env:
+          IMAGE_TAG: ${{ needs.resolve.outputs.tag }}
+          MANIFEST_HASH: ${{ needs.resolve.outputs.manifest_hash }}
+        run: bash sandbox/scripts/build.sh
+      - name: Verify the sandbox image 🔬
+        run: |
+          docker run --privileged --rm --volume /var/lib/docker reintersect-sandbox:local \
+            /opt/reintersect/verify.sh --json --no-network > /tmp/manifest.json
+      - name: Compare the committed manifest 🧾
+        run: |
+          if ! diff <(jq -S . sandbox/manifest.json) <(jq -S . /tmp/manifest.json); then
+            echo "The committed image manifest is stale: run pnpm sandbox:verify and commit sandbox/manifest.json" >&2
+            exit 1
+          fi
+      - name: Push the sandbox image 🚀
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: sandbox
+          platforms: linux/amd64
+          provenance: false
+          outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=true
+          tags: |
+            ${{ needs.resolve.outputs.image }}:${{ needs.resolve.outputs.tag }}
+            ${{ needs.resolve.outputs.image }}:${{ needs.resolve.outputs.stage }}
+          build-args: |
+            IMAGE_TAG=${{ needs.resolve.outputs.tag }}
+            MANIFEST_HASH=${{ needs.resolve.outputs.manifest_hash }}
+
+  smoke:
+    name: Smoke the published image 🔥
+    timeout-minutes: 45
+    needs: [resolve, build]
+    if: |
+      always() &&
+      github.event_name != 'pull_request' &&
+      needs.resolve.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install release helper runtime 📦
+        run: pnpm --filter reintersect install --frozen-lockfile
+      - name: Start a sandbox on the published image 🔥
+        env:
+          CODING_SANDBOX_IMAGE: ${{ needs.resolve.outputs.image_ref }}
+          EXPECTED_MANIFEST_HASH: ${{ needs.resolve.outputs.manifest_hash }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          SMOKE_TIMEOUT_MS: 1500000
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          for name in VERCEL_TOKEN VERCEL_TEAM_ID VERCEL_SANDBOX_PROJECT_ID; do
+            value="$(pnpm infisical secrets get "$name" --env=${{ needs.resolve.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
+            echo "::add-mask::$value"
+            export "$name"="$value"
+          done
+          node .github/scripts/sandbox-smoke.mjs
+
+  release:
+    name: Release the image to the worker 🚀
+    timeout-minutes: 15
+    needs: [resolve, smoke]
+    concurrency:
+      group: ${{ needs.resolve.outputs.stage == 'production' && 'production' || 'dev' }}
+      cancel-in-progress: false
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install release helper runtime 📦
+        run: pnpm --filter reintersect install --frozen-lockfile
+      - name: Publish the image reference to Infisical 🔐
+        env:
+          IMAGE_REF: ${{ needs.resolve.outputs.image_ref }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          pnpm infisical secrets set "CODING_SANDBOX_IMAGE=$IMAGE_REF" --env=${{ needs.resolve.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent
+      - name: Publish the image reference to Railway 🚄
+        env:
+          ENVIRONMENT_ID: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
+          RAILWAY_ACTION: set-shared-variable
+          RAILWAY_PROJECT_TOKEN: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
+          VARIABLE_NAME: CODING_SANDBOX_IMAGE
+          VARIABLE_VALUE: ${{ needs.resolve.outputs.image_ref }}
+        run: node .github/scripts/railway-deploy.mjs
+      - name: Redeploy the worker 🚀
+        env:
+          ENVIRONMENT_ID: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
+          RAILWAY_ACTION: redeploy
+          RAILWAY_PROJECT_TOKEN: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
+          SERVICE_ID: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_WORKER_PROD_SERVICE_ID || secrets.RAILWAY_WORKER_DEV_SERVICE_ID }}
+        run: node .github/scripts/railway-deploy.mjs

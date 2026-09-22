@@ -50,6 +50,33 @@ one conversation/repository. The additive migration defaults existing rows to `f
 before the direct-storage worker rollout. Reopening can update the setting, and background saves
 read it from the database.
 
+## Agent conversation tasks
+
+`MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
+work a conversation owns, whatever started it. `kind` is `AgentTaskKind` (`Command` or
+`RepositorySetup`); `state` is `AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or
+`Lost`). It links optionally to the command it wraps (`commandId`, unique, `SetNull`), to the
+repository it set up (`repositoryId`), and to the member who started it
+(`initiatedByMemberId`, relation `AgentTaskInitiatedBy`), and it stores a bounded `summary`,
+`startedAt`, and `finishedAt`. Indexes cover `(conversationId, state)`,
+`(continuationState, finishedAt)`, `(repositoryId, kind, state)`, and `initiatedByMemberId`.
+Prisma's generated constraint names are overridden with explicit `AgentTask_*` maps because the
+model name is long enough for PostgreSQL's 63-byte identifier limit to truncate and collide.
+
+The continuation columns moved here with it. `continuationState`, `continuationClaimId`,
+`continuationClaimedAt`, and `continuationConsumedAt`, and the
+`CodingCommand_continuationState_finishedAt_idx` index, were removed from
+`MemberAgentConversationCodingCommand`; the enum `AgentCodingCommandContinuationState` was renamed
+`AgentTaskContinuationState` with the same literals (`Disabled`, `AwaitingCompletion`, `Pending`,
+`Claimed`, `Consumed`). A command now reaches its continuation through its `task` relation, and a
+repository setup can hold one on exactly the same terms.
+
+Two other columns are new: `MemberAgentConversationCodingSandbox.imageRef` records the sandbox image
+the live VM was created from, so the worker can tell a stale image from the configured one, and
+`MemberAgentConversationCodingPreview.personalEnvironmentIncluded` (default `false`) records that a
+published preview was started with personal environment variables, which is what preview
+authorization reads before letting anyone but the sole participant through.
+
 ## Prisma schema layout
 
 The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.

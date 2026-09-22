@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { APIError } from "@vercel/sandbox";
 import { Effect, Fiber, Logger, Ref } from "effect";
 import { VercelSandboxCommand } from "./command";
+import { LIST_FILES_SCRIPT_PATH } from "./fileListing";
 import { VercelSandboxInstance } from "./sandbox";
 
 interface CapturedLog {
@@ -36,7 +37,7 @@ const finishedCommand = (exitCode: number, stdout: string) => ({
   stdout: () => Promise.resolve(stdout),
 });
 
-const makeInstance = (sdkSandbox: SdkSandbox, deleteUntilLeaseCommitted: boolean) =>
+const makeInstance = (sdkSandbox: SdkSandbox, created: boolean) =>
   Effect.gen(function* () {
     const sandbox = yield* Ref.make({
       ...sdkSandbox,
@@ -45,8 +46,8 @@ const makeInstance = (sdkSandbox: SdkSandbox, deleteUntilLeaseCommitted: boolean
     const leaseCommitted = yield* Ref.make(false);
 
     return new VercelSandboxInstance({
+      created,
       credentials,
-      deleteUntilLeaseCommitted,
       id: "sandbox",
       leaseCommitted,
       sandbox,
@@ -386,8 +387,8 @@ describe("VercelSandboxInstance", () => {
       });
 
       expect(received.request?.cmd).toBe("/bin/bash");
-      expect(received.request?.args?.slice(2)).toEqual([
-        "vercel-sandbox-list-files",
+      expect(received.request?.args).toEqual([
+        LIST_FILES_SCRIPT_PATH,
         "/workspace/repo",
         "2",
         "100001",

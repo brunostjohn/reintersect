@@ -175,6 +175,7 @@
             "group": "Runbooks",
             "pages": [
               "operations/deployment",
+              "operations/sandbox-image",
               "operations/release-runbook",
               "operations/migrations-playbook",
               "operations/incidents",

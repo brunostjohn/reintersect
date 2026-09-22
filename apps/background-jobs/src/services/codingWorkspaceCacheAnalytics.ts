@@ -27,10 +27,9 @@ export const captureSetupFailed = Effect.fn("codingWorkspace.captureSetupFailed"
 interface CaptureRepositoryOpenedOptions {
   readonly conversationId: string;
   readonly repositoryId: string;
-  readonly repositoryFullName: string;
-  readonly branchName: string;
-  readonly setupDurationMilliseconds: number;
-  readonly setupWarningCount: number;
+  readonly setupAsync: boolean;
+  readonly setupDurationMilliseconds?: number;
+  readonly setupWarningCount?: number;
 }
 
 export const captureRepositoryOpened = Effect.fn("codingWorkspace.captureRepositoryOpened")(
@@ -43,12 +42,43 @@ export const captureRepositoryOpened = Effect.fn("codingWorkspace.captureReposit
       .capture("agent_coding_repository_opened", {
         conversation_id: options.conversationId,
         repository_id: options.repositoryId,
+        setup_async: options.setupAsync,
         setup_duration_ms: options.setupDurationMilliseconds,
         setup_warning_count: options.setupWarningCount,
       });
   },
   Effect.catchAllCause((cause) =>
     Effect.logWarning("Failed to record analytics for an opened repository", { cause }),
+  ),
+);
+
+interface CaptureAgentTaskCompletedOptions {
+  readonly conversationId: string;
+  readonly taskId: string;
+  readonly outcome: "completed" | "failed" | "cancelled" | "lost";
+  readonly durationMilliseconds?: number;
+  readonly repositoryId?: string;
+  readonly async: boolean;
+}
+
+export const captureAgentTaskCompleted = Effect.fn("codingWorkspace.captureAgentTaskCompleted")(
+  function* (options: CaptureAgentTaskCompletedOptions) {
+    const analytics = yield* AnalyticsService;
+    const { memberId, orgId, userId } = yield* CurrentUser;
+
+    yield* analytics.forSubject({ memberId, orgId, userId }).capture("agent_task_completed", {
+      conversation_id: options.conversationId,
+      task_id: options.taskId,
+      kind: "repository_setup",
+      outcome: options.outcome,
+      duration_ms: options.durationMilliseconds,
+      repository_id: options.repositoryId,
+      async: options.async,
+      $insert_id: `agent-task-${options.taskId}`,
+    });
+  },
+  Effect.catchAllCause((cause) =>
+    Effect.logWarning("Failed to record analytics for a finished agent task", { cause }),
   ),
 );
 

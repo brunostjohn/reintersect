@@ -113,7 +113,7 @@ describe("workspace setup plan behavior", () => {
         configuration: { version: 1, docker: { images: ["redis:7"] } },
         repositoryId: "repository-1",
         requestedTools: ["node"],
-        requestedVersions: new Map(),
+        requestedVersions: new Map([["node", "24"]]),
         restoreCache: Deferred.succeed(cacheStarted, undefined).pipe(
           Effect.zipRight(Deferred.await(pullStarted)),
           Effect.zipRight(Ref.update(completed, (values) => [...values, "cache"])),
@@ -158,7 +158,7 @@ describe("workspace setup plan behavior", () => {
             },
             repositoryId: "repository-1",
             requestedTools: ["node"],
-            requestedVersions: new Map(),
+            requestedVersions: new Map([["node", "24"]]),
             restoreCache: Effect.void,
             run: (operation, command) =>
               Effect.gen(function* () {
@@ -179,6 +179,30 @@ describe("workspace setup plan behavior", () => {
             expect(ran).not.toContain("run toolchain setup");
         }),
     ),
+  );
+
+  it.effect("validates pinned tools and trusts the image manifest for the rest", () =>
+    Effect.gen(function* () {
+      const validated = yield* Ref.make<ReadonlyArray<string>>([]);
+      const plan = buildWorkspaceSetupDag({
+        configuration: { version: 1, toolchain: { versions: { pnpm: "11.15.1" } } },
+        repositoryId: "repository-1",
+        requestedTools: ["node", "pnpm", "yarn"],
+        requestedVersions: new Map([["pnpm", "11.15.1"]]),
+        restoreCache: Effect.void,
+        run: (operation, command) =>
+          Ref.update(validated, (values) =>
+            operation === "validate tools" ? [...values, command] : values,
+          ).pipe(Effect.as({ output: "11.15.1" })),
+      });
+
+      yield* executeSetupDag(plan);
+
+      expect([...(yield* Ref.get(validated))].sort()).toEqual([
+        "command -v 'pnpm' >/dev/null && pnpm --version",
+        "command -v 'yarn' >/dev/null && yarn --version",
+      ]);
+    }),
   );
 
   it.effect("enforces an explicit patch version when the native pin is broader", () =>

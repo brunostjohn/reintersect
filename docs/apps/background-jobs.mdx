@@ -79,8 +79,10 @@ iterations with the production span processor, alongside tests for trace links a
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
 - `RunGeneration`
+- `RunRepositorySetup`
 - `SaveCodingCaches`
 - `StopCodingSandbox`
+- `SweepPendingTaskContinuations`
 - `WatchCodingCommand`
 - `WatchConnection`
 - `SendVerificationOTP`
@@ -95,8 +97,8 @@ iterations with the production span processor, alongside tests for trace links a
 - `SyncPostToMeilisearch`
 - `SyncUserMembersToMeilisearch`
 
-`RefreshIntegrationTokens` is the only cron that runs sub-daily, so `cronsList.ts` carries an
-`everyHours` builder next to `dailyAt` and splits `hourlyCrons` from `nightlyCrons`. It exists because
+`cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
+`frequentCrons` from `nightlyCrons`. `RefreshIntegrationTokens` exists because
 the providers we own issue short-lived tokens (eight hours for GitHub, twenty-four for Linear) and
 Composio holds a bearer token it will never refresh itself. The job sweeps connections whose
 `refreshFailedAt` is null and whose `tokenExpiresAt` is unknown or inside a two-hour horizon, then
@@ -179,21 +181,58 @@ relevant test files or cases before broader validation. Publish matching PostHog
 after deploying the supporting worker code; changing the hosted prompt does not update tool schemas.
 
 Every enabled agent turn receives the coding tools. The worker binds one persistent Vercel Sandbox
-name to each conversation, creates it with `REINTERSECT=1` in the sandbox environment
-(`SANDBOX_BASE_ENVIRONMENT`) so every process inside can tell it runs in a Reintersect sandbox,
-stores repositories under `/vercel/sandbox/repositories`, links the user-facing
-`/reintersect/sandbox` alias to that root on every lease so a literal alias inside a shell command
-reaches the same files the file tools see, and launches every user-visible process
-through the detached Reintersect command runner. The runner records one
-ordered stdout/stderr stream, exposes a private Unix socket for input, and owns the complete child
-process group. `WatchCodingCommand` copies new framed output into bounded database chunks for the
-authorized SSE route and schedules at most one ordinary completion continuation.
+name to each conversation and creates it from a prebaked image: `CODING_SANDBOX_IMAGE` is
+`Config.string` with no default, so a missing value fails configuration instead of silently falling
+back to the stock runtime. See [Sandbox image](/operations/sandbox-image) for what the image
+contains and how it is published. The image sets `REINTERSECT=1` and `REINTERSECT_SANDBOX=1` so
+every process inside can tell it runs in a Reintersect sandbox (the coding prompt names both), and
+creation opens only the preview gateway port.
+
+`SANDBOX_WORKSPACE_DIR` is `/reintersect/sandbox` and is the image's real workspace root;
+repositories live under `/reintersect/sandbox/repositories`. The former `/vercel/sandbox` root and
+the display alias that was linked onto it on every lease are both gone, so a literal path inside a
+shell command, a heredoc, or a tool result all name the same directory.
+
+Every acquisition runs one `SANDBOX_STATE_COMMAND`: `/opt/reintersect/boot.sh`, then a base64 dump
+of `/etc/reintersect/image.json`. `boot.sh` is what starts `dockerd`, dbus, and avahi-daemon, so the
+agent never has to; the workspace state directories it used to create are baked into the image. The
+manifest is decoded and validated
+against `SandboxImageManifest`; a sandbox that does not answer with a manifest this worker
+understands fails with `CodingEnvironmentUnavailableError` rather than running half-provisioned.
+Because acquisition already booted the sandbox, a repository setup that declares Docker images only
+runs `docker info >/dev/null` before pulling them.
+
+A newly created sandbox also gets the commit author written once into the global git config. The
+author names the GitHub App bot of the current stage, so it cannot be baked; acquisition reads
+`user.name` and `user.email` back first and writes only when they are missing, a resumed sandbox
+writes nothing, and cloning no longer configures anything. Commits force the author and committer
+inline regardless, so a workspace whose GitHub connection is unavailable still gets a sandbox.
+
+Image changes are handled by delete and rebuild, never by patching a live VM. When the stored
+`MemberAgentConversationCodingSandbox.imageRef` differs from the configured image and the row has a
+committed lease, `discardSandboxOnStaleImage` stops and deletes the provider sandbox so the next
+`createSandbox` builds a fresh one. A rebuild (a stale image or a genuinely new VM, which the
+`created` flag on the wrapper reports) marks interrupted commands and running `RepositorySetup`
+tasks `Lost`, re-clones the open repositories, and appends a `coding-sandbox-rebuilt` system event
+so the conversation says what happened. The nightly `sweep-expired-coding-sandboxes` cron tears down
+the rest: it selects sandboxes that are expired, orphaned by a deleted conversation, or carrying a
+null or mismatched `imageRef`, and runs the full teardown for each, so an image rollout does not
+depend on every conversation being touched again.
+
+Every user-visible process launches through the detached Reintersect command runner. The runner
+records one ordered stdout/stderr stream, exposes a private Unix socket for input, and owns the
+complete child process group. `WatchCodingCommand` copies new framed output into bounded database
+chunks for the authorized SSE route and drives the conversation's continuations on terminal
+transitions.
 
 `RunGeneration` advances the sandbox lifecycle revision at turn start and schedules
 `StopCodingSandbox` when the generation finishes. The revision-fenced stop runs 30 minutes later,
 first waits for any authorized preview idle lease, atomically claims `Running -> Stopping`,
 disables continuations for remaining commands, marks them timed out, and stops the persistent
-sandbox so Vercel snapshots it. Renewal and shutdown use the same database state fence; a newer
+sandbox so Vercel snapshots it. It settles that conversation's tasks in the same pass: a still
+running command task becomes `Failed` with "Timed out when the idle sandbox stopped.", while a
+still running `RepositorySetup` task becomes `Cancelled` with "The sandbox stopped before setup
+finished." A command that was interrupted did fail; setup that never got to run did not. Renewal and shutdown use the same database state fence; a newer
 generation makes the older stop job inert. Failed provider stops retry from `Stopping`. Provider
 lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
 commits, and draft pull requests remain visible in chat.
@@ -227,12 +266,107 @@ then moves the branch ref once, without force. A commit whose tree matches the p
 skipped. One limit remains: when GitHub deleted the head branch after a merge, the Git Data ref move
 fails and the agent has to open a new branch.
 
+### Agent tasks and continuations
+
+`MemberAgentConversationTask` is the one row for background work a conversation owns, whatever
+started it. `AgentTaskKind` is `Command` or `RepositorySetup`; `AgentTaskState` is `Running`,
+`Completed`, `Failed`, `Cancelled`, or `Lost`. `Lost` is the state nothing reported: a job that died
+without a terminal transition, or a command whose sandbox was rebuilt underneath it. It reads as a
+failure to the model with a recovery instruction rather than as a task that is still running. The
+continuation columns moved off `MemberAgentConversationCodingCommand` onto this model and the enum
+is now `AgentTaskContinuationState`; see [database](/packages/database#agent-conversation-tasks).
+
+Two paths promote a task into a continuation. `promoteForegroundCommandTasks(conversationId)` runs
+in the turn finalizer and promotes every running foreground command on the conversation;
+`promoteAgentTaskContinuationForCommand(commandId)` runs inside `runCommandStream` when a
+RunCommand wait elapses while its command is still running. Both flip `Disabled` to
+`AwaitingCompletion` only while the command row is still `Queued` or `Running`. A promotion that
+races the command's completion is undone by the handoff itself. `runCommandStream` re-reads the
+command right after promoting it; when that read comes back terminal the tool call already answers
+with the finished result, so it calls `disableAgentTaskContinuationForCommand` before returning and
+the `Pending` continuation that `markAgentTaskTerminal` just registered never runs a turn.
+
+Continuations are claimed per conversation, not per task. `claimAgentTaskContinuations` flips every
+`Pending` task on the conversation to `Claimed` under one `claimId` in a single `updateMany`, then
+reads the claimed set back, so several tasks finishing together produce one continuation turn
+carrying every task id instead of one turn each. The trace records them as
+`continuation_task_ids`.
+
+A continuation that would say nothing is skipped. `continuationHasNewContext` checks whether any
+user message or non-compaction system event landed after the last assistant event; when a
+continuation carries no new user message, no queued message, and no client-tool result, and nothing
+new arrived, `skipContinuation` consumes the claim and clears `generationRequestedAt` without
+running the model.
+
+`runGeneration` registers the finalizers that release continuation claims, settle a queued message,
+settle claimed steers, and reschedule continuations *before* it attempts `mutex.adopt`. Registration
+order is the whole point: if adopting or awaiting the lock fails, the scope still closes and those
+finalizers still run, so a claimed batch is never stranded in `Claimed` because a lock was
+unavailable.
+
+`run-repository-setup` (`RunRepositorySetup`) is the job behind asynchronous `OpenRepository`. It is
+enqueued by `CodingRuntimeScheduling.scheduleRepositorySetup` with
+`idempotencyKey: repository-setup-<taskId>` and three attempts, loads its task row, bails when the
+task is no longer `Running` or the conversation is gone, runs `CodingWorkspace.runRepositorySetup`,
+marks the task terminal, and reschedules continuations. Its `onFinalFailure` marks the task `Lost`
+with "The setup job stopped unexpectedly. Call OpenRepository again to rerun setup."
+
+`sweep-pending-task-continuations` (`SweepPendingTaskContinuations`) is the safety net that replaced
+the per-command re-arm `WatchCodingCommand` used to schedule. It runs every minute, selects up to
+100 distinct conversations holding a `Pending` continuation whose task finished more than 30 seconds
+ago, and calls `scheduleContinuations(conversationId)` for each at concurrency 2, logging and
+ignoring per-conversation failures. One generic sweep covers every task kind, so adding a kind does
+not mean adding a watcher.
+
+`markAgentTaskTerminal` appends the `agent-task-completed` system event when a task with an
+`AwaitingCompletion` continuation finishes; the kind string lives in
+`packages/database/src/agentTasks.ts` as `AGENT_TASK_COMPLETED_SYSTEM_EVENT_KIND` and replaces the
+old `coding-command-completed`. PostHog receives `agent_task_completed` from
+`captureAgentTaskCompleted`, carrying the outcome (`completed`, `failed`, or `lost`) and whether the
+task ran asynchronously.
+
+`AwaitTasks` and the RunCommand wait share the same 600000 millisecond bound, ten minutes, and that
+is safe to hold under the conversation mutex: the lease is 60 seconds and renewal runs on a
+`forkScoped` fiber every 20 seconds, independent of whatever the main fiber is blocked on, so a long
+wait cannot starve it. `runCommandStream` polls `commandResult` once a second for the first thirty
+seconds and then every five seconds, so a ten-minute wait costs about 145 reads rather than 600. A
+command is never killed when its wait elapses: the row keeps `mode: Foreground`, so the
+post-completion cache save still stays with watchers, and `agent_coding_command_completed` still
+reports the foreground mode.
+
+### Command runner
+
+The command runner is baked into the image rather than uploaded per sandbox:
+`/opt/reintersect/runtime/command-runner.mjs` and `command-input.mjs`, with per-command state under
+`/reintersect/sandbox/.reintersect`. The source lives at `sandbox/runtime/` and is exported through
+`@reintersect/sandbox-image/runtime/*`, so the worker's tests read the same bytes the image ships.
+
+`RunCommand` and `StartCommand` take `interactive`. The runner's fourth argument is `pty` when it is
+set and `pipe` otherwise, so a program that needs a terminal (a prompt, a full-screen TUI) gets
+one, and `SendCommandInput` can deliver keystrokes such as `\r`, arrow keys, and `\u0003` instead of
+whole lines only. In `pty` mode the runner wraps the shell in util-linux `script`, which places the
+shell in its own session, so `StopCommand`'s SIGTERM reaches `script` and the program dies through
+the terminal hangup rather than the process group; this was verified on the built image with
+`sleep`, `vim`, `top`, and a nested `sh -c`, leaving no orphaned processes. The status file of a
+stopped `pty` command records exit code 0 because `script` exits cleanly after the hangup;
+`StopCommand` marks the row `Cancelled` immediately after the kill, so only a watcher poll that
+lands inside that window can record the stop as a completion.
+
+Caller-supplied environment variables are redacted by name plus length, not by shape. `effective()`
+treats a supplied variable as sensitive only when its key matches `SECRET_KEY_NAME`
+(`/SECRET|TOKEN|PASSWORD|PASSWD|KEY|CREDENTIAL|AUTH|COOKIE/i`) and its value is at least
+`SUPPLIED_SECRET_MIN_LENGTH` (8) characters, so a caller cannot make the output scrubber blank out
+an ordinary word by passing it as an environment variable. Redaction itself keeps a separate,
+lower floor: `EXACT_VALUE_MIN_LENGTH` (4) in `redactSecrets`, below which an exact value is never
+substituted because a three-character secret would erase unrelated text everywhere it appears.
+
 ### GitHub access inside the sandbox
 
-Every sandbox acquisition probes for the GitHub CLI and installs each missing apt package in its own
-`apt-get install` call, so a failing `gh` install does not take ripgrep with it. It then sets
-`git config --global credential.https://github.com.helper '!gh auth git-credential'` so git fetches
-authenticate through gh. Nothing token-shaped is written to the sandbox disk: the per-command
+The GitHub CLI and the credential helper are both baked. The image installs `gh` with the rest of
+its apt packages and writes
+`git config --global credential.https://github.com.helper '!gh auth git-credential'` into
+`/reintersect/.gitconfig` at build time, so acquisition probes for neither and git fetches
+authenticate through gh from the first command. Nothing token-shaped is written to the sandbox disk: the per-command
 environment snapshot is encrypted, holds the token only while the command runs, and is deleted once
 the command reaches a terminal state.
 
@@ -300,7 +434,11 @@ tool and fails when a tool, parameter, nested field, array item, union member, o
 description or only Effect's generated text. Every failure is a `CodingActionableError` with
 a stable code plus recovery data: `PATH_NOT_FOUND` carries `similarPaths`, `SETUP_FAILED` carries
 the failing setup command and its output tail as `context`, and edit failures carry the offending
-`editIndex`. A command `cwd` that does not exist fails with `PATH_NOT_FOUND` and `similarPaths`
+`editIndex`. `SearchFiles` maps its own guard exit codes rather than the text it matched: 3 is
+`PATH_NOT_FOUND` with `similarPaths`, 4 is `PERMISSION_DENIED`, 5 is `NOT_A_DIRECTORY`, and any
+other non-zero exit is `SEARCH_FAILED` carrying ripgrep's stderr tail as `context`.
+`GITHUB_NOT_CONNECTED` separates a workspace with no active GitHub connection from a transient
+`GITHUB_UNAVAILABLE`, so the model stops instead of retrying. A command `cwd` that does not exist fails with `PATH_NOT_FOUND` and `similarPaths`
 before the command row is created, so the dashboard never shows an activity row for it. `EditFile`
 applies a list of
 replacements atomically against one `expectedHash`; `ListFiles` prunes VCS, dependency, build, and
@@ -311,35 +449,87 @@ pull request in the repository when given `pullRequestNumber`, returning check r
 statuses with failing-check summaries and annotations, review decisions with clipped bodies, the
 latest review comments, mergeability, and `ownPullRequest`, and writing the stored pull request
 state back only for the task's own pull request; and `GetWorkStatus` returns one snapshot of
-repositories, active commands, previews, and todos.
+repositories, active commands, previews, todos, and `tasks`.
+
+The toolkit gained four capabilities on top of that. `OpenRepository` takes `async`, defaulting to
+true: it returns once the checkout exists and reports `setup: { taskId, state, durationMilliseconds,
+steps, warnings }` with `state` `running` or `completed`, so the model reads instructions and
+manifests while cache restore, toolchain provisioning, and the repository's setup commands run as a
+background task. `AwaitTasks` blocks until every listed task is terminal or its bound elapses
+(`waitMilliseconds`, 250 to 600000, default 120000; omit `taskIds` to wait for everything running),
+and `CheckTasks` answers immediately for a single decision. Both return
+`{ tasks: AgentTaskSnapshot[], allDone }`, where a snapshot carries `taskId`, `kind`
+(`command` or `repositorySetup`), `description`, `state`, `summary`, `commandId`, `repositoryId`,
+`startedAt`, and `finishedAt`. `CommandResult` now carries `taskId` and `warnings`: a command that
+needs a toolchain still being provisioned runs anyway and comes back with a warning naming the
+running setup task, which is the signal to await it rather than to trust the output.
+`CaptureScreenshot` drives the image's headless Chromium with `previewId` plus `path` over loopback
+or an arbitrary `url`, optional `steps`, `viewport`, `colorScheme`, `fullPage`, `deviceScaleFactor`,
+and `storageStatePath`. It publishes each capture as an attachment, and returns their ids alongside
+`consoleErrors` and `finalUrl`. `StartPreview` takes a `ports` array instead of one port.
+
+There is no tool for waiting on one command. `RunCommand` owns the wait: `waitMilliseconds` runs
+from 250 to 600000 and defaults to 60000, the stream ends as soon as the command exits, and a
+command still running when the wait elapses comes back with `status: "running"`, its `taskId`, and a
+warning that it keeps running in the background. Its task continuation is promoted at that moment,
+so the conversation is continued with a system message when the command finishes; `AwaitTasks`,
+`CheckCommand`, and `ReadCommandOutput` read it meanwhile. `ListRepositories` returns
+`{ repositories, source }`; `source` is `"github"` for a list read from GitHub just now and
+`"cache"` when GitHub was unreachable after its bounded retry and the ten-minute Redis cache
+answered instead. A workspace with no active GitHub connection never sees the cached list: it fails
+with `GITHUB_NOT_CONNECTED`.
 
 ### Authenticated previews
 
-`StartPreview` reserves a stable hostname for one sandbox port without starting an app. Only
-`commandId` is optional; the tool takes no repository argument. Omit `commandId` to obtain a
-`waiting_for_server` URL, launch the app through `StartCommand`, then call `StartPreview` with that
-command ID. The repository comes from that command, or from the only open repository when no
-command is given; commands without a repository can publish previews directly. A reservation
-without a repository retains its URL when associated with a repository command. Existing
-repository-owned ports cannot be reassigned to another repository or a command
-without a repository. Activation checks the current provider session, repository association,
-personal-environment visibility, and an HTTP response. `commandId` accepts missing, `null`,
-empty and whitespace-only inputs, normalized by Effect Schema to absence. A nonempty ID is trimmed
-and validated before reaching the handler.
-`ListPreviews` reads the registry without resuming a stopped sandbox. `StopPreview` only unpublishes;
-`StopCommand` owns process termination. The hostname survives stops, command exits and rebuilds.
-The coding prompt hands every active preview to the person as a `Preview` tag; the dashboard has
-no separate preview list.
+`StartPreview` publishes stable hostnames for sandbox ports in one call. `ports` takes up to eight
+`{ port, protocol?, name? }` entries with no duplicate port; omitting it publishes every port
+currently listening, discovered with `ss -ltnH` (falling back to a `/proc/net/tcp` scan), filtered
+to 1024 through 65535 minus `PREVIEW_RESERVED_PORTS`, and capped at eight. Every entry gets a
+`PreviewSummary` whose `status` is `active`, `waiting_for_server`, `stopped`, or `unavailable`, and
+a `waiting_for_server` summary carries a `reason` of `connection_refused`, `timeout`, or
+`tls_failed`, read from the loopback probe's curl exit code. No app needs to be running first: a
+reservation returns `waiting_for_server` and keeps its URL.
+
+The tool takes no repository argument. `commandId` only attributes a repository, and only when that
+command belongs to the sandbox's current runtime session: `resolvePreviewTarget` compares the
+command's `vercelSessionId` with the live `runtimeSession.id` and ignores a command from an earlier
+session outright, which is also what stops a rebuilt sandbox from inheriting a stale command's
+`personalEnvironmentIncluded` flag. That flag is stored on the preview row, and backend
+authorization reads it there rather than re-resolving the command. Without an attributed command
+the repository comes from the only open repository; commands without a repository publish previews
+directly. A reservation without a repository retains its URL when associated with a repository
+command, and existing repository-owned ports cannot be reassigned to another repository or a
+command without a repository. `commandId` accepts missing, `null`, empty and whitespace-only
+inputs, normalized by Effect Schema to absence; a nonempty ID is trimmed and validated before
+reaching the handler.
+
+Previews are session bound. The row stores the `runtimeSessionId` it was published under, and
+`ListPreviews` re-probes only previews that are `Active` and still match the live session's id; a
+failed re-probe writes the row back to `WaitingForServer` and returns the probe reason. Backend
+availability applies the same rule, so every new provider session invalidates the previous
+session's previews until the agent restarts the app and publishes again. `ListPreviews` reads the
+registry without resuming a stopped sandbox. `StopPreview` only unpublishes; `StopCommand` owns
+process termination. The hostname survives stops, command exits and rebuilds. The coding prompt
+hands every active preview to the person as a `Preview` tag; the dashboard has no separate preview
+list, and that tag reads the live row through `queries.ai.codingPreviews`.
 
 With `PREVIEW_PROXY_ROOT` configured, command launches default
 `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to that controlled preview domain and its subdomains.
 Explicit command/environment values take precedence. Vite apps receive the preview host allowance
 without source edits; a server started before this default must be restarted through `StartCommand`.
 
-The managed gateway pins Caddy 2.11.4 and verifies the official Linux amd64 release SHA-256 before
-installation. Vercel exposes only port 3199. Caddy has no admin listener or persisted expanded
-configuration, accepts an opaque ingress credential in a private header,
-validates routing headers, and connects only to an allowed loopback port. The worker owns browser
+The managed gateway is baked into the sandbox image: the Caddy binary at the manifest's `caddyPath`
+(`/opt/reintersect/bin/caddy`, pinned and checksum-verified at image build) and the Caddyfile at
+`runtime.previewCaddyfile` (`/opt/reintersect/runtime/preview.Caddyfile`, from `sandbox/runtime/`).
+Nothing is downloaded or written per sandbox. `ensurePreviewGateway` probes
+`http://127.0.0.1:3199/` for the expected `403` and starts `caddy run --config <previewCaddyfile>
+--adapter caddyfile` as a background command with the ingress secret in its environment only,
+retrying the probe eight times. Vercel exposes only port 3199. Caddy has no admin listener or
+persisted expanded configuration, accepts an opaque ingress credential in a private header,
+validates routing headers, and connects only to an allowed loopback port. An upstream `502`, which means the
+dev server is not listening yet, is rewritten to `503` with `{"error":"waiting_for_server"}`,
+`Cache-Control: private, no-store`, and `Retry-After: 2`, which the preview Worker passes through
+unchanged. The worker owns browser
 authorization; registry changes require no gateway reload. HTTP and HTTPS loopback apps work;
 self-signed upstream TLS is allowed only on loopback. Native streaming preserves SSE and WebSockets.
 Request-associated Caddy error logs are excluded so original request headers cannot leak credentials.
@@ -537,9 +727,15 @@ Every BullMQ delivery starts an independent worker trace. Producers do not copy 
 
 ## Scheduled cron jobs
 
-`src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone.
+`src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours`, or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone.
 
 The nightly registry runs the four Meilisearch reindexes at 15-minute intervals from `21:00` through `21:45`, all in `America/Los_Angeles`.
+
+`frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
+`sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
+`sweep-pending-task-continuations-frequent` every minute. The last one is the safety net for
+background-task continuations and is the one entry where a missed tick is user visible, because a
+conversation whose task finished stays silent until it runs.
 
 At startup, `CronSchedulerLive` inspects the schedulers already stored on every registered job queue. It preserves an unchanged scheduler, including an overdue pending occurrence, and upserts only absent or changed configuration. This distinction is required because BullMQ's overriding upsert can replace the pending occurrence with the next future tick. The reconciler also removes scheduler IDs that are no longer declared for that queue; otherwise Redis continues producing a deleted or renamed schedule indefinitely.
 

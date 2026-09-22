@@ -1,14 +1,17 @@
 import type { ComposioSession } from "@reintersect/effect/services";
 import type { Tool } from "ai";
+import type { DualComposioSessions } from "#ai/agentSession";
 import { describe, expect, it } from "@effect/vitest";
 import { ComposioError, ComposioSessionCause } from "@reintersect/effect/errors";
+import { publicConnectorToolName } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { jsonSchema, tool } from "ai";
-import { Effect, Option, Runtime } from "effect";
+import { Effect, Layer, Option, Runtime } from "effect";
 import { vi } from "vitest";
 import { MULTI_EXECUTE_SLUG } from "./routing";
 import { buildDualComposioTools } from "./wrap";
 
+const EXECUTE_TOOL = publicConnectorToolName(MULTI_EXECUTE_SLUG);
 const issueRead = { tool_slug: "LINEAR_GET_ISSUE", arguments: { id: "REI-123" } };
 const options = { toolCallId: "linear-read", messages: [], context: {} };
 const providerResult = { successful: true, data: { identifier: "REI-123" }, error: null };
@@ -63,7 +66,7 @@ describe("Linear connected-app execution", () => {
         const tools: Record<string, Tool> = yield* program;
         const result = yield* Effect.promise(() =>
           Promise.resolve(
-            tools[MULTI_EXECUTE_SLUG]?.execute?.(
+            tools[EXECUTE_TOOL]?.execute?.(
               { tools: [{ ...issueRead, auth: "workspace" }] },
               options,
             ),
@@ -83,10 +86,7 @@ describe("Linear connected-app execution", () => {
       const tools: Record<string, Tool> = yield* program;
       const result = yield* Effect.promise(() =>
         Promise.resolve(
-          tools[MULTI_EXECUTE_SLUG]?.execute?.(
-            { tools: [{ ...issueRead, auth: "workspace" }] },
-            options,
-          ),
+          tools[EXECUTE_TOOL]?.execute?.({ tools: [{ ...issueRead, auth: "workspace" }] }, options),
         ),
       );
 
@@ -101,7 +101,7 @@ describe("Linear connected-app execution", () => {
       const { program, personalExecute, workspaceExecute } = fixture();
       const tools: Record<string, Tool> = yield* program;
       const result = yield* Effect.promise(() =>
-        Promise.resolve(tools[MULTI_EXECUTE_SLUG]?.execute?.({ tools: [issueRead] }, options)),
+        Promise.resolve(tools[EXECUTE_TOOL]?.execute?.({ tools: [issueRead] }, options)),
       );
 
       expect(result).toMatchObject({ successful: false, data: null });
@@ -116,10 +116,7 @@ describe("Linear connected-app execution", () => {
       const tools: Record<string, Tool> = yield* program;
       const result = yield* Effect.promise(() =>
         Promise.resolve(
-          tools[MULTI_EXECUTE_SLUG]?.execute?.(
-            { tools: [{ ...issueRead, auth: "workspace" }] },
-            options,
-          ),
+          tools[EXECUTE_TOOL]?.execute?.({ tools: [{ ...issueRead, auth: "workspace" }] }, options),
         ),
       );
 
@@ -139,15 +136,77 @@ describe("Linear connected-app execution", () => {
 
       yield* Effect.promise(() =>
         Promise.resolve(
-          tools[MULTI_EXECUTE_SLUG]?.execute?.(
-            { tools: [{ ...issueRead, auth: "user" }] },
-            options,
-          ),
+          tools[EXECUTE_TOOL]?.execute?.({ tools: [{ ...issueRead, auth: "user" }] }, options),
         ),
       );
 
       expect(personalExecute).toHaveBeenCalledExactlyOnceWith({ tools: [issueRead] }, options);
       expect(workspaceExecute).not.toHaveBeenCalled();
+    }),
+  );
+});
+
+const sessionTool = (slug: string) => ({
+  description: `${slug} description`,
+  execute: async () => ({ slug }),
+});
+
+const SESSION_TOOLS = {
+  COMPOSIO_SEARCH_TOOLS: sessionTool("COMPOSIO_SEARCH_TOOLS"),
+  COMPOSIO_MULTI_EXECUTE_TOOL: sessionTool("COMPOSIO_MULTI_EXECUTE_TOOL"),
+  COMPOSIO_GET_TOOL_SCHEMAS: sessionTool("COMPOSIO_GET_TOOL_SCHEMAS"),
+  COMPOSIO_MANAGE_CONNECTIONS: sessionTool("COMPOSIO_MANAGE_CONNECTIONS"),
+  LINEAR_LIST_ISSUES: sessionTool("LINEAR_LIST_ISSUES"),
+};
+
+const renameSessions = {
+  personal: { tools: () => Effect.succeed(SESSION_TOOLS) },
+  workspace: { execute: () => Effect.succeed({ successful: true }) },
+} as unknown as DualComposioSessions;
+
+const RedisTest = Layer.succeed(RedisClientService, {} as unknown as RedisClientService);
+
+const buildRenamedTools = Effect.gen(function* () {
+  const runtime = yield* Effect.runtime<never>();
+
+  return yield* buildDualComposioTools({
+    blockGithubMutations: false,
+    sessions: renameSessions,
+    runtime,
+    authTypesCacheKey: "test-key",
+  });
+}).pipe(Effect.provide(RedisTest));
+
+describe("buildDualComposioTools", () => {
+  it.effect("exposes the meta tools under their product-neutral names", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildRenamedTools;
+
+      expect(Object.keys(tools)).toEqual([
+        "SearchConnectorTools",
+        "ExecuteConnectorTools",
+        "GetConnectorToolSchemas",
+        "ManageConnections",
+        "LINEAR_LIST_ISSUES",
+      ]);
+    }),
+  );
+
+  it.effect("keeps the renamed search and execute tools runnable", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildRenamedTools;
+
+      expect(tools.SearchConnectorTools?.execute).toBeTypeOf("function");
+      expect(tools.ExecuteConnectorTools?.execute).toBeTypeOf("function");
+      expect(tools.SearchConnectorTools?.description).toBe("COMPOSIO_SEARCH_TOOLS description");
+    }),
+  );
+
+  it.effect("leaves connected-app tool slugs unchanged", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildRenamedTools;
+
+      expect(tools.LINEAR_LIST_ISSUES).toBe(SESSION_TOOLS.LINEAR_LIST_ISSUES);
     }),
   );
 });

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -6,10 +7,11 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option, Ref } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import {
   AGENT_ATTACHMENTS_MOUNT_PATH,
   CodingWorkspaceAttachments,
@@ -22,9 +24,12 @@ import { hash } from "./codingWorkspaceHelpers";
 import { filePath, regularFileSize } from "./codingWorkspacePaths";
 import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
 const MOUNTED_PATH = `${AGENT_ATTACHMENTS_MOUNT_PATH}/user-1/file-1-shot.png`;
-const REPOSITORY_PATH = "/vercel/sandbox/repositories/acme-widget";
+const REPOSITORY_PATH = "/reintersect/sandbox/repositories/acme-widget";
 
 const repositoryRow = {
   id: "repository-row",
@@ -48,6 +53,7 @@ const sandboxRow = {
   runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
+  imageRef: SANDBOX_IMAGE,
   lastTurnAt: new Date(0),
   expiresAt: new Date(0),
 };
@@ -57,6 +63,7 @@ interface FixtureOptions {
   readonly mounted?: boolean;
   readonly fileExitCode?: number;
   readonly repositories?: ReadonlyArray<typeof repositoryRow>;
+  readonly similarPaths?: ReadonlyArray<string>;
 }
 
 const makeFixture = ({
@@ -64,6 +71,7 @@ const makeFixture = ({
   mounted = true,
   fileExitCode = 0,
   repositories = [],
+  similarPaths = [],
 }: FixtureOptions = {}) => {
   const commands: Array<string> = [];
   const writes: Array<string> = [];
@@ -88,8 +96,9 @@ const makeFixture = ({
   };
   const commandStdout = (command: string) => {
     if (command.startsWith("realpath")) return `${resolved}\n`;
-    if (command.includes("runner=$?")) return PROBE_STDOUT;
+    if (command.includes(BOOT_SCRIPT_PATH)) return PROBE_STDOUT;
     if (command.includes("stat -Lc")) return "2048";
+    if (command.includes("similar-paths")) return similarPaths.join("\n");
     if (command.includes("git diff --no-index")) return snapshotPatch(command);
 
     return "";
@@ -137,6 +146,9 @@ const makeFixture = ({
         findMany: () => Effect.succeed(repositories),
       },
     } as unknown as PrismaService),
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE]])),
+    ),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(sandbox),
     } as unknown as VercelSandbox),
@@ -204,10 +216,10 @@ describe("general sandbox file paths", () => {
   });
 
   it.effect("resolves relative paths from the default workspace without GitHub", () => {
-    const fixture = makeFixture({ mounted: false, resolved: "/vercel/sandbox/output.pdf" });
+    const fixture = makeFixture({ mounted: false, resolved: "/reintersect/sandbox/output.pdf" });
     return Effect.gen(function* () {
       const located = yield* filePath({ path: "output.pdf" });
-      expect(located.absolute).toBe("/vercel/sandbox/output.pdf");
+      expect(located.absolute).toBe("/reintersect/sandbox/output.pdf");
       expect(located.relative).toBe("output.pdf");
       expect(located.display).toBe("/reintersect/sandbox/output.pdf");
       expect(located.repository).toStrictEqual(Option.none());
@@ -220,7 +232,7 @@ describe("general sandbox file paths", () => {
       const absolute = yield* filePath({ path: "/tmp/work/../output.pdf" });
       const alias = yield* filePath({ path: "/reintersect/sandbox/output.pdf" });
       expect(absolute.absolute).toBe("/tmp/output.pdf");
-      expect(alias.absolute).toBe("/vercel/sandbox/output.pdf");
+      expect(alias.absolute).toBe("/reintersect/sandbox/output.pdf");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -245,19 +257,35 @@ describe("sandbox file reads", () => {
   });
 
   for (const [fileExitCode, code] of [
-    [2, "PATH_NOT_FOUND"],
     [3, "UNSUPPORTED_MEDIA"],
     [4, "PERMISSION_DENIED"],
   ] as const) {
     it.effect(`returns ${code} before reading an inaccessible or non-regular file`, () => {
-      const fixture = makeFixture({ fileExitCode });
+      const fixture = makeFixture({ fileExitCode, resolved: "/tmp/input" });
       return Effect.gen(function* () {
         const located = yield* filePath({ path: "/tmp/input" });
         const error = yield* regularFileSize(located).pipe(Effect.flip);
-        expect(error).toMatchObject({ code });
+        expect(error).toMatchObject({ code, path: "/tmp/input" });
       }).pipe(Effect.scoped, Effect.provide(fixture.layer));
     });
   }
+
+  it.effect("names the missing path and the paths beside it", () => {
+    const fixture = makeFixture({
+      fileExitCode: 2,
+      resolved: "/tmp/input",
+      similarPaths: ["./inputs.csv"],
+    });
+    return Effect.gen(function* () {
+      const located = yield* filePath({ path: "/tmp/input" });
+      const error = yield* regularFileSize(located).pipe(Effect.flip);
+      expect(error).toMatchObject({
+        code: "PATH_NOT_FOUND",
+        path: "/tmp/input",
+        similarPaths: ["/reintersect/sandbox/inputs.csv"],
+      });
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
 });
 
 describe("sandbox file writes", () => {
@@ -284,6 +312,15 @@ describe("sandbox file writes", () => {
       yield* writeFile({ path: "/tmp/output.txt", content: "goodbye\n" });
 
       expect(yield* Ref.get(fixture.touched)).toStrictEqual(new Map());
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("does not probe similar paths before writing a new file", () => {
+    const fixture = makeFixture({ fileExitCode: 2, resolved: "/tmp/new.txt" });
+    return Effect.gen(function* () {
+      yield* writeFile({ path: "/tmp/new.txt", content: "goodbye\n" });
+
+      expect(fixture.commands.some((command) => command.includes("similar-paths"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 

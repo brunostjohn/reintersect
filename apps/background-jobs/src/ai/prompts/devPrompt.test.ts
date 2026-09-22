@@ -20,7 +20,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "ea03a07de92e3032df59040a0d3c783c385b300a01b4513a58d7b2759287842d";
+  "4e7c85f8c905e33806eb50876493c198655cb77064afb33af3e2697471e73456";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -131,6 +131,19 @@ describe("DEV_EXECUTE_PROMPT", () => {
     );
     expect(CONNECTED_APPS_SECTION.toLowerCase()).not.toContain("composio");
     expect(CONNECTED_APPS_SECTION).toContain("Never mention provider vendors");
+  });
+
+  it("names the connector tools that reach a connected app", () => {
+    expect(CONNECTED_APPS_SECTION).toContain("SearchConnectorTools");
+    expect(CONNECTED_APPS_SECTION).toContain("ExecuteConnectorTools");
+    expect(CONNECTED_APPS_SECTION).toContain("CheckConnections");
+  });
+
+  it("tells the model web search needs no setup and which tools reach it", () => {
+    expect(WEB_RESEARCH_SECTION).toContain("SearchConnectorTools");
+    expect(WEB_RESEARCH_SECTION).toContain("ExecuteConnectorTools");
+    expect(WEB_RESEARCH_SECTION).toContain("`web_search` toolkit");
+    expect(WEB_RESEARCH_SECTION.toLowerCase()).not.toContain("composio");
   });
 
   it("puts attribution after the external-source rules and before system metadata", () => {

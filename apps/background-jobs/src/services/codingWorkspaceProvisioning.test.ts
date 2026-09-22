@@ -9,7 +9,6 @@ import {
   withRepositoryToolchain,
 } from "./codingWorkspaceHelpers";
 import {
-  GIT_CREDENTIAL_HELPER_COMMAND,
   installSystemPackagesCommand,
   provisionToolCommand,
   START_DOCKER_COMMAND,
@@ -105,21 +104,20 @@ describe("coding workspace provisioning commands", () => {
     }
   });
 
-  it("produces valid shell for package names and separate package and daemon locks", () => {
+  it("installs against the warm image index and refreshes it only after a failure", () => {
     const command = installSystemPackagesCommand(["ripgrep", "libfoo=1.2", "ripgrep"]);
     execFileSync("sh", ["-n", "-c", command]);
-    execFileSync("sh", ["-n", "-c", START_DOCKER_COMMAND]);
-    execFileSync("sh", ["-n", "-c", GIT_CREDENTIAL_HELPER_COMMAND]);
 
-    expect(GIT_CREDENTIAL_HELPER_COMMAND).toContain("gh auth git-credential");
-    expect(command.match(/ripgrep/g)).toHaveLength(1);
+    expect(command.match(/ripgrep/g)).toHaveLength(2);
+    expect(command.match(/apt-get update/g)).toHaveLength(1);
     expect(command).toContain("flock --close --exclusive /run/lock/reintersect-apt.lock");
-    expect(START_DOCKER_COMMAND).toContain(
-      "flock --close --exclusive /run/lock/reintersect-apt.lock",
-    );
-    expect(START_DOCKER_COMMAND).toContain(
-      "flock --close --exclusive /run/lock/reintersect-docker.lock",
-    );
-    expect(START_DOCKER_COMMAND).toContain("</dev/null &");
+    expect(command).toContain("|| (apt-get update && env DEBIAN_FRONTEND=noninteractive apt-get");
+    expect(command.indexOf("apt-get install")).toBeLessThan(command.indexOf("apt-get update"));
+  });
+
+  it("assumes the sandbox already booted when a repository setup needs Docker", () => {
+    execFileSync("sh", ["-n", "-c", START_DOCKER_COMMAND]);
+
+    expect(START_DOCKER_COMMAND).toBe("docker info >/dev/null");
   });
 });

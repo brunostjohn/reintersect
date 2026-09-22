@@ -37,6 +37,8 @@ export const RepositorySelectorInput = {
 export const isAttachmentMountPath = (path: string) =>
   path === AGENT_ATTACHMENTS_MOUNT_PATH || path.startsWith(`${AGENT_ATTACHMENTS_MOUNT_PATH}/`);
 
+export const STDERR_CONTEXT_LIMIT = 2000;
+
 export const CommandCwd = Schema.optional(
   Schema.String.pipe(
     Schema.maxLength(1024),
@@ -47,15 +49,8 @@ export const CommandCwd = Schema.optional(
   ),
 );
 
-export const CommandWait = Schema.optional(
-  Schema.Int.pipe(
-    Schema.between(250, 120_000),
-    Schema.annotations({
-      description:
-        "How long to wait for completion, in milliseconds (250 to 120000). A still-running command continues in the background.",
-    }),
-  ),
-);
+export const RUN_COMMAND_DEFAULT_WAIT_MILLISECONDS = 60_000;
+export const RUN_COMMAND_MAX_WAIT_MILLISECONDS = 600_000;
 
 export const CommandParameters = {
   command: Schema.String.pipe(
@@ -87,9 +82,18 @@ export const CommandParameters = {
     }).pipe(
       Schema.annotations({
         description:
-          "Extra environment variables for this command only. Values are never shown to the user.",
+          "Extra environment variables for this command only. Values are hidden from the user; only values under secret-looking keys (SECRET, TOKEN, PASSWORD, KEY, CREDENTIAL, AUTH, COOKIE) are redacted from command output.",
       }),
     ),
+  ),
+  interactive: Schema.optionalWith(
+    Schema.Boolean.pipe(
+      Schema.annotations({
+        description:
+          "Allocate a terminal so prompts and TUIs run; SendCommandInput then delivers keystrokes. Default false: stdin is a pipe and only line input works, so prefer non-interactive flags (--yes, --no-input, CI=1).",
+      }),
+    ),
+    { default: () => false },
   ),
 };
 

@@ -4,7 +4,6 @@ import {
   PosthogService,
   RecentActivity,
   readCodingRepositories,
-  writeCodingRepositories,
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option } from "effect";
@@ -49,9 +48,7 @@ export const AgentsRPCLive = AgentsRPC.toLayer(
       });
     });
 
-    const listAndCacheRepositories = Effect.fn("agents.listAndCacheRepositories")(function* (
-      orgId: string,
-    ) {
+    const listRepositories = Effect.fn("agents.listRepositories")(function* (orgId: string) {
       const repositories = yield* githubCoding.listRepositories(orgId).pipe(
         Effect.map(
           Array.map((repository) => ({
@@ -64,8 +61,6 @@ export const AgentsRPCLive = AgentsRPC.toLayer(
           })),
         ),
       );
-
-      yield* writeCodingRepositories(orgId, repositories);
 
       return { enabled: true, connected: true, repositories };
     });
@@ -101,7 +96,7 @@ export const AgentsRPCLive = AgentsRPC.toLayer(
           return { enabled: true, connected: true, repositories: cached.value };
         }
 
-        return yield* listAndCacheRepositories(org.id).pipe(
+        return yield* listRepositories(org.id).pipe(
           Effect.catchTag("CodingGithubUnavailableError", () => Effect.succeed(githubDisconnected)),
           Effect.tapError((error) => Effect.logError("Failed to list coding repositories", error)),
           Effect.mapError(

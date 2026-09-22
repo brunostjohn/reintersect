@@ -2,28 +2,15 @@ import type { NetworkPolicy } from "@vercel/sandbox";
 
 export type { NetworkPolicy as VercelSandboxNetworkPolicy } from "@vercel/sandbox";
 
-export type VercelSandboxCreateOptions =
-  | VercelSandboxRuntimeCreateOptions
-  | VercelSandboxImageCreateOptions;
-
-interface VercelSandboxBaseCreateOptions {
+export interface VercelSandboxCreateOptions {
   readonly environment?: Readonly<Record<string, string>>;
+  readonly image: string;
   readonly name: string;
   readonly networkPolicy?: NetworkPolicy;
   readonly ports?: ReadonlyArray<number>;
   readonly tags?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
   readonly vcpus?: number;
-}
-
-interface VercelSandboxRuntimeCreateOptions extends VercelSandboxBaseCreateOptions {
-  readonly image?: never;
-  readonly runtime?: string;
-}
-
-interface VercelSandboxImageCreateOptions extends VercelSandboxBaseCreateOptions {
-  readonly image: string;
-  readonly runtime?: never;
 }
 
 export interface VercelSandboxCommandOptions {

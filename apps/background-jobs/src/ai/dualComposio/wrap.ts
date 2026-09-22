@@ -2,6 +2,7 @@ import type { Tool, ToolSet } from "ai";
 import type { DualComposioSessions } from "#ai/agentSession";
 import type { ToolkitAuthTypes } from "#ai/dualComposio/routing";
 import type { MultiExecuteItem } from "#ai/schema";
+import { publicConnectorToolName } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Option, pipe, Record, Ref, Runtime, Schema } from "effect";
 import { readCachedAuthTypes, writeCachedAuthTypes } from "#ai/dualComposio/authTypesCache";
@@ -183,5 +184,6 @@ export const buildDualComposioTools = Effect.fn("ai.dualComposio.buildTools")(fu
     tools,
     (all) => Record.modify(all, SEARCH_SLUG, wrapSearch),
     (all) => Record.modify(all, MULTI_EXECUTE_SLUG, wrapMultiExecute),
+    Record.mapKeys(publicConnectorToolName),
   ) satisfies ToolSet;
 });

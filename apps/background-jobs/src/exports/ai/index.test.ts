@@ -1,57 +1,57 @@
 import type {
   ComposioGetToolSchemasData,
   ComposioManagedConnection,
-  ComposioMetaToolPart,
-  ComposioMetaToolSlug,
   ComposioMultiExecuteToolResult,
   ComposioSearchToolsQuery,
   ComposioSearchToolsResult,
   ComposioWaitConnection,
+  ConnectorMetaToolName,
+  ConnectorMetaToolPart,
 } from "./index";
 import { describe, expectTypeOf, it } from "vitest";
 
-type ExpectedMetaToolSlug =
-  | "COMPOSIO_SEARCH_TOOLS"
-  | "COMPOSIO_GET_TOOL_SCHEMAS"
-  | "COMPOSIO_MANAGE_CONNECTIONS"
-  | "COMPOSIO_WAIT_FOR_CONNECTIONS"
-  | "COMPOSIO_MULTI_EXECUTE_TOOL"
-  | "COMPOSIO_REMOTE_BASH_TOOL"
-  | "COMPOSIO_REMOTE_WORKBENCH";
+type ExpectedMetaToolName =
+  | "SearchConnectorTools"
+  | "GetConnectorToolSchemas"
+  | "ManageConnections"
+  | "WaitForConnections"
+  | "ExecuteConnectorTools"
+  | "ConnectorWorkbenchShell"
+  | "ConnectorWorkbench";
 
-const assertMetaToolNarrowing = (part: ComposioMetaToolPart) => {
+const assertMetaToolNarrowing = (part: ConnectorMetaToolPart) => {
   if (part.state !== "output-available") return;
 
   switch (part.type) {
-    case "tool-COMPOSIO_SEARCH_TOOLS":
+    case "tool-SearchConnectorTools":
       expectTypeOf(part.input.queries).toEqualTypeOf<ComposioSearchToolsQuery[]>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<ComposioSearchToolsResult[]>();
       break;
-    case "tool-COMPOSIO_GET_TOOL_SCHEMAS":
+    case "tool-GetConnectorToolSchemas":
       expectTypeOf(part.input.tool_slugs).toEqualTypeOf<string[]>();
       expectTypeOf(part.output.data).toEqualTypeOf<ComposioGetToolSchemasData>();
       break;
-    case "tool-COMPOSIO_MANAGE_CONNECTIONS":
+    case "tool-ManageConnections":
       expectTypeOf(part.input.toolkits).toEqualTypeOf<string[]>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<
         Record<string, ComposioManagedConnection>
       >();
       break;
-    case "tool-COMPOSIO_WAIT_FOR_CONNECTIONS":
+    case "tool-WaitForConnections":
       expectTypeOf(part.input.mode).toEqualTypeOf<"any" | "all" | undefined>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<
         Record<string, ComposioWaitConnection>
       >();
       break;
-    case "tool-COMPOSIO_MULTI_EXECUTE_TOOL":
+    case "tool-ExecuteConnectorTools":
       expectTypeOf(part.input.sync_response_to_workbench).toEqualTypeOf<boolean>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<ComposioMultiExecuteToolResult[]>();
       break;
-    case "tool-COMPOSIO_REMOTE_BASH_TOOL":
+    case "tool-ConnectorWorkbenchShell":
       expectTypeOf(part.input.command).toEqualTypeOf<string>();
       expectTypeOf(part.output.data.stdout).toEqualTypeOf<string>();
       break;
-    case "tool-COMPOSIO_REMOTE_WORKBENCH":
+    case "tool-ConnectorWorkbench":
       expectTypeOf(part.input.code_to_execute).toEqualTypeOf<string>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<string>();
       break;
@@ -62,9 +62,9 @@ const assertMetaToolNarrowing = (part: ComposioMetaToolPart) => {
   }
 };
 
-describe("Composio AI exports", () => {
-  it("keeps all canonical meta-tool names and their parts statically narrow", () => {
-    expectTypeOf<ComposioMetaToolSlug>().toEqualTypeOf<ExpectedMetaToolSlug>();
+describe("connector AI exports", () => {
+  it("keeps all product-neutral meta-tool names and their parts statically narrow", () => {
+    expectTypeOf<ConnectorMetaToolName>().toEqualTypeOf<ExpectedMetaToolName>();
     expectTypeOf(assertMetaToolNarrowing).toBeFunction();
   });
 });

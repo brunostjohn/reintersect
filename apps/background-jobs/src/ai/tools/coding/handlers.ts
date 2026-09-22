@@ -2,12 +2,11 @@ import type { Tool } from "@effect/ai";
 import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
 import type { PullRequestResult } from "./schemas";
 import { createId } from "@paralleldrive/cuid2";
-import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Cause, Effect, Option, Queue, Ref, Schema, Stream } from "effect";
+import { redactSecrets } from "@reintersect/effect/utils";
+import { Cause, Effect, Option, Queue, Schema, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { pullRequestPresentation, visibleText } from "#services/codingWorkspaceHelpers";
-import { regularFileSize } from "#services/codingWorkspacePaths";
+import { pullRequestPresentation } from "#services/codingWorkspaceHelpers";
+import { publishSandboxFiles } from "#services/codingWorkspacePublish";
 import {
   CheckCommandLive,
   ReadCommandOutputLive,
@@ -16,9 +15,7 @@ import {
   SendCommandInputLive,
   StartCommandLive,
   StopCommandLive,
-  WaitCommandLive,
 } from "./commandHandlers";
-import { CodingConversationContext } from "./context";
 import {
   CodingActionableError,
   CodingEnvironmentUnavailableError,
@@ -32,8 +29,10 @@ import {
   EditFileLive,
   ListFilesLive,
   ReadFileLive,
-  SearchFilesLive,
 } from "./fileHandlers";
+import { CaptureScreenshotLive } from "./screenshotHandlers";
+import { SearchFilesLive } from "./searchHandlers";
+import { AwaitTasksLive, CheckTasksLive } from "./taskHandlers";
 import {
   type CheckPullRequest,
   CodingToolkit,
@@ -52,10 +51,10 @@ export {
   ReadCommandOutputLive,
   RunCodeLive,
   RunCommandLive,
+  runCommandStream,
   SendCommandInputLive,
   StartCommandLive,
   StopCommandLive,
-  WaitCommandLive,
 } from "./commandHandlers";
 export {
   CreateFileLive,
@@ -63,14 +62,13 @@ export {
   EditFileLive,
   ListFilesLive,
   ReadFileLive,
-  SearchFilesLive,
 } from "./fileHandlers";
+export { SearchFilesLive } from "./searchHandlers";
 
 const STATIC_FAILURE_CODES: Partial<Record<CodingToolFailure["_tag"], CodingErrorCode>> = {
   CodingBranchRejectedError: "BRANCH_REJECTED",
   CodingCommandNotFoundError: "COMMAND_NOT_FOUND",
   CodingEnvironmentUnavailableError: "ENVIRONMENT_UNAVAILABLE",
-  CodingGithubUnavailableError: "GITHUB_UNAVAILABLE",
   CodingProtectedBranchError: "PROTECTED_BRANCH",
   CodingRepositoryNotFoundError: "REPOSITORY_NOT_FOUND",
 };
@@ -80,6 +78,8 @@ const RECOVERY_BY_CODE: Partial<Record<CodingErrorCode, string>> = {
   COMMAND_NOT_FOUND: "Check the command ID, or start the command again.",
   COMMIT_FAILED: "Fix what the output reports, then commit again.",
   ENVIRONMENT_UNAVAILABLE: "Open the repository again, then retry this step.",
+  GITHUB_NOT_CONNECTED:
+    "Tell the user this workspace has no active GitHub connection and stop. Retrying will not help until they connect GitHub in workspace settings.",
   GITHUB_UNAVAILABLE: "Try again in a moment. If GitHub keeps failing, check its status page.",
   INVALID_COMMIT_MESSAGE: "Write the message as type(scope): summary, then commit again.",
   INVALID_PATH: "Use a repository-relative path, then try again.",
@@ -95,6 +95,9 @@ const legacyFailureCode = (failure: CodingToolFailure): CodingErrorCode => {
   if (failure._tag === "CodingPathRejectedError") {
     return failure.message.includes("outside") ? "PATH_OUTSIDE_REPOSITORY" : "INVALID_PATH";
   }
+  if (failure._tag === "CodingGithubUnavailableError") {
+    return failure.code ?? "GITHUB_UNAVAILABLE";
+  }
   if (failure._tag === "CodingCommitRejectedError") {
     return (
       failure.code ??
@@ -108,7 +111,7 @@ const legacyFailureCode = (failure: CodingToolFailure): CodingErrorCode => {
 export const ListRepositoriesLive = Effect.fn("ai.ListRepositoriesLive")(function* () {
   const workspace = yield* CodingWorkspace;
 
-  return { repositories: yield* workspace.listRepositories() };
+  return yield* workspace.listRepositories();
 });
 
 export const OpenRepositoryLive = Effect.fn("ai.OpenRepositoryLive")(function* (
@@ -119,201 +122,8 @@ export const OpenRepositoryLive = Effect.fn("ai.OpenRepositoryLive")(function* (
   return yield* workspace.openRepository(input);
 });
 
-const PUBLISHED_MIME_TYPES: Record<string, string> = {
-  csv: "text/csv",
-  gif: "image/gif",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  json: "application/json",
-  m4a: "audio/mp4",
-  md: "text/markdown",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  mp4: "video/mp4",
-  ogg: "audio/ogg",
-  pdf: "application/pdf",
-  png: "image/png",
-  txt: "text/plain",
-  wav: "audio/wav",
-  webm: "video/webm",
-  webp: "image/webp",
-};
-
-const publishedMimeType = (path: string) =>
-  PUBLISHED_MIME_TYPES[path.toLowerCase().split(".").at(-1) ?? ""] ?? "application/octet-stream";
-
-const publishedFileName = (path: string) =>
-  (path.split("/").at(-1) ?? "file")
-    .normalize("NFKC")
-    .replaceAll(/\p{Cc}/gu, "")
-    .replace(/[^\p{L}\p{N}._ -]/gu, "_")
-    .slice(0, 180) || "file";
-
-const publishedFileNames = (paths: readonly string[]) =>
-  paths.map((path, position) => {
-    const fileName = publishedFileName(path);
-    const collisionCount = paths
-      .slice(0, position)
-      .filter((priorPath) => publishedFileName(priorPath) === fileName).length;
-    if (collisionCount === 0) return fileName;
-
-    const dot = fileName.lastIndexOf(".");
-    const suffix = ` (${collisionCount + 1})`;
-    if (dot <= 0) return `${fileName.slice(0, 180 - suffix.length)}${suffix}`;
-
-    const extension = fileName.slice(dot);
-    return `${fileName.slice(0, 180 - suffix.length - extension.length)}${suffix}${extension}`;
-  });
-
-const MAX_PUBLISHED_FILE_BYTES = 250 * 1024 * 1024;
-const PUBLISHED_DOCUMENT_MIME_TYPES = ["application/json", "application/pdf"];
-
-const publishedMediaCategory = (mimeType: string) => {
-  if (mimeType.startsWith("image/")) return "image";
-  if (mimeType.startsWith("audio/")) return "audio";
-  if (mimeType.startsWith("video/")) return "video";
-  if (mimeType.startsWith("text/") || PUBLISHED_DOCUMENT_MIME_TYPES.includes(mimeType)) {
-    return "document";
-  }
-  return "other";
-};
-
-export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
-  input: Tool.Parameters<typeof PublishFiles>,
-) {
-  const workspace = yield* CodingWorkspace;
-  const db = yield* PrismaService;
-  const s3 = yield* S3Service;
-  const analytics = yield* AnalyticsService;
-  const currentUser = yield* CurrentUser;
-  const context = yield* CodingConversationContext;
-
-  if (context.assistantMessageId === undefined) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "Files can't be published before the reply they belong to exists.",
-    });
-  }
-  const assistantMessageId = yield* Ref.get(context.assistantMessageId);
-  const requestedFileNames = publishedFileNames(input.paths);
-  const existing = yield* db.memberAgentConversationAttachment.findMany({
-    where: { assistantMessageId },
-    select: { id: true },
-  });
-  const prepared = yield* Effect.forEach(input.paths, (path, position) =>
-    Effect.gen(function* () {
-      const located = yield* workspace.filePath({ path });
-      const byteSize = yield* regularFileSize(located);
-      return {
-        id: createId(),
-        located,
-        byteSize,
-        fileName: requestedFileNames[position] ?? "file",
-        mimeType: publishedMimeType(path),
-      };
-    }),
-  );
-  const totalBytes = prepared.reduce((total, file) => total + file.byteSize, 0);
-  if (totalBytes > MAX_PUBLISHED_FILE_BYTES) {
-    return yield* new CodingActionableError({
-      code: "OUTPUT_LIMIT_EXCEEDED",
-      message: "Published files can total at most 250 MB.",
-      suggestedRecovery: "Publish a smaller result or fewer files.",
-    });
-  }
-
-  const contents = yield* Effect.forEach(prepared, (file) =>
-    Effect.gen(function* () {
-      const bytes = yield* file.located.sandbox.readBinaryFile({ path: file.located.absolute });
-      if (bytes.byteLength !== file.byteSize) {
-        return yield* new CodingActionableError({
-          code: "STALE_FILE",
-          message: "An output file changed while it was being published.",
-          suggestedRecovery: "Wait for the writer to finish and publish the completed file.",
-        });
-      }
-      return { ...file, bytes };
-    }),
-  );
-  const uploaded = yield* Effect.forEach(
-    contents,
-    (file) => {
-      const key = `${currentUser.orgId}/${context.conversationId}/${assistantMessageId}/${file.id}-${file.fileName}`;
-      return s3
-        .uploadAgentAttachment({
-          key,
-          file: file.bytes,
-          contentLength: file.bytes.byteLength,
-          contentType: file.mimeType,
-        })
-        .pipe(Effect.as({ ...file, key }));
-    },
-    { concurrency: 3 },
-  );
-
-  yield* db
-    .$transaction(
-      Effect.forEach(
-        uploaded,
-        (file, position) =>
-          Effect.gen(function* () {
-            yield* db.fileUpload.create({
-              data: {
-                id: file.id,
-                memberId: currentUser.memberId,
-                fileName: file.fileName,
-                mimeType: file.mimeType,
-                fileSize: file.bytes.byteLength,
-                locationId: assistantMessageId,
-                bucket: s3.agentAttachmentsBucket,
-                objectUrl: file.key,
-                status: "Uploaded",
-                agentAttachmentSource: "Agent",
-              },
-            });
-            yield* db.memberAgentConversationAttachment.create({
-              data: {
-                fileUploadId: file.id,
-                assistantMessageId,
-                position: existing.length + position,
-              },
-            });
-          }),
-        { discard: true },
-      ),
-    )
-    .pipe(
-      Effect.onError(() =>
-        Effect.forEach(uploaded, (file) => s3.deleteAgentAttachment(file.key).pipe(Effect.ignore), {
-          discard: true,
-        }),
-      ),
-    );
-
-  const categories = prepared.map((file) => publishedMediaCategory(file.mimeType));
-  yield* analytics
-    .sessionFromCtx(currentUser)
-    .capture("agent_files_published", {
-      conversation_id: context.conversationId,
-      assistant_message_id: assistantMessageId,
-      attachment_count: prepared.length,
-      total_bytes: totalBytes,
-      image_count: categories.filter((value) => value === "image").length,
-      document_count: categories.filter((value) => value === "document").length,
-      audio_count: 0,
-      video_count: 0,
-      other_count: categories.filter((value) => value === "other").length,
-    })
-    .pipe(Effect.ignore);
-
-  return {
-    files: prepared.map((file) => ({
-      attachmentId: file.id,
-      fileName: file.fileName,
-      mimeType: file.mimeType,
-      fileSize: file.byteSize,
-    })),
-  };
-});
+export const PublishFilesLive = (input: Tool.Parameters<typeof PublishFiles>) =>
+  publishSandboxFiles(input.paths);
 
 type ToolStreamEvent<A> =
   | { readonly _tag: "Value"; readonly value: A }
@@ -345,8 +155,10 @@ export const OpenRepositoryStreamLive = Effect.fn("ai.OpenRepositoryStreamLive")
   input: Tool.Parameters<typeof OpenRepository>,
 ) {
   const workspace = yield* CodingWorkspace;
-  const repositories = yield* workspace.listRepositories();
-  const selected = repositories.find(({ repositoryId }) => repositoryId === input.repositoryId);
+  const listing = yield* workspace.listRepositories();
+  const selected = listing.repositories.find(
+    ({ repositoryId }) => repositoryId === input.repositoryId,
+  );
   if (selected === undefined) {
     return yield* new CodingEnvironmentUnavailableError({
       message: "This repository is no longer available to this workspace.",
@@ -392,7 +204,7 @@ export const GitStatusLive = Effect.fn("ai.GitStatusLive")(function* (
 
   return {
     branch: opened.repo.branchName ?? opened.repo.defaultBranch,
-    status: visibleText(status.output),
+    status: redactSecrets(status.output),
     clean: status.stdout
       .split("\n")
       .slice(1)
@@ -560,7 +372,9 @@ export const CodingToolkitLive = CodingToolkit.toLayer(
   Effect.succeed({
     StartPreview: (input) =>
       normalizeCodingToolFailure(
-        Effect.flatMap(CodingWorkspace, (workspace) => workspace.startPreview(input)),
+        Effect.flatMap(CodingWorkspace, (workspace) => workspace.startPreview(input)).pipe(
+          Effect.map((previews) => ({ previews })),
+        ),
       ),
     ListPreviews: () =>
       normalizeCodingToolFailure(
@@ -584,12 +398,14 @@ export const CodingToolkitLive = CodingToolkit.toLayer(
     DeleteFile: (input) => normalizeCodingToolFailure(DeleteFileLive(input)),
     RunCommand: (input) => normalizeCodingToolFailure(RunCommandLive(input)),
     StartCommand: (input) => normalizeCodingToolFailure(StartCommandLive(input)),
-    WaitCommand: (input) => normalizeCodingToolFailure(WaitCommandLive(input)),
+    AwaitTasks: (input) => normalizeCodingToolFailure(AwaitTasksLive(input)),
+    CheckTasks: (input) => normalizeCodingToolFailure(CheckTasksLive(input)),
     CheckCommand: (input) => normalizeCodingToolFailure(CheckCommandLive(input)),
     ReadCommandOutput: (input) => normalizeCodingToolFailure(ReadCommandOutputLive(input)),
     SendCommandInput: (input) => normalizeCodingToolFailure(SendCommandInputLive(input)),
     StopCommand: (input) => normalizeCodingToolFailure(StopCommandLive(input)),
     RunCode: (input) => normalizeCodingToolFailure(RunCodeLive(input)),
+    CaptureScreenshot: (input) => normalizeCodingToolFailure(CaptureScreenshotLive(input)),
     GitStatus: (input) => normalizeCodingToolFailure(GitStatusLive(input)),
     GitDiff: (input) => normalizeCodingToolFailure(GitDiffLive(input)),
     CommitChanges: (input) => normalizeCodingToolFailure(CommitChangesLive(input)),

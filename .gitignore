@@ -249,3 +249,4 @@ docs/project-kaizen-runs/**
 
 .devtools
 .env*
+__pycache__/

@@ -1,7 +1,9 @@
+import type { ListAgentTasksOptions } from "#exports/services/agentTasks";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, VercelSandbox } from "@reintersect/effect/services";
 import { Effect, Layer, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
+import { agentTaskSnapshots } from "#exports/services/agentTasks";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
@@ -29,6 +31,7 @@ import { startPreview } from "./codingWorkspacePreviews";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
 import { diff, listRepositories, openRepository } from "./codingWorkspaceRepositories";
 import { repository } from "./codingWorkspaceRepositoryResolution";
+import { runRepositorySetup } from "./codingWorkspaceRepositorySetup";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { workStatus } from "./codingWorkspaceStatus";
 import {
@@ -37,6 +40,22 @@ import {
   CodingSandboxLeaseCache,
   CodingTouchedRepositories,
 } from "./codingWorkspaceTypes";
+
+interface PrepareOpenRepositoryOptions {
+  readonly bypassCache: boolean;
+  readonly repositoryId: string;
+  readonly taskId: string;
+}
+
+type TaskSnapshotOptions = Omit<ListAgentTasksOptions, "conversationId">;
+
+const taskSnapshots = Effect.fn("codingWorkspace.taskSnapshots")(function* (
+  options: TaskSnapshotOptions = {},
+) {
+  const { conversationId } = yield* CodingConversationContext;
+
+  return yield* agentTaskSnapshots({ conversationId, ...options });
+});
 
 export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
   "@reintersect/background-jobs/CodingWorkspace",
@@ -99,6 +118,31 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         return updated;
       };
 
+      const prepareOpenRepository = Effect.fn("codingWorkspace.prepareOpenRepository")(function* ({
+        bypassCache,
+        repositoryId,
+        taskId,
+      }: PrepareOpenRepositoryOptions) {
+        const opened = yield* repository({ repositoryId }, false);
+
+        return yield* runRepositorySetup({
+          bypassCache,
+          repository: opened.repo,
+          taskId,
+          wrapper: opened.sandbox,
+        }).pipe(
+          Effect.ensuring(
+            db.memberAgentConversationCodingSandbox
+              .findUnique({ where: { id: opened.repo.sandboxId }, select: { state: true } })
+              .pipe(
+                Effect.flatMap((current) =>
+                  opened.sandbox.stop.pipe(Effect.when(() => current?.state === "Stopped")),
+                ),
+                Effect.ignore,
+              ),
+          ),
+        );
+      });
       const saveRepositoryCaches = Effect.fn("codingWorkspace.saveRepositoryCaches")(function* (
         repositoryId: string,
       ) {
@@ -138,9 +182,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
               .findUnique({ where: { id: opened.repo.sandboxId }, select: { state: true } })
               .pipe(
                 Effect.flatMap((current) =>
-                  current?.state === "Stopped"
-                    ? opened.sandbox.stop.pipe(Effect.ignore)
-                    : Effect.void,
+                  opened.sandbox.stop.pipe(Effect.when(() => current?.state === "Stopped")),
                 ),
                 Effect.ignore,
               ),
@@ -159,6 +201,8 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
           options: Parameters<typeof openRepository>[0],
           onSetupProgress?: Parameters<typeof openRepository>[1],
         ) => withServices(openRepository(options, onSetupProgress)),
+        runRepositorySetup: (options: PrepareOpenRepositoryOptions) =>
+          withServices(prepareOpenRepository(options)),
         saveRepositoryCaches: (repositoryId: string) =>
           withServices(saveRepositoryCaches(repositoryId)),
         readFile: (options: Parameters<typeof readFile>[0]) => withServices(readFile(options)),
@@ -180,6 +224,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         checkPullRequest: (options: Parameters<typeof checkPullRequest>[0]) =>
           withServices(checkPullRequest(options)),
         workStatus: () => withServices(workStatus()),
+        taskSnapshots: (options?: TaskSnapshotOptions) => withServices(taskSnapshots(options)),
         startPreview: (options: Parameters<typeof startPreview>[0]) =>
           withServices(startPreview(options)),
         listPreviews: () => withServices(listPreviews()),

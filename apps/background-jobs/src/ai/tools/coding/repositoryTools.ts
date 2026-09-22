@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
   OpenedRepository,
-  RepositorySummary,
+  RepositoryListing,
   SANDBOX_PATH_DESCRIPTION,
   SandboxPath,
   WorkStatusResult,
@@ -15,7 +15,7 @@ export const ListRepositories = Tool.make("ListRepositories", {
   parameters: {},
   description:
     "List repositories the current workspace GitHub App installation can access. Use this internally to identify the repository for a coding task. Ask the user only when the relevant repository remains ambiguous.",
-  success: Schema.Struct({ repositories: Schema.Array(RepositorySummary) }),
+  success: RepositoryListing,
   failure: CodingToolFailure,
 })
   .annotate(Tool.Title, "List repositories")
@@ -44,9 +44,17 @@ export const OpenRepository = Tool.make("OpenRepository", {
           "A concise semantic branch such as reintersect/add-live-command-streaming. Never use conversation IDs, timestamps, or random hashes.",
       }),
     ),
+    async: Schema.optional(
+      Schema.Boolean.pipe(
+        Schema.annotations({
+          description:
+            "Default true: return as soon as the checkout exists and run cache restore, toolchain provisioning, and setup commands as a background task whose id is in setup.taskId; wait for it with AwaitTasks before commands that need dependencies. Pass false to block until setup finishes (up to 15 minutes).",
+        }),
+      ),
+    ),
   },
   description:
-    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true. Default and protected branches are valid read-only bases but can never be published to. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
+    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. Repository setup is asynchronous by default: setup.state is running while a background task finishes it, and completed once setup has run inline. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true. Default and protected branches are valid read-only bases but can never be published to. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
   success: OpenedRepository,
   failure: CodingToolFailure,
 })
@@ -274,7 +282,7 @@ export const SearchFiles = Tool.make("SearchFiles", {
     ),
   },
   description:
-    "Search sandbox text with ripgrep and return matching lines with exact paths. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
+    "Search sandbox text with ripgrep and return matching lines with exact paths. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail. An invalid regex or glob fails with SEARCH_FAILED and ripgrep's message in context.",
   success: Schema.Struct({
     matches: Schema.Array(
       Schema.Struct({

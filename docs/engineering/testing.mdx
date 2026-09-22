@@ -128,6 +128,16 @@ runs the tool and calls the model again. It is the only path that renders `Progr
 `TaskOutcomeCard` in a test. No agent-chat send-path specs exist yet by choice — the UI is still moving — so these helpers are the supported entry point when
 they land.
 
+Fixture models keep the turn free, and memory follows them. Agent memory itself never runs on fixture
+credentials: extraction, profile summaries, and consolidation reach OpenRouter with the live `AI_KEY`.
+A turn that ran on a `fixture:*` model therefore resolves to no memory route at all, so the extraction
+is skipped and no profile refresh is scheduled behind it, on the dev stack as much as under Playwright.
+E2E adds two more belts: the stack pins `AGENT_MEMORY_PROCESSING_ENABLED=false`, so the worker registers
+no agent memory consumer, and `memoryEnabled` returns `false` whenever `IN_PLAYWRIGHT` is set, so no
+turn, post, or decision schedules memory work and no consumed job would act on it. Memory specs seed
+`agentMemory` and `agentMemoryScopeProfile` rows directly through `$e2e/fixtures/agentMemory` and assert
+the Zero-backed surfaces; never wait on a generated memory in a browser test.
+
 ## Selector priority
 
 1. `data-testid` via `testIdProps`.

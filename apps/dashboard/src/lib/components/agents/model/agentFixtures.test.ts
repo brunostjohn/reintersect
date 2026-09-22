@@ -68,9 +68,9 @@ describe("agent kitchen-sink fixtures", () => {
 
     expect([...chainTypes].sort()).toStrictEqual([
       "reasoning",
-      "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
-      "tool-COMPOSIO_REMOTE_WORKBENCH",
-      "tool-COMPOSIO_SEARCH_TOOLS",
+      "tool-ConnectorWorkbench",
+      "tool-ExecuteConnectorTools",
+      "tool-SearchConnectorTools",
       "tool-createConnection",
       "tool-multiChoice",
     ]);

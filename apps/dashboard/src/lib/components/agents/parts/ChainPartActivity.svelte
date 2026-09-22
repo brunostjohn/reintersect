@@ -32,9 +32,9 @@
         return getMarkTodoDoneActivity(part);
       case "tool-UpdateTodoStatus":
         return getUpdateTodoStatusActivity(part);
-      case "tool-COMPOSIO_SEARCH_TOOLS":
+      case "tool-SearchConnectorTools":
         return getSearchToolsActivity(part);
-      case "tool-COMPOSIO_REMOTE_WORKBENCH":
+      case "tool-ConnectorWorkbench":
         return getWorkbenchActivity(part);
       default:
         return;

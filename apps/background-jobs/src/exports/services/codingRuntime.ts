@@ -1,13 +1,11 @@
-import type {
-  AgentCodingCommandState,
-  MemberAgentConversationCodingCommand,
-} from "@reintersect/database";
+import type { AgentCodingCommandState } from "@reintersect/database";
+import type { TerminalCodingCommandState } from "#exports/services/agentTasks";
 import type { CodingCommandOutputChunk } from "#exports/services/codingSandboxRuntime";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
-import { clampSortPath, createUlid } from "@reintersect/database/ulid";
-import { Clock, Duration, Effect, Option } from "effect";
-import { visibleRuntimeText } from "#services/codingWorkspaceHelpers";
+import { redactSecrets } from "@reintersect/effect/utils";
+import { Array, Clock, Duration, Effect, Match, Option, pipe } from "effect";
+import { markAgentTaskTerminal } from "#exports/services/agentTasks";
 
 export const CODING_SANDBOX_RETENTION = Duration.days(30);
 export const CODING_SANDBOX_STOP_DELAY = Duration.minutes(30);
@@ -16,6 +14,8 @@ export const CODING_COMMAND_OUTPUT_BYTE_LIMIT = 16 * 1024 * 1024;
 export const CODING_COMMAND_OUTPUT_LINE_LIMIT = 100_000;
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
+const COMMAND_TASK_SUMMARY_FOOTER =
+  "Use CheckCommand or ReadCommandOutput with the command id for the full output.";
 
 export interface TouchCodingSandboxTurnOptions {
   readonly conversationId: string;
@@ -23,10 +23,7 @@ export interface TouchCodingSandboxTurnOptions {
 
 export interface MarkCodingCommandTerminalOptions {
   readonly commandId: string;
-  readonly state: Extract<
-    AgentCodingCommandState,
-    "Completed" | "Failed" | "Cancelled" | "TimedOut" | "OutputLimitExceeded" | "Lost"
-  >;
+  readonly state: TerminalCodingCommandState;
   readonly exitCode?: number;
 }
 
@@ -37,16 +34,39 @@ export interface AdvanceCodingCommandOutputOptions {
   readonly sensitiveValues?: ReadonlyArray<string>;
 }
 
-export interface AppendCodingSystemEventOptions {
-  readonly conversationId: string;
-  readonly kind: string;
-  readonly summary: string;
+interface CommandTaskSummaryOptions {
+  readonly exitCode: number | null | undefined;
+  readonly firstDiagnostic: string | null | undefined;
+  readonly state: TerminalCodingCommandState;
 }
 
-export interface CodingCommandContinuationClaim {
-  readonly command: MemberAgentConversationCodingCommand;
-  readonly conversationId: string;
-}
+const commandTaskState = (state: TerminalCodingCommandState) =>
+  Match.value(state).pipe(
+    Match.when("Completed", () => "Completed" as const),
+    Match.whenOr("Failed", "TimedOut", "OutputLimitExceeded", () => "Failed" as const),
+    Match.when("Cancelled", () => "Cancelled" as const),
+    Match.when("Lost", () => "Lost" as const),
+    Match.exhaustive,
+  );
+
+const commandTaskSummary = ({ exitCode, firstDiagnostic, state }: CommandTaskSummaryOptions) =>
+  pipe(
+    [
+      Option.some(
+        Option.match(Option.fromNullable(exitCode), {
+          onNone: () => `Command finished with state ${state}.`,
+          onSome: (code) => `Command exited with code ${code}.`,
+        }),
+      ),
+      Option.map(
+        Option.fromNullable(firstDiagnostic),
+        (diagnostic) => `First diagnostic: ${diagnostic}.`,
+      ),
+      Option.some(COMMAND_TASK_SUMMARY_FOOTER),
+    ],
+    Array.getSomes,
+    Array.join(" "),
+  );
 
 export const touchCodingSandboxTurn = Effect.fn("codingRuntime.touchSandboxTurn")(function* ({
   conversationId,
@@ -84,7 +104,7 @@ export const advanceCodingCommandOutput = Effect.fn("codingRuntime.advanceComman
 
     const redactedChunks = chunks.map((chunk) => ({
       ...chunk,
-      content: visibleRuntimeText(chunk.content, sensitiveValues),
+      content: redactSecrets(chunk.content, sensitiveValues),
     }));
     const addedBytes = redactedChunks.reduce(
       (total, chunk) => total + Buffer.byteLength(chunk.content),
@@ -159,68 +179,6 @@ export const advanceCodingCommandOutput = Effect.fn("codingRuntime.advanceComman
   },
 );
 
-export const disableCodingCommandContinuation = Effect.fn(
-  "codingRuntime.disableCommandContinuation",
-)(function* (commandId: string) {
-  const db = yield* PrismaService;
-
-  yield* db.memberAgentConversationCodingCommand.updateMany({
-    where: { id: commandId, state: { in: [...ACTIVE_COMMAND_STATES, "Failed"] } },
-    data: { continuationState: "Disabled" },
-  });
-});
-
-export const parkCodingContinuations = Effect.fn("codingRuntime.parkContinuations")(function* (
-  conversationId: string,
-) {
-  const db = yield* PrismaService;
-
-  yield* db.memberAgentConversationCodingCommand.updateMany({
-    where: { sandbox: { conversationId }, continuationState: "Pending" },
-    data: { continuationState: "Disabled" },
-  });
-});
-
-export const appendCodingSystemEvent = Effect.fn("codingRuntime.appendSystemEvent")(function* ({
-  conversationId,
-  kind,
-  summary,
-}: AppendCodingSystemEventOptions) {
-  const db = yield* PrismaService;
-
-  yield* db.$transaction(
-    Effect.gen(function* () {
-      const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-        where: { conversationId },
-        orderBy: { sortPath: "desc" },
-        select: { sortPath: true },
-      });
-      const now = yield* Clock.currentTimeMillis;
-      const eventId = clampSortPath({
-        candidate: createUlid(now),
-        lastSortPath: lastEvent?.sortPath ?? null,
-        nowMs: now,
-      });
-      const systemEvent = yield* db.memberAgentConversationSystemEvent.create({
-        data: { conversationId, kind, data: { summary } },
-      });
-
-      yield* db.memberAgentConversationEvent.create({
-        data: {
-          id: eventId,
-          conversationId,
-          sortPath: eventId,
-          systemEventId: systemEvent.id,
-        },
-      });
-      yield* db.memberAgentConversation.update({
-        where: { id: conversationId },
-        data: { eventCount: { increment: 1 } },
-      });
-    }),
-  );
-});
-
 export const markCodingCommandTerminal = Effect.fn("codingRuntime.markCommandTerminal")(function* ({
   commandId,
   state,
@@ -232,158 +190,42 @@ export const markCodingCommandTerminal = Effect.fn("codingRuntime.markCommandTer
 
   return yield* db.$transaction(
     Effect.gen(function* () {
-      yield* db.memberAgentConversationCodingPreview.updateMany({
-        where: { commandId, state: { in: ["Active", "WaitingForServer"] } },
-        data: { state: "Unavailable" },
-      });
-      if (state === "Cancelled") {
-        const cancelled = yield* db.memberAgentConversationCodingCommand.updateMany({
-          where: { id: commandId, state: { in: [...ACTIVE_COMMAND_STATES, "Failed"] } },
-          data: {
-            state,
-            exitCode,
-            finishedAt,
-            nextWatchAt: null,
-            continuationState: "Disabled",
-          },
-        });
-        yield* db.memberAgentConversationCodingCommandEnvironment
-          .deleteMany({ where: { commandId } })
-          .pipe(Effect.when(() => cancelled.count === 1));
-
-        return cancelled.count === 1;
-      }
-
       const transitioned = yield* db.memberAgentConversationCodingCommand.updateMany({
         where: {
           id: commandId,
-          state: { in: ACTIVE_COMMAND_STATES },
-          continuationState: "AwaitingCompletion",
+          state: {
+            in:
+              state === "Cancelled" ? [...ACTIVE_COMMAND_STATES, "Failed"] : ACTIVE_COMMAND_STATES,
+          },
         },
-        data: {
-          state,
-          exitCode,
-          finishedAt,
-          nextWatchAt: null,
-          continuationState: "Pending",
-        },
+        data: { state, exitCode, finishedAt, nextWatchAt: null },
       });
 
-      if (transitioned.count === 0) {
-        const completed = yield* db.memberAgentConversationCodingCommand.updateMany({
-          where: {
-            id: commandId,
-            state: { in: ACTIVE_COMMAND_STATES },
-            continuationState: "Disabled",
-          },
-          data: { state, exitCode, finishedAt, nextWatchAt: null },
-        });
-
-        yield* db.memberAgentConversationCodingCommandEnvironment
-          .deleteMany({
-            where: { commandId },
-          })
-          .pipe(Effect.when(() => completed.count === 1));
-
-        return completed.count === 1;
-      }
+      if (transitioned.count === 0) return false;
 
       const command = yield* db.memberAgentConversationCodingCommand.findUniqueOrThrow({
         where: { id: commandId },
-        include: { sandbox: { select: { conversationId: true } } },
-      });
-      const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-        where: { conversationId: command.sandbox.conversationId },
-        orderBy: { sortPath: "desc" },
-        select: { sortPath: true },
-      });
-      const now = finishedAt.getTime();
-      const eventId = clampSortPath({
-        candidate: createUlid(now),
-        lastSortPath: lastEvent?.sortPath ?? null,
-        nowMs: now,
-      });
-      const systemEvent = yield* db.memberAgentConversationSystemEvent.create({
-        data: {
-          conversationId: command.sandbox.conversationId,
-          kind: "coding-command-completed",
-          data: { summary: `Command ${command.id} finished with state ${state}.` },
-        },
+        select: { firstDiagnostic: true, task: { select: { id: true } } },
       });
 
-      yield* db.memberAgentConversationEvent.create({
-        data: {
-          id: eventId,
-          conversationId: command.sandbox.conversationId,
-          sortPath: eventId,
-          systemEventId: systemEvent.id,
-        },
-      });
-      yield* db.memberAgentConversation.update({
-        where: { id: command.sandbox.conversationId },
-        data: { eventCount: { increment: 1 } },
-      });
       yield* db.memberAgentConversationCodingCommandEnvironment.deleteMany({
         where: { commandId },
+      });
+      yield* Option.match(Option.fromNullable(command.task), {
+        onNone: () => Effect.void,
+        onSome: ({ id }) =>
+          markAgentTaskTerminal({
+            taskId: id,
+            state: commandTaskState(state),
+            summary: commandTaskSummary({
+              exitCode,
+              firstDiagnostic: command.firstDiagnostic,
+              state,
+            }),
+          }),
       });
 
       return true;
     }),
   );
-});
-
-export const claimCodingCommandContinuation = Effect.fn("codingRuntime.claimCommandContinuation")(
-  function* (commandId: string, claimId: string) {
-    const db = yield* PrismaService;
-
-    const claimedAt = new Date(yield* Clock.currentTimeMillis);
-    const claimed = yield* db.memberAgentConversationCodingCommand.updateMany({
-      where: { id: commandId, continuationState: "Pending" },
-      data: {
-        continuationState: "Claimed",
-        continuationClaimId: claimId,
-        continuationClaimedAt: claimedAt,
-      },
-    });
-
-    if (claimed.count === 0) return Option.none<CodingCommandContinuationClaim>();
-
-    const command = yield* db.memberAgentConversationCodingCommand.findUniqueOrThrow({
-      where: { id: commandId },
-      include: { sandbox: { select: { conversationId: true } } },
-    });
-
-    return Option.some({ command, conversationId: command.sandbox.conversationId });
-  },
-);
-
-export const consumeCodingCommandContinuation = Effect.fn(
-  "codingRuntime.consumeCommandContinuation",
-)(function* (commandId: string, claimId: string) {
-  const db = yield* PrismaService;
-
-  const consumedAt = new Date(yield* Clock.currentTimeMillis);
-  const consumed = yield* db.memberAgentConversationCodingCommand.updateMany({
-    where: { id: commandId, continuationState: "Claimed", continuationClaimId: claimId },
-    data: { continuationState: "Consumed", continuationConsumedAt: consumedAt },
-  });
-
-  return consumed.count === 1;
-});
-
-export const releaseCodingCommandContinuation = Effect.fn(
-  "codingRuntime.releaseCommandContinuation",
-)(function* (commandId: string, claimId: string) {
-  const db = yield* PrismaService;
-
-  const released = yield* db.memberAgentConversationCodingCommand.updateMany({
-    where: { id: commandId, continuationState: "Claimed", continuationClaimId: claimId },
-    data: {
-      continuationState: "Pending",
-      continuationClaimId: null,
-      continuationClaimedAt: null,
-    },
-  });
-
-  return released.count === 1;
 });

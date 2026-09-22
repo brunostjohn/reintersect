@@ -47,21 +47,37 @@ HTTPS plus the sandbox credential rather than end-to-end mTLS.
 
 ## Agent workflow
 
-1. Reserve a URL with `StartPreview` if the application needs its public origin before startup.
-2. Start the application with `StartCommand`, then activate its port with `StartPreview` and
-   the current command ID. Activation confirms readiness with a loopback HTTP request to that port.
-3. Present every active preview with the `Preview` component using the returned URL verbatim;
-   the dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current
-   links. `StopPreview` removes access; `StopCommand` continues to own process termination.
+Publishing is one step. `StartPreview` takes `ports`, up to eight
+`{ port, protocol?, name? }` entries with each port at most once. It reserves a hostname per port,
+probes each one over loopback, activates the lease, and returns a `PreviewSummary` per port.
+Omitting `ports` publishes every port currently listening: `discoverPreviewPorts` reads `ss -ltnH`
+(falling back to a `/proc/net/tcp` scan), keeps ports from 1024 to 65535 that are not in
+`PREVIEW_RESERVED_PORTS`, and caps the result at eight. Each summary carries `status`
+(`active`, `waiting_for_server`, `stopped`, `unavailable`) and, when waiting, a `reason` of
+`connection_refused`, `timeout`, or `tls_failed` derived from the probe's curl exit code. The agent
+presents every active preview with the `Preview` component using the returned URL verbatim; the
+dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current links,
+re-probing only previews that are `Active` and still bound to the live runtime session.
+`StopPreview` removes access; `StopCommand` continues to own process termination.
 
-`StartPreview` takes no `repositoryId`. With a command ID, it uses that command's repository
-association, if any; without a command ID, it uses the only open repository. When no repository
-is open, or several are, it reserves a sandbox preview with a `sandbox` hostname label. Apps
-created directly in the sandbox need no repository. A reserved URL remains stable when the command
-is associated later, and an existing repository-owned port cannot be taken over by another
-repository or a command without a repository.
-For `commandId`, the Effect schema normalizes missing, `null`, empty and whitespace-only values to
-absence, and trims surrounding whitespace from a supplied ID before validation.
+`StartPreview` takes no `repositoryId`. `commandId` only attributes a repository, and attribution
+is session-bound: `resolvePreviewTarget` compares the requested command's `vercelSessionId` with the
+sandbox's current `runtimeSession.id` and ignores a command from an earlier session entirely, so a
+rebuilt sandbox cannot inherit a stale command's repository or its personal-environment flag.
+Without an attributed command it uses the only open repository; with none or several open, it
+reserves a sandbox preview with a `sandbox` hostname label. Apps created directly in the sandbox
+need no repository. A reserved URL remains stable when the command is associated later, and an
+existing repository-owned port cannot be taken over by another repository or a command without a
+repository. For `commandId`, the Effect schema normalizes missing, `null`, empty and
+whitespace-only values to absence, and trims surrounding whitespace from a supplied ID before
+validation.
+
+The reply's `Preview` card is live, not a snapshot. `MdxPreview.svelte` matches the tag's URL
+against `queries.ai.codingPreviews({ conversationId })` by hostname and renders from the row's
+`state` plus its `sandbox.state`: `Live` only for an `Active` preview on a `Running` sandbox,
+`Waiting` for `WaitingForServer`, `Idle` for a stopped or expired sandbox, and `Unavailable` when no
+row matches. While the query is loading or errored it falls back to a plain link rather than
+claiming a state it cannot see.
 
 Authenticated requests renew a 30-minute idle lease within an eight-hour limit measured from
 the actual provider session's creation. An open connection keeps its authorization until it
@@ -72,11 +88,29 @@ sandbox. The agent must restart the application and activate its existing previe
 
 Authorization checks active membership in the preview's workspace and existing author, direct
 share and circle share permissions. It does not depend on the viewer's selected workspace.
-Sharing denies previews backed by personal-environment commands. Session checks bypass Better
+Personal-environment exposure is decided by the preview row, not by a live command lookup:
+`authorizePreview` reads `personalEnvironmentIncluded` off the preview and, when it is set, adds
+`hasMultipleParticipants: false` with no direct or circle shares to the access predicate, so such a
+preview is reachable only while the conversation still has exactly one participant. Sharing the
+conversation therefore closes it without any write to the preview. Session checks bypass Better
 Auth's cookie cache, including the dashboard's already-signed-in preview return path.
 The backend loads the preview, sandbox, command and workspace routing metadata in one Prisma
 read. Independent credential and redirect-registry reads run concurrently after authorization
 and lease renewal succeed; access decisions are never reused across requests.
+
+Routing is keyed on the runtime session. `startPreview` stamps the sandbox's current
+`runtimeSession.id` onto the preview row, and `previewAvailability` answers
+`{ status: "unavailable", reason: "waiting_for_server" }` unless the preview is `Active`, the
+sandbox is `Running`, and the two `runtimeSessionId` values are equal. Every provider session
+change therefore invalidates the previous session's previews without deleting their hostnames; the
+agent restarts the app and publishes the same port again.
+
+A preview that is registered but has nothing listening yet reads the same way end to end. The
+sandbox Caddyfile turns an upstream `502` into `503` with `{"error":"waiting_for_server"}`,
+`Cache-Control: private, no-store`, and `Retry-After: 2`, and the Worker passes that body and those
+headers through unchanged. `UNAVAILABLE_STATUS` maps the gateway's own `waiting_for_server` to the
+same `503` through `unavailable()`, which always sets `private, no-store`. Both paths give the
+browser one retryable answer instead of a cached gateway error.
 
 Unauthenticated document navigation uses the owning dashboard's `/auth`; API requests and
 WebSocket handshakes receive authorization errors. Return destinations must be registered

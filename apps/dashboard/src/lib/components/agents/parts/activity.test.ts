@@ -19,7 +19,7 @@ import {
 
 const workbenchPart = (state: string, thought: string | undefined = "Inspect the data") =>
   ({
-    type: "tool-COMPOSIO_REMOTE_WORKBENCH",
+    type: "tool-ConnectorWorkbench",
     state,
     toolCallId: "workbench-1",
     input: thought === undefined ? {} : { thought },
@@ -27,7 +27,7 @@ const workbenchPart = (state: string, thought: string | undefined = "Inspect the
 
 const searchPart = (state: string, queries?: { use_case: string }[]) =>
   ({
-    type: "tool-COMPOSIO_SEARCH_TOOLS",
+    type: "tool-SearchConnectorTools",
     state,
     toolCallId: "search-1",
     input: queries ? { queries } : undefined,
@@ -35,7 +35,7 @@ const searchPart = (state: string, queries?: { use_case: string }[]) =>
 
 const multiExecutePart = (state: string, tools: { tool_slug: string }[]) =>
   ({
-    type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
+    type: "tool-ExecuteConnectorTools",
     state,
     toolCallId: "multi-1",
     input: { tools },

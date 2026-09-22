@@ -6,6 +6,7 @@ import {
   Array,
   Config,
   Effect,
+  Match,
   Option,
   ParseResult,
   pipe,
@@ -24,6 +25,16 @@ const DEPLOY_SERVICE_MUTATION = `mutation ServiceInstanceDeployV2($serviceId: St
   serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)
 }`;
 
+const REDEPLOY_SERVICE_MUTATION = `mutation ServiceInstanceRedeploy($serviceId: String!, $environmentId: String!) {
+  serviceInstanceRedeploy(serviceId: $serviceId, environmentId: $environmentId)
+}`;
+
+const PROJECT_TOKEN_QUERY = "query { projectToken { projectId environmentId } }";
+
+const UPSERT_SHARED_VARIABLE_MUTATION = `mutation VariableCollectionUpsert($input: VariableCollectionUpsertInput!) {
+  variableCollectionUpsert(input: $input)
+}`;
+
 const GRAPHQL_ERROR_RESPONSE_SCHEMA = Schema.Struct({
   errors: Schema.Array(Schema.Struct({ message: Schema.optional(Schema.String) })),
 });
@@ -37,6 +48,20 @@ const UPDATE_RESPONSE_SCHEMA = graphQLResponseSchema(
 );
 const DEPLOY_RESPONSE_SCHEMA = graphQLResponseSchema(
   Schema.Struct({ serviceInstanceDeployV2: NON_EMPTY_STRING_SCHEMA }),
+);
+const REDEPLOY_RESPONSE_SCHEMA = graphQLResponseSchema(
+  Schema.Struct({ serviceInstanceRedeploy: Schema.Boolean }),
+);
+const PROJECT_TOKEN_RESPONSE_SCHEMA = graphQLResponseSchema(
+  Schema.Struct({
+    projectToken: Schema.Struct({
+      environmentId: NON_EMPTY_STRING_SCHEMA,
+      projectId: NON_EMPTY_STRING_SCHEMA,
+    }),
+  }),
+);
+const UPSERT_SHARED_VARIABLE_RESPONSE_SCHEMA = graphQLResponseSchema(
+  Schema.Struct({ variableCollectionUpsert: Schema.Boolean }),
 );
 
 const RELEASE_SHA_SCHEMA = Schema.String.pipe(
@@ -65,6 +90,22 @@ const RAILWAY_DEPLOY_INPUT_SCHEMA = Schema.Struct({
   ),
 );
 
+const SHARED_VARIABLE_INPUT_SCHEMA = Schema.Struct({
+  environmentId: NON_EMPTY_STRING_SCHEMA,
+  name: NON_EMPTY_STRING_SCHEMA.pipe(
+    Schema.pattern(/^[A-Z][A-Z0-9_]*$/u, {
+      message: () => "must be an uppercase Railway variable name",
+    }),
+  ),
+  value: NON_EMPTY_STRING_SCHEMA,
+});
+
+const RAILWAY_ACTION = Config.literal(
+  "deploy",
+  "redeploy",
+  "set-shared-variable",
+)("RAILWAY_ACTION").pipe(Config.withDefault("deploy"));
+
 const RAILWAY_CONFIG = Config.all({
   environmentId: Config.nonEmptyString("ENVIRONMENT_ID"),
   image: Config.nonEmptyString("IMAGE_REF"),
@@ -74,6 +115,19 @@ const RAILWAY_CONFIG = Config.all({
   releaseSha: Config.nonEmptyString("RELEASE_SHA"),
   replicas: Config.integer("REPLICAS"),
   serviceId: Config.nonEmptyString("SERVICE_ID"),
+});
+
+const RAILWAY_REDEPLOY_CONFIG = Config.all({
+  environmentId: Config.nonEmptyString("ENVIRONMENT_ID"),
+  projectToken: Config.redacted(Config.nonEmptyString("RAILWAY_PROJECT_TOKEN")),
+  serviceId: Config.nonEmptyString("SERVICE_ID"),
+});
+
+const RAILWAY_SHARED_VARIABLE_CONFIG = Config.all({
+  environmentId: Config.nonEmptyString("ENVIRONMENT_ID"),
+  name: Config.nonEmptyString("VARIABLE_NAME"),
+  projectToken: Config.redacted(Config.nonEmptyString("RAILWAY_PROJECT_TOKEN")),
+  value: Config.nonEmptyString("VARIABLE_VALUE"),
 });
 
 export class RailwayDeployError extends Schema.TaggedError("RailwayDeployError")(
@@ -86,8 +140,8 @@ class RailwayDeploymentPending extends Schema.TaggedError("RailwayDeploymentPend
   {},
 ) {}
 
-const decodeDeployInput = (input) =>
-  Schema.decodeUnknown(RAILWAY_DEPLOY_INPUT_SCHEMA)(input).pipe(
+const decodeInput = (schema, input) =>
+  Schema.decodeUnknown(schema)(input).pipe(
     Effect.mapError(
       (error) =>
         new RailwayDeployError({
@@ -145,7 +199,7 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
   replicas,
   serviceId,
 }) {
-  const input = yield* decodeDeployInput({
+  const input = yield* decodeInput(RAILWAY_DEPLOY_INPUT_SCHEMA, {
     environmentId,
     image,
     region,
@@ -181,6 +235,80 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
       variables,
     });
     return { deploymentId: deployed.serviceInstanceDeployV2, image: input.image };
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RailwayDeployError({
+          message: error.message.replaceAll(tokenValue, "[redacted]"),
+        }),
+    ),
+  );
+});
+
+export const triggerRailwayRedeploy = Effect.fn("railway.triggerRedeploy")(function* ({
+  environmentId,
+  projectToken,
+  serviceId,
+}) {
+  const tokenValue = Redacted.value(projectToken);
+
+  yield* Effect.gen(function* () {
+    const redeployed = yield* requestRailway({
+      projectToken,
+      query: REDEPLOY_SERVICE_MUTATION,
+      responseSchema: REDEPLOY_RESPONSE_SCHEMA,
+      variables: { environmentId, serviceId },
+    });
+    if (!redeployed.serviceInstanceRedeploy)
+      return yield* new RailwayDeployError({ message: "Railway did not confirm the redeploy." });
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RailwayDeployError({
+          message: error.message.replaceAll(tokenValue, "[redacted]"),
+        }),
+    ),
+  );
+});
+
+export const setRailwaySharedVariable = Effect.fn("railway.setSharedVariable")(function* ({
+  environmentId,
+  name,
+  projectToken,
+  value,
+}) {
+  const input = yield* decodeInput(SHARED_VARIABLE_INPUT_SCHEMA, { environmentId, name, value });
+  const tokenValue = Redacted.value(projectToken);
+
+  yield* Effect.gen(function* () {
+    const scope = yield* requestRailway({
+      projectToken,
+      query: PROJECT_TOKEN_QUERY,
+      responseSchema: PROJECT_TOKEN_RESPONSE_SCHEMA,
+      variables: {},
+    });
+    if (scope.projectToken.environmentId !== input.environmentId)
+      return yield* new RailwayDeployError({
+        message: "The Railway project token belongs to a different environment.",
+      });
+    const upserted = yield* requestRailway({
+      projectToken,
+      query: UPSERT_SHARED_VARIABLE_MUTATION,
+      responseSchema: UPSERT_SHARED_VARIABLE_RESPONSE_SCHEMA,
+      variables: {
+        input: {
+          environmentId: input.environmentId,
+          projectId: scope.projectToken.projectId,
+          replace: false,
+          skipDeploys: true,
+          variables: { [input.name]: input.value },
+        },
+      },
+    });
+    if (!upserted.variableCollectionUpsert)
+      return yield* new RailwayDeployError({
+        message: `Railway did not confirm the shared variable ${input.name}.`,
+      });
   }).pipe(
     Effect.mapError(
       (error) =>
@@ -240,8 +368,7 @@ export const waitForRailwayDeployment = Effect.fn("railway.waitForDeployment")(f
   );
 });
 
-const writeOutputs = Effect.fn("railway.writeOutputs")((result, outputPath) => {
-  const content = `deployment_id=${result.deploymentId}\ntarget_image=${result.image}\n`;
+const writeOutputs = Effect.fn("railway.writeOutputs")((content, outputPath) => {
   if (outputPath === undefined || outputPath.length === 0)
     return Effect.sync(() => process.stdout.write(content));
   return Effect.tryPromise({
@@ -250,7 +377,7 @@ const writeOutputs = Effect.fn("railway.writeOutputs")((result, outputPath) => {
   });
 });
 
-export const runCli = Effect.gen(function* () {
+const runDeployCli = Effect.gen(function* () {
   const config = yield* RAILWAY_CONFIG.pipe(
     Effect.mapError((error) => new RailwayDeployError({ message: error.message })),
   );
@@ -263,8 +390,48 @@ export const runCli = Effect.gen(function* () {
     replicas: config.replicas,
     serviceId: config.serviceId,
   });
-  yield* writeOutputs(result, Option.getOrUndefined(config.outputPath));
+  yield* writeOutputs(
+    `deployment_id=${result.deploymentId}\ntarget_image=${result.image}\n`,
+    Option.getOrUndefined(config.outputPath),
+  );
   return result;
+});
+
+const runRedeployCli = Effect.gen(function* () {
+  const config = yield* RAILWAY_REDEPLOY_CONFIG.pipe(
+    Effect.mapError((error) => new RailwayDeployError({ message: error.message })),
+  );
+
+  yield* triggerRailwayRedeploy({
+    environmentId: config.environmentId,
+    projectToken: config.projectToken,
+    serviceId: config.serviceId,
+  });
+});
+
+const runSetSharedVariableCli = Effect.gen(function* () {
+  const config = yield* RAILWAY_SHARED_VARIABLE_CONFIG.pipe(
+    Effect.mapError((error) => new RailwayDeployError({ message: error.message })),
+  );
+
+  yield* setRailwaySharedVariable({
+    environmentId: config.environmentId,
+    name: config.name,
+    projectToken: config.projectToken,
+    value: config.value,
+  });
+});
+
+export const runCli = Effect.gen(function* () {
+  const action = yield* RAILWAY_ACTION.pipe(
+    Effect.mapError((error) => new RailwayDeployError({ message: error.message })),
+  );
+
+  return yield* Match.value(action).pipe(
+    Match.when("redeploy", () => runRedeployCli),
+    Match.when("set-shared-variable", () => runSetSharedVariableCli),
+    Match.orElse(() => runDeployCli),
+  );
 });
 
 const isMainModule =

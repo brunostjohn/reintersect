@@ -203,6 +203,16 @@ text does. `containsMemorySecretShape` in `extraction/secrets.ts` scans the text
 `name`, and every relation `subjectName`, `relation`, and `objectName` through `SECRET_PATTERNS`,
 and `record` drops the whole write when any of them matches, counted as `droppedSecret`.
 
+`SECRET_PATTERNS`' `environmentAssignment` entry is gated on the variable name rather than the
+assignment shape. It still matches `ALL_CAPS_NAME=value`, but only scrubs the value when the name
+matches `SECRET_KEY_NAME` from `@reintersect/effect/utils`
+(`/SECRET|TOKEN|PASSWORD|PASSWD|KEY|CREDENTIAL|AUTH|COOKIE/i`); everything else is returned
+unchanged. Before the gate, every capitalised assignment in command output was blanked, which took
+the useful half of a repository fact with it: `DOCKER_HOST=unix:///var/run/colima.sock` and
+`PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` are exactly the kind of environment detail a
+`work_state` memory exists to hold. `MEILI_MASTER_KEY=…` still loses its value. Keep the gate in
+`redactSecrets` so the sandbox scrubber and the extraction scrubber cannot drift.
+
 ### Reinforcement
 
 `markMemoriesUsed({ memoryIds, organizationId, reason, usedAt })` is the one write that records a

@@ -18,8 +18,8 @@ const CLEAN_TARGET = {
 const cases = [
   {
     name: "environmentAssignment",
-    text: "Run with DOCKER_HOST=unix:///var/run/colima.sock first.",
-    expected: `Run with DOCKER_HOST=${OMITTED} first.`,
+    text: "Set MEILI_MASTER_KEY=hunter2hunter2 first.",
+    expected: `Set MEILI_MASTER_KEY=${OMITTED} first.`,
   },
   {
     name: "githubToken",
@@ -111,6 +111,15 @@ describe("containsSecretShape", () => {
   it("accepts a memory that only names the variable", () => {
     expect(
       containsSecretShape("The dev stack needs DOCKER_HOST pointing at the Colima socket."),
+    ).toBe(false);
+  });
+
+  it("accepts an environment assignment whose name is not secret-shaped", () => {
+    expect(containsSecretShape("Run with DOCKER_HOST=unix:///var/run/colima.sock first.")).toBe(
+      false,
+    );
+    expect(
+      containsSecretShape("CI sets PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 first."),
     ).toBe(false);
   });
 

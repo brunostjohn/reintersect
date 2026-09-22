@@ -313,6 +313,8 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     chat,
     codingEnabled,
     events: historyEvents,
+    loadPurpose: "generation",
+    user: { memberId, orgId: organizationId, userId },
   });
 
   const newestFirstEvents = Array.reverse(historyEvents);

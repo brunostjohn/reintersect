@@ -1,5 +1,5 @@
 import type { ModelDetails } from "@reintersect/effect/schema";
-import type { MemoryRouteConversation } from "#memory/route";
+import type { MemoryRouteConversation, ResolveConversationMemoryRouteOptions } from "#memory/route";
 import type {
   MemoryConversationEvent,
   MemoryConversationOwner,
@@ -11,7 +11,11 @@ import { ModelProvider, PrismaService } from "@reintersect/database";
 import { LocalModelCredentialsStaleError } from "@reintersect/effect/errors";
 import { RedisClientService, UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { Array, ConfigProvider, Context, Effect, Layer, Option } from "effect";
-import { resolveConversationMemoryRoute } from "#memory/route";
+import {
+  memoryGenerationRoute,
+  memoryOpenRouterFallback,
+  resolveConversationMemoryRoute,
+} from "#memory/route";
 
 const ORGANIZATION_ID = "route-organization";
 const OTHER_ORGANIZATION_ID = "route-other-organization";
@@ -171,12 +175,15 @@ const resetLookups = Effect.sync(() => {
   memberLookups.length = 0;
 });
 
+const generationRoute = (options: ResolveConversationMemoryRouteOptions) =>
+  resolveConversationMemoryRoute(options).pipe(Effect.map(Option.getOrThrow));
+
 describe("resolveConversationMemoryRoute", () => {
   it.effect("bills the member who triggered the newest assistant message", () =>
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CODEX_MODEL.id,
           modelProvider: "AnthropicClaudeCode",
@@ -209,7 +216,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("prefers Anthropic even when the turn itself ran on a Codex model", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CODEX_MODEL.id,
           modelProvider: "OpenAICodex",
@@ -232,7 +239,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("runs on Codex when that is the only subscription the member holds", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CLAUDE_MODEL.id,
           modelProvider: "AnthropicClaudeCode",
@@ -255,7 +262,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("runs on Anthropic when that is the only subscription the member holds", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CODEX_MODEL.id,
           modelProvider: "OpenAICodex",
@@ -278,7 +285,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("moves to Codex when the Anthropic credentials no longer read", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CLAUDE_MODEL.id,
           modelProvider: "AnthropicClaudeCode",
@@ -303,7 +310,7 @@ describe("resolveConversationMemoryRoute", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({ modelId: CLAUDE_MODEL.id }),
         events: [
           assistantTurn({
@@ -331,7 +338,7 @@ describe("resolveConversationMemoryRoute", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow(),
         events: [assistantTurn({ modelProvider: null, sortPath: "a1", triggeredById: null })],
         owner: OWNER,
@@ -344,7 +351,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("stays on OpenRouter when the trigger member is deactivated", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({ modelProvider: "AnthropicClaudeCode" }),
         events: [
           assistantTurn({
@@ -368,7 +375,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("stays on OpenRouter when the trigger member belongs to another workspace", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({ modelProvider: "AnthropicClaudeCode" }),
         events: [
           assistantTurn({
@@ -394,7 +401,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("stays on OpenRouter when the member holds neither subscription", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({ modelProvider: "AnthropicClaudeCode" }),
         events: [],
         owner: OWNER,
@@ -409,7 +416,7 @@ describe("resolveConversationMemoryRoute", () => {
 
   it.effect("stays on OpenRouter when the live model list has nothing to run", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({ modelProvider: "AnthropicClaudeCode" }),
         events: [],
         owner: OWNER,
@@ -422,7 +429,7 @@ describe("resolveConversationMemoryRoute", () => {
     }).pipe(withRouteConfig({}), Effect.provide(routeLayer({ models: [] }))),
   );
 
-  it.effect("stays on OpenRouter when the turn ran on a fixture model", () =>
+  it.effect("skips the generation when the turn ran on a fixture model", () =>
     Effect.gen(function* () {
       const resolved = yield* resolveConversationMemoryRoute({
         conversation: conversationRow({
@@ -433,7 +440,7 @@ describe("resolveConversationMemoryRoute", () => {
         owner: OWNER,
       });
 
-      expect(resolved).toEqual({ route: { kind: "openrouter" }, fallbackReason: "fixture_model" });
+      expect(resolved).toEqual(Option.none());
     }).pipe(
       withRouteConfig({ AGENT_FIXTURE_MODELS: "1", APP_STAGE: "local-dev" }),
       Effect.provide(routeLayer()),
@@ -444,7 +451,7 @@ describe("resolveConversationMemoryRoute", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveConversationMemoryRoute({
+      const resolved = yield* generationRoute({
         conversation: conversationRow({
           modelId: CLAUDE_MODEL.id,
           modelProvider: "AnthropicClaudeCode",
@@ -469,4 +476,16 @@ describe("resolveConversationMemoryRoute", () => {
       Effect.provide(routeLayer({ member: TEAMMATE })),
     ),
   );
+});
+
+describe("memoryGenerationRoute", () => {
+  it("skips a fixture model resolution instead of paying a provider for it", () => {
+    expect(memoryGenerationRoute(memoryOpenRouterFallback("fixture_model"))).toEqual(Option.none());
+  });
+
+  it("keeps every other resolution", () => {
+    const resolution = memoryOpenRouterFallback("credentials_missing");
+
+    expect(memoryGenerationRoute(resolution)).toEqual(Option.some(resolution));
+  });
 });

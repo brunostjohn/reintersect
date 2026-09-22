@@ -1,6 +1,7 @@
 import type { WorkspaceCacheConfiguration } from "./codingWorkspaceConfiguration";
 import { createId } from "@paralleldrive/cuid2";
 import { Clock, Effect, Schema } from "effect";
+import { CODING_CACHE_RUNTIME_PATH } from "./codingCacheRuntime";
 import {
   CODING_CACHE_MAX_COMPRESSED_BYTES,
   CODING_CACHE_MAX_EXPANDED_BYTES,
@@ -46,7 +47,7 @@ export const runCacheRuntime = Effect.fn("codingCache.runRuntime")(function* (
   const result = yield* Effect.gen(function* () {
     const command = yield* options.target.sandbox.startCommand({
       command: "python3",
-      args: [`${options.directory}/runtime.py`, path],
+      args: [CODING_CACHE_RUNTIME_PATH, path],
       timeoutMs: remaining,
     });
 

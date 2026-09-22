@@ -622,7 +622,7 @@ describe("decodeMemoryExtraction", () => {
         kind: "knowledge",
         scope: { kind: "repository", repositoryHandle: "r1" },
         aboutMember: null,
-        text: "The dev stack starts once DOCKER_HOST=unix:///var/run/colima.sock is exported.",
+        text: "The dev stack starts once MEILI_MASTER_KEY=hunter2hunter2 is exported.",
         sources: [{ messageHandle: "s4", quote: null }],
       }),
     ]);

@@ -1,32 +1,35 @@
-import type { AgentCodingSetupStage } from "@reintersect/effect/services";
-import type { GitDiffMode, GitDiffResult, OpenedRepository } from "#ai/tools/coding/schemas";
+import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
+import type { VercelSandboxInstance } from "@reintersect/effect/services";
+import type {
+  GitDiffMode,
+  GitDiffResult,
+  OpenedRepository,
+  RepositorySetupStatus,
+} from "#ai/tools/coding/schemas";
 import type { OpenRepositoryOptions, RepositoryOptions } from "./codingWorkspaceTypes";
-import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Match, Schema } from "effect";
+import { redactSecrets } from "@reintersect/effect/utils";
+import { Clock, Effect, Match, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import {
-  CodingWorkspaceSetup,
-  CodingWorkspaceSetupError,
-  type WorkspaceSetupStep,
-} from "#services/codingWorkspaceSetup";
+import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
+import { createAgentTask, markAgentTaskTerminal } from "#exports/services/agentTasks";
+import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { GithubCoding } from "#services/githubCoding";
 import {
+  captureAgentTaskCompleted,
   captureCacheBypassChanged,
   captureRepositoryOpened,
-  captureSetupFailed,
 } from "./codingWorkspaceCacheAnalytics";
+import { environmentFailure, fileChangeSet, shellQuote } from "./codingWorkspaceHelpers";
 import {
-  environmentFailure,
-  fileChangeSet,
-  shellQuote,
-  visibleRuntimeText,
-} from "./codingWorkspaceHelpers";
+  claimRepositoryBranch,
+  cloneRepository,
+  REPOSITORIES_PATH,
+} from "./codingWorkspaceRepositoryClone";
 import { assertRepositoryAccess, repository } from "./codingWorkspaceRepositoryResolution";
+import { runRepositorySetup, settledSetupStep } from "./codingWorkspaceRepositorySetup";
 import { sandbox } from "./codingWorkspaceSandbox";
-import { SANDBOX_WORKSPACE_DIR, SETUP_STEP_RESULT_OUTPUT_LIMIT } from "./codingWorkspaceTypes";
 
 const diffCommand = (mode: GitDiffMode, baseSha: string) =>
   Match.value(mode).pipe(
@@ -40,59 +43,147 @@ const diffCommand = (mode: GitDiffMode, baseSha: string) =>
     Match.exhaustive,
   );
 
-const SETUP_STEP_MESSAGES: Readonly<Record<string, string>> = {
-  "provision tool": "Repository setup couldn't install a tool this repository pins.",
-  "install system packages":
-    "Repository setup couldn't install the system packages this repository asks for.",
-  "run toolchain setup": "Repository setup couldn't run the toolchain setup commands.",
-  "start Docker": "Repository setup couldn't start Docker.",
-  "pull Docker image": "Repository setup couldn't pull a Docker image.",
-  "initialize workspace": "Repository setup couldn't run the workspace init commands.",
-  "validate tools": "Repository setup couldn't confirm the required tools are installed.",
-  "validate native pins":
-    "Repository setup found a version that doesn't match the repository's pin.",
-  "workspace setup": "Repository setup ran out of time.",
-};
+const SETUP_SCHEDULING_FAILED_SUMMARY = "Repository setup couldn't be scheduled.";
 
-const setupStepMessage = (operation: string) =>
-  SETUP_STEP_MESSAGES[operation] ?? "Repository setup didn't finish.";
+const runningSetup = (taskId: string) =>
+  ({
+    taskId,
+    state: "running",
+    durationMilliseconds: 0,
+    steps: [],
+    warnings: [],
+  }) satisfies RepositorySetupStatus;
 
-const SETUP_STAGES: Readonly<Record<string, AgentCodingSetupStage>> = {
-  "provision tool": "provision_tool",
-  "install system packages": "install_system_packages",
-  "run toolchain setup": "run_toolchain_setup",
-  "start Docker": "start_docker",
-  "pull Docker image": "pull_docker_image",
-  "initialize workspace": "initialize_workspace",
-  "validate tools": "validate_tools",
-  "validate native pins": "validate_native_pins",
-  "workspace setup": "workspace_setup",
-};
+const setupSchedulingFailed = (taskId: string) =>
+  markAgentTaskTerminal({
+    taskId,
+    state: "Failed",
+    summary: SETUP_SCHEDULING_FAILED_SUMMARY,
+  }).pipe(
+    Effect.ignore,
+    Effect.zipRight(
+      Effect.fail(
+        new CodingEnvironmentUnavailableError({
+          message: "The repository was cloned but its setup couldn't be scheduled.",
+          suggestedRecovery: "Call OpenRepository again.",
+        }),
+      ),
+    ),
+  );
 
-const setupStage = (operation: string) => SETUP_STAGES[operation] ?? "other";
+interface ScheduleRepositorySetupOptions {
+  readonly bypassCache: boolean;
+  readonly repositoryId: string;
+  readonly taskId: string;
+}
 
-const setupFailure = (error: CodingWorkspaceSetupError) =>
-  new CodingActionableError({
-    code: "SETUP_FAILED",
-    message:
-      error.command === undefined
-        ? error.message
-        : `${setupStepMessage(error.operation)} This command failed: ${error.command}`,
-    context: error.output,
-    suggestedRecovery:
-      "Read the setup output above, then fix reintersect.toml or the failing command and open the repository again.",
+const scheduleRepositorySetup = Effect.fn("codingWorkspace.scheduleRepositorySetup")(function* ({
+  bypassCache,
+  repositoryId,
+  taskId,
+}: ScheduleRepositorySetupOptions) {
+  const currentUser = yield* CurrentUser;
+  const { conversationId } = yield* CodingConversationContext;
+  const scheduling = yield* Effect.serviceOption(CodingRuntimeScheduling);
+
+  yield* Option.match(scheduling, {
+    onNone: () => setupSchedulingFailed(taskId),
+    onSome: (service) =>
+      service
+        .scheduleRepositorySetup({
+          conversationId,
+          repositoryId,
+          taskId,
+          bypassCache,
+          memberId: currentUser.memberId,
+          orgId: currentUser.orgId,
+          userId: currentUser.userId,
+        })
+        .pipe(Effect.catchAll(() => setupSchedulingFailed(taskId))),
   });
-
-const streamedSetupStep = ({ command, output, state }: WorkspaceSetupStep) => ({
-  command,
-  output,
-  state,
 });
 
-const settledSetupStep = ({ command, output, state }: WorkspaceSetupStep) => ({
-  command,
-  output: output.slice(-SETUP_STEP_RESULT_OUTPUT_LIMIT),
-  state,
+interface PrepareRepositoryOptions {
+  readonly cacheBypassed: boolean;
+  readonly onSetupProgress?: (setup: RepositorySetupStatus) => Effect.Effect<void>;
+  readonly opened: OpenedRepository;
+  readonly repository: MemberAgentConversationCodingRepository;
+  readonly setupAsync: boolean;
+  readonly wrapper: VercelSandboxInstance;
+}
+
+const prepareRepository = Effect.fn("codingWorkspace.prepareRepository")(function* ({
+  cacheBypassed,
+  onSetupProgress,
+  opened,
+  repository: repositoryRow,
+  setupAsync,
+  wrapper,
+}: PrepareRepositoryOptions) {
+  const currentUser = yield* CurrentUser;
+  const { conversationId } = yield* CodingConversationContext;
+
+  const startedAt = new Date(yield* Clock.currentTimeMillis);
+  const task = yield* createAgentTask({
+    conversationId,
+    kind: "RepositorySetup",
+    description: `Set up ${opened.fullName}`,
+    initiatedByMemberId: currentUser.memberId,
+    repositoryId: repositoryRow.id,
+    continuation: setupAsync ? "AwaitingCompletion" : "Disabled",
+    startedAt,
+  });
+
+  if (setupAsync) {
+    yield* scheduleRepositorySetup({
+      bypassCache: cacheBypassed,
+      repositoryId: repositoryRow.githubRepositoryId,
+      taskId: task.id,
+    });
+    yield* captureRepositoryOpened({
+      conversationId,
+      repositoryId: repositoryRow.githubRepositoryId,
+      setupAsync: true,
+    });
+
+    return { ...opened, cache: [], setup: runningSetup(task.id) } satisfies OpenedRepository;
+  }
+
+  const result = yield* runRepositorySetup({
+    bypassCache: cacheBypassed,
+    onProgress: onSetupProgress,
+    repository: repositoryRow,
+    taskId: task.id,
+    wrapper,
+  });
+
+  yield* captureRepositoryOpened({
+    conversationId,
+    repositoryId: repositoryRow.githubRepositoryId,
+    setupAsync: false,
+    setupDurationMilliseconds: result.durationMilliseconds,
+    setupWarningCount: result.warnings.length,
+  });
+  yield* captureAgentTaskCompleted({
+    conversationId,
+    taskId: task.id,
+    outcome: "completed",
+    durationMilliseconds: result.durationMilliseconds,
+    repositoryId: repositoryRow.githubRepositoryId,
+    async: false,
+  });
+
+  return {
+    ...opened,
+    cache: result.cache,
+    setup: {
+      taskId: task.id,
+      state: "completed",
+      durationMilliseconds: result.durationMilliseconds,
+      steps: result.steps.map(settledSetupStep),
+      warnings: result.warnings,
+    },
+  } satisfies OpenedRepository;
 });
 
 export const diff = Effect.fn("codingWorkspace.diff")(function* (
@@ -123,17 +214,31 @@ export const listRepositories = Effect.fn("codingWorkspace.listRepositories")(fu
   const currentUser = yield* CurrentUser;
   const github = yield* GithubCoding;
 
-  return yield* github.listRepositories(currentUser.orgId);
+  return yield* github.listRepositories(currentUser.orgId).pipe(
+    Effect.map((repositories) => ({ repositories, source: "github" as const })),
+    Effect.catchTag("CodingGithubUnavailableError", (failure) =>
+      Effect.if(failure.code === "GITHUB_NOT_CONNECTED", {
+        onTrue: () => Effect.fail(failure),
+        onFalse: () =>
+          Effect.flatMap(
+            github.cachedRepositories(currentUser.orgId),
+            Option.match({
+              onNone: () => Effect.fail(failure),
+              onSome: (repositories) => Effect.succeed({ repositories, source: "cache" as const }),
+            }),
+          ),
+      }),
+    ),
+  );
 });
 
 export const openRepository = Effect.fn("codingWorkspace.openRepository")(function* (
-  { repositoryId, branchName, bypassCache }: OpenRepositoryOptions,
-  onSetupProgress?: (setup: NonNullable<OpenedRepository["setup"]>) => Effect.Effect<void>,
+  { repositoryId, branchName, bypassCache, async: setupAsync = true }: OpenRepositoryOptions,
+  onSetupProgress?: (setup: RepositorySetupStatus) => Effect.Effect<void>,
 ) {
   const db = yield* PrismaService;
   const github = yield* GithubCoding;
   const currentUser = yield* CurrentUser;
-  const setup = yield* CodingWorkspaceSetup;
   const { conversationId } = yield* CodingConversationContext;
 
   const { row, wrapper } = yield* sandbox();
@@ -160,211 +265,67 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       }
     }
 
-    return {
+    const opened = {
       repositoryId,
       fullName: `${existing.owner}/${existing.name}`,
       defaultBranch: existing.defaultBranch,
       branch: existing.branchName ?? branchName,
-      workDir: visibleRuntimeText(existing.localPath),
+      workDir: redactSecrets(existing.localPath),
       alreadyOpen: true,
       cacheBypassed,
       cache: [],
     } satisfies OpenedRepository;
+    const latestSetup = yield* db.memberAgentConversationTask.findFirst({
+      where: { repositoryId: existing.id, kind: "RepositorySetup" },
+      orderBy: { startedAt: "desc" },
+      select: { id: true, state: true },
+    });
+
+    if (latestSetup?.state === "Running") {
+      return { ...opened, setup: runningSetup(latestSetup.id) } satisfies OpenedRepository;
+    }
+    if (latestSetup?.state === "Completed") return opened;
+
+    return yield* prepareRepository({
+      cacheBypassed,
+      onSetupProgress,
+      opened,
+      repository: existing,
+      setupAsync,
+      wrapper,
+    });
   }
 
   const access = yield* github.accessRepository({ orgId: currentUser.orgId, repositoryId });
-  const setupStartedAt = yield* Clock.currentTimeMillis;
-  const repositoriesPath = `${SANDBOX_WORKSPACE_DIR}/repositories`;
-  const localPath = `${repositoriesPath}/${access.repository.owner}-${access.repository.name}`;
-  yield* wrapper.executeCommand({
-    command: `mkdir -p -- ${shellQuote(repositoriesPath)}`,
+  const localPath = `${REPOSITORIES_PATH}/${access.repository.owner}-${access.repository.name}`;
+  yield* cloneRepository({ access, localPath, wrapper });
+  const created = yield* claimRepositoryBranch({
+    access,
+    branchName,
+    bypassCache: bypassCache ?? false,
+    localPath,
+    sandboxId: row.id,
+    wrapper,
   });
-  yield* wrapper.deleteFile({ path: localPath, recursive: true }).pipe(
-    Effect.catchTag("VercelSandboxFileNotFoundError", () => Effect.void),
-    environmentFailure("clear an incomplete repository clone"),
-  );
-  const { cloned, agentIdentity } = yield* Effect.all(
-    {
-      agentIdentity: github.agentIdentity(currentUser.orgId),
-      cloned: wrapper
-        .gitClone({
-          url: `https://github.com/${access.repository.fullName}.git`,
-          path: localPath,
-          branch: access.repository.defaultBranch,
-          depth: 1,
-          username: "x-access-token",
-          password: access.accessToken,
-        })
-        .pipe(environmentFailure("clone the repository")),
-    },
-    { concurrency: 2 },
-  );
-  if (cloned.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't clone the repository.",
-    });
-  }
-  const identity = yield* wrapper
-    .executeCommand({
-      cwd: localPath,
-      command: `git config user.name ${shellQuote(agentIdentity.name)} && git config user.email ${shellQuote(agentIdentity.email)}`,
-    })
-    .pipe(environmentFailure("set the Git author for commits"));
-  if (identity.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't set the Git author for commits.",
-    });
-  }
-  const setupResult = yield* setup
-    .prepare({
-      bypassCache: bypassCache ?? false,
-      repositoryId,
-      repositoryPath: localPath,
-      sandbox: wrapper,
-      workspaceId: currentUser.orgId,
-      onProgress:
-        onSetupProgress === undefined
-          ? undefined
-          : (steps) =>
-              Clock.currentTimeMillis.pipe(
-                Effect.flatMap((now) =>
-                  onSetupProgress({
-                    durationMilliseconds: now - setupStartedAt,
-                    steps: steps.map(streamedSetupStep),
-                    warnings: [],
-                  }),
-                ),
-              ),
-    })
-    .pipe(
-      Effect.catchIf(Schema.is(CodingWorkspaceSetupError), (error) =>
-        Effect.zipRight(
-          captureSetupFailed({
-            conversationId,
-            repositoryId,
-            failingStage: setupStage(error.operation),
-          }),
-          Effect.fail(setupFailure(error)),
-        ),
-      ),
-      environmentFailure("prepare the repository"),
-    );
-  const setupFinishedAt = yield* Clock.currentTimeMillis;
-  const authentication = Buffer.from(`x-access-token:${access.accessToken}`).toString("base64");
-  const remoteBranchList = yield* wrapper
-    .executeCommand({
-      cwd: localPath,
-      command: "git ls-remote --heads origin 'refs/heads/reintersect/*'",
-      environment: {
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: "http.extraHeader",
-        GIT_CONFIG_VALUE_0: `Authorization: Basic ${authentication}`,
-      },
-    })
-    .pipe(environmentFailure("list the branches already in use"));
-  if (remoteBranchList.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't list the branches already in use.",
-    });
-  }
-  const branchList = yield* wrapper.executeCommand({
-    cwd: localPath,
-    command: "git branch --all --format='%(refname:short)'",
-  });
-  if (branchList.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't list the local branches.",
-    });
-  }
-  const occupiedRemoteBranches = [
-    ...branchList.stdout.split("\n").map((name) => name.trim().replace(/^origin\//, "")),
-    ...remoteBranchList.stdout.split("\n").map(
-      (line) =>
-        line
-          .trim()
-          .split(/\s+/)[1]
-          ?.replace(/^refs\/heads\//, "") ?? "",
-    ),
-  ].filter(Boolean);
-  const created = yield* db.$transaction(
-    Effect.gen(function* () {
-      yield* db.$queryRawUnsafe(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0)) IS NULL AS acquired",
-        repositoryId,
-      );
-      const claimedBranches = yield* db.memberAgentConversationCodingRepository.findMany({
-        where: { githubRepositoryId: access.repository.repositoryId, branchName: { not: null } },
-        select: { branchName: true },
-      });
-      const occupied = new Set([
-        ...occupiedRemoteBranches,
-        ...claimedBranches.map(({ branchName: claimedBranch }) => claimedBranch ?? ""),
-      ]);
-      const branch =
-        [branchName, ...Array.makeBy(99, (index) => `${branchName}-${index + 2}`)].find(
-          (candidate) => !occupied.has(candidate),
-        ) ?? `${branchName}-101`;
-      const prepared = yield* wrapper
-        .executeCommand({
-          cwd: localPath,
-          command: `git remote set-url origin ${shellQuote(`https://github.com/${access.repository.fullName}.git`)} && git checkout -b ${shellQuote(branch)}`,
-        })
-        .pipe(environmentFailure("create the branch for this task"));
-      if (prepared.exitCode !== 0) {
-        return yield* new CodingEnvironmentUnavailableError({
-          message: "The coding environment couldn't create the branch for this task.",
-        });
-      }
-      const base = yield* wrapper.executeCommand({ cwd: localPath, command: "git rev-parse HEAD" });
-      if (base.exitCode !== 0) {
-        return yield* new CodingEnvironmentUnavailableError({
-          message: "The coding environment couldn't read the commit this work starts from.",
-        });
-      }
-
-      return yield* db.memberAgentConversationCodingRepository.create({
-        data: {
-          sandboxId: row.id,
-          cacheBypassed: bypassCache ?? false,
-          githubInstallationId: access.installationId,
-          githubRepositoryId: repositoryId,
-          owner: access.repository.owner,
-          name: access.repository.name,
-          localPath,
-          defaultBranch: access.repository.defaultBranch,
-          baseSha: base.stdout.trim(),
-          branchName: branch,
-        },
-      });
-    }),
-  );
-  const branch = created.branchName ?? branchName;
 
   yield* captureCacheBypassChanged({ conversationId, repositoryId, cacheBypassed: true }).pipe(
     Effect.when(() => created.cacheBypassed),
   );
 
-  yield* captureRepositoryOpened({
-    conversationId,
-    repositoryId,
-    repositoryFullName: access.repository.fullName,
-    branchName: branch,
-    setupDurationMilliseconds: setupFinishedAt - setupStartedAt,
-    setupWarningCount: setupResult.warnings.length,
-  });
-
-  return {
-    repositoryId,
-    fullName: access.repository.fullName,
-    defaultBranch: created.defaultBranch,
-    branch,
-    workDir: visibleRuntimeText(localPath),
+  return yield* prepareRepository({
     cacheBypassed: created.cacheBypassed,
-    cache: setupResult.cache,
-    setup: {
-      durationMilliseconds: setupFinishedAt - setupStartedAt,
-      steps: setupResult.steps.map(settledSetupStep),
-      warnings: setupResult.warnings,
+    onSetupProgress,
+    opened: {
+      repositoryId,
+      fullName: access.repository.fullName,
+      defaultBranch: created.defaultBranch,
+      branch: created.branchName ?? branchName,
+      workDir: redactSecrets(localPath),
+      cacheBypassed: created.cacheBypassed,
+      cache: [],
     },
-  } satisfies OpenedRepository;
+    repository: created,
+    setupAsync,
+    wrapper,
+  });
 });

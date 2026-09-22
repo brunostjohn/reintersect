@@ -4,9 +4,9 @@ import { type AgentCodingCommandState, PrismaService } from "@reintersect/databa
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
+import { disableAgentTaskContinuationForCommand } from "#exports/services/agentTaskContinuations";
 import {
   advanceCodingCommandOutput,
-  disableCodingCommandContinuation,
   markCodingCommandTerminal,
 } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -38,6 +38,7 @@ interface CaptureCommandCompletedOptions {
   readonly commandId: string;
   readonly conversationId: string;
   readonly repositoryId: string | undefined;
+  readonly taskId: string | undefined;
   readonly mode: string;
   readonly state: MarkCodingCommandTerminalOptions["state"];
   readonly exitCode: number | undefined;
@@ -69,6 +70,7 @@ const captureCommandCompleted = Effect.fn("jobs.watchCodingCommand.captureComman
     yield* session.capture("agent_coding_command_completed", {
       conversation_id: options.conversationId,
       command_id: options.commandId,
+      task_id: options.taskId,
       repository_id: options.repositoryId,
       mode: options.mode,
       outcome: COMMAND_OUTCOMES[options.state],
@@ -101,6 +103,7 @@ export const WatchCodingCommand = createJob({
             select: { id: true, organizationId: true, userId: true },
           },
           repository: { select: { githubRepositoryId: true } },
+          task: { select: { id: true } },
           sandbox: {
             select: {
               conversationId: true,
@@ -113,12 +116,7 @@ export const WatchCodingCommand = createJob({
 
     if (Option.isNone(command)) return;
     if (command.value.sandbox.conversation.deletedAt !== null) {
-      yield* disableCodingCommandContinuation(commandId);
-
-      return;
-    }
-    if (command.value.continuationState === "Pending") {
-      yield* scheduling.scheduleContinuation(commandId);
+      yield* disableAgentTaskContinuationForCommand(commandId);
 
       return;
     }
@@ -132,6 +130,8 @@ export const WatchCodingCommand = createJob({
 
     const actor = command.value.initiatedByMember;
     const repositoryId = command.value.repository?.githubRepositoryId;
+    const taskId = command.value.task?.id;
+    const { conversationId } = command.value.sandbox;
     const sandboxName = sandbox.value.vercelSandboxName;
     const sensitiveValues = yield* environmentVariables.commandSensitiveValues(commandId);
     const observation = yield* runtime.inspectCommand({
@@ -161,8 +161,9 @@ export const WatchCodingCommand = createJob({
       yield* captureCommandCompleted({
         actor,
         commandId,
-        conversationId: command.value.sandbox.conversationId,
+        conversationId,
         repositoryId,
+        taskId,
         mode: command.value.mode,
         state: "OutputLimitExceeded",
         exitCode: command.value.exitCode ?? undefined,
@@ -170,7 +171,7 @@ export const WatchCodingCommand = createJob({
         finishedAt: command.value.finishedAt,
         outputBytes: command.value.outputBytes,
       }).pipe(Effect.when(() => transitioned));
-      yield* scheduling.scheduleContinuation(commandId).pipe(Effect.when(() => transitioned));
+      yield* scheduling.scheduleContinuations(conversationId).pipe(Effect.when(() => transitioned));
 
       return;
     }
@@ -184,8 +185,9 @@ export const WatchCodingCommand = createJob({
       yield* captureCommandCompleted({
         actor,
         commandId,
-        conversationId: command.value.sandbox.conversationId,
+        conversationId,
         repositoryId,
+        taskId,
         mode: command.value.mode,
         state: observation.state,
         exitCode: observation.exitCode,
@@ -205,9 +207,7 @@ export const WatchCodingCommand = createJob({
             orgId: actor.organizationId,
             userId: actor.userId,
           }),
-          Effect.provideService(CodingConversationContext, {
-            conversationId: command.value.sandbox.conversationId,
-          }),
+          Effect.provideService(CodingConversationContext, { conversationId }),
           Effect.timeout("5 minutes"),
           Effect.catchAllCause((cause) =>
             Effect.logWarning("Failed to publish a detached command cache", {
@@ -217,7 +217,7 @@ export const WatchCodingCommand = createJob({
           ),
         );
       }
-      yield* scheduling.scheduleContinuation(commandId).pipe(Effect.when(() => transitioned));
+      yield* scheduling.scheduleContinuations(conversationId).pipe(Effect.when(() => transitioned));
 
       return;
     }
@@ -243,7 +243,7 @@ export const WatchCodingCommand = createJob({
       .pipe(Effect.when(() => advanced.count === 1));
   }),
   onFinalFailure: Effect.fn("jobs.loseUnobservableCodingCommand")(function* ({ commandId }) {
-    yield* disableCodingCommandContinuation(commandId);
+    yield* disableAgentTaskContinuationForCommand(commandId);
     yield* markCodingCommandTerminal({ commandId, state: "Lost" });
   }),
 });

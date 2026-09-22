@@ -12,6 +12,24 @@ export const headers = (accessToken: string) => ({
   "X-GitHub-Api-Version": GITHUB_API_VERSION,
 });
 
+export const githubFailure =
+  (operation: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.tapErrorCause((cause) =>
+        Effect.logWarning("A GitHub coding operation failed", cause).pipe(
+          Effect.annotateLogs({ operation }),
+        ),
+      ),
+      Effect.mapError(
+        () =>
+          new CodingGithubUnavailableError({
+            operation,
+            message: `GitHub couldn't ${operation}.`,
+          }),
+      ),
+    );
+
 export const executeJson = Effect.fn("githubCodingRequests.executeJson")(function* <
   A,
   I,

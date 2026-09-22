@@ -4,68 +4,22 @@ import {
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
-  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
-  FABIA_USER_ID,
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import {
+  at,
+  brunoContext,
+  createAllDbsLayer,
+  fabiaContext,
+  grantMemberShare,
+  runZQL,
+  seedConversation,
+} from "#__test__/index";
 import { aiQueries } from "#queries/ai";
-
-const brunoContext = {
-  memberId: BRUNO_MEMBER_ID,
-  orgId: REINTERSECT_ORG_ID,
-  userId: BRUNO_USER_ID,
-};
-
-const fabiaContext = {
-  memberId: FABIA_MEMBER_ID,
-  orgId: REINTERSECT_ORG_ID,
-  userId: FABIA_USER_ID,
-};
-
-interface SeedConversationOptions {
-  memberId: string;
-  lastMessageAt: Date;
-  parentId?: string;
-  deletedAt?: Date;
-  ongoingStreamId?: string;
-  hasError?: boolean;
-  purpose?: "chat" | "execute";
-}
-
-const seedConversation = Effect.fn("test.seedConversation")(function* ({
-  memberId,
-  lastMessageAt,
-  parentId,
-  deletedAt,
-  ongoingStreamId,
-  hasError,
-  purpose,
-}: SeedConversationOptions) {
-  const db = yield* PrismaService;
-  const id = createId();
-
-  yield* db.memberAgentConversation.create({
-    data: {
-      id,
-      memberId,
-      organizationId: REINTERSECT_ORG_ID,
-      parentId,
-      deletedAt,
-      ongoingStreamId,
-      hasError,
-      purpose,
-      title: `Conversation ${id}`,
-      lastMessageAt,
-    },
-  });
-
-  return id;
-});
 
 interface SeedAssistantEventOptions {
   conversationId: string;
@@ -118,8 +72,6 @@ const seedSystemEvent = Effect.fn("test.seedSystemEvent")(function* ({
 
   return systemEventId;
 });
-
-const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 0, minutes));
 
 describe("ai.conversations", () => {
   it.effect(
@@ -529,23 +481,6 @@ const austinContext = {
   userId: AUSTIN_USER_ID,
 };
 
-const grantMemberShare = Effect.fn("test.grantMemberShare")(function* (options: {
-  conversationId: string;
-  memberId: string;
-}) {
-  const db = yield* PrismaService;
-
-  yield* db.sharedMemberToMemberAgentConversation.create({
-    data: {
-      id: createId(),
-      conversationId: options.conversationId,
-      memberId: options.memberId,
-      permission: "readWrite",
-      grantedById: BRUNO_MEMBER_ID,
-    },
-  });
-});
-
 const grantCircleShare = Effect.fn("test.grantCircleShare")(function* (options: {
   conversationId: string;
   teamId: string;
@@ -930,7 +865,7 @@ const seedCodingRepository = Effect.fn("test.seedCodingRepository")(function* (o
       githubRepositoryId: `repository-${repositoryId}`,
       owner: "reintersect",
       name: "reintersect",
-      localPath: "/vercel/sandbox/reintersect",
+      localPath: "/reintersect/sandbox/reintersect",
       defaultBranch: "dev",
       baseSha: "0000000000000000000000000000000000000000",
       branchName: "agent/unfinished-work",

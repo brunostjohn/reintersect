@@ -1,5 +1,6 @@
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { GithubPublishBranchOptions } from "./githubCodingGitData";
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -8,10 +9,11 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
 import { CodingWorkspaceCache } from "./codingWorkspaceCache";
 import {
@@ -77,8 +79,13 @@ index 0000000..bbbbbbbb
 const CONFIGURATION_BASE64 = Buffer.from("version = 1\n").toString("base64");
 const CONFIGURATION_COMMIT_LOG = `Ada Lovelace\u0000ada@example.com\u00002026-09-04T10:15:30Z\u0000Reintersect Agent\u0000${BOT_EMAIL}\u00002026-09-04T10:15:30Z\u0000chore(agent): configure workspace setup\n\nCo-authored-by: Reintersect Agent <${BOT_EMAIL}>\n`;
 
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
+
 const commandOutput = (command: string) => {
-  if (command.includes("runner=$?")) return "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
+  if (command.includes(BOOT_SCRIPT_PATH)) return PROBE_STDOUT;
   if (command.includes("git rev-parse HEAD")) return `${BASE_SHA}\n`;
   if (command.includes("git status --porcelain=v1")) {
     return `?? ${WORKSPACE_CONFIGURATION_FILENAME}\n`;
@@ -245,6 +252,7 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
     runtimeSessionId: "vercel-session-1",
     lifecycleRevision: 1,
     leaseCommittedAt: new Date(0),
+    imageRef: SANDBOX_IMAGE,
     lastTurnAt: new Date(0),
     expiresAt: new Date(0),
   };
@@ -273,6 +281,9 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
       memberAgentConversationCodingConfigurationPullRequest: configurationPullRequest,
       member: { findMany: memberFindMany },
     } as never),
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE]])),
+    ),
     Layer.succeed(VercelSandbox, { createSandbox: () => Effect.succeed(sandbox) } as never),
     Layer.succeed(CodingEnvironmentVariables, {
       personalAvailable: () => Effect.succeed(true),

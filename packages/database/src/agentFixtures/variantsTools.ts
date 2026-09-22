@@ -1,6 +1,6 @@
 import type { VariantGroup } from "./types";
 import { createConnectionPart, multiChoicePart } from "./clientToolParts";
-import { multiExecutePart, searchToolsPart, workbenchPart } from "./composioParts";
+import { multiExecutePart, searchToolsPart, workbenchPart } from "./connectorParts";
 import { assistantMessage, messageTiming, stepStart, textPart } from "./messages";
 import { type ReasoningShape, reasoningPart } from "./reasoning";
 import { TOOL_PART_STATES, variantId } from "./types";

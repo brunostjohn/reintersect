@@ -17,9 +17,9 @@ export type ChainPartName =
   | "tool-MarkTodoDone"
   | "tool-UpdateTodoStatus"
   | "tool-TodoWrite"
-  | "tool-COMPOSIO_SEARCH_TOOLS"
-  | "tool-COMPOSIO_MULTI_EXECUTE_TOOL"
-  | "tool-COMPOSIO_REMOTE_WORKBENCH";
+  | "tool-SearchConnectorTools"
+  | "tool-ExecuteConnectorTools"
+  | "tool-ConnectorWorkbench";
 
 export type ChainPart = Extract<AllParts, { type: ChainPartName | `tool-${CodingToolName}` }>;
 

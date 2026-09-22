@@ -21,6 +21,7 @@ interface TeardownFixtureOptions {
 
 const teardownFixture = (options: TeardownFixtureOptions = {}) => {
   const updates: Array<Record<string, unknown>> = [];
+  const taskUpdates: Array<Record<string, unknown>> = [];
   const sandboxUpdates: Array<Record<string, unknown>> = [];
   const stops: Array<string> = [];
   const deletions: Array<string> = [];
@@ -42,13 +43,16 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
       memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findMany: () => Effect.succeed(options.activeCommands ?? []),
-        findUniqueOrThrow: () =>
-          Effect.succeed({
-            id: "command-1",
-            sandbox: { conversationId: "conversation-1" },
-          }),
+        findUniqueOrThrow: () => Effect.succeed({ firstDiagnostic: null, task: null }),
         updateMany: (request: Record<string, unknown>) => {
           updates.push(request);
+
+          return Effect.succeed({ count: 1 });
+        },
+      },
+      memberAgentConversationTask: {
+        updateMany: (request: Record<string, unknown>) => {
+          taskUpdates.push(request);
 
           return Effect.succeed({ count: 1 });
         },
@@ -106,7 +110,7 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
     } as unknown as VercelSandbox),
   );
 
-  return { deletions, layer, sandboxUpdates, stops, updates };
+  return { deletions, layer, sandboxUpdates, stops, taskUpdates, updates };
 };
 
 const runTeardown = (fixture: ReturnType<typeof teardownFixture>) =>
@@ -119,13 +123,22 @@ describe("teardownCodingSandbox", () => {
     return Effect.gen(function* () {
       yield* runTeardown(fixture);
 
-      expect(fixture.updates[0]).toMatchObject({
+      expect(fixture.taskUpdates[0]).toMatchObject({
         where: {
-          sandboxId: "sandbox-row",
+          conversationId: "conversation-1",
           continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
         },
         data: { continuationState: "Disabled" },
       });
+      expect(fixture.taskUpdates).toContainEqual(
+        expect.objectContaining({
+          where: { conversationId: "conversation-1", kind: "RepositorySetup", state: "Running" },
+          data: expect.objectContaining({
+            state: "Cancelled",
+            summary: "The sandbox stopped before setup finished.",
+          }),
+        }),
+      );
       const cancelled = fixture.updates.find(
         (update) => (update.data as { state?: string }).state === "Cancelled",
       );
@@ -148,6 +161,7 @@ describe("teardownCodingSandbox", () => {
       yield* runTeardown(fixture);
 
       expect(fixture.updates).toHaveLength(0);
+      expect(fixture.taskUpdates).toHaveLength(0);
       expect(fixture.deletions).toHaveLength(0);
       expect(fixture.sandboxUpdates).toHaveLength(0);
     });

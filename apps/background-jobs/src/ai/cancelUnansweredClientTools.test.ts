@@ -67,7 +67,7 @@ describe("cancelUnansweredClientTools", () => {
       assistant([connectionCall("output-available")], "answered"),
       assistant([connectionCall("input-streaming")], "streaming"),
       assistant(
-        [part({ type: "tool-COMPOSIO_SEARCH_TOOLS", toolCallId: "s-1", state: "input-available" })],
+        [part({ type: "tool-SearchConnectorTools", toolCallId: "s-1", state: "input-available" })],
         "server-tool",
       ),
     ];

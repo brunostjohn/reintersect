@@ -1,40 +1,10 @@
 import { PreviewPort, PreviewProtocol } from "@reintersect/effect/previewUrls";
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 
-const COMMAND_ID_DESCRIPTION =
-  "Optional command ID returned by StartCommand. Missing, null, or blank reserves a URL without attaching a command.";
+export const PreviewProbeReason = Schema.Literal("connection_refused", "tls_failed", "timeout");
+export type PreviewProbeReason = typeof PreviewProbeReason.Type;
 
-const OptionalPreviewIdentifier = Schema.optionalToOptional(
-  Schema.NullishOr(
-    Schema.Trim.annotations({
-      description: COMMAND_ID_DESCRIPTION,
-      jsonSchema: { type: "string", description: COMMAND_ID_DESCRIPTION },
-    }),
-  ),
-  Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
-  {
-    decode: (value) =>
-      value.pipe(
-        Option.flatMap(Option.fromNullable),
-        Option.filter((id) => id.length > 0),
-      ),
-    encode: (value) => value,
-  },
-);
-
-export const PreviewSummary = Schema.Struct({
-  previewId: Schema.String,
-  repositoryId: Schema.optional(Schema.String),
-  commandId: Schema.optional(Schema.String),
-  name: Schema.optional(Schema.String),
-  port: PreviewPort,
-  protocol: PreviewProtocol,
-  url: Schema.String,
-  status: Schema.Literal("waiting_for_server", "active", "stopped", "unavailable"),
-});
-export type PreviewSummary = typeof PreviewSummary.Type;
-
-export const StartPreviewParameters = {
+export const PreviewPortRequest = Schema.Struct({
   port: PreviewPort.pipe(
     Schema.annotations({
       description: "Sandbox port the app listens on, 1024 to 65535.",
@@ -49,12 +19,49 @@ export const StartPreviewParameters = {
     ),
     { default: () => "http" as const },
   ),
-  commandId: OptionalPreviewIdentifier.annotations({ description: COMMAND_ID_DESCRIPTION }),
   name: Schema.optional(
-    Schema.String.pipe(
-      Schema.minLength(1),
+    Schema.NonEmptyTrimmedString.pipe(
       Schema.maxLength(80),
       Schema.annotations({ description: "Short label shown on the preview card." }),
     ),
   ),
+}).annotations({ description: "One sandbox port to publish as an authenticated preview URL." });
+export type PreviewPortRequest = typeof PreviewPortRequest.Type;
+
+export const PreviewSummary = Schema.Struct({
+  previewId: Schema.String,
+  repositoryId: Schema.optional(Schema.String),
+  commandId: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  port: PreviewPort,
+  protocol: PreviewProtocol,
+  url: Schema.String,
+  status: Schema.Literal("waiting_for_server", "active", "stopped", "unavailable"),
+  reason: Schema.optional(PreviewProbeReason),
+});
+export type PreviewSummary = typeof PreviewSummary.Type;
+
+export const StartPreviewResult = Schema.Struct({ previews: Schema.Array(PreviewSummary) });
+
+const uniquePorts = (requests: ReadonlyArray<PreviewPortRequest>) =>
+  new Set(requests.map(({ port }) => port)).size === requests.length;
+
+export const StartPreviewParameters = {
+  ports: Schema.optional(
+    Schema.Array(PreviewPortRequest).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(8),
+      Schema.filter(uniquePorts, {
+        description:
+          "Ports to publish, up to eight, each port at most once. Omit to publish every port currently listening in the sandbox.",
+        jsonSchema: {},
+      }),
+    ),
+  ),
+  commandId: Schema.optional(
+    Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(256)),
+  ).annotations({
+    description:
+      "Optional command ID from StartCommand. It only labels the previews with that command's repository; a preview never requires a running command.",
+  }),
 };

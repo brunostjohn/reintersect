@@ -8,7 +8,6 @@ import { vercelSandboxSdkEffect } from "./sdk";
 const DEFAULT_SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const DEFAULT_SNAPSHOT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_VCPUS = 8;
-const DEFAULT_IMAGE = "vercel/sandbox/universal:latest";
 const DEFAULT_NETWORK_POLICY: NetworkPolicy = "allow-all";
 
 const copyRecord = (value: Readonly<Record<string, string>> | undefined) =>
@@ -57,10 +56,11 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
               operation: "sandbox.create",
               try: async (signal) => {
                 const creation = { happened: false };
-                const common = {
+                const sandbox = await SdkSandbox.getOrCreate({
                   ...credentials,
                   __region: "iad1",
                   env: copyRecord(options.environment),
+                  image: options.image,
                   name: options.name,
                   networkPolicy,
                   persistent: true,
@@ -81,20 +81,6 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
 
                     return Promise.resolve();
                   },
-                };
-
-                if (options.runtime !== undefined) {
-                  const sandbox = await SdkSandbox.getOrCreate({
-                    ...common,
-                    runtime: options.runtime,
-                  });
-
-                  return { created: creation.happened, sandbox };
-                }
-
-                const sandbox = await SdkSandbox.getOrCreate({
-                  ...common,
-                  image: options.image ?? DEFAULT_IMAGE,
                 });
 
                 return { created: creation.happened, sandbox };
@@ -107,8 +93,8 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
                 const leaseCommitted = yield* Ref.make(false);
 
                 const sandbox = new VercelSandboxInstance({
+                  created,
                   credentials,
-                  deleteUntilLeaseCommitted: created,
                   id: sdkSandbox.name,
                   leaseCommitted,
                   sandbox: sandboxRef,
@@ -142,8 +128,8 @@ export class VercelSandbox extends Effect.Service<VercelSandbox>()(
         const leaseCommitted = yield* Ref.make(true);
 
         const sandbox = new VercelSandboxInstance({
+          created: false,
           credentials,
-          deleteUntilLeaseCommitted: false,
           id: sdkSandbox.name,
           leaseCommitted,
           sandbox: sandboxRef,

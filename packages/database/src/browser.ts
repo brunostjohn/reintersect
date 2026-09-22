@@ -47,6 +47,7 @@ export type {
   MemberAgentConversationQueuedMessage,
   MemberAgentConversationSummary,
   MemberAgentConversationSystemEvent,
+  MemberAgentConversationTask,
   MemberAgentConversationUserMessage,
   MemberChatMessage,
   MemberFavourite,
@@ -85,6 +86,7 @@ export type {
   AgentSystemEventPayload,
   AgentSystemSummaryPayload,
 } from "./agentSystemEvents";
+export type { AgentTaskCompletedPayload } from "./agentTasks";
 export type { AgentConversationTodo, AgentConversationTodosPayload } from "./agentTodos";
 export type {
   GithubInstallationState,
@@ -93,7 +95,6 @@ export type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 export {
-  AgentCodingCommandContinuationState,
   AgentCodingCommandMode,
   AgentCodingCommandState,
   AgentCodingPreviewProtocol,
@@ -106,6 +107,9 @@ export {
   AgentMemorySourceKind,
   AgentQueuedMessageKind,
   AgentQueuedMessageStatus,
+  AgentTaskContinuationState,
+  AgentTaskKind,
+  AgentTaskState,
   ConversationType,
   IntegrationProvider,
   ModelProvider,
@@ -119,3 +123,4 @@ export {
   EXECUTE_SYSTEM_EVENT_KIND,
   MANUAL_COMPACTION_STALE_MS,
 } from "./agentSystemEvents";
+export { AGENT_TASK_COMPLETED_SYSTEM_EVENT_KIND } from "./agentTasks";

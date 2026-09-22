@@ -8,6 +8,7 @@ import { Effect, Match, Schema } from "effect";
 import { renderCompactionBody } from "#ai/compaction/render";
 import { loadRetainedUserMessages } from "#ai/compaction/retainedUserMessages";
 import { renderExecuteBrief } from "#ai/execute/index";
+import { agentTaskSnapshots } from "#exports/services/agentTasks";
 
 export interface RenderSystemEventOptions {
   readonly chat: {
@@ -61,14 +62,20 @@ const compactionBody = (options: RenderSystemEventOptions) =>
     Effect.flatMap((data) =>
       data.status === "pending"
         ? Effect.succeed("")
-        : loadRetainedUserMessages({
-            conversationId: options.chat.id,
-            beforeSortPath: options.sortPath,
-            attributeSenders: options.attributeSenders,
-            codingEnabled: options.codingEnabled,
-          }).pipe(
-            Effect.map((retainedUserMessages) =>
-              renderCompactionBody({ summary: data.summary, retainedUserMessages }),
+        : Effect.all(
+            [
+              loadRetainedUserMessages({
+                conversationId: options.chat.id,
+                beforeSortPath: options.sortPath,
+                attributeSenders: options.attributeSenders,
+                codingEnabled: options.codingEnabled,
+              }),
+              agentTaskSnapshots({ conversationId: options.chat.id, states: ["Running"] }),
+            ],
+            { concurrency: 2 },
+          ).pipe(
+            Effect.map(([retainedUserMessages, runningTasks]) =>
+              renderCompactionBody({ summary: data.summary, retainedUserMessages, runningTasks }),
             ),
           ),
     ),

@@ -3,10 +3,8 @@ import {
   fileChangeSet,
   pullRequestPresentation,
   repositoryPublicationIsCurrent,
-  runtimeSandboxText,
   storedPullRequestState,
   visibleErrorMessage,
-  visibleRuntimeText,
 } from "./codingWorkspaceHelpers";
 
 describe("coding workspace file changes", () => {
@@ -60,14 +58,7 @@ describe("coding workspace file changes", () => {
     expect(result.changes[0]?.patch).toContain("API_KEY=new-secret");
   });
 
-  it("aliases runtime paths without changing repository source or diff evidence", () => {
-    expect(visibleRuntimeText("cwd=/vercel/sandbox/repositories/example")).toBe(
-      "cwd=/reintersect/sandbox/repositories/example",
-    );
-    expect(runtimeSandboxText("cd /reintersect/sandbox/repositories/example")).toBe(
-      "cd /vercel/sandbox/repositories/example",
-    );
-
+  it("keeps sandbox paths in repository source and diff evidence", () => {
     const result = fileChangeSet(
       [
         "diff --git a/src/path.ts b/src/path.ts",
@@ -75,13 +66,13 @@ describe("coding workspace file changes", () => {
         "--- a/src/path.ts",
         "+++ b/src/path.ts",
         "@@ -1 +1 @@",
-        '-export const root = "/reintersect/sandbox";',
-        '+export const root = "/vercel/sandbox";',
+        '-export const root = "/tmp/sandbox";',
+        '+export const root = "/reintersect/sandbox";',
         "",
       ].join("\n"),
     );
 
-    expect(result.changes[0]?.patch).toContain('+export const root = "/vercel/sandbox";');
+    expect(result.changes[0]?.patch).toContain('+export const root = "/reintersect/sandbox";');
   });
 
   it("never returns binary patch bodies", () => {
@@ -102,11 +93,10 @@ describe("coding workspace file changes", () => {
   });
 
   it("redacts and bounds command-derived error messages", () => {
-    const message = `${"x".repeat(4100)}\n/vercel/sandbox API_KEY=hook-secret`;
+    const message = `${"x".repeat(4100)}\n/reintersect/sandbox API_KEY=hook-secret`;
     const visible = visibleErrorMessage(message);
 
     expect(visible).not.toContain("hook-secret");
-    expect(visible).not.toContain("/vercel/sandbox");
     expect(visible).toContain("/reintersect/sandbox");
     expect(visible).toHaveLength(4000);
     expect(visible).toContain("API_KEY=[Redacted]");

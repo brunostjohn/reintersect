@@ -53,13 +53,13 @@ describe("getAssistantMessageSegments", () => {
       { type: "reasoning", state: "streaming", text: "**Planning**" },
       { type: "text", state: "streaming", text: "   " },
       {
-        type: "tool-COMPOSIO_SEARCH_TOOLS",
+        type: "tool-SearchConnectorTools",
         state: "input-streaming",
         toolCallId: "search-1",
       },
     );
     const incoming = parts(...initial, {
-      type: "tool-COMPOSIO_REMOTE_WORKBENCH",
+      type: "tool-ConnectorWorkbench",
       state: "input-streaming",
       toolCallId: "workbench-1",
     });
@@ -100,13 +100,6 @@ describe("getAssistantMessageSegments", () => {
         state: "input-available",
         toolCallId: "command",
         input: { command: "pnpm test" },
-      },
-      {
-        type: "tool-WaitCommand",
-        state: "output-available",
-        toolCallId: "wait",
-        input: { commandId: "command-1" },
-        output: {},
       },
       {
         type: "tool-CheckCommand",
@@ -222,7 +215,7 @@ describe("getAssistantMessageSegments", () => {
       { type: "step-start", startedAt: 1000 },
       { type: "reasoning", state: "done", text: "**Planning**" },
       { type: "step-start", startedAt: 4000 },
-      { type: "tool-COMPOSIO_SEARCH_TOOLS", state: "input-streaming", toolCallId: "search-1" },
+      { type: "tool-SearchConnectorTools", state: "input-streaming", toolCallId: "search-1" },
     );
 
     expect(getAssistantMessageSegments(messageParts)).toMatchObject([
@@ -235,10 +228,10 @@ describe("getAssistantMessageSegments", () => {
       { type: "step-start" },
       { type: "reasoning", state: "done", text: "**Planning**" },
       { type: "step-start" },
-      { type: "tool-COMPOSIO_SEARCH_TOOLS", state: "input-streaming", toolCallId: "search-1" },
+      { type: "tool-SearchConnectorTools", state: "input-streaming", toolCallId: "search-1" },
       { type: "text", state: "done", text: "Found it." },
       { type: "step-start" },
-      { type: "tool-COMPOSIO_REMOTE_WORKBENCH", state: "input-streaming", toolCallId: "wb-1" },
+      { type: "tool-ConnectorWorkbench", state: "input-streaming", toolCallId: "wb-1" },
     );
 
     expect(
@@ -318,7 +311,7 @@ describe("getAssistantMessageSegments", () => {
   it("ends a chain at visible text and starts the next step in a new chain", () => {
     const messageParts = parts(
       {
-        type: "tool-COMPOSIO_SEARCH_TOOLS",
+        type: "tool-SearchConnectorTools",
         state: "output-available",
         toolCallId: "search-1",
         input: { queries: [{ use_case: "find a calendar" }] },
@@ -327,7 +320,7 @@ describe("getAssistantMessageSegments", () => {
       { type: "text", state: "done", text: "I found one." },
       { type: "step-start" },
       {
-        type: "tool-COMPOSIO_REMOTE_WORKBENCH",
+        type: "tool-ConnectorWorkbench",
         state: "input-streaming",
         toolCallId: "workbench-1",
       },

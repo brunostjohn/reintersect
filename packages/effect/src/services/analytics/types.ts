@@ -1,5 +1,5 @@
 import type { Effect } from "effect";
-import type { ModelOauthError } from "#errors/index";
+import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { NotificationAnalyticsType } from "#schema/notification";
@@ -41,6 +41,7 @@ export interface PreviewOutcomeProperties {
   preview_id: string;
   repository_id?: string;
   command_id?: string;
+  port: number;
   protocol: PreviewProtocol;
 }
 
@@ -291,7 +292,8 @@ export interface BackendAnalyticsEventProperties {
     model_id: string;
     model_provider: string;
     duration_ms: number;
-    outcome: "cancelled" | "failed";
+    outcome: AgentTurnFailureOutcome;
+    provider_cause?: AgentProviderFailureCause;
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
   };
@@ -398,6 +400,7 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_command_completed: {
     conversation_id: string;
     command_id: string;
+    task_id?: string;
     repository_id?: string;
     mode: string;
     outcome: CodingCommandOutcome;
@@ -413,8 +416,18 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_repository_opened: {
     conversation_id: string;
     repository_id: string;
+    setup_async: boolean;
     setup_duration_ms?: number;
     setup_warning_count?: number;
+  };
+  agent_task_completed: {
+    conversation_id: string;
+    task_id: string;
+    kind: "repository_setup";
+    outcome: "completed" | "failed" | "cancelled" | "lost";
+    duration_ms?: number;
+    repository_id?: string;
+    async: boolean;
   };
   agent_coding_setup_failed: {
     conversation_id: string;
@@ -425,6 +438,7 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     stream_id: string;
     outcome: AgentTaskOutcome;
+    declared_after_nudge: boolean;
     post_id?: string;
     duration_ms: number;
     model_id: string;
@@ -449,8 +463,16 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     system_event_id: string;
     outcome: "compacted" | "abandoned" | "already_settled";
+    reason?: AgentCompactionAbandonReason;
     tokens_before?: number;
     trigger: "manual" | "automatic";
+  };
+  agent_history_event_skipped: {
+    conversation_id: string;
+    event_id: string;
+    event_kind: AgentHistoryEventKind;
+    reason: AgentHistoryEventSkipReason;
+    load_purpose: AgentHistoryLoadPurpose;
   };
   agent_todo_list_completed: {
     conversation_id: string;
@@ -737,7 +759,7 @@ export type AgentCodingSetupStage =
   | "workspace_setup"
   | "other";
 
-export type AgentTaskOutcome = "complete" | "failed" | "no_declaration";
+export type AgentTaskOutcome = "complete" | "failed" | "no_declaration" | "undeclared_after_nudge";
 
 export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository";
 
@@ -798,6 +820,25 @@ export type AgentTurnTrigger =
   | "coding_continuation";
 
 export type AgentTurnResult = "answered" | "declined";
+
+export type AgentTurnFailureOutcome = "cancelled" | "failed" | "history_invalid" | "provider_error";
+
+export type AgentProviderFailureCause = AIProviderCause["_tag"] | "unclassified";
+
+export type AgentCompactionAbandonReason =
+  | "nothing_to_compact"
+  | "unanswered_tool_call"
+  | "summarizer_failed"
+  | "timed_out"
+  | "interrupted"
+  | "checkpoint_lost"
+  | "job_failed";
+
+export type AgentHistoryEventKind = "assistant_message" | "system_event";
+
+export type AgentHistoryEventSkipReason = "invalid_ui_message" | "invalid_system_event_data";
+
+export type AgentHistoryLoadPurpose = "generation" | "compaction";
 
 export type ConnectionScope = "member" | "workspace";
 

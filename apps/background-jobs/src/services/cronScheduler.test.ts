@@ -283,6 +283,7 @@ describe("crons", () => {
   it("keeps only the agent recovery sweeps as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "sweep-stale-queued-messages",
+      "sweep-pending-task-continuations",
       "sweep-stale-generations",
       "force-release-stuck-generations",
     ]);

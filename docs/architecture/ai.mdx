@@ -40,7 +40,15 @@ id that belongs to another conversation, and it makes payload rows die with the 
 instead of being orphaned by the event cascade. Each payload table also carries `schemaVersion`
 (`AGENT_MESSAGE_SCHEMA_VERSION` in `@reintersect/zero/mutations`) so a future `UIMessage` or Tiptap
 shape change can migrate or tolerate old rows instead of failing `validateUIMessages` at generation
-time. `MemberAgentConversationUserMessage.content` is a Tiptap document authored with the
+time. A row that still fails validation does not kill the conversation: `eventsToModelMessages`
+validates each assistant row and renders each system event on its own, drops the ones that fail
+(`AiGenerationError` and `SystemEventDataInvalidError` respectively), and keeps building the
+context around the hole, so the user turns on either side merge as if the reply were never there.
+Each drop writes one warn log with the conversation id, the event id, the reason, the failing field
+and the zod issue paths (never the message body, which `TypeValidationError.message` embeds) and
+captures one `agent_history_event_skipped` per broken row. The whole-array validation stays as the
+residual guard; when it still fails, the turn records `agent_turn_failed` with
+`outcome: "history_invalid"`. The row itself is untouched, so the dashboard keeps rendering it. `MemberAgentConversationUserMessage.content` is a Tiptap document authored with the
 `agentPrompt` surface (lists and mentions only). `MemberAgentConversationAssistantMessage.message`
 is the raw Vercel AI SDK `UIMessage`. `MemberAgentConversationSystemEvent` carries out-of-band
 system text: a free-form `kind` plus a `data` payload (`AgentSystemEventPayload`). Legacy kinds
@@ -79,7 +87,11 @@ history as-is and the SDK rejects an unpaired tool call. The summarizer runs und
 `COMPACTION_SUMMARIZE_TIMEOUT` (15 minutes) and a run tries at most once: the run-scoped state is `untried`, `compacted`, or
 `failed`, a `compacted` replacement is replayed only on a step-zero stream retry, and a `failed`
 run never retries within the same generation, so a slow provider costs one attempt rather than one
-timeout per step.
+timeout per step. An attempt that is interrupted rather than failed settles the same way: the
+`catchAllCause` re-raises interrupt-only causes and an `Effect.onInterrupt` finalizer marks the run
+`failed`, abandons the pending event and captures `reason: "interrupted"`, so an aborted attempt
+cannot be retried by the next `prepareStep`. A database failure while the pending event is being
+created settles the state too.
 
 What the working model sees afterwards is one user-role `<system-message␞ kind="compaction">`
 block rendered by `renderCompactionBody` (`render.ts`): a preamble, the summary, then every earlier
@@ -101,7 +113,11 @@ assistant placeholder and the current run's response stays after it; placeholder
 continuations, queue drains) append it at the end instead. On summarizer failure the event is
 deleted and the run continues uncompacted; orphaned `pending` events from a crashed worker are
 deleted by the next `upsertChatAndGetMessages` pass. Both outcomes capture
-`agent_conversation_compacted` with `trigger: "automatic"`.
+`agent_conversation_compacted` with `trigger: "automatic"`, and an abandoned one names its closed
+`reason`: `nothing_to_compact`, `unanswered_tool_call`, `summarizer_failed`, `timed_out`,
+`interrupted`, `checkpoint_lost` (the summary survived in the run but the event could not be
+completed, so the state stays `compacted`) or `job_failed` for the manual job's failure finalizer.
+Every capture shares one `$insert_id` per system event, so a double fire dedupes.
 
 A compaction at a later step interrupts an assistant message that already has steps in it, so it
 splits that message exactly like a steer. `maybeCompactContext` calls `armSegmentBoundary`
@@ -334,8 +350,8 @@ than assembled at the call site. A Decision has no route of its own, so its `url
 Conversation. Search reply hits select `repliesToId` for the same reason: without it a sub-reply's
 permalink would be built in the top-level `#reply-{id}` shape and land on the wrong anchor. Those
 four tools are also the public MCP toolkit (`apps/backend/src/mcp/toolkit.ts`), so the field is an
-external contract, not only an internal one. The same rule is appended to the Composio multi-execute
-tool description in `dualComposio/toolSchemaModifier.ts` so it is present at the point of use too;
+external contract, not only an internal one. The same rule is appended to the `ExecuteConnectorTools`
+description in `dualComposio/toolSchemaModifier.ts` so it is present at the point of use too;
 the footer is never injected by rewriting tool arguments, because the meta-tool's `tools[]` entries
 are open maps whose body field differs per toolkit, and updates and reads would be stamped as
 readily as creations.
@@ -588,7 +604,9 @@ conversation, a circle outside the conversation's intersection, and a repository
 open in the sandbox nor reachable through `github.accessRepository`; `requireConfidentialityRule`
 rejects `personal` and `profile` in any non-member scope; `requireNoSentinel` rejects text carrying
 the U+001E metadata sentinel; and `requireNoSensitiveValues` rejects text that `redactSecrets` would
-change, so the model rewrites the fact usefully instead of storing `[Redacted]`. Each failure returns
+change, so the model rewrites the fact usefully instead of storing `[Redacted]`. `redactSecrets`
+gates environment assignments on `SECRET_KEY_NAME`, so `PORT=3000` is a storable fact and
+`GH_TOKEN=…` is not. Each failure returns
 a `guidance` string telling the model what to do instead. `Forget` uses the deletable predicate, so a
 circle fact is forgettable through the tool only by an owner or admin of that circle.
 
@@ -778,10 +796,13 @@ Four layers stand between command output and a stored fact:
 
 1. `sanitizeCodingUIStream` already redacted the output when it was persisted.
 2. `redactSecrets` runs again at extraction with the owner's current sensitive values.
-3. `scrubSecretShapes` (`extraction/secrets.ts`) removes shapes rather than known values:
-   `NAME=value` assignments keep the name and lose the value, and GitHub, OpenAI, Slack, and AWS
-   token shapes, JWTs, credentialed connection URLs, bearer tokens, and long hex runs outside the
-   git SHA allowlist are replaced.
+3. `scrubSecretShapes` (`extraction/secrets.ts`) removes shapes rather than known values: GitHub,
+   OpenAI, Slack, and AWS token shapes, JWTs, credentialed connection URLs, bearer tokens, and long
+   hex runs outside the git SHA allowlist are replaced. `NAME=value` assignments are gated on the
+   name: the value is dropped only when the name matches `SECRET_KEY_NAME`
+   (`/SECRET|TOKEN|PASSWORD|PASSWD|KEY|CREDENTIAL|AUTH|COOKIE/i`), because blanking every
+   capitalised assignment took the substance out of exactly the `work_state` facts repository
+   evidence exists to produce.
 4. The `memory_contains_secret_shape` invariant drops any produced memory whose text, entity names,
    or relation names still match, in any scope, with no repair attempt, counted as `dropped_secret`.
 
@@ -847,12 +868,14 @@ metadata value may run over several lines and that `memory:` carries facts Reint
 things it knows rather than something the sender wrote. That section is part of the published
 PostHog prompt, so unlike `MEMORY_SECTION` it is not free to change in code alone.
 
-`REINTERSECT_AGENT_PROMPT_SHA256` in `devPrompt.test.ts` is now
-`8a5a8ea874f611c9561bc96b7ea3d242278319081e2b702cf2f72dcf496bb2ff`. **Republish both
-`reintersect-agent` and `reintersect-agent-execute` in PostHog with the new paragraph immediately
-after deploying.** Until then the model receives the block without the sentence that explains it,
-which reads as a degraded but harmless turn. `preparePromptsAndUserData` warns when the compiled
-prompt lacks the sentence, the same way it warns about a dropped sentinel.
+`REINTERSECT_AGENT_PROMPT_SHA256` in `apps/background-jobs/src/ai/prompts/devPrompt.test.ts` pins
+the checked-in revision of that prompt. Read the constant there rather than copying its value into
+this page: the test fails on any prompt edit, and a hash repeated in prose only goes stale.
+**Whenever that pin changes, republish both `reintersect-agent` and `reintersect-agent-execute` in
+PostHog immediately after deploying.** Until then the model receives the block without the
+sentence that explains it, which reads as a degraded but harmless turn.
+`preparePromptsAndUserData` warns when the compiled prompt lacks the sentence, the same way it
+warns about a dropped sentinel.
 
 `AGENT_MEMORY_PROCESSING_ENABLED` (default true) is the operations kill switch. Like
 `DECISION_PROCESSING_ENABLED`, it removes the memory jobs (extraction, profiles, the Decisions
@@ -1126,7 +1149,24 @@ runtime carries.
   "TaskFailed")]`, and because the stop fires after the step completes, the call still persists. The
   prompt pins their position (reason, call tools, reason, **write the reply as text**, then close
   with exactly one of them), so they land in a trailing segment and read as a stamp under the prose
-  rather than replacing it.
+  rather than replacing it. `summary` and `reason` are `SentenceText`, which trims the wire value
+  and rejects a blank one, so an empty declaration cannot be produced.
+
+The prompt alone does not get a declaration out of every run, because a text-only final step ends
+the SDK loop by construction. `ai/executeDeclaration.ts` closes that gap. `observeExecuteSignals`
+taps the UI stream for `tool-input-available` and records two facts: whether an outcome tool was
+called, and whether a client tool (`multiChoice`, `createConnection`) is waiting on a person. When
+the stream ends and `needsDeclaration` holds (execute purpose, a `completed` stream end, neither
+flag set), `runDeclarationSegment` runs exactly one more step: the conversation the SDK would have
+sent next (`prepareStep`'s last returned messages plus the last step's response messages) plus one
+user-role `<system-message␞ kind="execute-outcome">` nudge, `activeTools` limited to `TaskComplete`
+and `TaskFailed`, `toolChoice: "required"`, `stopWhen: isStepCount(1)`, and an
+`EXECUTE_DECLARATION_TIMEOUT` of 90 seconds. Its parts stream through the same writer under the
+same reply id, so the outcome part folds into the reply the person already read and `loadTaskOutcome`
+sees it. A failure, a refusal or the timeout writes no error card: the segment returns `undeclared`,
+and the turn records `outcome: "undeclared_after_nudge"` so the residual stays measurable.
+`agent_task_outcome_recorded` also carries `declared_after_nudge`, which separates the runs that
+declared on their own from the ones the nudge rescued.
 - `ReportProgress({ update })` speaks mid-turn, roughly every five to ten tool calls and only when
   something changed. It is not terminal and not a chain part: `getAssistantMessageSegments` treats it
   as a **segment boundary**, closing the open reasoning chain and emitting an `update` segment that
@@ -1172,9 +1212,9 @@ the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` ty
 stamps `startedAt` on `reasoning-start` and `finishedAt` on `reasoning-end` in the same three
 places (`ReasoningUIPart`), which is what lets a reasoning row read `Thinking… (12s)` and settle
 to `Thought for 24s.` without any per-part timing in metadata. The schema edit is not cosmetic:
-zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages` over messages
-read back from Postgres, so without it every continuation run silently erases the timestamps the
-previous run wrote.
+zod strips unknown keys, and `eventsToModelMessages` runs `validateUIMessages` over every assistant
+row read back from Postgres and once more over the whole array, so without it every continuation run
+silently erases the timestamps the previous run wrote.
 
 `@ai-sdk/svelte` depends on the same `ai` copy rather than bundling its own reducer, so one patch
 covers the browser's live stream and the worker's persisted `responseMessage`. Each process stamps
@@ -1261,7 +1301,7 @@ scheduled.
 | `AI_PROVIDER` | Must be `openrouter`; the worker only talks to OpenRouter. |
 | `AI_KEY` | OpenRouter API key. |
 | `AI_SUMMARY_MODEL` | Model used for summarization flows. |
-| `POSTHOG_AI_PRIVACY_MODE` | Strips prompt and output bodies from LLM analytics events. |
+| `POSTHOG_AI_PRIVACY_MODE` | Strips prompt and output bodies from LLM analytics events. The bounded `tool_input`, `tool_output` and `tool_error_code` span properties survive it. |
 | `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events. |
 
 ## Providers
@@ -1352,6 +1392,14 @@ shows a short notice instead of ending empty. It is never retried and no fallbac
 the member picks another model or rephrases. The turn still counts as completed, and
 `agent_turn_completed` carries `result: "declined"` (otherwise `"answered"`) so refusal volume
 per model can inform whether fallback routing is worth building.
+
+A turn that ends through `announceFailure`, including one that exhausted the retry budget, is not a
+completed turn. `runAgentStream` returns an `AgentStreamEnd` (`completed`, `declined`, or `failed`
+with the attempt and the classified `AIProviderCause`), `runAgent` stores it, and `turnFailure`
+(`ai/turnResult.ts`) turns the job exit plus that end into the analytics outcome: `cancelled` for an
+interrupted turn, `failed` for any other job failure, and `provider_error` with a `provider_cause`
+tag when the job succeeded but the stream ended on a provider failure. Only the remaining turns
+record `agent_turn_completed`.
 
 `MemberAgentConversation.hasError` records whether the last response ended in a failure, so the
 sidebar can flag a conversation without opening it. It is written alongside the assistant message

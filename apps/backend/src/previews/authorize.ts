@@ -19,7 +19,6 @@ const previewInclude = {
       secret: { select: { ingressSecret: true } },
     },
   },
-  command: { select: { personalEnvironmentIncluded: true, state: true } },
 } satisfies Prisma.MemberAgentConversationCodingPreviewInclude;
 
 export type PreviewRecord = Prisma.MemberAgentConversationCodingPreviewGetPayload<{
@@ -88,7 +87,7 @@ export const authorizePreview = Effect.fn("preview.authorize")(function* (
   if (Option.isNone(preview))
     return { status: "unavailable", reason: "not_found" } satisfies PreviewAuthorizationResponse;
 
-  const { sandbox, command } = preview.value;
+  const { sandbox, personalEnvironmentIncluded } = preview.value;
   const allowedOrigin = input.origin;
 
   const sourceAllowed = yield* originAllowed({
@@ -135,7 +134,7 @@ export const authorizePreview = Effect.fn("preview.authorize")(function* (
           userId: user.id,
           orgId: sandbox.conversation.organizationId,
         }),
-        ...(command?.personalEnvironmentIncluded
+        ...(personalEnvironmentIncluded
           ? [
               {
                 hasMultipleParticipants: false,

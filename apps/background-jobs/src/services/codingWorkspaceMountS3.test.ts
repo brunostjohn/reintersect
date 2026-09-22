@@ -16,7 +16,7 @@ const successfulResult = (command: string, exitCode = 0) =>
   Effect.succeed({ commandId: command, exitCode, output: "", stderr: "", stdout: "" });
 
 describe("coding workspace Mountpoint adapter", () => {
-  it.effect("installs and mounts through privileged structured commands", () => {
+  it.effect("mounts into the baked mount point through privileged structured commands", () => {
     const calls: RecordedCommand[] = [];
     const transferToBackground = vi.fn();
     const sandbox = {
@@ -54,18 +54,7 @@ describe("coding workspace Mountpoint adapter", () => {
         profile: "scoped-attachments",
       });
 
-      expect(calls.map(({ command }) => command)).toEqual([
-        "command -v mount-s3 >/dev/null 2>&1",
-        "sh",
-        "mkdir",
-        "mountpoint",
-        "mount-s3",
-        "mountpoint",
-      ]);
-      expect(calls.find(({ command }) => command === "sh")?.args?.[1]).toContain(
-        "sudo flock --close --exclusive /run/lock/reintersect-apt.lock",
-      );
-      expect(calls.find(({ command }) => command === "mkdir")?.sudo).toBe(true);
+      expect(calls.map(({ command }) => command)).toEqual(["mountpoint", "mount-s3", "mountpoint"]);
       expect(calls.find(({ command }) => command === "mount-s3")).toMatchObject({
         args: expect.arrayContaining([
           "--allow-other",
@@ -119,7 +108,7 @@ describe("coding workspace Mountpoint adapter", () => {
 
   it.effect("preserves safe SDK failure diagnostics", () => {
     const sandbox = {
-      executeCommand: () => Effect.fail({ message: "The sandbox operation timed out" }),
+      runCommand: () => Effect.fail({ message: "The sandbox operation timed out" }),
     } as unknown as VercelSandboxInstance;
 
     return Effect.gen(function* () {

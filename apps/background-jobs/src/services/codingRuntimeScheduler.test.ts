@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
 import {
@@ -18,62 +19,96 @@ const PrismaLayer = Layer.succeed(PrismaService, {
 const Dependencies = Layer.merge(BackgroundJobsTestLayer, PrismaLayer);
 const TestLayer = CodingRuntimeSchedulerLive.pipe(Layer.provideMerge(Dependencies));
 
-interface ContinuationRowOptions {
-  readonly paused?: boolean;
+interface ContinuationTaskOptions {
+  readonly id: string;
   readonly continuationState?: string;
-  readonly continuationClaimedAt?: Date | null;
-  readonly conversationDeletedAt?: Date | null;
+  readonly initiatedByMember?: {
+    readonly id: string;
+    readonly deactivated: boolean;
+    readonly organizationId: string;
+  } | null;
 }
 
-const continuationFixture = (options: ContinuationRowOptions = {}) => {
+interface ContinuationFixtureOptions {
+  readonly paused?: boolean;
+  readonly locked?: boolean;
+  readonly conversationDeletedAt?: Date | null;
+  readonly tasks?: ReadonlyArray<ContinuationTaskOptions>;
+}
+
+const continuationTask = (task: ContinuationTaskOptions) => ({
+  id: task.id,
+  continuationState: task.continuationState ?? "Pending",
+  continuationClaimedAt: null,
+  finishedAt: new Date(0),
+  repository: null,
+  initiatedByMember:
+    task.initiatedByMember === undefined
+      ? { id: "member-2", deactivated: false, organizationId: "organization-1" }
+      : task.initiatedByMember,
+});
+
+const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
   const updates: Array<Record<string, unknown>> = [];
+  const conversationUpdates: Array<Record<string, unknown>> = [];
+  const tasks = (options.tasks ?? [{ id: "task-1" }]).map(continuationTask);
+  const claimed = new Set<string>();
   const layer = CodingRuntimeSchedulerLive.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         BackgroundJobsTestLayer,
         Layer.succeed(PrismaService, {
-          memberAgentConversationCodingCommand: {
-            findUnique: () =>
-              Effect.succeed({
-                continuationState: options.continuationState ?? "Pending",
-                continuationClaimedAt: options.continuationClaimedAt ?? null,
-                watchAttempts: 0,
-                initiatedByMember: {
-                  id: "member-2",
-                  deactivated: false,
-                  organizationId: "organization-1",
-                },
-                sandbox: {
-                  conversation: {
-                    id: "conversation-1",
-                    organizationId: "organization-1",
-                    modelProvider: "openai.responses",
-                    modelId: "gpt-5",
-                    reasoningEffort: "high",
-                    deletedAt: options.conversationDeletedAt ?? null,
-                  },
-                },
-              }),
-            findFirst: () => Effect.succeed({ id: "command-1" }),
-            updateMany: (args: Record<string, unknown>) => {
-              updates.push(args);
+          memberAgentConversationTask: {
+            findMany: ({ where }: { where: Record<string, unknown> }) =>
+              Effect.succeed(
+                where.continuationState === "Claimed"
+                  ? tasks.filter(({ id }) => claimed.has(id))
+                  : tasks.filter(({ id }) => !claimed.has(id)),
+              ),
+            updateMany: (request: Record<string, unknown>) =>
+              Effect.sync(() => {
+                updates.push(request);
+                const where = request.where as Record<string, unknown>;
+                const data = request.data as Record<string, unknown>;
 
-              return Effect.succeed({ count: 1 });
-            },
-            findUniqueOrThrow: () =>
-              Effect.succeed({
-                id: "command-1",
-                sandbox: { conversationId: "conversation-1" },
+                if (data.continuationState !== "Claimed") return { count: 1 };
+                if (where.continuationState !== "Pending") return { count: 0 };
+
+                for (const task of tasks) claimed.add(task.id);
+
+                return { count: tasks.length };
               }),
           },
           memberAgentConversation: {
-            update: () => Effect.succeed({}),
+            findUnique: () =>
+              Effect.succeed({
+                id: "conversation-1",
+                organizationId: "organization-1",
+                modelProvider: "openai.responses",
+                modelId: "gpt-5",
+                reasoningEffort: "high",
+                deletedAt: options.conversationDeletedAt ?? null,
+              }),
+            update: (request: Record<string, unknown>) =>
+              Effect.sync(() => {
+                conversationUpdates.push(request);
+
+                return {};
+              }),
           },
         } as unknown as PrismaService),
         Layer.succeed(RedisClientService, {
           get: () => Effect.succeed(options.paused ? "maintenance" : null),
           synchronizedMutex: () => ({
-            unsafeLock: Effect.void,
+            unsafeLock:
+              options.locked === true
+                ? Effect.fail(
+                    new MutexLockAlreadyHeldError({
+                      id: "conversation-1",
+                      message: "held",
+                    }),
+                  )
+                : Effect.void,
             passLock: () => Effect.void,
             unlock: Effect.void,
           }),
@@ -82,7 +117,7 @@ const continuationFixture = (options: ContinuationRowOptions = {}) => {
     ),
   );
 
-  return { updates, layer };
+  return { conversationUpdates, updates, layer };
 };
 
 describe("CodingRuntimeScheduler", () => {
@@ -145,12 +180,16 @@ describe("CodingRuntimeScheduler", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("schedules one generation with a claim-scoped idempotency key", () =>
-    Effect.gen(function* () {
+  it.effect("claims every pending task into one generation", () => {
+    const fixture = continuationFixture({
+      tasks: [{ id: "task-1" }, { id: "task-2" }, { id: "task-3" }],
+    });
+
+    return Effect.gen(function* () {
       const scheduler = yield* CodingRuntimeScheduling;
       const jobs = yield* BackgroundJobsTest;
 
-      yield* scheduler.scheduleContinuation("command-1");
+      yield* scheduler.scheduleContinuations("conversation-1");
 
       const scheduled = yield* jobs.getScheduledJobs;
       expect(scheduled).toHaveLength(1);
@@ -158,115 +197,112 @@ describe("CodingRuntimeScheduler", () => {
         jobId: "run-generation",
         payload: {
           chatId: "conversation-1",
-          continuationCommandId: "command-1",
+          continuationTaskIds: ["task-1", "task-2", "task-3"],
+          continuationRequestedAt: new Date(0),
           memberId: "member-2",
           modelProvider: "openai.responses",
           modelId: "gpt-5",
           reasoningEffort: "high",
         },
       });
-      const payload = scheduled[0]?.payload as { streamId: string };
-      expect(scheduled[0]?.idempotencyKey).toBe(
-        `coding-continuation-command-1-${payload.streamId}`,
-      );
-    }).pipe(Effect.provide(continuationFixture().layer)),
-  );
-
-  it.effect("reschedules a released claim under a fresh idempotency key", () =>
-    Effect.gen(function* () {
-      const scheduler = yield* CodingRuntimeScheduling;
-      const jobs = yield* BackgroundJobsTest;
-
-      yield* scheduler.scheduleContinuation("command-1");
-      yield* scheduler.scheduleContinuation("command-1");
-
-      const scheduled = yield* jobs.getScheduledJobs;
-      expect(scheduled).toHaveLength(2);
-      const [first, second] = scheduled.map(({ idempotencyKey }) => idempotencyKey);
-      expect(first).toContain("coding-continuation-command-1-");
-      expect(second).toContain("coding-continuation-command-1-");
-      expect(first).not.toBe(second);
-    }).pipe(Effect.provide(continuationFixture().layer)),
-  );
-
-  it.effect("disables the continuation of a deleted conversation instead of scheduling", () => {
-    const fixture = continuationFixture({ conversationDeletedAt: new Date(0) });
-
-    return Effect.gen(function* () {
-      const scheduler = yield* CodingRuntimeScheduling;
-      const jobs = yield* BackgroundJobsTest;
-
-      yield* scheduler.scheduleContinuation("command-1");
-
-      expect(fixture.updates).toStrictEqual([
+      expect(fixture.conversationUpdates).toStrictEqual([
         {
-          where: { id: "command-1", continuationState: "Pending" },
-          data: { continuationState: "Disabled" },
+          where: { id: "conversation-1" },
+          data: { generationRequestedAt: new Date(0), generationRequestedById: "member-2" },
         },
       ]);
-      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+      const payload = scheduled[0]?.payload as { streamId: string };
+      expect(scheduled[0]?.idempotencyKey).toBe(
+        `task-continuation-conversation-1-${payload.streamId}`,
+      );
     }).pipe(Effect.provide(fixture.layer));
   });
 
-  it.effect("reclaims a stale claimed continuation before scheduling", () => {
+  it.effect(
+    "disables pending continuations of a deleted conversation instead of scheduling",
+    () => {
+      const fixture = continuationFixture({ conversationDeletedAt: new Date(0) });
+
+      return Effect.gen(function* () {
+        const scheduler = yield* CodingRuntimeScheduling;
+        const jobs = yield* BackgroundJobsTest;
+
+        yield* scheduler.scheduleContinuations("conversation-1");
+
+        expect(fixture.updates).toStrictEqual([
+          {
+            where: { conversationId: "conversation-1", continuationState: "Pending" },
+            data: { continuationState: "Disabled" },
+          },
+        ]);
+        expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+      }).pipe(Effect.provide(fixture.layer));
+    },
+  );
+
+  it.effect("disables a continuation whose initiator can no longer start a turn", () => {
     const fixture = continuationFixture({
-      continuationState: "Claimed",
-      continuationClaimedAt: new Date(-Duration.toMillis(Duration.minutes(30))),
+      tasks: [
+        {
+          id: "task-1",
+          initiatedByMember: {
+            id: "member-2",
+            deactivated: true,
+            organizationId: "organization-1",
+          },
+        },
+      ],
     });
 
     return Effect.gen(function* () {
       const scheduler = yield* CodingRuntimeScheduling;
       const jobs = yield* BackgroundJobsTest;
 
-      yield* scheduler.scheduleContinuation("command-1");
+      yield* scheduler.scheduleContinuations("conversation-1");
 
-      const reclaim = fixture.updates.find(
-        (update) =>
-          (update.where as { continuationState?: string }).continuationState === "Claimed",
-      );
-      expect(reclaim).toMatchObject({
+      expect(fixture.updates).toContainEqual({
+        where: {
+          id: { in: ["task-1"] },
+          continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
+        },
+        data: { continuationState: "Disabled" },
+      });
+      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("does not re-arm a watch when the conversation mutex is held", () => {
+    const fixture = continuationFixture({ locked: true });
+
+    return Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleContinuations("conversation-1");
+
+      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("reclaims stale claims before claiming pending continuations", () => {
+    const fixture = continuationFixture();
+
+    return Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+
+      yield* scheduler.scheduleContinuations("conversation-1");
+
+      expect(fixture.updates[0]).toMatchObject({
+        where: { conversationId: "conversation-1", continuationState: "Claimed" },
         data: {
           continuationState: "Pending",
           continuationClaimId: null,
           continuationClaimedAt: null,
         },
       });
-      expect(yield* jobs.getScheduledJobs).toHaveLength(1);
     }).pipe(Effect.provide(fixture.layer));
   });
 
-  it.effect("leaves a fresh claim alone", () => {
-    const fixture = continuationFixture({
-      continuationState: "Claimed",
-      continuationClaimedAt: new Date(0),
-    });
-
-    return Effect.gen(function* () {
-      const scheduler = yield* CodingRuntimeScheduling;
-      const jobs = yield* BackgroundJobsTest;
-
-      yield* scheduler.scheduleContinuation("command-1");
-
-      expect(fixture.updates).toHaveLength(0);
-      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
-    }).pipe(Effect.provide(fixture.layer));
-  });
-
-  it.effect("picks up stale claims when scheduling pending continuations", () => {
-    const fixture = continuationFixture({
-      continuationState: "Claimed",
-      continuationClaimedAt: new Date(-Duration.toMillis(Duration.minutes(30))),
-    });
-
-    return Effect.gen(function* () {
-      const scheduler = yield* CodingRuntimeScheduling;
-      const jobs = yield* BackgroundJobsTest;
-
-      yield* scheduler.schedulePendingContinuations("conversation-1");
-
-      expect(yield* jobs.getScheduledJobs).toHaveLength(1);
-    }).pipe(Effect.provide(fixture.layer));
-  });
   it.effect("leaves automatic continuations pending while agent acceptance is paused", () => {
     const fixture = continuationFixture({ paused: true });
 
@@ -274,7 +310,7 @@ describe("CodingRuntimeScheduler", () => {
       const scheduler = yield* CodingRuntimeScheduling;
       const jobs = yield* BackgroundJobsTest;
 
-      yield* scheduler.scheduleContinuation("command-1");
+      yield* scheduler.scheduleContinuations("conversation-1");
 
       expect(fixture.updates).toHaveLength(0);
       expect(yield* jobs.getScheduledJobs).toHaveLength(0);

@@ -4,9 +4,10 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Chunk, Effect, Layer, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
-import { CodingCommitRejectedError } from "./errors";
+import { CodingCommitRejectedError, CodingGithubUnavailableError } from "./errors";
 import {
   EditFileLive,
+  normalizeCodingToolFailure,
   OpenRepositoryStreamLive,
   ReadFileLive,
   SubmitDraftPullRequestStreamLive,
@@ -359,16 +360,25 @@ describe("OpenRepositoryStreamLive", () => {
         Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
         Layer.succeed(CodingWorkspace, {
           listRepositories: () =>
-            Effect.succeed([
-              { repositoryId: "123", fullName: "acme/widget", defaultBranch: "main" },
-            ]),
+            Effect.succeed({
+              repositories: [
+                { repositoryId: "123", fullName: "acme/widget", defaultBranch: "main" },
+              ],
+              source: "github",
+            }),
           openRepository: (
             openOptions: unknown,
             progress: (setup: NonNullable<OpenedRepository["setup"]>) => Effect.Effect<void>,
           ) =>
             Effect.gen(function* () {
               inputs.push(openOptions);
-              yield* progress({ durationMilliseconds: 1, steps: [], warnings: [] });
+              yield* progress({
+                taskId: "task-1",
+                state: "running",
+                durationMilliseconds: 1,
+                steps: [],
+                warnings: [],
+              });
               return opened;
             }),
         } as unknown as CodingWorkspace),
@@ -385,7 +395,50 @@ describe("OpenRepositoryStreamLive", () => {
         expect(inputs).toEqual([options]);
         expect(events.at(-1)).toEqual(opened);
         expect(events[0]?.cacheBypassed).toBe(true);
+        expect(events[0]?.setup).toMatchObject({ taskId: "task-1", state: "running" });
       }).pipe(Effect.scoped, Effect.provide(layer));
     },
+  );
+});
+
+describe("GitHub failure codes", () => {
+  it.effect("keeps a disconnected workspace out of the retry loop", () =>
+    Effect.gen(function* () {
+      const error = yield* normalizeCodingToolFailure(
+        Effect.fail(
+          new CodingGithubUnavailableError({
+            operation: "look up this workspace's GitHub connection",
+            code: "GITHUB_NOT_CONNECTED",
+            message: "Connect GitHub to this workspace before working with repositories.",
+          }),
+        ),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingActionableError",
+        code: "GITHUB_NOT_CONNECTED",
+        suggestedRecovery:
+          "Tell the user this workspace has no active GitHub connection and stop. Retrying will not help until they connect GitHub in workspace settings.",
+      });
+    }),
+  );
+
+  it.effect("keeps an unreachable GitHub retryable", () =>
+    Effect.gen(function* () {
+      const error = yield* normalizeCodingToolFailure(
+        Effect.fail(
+          new CodingGithubUnavailableError({
+            operation: "list the repositories it can access",
+            message: "GitHub couldn't list the repositories it can access.",
+          }),
+        ),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingActionableError",
+        code: "GITHUB_UNAVAILABLE",
+        suggestedRecovery: "Try again in a moment. If GitHub keeps failing, check its status page.",
+      });
+    }),
   );
 });

@@ -14,14 +14,16 @@ import { CodingToolkit, type StartPreview } from "./tools";
 const fixture = Effect.gen(function* () {
   const runtime = yield* Effect.runtime();
   const startPreview = vi.fn((input: Tool.Parameters<typeof StartPreview>) =>
-    Effect.succeed({
-      previewId: "preview-fixture",
-      commandId: input.commandId,
-      port: input.port,
-      protocol: input.protocol,
-      url: "https://3000-sandbox-team-fixture.previews.reintersect.com",
-      status: "waiting_for_server" as const,
-    }),
+    Effect.succeed(
+      (input.ports ?? []).map(({ port, protocol }) => ({
+        previewId: "preview-fixture",
+        commandId: input.commandId,
+        port,
+        protocol,
+        url: "https://3000-sandbox-team-fixture.previews.reintersect.com",
+        status: "waiting_for_server" as const,
+      })),
+    ),
   );
   const dependencies = Layer.mergeAll(
     Layer.succeed(CodingWorkspace, { startPreview } as unknown as CodingWorkspace),
@@ -50,15 +52,15 @@ describe("StartPreview AI adapter and registered handler", () => {
       expect(Object.keys(jsonSchema.properties ?? {})).not.toContain("repositoryId");
       expect(jsonSchema.required).not.toContain("commandId");
 
-      const reserved = { port: 3000, protocol: "http" } as const;
+      const published = { ports: [{ port: 3000, protocol: "http" }] } as const;
       const cases = [
-        { input: { port: 3000 }, expected: reserved },
-        { input: { port: 3000, commandId: null }, expected: reserved },
-        { input: { port: 3000, commandId: "" }, expected: reserved },
-        { input: { port: 3000, commandId: " \t\n " }, expected: reserved },
+        { input: { ports: [{ port: 3000 }] }, expected: published },
+        { input: { ports: [{ port: 3000 }], commandId: null }, expected: published },
+        { input: { ports: [{ port: 3000 }], commandId: "" }, expected: published },
+        { input: { ports: [{ port: 3000 }], commandId: " \t\n " }, expected: published },
         {
-          input: { port: 3000, commandId: "  command-1  " },
-          expected: { ...reserved, commandId: "command-1" },
+          input: { ports: [{ port: 3000 }], commandId: "  command-1  " },
+          expected: { ...published, commandId: "command-1" },
         },
       ] as const;
 

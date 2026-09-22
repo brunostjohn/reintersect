@@ -1,8 +1,13 @@
 <script module lang="ts">
+  import type { ComponentProps } from "svelte";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import AgentMarkdown from "$lib/components/agents/mdx/AgentMarkdown.svelte";
   import MdxPreview from "./MdxPreview.svelte";
+  import MdxPreviewPlayground, {
+    LONG_PREVIEW_URL,
+    PREVIEW_URL,
+  } from "./MdxPreviewPlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Agents/MDX/Preview",
@@ -11,9 +16,9 @@
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  const PREVIEW_URL = "https://3000-main-acme-clx123abc456.previews.reintersect.com";
-  const LONG_PREVIEW_URL =
-    "https://5173-feature-rename-the-billing-dashboard-again-acme-clx123abc456.previews.reintersect.com/settings/billing?tab=invoices";
+  type PreviewStoryState = NonNullable<ComponentProps<typeof MdxPreviewPlayground>["state"]>;
+
+  const STOREFRONT = { url: PREVIEW_URL, name: "Storefront" };
 
   interface Variant {
     label: string;
@@ -68,8 +73,17 @@ Say the word and I will open the pull request.`;
   </header>
 {/snippet}
 
+{#snippet liveState(state: PreviewStoryState, heading: string, note: string)}
+  <MdxPreviewPlayground {state}>
+    <div class="mx-auto max-w-2xl">
+      {@render frame(heading, note)}
+      <MdxPreview props={STOREFRONT} />
+    </div>
+  </MdxPreviewPlayground>
+{/snippet}
+
 <Story name="Variants">
-  <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+  <MdxPreviewPlayground state="loading">
     <div class="mx-auto max-w-2xl">
       {@render frame(
         "Preview card",
@@ -94,12 +108,32 @@ Say the word and I will open the pull request.`;
         {/each}
       </div>
     </div>
-  </main>
+  </MdxPreviewPlayground>
+</Story>
+
+<Story name="Live">
+  {@render liveState("active", "Live", "The sandbox is running and the server answered.")}
+</Story>
+
+<Story name="Waiting for the server">
+  {@render liveState("waiting", "Waiting", "The port is reserved, nothing is listening yet.")}
+</Story>
+
+<Story name="Preview stopped">
+  {@render liveState("idle", "Idle preview", "The server stopped while the sandbox kept running.")}
+</Story>
+
+<Story name="Not available">
+  {@render liveState("empty", "Unavailable", "The conversation has no preview on that host.")}
+</Story>
+
+<Story name="Sync error">
+  {@render liveState("error", "Sync error", "The query failed, so the card stays a plain link.")}
 </Story>
 
 <Story name="In a message">
   <QueryClientProvider client={queryClient}>
-    <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+    <MdxPreviewPlayground state="active">
       <div class="mx-auto max-w-2xl">
         {@render frame(
           "Inside agent markdown",
@@ -108,6 +142,6 @@ Say the word and I will open the pull request.`;
 
         <AgentMarkdown content={MESSAGE} />
       </div>
-    </main>
+    </MdxPreviewPlayground>
   </QueryClientProvider>
 </Story>

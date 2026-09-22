@@ -17,13 +17,16 @@ import type {
 } from "#services/aiObservability/index";
 import type { OpenModelCall, PostHogTelemetryOptions } from "./types";
 import { RetryError } from "ai";
-import { Array, Cause, Exit, Option, Predicate, Record } from "effect";
+import { Array, Cause, Exit, Match, Option, Predicate, Record } from "effect";
 import { AiGenerationError } from "#errors/index";
 import {
+  boundedToolState,
   captureErrorFromUnknown,
   contentPartsReasoningText,
   contentPartsToPostHogChoices,
   outcomeFromCause,
+  TOOL_INPUT_BUDGET_BYTES,
+  TOOL_OUTPUT_BUDGET_BYTES,
   usageFromAiSdk,
 } from "#services/aiObservability/index";
 
@@ -144,6 +147,17 @@ interface SpanFromToolEndOptions {
   readonly endedAt: number;
 }
 
+const toolResultProperties = (toolOutput: ToolEndEvent["toolOutput"]): AiEventProperties =>
+  Match.value(toolOutput).pipe(
+    Match.when({ type: "tool-result" }, ({ output }) => ({
+      tool_output: boundedToolState(output, TOOL_OUTPUT_BUDGET_BYTES),
+    })),
+    Match.when({ type: "tool-error" }, ({ error }) => ({
+      tool_error_code: captureErrorFromUnknown(error).tag ?? "unknown",
+    })),
+    Match.orElse((): AiEventProperties => ({})),
+  );
+
 export const spanFromToolEnd = ({
   options,
   trace,
@@ -164,7 +178,14 @@ export const spanFromToolEnd = ({
     error: toolOutput.type === "tool-error" ? captureErrorFromUnknown(toolOutput.error) : undefined,
     latencyMs: event.toolExecutionMs,
     startedAt: endedAt - event.toolExecutionMs,
-    properties: { ...options.properties, step, tool_dynamic: toolCall.dynamic === true },
+    properties: {
+      ...options.properties,
+      step,
+      tool_dynamic: toolCall.dynamic === true,
+      tool_connector: options.isConnectorTool?.(toolCall.toolName) ?? false,
+      tool_input: boundedToolState(toolCall.input, TOOL_INPUT_BUDGET_BYTES),
+      ...toolResultProperties(toolOutput),
+    },
   };
 };
 

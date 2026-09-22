@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
@@ -7,14 +8,20 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
+
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -24,6 +31,7 @@ const sandboxRow = {
   runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
+  imageRef: SANDBOX_IMAGE,
   lastTurnAt: new Date(0),
   expiresAt: new Date(0),
 };
@@ -35,7 +43,7 @@ const repositoryRow = {
   githubRepositoryId: "123",
   owner: "acme",
   name: "widget",
-  localPath: "/vercel/sandbox/repositories/acme-widget",
+  localPath: "/reintersect/sandbox/repositories/acme-widget",
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
@@ -80,8 +88,6 @@ interface WorkspaceOptions {
   readonly updateFailure?: boolean;
 }
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
-
 const connectionFailure = new PrismaConnectionError({
   cause: new Prisma.PrismaClientKnownRequestError("Timed out fetching a connection", {
     code: "P2024",
@@ -92,7 +98,7 @@ const connectionFailure = new PrismaConnectionError({
 });
 
 const commandStdout = (command: string) => {
-  if (command.includes("runner=$?")) return PROBE_STDOUT;
+  if (command.includes(BOOT_SCRIPT_PATH)) return PROBE_STDOUT;
   if (command.includes("tail -c +")) return "\n===\n";
   if (command === "git rev-parse HEAD") return "local-head\n";
 
@@ -149,6 +155,9 @@ const workspaceLayer = (options: WorkspaceOptions = {}) => {
               }),
       },
     } as unknown as PrismaService),
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE]])),
+    ),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(sandbox),
     } as unknown as VercelSandbox),

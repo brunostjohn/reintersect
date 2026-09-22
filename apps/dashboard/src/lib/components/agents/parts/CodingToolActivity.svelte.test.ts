@@ -254,7 +254,7 @@ describe("CodingToolActivity", () => {
       props: { part, isLast: true, shimmer: false },
     });
 
-    const activity = screen.getByRole("button", { name: "Set up reintersect/reintersect." });
+    const activity = screen.getByRole("button", { name: "Opened reintersect/reintersect." });
 
     expect(activity.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector(".lucide-github")).toBeTruthy();
@@ -279,6 +279,8 @@ describe("CodingToolActivity", () => {
         branch: "reintersect/add-agent-names",
         workDir: "/workspace/reintersect",
         setup: {
+          taskId: "task-setup",
+          state: "completed",
           durationMilliseconds: 1000,
           steps: [],
           warnings: [
@@ -313,6 +315,8 @@ describe("CodingToolActivity", () => {
         branch: "reintersect/add-agent-names",
         workDir: "/workspace/reintersect",
         setup: {
+          taskId: "task-setup",
+          state: "completed",
           durationMilliseconds: 42_000,
           steps: steps.map((command) => ({ command, output: `${command}\nDone.\n` })),
           warnings: [],
@@ -338,6 +342,43 @@ describe("CodingToolActivity", () => {
     await vi.advanceTimersByTimeAsync(250);
 
     expect(terminalMocks.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a failed tool version check and hides the settled ones", async () => {
+    const part = {
+      type: "tool-OpenRepository",
+      state: "output-available",
+      toolCallId: "open",
+      output: {
+        repositoryId: "123",
+        fullName: "reintersect/reintersect",
+        defaultBranch: "dev",
+        branch: "reintersect/add-agent-names",
+        workDir: "/workspace/reintersect",
+        setup: {
+          taskId: "task-setup",
+          state: "completed",
+          durationMilliseconds: 12_000,
+          steps: [
+            { command: "pnpm install", output: "" },
+            { command: "command -v 'node' >/dev/null && node --version", output: "v22.20.0\n" },
+            {
+              command: "command -v 'bun' >/dev/null && bun --version",
+              output: "",
+              state: "failed",
+            },
+          ],
+          warnings: [],
+        },
+      },
+    } satisfies CodingToolPart;
+
+    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
+
+    expect(await screen.findByRole("button", { name: /pnpm install/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /bun --version/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /node --version/ })).toBeNull();
   });
 
   it("keeps wheel scrolling inside the terminal at its edges", async () => {

@@ -1,14 +1,13 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { randomUUID } from "node:crypto";
+import { redactSecrets } from "@reintersect/effect/utils";
 import { Config, Effect, Schema } from "effect";
 import {
-  ATTACHMENT_CREDENTIAL_DIRECTORY,
   ATTACHMENT_CREDENTIAL_PATH,
   ATTACHMENT_PROFILE,
   ATTACHMENT_PROFILE_PATH,
   mintAttachmentCredentials,
 } from "./codingWorkspaceAttachmentCredentials";
-import { visibleText } from "./codingWorkspaceHelpers";
 import { mountS3 } from "./codingWorkspaceMountS3";
 import { SandboxStorageStageError, sandboxStorageAuthMode } from "./sandboxStorageAuth";
 
@@ -67,9 +66,7 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
             (error) => new CodingWorkspaceAttachmentMountError({ message: error.message }),
           ),
         );
-        const temporaryId = randomUUID();
-        const temporaryPath = `${ATTACHMENT_CREDENTIAL_PATH}.${temporaryId}`;
-        const temporaryProfilePath = `${ATTACHMENT_PROFILE_PATH}.${temporaryId}`;
+        const temporaryPath = `${ATTACHMENT_CREDENTIAL_PATH}.${randomUUID()}`;
         const checked = <E extends { readonly message: string }>(
           effect: Effect.Effect<{ readonly exitCode: number }, E>,
         ) =>
@@ -89,21 +86,10 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
             ),
           );
 
-        yield* checked(
-          options.sandbox.runCommand({
-            command: "mkdir",
-            args: ["-p", "-m", "700", ATTACHMENT_CREDENTIAL_DIRECTORY],
-          }),
-        );
         yield* Effect.gen(function* () {
           yield* options.sandbox
             .writeFiles([
               { path: temporaryPath, content: JSON.stringify(credentials), mode: 0o600 },
-              {
-                path: temporaryProfilePath,
-                content: `[profile ${ATTACHMENT_PROFILE}]\ncredential_process = /bin/cat ${ATTACHMENT_CREDENTIAL_PATH}\nregion = auto\n`,
-                mode: 0o600,
-              },
             ])
             .pipe(
               Effect.mapError(
@@ -119,18 +105,8 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
               args: ["-f", "--", temporaryPath, ATTACHMENT_CREDENTIAL_PATH],
             }),
           );
-          yield* checked(
-            options.sandbox.runCommand({
-              command: "mv",
-              args: ["-f", "--", temporaryProfilePath, ATTACHMENT_PROFILE_PATH],
-            }),
-          );
         }).pipe(
-          Effect.ensuring(
-            Effect.forEach([temporaryPath, temporaryProfilePath], (path) =>
-              options.sandbox.deleteFile({ path }).pipe(Effect.ignore),
-            ),
-          ),
+          Effect.ensuring(options.sandbox.deleteFile({ path: temporaryPath }).pipe(Effect.ignore)),
         );
 
         yield* mountS3({
@@ -147,7 +123,7 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
           sandbox: options.sandbox,
         }).pipe(
           Effect.mapError((error) => {
-            const detail = visibleText(error.output, [
+            const detail = redactSecrets(error.output, [
               config.accessKeyId,
               config.secretAccessKey,
               credentials.SecretAccessKey,

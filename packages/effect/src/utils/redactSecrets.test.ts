@@ -31,7 +31,16 @@ describe("redactSecrets", () => {
       "x",
     ]);
 
-    expect(result).toBe("DATABASE_URL=[Redacted]\nFEATURE_FLAG=[Redacted]\nshort=[Redacted]");
+    expect(result).toBe("DATABASE_URL=[Redacted]\nFEATURE_FLAG=[Redacted]\nshort=x");
+  });
+
+  it("keeps a shell reference standing in for a secret", () => {
+    const text = [
+      'infisical login --client-secret="$INFISICAL_CLIENT_SECRET"',
+      'token="$(cat f)"',
+    ].join("\n");
+
+    expect(redactSecrets(text)).toBe(text);
   });
 
   it("redacts longer overlapping values first", () => {

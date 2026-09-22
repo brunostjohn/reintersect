@@ -320,7 +320,7 @@ describe("AgentRunCard", () => {
               [
                 { type: "step-start", startedAt: NOW - 72_000 },
                 {
-                  type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
+                  type: "tool-ExecuteConnectorTools",
                   toolCallId: "mx-1",
                   state: "output-available",
                   input: {

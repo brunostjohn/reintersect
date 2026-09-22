@@ -1,4 +1,8 @@
-import { inertManageConnectionsPart, inertToolSchemasPart, searchToolsPart } from "./composioParts";
+import {
+  inertManageConnectionsPart,
+  inertToolSchemasPart,
+  searchToolsPart,
+} from "./connectorParts";
 import {
   assistantMessage,
   messageTiming,

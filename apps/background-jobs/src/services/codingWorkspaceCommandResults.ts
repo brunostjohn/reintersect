@@ -1,11 +1,10 @@
+import type { AgentCodingCommandState } from "@reintersect/database";
 import type { CommandOutputPage, CommandResult } from "#ai/tools/coding/schemas";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
-import {
-  disableCodingCommandContinuation,
-  markCodingCommandTerminal,
-} from "#exports/services/codingRuntime";
+import { disableAgentTaskContinuationForCommand } from "#exports/services/agentTaskContinuations";
+import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import {
   decodeOutputCursor,
@@ -18,6 +17,7 @@ import {
 } from "#services/codingCommandOutput";
 import { command, commandStatus } from "./codingWorkspaceCommands";
 
+const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
 const MODEL_OUTPUT_HEAD_LIMIT = 4 * 1024;
 const MODEL_OUTPUT_TAIL_LIMIT = 12 * 1024;
 const COMMAND_OUTPUT_PAGE_LIMIT = 32 * 1024;
@@ -53,6 +53,7 @@ export const commandResult = Effect.fn("codingWorkspace.commandResult")(function
 
   return {
     commandId,
+    taskId: found.task?.id,
     command: found.command,
     cwd: found.cwd,
     status: commandStatus(found.state),
@@ -157,7 +158,10 @@ export const sendCommandInput = Effect.fn("codingWorkspace.sendCommandInput")(fu
 export const stopCommand = Effect.fn("codingWorkspace.stopCommand")(function* (commandId: string) {
   const runtime = yield* CodingSandboxRuntime;
   const found = yield* command(commandId);
-  yield* disableCodingCommandContinuation(commandId);
+
+  if (!ACTIVE_COMMAND_STATES.includes(found.state)) return yield* commandResult(commandId);
+
+  yield* disableAgentTaskContinuationForCommand(commandId);
   yield* runtime.stopCommand({
     sandboxName: found.sandbox.vercelSandboxName,
     commandId: found.vercelCommandId,

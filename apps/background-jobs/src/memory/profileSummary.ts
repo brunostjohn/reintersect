@@ -13,7 +13,7 @@ import { memorySummaryModelMetadata, withMemorySummaryRetry } from "#memory/mode
 import { MEMORY_SUMMARY_TIMEOUT } from "#memory/modelTimeouts";
 import { MEMORY_MODEL_RETRY_POLICY_VERSION } from "#memory/observability";
 import { resolveMemberProfileRoute } from "#memory/profileRoute";
-import { OPENROUTER_ROUTE } from "#memory/route";
+import { FIXTURE_MODEL_FALLBACK, OPENROUTER_ROUTE } from "#memory/route";
 import { withSubscriptionFailure } from "#memory/subscriptionExtraction";
 
 const PROFILE_SPAN_NAME = "memory_profile_initial";
@@ -152,10 +152,12 @@ const subscriptionProfileSummary = Effect.fn("memory.profile.subscription")(func
 const profileSummaryRoute = (scope: MemoryScope) =>
   scope.kind === "member"
     ? resolveMemberProfileRoute({ scope })
-    : Effect.succeed({
-        route: OPENROUTER_ROUTE,
-        fallbackReason: undefined,
-      } satisfies MemoryRouteResolution);
+    : Effect.succeed(
+        Option.some<MemoryRouteResolution>({
+          route: OPENROUTER_ROUTE,
+          fallbackReason: undefined,
+        }),
+      );
 
 export interface GenerateProfileSummaryOptions {
   readonly displayName: string;
@@ -170,7 +172,17 @@ export const generateProfileSummary = Effect.fn("memory.profile.generate")(funct
   previousSummary,
   scope,
 }: GenerateProfileSummaryOptions) {
-  const { fallbackReason, route } = yield* profileSummaryRoute(scope);
+  const resolved = yield* profileSummaryRoute(scope);
+
+  if (Option.isNone(resolved)) {
+    yield* Effect.logInfo("Skipped the memory profile summary for a fixture model member", {
+      scopeKind: scope.kind,
+    });
+
+    return deterministicOutcome(FIXTURE_MODEL_FALLBACK);
+  }
+
+  const { fallbackReason, route } = resolved.value;
 
   const prompt = createMemoryProfilePrompt({
     displayName,

@@ -130,9 +130,9 @@ export const isChainPart = (part: AllParts): part is ChainPart => {
     case "tool-MarkTodoDone":
     case "tool-UpdateTodoStatus":
     case "tool-TodoWrite":
-    case "tool-COMPOSIO_SEARCH_TOOLS":
-    case "tool-COMPOSIO_MULTI_EXECUTE_TOOL":
-    case "tool-COMPOSIO_REMOTE_WORKBENCH":
+    case "tool-SearchConnectorTools":
+    case "tool-ExecuteConnectorTools":
+    case "tool-ConnectorWorkbench":
       return true;
     default:
       return false;

@@ -107,14 +107,21 @@ raised.
 
 Inside an agent turn the trace carries `turn_trigger` (`user`, `client_tool_result`,
 `queued_message`, or `coding_continuation`) with the matching `queued_message_id` or
-`continuation_command_id`, so a drained queue message or a resumed coding command is
-distinguishable from a person typing. Every tool the model calls, including `GetRecentActivity`,
+`continuation_task_ids`, so a drained queue message or a resumed background task is
+distinguishable from a person typing. One continuation can adopt several finished tasks at once,
+so `continuation_task_ids` is the comma-joined list of the task ids that turn consumed. Every tool the model calls, including `GetRecentActivity`,
 the todo tools, and the coding tools, is a `$ai_span` named after the tool with its input and
-output, emitted by the AI SDK telemetry hook. Work that happens between model steps is spanned
-explicitly: `compact_context` wraps the summarizer (its model call is the `context_compaction`
-generation nested under it), `steer_injected` fires only when pending steer messages were claimed
-into the next step, and `steer_segment` marks the assistant message split that follows. The trace
-context reaches those `prepareStep` and stream-transform call sites through the turn runtime
+output, emitted by the AI SDK telemetry hook. Each tool span also carries `tool_dynamic` (the SDK's
+own dynamic-tool flag), `tool_connector` (true for the Composio tool names), the bounded
+`tool_input`, and either `tool_output` or `tool_error_code`. Those four are scalars produced by
+`boundedToolState` (redaction, key blanking, 300-character strings, a 2 KB budget), so privacy mode
+keeps them even though it drops `$ai_input_state` and `$ai_output_state`. Work that happens between
+model steps is spanned explicitly: `compact_context` wraps the summarizer (its model call is the
+`context_compaction` generation nested under it), `execute_declaration` wraps the one-step outcome
+nudge that closes an execute run (its model call is the `agent_declaration` generation),
+`steer_injected` fires only when pending steer messages were claimed into the next step, and
+`steer_segment` marks the assistant message split that follows. The trace context reaches those
+`prepareStep` and stream-transform call sites through the turn runtime
 (`turnRuntime` in `runAgent.ts`) because they run outside the turn fiber.
 
 The cost policy is derived from the model provider, never chosen by the caller: Claude Code and
@@ -131,7 +138,8 @@ Capture runs wherever the PostHog credentials (`POSTHOG_API_TOKEN` and
 token decides the destination project and there is no separate enable flag. `AiObservabilityFromConfig`
 falls back to a no-op layer when those credentials are absent (the eval CLI without Infisical).
 `POSTHOG_AI_PRIVACY_MODE` removes `$ai_input`, `$ai_output_choices`, state and reasoning
-while keeping ids, tokens and cost, and `POSTHOG_AI_SOURCE` overrides the `source` tag. Fixture
+while keeping ids, tokens, cost and the bounded tool-span properties, and `POSTHOG_AI_SOURCE`
+overrides the `source` tag. Fixture
 models (`fixture:*`, provider `reintersect.fixture`) are never captured. Interrupted work is
 reported as `cancelled: true` with `$ai_is_error: false`, so PostHog's error rate only counts
 real failures. The dashboard forwards `posthog.get_session_id()` with each agent send, so the
@@ -271,6 +279,14 @@ Product events live in the `agent_memory_*` family:
 or `member_subscription`), and `subscription_fallback_reason` when the run wanted a subscription and
 could not use it. `model_id` on a subscription write is `<provider>:<modelId>`, which is also what
 `summaryModel` stores on the profile row.
+
+`agent_turn_failed` carries a closed `outcome`: `cancelled` for an interrupted turn, `failed` for
+any other job failure, `history_invalid` when the stored history could not be validated at all, and
+`provider_error` when the stream ended on a classified provider failure (the cause tag travels as
+`provider_cause`, `unclassified` when nothing classified it). A `provider_error` turn records no
+`agent_turn_completed`, so turn success rate now excludes the turns that only produced an error
+card. `agent_history_event_skipped` names each conversation event dropped from a model load
+(`event_kind`, `reason`, `load_purpose`); it carries no text and dedupes per event id.
 
 `agent_turn_completed` also carries `memory_injected_count`, `memory_searched_count`,
 `memory_remembered_count`, and `memory_reinforced_count`, so a turn's memory usage is readable

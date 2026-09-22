@@ -129,6 +129,15 @@ export const failOnProviderErrorParts = <PART extends { readonly type: string }>
       : Effect.succeed(part),
   );
 
+export type AgentStreamEnd =
+  | { readonly _tag: "completed" }
+  | { readonly _tag: "declined" }
+  | {
+      readonly _tag: "failed";
+      readonly attempt: number;
+      readonly providerCause: Option.Option<AIProviderCause>;
+    };
+
 export interface RunAgentStreamOptions {
   readonly writer: UIMessageStreamWriter<AgentUIMessage>;
   readonly provider: ModelProvider;
@@ -255,6 +264,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
           providerCause: Option.getOrUndefined(providerCause)?._tag,
         }),
       ),
+      Effect.as<AgentStreamEnd>({ _tag: "failed", attempt: attemptNumber, providerCause }),
     );
 
   const announcePriorRecovery = Option.match(Option.fromNullable(priorFailure), {
@@ -284,10 +294,16 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
     ),
   );
 
+  const announceCompletion = Effect.if(Ref.get(declined), {
+    onTrue: () => Effect.succeed<AgentStreamEnd>({ _tag: "declined" }),
+    onFalse: () => Effect.succeed<AgentStreamEnd>({ _tag: "completed" }),
+  });
+
   return yield* attempt.pipe(
     Effect.tapError((failure) => Effect.when(announceRetry(failure), () => failure.retryable)),
     Effect.retry({ schedule: RETRY_SCHEDULE, while: (failure) => failure.retryable }),
     Effect.zipRight(announceRecovery),
+    Effect.zipRight(announceCompletion),
     Effect.catchTag("AgentStreamAttemptFailure", announceFailure),
   );
 });

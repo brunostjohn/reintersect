@@ -5,7 +5,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { HttpClient, HttpClientResponse } from "@effect/platform";
 import { ConfigProvider, Effect, Redacted } from "effect";
-import { runCli, triggerRailwayDeploy, waitForRailwayDeployment } from "./railway-deploy.mjs";
+import {
+  runCli,
+  setRailwaySharedVariable,
+  triggerRailwayDeploy,
+  triggerRailwayRedeploy,
+  waitForRailwayDeployment,
+} from "./railway-deploy.mjs";
 
 const RELEASE_SHA = "a".repeat(40);
 const IMAGE = `ghcr.io/reintersect/server:sha-${RELEASE_SHA}`;
@@ -150,6 +156,148 @@ test("GraphQL failures redact the token", async () => {
   ]);
   await assert.rejects(
     runWithHttpClient(triggerRailwayDeploy(deployOptions()), httpClient),
+    (error) => {
+      assert.match(error.message, /\[redacted\]/u);
+      assert.doesNotMatch(error.message, new RegExp(TOKEN, "u"));
+      return true;
+    },
+  );
+});
+
+test("redeploy restarts the configured service without touching its image source", async () => {
+  const { calls, httpClient } = makeHttpClient([{ data: { serviceInstanceRedeploy: true } }]);
+  await runWithHttpClient(
+    triggerRailwayRedeploy({
+      environmentId: "environment-id",
+      projectToken: Redacted.make(TOKEN),
+      serviceId: "service-id",
+    }),
+    httpClient,
+  );
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].body.query, /serviceInstanceRedeploy/u);
+  assert.deepEqual(calls[0].body.variables, {
+    environmentId: "environment-id",
+    serviceId: "service-id",
+  });
+  assert.equal(calls[0].body.variables.input, undefined);
+
+  const unconfirmed = makeHttpClient([{ data: { serviceInstanceRedeploy: false } }]);
+  await assert.rejects(
+    runWithHttpClient(
+      triggerRailwayRedeploy({
+        environmentId: "environment-id",
+        projectToken: Redacted.make(TOKEN),
+        serviceId: "service-id",
+      }),
+      unconfirmed.httpClient,
+    ),
+    /did not confirm the redeploy/u,
+  );
+});
+
+test("the redeploy action needs no image reference and writes no workflow output", async () => {
+  const { calls, httpClient } = makeHttpClient([{ data: { serviceInstanceRedeploy: true } }]);
+  await runWithHttpClient(
+    runCli.pipe(
+      withEnv({
+        ENVIRONMENT_ID: "environment-id",
+        RAILWAY_ACTION: "redeploy",
+        RAILWAY_PROJECT_TOKEN: TOKEN,
+        SERVICE_ID: "service-id",
+      }),
+    ),
+    httpClient,
+  );
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body.variables, {
+    environmentId: "environment-id",
+    serviceId: "service-id",
+  });
+});
+
+test("the shared variable action resolves the project from the token and upserts it without a service", async () => {
+  const { calls, httpClient } = makeHttpClient([
+    { data: { projectToken: { environmentId: "environment-id", projectId: "project-id" } } },
+    { data: { variableCollectionUpsert: true } },
+  ]);
+  await runWithHttpClient(
+    runCli.pipe(
+      withEnv({
+        ENVIRONMENT_ID: "environment-id",
+        RAILWAY_ACTION: "set-shared-variable",
+        RAILWAY_PROJECT_TOKEN: TOKEN,
+        VARIABLE_NAME: "CODING_SANDBOX_IMAGE",
+        VARIABLE_VALUE: IMAGE,
+      }),
+    ),
+    httpClient,
+  );
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].body.query, /projectToken/u);
+  assert.match(calls[1].body.query, /variableCollectionUpsert/u);
+  assert.deepEqual(calls[1].body.variables.input, {
+    environmentId: "environment-id",
+    projectId: "project-id",
+    replace: false,
+    skipDeploys: true,
+    variables: { CODING_SANDBOX_IMAGE: IMAGE },
+  });
+  assert.equal("serviceId" in calls[1].body.variables.input, false);
+  assert.equal(calls[1].request.headers["project-access-token"], TOKEN);
+});
+
+test("a project token scoped to another environment never writes the shared variable", async () => {
+  const { calls, httpClient } = makeHttpClient([
+    { data: { projectToken: { environmentId: "other-environment", projectId: "project-id" } } },
+  ]);
+  await assert.rejects(
+    runWithHttpClient(
+      setRailwaySharedVariable({
+        environmentId: "environment-id",
+        name: "CODING_SANDBOX_IMAGE",
+        projectToken: Redacted.make(TOKEN),
+        value: IMAGE,
+      }),
+      httpClient,
+    ),
+    /different environment/u,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test("a shared variable name that is not an uppercase identifier is rejected before any request", async () => {
+  const { calls, httpClient } = makeHttpClient([]);
+  await assert.rejects(
+    runWithHttpClient(
+      setRailwaySharedVariable({
+        environmentId: "environment-id",
+        name: "coding sandbox image",
+        projectToken: Redacted.make(TOKEN),
+        value: IMAGE,
+      }),
+      httpClient,
+    ),
+    /uppercase Railway variable name/u,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("shared variable GraphQL failures redact the token", async () => {
+  const { httpClient } = makeHttpClient([
+    { data: { projectToken: { environmentId: "environment-id", projectId: "project-id" } } },
+    { errors: [{ message: `token ${TOKEN} may not write variables` }] },
+  ]);
+  await assert.rejects(
+    runWithHttpClient(
+      setRailwaySharedVariable({
+        environmentId: "environment-id",
+        name: "CODING_SANDBOX_IMAGE",
+        projectToken: Redacted.make(TOKEN),
+        value: IMAGE,
+      }),
+      httpClient,
+    ),
     (error) => {
       assert.match(error.message, /\[redacted\]/u);
       assert.doesNotMatch(error.message, new RegExp(TOKEN, "u"));

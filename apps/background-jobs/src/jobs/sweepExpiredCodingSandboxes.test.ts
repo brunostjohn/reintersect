@@ -1,9 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { VercelSandbox, VercelSandboxOperationFailedError } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { SweepExpiredCodingSandboxes } from "./sweepExpiredCodingSandboxes";
+
+const IMAGE = "registry.example.com/reintersect-sandbox:staging-b5add12cec56";
+const CONFIGURATION = ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", IMAGE]]));
 
 describe("SweepExpiredCodingSandboxes", () => {
   it.effect("tears down every due sandbox even when one teardown fails", () => {
@@ -37,6 +40,9 @@ describe("SweepExpiredCodingSandboxes", () => {
           findMany: () => Effect.succeed([]),
           updateMany: () => Effect.succeed({ count: 1 }),
         },
+        memberAgentConversationTask: {
+          updateMany: () => Effect.succeed({ count: 0 }),
+        },
       } as unknown as PrismaService),
       Layer.succeed(CodingSandboxRuntime, {
         stopSandbox: () => Effect.void,
@@ -62,18 +68,18 @@ describe("SweepExpiredCodingSandboxes", () => {
       yield* SweepExpiredCodingSandboxes.run({}, Option.none()).pipe(
         Effect.provide(layer),
         Effect.scoped,
+        Effect.withConfigProvider(CONFIGURATION),
       );
 
-      expect(selections[0]).toMatchObject({
-        where: {
-          state: { not: "Expired" },
-          OR: [
-            { expiresAt: { lt: expect.any(Date) } },
-            { conversation: { deletedAt: { not: null } } },
-          ],
-        },
-        take: 50,
+      expect(selections[0]?.where).toStrictEqual({
+        state: { not: "Expired" },
+        OR: [
+          { expiresAt: { lt: expect.any(Date) } },
+          { conversation: { deletedAt: { not: null } } },
+          { imageRef: { not: IMAGE }, state: { in: ["Stopped", "Stopping"] } },
+        ],
       });
+      expect(selections[0]).toMatchObject({ take: 50 });
       expect(sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-conversation-due" },

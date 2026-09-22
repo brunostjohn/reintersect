@@ -300,6 +300,15 @@ A file reserved before the conversation row existed still carries a null `agentC
 is absent from the result. That is the intended behavior: those files ride along with the first
 message, and that first send is what creates the conversation row, so nothing is stranded.
 
+`queries.ai.codingPreviews({ conversationId })` returns that conversation's
+`memberAgentConversationCodingPreview` rows with their `sandbox` relation, ordered by `port`
+ascending. Access is the sandbox's conversation, reached through an `exists` on `sandbox` that
+carries the same `accessibleAgentConversationById(ctx, conversationId)` scalar subquery the other
+conversation queries use, so the preview registry is visible to exactly the people who can read the
+conversation. The dashboard's `MdxPreview` card matches the `Preview` tag's URL against `hostname`
+and reads the row's `state` plus `sandbox.state` live, which is what lets a card that was written
+into an old message still say whether that app is answering now.
+
 ### Setup checklist
 
 `queries.posts.authoredByMe({ limit })` returns the caller's own board posts in circles they can

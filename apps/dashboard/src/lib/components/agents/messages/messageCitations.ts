@@ -9,7 +9,7 @@ export const getMessageCitations = (
   new Map(
     pipe(
       parts,
-      Array.filter((part) => part.type === "tool-COMPOSIO_MULTI_EXECUTE_TOOL"),
+      Array.filter((part) => part.type === "tool-ExecuteConnectorTools"),
       Array.flatMap(getWebSearchCitations),
       Array.map((source) => [source.url, source] as const),
     ),

@@ -2,12 +2,14 @@ export type { DefaultArgs, JsonValue } from "@prisma/client/runtime/client";
 export type { GlobalOmitConfig } from "../generatedClient/internal/prismaNamespace";
 export { PrismaClient } from "../generatedClient/client";
 export {
-  AgentCodingCommandContinuationState,
   AgentCodingCommandMode,
   AgentCodingCommandState,
   AgentCodingPreviewProtocol,
   AgentCodingPreviewState,
   AgentCodingSandboxState,
+  AgentTaskContinuationState,
+  AgentTaskKind,
+  AgentTaskState,
   ModelProvider,
   PostNotificationPreference,
   TeamNotificationMode,

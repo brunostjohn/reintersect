@@ -199,7 +199,7 @@ const getToolSearchTerminalActivity = (state: string): PartActivity | undefined 
   }
 };
 
-type SearchQueries = NonNullable<PartByType<"tool-COMPOSIO_SEARCH_TOOLS">["input"]>["queries"];
+type SearchQueries = NonNullable<PartByType<"tool-SearchConnectorTools">["input"]>["queries"];
 
 const getSearchSubject = (queries: SearchQueries) => {
   if (queries === undefined || queries.length === 0) return "tools";
@@ -211,7 +211,7 @@ const getSearchSubject = (queries: SearchQueries) => {
 };
 
 export const getSearchToolsActivity = (
-  part: PartByType<"tool-COMPOSIO_SEARCH_TOOLS">,
+  part: PartByType<"tool-SearchConnectorTools">,
 ): PartActivity => {
   const terminalActivity = getToolSearchTerminalActivity(part.state);
 
@@ -229,9 +229,7 @@ export const getSearchToolsActivity = (
   return { icon, label: settledLabel(`Searched for ${subject}`) };
 };
 
-export const getWorkbenchActivity = (
-  part: PartByType<"tool-COMPOSIO_REMOTE_WORKBENCH">,
-): PartActivity => {
+export const getWorkbenchActivity = (part: PartByType<"tool-ConnectorWorkbench">): PartActivity => {
   const icon = { type: "workbench" } as const;
 
   if (part.state === "output-error") return { icon: ALERT_ICON, label: "Workbench failed." };

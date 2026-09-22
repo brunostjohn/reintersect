@@ -3,11 +3,11 @@ import type { RepositoryOptions } from "./codingWorkspaceTypes";
 import { posix } from "node:path";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
+import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, Order, pipe, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";
-import { runtimeSandboxText, visibleRuntimeText } from "./codingWorkspaceHelpers";
 import { sandbox } from "./codingWorkspaceSandbox";
 import {
   CodingRepositoryAccessCache,
@@ -88,7 +88,7 @@ const openRepositoryForms = (rows: ReadonlyArray<MemberAgentConversationCodingRe
   Array.map(
     rows,
     (repo) =>
-      `${repo.githubRepositoryId} (${repo.owner}/${repo.name}, ${visibleRuntimeText(repo.localPath)})`,
+      `${repo.githubRepositoryId} (${repo.owner}/${repo.name}, ${redactSecrets(repo.localPath)})`,
   );
 
 interface ResolveWorkspacePathOptions {
@@ -101,7 +101,7 @@ export const resolveWorkspacePath = Effect.fn("codingWorkspace.resolveWorkspaceP
 ) {
   const rows = yield* openedRepositories(options.sandboxId);
 
-  const requested = runtimeSandboxText(options.requested.trim());
+  const requested = options.requested.trim();
   const base = rows.length === 1 ? rows[0].localPath : SANDBOX_WORKSPACE_DIR;
   const absolute = posix.resolve(base, requested === "" ? "." : requested);
   const containing = pipe(
@@ -192,7 +192,7 @@ const repositoryAtPath = Effect.fn("codingWorkspace.repositoryAtPath")(function*
     onNone: () =>
       repositoryNotOpen({
         sandboxId: options.sandboxId,
-        message: `No open repository contains the path "${visibleRuntimeText(options.selector)}".`,
+        message: `No open repository contains the path "${redactSecrets(options.selector)}".`,
       }),
     onSome: Effect.succeed,
   });
@@ -231,7 +231,7 @@ export const repository = Effect.fn("codingWorkspace.repository")(function* (
   const repo = yield* Option.match(Option.fromNullable(options.repositoryId), {
     onNone: () => onlyOpenRepository(row.id),
     onSome: (selector) =>
-      runtimeSandboxText(selector).startsWith("/")
+      selector.startsWith("/")
         ? repositoryAtPath({ sandboxId: row.id, selector })
         : repositoryById({ sandboxId: row.id, selector }),
   });

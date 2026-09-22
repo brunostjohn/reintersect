@@ -12,7 +12,7 @@ const text = (state: string) => part({ type: "text", text: "an answer", state })
 
 const workbenchCall = (state: string) =>
   part({
-    type: "tool-COMPOSIO_REMOTE_WORKBENCH",
+    type: "tool-ConnectorWorkbench",
     toolCallId: "workbench-1",
     state,
     input: { code_to_execute: "print(1)" },

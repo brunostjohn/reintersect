@@ -181,15 +181,24 @@ describe("chat coding command access", () => {
   it.effect("disables continuation before stopping and persists cancellation", () => {
     const stops: unknown[] = [];
     const updates: unknown[] = [];
+    const taskUpdates: unknown[] = [];
     const db = Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
       memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
       memberAgentConversationCodingCommand: {
         findFirst: () => Effect.succeed(command),
+        findUniqueOrThrow: () => Effect.succeed({ firstDiagnostic: null, task: null }),
         updateMany: (request: unknown) => {
           updates.push(request);
 
-          return Effect.succeed({ count: updates.length === 1 ? 0 : 1 });
+          return Effect.succeed({ count: 1 });
+        },
+      },
+      memberAgentConversationTask: {
+        updateMany: (request: unknown) => {
+          taskUpdates.push(request);
+
+          return Effect.succeed({ count: 1 });
         },
       },
       memberAgentConversationCodingCommandEnvironment: {
@@ -209,14 +218,19 @@ describe("chat coding command access", () => {
           expect(stops).toStrictEqual([
             { sandboxName: "sandbox-1", commandId: "runtime-command-1" },
           ]);
-          expect(updates).toHaveLength(2);
+          expect(taskUpdates).toStrictEqual([
+            {
+              where: {
+                commandId: "command-1",
+                continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
+              },
+              data: { continuationState: "Disabled" },
+            },
+          ]);
+          expect(updates).toHaveLength(1);
           expect(updates[0]).toMatchObject({
             where: { id: "command-1", state: { in: ["Queued", "Running", "Failed"] } },
-            data: { continuationState: "Disabled" },
-          });
-          expect(updates[1]).toMatchObject({
-            where: { id: "command-1", state: { in: ["Queued", "Running", "Failed"] } },
-            data: { state: "Cancelled", continuationState: "Disabled" },
+            data: { state: "Cancelled", nextWatchAt: null },
           });
         }),
       ),

@@ -3,6 +3,7 @@ import type { createClaudeCode } from "@ai-sdk/harness-claude-code";
 import type { createCodex } from "@ai-sdk/harness-codex";
 import type { Tool, Toolkit } from "@effect/ai";
 import type { ModelProvider } from "@reintersect/database";
+import type { ConnectorToolNames, ConnectorToolSlug } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { FlexibleSchema, InferSchema, InferUITools, ToolUIPart, UIMessage } from "ai";
 import type { clientTools } from "#ai/clientTools/index";
@@ -298,8 +299,7 @@ export interface ComposioRemoteWorkbenchData {
 
 export type ComposioRemoteWorkbenchOutput = ComposioToolOutput<ComposioRemoteWorkbenchData>;
 
-/** Literal UI-tool map used by AI SDK to discriminate `tool-COMPOSIO_*` message parts. */
-export type ComposioMetaUITools = {
+interface ConnectorMetaToolIO {
   COMPOSIO_SEARCH_TOOLS: {
     input: ComposioSearchToolsInput;
     output: ComposioSearchToolsOutput;
@@ -328,9 +328,14 @@ export type ComposioMetaUITools = {
     input: ComposioRemoteWorkbenchInput;
     output: ComposioRemoteWorkbenchOutput;
   };
+}
+
+/** Literal UI-tool map used by AI SDK to discriminate the connector meta-tool message parts. */
+export type ConnectorMetaUITools = {
+  [Slug in ConnectorToolSlug as ConnectorToolNames[Slug]]: ConnectorMetaToolIO[Slug];
 };
 
-export type ComposioMetaToolSlug = keyof ComposioMetaUITools;
+export type ConnectorMetaToolName = keyof ConnectorMetaUITools;
 
 type ReintersectToolkitTools = Toolkit.Tools<typeof ReintersectToolkit>;
 export type ReintersectToolName = keyof ReintersectToolkitTools;
@@ -382,7 +387,7 @@ export type CodexHarnessTools = InferUITools<ReturnType<typeof createCodex>["bui
 /** All harness UI tool maps: shared builtins plus each adapter's specifics. */
 export type HarnessTools = HarnessSharedTools & ClaudeCodeHarnessTools & CodexHarnessTools;
 
-export type AllTools = ComposioMetaUITools &
+export type AllTools = ConnectorMetaUITools &
   ReintersectUITools &
   AgentOnlyReintersectUITools &
   PrivateConversationUITools &
@@ -472,14 +477,9 @@ export { settleMessageTiming } from "#ai/settleMessageTiming";
 export { settleStreamingParts } from "#ai/settleStreamingParts";
 export { traceIdOf, withTraceId } from "#ai/traceMetadata";
 
-export type ComposioMetaToolPart = Extract<
+export type ConnectorMetaToolPart = Extract<
   AgentUIMessage["parts"][number],
-  { type: `tool-${ComposioMetaToolSlug}` }
->;
-
-export type ComposioMultiExecuteToolPart = Extract<
-  AgentUIMessage["parts"][number],
-  { type: `tool-COMPOSIO_MULTI_EXECUTE_TOOL` }
+  { type: `tool-${ConnectorMetaToolName}` }
 >;
 
 export type DeepPartial<T> = T extends FlexibleSchema

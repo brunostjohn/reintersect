@@ -115,9 +115,8 @@ describe("coding workspace attachment mount", () => {
           expect(credential?.content).not.toContain("read-secret");
           expect(JSON.stringify(calls)).not.toContain("read-secret");
           expect(JSON.stringify(calls)).not.toContain("SessionToken");
-          expect(
-            files.find(({ path }) => path.startsWith(`${ATTACHMENT_PROFILE_PATH}.`))?.content,
-          ).toContain(`credential_process = /bin/cat ${ATTACHMENT_CREDENTIAL_PATH}`);
+          expect(calls.filter(({ command }) => command === "mkdir")).toEqual([]);
+          expect(files.map(({ path }) => path)).toEqual([credential?.path]);
           expect(calls.find(({ command }) => command === "mv")?.args).toEqual([
             "-f",
             "--",
@@ -147,7 +146,7 @@ describe("coding workspace attachment mount", () => {
       expect(credentials).toHaveLength(2);
       expect(credentials[0]?.content).not.toBe(credentials[1]?.content);
       expect(credentials[0]?.path).not.toBe(credentials[1]?.path);
-      expect(calls.filter(({ command }) => command === "mv")).toHaveLength(4);
+      expect(calls.filter(({ command }) => command === "mv")).toHaveLength(2);
       expect(calls.filter(({ command }) => command === "mount-s3")).toHaveLength(1);
       expect(calls.filter(({ command }) => command === "umount")).toHaveLength(0);
     }).pipe(
@@ -183,7 +182,7 @@ describe("coding workspace attachment mount", () => {
         .pipe(Effect.flip);
 
       expect(error.message).toBe("Attachment storage credentials could not be refreshed.");
-      expect(deleted).toHaveLength(2);
+      expect(deleted).toHaveLength(1);
     }).pipe(
       Effect.provide(CodingWorkspaceAttachments.Default),
       Effect.withConfigProvider(provider("production", "dev")),
@@ -193,16 +192,18 @@ describe("coding workspace attachment mount", () => {
     const { sandbox, files } = sandboxRecorder();
     const failedSandbox = {
       ...sandbox,
-      executeCommand: () =>
-        Effect.suspend(() => {
-          const credential = files.find(({ path }) =>
-            path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
-          );
-          const temporary = JSON.parse(credential?.content ?? "{}");
-          return Effect.fail({
-            message: `${"x".repeat(5000)} read-secret ${temporary.SecretAccessKey} ${temporary.SessionToken}`,
-          });
-        }),
+      runCommand: (options: RecordedCommand) =>
+        options.command !== "mountpoint"
+          ? sandbox.runCommand(options)
+          : Effect.suspend(() => {
+              const credential = files.find(({ path }) =>
+                path.startsWith(`${ATTACHMENT_CREDENTIAL_PATH}.`),
+              );
+              const temporary = JSON.parse(credential?.content ?? "{}");
+              return Effect.fail({
+                message: `${"x".repeat(5000)} read-secret ${temporary.SecretAccessKey} ${temporary.SessionToken}`,
+              });
+            }),
     } as unknown as VercelSandboxInstance;
     return Effect.gen(function* () {
       const attachments = yield* CodingWorkspaceAttachments;

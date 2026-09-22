@@ -81,14 +81,16 @@ const run = <A, E>(effect: Effect.Effect<A, E, CodingEnvironmentVariables | Curr
   effect.pipe(Effect.provide(RuntimeLayer));
 
 describe("CodingEnvironmentVariables", () => {
-  it.effect("lets explicit tool-supplied values override configured ones per command", () =>
+  it.effect("redacts configured values and only secret-looking supplied ones", () =>
     run(
       Effect.gen(function* () {
         const service = yield* CodingEnvironmentVariables;
         const environment = yield* service.effective({
           SHARED_TOKEN: "model-value",
-          WORKSPACE_TOKEN: "model-workspace-value",
           TOOL_VALUE: "tool-value",
+          IN_PLAYWRIGHT: "1",
+          API_KEY: "short",
+          MY_COOKIE: "abcdefgh",
         });
 
         expect(environment).toStrictEqual({
@@ -96,20 +98,17 @@ describe("CodingEnvironmentVariables", () => {
           personalIncluded: true,
           sensitiveEnvironment: {
             SHARED_TOKEN: "model-value",
-            WORKSPACE_TOKEN: "model-workspace-value",
-            TOOL_VALUE: "tool-value",
+            WORKSPACE_TOKEN: "workspace-only-value",
+            MY_COOKIE: "abcdefgh",
           },
-          sensitiveValues: [
-            "personal-value",
-            "workspace-only-value",
-            "model-value",
-            "model-workspace-value",
-            "tool-value",
-          ],
+          sensitiveValues: ["model-value", "workspace-only-value", "abcdefgh"],
           values: {
             SHARED_TOKEN: "model-value",
-            WORKSPACE_TOKEN: "model-workspace-value",
+            WORKSPACE_TOKEN: "workspace-only-value",
             TOOL_VALUE: "tool-value",
+            IN_PLAYWRIGHT: "1",
+            API_KEY: "short",
+            MY_COOKIE: "abcdefgh",
           },
         });
       }),

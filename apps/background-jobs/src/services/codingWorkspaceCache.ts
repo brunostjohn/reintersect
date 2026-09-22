@@ -2,7 +2,6 @@ import type { WorkspaceCacheConfiguration } from "./codingWorkspaceConfiguration
 import { createHash } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Clock, Effect, Option, Ref } from "effect";
-import { CODING_CACHE_RUNTIME_SOURCE } from "./codingCacheRuntime";
 import { CodingCacheStorage } from "./codingCacheStorage";
 import { type CodingCacheTransferTarget, runCacheRuntime } from "./codingCacheTransfer";
 import {
@@ -215,11 +214,6 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
                     ),
                   ),
               );
-              yield* target.sandbox.writeFile({
-                path: `${directory}/runtime.py`,
-                content: CODING_CACHE_RUNTIME_SOURCE,
-                mode: 0o600,
-              });
               const context = { target, configuration, directory, deadline };
 
               if (operation === "restore") {

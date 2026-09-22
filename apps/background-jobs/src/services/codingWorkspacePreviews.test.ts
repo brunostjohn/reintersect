@@ -10,10 +10,11 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { ConfigProvider, Effect, Layer, Option, Ref, Schema } from "effect";
+import { ConfigProvider, Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { StartPreviewParameters } from "#ai/tools/coding/previewSchemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
 import { listPreviews, stopPreview } from "./codingPreviewRegistry";
 import { startPreview } from "./codingWorkspacePreviews";
@@ -21,19 +22,40 @@ import { CodingWorkspaceSetup } from "./codingWorkspaceSetup";
 import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 import { GithubCoding } from "./githubCoding";
 
+interface CapturedEvent {
+  readonly event: string;
+  readonly properties: Record<string, unknown>;
+}
+
 interface FixtureOptions {
   readonly commandSession?: string;
   readonly commandRepositoryId?: string | null;
   readonly commandAvailable?: boolean;
+  readonly commandPersonalEnvironment?: boolean;
+  readonly otherCommandPersonalEnvironment?: boolean;
   readonly sessionStartedAt?: number;
   readonly openRepositoryIds?: ReadonlyArray<string>;
+  readonly probeExitCodes?: Readonly<Record<number, number>>;
+  readonly listening?: string;
 }
+
+type PreviewRow = MemberAgentConversationCodingPreview;
+
+const definedFields = (data: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+
+const stateMatches = (state: unknown, row: PreviewRow) => {
+  if (state === undefined) return true;
+  if (typeof state === "string") return row.state === state;
+
+  return row.state !== (state as { readonly not: string }).not;
+};
 
 const fixture = (options: FixtureOptions = {}) =>
   Effect.gen(function* () {
-    const stored = yield* Ref.make<MemberAgentConversationCodingPreview | null>(null);
+    const rows = yield* Ref.make<ReadonlyMap<number, PreviewRow>>(new Map());
     const invocations = yield* Ref.make<ReadonlyArray<string>>([]);
-    const events = yield* Ref.make<ReadonlyArray<string>>([]);
+    const events = yield* Ref.make<ReadonlyArray<CapturedEvent>>([]);
     const sandboxUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
 
     const sandbox = {
@@ -55,22 +77,61 @@ const fixture = (options: FixtureOptions = {}) =>
     ];
     const openRepositoryIds = options.openRepositoryIds ?? [repo.id];
     const openRepositories = repositories.filter(({ id }) => openRepositoryIds.includes(id));
-    const runningCommand = {
+    const baseCommand = {
       sandboxId: sandbox.id,
       vercelSessionId: options.commandSession ?? "session",
       mode: "Background",
       state: "Running",
+      personalEnvironmentIncluded: options.commandPersonalEnvironment ?? false,
       sandbox,
     };
     const commands = [
       {
-        ...runningCommand,
+        ...baseCommand,
         id: "command",
         repositoryId:
           options.commandRepositoryId === undefined ? repo.id : options.commandRepositoryId,
       },
-      { ...runningCommand, id: "other-command", repositoryId: "other-repository-row" },
+      {
+        ...baseCommand,
+        id: "other-command",
+        repositoryId: "other-repository-row",
+        personalEnvironmentIncluded:
+          options.otherCommandPersonalEnvironment ?? baseCommand.personalEnvironmentIncluded,
+      },
     ];
+    const findCommand = (where: Record<string, unknown>) => {
+      if (where.id === undefined) {
+        const states = (where.state as { readonly in: ReadonlyArray<string> }).in;
+
+        return (
+          commands.find(
+            (row) =>
+              row.sandboxId === where.sandboxId &&
+              states.includes(row.state) &&
+              row.personalEnvironmentIncluded === where.personalEnvironmentIncluded,
+          ) ?? null
+        );
+      }
+
+      return options.commandAvailable === false
+        ? null
+        : (commands.find(({ id }) => id === where.id) ?? null);
+    };
+    const probeExits = yield* Ref.make<Readonly<Record<number, number>>>(
+      options.probeExitCodes ?? {},
+    );
+    const commandResult = (command: string, exits: Readonly<Record<number, number>>) => {
+      if (command.startsWith("ss -ltnH"))
+        return { exitCode: 0, stdout: options.listening ?? "", stderr: "", output: "" };
+      if (command.includes("--insecure")) {
+        const port = Number.parseInt(/127\.0\.0\.1:(\d+)/u.exec(command)?.[1] ?? "", 10);
+
+        return { exitCode: exits[port] ?? 0, stdout: "", stderr: "", output: "" };
+      }
+
+      return { exitCode: 0, stdout: "403", stderr: "", output: "403" };
+    };
     const wrapper = {
       runtimeSession: Effect.succeed({
         id: "session",
@@ -83,21 +144,29 @@ const fixture = (options: FixtureOptions = {}) =>
       writeFile: () => Effect.void,
       executeCommand: ({ command }: { command: string }) =>
         Ref.update(invocations, (calls) => [...calls, command]).pipe(
-          Effect.as({ exitCode: 0, stdout: "403", stderr: "", output: "403" }),
+          Effect.zipRight(Ref.get(probeExits)),
+          Effect.map((exits) => commandResult(command, exits)),
         ),
     } as unknown as VercelSandboxInstance;
     const leases = yield* Ref.make<ReadonlyMap<string, CodingSandboxLease>>(
       new Map([
         [
           "conversation",
-          { row: sandbox, wrapper, githubCredential: () => Effect.succeed(Option.none()) },
+          {
+            row: sandbox,
+            wrapper,
+            image: SANDBOX_IMAGE_MANIFEST,
+            githubCredential: () => Effect.succeed(Option.none()),
+          },
         ],
       ]),
     );
-    const withRepository = (preview: MemberAgentConversationCodingPreview) => ({
+    const withRepository = (preview: PreviewRow) => ({
       ...preview,
       repository: repositories.find(({ id }) => id === preview.repositoryId) ?? null,
     });
+    const byId = (current: ReadonlyMap<number, PreviewRow>, id: string) =>
+      [...current.values()].find((row) => row.id === id);
     const layer = Layer.mergeAll(
       Layer.setConfigProvider(
         ConfigProvider.fromMap(
@@ -127,59 +196,81 @@ const fixture = (options: FixtureOptions = {}) =>
             Effect.succeed(repositories.find(({ id }) => id === where.id)),
         },
         memberAgentConversationCodingCommand: {
-          findFirst: ({ where }: { where: { id: string } }) =>
-            Effect.succeed(
-              options.commandAvailable === false
-                ? null
-                : (commands.find(({ id }) => id === where.id) ?? null),
-            ),
+          findFirst: ({ where }: { where: Record<string, unknown> }) =>
+            Effect.succeed(findCommand(where)),
         },
         memberAgentConversationCodingPreview: {
-          upsert: ({ create }: { create: MemberAgentConversationCodingPreview }) =>
-            Ref.modify(stored, (existing) => {
-              const row = existing ?? {
+          upsert: ({
+            where,
+            create,
+          }: {
+            where: { sandboxId_port: { port: number } };
+            create: PreviewRow;
+          }) =>
+            Ref.modify(rows, (current) => {
+              const existing = current.get(where.sandboxId_port.port);
+
+              if (existing !== undefined) return [existing, current];
+
+              const row = {
                 ...create,
                 commandId: null,
-                name: null,
+                name: create.name ?? null,
                 runtimeSessionId: null,
-                createdAt: new Date(0),
-                updatedAt: new Date(0),
+                personalEnvironmentIncluded: create.personalEnvironmentIncluded,
+                createdAt: new Date(current.size),
+                updatedAt: new Date(current.size),
               };
-              return [withRepository(row), row];
+
+              return [row, new Map(current).set(row.port, row)];
             }),
           update: ({
             where,
             data,
           }: {
-            where: Pick<MemberAgentConversationCodingPreview, "id">;
-            data: Partial<MemberAgentConversationCodingPreview>;
+            where: Pick<PreviewRow, "id">;
+            data: Record<string, unknown>;
           }) =>
-            Ref.modify(stored, (existing) => {
-              const updated =
-                existing?.id === where.id
-                  ? {
-                      ...existing,
-                      ...data,
-                      updatedAt: new Date(existing.updatedAt.getTime() + 1),
-                    }
-                  : existing;
-              return [updated, updated];
+            Ref.modify(rows, (current) => {
+              const existing = byId(current, where.id);
+
+              if (existing === undefined) return [existing, current];
+
+              const updated = {
+                ...existing,
+                ...definedFields(data),
+                updatedAt: new Date(existing.updatedAt.getTime() + 1),
+              } as PreviewRow;
+
+              return [updated, new Map(current).set(updated.port, updated)];
             }),
-          updateMany: ({ data }: { data: Partial<MemberAgentConversationCodingPreview> }) =>
-            Ref.update(stored, (existing) =>
-              existing === null ? null : { ...existing, ...data },
-            ).pipe(Effect.as({ count: 1 })),
-          findUniqueOrThrow: () => Ref.get(stored),
+          updateMany: ({
+            where,
+            data,
+          }: {
+            where: { id: string; state?: unknown };
+            data: Record<string, unknown>;
+          }) =>
+            Ref.modify(rows, (current) => {
+              const existing = byId(current, where.id);
+
+              if (existing === undefined || !stateMatches(where.state, existing))
+                return [{ count: 0 }, current];
+
+              const updated = { ...existing, ...definedFields(data) } as PreviewRow;
+
+              return [{ count: 1 }, new Map(current).set(updated.port, updated)];
+            }),
           findFirst: ({ where }: { where: { id: string } }) =>
-            Ref.get(stored).pipe(
-              Effect.map((existing) =>
-                existing?.id === where.id ? withRepository(existing) : null,
-              ),
+            Ref.get(rows).pipe(
+              Effect.map((current) => {
+                const found = byId(current, where.id);
+
+                return found === undefined ? null : withRepository(found);
+              }),
             ),
           findMany: () =>
-            Ref.get(stored).pipe(
-              Effect.map((existing) => (existing === null ? [] : [withRepository(existing)])),
-            ),
+            Ref.get(rows).pipe(Effect.map((current) => [...current.values()].map(withRepository))),
         },
       } as unknown as PrismaService),
       Layer.succeed(CurrentUser, { orgId: "workspace", memberId: "member", userId: "user" }),
@@ -199,144 +290,265 @@ const fixture = (options: FixtureOptions = {}) =>
       } as unknown as GithubCoding),
       Layer.succeed(AnalyticsService, {
         forSubject: () => ({
-          capture: (event: string) => Ref.update(events, (values) => [...values, event]),
+          capture: (event: string, properties: Record<string, unknown>) =>
+            Ref.update(events, (values) => [...values, { event, properties }]),
         }),
       } as unknown as AnalyticsService),
     );
-    return { layer, stored, invocations, events, sandboxUpdates };
+
+    return { layer, rows, invocations, events, probeExits, sandboxUpdates };
   });
 
-const input = { port: 5173, protocol: "http" as const };
+const input = { ports: [{ port: 5173, protocol: "http" as const }] };
+
+const publishing = (options: Parameters<typeof startPreview>[0]) =>
+  Effect.gen(function* () {
+    const running = yield* Effect.fork(startPreview(options));
+
+    yield* Effect.repeatN(TestClock.adjust("1 second"), 24);
+
+    return yield* Fiber.join(running);
+  });
+
+const eventNames = (events: Ref.Ref<ReadonlyArray<CapturedEvent>>) =>
+  Ref.get(events).pipe(Effect.map((values) => values.map(({ event }) => event)));
 
 describe("coding preview tools", () => {
-  it.scoped("reserves, activates, lists, and stops a sandbox app without IDs", () =>
+  it.scoped("publishes, lists, and stops a sandbox app without any command", () =>
     Effect.gen(function* () {
-      const test = yield* fixture({ commandRepositoryId: null, openRepositoryIds: [] });
+      const test = yield* fixture({ openRepositoryIds: [] });
       yield* Effect.gen(function* () {
         const options = yield* Schema.decodeUnknown(Schema.Struct(StartPreviewParameters))({
-          port: 5173,
-          commandId: undefined,
+          ports: [{ port: 5173 }],
         });
-        expect(options).not.toHaveProperty("repositoryId");
         expect(options).not.toHaveProperty("commandId");
-        const reserved = yield* startPreview(options);
-        expect(reserved.repositoryId).toBeUndefined();
-        expect(reserved.url).toMatch(/^https:\/\/5173-sandbox-workspace-/u);
-        expect((yield* Ref.get(test.stored))?.repositoryId).toBeNull();
-        expect(yield* Ref.get(test.invocations)).toEqual([]);
-        const activation = yield* Schema.decodeUnknown(Schema.Struct(StartPreviewParameters))({
-          port: 5173,
-          commandId: "command",
+        const [published] = yield* startPreview(options);
+        expect(published?.status).toBe("active");
+        expect(published?.repositoryId).toBeUndefined();
+        expect(published?.commandId).toBeUndefined();
+        expect(published?.url).toMatch(/^https:\/\/5173-sandbox-workspace-/u);
+        expect((yield* listPreviews())[0]).toMatchObject({
+          status: "active",
+          url: published?.url,
         });
-        const active = yield* startPreview(activation);
-        expect(active.status).toBe("active");
-        expect(active.repositoryId).toBeUndefined();
-        expect(active.url).toBe(reserved.url);
-        expect((yield* listPreviews())[0]).toMatchObject({ status: "active", url: reserved.url });
-        const stopped = yield* stopPreview(active.previewId);
+        const stopped = yield* stopPreview(published?.previewId ?? "");
         expect(stopped.status).toBe("stopped");
-        expect(stopped.repositoryId).toBeUndefined();
-        expect(stopped.url).toBe(reserved.url);
+        expect(stopped.url).toBe(published?.url);
+        expect(yield* eventNames(test.events)).toEqual([
+          "agent_coding_preview_activated",
+          "agent_coding_preview_unpublished",
+        ]);
       }).pipe(Effect.provide(test.layer));
     }),
   );
 
-  it.scoped.each([false, true])(
-    "infers a command's repository and adopts an unbound reservation, stopped=%s, without changing its URL",
-    (stopped) =>
-      Effect.gen(function* () {
-        const test = yield* fixture({ openRepositoryIds: [] });
-        yield* Effect.gen(function* () {
-          const reserved = yield* startPreview(input);
-          if (stopped) yield* stopPreview(reserved.previewId);
-          const active = yield* startPreview({ ...input, commandId: "command" });
-          expect(active.repositoryId).toBe("github-repo");
-          expect(active.status).toBe("active");
-          expect(active.url).toBe(reserved.url);
-          expect((yield* Ref.get(test.stored))?.repositoryId).toBe("repository-row");
-          expect((yield* listPreviews())[0]?.repositoryId).toBe("github-repo");
-          expect(yield* startPreview(input).pipe(Effect.flip)).toMatchObject({
-            code: "PREVIEW_UNAVAILABLE",
-          });
-        }).pipe(Effect.provide(test.layer));
-      }),
+  it.scoped("labels a preview with the attributed command's repository and privacy", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ commandPersonalEnvironment: true, openRepositoryIds: [] });
+      yield* Effect.gen(function* () {
+        const [published] = yield* startPreview({ ...input, commandId: "command" });
+        expect(published).toMatchObject({
+          status: "active",
+          repositoryId: "github-repo",
+          commandId: "command",
+        });
+        expect(published?.url).toMatch(
+          /^https:\/\/5173-add-preview-feature-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
+        );
+        expect(JSON.stringify(published)).not.toContain("test-private-gateway-credential");
+        const stored = (yield* Ref.get(test.rows)).get(5173);
+        expect(stored).toMatchObject({
+          repositoryId: "repository-row",
+          commandId: "command",
+          personalEnvironmentIncluded: true,
+          runtimeSessionId: "session",
+        });
+        expect((yield* Ref.get(test.sandboxUpdates))[0]).toMatchObject({
+          previewIdleUntil: new Date(1_800_000),
+          previewMaxUntil: new Date(28_800_000),
+        });
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("marks an unattributed preview personal while such a command runs", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ commandPersonalEnvironment: true });
+      yield* Effect.gen(function* () {
+        yield* startPreview(input);
+
+        expect((yield* Ref.get(test.rows)).get(5173)).toMatchObject({
+          commandId: null,
+          personalEnvironmentIncluded: true,
+        });
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("keeps an unattributed preview shared when no command carries personal access", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      yield* Effect.gen(function* () {
+        yield* startPreview(input);
+
+        expect((yield* Ref.get(test.rows)).get(5173)).toMatchObject({
+          commandId: null,
+          personalEnvironmentIncluded: false,
+        });
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("trusts the attributed command's privacy over another personal command", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ otherCommandPersonalEnvironment: true });
+      yield* Effect.gen(function* () {
+        yield* startPreview({ ...input, commandId: "command" });
+
+        expect((yield* Ref.get(test.rows)).get(5173)).toMatchObject({
+          commandId: "command",
+          personalEnvironmentIncluded: false,
+        });
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("keeps the URL and command attribution when the same port is published again", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      yield* Effect.gen(function* () {
+        const [first] = yield* startPreview({ ...input, commandId: "command" });
+        const stopped = yield* stopPreview(first?.previewId ?? "");
+        expect(stopped.status).toBe("stopped");
+        const [republished] = yield* startPreview(input);
+
+        expect(republished?.url).toBe(first?.url);
+        expect(republished?.commandId).toBe("command");
+        expect(republished?.status).toBe("active");
+        expect((yield* Ref.get(test.rows)).get(5173)?.commandId).toBe("command");
+        expect(yield* eventNames(test.events)).toEqual([
+          "agent_coding_preview_activated",
+          "agent_coding_preview_unpublished",
+          "agent_coding_preview_activated",
+        ]);
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("records the published port on every preview outcome", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      yield* Effect.gen(function* () {
+        yield* startPreview(input);
+
+        expect((yield* Ref.get(test.events))[0]).toMatchObject({
+          event: "agent_coding_preview_activated",
+          properties: {
+            conversation_id: "conversation",
+            port: 5173,
+            protocol: "http",
+            repository_id: "repository-row",
+          },
+        });
+      }).pipe(Effect.provide(test.layer));
+    }),
   );
 
   it.scoped("prevents repository-owned preview takeover by another repository's command", () =>
     Effect.gen(function* () {
       const test = yield* fixture();
       yield* Effect.gen(function* () {
-        const active = yield* startPreview({ ...input, commandId: "command" });
+        const [active] = yield* startPreview({ ...input, commandId: "command" });
         const probes = yield* Ref.get(test.invocations);
         const error = yield* startPreview({ ...input, commandId: "other-command" }).pipe(
           Effect.flip,
         );
 
         expect(error).toMatchObject({ _tag: "CodingActionableError", code: "PREVIEW_UNAVAILABLE" });
-        expect((yield* Ref.get(test.stored))?.repositoryId).toBe("repository-row");
-        expect((yield* listPreviews())[0]?.url).toBe(active.url);
         expect(yield* Ref.get(test.invocations)).toEqual(probes);
+        expect((yield* Ref.get(test.rows)).get(5173)?.repositoryId).toBe("repository-row");
+        expect((yield* listPreviews())[0]?.url).toBe(active?.url);
       }).pipe(Effect.provide(test.layer));
     }),
   );
 
-  it.scoped.each([
-    {
-      openRepositoryIds: ["repository-row"],
-      reservedRepositoryId: "github-repo",
-      hostname:
-        /^https:\/\/5173-add-preview-feature-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
-    },
-    {
-      openRepositoryIds: [],
-      reservedRepositoryId: undefined,
-      hostname:
-        /^https:\/\/5173-sandbox-workspace-[a-z0-9]+\.test-stack\.reintersect\.local:1355$/u,
-    },
-  ])(
-    "labels a command-less reservation from the open repositories, activates after readiness, and reuses its URL after unpublishing %#",
-    ({ openRepositoryIds, reservedRepositoryId, hostname }) =>
-      Effect.gen(function* () {
-        const test = yield* fixture({ openRepositoryIds });
-        yield* Effect.gen(function* () {
-          const reserved = yield* startPreview(input);
-          expect(reserved.status).toBe("waiting_for_server");
-          expect(reserved.repositoryId).toBe(reservedRepositoryId);
-          expect(reserved.url).toMatch(hostname);
-          expect(yield* Ref.get(test.invocations)).toEqual([]);
-          const active = yield* startPreview({ ...input, commandId: "command" });
-          expect(active.status).toBe("active");
-          expect(active.url).toBe(reserved.url);
-          expect(JSON.stringify(active)).not.toContain("test-private-gateway-credential");
-          expect((yield* Ref.get(test.invocations))[0]).toContain("curl");
-          expect((yield* Ref.get(test.sandboxUpdates))[0]).toMatchObject({
-            previewIdleUntil: new Date(1_800_000),
-            previewMaxUntil: new Date(28_800_000),
-          });
-          const stopped = yield* stopPreview(active.previewId);
-          expect(stopped.status).toBe("stopped");
-          expect((yield* listPreviews())[0]?.url).toBe(reserved.url);
-          const restarted = yield* startPreview({ ...input, commandId: "command" });
-          expect(restarted.url).toBe(reserved.url);
-          expect(yield* Ref.get(test.events)).toEqual([
-            "agent_coding_preview_activated",
-            "agent_coding_preview_unpublished",
-            "agent_coding_preview_activated",
-          ]);
-        }).pipe(Effect.provide(test.layer));
-      }),
+  it.scoped("publishes several ports in one call and leases the sandbox once", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ probeExitCodes: { 3001: 7 } });
+      yield* Effect.gen(function* () {
+        const previews = yield* publishing({
+          ports: [
+            { port: 3000, protocol: "http" as const, name: "web" },
+            { port: 3001, protocol: "http" as const },
+          ],
+        });
+
+        expect(previews).toHaveLength(2);
+        expect(previews[0]).toMatchObject({ port: 3000, status: "active", name: "web" });
+        expect(previews[0]?.reason).toBeUndefined();
+        expect(previews[1]).toMatchObject({
+          port: 3001,
+          status: "waiting_for_server",
+          reason: "connection_refused",
+        });
+        expect(yield* eventNames(test.events)).toEqual(["agent_coding_preview_activated"]);
+        expect(yield* Ref.get(test.sandboxUpdates)).toHaveLength(1);
+      }).pipe(Effect.provide(test.layer));
+    }),
   );
 
-  it.scoped("rejects stale command generations before probing the listener", () =>
+  it.scoped("reports a protocol mismatch without retrying or activating", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ probeExitCodes: { 5173: 35 } });
+      yield* Effect.gen(function* () {
+        const [waiting] = yield* startPreview(input);
+
+        expect(waiting).toMatchObject({ status: "waiting_for_server", reason: "tls_failed" });
+        expect(yield* Ref.get(test.sandboxUpdates)).toEqual([]);
+        expect(yield* eventNames(test.events)).toEqual([]);
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("publishes every listening port when no ports are given", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({
+        listening: "LISTEN 0 511 127.0.0.1:4321 0.0.0.0:*\nLISTEN 0 511 [::]:3199 [::]:*\n",
+      });
+      yield* Effect.gen(function* () {
+        const previews = yield* startPreview({});
+
+        expect(previews).toHaveLength(1);
+        expect(previews[0]).toMatchObject({ port: 4321, protocol: "http", status: "active" });
+        expect((yield* Ref.get(test.invocations))[0]).toContain("ss -ltnH");
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("asks the agent to wait when nothing is listening", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ listening: "" });
+      const error = yield* startPreview({}).pipe(Effect.provide(test.layer), Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingActionableError",
+        code: "PREVIEW_UNAVAILABLE",
+        message: "No app is listening on a publishable port yet.",
+      });
+    }),
+  );
+
+  it.scoped("ignores a command from an earlier runtime session for attribution", () =>
     Effect.gen(function* () {
       const test = yield* fixture({ commandSession: "old-session" });
-      const error = yield* startPreview({ ...input, commandId: "command" }).pipe(
-        Effect.provide(test.layer),
-        Effect.flip,
-      );
-      expect(error).toMatchObject({ _tag: "CodingActionableError" });
-      expect(yield* Ref.get(test.invocations)).toEqual([]);
-      expect(yield* Ref.get(test.sandboxUpdates)).toEqual([]);
+      yield* Effect.gen(function* () {
+        const [published] = yield* startPreview({ ...input, commandId: "command" });
+
+        expect(published?.status).toBe("active");
+        expect(published?.commandId).toBeUndefined();
+        expect((yield* Ref.get(test.rows)).get(5173)?.commandId).toBeNull();
+        expect(yield* Ref.get(test.sandboxUpdates)).toHaveLength(1);
+      }).pipe(Effect.provide(test.layer));
     }),
   );
 
@@ -349,7 +561,7 @@ describe("coding preview tools", () => {
       );
       expect(error).toMatchObject({ _tag: "CodingActionableError" });
       expect(yield* Ref.get(test.sandboxUpdates)).toEqual([]);
-      expect((yield* Ref.get(test.stored))?.state).not.toBe("Active");
+      expect((yield* Ref.get(test.rows)).get(5173)?.state).not.toBe("Active");
     }),
   );
 
@@ -362,6 +574,25 @@ describe("coding preview tools", () => {
       );
       expect(error).toMatchObject({ _tag: "CodingCommandNotFoundError" });
       expect(yield* Ref.get(test.invocations)).toEqual([]);
+    }),
+  );
+
+  it.scoped("downgrades a listed preview that stopped answering without a new event", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      yield* Effect.gen(function* () {
+        expect((yield* startPreview(input))[0]?.status).toBe("active");
+        yield* Ref.set(test.probeExits, { 5173: 7 });
+
+        const listed = yield* listPreviews();
+
+        expect(listed[0]).toMatchObject({
+          status: "waiting_for_server",
+          reason: "connection_refused",
+        });
+        expect((yield* Ref.get(test.rows)).get(5173)?.state).toBe("WaitingForServer");
+        expect(yield* eventNames(test.events)).toEqual(["agent_coding_preview_activated"]);
+      }).pipe(Effect.provide(test.layer));
     }),
   );
 });

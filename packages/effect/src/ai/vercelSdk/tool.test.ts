@@ -62,6 +62,54 @@ describe("tool inputSchema conversion", () => {
       expect(result.error).toBeInstanceOf(TypeValidationError);
     }
   });
+
+  it("drops blank optional parameters before validation", async () => {
+    const t = makeTool(
+      Schema.Struct({
+        required: Schema.String,
+        optional: Schema.optional(Schema.String),
+        count: Schema.optional(Schema.Int),
+      }),
+    );
+
+    const result = await asSchema(t.inputSchema).validate?.({
+      required: "",
+      optional: " \t",
+      count: null,
+    });
+
+    expect(result?.success).toBe(true);
+    expect(result?.success === true ? Object.keys(result.value).sort() : []).toStrictEqual([
+      "required",
+    ]);
+    expect(result).toStrictEqual({ success: true, value: { required: "" } });
+  });
+
+  it("keeps an optional parameter the model actually filled in", async () => {
+    const t = makeTool(
+      Schema.Struct({
+        required: Schema.String,
+        optional: Schema.optional(Schema.String),
+      }),
+    );
+
+    const result = await asSchema(t.inputSchema).validate?.({ required: "a", optional: "x" });
+
+    expect(result).toStrictEqual({ success: true, value: { required: "a", optional: "x" } });
+  });
+
+  it("still hands a blank required parameter to the schema", async () => {
+    const t = makeTool(
+      Schema.Struct({
+        required: Schema.String.pipe(Schema.nonEmptyString()),
+        optional: Schema.optional(Schema.String),
+      }),
+    );
+
+    const result = await asSchema(t.inputSchema).validate?.({ required: "", optional: "" });
+
+    expect(result?.success).toBe(false);
+  });
 });
 
 describe("tool execute", () => {

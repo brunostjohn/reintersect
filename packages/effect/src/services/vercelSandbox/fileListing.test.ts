@@ -1,7 +1,19 @@
 import type { VercelSandboxCommandResult } from "./types";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { decodeFileListing, fileListingCommand } from "./fileListing";
+import { decodeFileListing, fileListingCommand, LIST_FILES_SCRIPT_PATH } from "./fileListing";
+
+const BAKED_SCRIPT = fileURLToPath(
+  new URL("../../../../../sandbox/runtime/list-files.sh", import.meta.url),
+);
+
+const runBakedScript = (args: ReadonlyArray<string>) =>
+  spawnSync("/bin/bash", [BAKED_SCRIPT, ...args.slice(1)], { encoding: "utf8" });
 
 const FIXTURE =
   "d\t755\t4096\tsrc\0f\t644\t120\tsrc/index.ts\0l\t777\t9\tsrc/link\0f\t644\t3\tREAD ME.md\0d\t755\t4096\tnode_modules\0";
@@ -18,7 +30,7 @@ const decode = (result: VercelSandboxCommandResult) =>
   decodeFileListing({ directory: "/workspace/repo", resourceId: "sandbox", result });
 
 describe("fileListingCommand", () => {
-  it("runs one bash script with positional directory, depth, limit, and counted globs", () => {
+  it("runs the baked script with positional directory, depth, limit, and counted globs", () => {
     const { args, command } = fileListingCommand({
       depth: 3,
       path: "/workspace/repo",
@@ -29,11 +41,8 @@ describe("fileListingCommand", () => {
     });
 
     expect(command).toBe("/bin/bash");
-    expect(args[0]).toBe("-c");
-    expect(args[1]).toContain("find -H");
-    expect(args[1]).toContain('head -z -n "$limit"');
-    expect(args.slice(2)).toEqual([
-      "vercel-sandbox-list-files",
+    expect(args).toEqual([
+      LIST_FILES_SCRIPT_PATH,
       "/workspace/repo",
       "3",
       "501",
@@ -52,8 +61,8 @@ describe("fileListingCommand", () => {
   it("defaults to one level with nothing pruned, included, or excluded", () => {
     const { args } = fileListingCommand({ path: "/workspace/repo" });
 
-    expect(args.slice(2)).toEqual([
-      "vercel-sandbox-list-files",
+    expect(args).toEqual([
+      LIST_FILES_SCRIPT_PATH,
       "/workspace/repo",
       "1",
       "100001",
@@ -67,15 +76,63 @@ describe("fileListingCommand", () => {
   it("clamps a zero depth to one level", () => {
     const { args } = fileListingCommand({ depth: 0, path: "/workspace/repo" });
 
-    expect(args[4]).toBe("1");
+    expect(args[2]).toBe("1");
   });
 
   it("can apply Git ignore rules before descending or including paths", () => {
     const { args } = fileListingCommand({ path: "/workspace/repo", respectGitIgnore: true });
 
-    expect(args[6]).toBe("true");
-    expect(args[1]).toContain('git -C "$directory" check-ignore --quiet');
-    expect(args[1]).toContain(`"\${ignored[@]}" ")" -prune -o`);
+    expect(args[4]).toBe("true");
+  });
+
+  it.effect.runIf(process.platform === "linux")(
+    "reports pruned directories without descending them through the baked script",
+    () =>
+      Effect.gen(function* () {
+        const directory = mkdtempSync(join(tmpdir(), "vercel-sandbox-listing-"));
+
+        try {
+          mkdirSync(join(directory, "src"));
+          mkdirSync(join(directory, "node_modules"));
+          writeFileSync(join(directory, "src", "index.ts"), "export const answer = 42;\n");
+          writeFileSync(join(directory, "node_modules", "ignored.js"), "\n");
+          const { args } = fileListingCommand({
+            depth: 2,
+            path: directory,
+            prune: ["node_modules"],
+          });
+          const listed = runBakedScript(args);
+          const { entries, truncated } = yield* decodeFileListing({
+            directory,
+            resourceId: "sandbox",
+            result: commandResult(listed.status ?? 1, listed.stdout),
+          });
+
+          expect(truncated).toBe(false);
+          expect(entries.map((entry) => entry.path)).toEqual([
+            join(directory, "node_modules"),
+            join(directory, "src"),
+            join(directory, "src/index.ts"),
+          ]);
+        } finally {
+          rmSync(directory, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.runIf(process.platform === "linux")("keeps the baked script's listing exit codes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "vercel-sandbox-listing-"));
+
+    try {
+      writeFileSync(join(directory, "file.txt"), "\n");
+      const missing = fileListingCommand({ path: join(directory, "absent") });
+      const notDirectory = fileListingCommand({ path: join(directory, "file.txt") });
+
+      expect(runBakedScript(missing.args).status).toBe(2);
+      expect(runBakedScript(notDirectory.args).status).toBe(3);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

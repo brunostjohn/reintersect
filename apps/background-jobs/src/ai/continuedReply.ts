@@ -41,9 +41,13 @@ export const settleContinuedTail = (
   pipe(
     Array.last(messages),
     Option.filter((message) => message.role === "assistant"),
+    Option.map(settleContinuedReply),
     Option.match({
       onNone: () => messages,
       onSome: (trailing) =>
-        Array.append(Array.dropRight(messages, 1), settleContinuedReply(trailing)),
+        Array.match(trailing.parts, {
+          onEmpty: () => Array.dropRight(messages, 1),
+          onNonEmpty: () => Array.append(Array.dropRight(messages, 1), trailing),
+        }),
     }),
   );

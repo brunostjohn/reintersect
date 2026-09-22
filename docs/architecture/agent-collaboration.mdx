@@ -230,8 +230,11 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   hours it interrupts the stream, breaks the mutex through the mutex handle's `forceRelease` (a
   Lua `break` transition that clears the lock whatever its owner and announces an ordinary release
   so waiters wake), clears the conversation into the same failed state, and then releases the
-  conversation's claimed queue rows and coding continuations, deletes orphaned pending compaction
-  events, and schedules the sandbox stop. Each cleanup step is logged and ignored on its own so one
+  conversation's claimed queue rows and its claimed task continuations (every
+  `MemberAgentConversationTask` the dead run held in `Claimed` goes back to `Pending`, whether it
+  wrapped a command or a repository setup, so the next continuation adopts it), deletes orphaned
+  pending compaction events, schedules the sandbox stop, and reschedules that conversation's
+  continuations. Each cleanup step is logged and ignored on its own so one
   failure cannot strand the rest.
 - A cancelled or failed turn stamps `queuePausedAt` on the conversation and the drain refuses to
   run while it is set; the next successful turn clears it. "Send now" on a queued row steers it

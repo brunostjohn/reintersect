@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions } from "#ai/compaction/index";
+import { reclaimStaleAgentTaskContinuations } from "#exports/services/agentTaskContinuations";
 import { createJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
@@ -64,18 +65,12 @@ const releaseQueuedMessageClaims = Effect.fn("jobs.forceRelease.releaseQueueClai
 
 const releaseContinuationClaims = Effect.fn("jobs.forceRelease.releaseContinuationClaims")(
   function* (conversationId: string) {
-    const db = yield* PrismaService;
+    const now = yield* Clock.currentTimeMillis;
 
-    const released = yield* db.memberAgentConversationCodingCommand.updateMany({
-      where: { sandbox: { conversationId }, continuationState: "Claimed" },
-      data: {
-        continuationState: "Pending",
-        continuationClaimId: null,
-        continuationClaimedAt: null,
-      },
+    return yield* reclaimStaleAgentTaskContinuations({
+      conversationId,
+      before: new Date(now),
     });
-
-    return released.count;
   },
 );
 
@@ -111,6 +106,10 @@ const releaseClearedGeneration = Effect.fn("jobs.forceRelease.releaseCleared")(f
   yield* attemptCleanup(codingRuntimeScheduling.scheduleSandboxStop(conversationId), {
     conversationId,
     message: "Failed to schedule the coding sandbox stop of a stuck generation",
+  });
+  yield* attemptCleanup(codingRuntimeScheduling.scheduleContinuations(conversationId), {
+    conversationId,
+    message: "Failed to schedule the task continuations of a stuck generation",
   });
 
   yield* Effect.logInfo("Force released a stuck generation").pipe(

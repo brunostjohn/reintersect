@@ -158,6 +158,19 @@ retained; queries, issue identifiers, URLs, titles, descriptions, credentials, a
 not included. Analytics delivery failure cannot change the original request result. Browser-cache
 hits do not emit another backend request event.
 
+### Connector tool names
+
+`src/schema/connectorTools.ts` is the one place the Composio meta-tool slugs are translated into the
+names the model and the dashboard see. `CONNECTOR_TOOL_NAMES` maps `COMPOSIO_SEARCH_TOOLS` to
+`SearchConnectorTools`, `COMPOSIO_MULTI_EXECUTE_TOOL` to `ExecuteConnectorTools`,
+`COMPOSIO_GET_TOOL_SCHEMAS` to `GetConnectorToolSchemas`, `COMPOSIO_REMOTE_WORKBENCH` to
+`ConnectorWorkbench`, `COMPOSIO_REMOTE_BASH_TOOL` to `ConnectorWorkbenchShell`,
+`COMPOSIO_MANAGE_CONNECTIONS` to `ManageConnections`, and `COMPOSIO_WAIT_FOR_CONNECTIONS` to
+`WaitForConnections`. `publicConnectorToolName(slug)` renames a known meta tool and passes an
+unknown value through unchanged, so an ordinary app tool slug such as `LINEAR_LIST_ISSUES` is
+untouched. The vendor's name must not reach the model, so add a rename here rather than
+special-casing a call site.
+
 ### Linear webhook payloads
 
 `schema/linear` is the one namespaced export in that barrel (`export * as Linear from "./linear"`),
@@ -238,6 +251,13 @@ coding settings routes and the worker, where `GithubCoding.listRepositoriesCache
 `MemoryRepositoryAccess` capability that decides which repository scopes agent memory may read and
 write. Verifying a repository on the memory path must not cost a GitHub round trip per turn.
 
+`GithubCoding` owns both services itself: it yields `KeyValueStore` and `RedisClientService` at
+construction and provides them to every cache call, so the worker and the backend wire
+`RedisKeyValueStoreLayer` and `RedisClientService` into its layer. Every fresh
+`GithubCoding.listRepositories(orgId)` writes the cache, not only the cached variant, and
+`GithubCoding.cachedRepositories(orgId)` reads it without ever failing, which is what lets the
+coding `ListRepositories` tool serve a ten-minute-old list when GitHub is unreachable.
+
 ### Meilisearch multi-search
 
 `MeilisearchService` exposes `multiSearch(params)` beside the per-index effects and the existing
@@ -250,13 +270,24 @@ a `meilisearch.multiSearch` span, and returns the per-query result arrays untouc
 
 `VercelSandbox` is the Effect-native adapter around `@vercel/sandbox`. It requires
 `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_SANDBOX_PROJECT_ID`, creates persistent named
-sandboxes in `iad1` with 8 vCPUs, and retains only the newest snapshot for 30 days. Callers acquire
+sandboxes in `iad1` with 8 vCPUs, and retains only the newest snapshot for 30 days.
+`VercelSandboxCreateOptions.image` is required: the union with a `runtime` variant and the
+`vercel/sandbox/universal:latest` default are gone, so every caller names the prebaked image it
+wants (see [Sandbox image](/operations/sandbox-image)). `VercelSandboxInstance` carries `created`,
+set from the SDK's `getOrCreate` `onCreate` callback, so a caller can tell a fresh VM from a
+resumed one; `getSandbox` always reports `created: false`. `getWorkDir` was removed: the working
+directory is the image's, and path resolution belongs to the caller. Callers acquire
 scoped `VercelSandboxInstance` wrappers; Effect interruption reaches supported SDK abort signals,
 foreground detached commands stop with their scope, and commands transferred to background
 ownership survive the originating turn scope. `listFiles` runs a single `find` command per call
 instead of one SDK filesystem request per entry; directory names passed as `prune` are reported
 but not descended, `include` and `exclude` are `find -path` globs relative to the listed directory,
-and `limit` caps the records and reports `truncated`.
+and `limit` caps the records and reports `truncated`. The `find` pipeline itself is
+`/opt/reintersect/runtime/list-files.sh`, baked into the sandbox image rather than sent as a
+`bash -c` script on every call; `fileListingCommand` only assembles its positional arguments
+(directory, depth, limit, `respectGitIgnore`, then each glob list preceded by its count), and
+`decodeFileListing` maps the script's exit codes 2, 3 and 4 onto the not-found, not-a-directory and
+permission-denied errors.
 
 Preview callers use `getSandboxWithoutResume(name)` for inspection or renewal so browser traffic
 cannot resurrect a stopped VM. Renewal calls `Session.extendTimeout` directly: the SDK's
@@ -478,6 +509,16 @@ tool results as `tool` messages. Capture runs wherever the PostHog credentials a
 `AiObservabilityFromConfig` (credential-presence gated) serve CLIs that must not require PostHog
 credentials.
 
+`toolState.ts` owns the one shape that privacy mode keeps: `boundedToolState(value, budgetBytes)`
+runs `redactDeep`, then the key-based `sanitizeTelemetryValue` (which blanks `content`, `body`,
+`input`, `output`, `document`, `payload`, `prompt`, `url`, `email` and secret-shaped keys), then
+`redactSecrets` plus a `TOOL_TEXT_LIMIT` (300 character) cut on every remaining string, and finally
+serializes into `TOOL_INPUT_BUDGET_BYTES` / `TOOL_OUTPUT_BUDGET_BYTES` (2 KB each). The tool span in
+`posthogTelemetry/events.ts` records the result as the scalar `tool_input` and either `tool_output`
+or `tool_error_code`, so a file body or a token never reaches PostHog while the shape of the call
+stays readable. `tool_dynamic` keeps its SDK meaning and `tool_connector` names the calls that go
+through `CONNECTOR_TOOL_NAMES`, supplied by `isConnectorTool` on `PostHogTelemetryOptions`.
+
 Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
 
 ### Model provider credentials
@@ -560,7 +601,11 @@ Standard Schema (`~standard.jsonSchema`), which effect's `Schema.standardSchemaV
 implement, so `JSONSchema.make` produces the document and validation still runs through the
 standard-schema wrapper. An empty struct maps to an explicit empty object schema because `{}` has
 no object JSON Schema representation and providers require tool parameter schemas of type
-`"object"`. `tool` runs each executor on the app runtime and rejects with `Cause.squash` of the
+`"object"`. `toAiSchema(schema, true)` additionally strips top-level
+optional keys whose value arrives blank (`null`, empty, or whitespace only) before validation.
+`src/ai/vercelSdk/tool.ts` passes it for tool `inputSchema` only, because a provider that requires
+every property fills the optional ones and an empty string would otherwise fail a constrained
+schema; context and output schemas keep the exact input. `tool` runs each executor on the app runtime and rejects with `Cause.squash` of the
 fiber's cause rather than the `FiberFailure`: the AI SDK renders a rejected tool with
 `error.toString()`, and a `FiberFailure` prints its pretty cause with stack frames, so the model
 would otherwise read a stack trace instead of the encoded `{ error }` JSON that `src/ai/tools`
@@ -709,7 +754,7 @@ own view, which is what the model actually acts on. Each agent run holds TWO ses
 personal session (`memberId`) and the workspace session (`workspace-{orgId}`), reached as
 `AgentComposioSessions`, provided through `transformToolEffect` in `runAgent`. The personal session's
 meta tools are wrapped by `apps/background-jobs/src/ai/dualComposio`: search results gain a per-toolkit
-`auth_type` (`"user" | "workspace" | "both"`), and `COMPOSIO_MULTI_EXECUTE_TOOL` items accept an
+`auth_type` (`"user" | "workspace" | "both"`), and `ExecuteConnectorTools` items accept an
 `auth` field that routes the whole call to one session. A call whose toolkit is connected at both
 scopes without an explicit `auth`, or one that mixes scopes, is rejected with instructions rather
 than merged, because the per-item response shapes are not merge-safe across two backends.
@@ -962,6 +1007,17 @@ already contains: an unknown or forbidden entity fails to resolve instead of rea
 a subpath entrypoint because it must stay importable without the server-capable `utils` barrel.
 `@reintersect/decisions` and `@reintersect/agent-memory` both build on it; Decisions re-exports it
 from its transport module for its own callers.
+
+`src/utils/redactSecrets.ts` is the shared output scrubber behind sandbox command output and agent
+memory extraction. `redactExactValues(value, sensitiveValues)` replaces known configured values;
+its internal floor `EXACT_VALUE_MIN_LENGTH` (4) is the length below which a value is left alone,
+because a two- or three-character secret would blank out ordinary text. `redactSecrets(value, sensitiveValues)` adds
+the shape pass: `SECRET_KEY_NAME`
+(`/SECRET|TOKEN|PASSWORD|PASSWD|KEY|CREDENTIAL|AUTH|COOKIE/i`) decides whether an assignment's name
+looks secret, so `DOCKER_HOST=unix:///var/run/docker.sock` survives while `GH_TOKEN=…` does not.
+One exemption: a matched value that is a shell reference (`$VAR`, `"$VAR"`, or `'$VAR'`) is kept
+verbatim, because the reference is the useful part and it carries no secret. Both helpers are
+exported from `@reintersect/effect/utils`.
 
 `src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
 

@@ -23,7 +23,6 @@ const MEMORY_EVIDENCE_TOOL_NAMES = new Set([
   "StartCommand",
   "SubmitDraftPullRequest",
   "SubmitWorkspaceConfigurationPullRequest",
-  "WaitCommand",
 ]);
 
 const EVIDENCE_STATES = new Set(["output-available", "output-error"]);

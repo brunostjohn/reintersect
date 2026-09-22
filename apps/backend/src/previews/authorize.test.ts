@@ -36,7 +36,8 @@ const preview = {
   protocol: "http",
   state: "Active",
   commandId: "command-1",
-  command: { personalEnvironmentIncluded: false, state: "Running" },
+  runtimeSessionId: "runtime-1",
+  personalEnvironmentIncluded: false,
   sandbox: {
     id: "sandbox-1",
     state: "Running",
@@ -227,9 +228,9 @@ describe("preview authorization", () => {
     );
   });
 
-  it.effect("requires current privacy when a preview command included personal environment", () => {
+  it.effect("requires current privacy when a preview included personal environment", () => {
     const fixture = fixtures({
-      record: { ...preview, command: { personalEnvironmentIncluded: true, state: "Running" } },
+      record: { ...preview, personalEnvironmentIncluded: true },
       access: false,
     });
 
@@ -260,14 +261,33 @@ describe("preview authorization", () => {
     );
   });
 
+  it.effect("keeps routing after the owning command exits", () => {
+    const fixture = fixtures({ record: { ...preview, commandId: null } });
+
+    return authorizePreview(
+      { hostname: HOSTNAME, origin: null, purpose: "request" },
+      Headers.empty,
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          expect(result).toMatchObject({
+            status: "authorized",
+            target: { secret: "sandbox-test-secret", port: 3000 },
+          });
+        }),
+      ),
+      Effect.provide(fixture.layer),
+    );
+  });
+
   it.effect(
-    "conceals credentials after stop, expiry, command exit or a missing gateway secret",
+    "conceals credentials after stop, expiry, a replaced runtime session or a missing gateway secret",
     () =>
       Effect.forEach(
         [
           { ...preview, state: "Stopped" },
-          { ...preview, command: null },
-          { ...preview, command: { state: "Completed", personalEnvironmentIncluded: false } },
+          { ...preview, runtimeSessionId: null },
+          { ...preview, runtimeSessionId: "runtime-0" },
           { ...preview, sandbox: { ...preview.sandbox, previewMaxUntil: new Date(0) } },
           { ...preview, sandbox: { ...preview.sandbox, previewIdleUntil: new Date(0) } },
           { ...preview, sandbox: { ...preview.sandbox, secret: null } },

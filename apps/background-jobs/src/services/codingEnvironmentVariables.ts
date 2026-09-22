@@ -1,7 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, CurrentUser } from "@reintersect/effect/services";
-import { Array, Effect, Option, Redacted, Schema } from "effect";
+import { SECRET_KEY_NAME } from "@reintersect/effect/utils";
+import { Array, Effect, Option, Record, Redacted, Schema } from "effect";
 import { conversationPrivacySelect, isPrivateConversation } from "#services/conversationPrivacy";
+
+const SUPPLIED_SECRET_MIN_LENGTH = 8;
 
 export class CodingEnvironmentVariableUnavailableError extends Schema.TaggedError<CodingEnvironmentVariableUnavailableError>()(
   "CodingEnvironmentVariableUnavailableError",
@@ -119,12 +122,18 @@ export class CodingEnvironmentVariables extends Effect.Service<CodingEnvironment
         );
         const configured = { ...workspace, ...personalEnvironment };
         const values = { ...configured, ...supplied };
+        const sensitiveEnvironment = Record.filter(
+          values,
+          (value, key) =>
+            !Record.has(supplied, key) ||
+            (SECRET_KEY_NAME.test(key) && value.length >= SUPPLIED_SECRET_MIN_LENGTH),
+        );
 
         return {
           names: Object.keys(configured).sort(),
           personalIncluded: Object.keys(personalEnvironment).length > 0,
-          sensitiveEnvironment: values,
-          sensitiveValues: [...new Set([...Object.values(configured), ...Object.values(supplied)])],
+          sensitiveEnvironment,
+          sensitiveValues: Array.dedupe(Object.values(sensitiveEnvironment)),
           values,
         };
       });

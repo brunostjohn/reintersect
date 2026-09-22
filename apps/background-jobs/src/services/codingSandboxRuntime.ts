@@ -98,6 +98,7 @@ export const CodingSandboxRuntimeLive = Layer.effect(
         vercel.getSandboxWithoutResume(sandboxName).pipe(
           Effect.flatMap((sandbox) => sandbox.getCommand(commandId)),
           Effect.flatMap((command) => command.stop),
+          Effect.catchTag("VercelSandboxCommandNotFoundError", () => Effect.void),
           runtimeFailure("stopCommand", sandboxName),
           Effect.scoped,
         ),

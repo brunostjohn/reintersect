@@ -11,6 +11,7 @@ import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { DevToolsTelemetry } from "@ai-sdk/devtools";
 import { makePostHogTelemetry } from "@reintersect/effect/ai";
+import { isConnectorToolName } from "@reintersect/effect/schema";
 import { Effect, Option, pipe } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { getUserContent } from "#exports/ai/index";
@@ -31,6 +32,7 @@ export const agentTelemetryIntegrations = Effect.fn("ai.agentTelemetryIntegratio
 ) {
   const posthog = yield* makePostHogTelemetry({
     ...options,
+    isConnectorTool: isConnectorToolName,
     properties: { feature: AGENT_FEATURE, ...options.properties },
   });
 
@@ -50,16 +52,16 @@ export type AgentTurnTrigger =
 export interface AgentTurnTriggerSource {
   readonly clientToolResult?: unknown;
   readonly queuedMessageId?: string | undefined;
-  readonly continuationCommandId?: string | undefined;
+  readonly continuationTaskIds?: ReadonlyArray<string> | undefined;
 }
 
 export const agentTurnTrigger = ({
   clientToolResult,
   queuedMessageId,
-  continuationCommandId,
+  continuationTaskIds,
 }: AgentTurnTriggerSource): AgentTurnTrigger =>
   pipe(
-    Option.fromNullable(continuationCommandId),
+    Option.fromNullable(continuationTaskIds),
     Option.as("coding_continuation" as const),
     Option.orElse(() =>
       Option.fromNullable(queuedMessageId).pipe(Option.as("queued_message" as const)),
@@ -92,7 +94,7 @@ export interface AgentTurnTraceOptions {
   readonly input: unknown;
   readonly trigger: AgentTurnTrigger;
   readonly queuedMessageId?: string | undefined;
-  readonly continuationCommandId?: string | undefined;
+  readonly continuationTaskIds?: ReadonlyArray<string> | undefined;
 }
 
 export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit => ({
@@ -119,7 +121,7 @@ export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit 
     prompt_version: options.promptRef.version,
     turn_trigger: options.trigger,
     queued_message_id: options.queuedMessageId,
-    continuation_command_id: options.continuationCommandId,
+    continuation_task_ids: options.continuationTaskIds?.join(","),
   },
 });
 

@@ -3,6 +3,7 @@ import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import {
+  memoryGenerationRoute,
   memoryOpenRouterFallback,
   resolveSubscriptionRoute,
   subscriptionRoutingEnabled,
@@ -62,5 +63,6 @@ export const resolveMemberProfileRoute = Effect.fn("memory.profileRoute.member")
           message: error.message,
         }).pipe(Effect.as(memoryOpenRouterFallback("unclassified"))),
       ),
+      Effect.map(memoryGenerationRoute),
     ),
 );

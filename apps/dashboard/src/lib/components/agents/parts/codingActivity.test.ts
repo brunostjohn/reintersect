@@ -1,4 +1,4 @@
-import type { CommandOutput } from "./codingActivity";
+import type { CodingToolPart, CommandOutput, RepositorySetupStep } from "./codingActivity";
 import type { AllParts } from "./types";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,6 +10,7 @@ import {
   isHiddenCodingTool,
   isOngoingCodingCommand,
   resolveCommandOutput,
+  visibleSetupSteps,
 } from "./codingActivity";
 import {
   getCodingActivityIcon,
@@ -27,8 +28,43 @@ const codingPart = (value: unknown) => {
   return resolved;
 };
 
+const unregisteredPart = (value: unknown) => value as CodingToolPart;
+
 const structuredError = (options: { code: string; message: string; path?: string }) =>
   JSON.stringify({ error: { _tag: "CodingActionableError", ...options } });
+
+const openedRepository = {
+  repositoryId: "123",
+  fullName: "reintersect/reintersect",
+  defaultBranch: "dev",
+  branch: "reintersect/add-agent-names",
+  workDir: "/workspace/reintersect",
+};
+
+const completedSetup = {
+  taskId: "task-setup",
+  state: "completed",
+  durationMilliseconds: 1200,
+  steps: [],
+  warnings: [],
+};
+
+const preview = {
+  previewId: "preview-1",
+  port: 5173,
+  protocol: "http",
+  url: "https://preview-5173.example.test",
+  status: "active",
+};
+
+const settledTask = {
+  taskId: "task-1",
+  kind: "command",
+  description: "pnpm build",
+  state: "completed",
+  startedAt: "2026-08-28T12:00:00.000Z",
+  finishedAt: "2026-08-28T12:01:00.000Z",
+};
 
 const draftPullRequest = {
   repository: "reintersect/app",
@@ -58,11 +94,8 @@ describe("coding activity", () => {
     const read = getCodingToolPart(
       part({ type: "tool-ReadFile", state: "input-available", toolCallId: "read" }),
     );
-    const commandControls = ["WaitCommand", "CheckCommand", "SendCommandInput", "StopCommand"].map(
-      (name) =>
-        getCodingToolPart(
-          part({ type: `tool-${name}`, state: "input-available", toolCallId: name }),
-        ),
+    const commandControls = ["CheckCommand", "SendCommandInput", "StopCommand"].map((name) =>
+      getCodingToolPart(part({ type: `tool-${name}`, state: "input-available", toolCallId: name })),
     );
 
     expect(repositories && isHiddenCodingTool(repositories)).toBe(true);
@@ -78,13 +111,7 @@ describe("coding activity", () => {
         type: "tool-OpenRepository",
         state: "output-available",
         toolCallId: "open",
-        output: {
-          repositoryId: "123",
-          fullName: "reintersect/reintersect",
-          defaultBranch: "dev",
-          branch: "reintersect/add-agent-names",
-          workDir: "/workspace/reintersect",
-        },
+        output: { ...openedRepository, setup: completedSetup },
       }),
     );
     const listFiles = getCodingToolPart(
@@ -338,13 +365,7 @@ describe("coding activity", () => {
   });
 
   it("settles streaming repository setup only on the final chunk", () => {
-    const output = {
-      repositoryId: "123",
-      fullName: "reintersect/reintersect",
-      defaultBranch: "dev",
-      branch: "reintersect/add-agent-names",
-      workDir: "/workspace/reintersect",
-    };
+    const output = { ...openedRepository, setup: completedSetup };
     const base = { type: "tool-OpenRepository", state: "output-available", toolCallId: "open" };
 
     expect(getCodingActivityLabel(codingPart({ ...base, output, preliminary: true }))).toBe(
@@ -352,6 +373,126 @@ describe("coding activity", () => {
     );
     expect(getCodingActivityLabel(codingPart({ ...base, output }))).toBe(
       "Set up reintersect/reintersect.",
+    );
+  });
+
+  it("labels an opened repository by whether its setup task finished", () => {
+    const base = { type: "tool-OpenRepository", state: "output-available", toolCallId: "open" };
+    const settingUp = codingPart({
+      ...base,
+      output: { ...openedRepository, setup: { ...completedSetup, state: "running" } },
+    });
+    const withoutSetup = codingPart({ ...base, output: openedRepository });
+
+    expect(getCodingActivityLabel(settingUp)).toBe("Opened reintersect/reintersect.");
+    expect(getCodingActivityLabel(withoutSetup)).toBe("Opened reintersect/reintersect.");
+  });
+
+  it("hides settled tool version checks from the repository setup steps", () => {
+    const provisionCommand =
+      "if command -v 'uv' >/dev/null 2>&1 && uv --version; then exit 0; fi; curl -LsSf https://astral.sh/uv/install.sh | sh";
+    const steps: RepositorySetupStep[] = [
+      { command: "pnpm install --frozen-lockfile", output: "" },
+      { command: provisionCommand, output: "" },
+      { command: "command -v 'node' >/dev/null && node --version", output: "v22.20.0\n" },
+      { command: "command -v 'pnpm' >/dev/null && pnpm --version", output: "", state: "running" },
+      { command: "command -v 'node' >/dev/null && pnpm --version", output: "11.15.1\n" },
+      { command: "command -v 'bun' >/dev/null && bun --version", output: "", state: "failed" },
+    ];
+
+    expect(visibleSetupSteps(steps).map(({ command }) => command)).toEqual([
+      "pnpm install --frozen-lockfile",
+      provisionCommand,
+      "command -v 'node' >/dev/null && pnpm --version",
+      "command -v 'bun' >/dev/null && bun --version",
+    ]);
+    expect(visibleSetupSteps([])).toEqual([]);
+  });
+
+  it("labels background task waits by whether every task settled", () => {
+    const waiting = codingPart({
+      type: "tool-AwaitTasks",
+      state: "input-available",
+      toolCallId: "await",
+      input: {},
+    });
+    const finished = codingPart({
+      type: "tool-AwaitTasks",
+      state: "output-available",
+      toolCallId: "await",
+      output: { tasks: [settledTask], allDone: true },
+    });
+    const boundElapsed = codingPart({
+      ...finished,
+      output: { tasks: [{ ...settledTask, state: "running" }], allDone: false },
+    });
+
+    expect(getCodingActivityIcon("AwaitTasks")).toEqual({ type: "terminal" });
+    expect(getCodingActivityLabel(waiting)).toBe("Waiting for background tasks…");
+    expect(getCodingActivityLabel(finished)).toBe("Background tasks finished.");
+    expect(getCodingActivityLabel(boundElapsed)).toBe("Waited for background tasks.");
+  });
+
+  it("keeps immediate background task checks out of the activity feed", () => {
+    const checked = codingPart({
+      type: "tool-CheckTasks",
+      state: "output-available",
+      toolCallId: "check",
+      output: { tasks: [settledTask], allDone: true },
+    });
+
+    expect(isHiddenCodingTool(checked)).toBe(true);
+    expect(getCodingActivityLabel(checked)).toBe("Checked background tasks.");
+  });
+
+  it("counts every preview a publish produced", () => {
+    const base = { type: "tool-StartPreview", state: "output-available", toolCallId: "preview" };
+    const publishing = codingPart({ ...base, state: "input-available", input: {} });
+    const many = codingPart({
+      ...base,
+      output: { previews: [preview, { ...preview, previewId: "preview-2", port: 6006 }] },
+    });
+    const single = codingPart({ ...base, output: { previews: [preview] } });
+
+    expect(getCodingActivityLabel(publishing)).toBe("Publishing previews…");
+    expect(getCodingActivityLabel(many)).toBe("Published 2 previews.");
+    expect(getCodingActivityLabel(single)).toBe("Published 1 preview.");
+  });
+
+  it("counts the screenshots a capture produced", () => {
+    const file = {
+      name: "agents",
+      attachmentId: "s1",
+      fileName: "agents.png",
+      mimeType: "image/png",
+      fileSize: 1024,
+    };
+    const base = {
+      type: "tool-CaptureScreenshot",
+      state: "output-available",
+      toolCallId: "capture",
+    };
+    const capturing = unregisteredPart({
+      ...base,
+      state: "input-available",
+      input: { url: "https://example.test" },
+    });
+    const single = unregisteredPart({ ...base, output: { files: [file] } });
+    const many = unregisteredPart({
+      ...base,
+      output: { files: [file, { ...file, name: "agents-dark", fileName: "agents-dark.png" }] },
+    });
+    const failed = unregisteredPart({
+      ...base,
+      state: "output-error",
+      errorText: structuredError({ code: "SCREENSHOT_FAILED", message: "Navigation failed." }),
+    });
+
+    expect(getCodingActivityLabel(capturing)).toBe("Capturing a screenshot…");
+    expect(getCodingActivityLabel(single)).toBe("Captured a screenshot.");
+    expect(getCodingActivityLabel(many)).toBe("Captured 2 screenshots.");
+    expect(getCodingActivityLabel(failed)).toBe(
+      "Couldn't capture a screenshot. The browser could not complete the capture.",
     );
   });
 

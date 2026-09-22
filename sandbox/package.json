@@ -1,0 +1,11 @@
+{
+  "name": "@reintersect/sandbox-image",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prebaked Vercel Sandbox image for the coding agent",
+  "type": "module",
+  "exports": {
+    "./manifest.json": "./manifest.json",
+    "./runtime/*": "./runtime/*"
+  }
+}

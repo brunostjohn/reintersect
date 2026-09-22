@@ -14,8 +14,7 @@ interface WatchFixtureOptions {
   readonly sandbox?: Record<string, unknown> | null;
   readonly observation?: CodingCommandObservation;
   readonly outputBytes?: number;
-  readonly awaitingTransitionCount?: number;
-  readonly disabledTransitionCount?: number;
+  readonly terminalTransitionCount?: number;
 }
 
 const runningObservation: CodingCommandObservation = {
@@ -37,8 +36,8 @@ const commandRow = (overrides: Record<string, unknown> = {}) => ({
   exitCode: null,
   state: "Running",
   mode: "Background",
-  continuationState: "AwaitingCompletion",
   watchAttempts: 0,
+  task: { id: "task-1" },
   initiatedByMember: { id: "member-1", organizationId: "organization-1", userId: "user-1" },
   repository: { githubRepositoryId: "repository-1" },
   sandbox: { conversationId: "conversation-1", conversation: { deletedAt: null } },
@@ -47,6 +46,7 @@ const commandRow = (overrides: Record<string, unknown> = {}) => ({
 
 const watchFixture = (options: WatchFixtureOptions = {}) => {
   const updates: Array<Record<string, unknown>> = [];
+  const taskUpdates: Array<Record<string, unknown>> = [];
   const captured: Array<{ event: string; properties: Record<string, unknown> }> = [];
   const stopped: Array<string> = [];
   const continuations: Array<string> = [];
@@ -71,23 +71,39 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
             outputEndsWithNewline: true,
             firstDiagnostic: null,
           }),
-        findUniqueOrThrow: () =>
-          Effect.succeed({
-            ...commandRow(),
-            sandbox: { conversationId: "conversation-1" },
-          }),
+        findUniqueOrThrow: () => Effect.succeed({ firstDiagnostic: null, task: { id: "task-1" } }),
         updateMany: (request: Record<string, unknown>) => {
           updates.push(request);
-          const where = request.where as { continuationState?: string };
-          if (where.continuationState === "AwaitingCompletion") {
-            return Effect.succeed({ count: options.awaitingTransitionCount ?? 1 });
-          }
-          if (where.continuationState === "Disabled") {
-            return Effect.succeed({ count: options.disabledTransitionCount ?? 0 });
+          const data = request.data as { state?: string };
+
+          if (data.state !== undefined && data.state !== "Running") {
+            return Effect.succeed({ count: options.terminalTransitionCount ?? 1 });
           }
 
           return Effect.succeed({ count: 1 });
         },
+      },
+      memberAgentConversationTask: {
+        updateMany: (request: Record<string, unknown>) => {
+          taskUpdates.push(request);
+
+          return Effect.succeed({ count: 1 });
+        },
+        update: (request: Record<string, unknown>) => {
+          taskUpdates.push(request);
+
+          return Effect.succeed({});
+        },
+        findUniqueOrThrow: () =>
+          Effect.succeed({
+            id: "task-1",
+            conversationId: "conversation-1",
+            kind: "Command",
+            description: "pnpm test",
+            state: "Completed",
+            summary: null,
+            continuationState: "AwaitingCompletion",
+          }),
       },
       memberAgentConversationCodingCommandOutputChunk: {
         createMany: () => Effect.succeed({ count: 1 }),
@@ -132,11 +148,11 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
       scheduleSandboxStop: () => Effect.void,
       scheduleCacheSave: () => Effect.void,
       resumeCommandWatches: () => Effect.void,
-      scheduleContinuation: (commandId: string) =>
+      scheduleContinuations: (conversationId: string) =>
         Effect.sync(() => {
-          continuations.push(commandId);
+          continuations.push(conversationId);
         }),
-      schedulePendingContinuations: () => Effect.void,
+      scheduleRepositorySetup: () => Effect.void,
     }),
     Layer.succeed(CodingEnvironmentVariables, {
       commandSensitiveValues: () => Effect.succeed([]),
@@ -167,6 +183,7 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
     savedCaches,
     scheduled,
     stopped,
+    taskUpdates,
     updates,
   };
 };
@@ -211,26 +228,19 @@ describe("WatchCodingCommand", () => {
     return Effect.gen(function* () {
       yield* runWatch(fixture);
 
-      expect(fixture.updates).toHaveLength(1);
-      expect(fixture.updates[0]).toMatchObject({
-        where: { id: "command-row" },
-        data: { continuationState: "Disabled" },
-      });
+      expect(fixture.updates).toHaveLength(0);
+      expect(fixture.taskUpdates).toStrictEqual([
+        {
+          where: {
+            commandId: "command-row",
+            continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
+          },
+          data: { continuationState: "Disabled" },
+        },
+      ]);
       expect(fixture.scheduled).toHaveLength(0);
       expect(fixture.continuations).toHaveLength(0);
       expect(fixture.stopped).toHaveLength(0);
-    });
-  });
-
-  it.effect("routes a pending continuation without touching the sandbox", () => {
-    const fixture = watchFixture({ command: commandRow({ continuationState: "Pending" }) });
-
-    return Effect.gen(function* () {
-      yield* runWatch(fixture);
-
-      expect(fixture.continuations).toStrictEqual(["command-row"]);
-      expect(fixture.updates).toHaveLength(0);
-      expect(fixture.scheduled).toHaveLength(0);
     });
   });
 
@@ -268,9 +278,9 @@ describe("WatchCodingCommand", () => {
         (update) => (update.data as { state?: string }).state === "OutputLimitExceeded",
       );
       expect(terminal).toMatchObject({
-        data: { state: "OutputLimitExceeded", nextWatchAt: null, continuationState: "Pending" },
+        data: { state: "OutputLimitExceeded", nextWatchAt: null },
       });
-      expect(fixture.continuations).toStrictEqual(["command-row"]);
+      expect(fixture.continuations).toStrictEqual(["conversation-1"]);
       expect(fixture.environmentDeletes).toStrictEqual(["command-row"]);
       expect(fixture.scheduled).toHaveLength(0);
     });
@@ -294,11 +304,11 @@ describe("WatchCodingCommand", () => {
         (update) => (update.data as { state?: string }).state === "Completed",
       );
       expect(terminal).toMatchObject({
-        where: { id: "command-row", continuationState: "AwaitingCompletion" },
-        data: { state: "Completed", exitCode: 0, continuationState: "Pending" },
+        where: { id: "command-row", state: { in: ["Queued", "Running"] } },
+        data: { state: "Completed", exitCode: 0, nextWatchAt: null },
       });
       expect(fixture.savedCaches).toStrictEqual(["repository-1"]);
-      expect(fixture.continuations).toStrictEqual(["command-row"]);
+      expect(fixture.continuations).toStrictEqual(["conversation-1"]);
       expect(fixture.environmentDeletes).toStrictEqual(["command-row"]);
       expect(fixture.scheduled).toHaveLength(0);
       expect(fixture.captured).toHaveLength(1);
@@ -307,6 +317,7 @@ describe("WatchCodingCommand", () => {
         properties: {
           conversation_id: "conversation-1",
           command_id: "command-row",
+          task_id: "task-1",
           repository_id: "repository-1",
           mode: "Background",
           outcome: "completed",
@@ -327,12 +338,11 @@ describe("WatchCodingCommand", () => {
       });
       yield* runWatch(foreground);
       expect(foreground.savedCaches).toHaveLength(0);
-      expect(foreground.continuations).toStrictEqual(["command-row"]);
+      expect(foreground.continuations).toStrictEqual(["conversation-1"]);
 
       const untransitioned = watchFixture({
         observation: { ...runningObservation, state: "Completed", exitCode: 0 },
-        awaitingTransitionCount: 0,
-        disabledTransitionCount: 0,
+        terminalTransitionCount: 0,
       });
       yield* runWatch(untransitioned);
       expect(untransitioned.savedCaches).toHaveLength(0);
@@ -342,7 +352,7 @@ describe("WatchCodingCommand", () => {
   );
 
   it.effect("loses an unobservable command after the final failure", () => {
-    const fixture = watchFixture({ awaitingTransitionCount: 0, disabledTransitionCount: 1 });
+    const fixture = watchFixture();
 
     return Effect.gen(function* () {
       yield* (
@@ -350,11 +360,11 @@ describe("WatchCodingCommand", () => {
         Effect.void
       ).pipe(Effect.provide(fixture.layer), Effect.scoped);
 
-      const disabled = fixture.updates.find(
+      const disabled = fixture.taskUpdates.find(
         (update) =>
           (update.data as { continuationState?: string }).continuationState === "Disabled",
       );
-      expect(disabled).toMatchObject({ where: { id: "command-row" } });
+      expect(disabled).toMatchObject({ where: { commandId: "command-row" } });
       const lost = fixture.updates.find(
         (update) => (update.data as { state?: string }).state === "Lost",
       );

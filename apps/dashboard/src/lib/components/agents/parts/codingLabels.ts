@@ -13,6 +13,8 @@ import {
   getPublishedFiles,
   getPullRequestOutput,
   getPullRequestStatusOutput,
+  getStartedPreviews,
+  getTasksOutput,
 } from "./codingActivity";
 import { ELLIPSIS, ongoingLabel, pluralize, settledLabel } from "./sentence";
 
@@ -30,6 +32,18 @@ type CodingActivityIconType =
   | "terminal"
   | "upload";
 
+const TERMINAL_ICON_TOOLS = new Set<CodingToolName>([
+  "RunCommand",
+  "StartCommand",
+  "CheckCommand",
+  "AwaitTasks",
+  "CheckTasks",
+  "ReadCommandOutput",
+  "SendCommandInput",
+  "StopCommand",
+  "RunCode",
+]);
+
 export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActivityIconType } => {
   if (name === "OpenRepository") return { type: "github" };
   if (
@@ -44,23 +58,12 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
   if (name === "ListFiles") return { type: "folderOpen" };
   if (name === "SearchFiles") return { type: "folderSearch" };
   if (name === "EditFile") return { type: "pencil" };
-  if (name === "PublishFiles") return { type: "upload" };
+  if (name === "PublishFiles" || name === "CaptureScreenshot") return { type: "upload" };
   if (name === "CreateFile" || name === "DeleteFile") return { type: "file" };
   if (name === "CommitChanges" || name === "GitStatus" || name === "GitDiff") {
     return { type: "git" };
   }
-  if (
-    name === "RunCommand" ||
-    name === "StartCommand" ||
-    name === "WaitCommand" ||
-    name === "CheckCommand" ||
-    name === "ReadCommandOutput" ||
-    name === "SendCommandInput" ||
-    name === "StopCommand" ||
-    name === "RunCode"
-  ) {
-    return { type: "terminal" };
-  }
+  if (TERMINAL_ICON_TOOLS.has(name)) return { type: "terminal" };
 
   return { type: "check" };
 };
@@ -76,16 +79,18 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   DeleteFile: "delete the file",
   RunCommand: "run the command",
   StartCommand: "start the command",
-  WaitCommand: "wait for the command",
   CheckCommand: "check the command",
+  AwaitTasks: "wait for background tasks",
+  CheckTasks: "check background tasks",
   ReadCommandOutput: "read the command output",
   SendCommandInput: "send input to the command",
   StopCommand: "stop the command",
-  StartPreview: "prepare the preview",
+  StartPreview: "publish the previews",
   ListPreviews: "check the previews",
   StopPreview: "unpublish the preview",
   RunCode: "run the code",
   PublishFiles: "publish the files",
+  CaptureScreenshot: "capture a screenshot",
   CommitChanges: "commit the changes",
   SubmitDraftPullRequest: "open the draft pull request",
   SubmitWorkspaceConfigurationPullRequest: "open the setup pull request",
@@ -133,6 +138,7 @@ const FAILURE_REASONS: Record<string, string> = {
   REPOSITORY_AMBIGUOUS: "Several repositories are open.",
   REPOSITORY_NOT_FOUND: "That repository wasn't found.",
   REPOSITORY_NOT_OPEN: "That repository isn't open.",
+  SCREENSHOT_FAILED: "The browser could not complete the capture.",
   SETUP_FAILED: "The setup commands failed.",
   STALE_FILE: "The file changed since it was last read.",
   PERMISSION_DENIED: "The coding environment denied permission.",
@@ -218,12 +224,42 @@ const mutationLabel = (context: CodingLabelContext, verb: string): CodingLabelSe
   return subjectSentence(`${verb} `, context.path, "files", ELLIPSIS);
 };
 
-const publishFilesLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
-  const files = getPublishedFiles(part);
+interface PublishedCountLabelOptions {
+  get: (part: CodingToolPart) => ReadonlyArray<unknown> | undefined;
+  ongoing: string;
+  noun: string;
+}
 
-  if (!(settled && files)) return [textSegment(ongoingLabel("Publishing files"))];
+const publishedCountLabel =
+  ({ get, ongoing, noun }: PublishedCountLabelOptions) =>
+  ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
+    const published = settled ? get(part) : undefined;
 
-  return [textSegment(`Published ${pluralize(files.length, "file")}.`)];
+    if (!published) return [textSegment(ongoingLabel(ongoing))];
+
+    return [textSegment(`Published ${pluralize(published.length, noun)}.`)];
+  };
+
+const captureScreenshotLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
+  const files = settled ? getPublishedFiles(part) : undefined;
+
+  if (!files) return [textSegment(ongoingLabel("Capturing a screenshot"))];
+
+  return [
+    textSegment(
+      files.length === 1 ? "Captured a screenshot." : `Captured ${files.length} screenshots.`,
+    ),
+  ];
+};
+
+const awaitTasksLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
+  if (!settled) return [textSegment(ongoingLabel("Waiting for background tasks"))];
+
+  return [
+    textSegment(
+      getTasksOutput(part)?.allDone ? "Background tasks finished." : "Waited for background tasks.",
+    ),
+  ];
 };
 
 const commitLabel = ({ part }: CodingLabelContext): CodingLabelSegment[] => {
@@ -292,9 +328,11 @@ const pullRequestStatusLabel = ({ part, settled }: CodingLabelContext): CodingLa
 const openRepositoryLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   const repository = getOpenedRepositoryOutput(part);
 
-  return settled
-    ? subjectSentence("Set up ", repository?.fullName, "repository", ".")
-    : subjectSentence("Setting up ", repository?.fullName, "repository", ELLIPSIS);
+  if (!settled) return subjectSentence("Setting up ", repository?.fullName, "repository", ELLIPSIS);
+
+  return repository?.setup?.state === "completed"
+    ? subjectSentence("Set up ", repository.fullName, "repository", ".")
+    : subjectSentence("Opened ", repository?.fullName, "repository", ".");
 };
 
 const listFilesLabel = ({ path, settled }: CodingLabelContext): CodingLabelSegment[] => {
@@ -329,11 +367,12 @@ const CODING_ACTIVITY_LABELS: Record<
   StartCommand: ({ settled }) => [
     textSegment(settled ? "Ran command." : ongoingLabel("Running command")),
   ],
-  WaitCommand: ({ settled }) => [
-    textSegment(settled ? "Waited for the command." : ongoingLabel("Waiting for the command")),
-  ],
   CheckCommand: ({ settled }) => [
     textSegment(settled ? "Checked the command." : ongoingLabel("Checking the command")),
+  ],
+  AwaitTasks: awaitTasksLabel,
+  CheckTasks: ({ settled }) => [
+    textSegment(settled ? "Checked background tasks." : ongoingLabel("Checking background tasks")),
   ],
   ReadCommandOutput: ({ settled }) => [
     textSegment(settled ? "Read command output." : ongoingLabel("Reading command output")),
@@ -344,9 +383,11 @@ const CODING_ACTIVITY_LABELS: Record<
   StopCommand: ({ settled }) => [
     textSegment(settled ? "Stopped the command." : ongoingLabel("Stopping the command")),
   ],
-  StartPreview: ({ settled }) => [
-    textSegment(settled ? "Prepared the preview." : ongoingLabel("Preparing the preview")),
-  ],
+  StartPreview: publishedCountLabel({
+    get: getStartedPreviews,
+    ongoing: "Publishing previews",
+    noun: "preview",
+  }),
   ListPreviews: ({ settled }) => [
     textSegment(settled ? "Checked the previews." : ongoingLabel("Checking the previews")),
   ],
@@ -356,7 +397,12 @@ const CODING_ACTIVITY_LABELS: Record<
   RunCode: ({ settled }) => [
     textSegment(settled ? "Ran command." : ongoingLabel("Running command")),
   ],
-  PublishFiles: publishFilesLabel,
+  PublishFiles: publishedCountLabel({
+    get: getPublishedFiles,
+    ongoing: "Publishing files",
+    noun: "file",
+  }),
+  CaptureScreenshot: captureScreenshotLabel,
   CommitChanges: commitLabel,
   SubmitDraftPullRequest: pullRequestLabel,
   CheckPullRequest: pullRequestStatusLabel,

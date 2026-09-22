@@ -24,7 +24,7 @@ const entriesFor = (calls: Call[]): ToolMetadataEntry[] =>
 
 const part = (state: string, calls: Call[]) =>
   ({
-    type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
+    type: "tool-ExecuteConnectorTools",
     state,
     toolCallId: "multi-1",
     input: {

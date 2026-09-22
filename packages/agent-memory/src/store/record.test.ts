@@ -105,7 +105,7 @@ const SECRET_TEXTS: ReadonlyArray<string> = [
   "The staging database is postgres://app:S3cr3tP4ss@db.internal:5432/staging.",
   "The cache runs at redis://default:Hunter2Hunter2@cache.internal:6379.",
   "The service token is eyJhbGciOiJIUzI1NiIs.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop.",
-  "Set ACME_LICENSE=4f3c9b2a7e1d8065 before the worker starts.",
+  "Set ACME_LICENSE_KEY=4f3c9b2a7e1d8065 before the worker starts.",
   "The rotation digest is 0123456789abcdef0123456789abcdef01234567 for this release.",
 ];
 

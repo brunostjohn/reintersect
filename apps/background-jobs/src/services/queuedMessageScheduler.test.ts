@@ -163,9 +163,9 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
               return Effect.succeed({ count: 1 });
             },
           },
-          memberAgentConversationCodingCommand: {
+          memberAgentConversationTask: {
             findFirst: () =>
-              Effect.succeed((options.continuationPending ?? false) ? { id: "command-1" } : null),
+              Effect.succeed((options.continuationPending ?? false) ? { id: "task-1" } : null),
           },
           memberAgentConversationQueuedMessage: {
             findFirst: (args: { where: { kind: string | { in: string[] } } }) =>
@@ -408,7 +408,7 @@ describe("QueuedMessageScheduler", () => {
     }).pipe(Effect.provide(fixture.layer));
   });
 
-  it.effect("lets pending coding continuations drain first", () => {
+  it.effect("lets pending agent task continuations drain first", () => {
     const fixture = queueFixture({ continuationPending: true });
 
     return Effect.gen(function* () {

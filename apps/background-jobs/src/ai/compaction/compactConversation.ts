@@ -1,11 +1,13 @@
 import type { ModelProvider } from "@reintersect/database";
+import type { AgentCompactionAbandonReason } from "@reintersect/effect/services";
 import type { ModelMessage } from "ai";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import { AiObservability, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Either, Option, Schema } from "effect";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
+import { abandonReasonOf } from "./abandonReason";
 import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "./checkpoint";
 import { estimateContextTokens } from "./estimate";
 import { COMPACTION_SUMMARIZE_TIMEOUT } from "./maybeCompact";
@@ -27,10 +29,18 @@ export interface CompactConversationOptions<E, R> {
 
 export type CompactConversationOutcome = "already-settled" | "abandoned" | "compacted";
 
+type CompactionAttempt = Either.Either<string, AgentCompactionAbandonReason>;
+
 export interface CompactConversationResult {
   readonly outcome: CompactConversationOutcome;
+  readonly reason?: AgentCompactionAbandonReason;
   readonly tokensBefore?: number;
 }
+
+const compactionResult = (
+  outcome: CompactConversationOutcome,
+  details: Omit<CompactConversationResult, "outcome"> = {},
+): CompactConversationResult => ({ outcome, ...details });
 
 const loadPendingCompaction = Effect.fn("ai.compaction.loadPending")(function* (
   chatId: string,
@@ -100,9 +110,7 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
 
   const pending = yield* loadPendingCompaction(chatId, systemEventId);
 
-  if (Option.isNone(pending)) {
-    return { outcome: "already-settled" } satisfies CompactConversationResult;
-  }
+  if (Option.isNone(pending)) return compactionResult("already-settled");
 
   yield* deleteStalePendingCompactions(chatId, { except: systemEventId });
 
@@ -113,9 +121,9 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
     })
     .pipe(Effect.andThen(Option.fromNullable));
 
-  const abandon = (tokens?: number) =>
+  const abandon = (reason: AgentCompactionAbandonReason, tokens?: number) =>
     abandonCompactionEvent({ conversationId: chatId, systemEventId }).pipe(
-      Effect.as({ outcome: "abandoned", tokensBefore: tokens } satisfies CompactConversationResult),
+      Effect.as(compactionResult("abandoned", { reason, tokensBefore: tokens })),
     );
 
   const events = yield* loadCompactionWindow(chatId, pending.value.sortPath);
@@ -127,15 +135,20 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
   if (!hasTranscript) {
     yield* Effect.logInfo("Nothing to compact since the last checkpoint", { chatId });
 
-    return yield* abandon();
+    return yield* abandon("nothing_to_compact");
   }
 
-  const { uiMessages, modelMessages, cancelled } = yield* eventsToModelMessages({ chat, events });
+  const { uiMessages, modelMessages, cancelled } = yield* eventsToModelMessages({
+    chat,
+    events,
+    loadPurpose: "compaction",
+    user,
+  });
 
   if (cancelled.length > 0 || hasUnansweredToolCall(modelMessages)) {
     yield* Effect.logInfo("Refusing to compact over an unanswered tool call", { chatId });
 
-    return yield* abandon();
+    return yield* abandon("unanswered_tool_call");
   }
 
   const tokensBefore = estimateContextTokens({ messages: modelMessages, uiMessages });
@@ -151,10 +164,10 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
 
   const summary = yield* options.summarize(modelMessages).pipe(
     Effect.timeout(COMPACTION_SUMMARIZE_TIMEOUT),
-    Effect.map((text) => Option.some(redactSecrets(text, sensitiveValues))),
+    Effect.map((text): CompactionAttempt => Either.right(redactSecrets(text, sensitiveValues))),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Manual context compaction failed", { cause, chatId }).pipe(
-        Effect.as(Option.none<string>()),
+        Effect.as<CompactionAttempt>(Either.left(abandonReasonOf(cause))),
       ),
     ),
     withAiSpan({
@@ -166,8 +179,8 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
         messages: modelMessages.length,
       },
       output: (result) => ({
-        compacted: Option.isSome(result),
-        summary_chars: Option.match(result, { onNone: () => 0, onSome: (text) => text.length }),
+        compacted: Either.isRight(result),
+        summary_chars: Either.match(result, { onLeft: () => 0, onRight: (text) => text.length }),
       }),
       properties: { feature: AGENT_FEATURE, conversation_id: chatId },
     }),
@@ -183,12 +196,12 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
     }),
   );
 
-  if (Option.isNone(summary)) return yield* abandon(tokensBefore);
+  if (Either.isLeft(summary)) return yield* abandon(summary.left, tokensBefore);
 
   const completed = yield* completeCompactionEvent({
     systemEventId,
     startedAtMs: pending.value.startedAtMs,
-    summary: summary.value,
+    summary: summary.right,
     tokensBefore,
   });
 
@@ -197,8 +210,8 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
       chatId,
     });
 
-    return { outcome: "abandoned", tokensBefore } satisfies CompactConversationResult;
+    return compactionResult("abandoned", { reason: "checkpoint_lost", tokensBefore });
   }
 
-  return { outcome: "compacted", tokensBefore } satisfies CompactConversationResult;
+  return compactionResult("compacted", { tokensBefore });
 });

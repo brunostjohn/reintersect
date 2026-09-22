@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
 import { CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { createJob } from "#lib/jobs/index";
@@ -10,6 +11,7 @@ import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
 const IDLE_TIMEOUT_MESSAGE =
   "Stopped after 30 minutes without an agent turn or authorized preview activity.\n";
+const COMMAND_TIMEOUT_TASK_SUMMARY = "Timed out when the idle sandbox stopped.";
 
 const codingSandboxStopDeadline = (
   sandbox: Pick<MemberAgentConversationCodingSandbox, "lastTurnAt" | "previewIdleUntil">,
@@ -99,8 +101,12 @@ export const StopCodingSandbox = createJob({
       where: { sandboxId: sandbox.value.id, state: { in: ["Queued", "Running"] } },
       select: { id: true, vercelCommandId: true },
     });
-    yield* db.memberAgentConversationCodingCommand.updateMany({
-      where: { id: { in: commands.map(({ id }) => id) }, state: { in: ["Queued", "Running"] } },
+    yield* db.memberAgentConversationTask.updateMany({
+      where: {
+        conversationId,
+        state: "Running",
+        continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
+      },
       data: { continuationState: "Disabled" },
     });
     yield* Effect.forEach(
@@ -133,7 +139,6 @@ export const StopCodingSandbox = createJob({
                 state: "TimedOut",
                 finishedAt,
                 nextWatchAt: null,
-                continuationState: "Disabled",
                 outputCursor: { increment: Buffer.byteLength(IDLE_TIMEOUT_MESSAGE) },
               },
             });
@@ -158,10 +163,20 @@ export const StopCodingSandbox = createJob({
             yield* db.memberAgentConversationCodingCommandEnvironment
               .deleteMany({ where: { commandId: id } })
               .pipe(Effect.asVoid);
+            yield* db.memberAgentConversationTask
+              .updateMany({
+                where: { commandId: id, state: "Running" },
+                data: { state: "Failed", finishedAt, summary: COMMAND_TIMEOUT_TASK_SUMMARY },
+              })
+              .pipe(Effect.asVoid);
           }),
         { discard: true },
       ),
     );
+    yield* db.memberAgentConversationTask.updateMany({
+      where: { conversationId, kind: "RepositorySetup", state: "Running" },
+      data: { state: "Cancelled", finishedAt, summary: SANDBOX_STOPPED_SUMMARY },
+    });
 
     yield* runtime.stopSandbox(sandbox.value.vercelSandboxName);
     yield* db.memberAgentConversationCodingSandbox.updateMany({

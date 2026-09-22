@@ -2,6 +2,7 @@ import type { ModelMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Effect, Fiber, Layer, Schema, TestClock } from "effect";
 import { vi } from "vitest";
@@ -115,7 +116,11 @@ const makeFixture = ({ status = "pending", events = [userEvent] }: FixtureOption
     },
   } as never);
 
-  return { layer: Layer.mergeAll(prisma, AiObservabilityTestLayer), completions, abandons };
+  const layer = AnalyticsService.Default.pipe(
+    Layer.provideMerge(Layer.mergeAll(prisma, AiObservabilityTestLayer)),
+  );
+
+  return { layer, completions, abandons };
 };
 
 interface RunOverrides {
@@ -198,7 +203,11 @@ describe("compactConversation", () => {
     return Effect.gen(function* () {
       const result = yield* run({ summarize });
 
-      expect(result).toStrictEqual({ outcome: "abandoned", tokensBefore: undefined });
+      expect(result).toStrictEqual({
+        outcome: "abandoned",
+        reason: "nothing_to_compact",
+        tokensBefore: undefined,
+      });
       expect(summarize).not.toHaveBeenCalled();
       expect(completions).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
@@ -214,7 +223,11 @@ describe("compactConversation", () => {
     return Effect.gen(function* () {
       const result = yield* run({ summarize });
 
-      expect(result).toStrictEqual({ outcome: "abandoned", tokensBefore: undefined });
+      expect(result).toStrictEqual({
+        outcome: "abandoned",
+        reason: "unanswered_tool_call",
+        tokensBefore: undefined,
+      });
       expect(summarize).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
@@ -229,6 +242,7 @@ describe("compactConversation", () => {
       });
 
       expect(result.outcome).toBe("abandoned");
+      expect(result.reason).toBe("summarizer_failed");
       expect(typeof result.tokensBefore).toBe("number");
       expect(completions).not.toHaveBeenCalled();
       expect(abandons).toHaveBeenCalledTimes(1);
@@ -245,6 +259,7 @@ describe("compactConversation", () => {
       const result = yield* Fiber.join(fiber);
 
       expect(result.outcome).toBe("abandoned");
+      expect(result.reason).toBe("timed_out");
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
   });

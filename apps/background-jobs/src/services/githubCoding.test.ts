@@ -1,11 +1,17 @@
 import type { GithubTreeEntry } from "./githubCodingGitData";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
-import { HttpBody, HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
+import {
+  HttpBody,
+  HttpClient,
+  type HttpClientRequest,
+  HttpClientResponse,
+  KeyValueStore,
+} from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { ConfigProvider, type Context, Effect, Layer, Option } from "effect";
+import { RedisClientService, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { ConfigProvider, type Context, Effect, Either, Layer, Option } from "effect";
 import {
   GithubCoding,
   SANDBOX_GITHUB_PERMISSIONS,
@@ -97,10 +103,14 @@ interface GithubResponseOptions {
   readonly protectedRules?: ReadonlyArray<{ readonly type: string }>;
   readonly treeShas?: ReadonlyArray<string>;
   readonly mintStatus?: number;
+  readonly listStatuses?: ReadonlyArray<number>;
 }
 
 interface TestLayerOptions extends GithubResponseOptions {
   readonly integrationMissing?: boolean;
+  readonly integrationStatus?: string;
+  readonly refreshFails?: boolean;
+  readonly refreshCalls?: Array<Record<string, unknown>>;
 }
 
 const isPost = (method: string, suffix: string) => (request: HttpClientRequest.HttpClientRequest) =>
@@ -176,6 +186,20 @@ const githubResponse = (
     return jsonResponse(request, { id: 515_151, login: "reintersect-dev[bot]" });
   }
   if (request.url.includes("/installation/repositories")) {
+    const status =
+      options.listStatuses?.[
+        requests.filter(({ url }) => url.includes("/installation/repositories")).length - 1
+      ];
+    if (status !== undefined) {
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify({ message: "GitHub is unavailable." }), {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+
     return jsonResponse(request, {
       total_count: 1,
       repositories: [
@@ -324,7 +348,7 @@ const testLayer = (
               options.integrationMissing
                 ? Effect.succeed(null)
                 : Effect.succeed({
-                    status: "Active",
+                    status: options.integrationStatus ?? "Active",
                     githubProviderSpecifics: {
                       installationId: "installation-1",
                       accessToken: "test-token",
@@ -336,8 +360,19 @@ const testLayer = (
           },
         } as unknown as PrismaService),
         Layer.succeed(WorkspaceIntegrations, {
-          ensureFreshForOrg: () => Effect.succeed([]),
+          ensureFreshForOrg: (input: Record<string, unknown>) =>
+            Effect.sync(() => {
+              options.refreshCalls?.push(input);
+
+              return options.refreshFails === true
+                ? [{ provider: "Github", outcome: Either.left({ _tag: "IntegrationsError" }) }]
+                : [];
+            }),
         } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
+        KeyValueStore.layerMemory,
+        Layer.succeed(RedisClientService, {
+          expire: () => Effect.void,
+        } as unknown as RedisClientService),
       ),
     ),
     Layer.provide(
@@ -1414,4 +1449,101 @@ describe("sandboxCredential", () => {
       expect(Option.isNone(credential)).toBe(true);
     }).pipe(Effect.provide(testLayer(pullRequest(), [], { mintStatus: 422 }))),
   );
+});
+
+const listRepositoryRequests = (requests: ReadonlyArray<HttpClientRequest.HttpClientRequest>) =>
+  requests.filter(({ url }) => url.includes("/installation/repositories"));
+
+describe("listRepositories", () => {
+  it.live("retries a transient GitHub failure and caches the fresh list", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const repositories = yield* github.listRepositories("org-1");
+      const cached = yield* github.cachedRepositories("org-1");
+
+      expect(repositories).toStrictEqual([repository]);
+      expect(listRepositoryRequests(requests)).toHaveLength(2);
+      expect(Option.getOrNull(cached)).toStrictEqual([repository]);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { listStatuses: [503] })));
+  });
+
+  it.live("gives up after three attempts and writes no cache", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+      const cached = yield* github.cachedRepositories("org-1");
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "list the repositories it can access",
+      });
+      expect(error.code).toBeUndefined();
+      expect(listRepositoryRequests(requests)).toHaveLength(3);
+      expect(Option.isNone(cached)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { listStatuses: [503, 503, 503] })));
+  });
+
+  it.effect("never retries a rejected credential", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error._tag).toBe("CodingGithubUnavailableError");
+      expect(listRepositoryRequests(requests)).toHaveLength(1);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { listStatuses: [401] })));
+  });
+
+  it.effect("names a workspace with no GitHub connection before calling GitHub", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        code: "GITHUB_NOT_CONNECTED",
+        message: "Connect GitHub to this workspace before working with repositories.",
+      });
+      expect(listRepositoryRequests(requests)).toHaveLength(0);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { integrationMissing: true })));
+  });
+
+  it.effect("names a suspended GitHub connection before calling GitHub", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        code: "GITHUB_NOT_CONNECTED",
+        message: "This workspace's GitHub connection isn't active.",
+      });
+      expect(listRepositoryRequests(requests)).toHaveLength(0);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { integrationStatus: "Suspended" })));
+  });
+
+  it.effect("reports a failed GitHub token refresh as a GitHub failure", () => {
+    const refreshCalls: Array<Record<string, unknown>> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "refresh this workspace's GitHub connection",
+      });
+      expect(error.code).toBeUndefined();
+      expect(refreshCalls).toStrictEqual([{ orgId: "org-1", providers: ["Github"] }]);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { refreshFails: true, refreshCalls })));
+  });
 });

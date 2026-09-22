@@ -1,7 +1,12 @@
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { GithubCoding } from "@reintersect/background-jobs";
-import { PosthogService, RecentActivity, RedisClientService } from "@reintersect/effect/services";
+import {
+  PosthogService,
+  RecentActivity,
+  RedisClientService,
+  writeCodingRepositories,
+} from "@reintersect/effect/services";
 import { RecentActivityTestLayer } from "@reintersect/effect/test";
 import { Array, type Context, Effect, Layer, Ref, Schema } from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
@@ -55,7 +60,11 @@ const repository: RepositoryStub = {
 const githubCodingStub = (
   listRepositories: (
     orgId: string,
-  ) => Effect.Effect<ReadonlyArray<RepositoryStub>, CodingGithubUnavailableError>,
+  ) => Effect.Effect<
+    ReadonlyArray<RepositoryStub>,
+    CodingGithubUnavailableError,
+    KeyValueStore.KeyValueStore | RedisClientService
+  >,
 ) =>
   Layer.succeed(GithubCoding, { listRepositories } as unknown as Context.Tag.Service<
     typeof GithubCoding
@@ -141,8 +150,11 @@ describe("AgentsRPC.ListCodingRepositories", () => {
       ]).pipe(
         Effect.provide(
           agentsLayer(
-            githubCodingStub(() =>
-              Ref.update(calls, (count) => count + 1).pipe(Effect.as([repository])),
+            githubCodingStub((orgId) =>
+              Ref.update(calls, (count) => count + 1).pipe(
+                Effect.zipRight(writeCodingRepositories(orgId, [repository])),
+                Effect.as([repository]),
+              ),
             ),
           ),
         ),

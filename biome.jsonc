@@ -26,6 +26,7 @@
       "!**/.fast-check",
       "!**/.cursor",
       "!**/borderBeam/vendor",
+      "!sandbox/runtime",
       "!**/.claude",
       "!pnpm-lock.yaml"
     ]

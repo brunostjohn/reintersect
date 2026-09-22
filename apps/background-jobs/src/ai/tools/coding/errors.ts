@@ -28,9 +28,12 @@ export const CodingErrorCode = Schema.Literal(
   "BRANCH_REJECTED",
   "PROTECTED_BRANCH",
   "GITHUB_UNAVAILABLE",
+  "GITHUB_NOT_CONNECTED",
   "INTERNAL_FAILURE",
   "PREVIEW_NOT_FOUND",
   "PREVIEW_UNAVAILABLE",
+  "SCREENSHOT_FAILED",
+  "SEARCH_FAILED",
 );
 export type CodingErrorCode = Schema.Schema.Type<typeof CodingErrorCode>;
 
@@ -123,6 +126,7 @@ export class CodingGithubUnavailableError extends Schema.TaggedError<CodingGithu
   {
     operation: Schema.String,
     message: Schema.String,
+    code: Schema.optional(Schema.Literal("GITHUB_NOT_CONNECTED")),
     suggestedRecovery: Schema.optional(Schema.String),
   },
 ) {}

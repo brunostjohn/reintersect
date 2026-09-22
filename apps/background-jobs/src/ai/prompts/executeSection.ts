@@ -1,5 +1,10 @@
 import { SYSTEM_MESSAGE_TAG } from "@reintersect/effect/utils";
 
+export const EXECUTE_DECLARATION_KIND = "execute-outcome";
+
+export const EXECUTE_DECLARATION_NUDGE =
+  "The reply is written. Call exactly one of TaskComplete or TaskFailed now.";
+
 export const EXECUTE_RUNS_SECTION = `## Execute runs
 
 This conversation is an Execute run. It opens with a machine-generated <${SYSTEM_MESSAGE_TAG} kind="execute">

@@ -17,7 +17,7 @@ const message = (parts: unknown[], timing?: unknown) =>
   }) as unknown as AgentUIMessage;
 
 const multiExecute = (slugs: string[]) => ({
-  type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
+  type: "tool-ExecuteConnectorTools",
   toolCallId: `mx-${slugs.join("-")}`,
   state: "output-available",
   input: { tools: slugs.map((tool_slug) => ({ tool_slug, arguments: {} })) },
@@ -158,7 +158,7 @@ describe("getLatestActivity", () => {
             fullName: "reintersect/reintersect",
             defaultBranch: "dev",
             branch: "reintersect/add-agent-coding",
-            workDir: "/vercel/sandbox/repositories/reintersect-reintersect",
+            workDir: "/reintersect/sandbox/repositories/reintersect-reintersect",
           },
         },
       ]),
@@ -166,7 +166,7 @@ describe("getLatestActivity", () => {
 
     expect(activity).toStrictEqual({
       icon: { type: "github" },
-      label: "Set up reintersect/reintersect.",
+      label: "Opened reintersect/reintersect.",
     });
   });
 });
@@ -244,7 +244,7 @@ describe("getPendingClientTool", () => {
     expect(
       getPendingClientTool(
         message([
-          { type: "tool-COMPOSIO_SEARCH_TOOLS", toolCallId: "search-1", state: "input-available" },
+          { type: "tool-SearchConnectorTools", toolCallId: "search-1", state: "input-available" },
         ]),
       ),
     ).toBeUndefined();

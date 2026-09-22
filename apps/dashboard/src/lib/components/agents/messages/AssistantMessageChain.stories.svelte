@@ -213,24 +213,24 @@ That last one is counterintuitive enough that I want to write it down before I f
       title: "Tool search",
       note: "Searching the catalogue for a capability, settled and failed.",
       parts: [
-        part("tool-COMPOSIO_SEARCH_TOOLS", "output-available", {
+        part("tool-SearchConnectorTools", "output-available", {
           queries: [{ use_case: "post a message to a channel" }],
         }),
-        part("tool-COMPOSIO_SEARCH_TOOLS", "output-available", {
+        part("tool-SearchConnectorTools", "output-available", {
           queries: [{ use_case: "a" }, { use_case: "b" }],
         }),
-        part("tool-COMPOSIO_SEARCH_TOOLS", "output-error", { queries: [] }),
+        part("tool-SearchConnectorTools", "output-error", { queries: [] }),
       ],
     },
     {
       title: "Workbench",
       note: "With a thought, without one, and declined.",
       parts: [
-        part("tool-COMPOSIO_REMOTE_WORKBENCH", "output-available", {
+        part("tool-ConnectorWorkbench", "output-available", {
           thought: "Reconcile the two exports before writing",
         }),
-        part("tool-COMPOSIO_REMOTE_WORKBENCH", "output-available", {}),
-        part("tool-COMPOSIO_REMOTE_WORKBENCH", "output-denied", {}),
+        part("tool-ConnectorWorkbench", "output-available", {}),
+        part("tool-ConnectorWorkbench", "output-denied", {}),
       ],
     },
     {
@@ -297,7 +297,7 @@ That last one is counterintuitive enough that I want to write it down before I f
       title: "Multi execute",
       note: "Fans out into web-search and connected-app rows once tool metadata resolves.",
       parts: [
-        part("tool-COMPOSIO_MULTI_EXECUTE_TOOL", "output-available", {
+        part("tool-ExecuteConnectorTools", "output-available", {
           tools: [
             {
               tool_slug: "COMPOSIO_SEARCH_TAVILY_SEARCH",
@@ -376,7 +376,7 @@ That last one is counterintuitive enough that I want to write it down before I f
     part("tool-SetTodos", "output-available", { todos: TODOS }),
     part("tool-ReadFile", "output-available", { path: "src/lib/TerminalOutput.svelte" }, {}),
     part("tool-ReadFile", "output-available", { path: "src/lib/terminalTheme.ts" }, {}),
-    part("tool-COMPOSIO_SEARCH_TOOLS", "output-available", {
+    part("tool-SearchConnectorTools", "output-available", {
       queries: [{ use_case: "post a message to a channel" }],
     }),
     reasoning("**Confirming the override order**"),

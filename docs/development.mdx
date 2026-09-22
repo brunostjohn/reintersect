@@ -78,6 +78,8 @@ This mode activates only when all three values are exact HTTPS hosts directly be
 `previews.reintersect.com`, with no custom port or path. Incomplete values, lookalike domains, and
 ordinary local development keep the existing worktree-scoped Portless URLs. Turbo forwards these
 variables only to the `dev` task; staging and production builds do not receive the sandbox flag.
+It also sets `PORTLESS_LAN=0`, which drops `--lan` from `portless proxy start`: a sandbox has no LAN
+to advertise aliases on, and the flag fails there instead of degrading.
 
 The dashboard uses its own `/__api`, `/__zero`, and `/__search` Vite proxies in this mode. Browser
 requests therefore remain same-origin and Better Auth keeps host-only cookies. Local development,
@@ -91,6 +93,16 @@ Better Auth cookie names use stable environment namespaces: `reintersect` in pro
 `reintersect-staging` in staging, and `reintersect-localdev` in local development and coding
 sandboxes. Deploying these namespaces intentionally abandons the previous default `better-auth`
 cookies, so existing production and staging sessions must authenticate once after the change.
+
+### Running the coding agent locally
+
+A local worker needs `CODING_SANDBOX_IMAGE`. It is read as `Config.string`, so the worker fails to
+start without it rather than falling back to a stock Vercel image. The `dev` Infisical environment
+carries it and should point at the current *staging* image tag, which is what the
+`Sandbox image 📦` workflow publishes from the `dev` branch. If the worker refuses to acquire a
+sandbox after a `sandbox/**` change, refresh that value before looking anywhere else. See
+[Sandbox image](/operations/sandbox-image) for the local build loop and
+[Environment variables](/reference/env-vars) for the variable itself.
 
 Only `pnpm stack destroy`, `pnpm stack reset`, applied GC, and applied `destroy --all` destroy stack
 resources. `destroy` and `reset` remove only the current worktree's aliases, exact Compose projects,

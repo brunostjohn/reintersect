@@ -405,6 +405,7 @@ describe("upsertChatAndGetMessages", () => {
           update: () => Effect.succeed(chat),
         },
         memberAgentConversationSystemEvent: { findMany: () => Effect.succeed([]) },
+        memberAgentConversationTask: { findMany: () => Effect.succeed([]) },
         memberAgentConversationEvent: {
           findFirst: () => Effect.succeed({ sortPath: "checkpoint" }),
           findMany: (args: { where: { userMessageId?: unknown } }) => {

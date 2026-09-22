@@ -41,7 +41,7 @@ interface SearchToolsPartOptions {
 }
 
 export const searchToolsPart = ({ state, subject, ordinal }: SearchToolsPartOptions) => ({
-  type: "tool-COMPOSIO_SEARCH_TOOLS" as const,
+  type: "tool-SearchConnectorTools" as const,
   ...toolInvocation({
     state,
     toolCallId: `ltksst${ordinal}`,
@@ -55,10 +55,10 @@ export const searchToolsPart = ({ state, subject, ordinal }: SearchToolsPartOpti
         toolkit_connection_statuses: [],
         time_info: TIME_INFO,
         session: SESSION,
-        next_steps_guidance: ["Call COMPOSIO_MULTI_EXECUTE_TOOL with the primary slugs."],
+        next_steps_guidance: ["Call ExecuteConnectorTools with the primary slugs."],
       },
     },
-    errorText: "Composio tool search timed out after 30s.",
+    errorText: "Connected-app tool search timed out after 30s.",
   }),
 });
 
@@ -77,7 +77,7 @@ interface WorkbenchPartOptions {
 }
 
 export const workbenchPart = ({ state, thought, ordinal }: WorkbenchPartOptions) => ({
-  type: "tool-COMPOSIO_REMOTE_WORKBENCH" as const,
+  type: "tool-ConnectorWorkbench" as const,
   ...toolInvocation({
     state,
     toolCallId: `ltkswb${ordinal}`,
@@ -118,7 +118,7 @@ export const multiExecutePart = ({ state, spread, ordinal }: MultiExecutePartOpt
   const slugs = MULTI_EXECUTE_SLUGS[spread];
 
   return {
-    type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL" as const,
+    type: "tool-ExecuteConnectorTools" as const,
     ...toolInvocation({
       state,
       toolCallId: `ltksmx${ordinal}`,
@@ -148,7 +148,7 @@ export const multiExecutePart = ({ state, spread, ordinal }: MultiExecutePartOpt
 };
 
 export const inertToolSchemasPart = (ordinal: number) => ({
-  type: "tool-COMPOSIO_GET_TOOL_SCHEMAS" as const,
+  type: "tool-GetConnectorToolSchemas" as const,
   ...toolInvocation({
     state: "output-available" as const,
     toolCallId: `ltksgs${ordinal}`,
@@ -159,7 +159,7 @@ export const inertToolSchemasPart = (ordinal: number) => ({
 });
 
 export const inertManageConnectionsPart = (ordinal: number) => ({
-  type: "tool-COMPOSIO_MANAGE_CONNECTIONS" as const,
+  type: "tool-ManageConnections" as const,
   ...toolInvocation({
     state: "output-available" as const,
     toolCallId: `ltksmn${ordinal}`,

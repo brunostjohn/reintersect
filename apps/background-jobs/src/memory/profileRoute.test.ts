@@ -134,12 +134,15 @@ const resetLookups = Effect.sync(() => {
   conversationLookups.length = 0;
 });
 
+const generationRoute = (scope: MemoryScopeMember) =>
+  resolveMemberProfileRoute({ scope }).pipe(Effect.map(Option.getOrThrow));
+
 describe("resolveMemberProfileRoute", () => {
   it.effect("bills the member for a profile on their own subscription", () =>
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(memberLookups).toEqual([MEMBER_ID]);
       expect(conversationLookups).toEqual([MEMBER_ID]);
@@ -155,7 +158,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("prefers Anthropic when the newest conversation ran on Codex", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved.fallbackReason).toBeUndefined();
       expect(resolved.route).toMatchObject({
@@ -172,7 +175,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("runs on Codex when that is the only subscription the member holds", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved.fallbackReason).toBeUndefined();
       expect(resolved.route).toMatchObject({
@@ -189,7 +192,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("moves to Codex when the Anthropic credentials no longer read", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved.fallbackReason).toBeUndefined();
       expect(resolved.route).toMatchObject({
@@ -206,7 +209,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("stays on OpenRouter when the member never ran a conversation on a provider", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved).toEqual({ route: { kind: "openrouter" }, fallbackReason: "no_trigger" });
     }).pipe(withRouteConfig({}), Effect.provide(profileRouteLayer({ modelProvider: null }))),
@@ -216,7 +219,7 @@ describe("resolveMemberProfileRoute", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(conversationLookups).toEqual([]);
       expect(resolved).toEqual({
@@ -228,7 +231,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("stays on OpenRouter when the member is deactivated", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved).toEqual({
         route: { kind: "openrouter" },
@@ -242,7 +245,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("stays on OpenRouter when the member holds neither subscription", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved).toEqual({
         route: { kind: "openrouter" },
@@ -253,7 +256,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("stays on OpenRouter when the live model list has nothing to run", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved).toEqual({
         route: { kind: "openrouter" },
@@ -264,7 +267,7 @@ describe("resolveMemberProfileRoute", () => {
 
   it.effect("stays on OpenRouter when every listed model is a fixture", () =>
     Effect.gen(function* () {
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(resolved).toEqual({
         route: { kind: "openrouter" },
@@ -284,7 +287,7 @@ describe("resolveMemberProfileRoute", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const resolved = yield* resolveMemberProfileRoute({ scope: SCOPE });
+      const resolved = yield* generationRoute(SCOPE);
 
       expect(memberLookups).toEqual([]);
       expect(resolved).toEqual({

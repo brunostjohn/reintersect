@@ -6,7 +6,7 @@ export const getChainToolSlugs = (parts: IndexedChainPart[]) =>
   pipe(
     parts,
     Array.flatMap(({ part }) =>
-      part.type === "tool-COMPOSIO_MULTI_EXECUTE_TOOL" ? getMultiExecuteToolSlugs(part) : [],
+      part.type === "tool-ExecuteConnectorTools" ? getMultiExecuteToolSlugs(part) : [],
     ),
   );
 

@@ -54,6 +54,24 @@ triggers a redeploy in parallel with dashboard, landing, and memo activation.
 
 The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml`. A replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
 
+`railway-deploy.mjs` also serves two further actions, neither of which writes a workflow output.
+`RAILWAY_ACTION=redeploy` (default `deploy`) runs `serviceInstanceRedeploy` with only
+`ENVIRONMENT_ID`, `SERVICE_ID`, and the project token, and restarts the service on its current
+image. `RAILWAY_ACTION=set-shared-variable` takes `ENVIRONMENT_ID`, `VARIABLE_NAME`,
+`VARIABLE_VALUE`, and the project token: it resolves the project with
+`query { projectToken { projectId environmentId } }`, fails when the token is scoped to a different
+environment, then runs `variableCollectionUpsert` with `replace: false`, `skipDeploys: true`, and no
+`serviceId`, which is what makes it a project-level shared variable. It never logs the value.
+
+The `Sandbox image 📦` workflow uses both to move the worker onto a new sandbox image without
+building a worker image: it sets the shared `CODING_SANDBOX_IMAGE` for the stage's Railway
+environment, then redeploys the worker. The worker service binds `CODING_SANDBOX_IMAGE`,
+`VERCEL_TEAM_SLUG`, and `VERCEL_SANDBOX_PROJECT_SLUG` to those shared variables, with the service
+value written as `${{shared.CODING_SANDBOX_IMAGE}}` and the matching references for the other two;
+that binding is a manual one-time step per Railway environment. Infisical holds the same keys for
+the smoke job and local development and does not sync to Railway, so a Railway service only ever
+sees what a Railway variable holds. See [Sandbox image](/operations/sandbox-image).
+
 The Railway trigger jobs return after Railway accepts the deployment request. Preview proxy
 activation then polls the exact backend deployment ID to `SUCCESS` and checks the backend control
 contract before deployment. The background worker trigger still reports acceptance without waiting
@@ -190,6 +208,21 @@ The root `deploy:dev` and `deploy:prod` Turbo tasks are not deployment entrypoin
 graph rebuilds application packages and ends in a backend `exit 0`; the push workflow deliberately
 does not call them after migration. Treat migrations as deployment-critical changes and verify both
 migration checks and backward compatibility with the previously running applications in PR.
+
+## Deploy follow-ups
+
+The push workflow does not publish the hosted agent prompts. After a deploy that changes
+`apps/background-jobs/src/ai/prompts`, republish both `reintersect-agent` and
+`reintersect-agent-execute` in PostHog so production receives the new text. The current release
+changes the connector sentences: the Context7 lookup now names `ExecuteConnectorTools` with
+`CONTEXT7_MCP_RESOLVE_LIBRARY_ID` and `CONTEXT7_MCP_QUERY_DOCS` as tool ids, and the fallback reads
+"the connector web search". A stale hosted prompt therefore still tells the model to call the
+retired names. `REINTERSECT_AGENT_PROMPT_SHA256` in `apps/background-jobs/src/ai/prompts/devPrompt.test.ts`
+pins the checked-in revision; when that constant changes in a release, the republish is required.
+See the `ai-evals` skill for how prompts are versioned and compared.
+
+The coding agent's own prompt (`CODING_AGENT_PROMPT`) ships in the worker binary, not in PostHog,
+so it needs no republish.
 
 ## Release recovery
 

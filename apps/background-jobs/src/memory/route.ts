@@ -26,6 +26,13 @@ export const memoryOpenRouterFallback = (
   fallbackReason: MemorySubscriptionFallbackReason,
 ): MemoryRouteResolution => ({ route: OPENROUTER_ROUTE, fallbackReason });
 
+export const FIXTURE_MODEL_FALLBACK: MemorySubscriptionFallbackReason = "fixture_model";
+
+export const memoryGenerationRoute = (resolution: MemoryRouteResolution) =>
+  resolution.fallbackReason === FIXTURE_MODEL_FALLBACK
+    ? Option.none<MemoryRouteResolution>()
+    : Option.some(resolution);
+
 export const subscriptionRoutingEnabled = Config.boolean(
   "AI_MEMORY_SUBSCRIPTION_ROUTING_ENABLED",
 ).pipe(Config.withDefault(true), Effect.orDie);
@@ -76,7 +83,7 @@ const subscriptionRoute = Effect.fn("memory.route.subscriptionModel")(function* 
     fixtureModels &&
     UserModelCredentials.isFixtureModelId(turnModelId ?? resolved.value.model.id)
   )
-    return memoryOpenRouterFallback("fixture_model");
+    return memoryOpenRouterFallback(FIXTURE_MODEL_FALLBACK);
 
   return {
     route: {
@@ -91,10 +98,8 @@ const subscriptionRoute = Effect.fn("memory.route.subscriptionModel")(function* 
   } satisfies MemoryRouteResolution;
 });
 
-const MEMORY_ROUTE_TERMINAL_FALLBACK: MemorySubscriptionFallbackReason = "fixture_model";
-
 const routeSettled = ({ fallbackReason, route }: MemoryRouteResolution) =>
-  route.kind === "subscription" || fallbackReason === MEMORY_ROUTE_TERMINAL_FALLBACK;
+  route.kind === "subscription" || fallbackReason === FIXTURE_MODEL_FALLBACK;
 
 const providerOutcome = ({ fallbackReason, route }: MemoryRouteResolution) =>
   route.kind === "subscription" ? "selected" : fallbackReason;
@@ -221,5 +226,6 @@ export const resolveConversationMemoryRoute = Effect.fn("memory.route.conversati
           message: error.message,
         }).pipe(Effect.as(memoryOpenRouterFallback("unclassified"))),
       ),
+      Effect.map(memoryGenerationRoute),
     ),
 );

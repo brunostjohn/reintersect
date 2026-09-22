@@ -5,7 +5,11 @@ export {
 } from "./compactionPrompt";
 export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
 export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
-export { EXECUTE_RUNS_SECTION } from "./executeSection";
+export {
+  EXECUTE_DECLARATION_KIND,
+  EXECUTE_DECLARATION_NUDGE,
+  EXECUTE_RUNS_SECTION,
+} from "./executeSection";
 export { EXTERNAL_REFERENCES_SECTION } from "./externalReferencesSection";
 export { favouritesSection, type MemberFavouriteLabels } from "./favouritesSection";
 export {

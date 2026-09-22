@@ -3,12 +3,12 @@ import { createHash } from "node:crypto";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import { SANDBOX_DISPLAY_DIR, SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
+import { COMMAND_RUNTIME_DIR } from "./codingCommandRunner";
 
 export const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`;
 export const hash = (content: string) => createHash("sha256").update(content).digest("hex");
 export const repositoryToolchainRoot = (repositoryId: string) =>
-  `/vercel/sandbox/.reintersect/toolchains/${hash(repositoryId).slice(0, 32)}`;
+  `${COMMAND_RUNTIME_DIR}/toolchains/${hash(repositoryId).slice(0, 32)}`;
 export const REPOSITORY_PROVISIONED_TOOLS = [
   "node",
   "npm",
@@ -27,12 +27,7 @@ export const withRepositoryToolchain = (repositoryId: string, command: string) =
 
   return `export PATH=${shellQuote(paths.join(":"))}:$PATH UV_PYTHON_INSTALL_DIR=${shellQuote(`${root}/python`)} UV_PYTHON_BIN_DIR=${shellQuote(`${root}/python/bin`)}; ${command}`;
 };
-export const visibleText = redactSecrets;
-export const runtimeSandboxText = (text: string) =>
-  text.replaceAll(SANDBOX_DISPLAY_DIR, SANDBOX_WORKSPACE_DIR);
-export const visibleRuntimeText = (text: string, sensitiveValues: ReadonlyArray<string> = []) =>
-  redactSecrets(text, sensitiveValues).replaceAll(SANDBOX_WORKSPACE_DIR, SANDBOX_DISPLAY_DIR);
-export const visibleErrorMessage = (message: string) => visibleRuntimeText(message).slice(-4000);
+export const visibleErrorMessage = (message: string) => redactSecrets(message).slice(-4000);
 
 interface RepositoryPublicationState {
   readonly status: string;
@@ -111,7 +106,7 @@ export const fileChangeSet = (patch: string): FileChangeSet => {
 };
 
 export const environmentFailure =
-  (operation: string) =>
+  (operation: string, suggestedRecovery?: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.tapErrorCause((cause) =>
@@ -124,6 +119,7 @@ export const environmentFailure =
           ? error
           : new CodingEnvironmentUnavailableError({
               message: `The coding environment couldn't ${operation}.`,
+              suggestedRecovery,
             }),
       ),
     );

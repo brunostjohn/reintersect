@@ -2,7 +2,11 @@
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import { untrack } from "svelte";
-  import { setAttachmentContext, setCitationContext } from "$lib/components/agents/mdx";
+  import {
+    setAttachmentContext,
+    setCitationContext,
+    setPreviewConversationContext,
+  } from "$lib/components/agents/mdx";
   import {
     type ConversationMessageMeta,
     getSendRevealDelayMs,
@@ -80,6 +84,7 @@
 
   setCitationContext(() => citations);
   setAttachmentContext(() => attachments);
+  setPreviewConversationContext(() => conversationId);
 
   const segments = $derived(getAssistantMessageSegments(message.parts));
   const hasRenderedContent = $derived(

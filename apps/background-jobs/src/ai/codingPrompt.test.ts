@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import {
   WORKSPACE_CONFIGURATION_APPROVAL_REPLY,
   workspaceConfigurationApprovalQuestion,
@@ -6,6 +7,67 @@ import {
 import { CODING_AGENT_PROMPT, CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
 
 describe("CODING_AGENT_PROMPT", () => {
+  it("describes the baked sandbox image and its headless browser", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain("## Your sandbox");
+    expect(flattened).toContain(`Playwright ${SANDBOX_IMAGE_MANIFEST.playwright.version}`);
+    expect(flattened).toContain(`\`${SANDBOX_IMAGE_MANIFEST.playwright.packagePath}\``);
+    expect(flattened).toContain(`\`${SANDBOX_IMAGE_MANIFEST.playwright.browsersPath}\``);
+    expect(flattened).toContain("Docker Engine and `docker compose` are present");
+    expect(flattened).toContain("Verify UI work with `CaptureScreenshot`");
+    expect(flattened).not.toContain("Check which utilities are available");
+  });
+
+  it("opens repositories asynchronously and waits on the setup task", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain("For repository work, always begin with OpenRepository");
+    expect(flattened).toContain('the result carries setup.taskId and setup.state ("running"');
+    expect(flattened).toContain(
+      "Before any command that needs the repository toolchain, call AwaitTasks",
+    );
+    expect(flattened).toContain("Pass async: false only when you cannot do anything useful");
+    expect(flattened).toContain("it reuses the checkout and reruns setup");
+  });
+
+  it("explains the RunCommand wait and its background handoff", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain(
+      "RunCommand waits up to `waitMilliseconds` (default 60 seconds, at most 600000 milliseconds)",
+    );
+    expect(flattened).toContain(
+      "A command still running when the wait elapses keeps running in the background exactly like a StartCommand",
+    );
+    expect(flattened).toContain(
+      "Use StartCommand for servers and watchers that are not meant to exit",
+    );
+    expect(flattened).toContain(
+      "any command still running when its RunCommand wait or your turn ends",
+    );
+    expect(CODING_AGENT_PROMPT).not.toContain("WaitCommand");
+  });
+
+  it("explains background tasks, continuations, and interactive commands", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain("Tasks are the background work the sandbox owns");
+    expect(flattened).toContain("Use CheckTasks sparingly, at most once before a decision");
+    expect(flattened).toContain("one system message per task");
+    expect(flattened).toContain("default bound 120 seconds, at most 600000 milliseconds");
+    expect(flattened).toContain('the "Running tasks" block lists the ids still worth awaiting');
+    expect(flattened).toContain(
+      "Pass `interactive: true` on RunCommand or StartCommand when a program needs a terminal",
+    );
+  });
+
+  it("names no retired platform, vendor, or path concept", () => {
+    expect(CODING_AGENT_PROMPT).not.toContain("Composio");
+    expect(CODING_AGENT_PROMPT).not.toContain("/vercel");
+    expect(CODING_AGENT_PROMPT).not.toContain("symlink");
+  });
+
   it("routes standalone file work without repository setup and limits tests to relevant cases", () => {
     expect(CODING_AGENT_PROMPT).toContain("No GitHub connection is needed");
     expect(CODING_AGENT_PROMPT).toContain(
@@ -78,6 +140,12 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT.indexOf("CONTEXT7_MCP_RESOLVE_LIBRARY_ID")).toBeLessThan(
       CODING_AGENT_PROMPT.indexOf("CONTEXT7_MCP_QUERY_DOCS"),
     );
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "run its tools with `ExecuteConnectorTools`",
+    );
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "what you already know or the connector web search",
+    );
     expect(CODING_AGENT_PROMPT).toContain("continue without Context7 if the user declines");
   });
 
@@ -92,14 +160,13 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).not.toContain("Read those paths directly");
   });
 
-  it("names both coding workspace roots and keeps the internal one out of prose", () => {
-    expect(CODING_AGENT_PROMPT).toContain("use\n`/reintersect/sandbox`");
-    expect(CODING_AGENT_PROMPT).toContain("The sandbox workspace root is `/vercel/sandbox`");
-    expect(CODING_AGENT_PROMPT).toContain("keep the internal `/vercel/sandbox` root out of prose");
-    expect(CODING_AGENT_PROMPT).toContain(
-      "A command's `cwd` accepts an absolute sandbox path or a path relative to the",
+  it("names one coding workspace root and keeps it out of authored content", () => {
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "The sandbox root is `/reintersect/sandbox` and is the real working directory.",
     );
-    expect(CODING_AGENT_PROMPT).toContain("current base directory");
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "Do not embed the sandbox root in command-authored source, fixtures, patches, heredocs, SQL, or snapshots.",
+    );
   });
 
   it("resolves paths and working directories without a repository ID", () => {
@@ -133,7 +200,9 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain("Read `keyLines` and the first");
     expect(CODING_AGENT_PROMPT).toContain("use `CheckPullRequest` to read check runs");
     expect(CODING_AGENT_PROMPT).toContain("Use `GetWorkStatus` for one snapshot");
-    expect(CODING_AGENT_PROMPT).toContain("A `SETUP_FAILED` result carries the");
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      "A SETUP_FAILED result (sync) or a failed setup task",
+    );
     expect(CODING_AGENT_PROMPT).toContain("`ListFiles` skips `.git`, `node_modules`");
     expect(CODING_AGENT_PROMPT).toContain("check the collected file count");
     expect(CODING_AGENT_PROMPT).not.toContain("ApplyPatch");

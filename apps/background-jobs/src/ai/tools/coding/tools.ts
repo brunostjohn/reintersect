@@ -7,7 +7,6 @@ import {
   SendCommandInput,
   StartCommand,
   StopCommand,
-  WaitCommand,
 } from "./commandTools";
 import { CreateFile, DeleteFile, EditFile } from "./fileTools";
 import {
@@ -28,6 +27,8 @@ import {
   ReadFile,
   SearchFiles,
 } from "./repositoryTools";
+import { CaptureScreenshot } from "./screenshotTools";
+import { AwaitTasks, CheckTasks } from "./taskTools";
 
 export {
   CheckCommand,
@@ -37,7 +38,6 @@ export {
   SendCommandInput,
   StartCommand,
   StopCommand,
-  WaitCommand,
 } from "./commandTools";
 export { CreateFile, DeleteFile, EditFile } from "./fileTools";
 export {
@@ -58,6 +58,8 @@ export {
   ReadFile,
   SearchFiles,
 } from "./repositoryTools";
+export { CaptureScreenshot } from "./screenshotTools";
+export { AwaitTasks, CheckTasks } from "./taskTools";
 
 export const CodingToolkit = Toolkit.make(
   StartPreview,
@@ -75,12 +77,14 @@ export const CodingToolkit = Toolkit.make(
   DeleteFile,
   RunCommand,
   StartCommand,
-  WaitCommand,
+  AwaitTasks,
+  CheckTasks,
   CheckCommand,
   ReadCommandOutput,
   SendCommandInput,
   StopCommand,
   RunCode,
+  CaptureScreenshot,
   GitStatus,
   GitDiff,
   CommitChanges,

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -6,11 +7,12 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Effect, Layer, Option, Ref } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
@@ -61,7 +63,10 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
     },
   }) as unknown as VercelSandboxInstance;
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
 const BOT_EMAIL = "123+reintersect-dev[bot]@users.noreply.github.com";
 
 const sandboxRow = {
@@ -72,6 +77,7 @@ const sandboxRow = {
   runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
+  imageRef: SANDBOX_IMAGE,
   lastTurnAt: new Date(0),
   expiresAt: new Date(0),
 };
@@ -83,7 +89,7 @@ const repositoryRow = {
   githubRepositoryId: "123",
   owner: "acme",
   name: "widget",
-  localPath: "/vercel/sandbox/repositories/acme-widget",
+  localPath: "/reintersect/sandbox/repositories/acme-widget",
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
@@ -130,6 +136,9 @@ const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
   Layer.mergeAll(
     prismaLayer(),
     Layer.succeed(CodingTouchedRepositories, touchedRepositories()),
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE]])),
+    ),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(commandSandbox(route, commands)),
     } as unknown as VercelSandbox),
@@ -159,7 +168,7 @@ const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
 
 const baseRoute: CommandRouter = (command) => {
   if (command.includes("tail -c +")) return { stdout: "\n===\n" };
-  if (command.includes("runner=$?")) return { stdout: PROBE_STDOUT };
+  if (command.includes(BOOT_SCRIPT_PATH)) return { stdout: PROBE_STDOUT };
   return undefined;
 };
 

@@ -130,7 +130,7 @@ const providerActivity = (
   return { icon, label: `Used ${providerNames} across ${totalCalls} actions.` };
 };
 
-export const getMultiExecuteToolSlugs = (part: PartByType<"tool-COMPOSIO_MULTI_EXECUTE_TOOL">) =>
+export const getMultiExecuteToolSlugs = (part: PartByType<"tool-ExecuteConnectorTools">) =>
   pipe(
     part.state === "input-streaming" ? [] : (part.input?.tools ?? []),
     Array.filterMap((tool) => Option.fromNullable(tool?.tool_slug)),

@@ -1,0 +1,3 @@
+[profile reintersect-attachments]
+credential_process = /bin/cat /reintersect/sandbox/.reintersect-attachments/credentials.json
+region = auto

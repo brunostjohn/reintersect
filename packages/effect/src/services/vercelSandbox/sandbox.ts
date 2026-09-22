@@ -37,30 +37,26 @@ const result = async (
 };
 
 interface VercelSandboxInstanceOptions {
+  readonly created: boolean;
   readonly credentials: VercelSandboxCredentials;
-  readonly deleteUntilLeaseCommitted: boolean;
   readonly id: string;
   readonly leaseCommitted: Ref.Ref<boolean>;
   readonly sandbox: Ref.Ref<SdkSandbox>;
 }
 
 export class VercelSandboxInstance {
+  readonly created: boolean;
   readonly id: string;
   private readonly credentials: VercelSandboxCredentials;
-  private readonly deleteUntilLeaseCommitted: boolean;
   private readonly leaseCommitted: Ref.Ref<boolean>;
   private readonly sandbox: Ref.Ref<SdkSandbox>;
 
   constructor(options: VercelSandboxInstanceOptions) {
+    this.created = options.created;
     this.credentials = options.credentials;
-    this.deleteUntilLeaseCommitted = options.deleteUntilLeaseCommitted;
     this.id = options.id;
     this.leaseCommitted = options.leaseCommitted;
     this.sandbox = options.sandbox;
-  }
-
-  get getWorkDir() {
-    return Ref.get(this.sandbox).pipe(Effect.map((sandbox) => sandbox.cwd));
   }
 
   get runtimeSession() {
@@ -388,7 +384,7 @@ export class VercelSandboxInstance {
   });
 
   get release() {
-    if (!this.deleteUntilLeaseCommitted) return Effect.void;
+    if (!this.created) return Effect.void;
 
     return Effect.gen(this, function* () {
       const committed = yield* Ref.get(this.leaseCommitted);

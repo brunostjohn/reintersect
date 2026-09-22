@@ -473,7 +473,7 @@ export function tool(tool: any): any {
     onInputDelta: runtimeCallback(runtime, onInputDelta),
     onInputStart: runtimeCallback(runtime, onInputStart),
     toModelOutput: runtimeCallback(runtime, toModelOutput),
-    inputSchema: inputSchema ? toAiSchema(inputSchema) : undefined,
+    inputSchema: inputSchema ? toAiSchema(inputSchema, true) : undefined,
     contextSchema: contextSchema ? toAiSchema(contextSchema) : undefined,
     outputSchema: outputSchema ? toAiSchema(outputSchema) : undefined,
   });

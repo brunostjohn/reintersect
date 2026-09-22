@@ -14,6 +14,7 @@ export interface PostHogTelemetryOptions {
   readonly spanName?: string | undefined;
   readonly properties?: AiEventProperties | undefined;
   readonly modelParameters?: AiModelParameters | undefined;
+  readonly isConnectorTool?: ((name: string) => boolean) | undefined;
 }
 
 export interface ModelCallInput {

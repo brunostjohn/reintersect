@@ -61,6 +61,7 @@ export const CommandStatus = Schema.Literal(
 
 export const CommandResult = Schema.Struct({
   commandId: Schema.String,
+  taskId: Schema.optional(Schema.String),
   command: Schema.String,
   cwd: Schema.optional(Schema.String),
   status: CommandStatus,
@@ -76,6 +77,34 @@ export const CommandResult = Schema.Struct({
   omittedBytes: Schema.NonNegativeInt,
   omittedLines: Schema.NonNegativeInt,
   modelOutputTruncated: Schema.Boolean,
+  warnings: Schema.optional(Schema.Array(Schema.String)),
+});
+
+export const AgentTaskKindLiteral = Schema.Literal("command", "repositorySetup");
+
+export const AgentTaskStateLiteral = Schema.Literal(
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+  "lost",
+);
+
+export const AgentTaskSnapshot = Schema.Struct({
+  taskId: Schema.String,
+  kind: AgentTaskKindLiteral,
+  description: Schema.String,
+  state: AgentTaskStateLiteral,
+  summary: Schema.optional(Schema.String),
+  commandId: Schema.optional(Schema.String),
+  repositoryId: Schema.optional(RepositoryId),
+  startedAt: Schema.String,
+  finishedAt: Schema.optional(Schema.String),
+});
+
+export const TasksResult = Schema.Struct({
+  tasks: Schema.Array(AgentTaskSnapshot),
+  allDone: Schema.Boolean,
 });
 
 export const CommandOutputChunk = Schema.Struct({
@@ -102,6 +131,30 @@ export const RepositorySummary = Schema.Struct({
   private: Schema.Boolean,
 });
 
+export const RepositoryListing = Schema.Struct({
+  repositories: Schema.Array(RepositorySummary),
+  source: Schema.Literal("github", "cache").pipe(
+    Schema.annotations({
+      description:
+        "github means the list was read from GitHub just now. cache means GitHub was unreachable and this list is at most ten minutes old, so a repository connected since then is missing.",
+    }),
+  ),
+});
+
+export const RepositorySetupStatus = Schema.Struct({
+  taskId: Schema.String,
+  state: Schema.Literal("running", "completed"),
+  durationMilliseconds: Schema.NonNegativeInt,
+  steps: Schema.Array(
+    Schema.Struct({
+      command: Schema.String,
+      output: Schema.String,
+      state: Schema.Literal("running", "completed", "failed"),
+    }),
+  ),
+  warnings: Schema.Array(Schema.String),
+});
+
 export const OpenedRepository = Schema.Struct({
   repositoryId: RepositoryId,
   fullName: Schema.String,
@@ -122,19 +175,7 @@ export const OpenedRepository = Schema.Struct({
       warning: Schema.optional(Schema.String),
     }),
   ),
-  setup: Schema.optional(
-    Schema.Struct({
-      durationMilliseconds: Schema.NonNegativeInt,
-      steps: Schema.Array(
-        Schema.Struct({
-          command: Schema.String,
-          output: Schema.String,
-          state: Schema.Literal("running", "completed", "failed"),
-        }),
-      ),
-      warnings: Schema.Array(Schema.String),
-    }),
-  ),
+  setup: Schema.optional(RepositorySetupStatus),
 });
 
 export const PullRequestResult = Schema.Struct({
@@ -254,16 +295,21 @@ export const WorkStatusResult = Schema.Struct({
         Schema.Struct({ number: Schema.Int, url: Schema.String, state: Schema.String }),
       ),
       published: Schema.optional(Schema.Boolean),
+      setup: Schema.optional(
+        Schema.Struct({ taskId: Schema.String, state: AgentTaskStateLiteral }),
+      ),
     }),
   ),
   commands: Schema.Array(
     Schema.Struct({
       commandId: Schema.String,
+      taskId: Schema.optional(Schema.String),
       command: Schema.String,
       status: CommandStatus,
       mode: Schema.Literal("foreground", "background"),
     }),
   ),
+  tasks: Schema.Array(AgentTaskSnapshot),
   todos: TodoListSchema,
 });
 
@@ -293,6 +339,8 @@ export const CommitResult = Schema.Struct({
   hookOutputTruncated: Schema.Boolean,
 });
 
+export type AgentTaskSnapshot = Schema.Schema.Type<typeof AgentTaskSnapshot>;
+export type TasksResult = Schema.Schema.Type<typeof TasksResult>;
 export type FileChangeSet = Schema.Schema.Type<typeof FileChangeSet>;
 export type GitDiffMode = Schema.Schema.Type<typeof GitDiffMode>;
 export type GitDiffResult = Schema.Schema.Type<typeof GitDiffResult>;
@@ -300,6 +348,8 @@ export type FileMutationResult = Schema.Schema.Type<typeof FileMutationResult>;
 export type CommandResult = Schema.Schema.Type<typeof CommandResult>;
 export type CommandOutputPage = Schema.Schema.Type<typeof CommandOutputPage>;
 export type RepositorySummary = Schema.Schema.Type<typeof RepositorySummary>;
+export type RepositoryListing = Schema.Schema.Type<typeof RepositoryListing>;
+export type RepositorySetupStatus = Schema.Schema.Type<typeof RepositorySetupStatus>;
 export type OpenedRepository = Schema.Schema.Type<typeof OpenedRepository>;
 export type PullRequestResult = Schema.Schema.Type<typeof PullRequestResult>;
 export type WorkspaceConfigurationPullRequestResult = Schema.Schema.Type<

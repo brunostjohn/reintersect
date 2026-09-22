@@ -115,6 +115,13 @@ const frequentCrons = [
     schedulerId: "sweep-stale-queued-messages-frequent",
   },
   {
+    jobId: "sweep-pending-task-continuations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-pending-task-continuations-frequent",
+  },
+  {
     jobId: "sweep-stale-generations",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -224,6 +231,13 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-stale-queued-messages-frequent",
+  },
+  {
+    jobId: "sweep-pending-task-continuations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-pending-task-continuations-frequent",
   },
   {
     jobId: "sweep-stale-generations",

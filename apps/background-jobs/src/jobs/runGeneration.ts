@@ -1,4 +1,6 @@
 import type { AgentTurnResult } from "@reintersect/effect/services";
+import type { AgentStreamEnd } from "#ai/agentStream";
+import type { DeclarationSegmentResult } from "#ai/executeDeclaration";
 import type { AgentTurnMemoryRecord } from "#ai/tools/conversationContext";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
@@ -17,6 +19,7 @@ import {
   UserModelCredentials,
 } from "@reintersect/effect/services";
 import {
+  Array,
   Cause,
   Clock,
   Config,
@@ -26,6 +29,7 @@ import {
   Fiber,
   Number,
   Option,
+  pipe,
   Ref,
   Schema,
 } from "effect";
@@ -42,16 +46,18 @@ import {
   upsertChatAndGetMessages,
   validateOptions,
 } from "#ai/index";
+import { recordedTaskOutcome } from "#ai/taskOutcome";
 import {
   EMPTY_AGENT_TURN_MEMORY_RECORD,
   memoryReinforcements,
 } from "#ai/tools/conversationContext";
 import { clearCompletedTodos } from "#ai/tools/todoState";
+import { turnFailure } from "#ai/turnResult";
 import {
-  consumeCodingCommandContinuation,
-  releaseCodingCommandContinuation,
-  touchCodingSandboxTurn,
-} from "#exports/services/codingRuntime";
+  consumeAgentTaskContinuations,
+  releaseAgentTaskContinuations,
+} from "#exports/services/agentTaskContinuations";
+import { touchCodingSandboxTurn } from "#exports/services/codingRuntime";
 import {
   consumeQueuedMessage,
   releaseQueuedMessage,
@@ -59,6 +65,7 @@ import {
   settleQueuedMessageAfterFailure,
 } from "#exports/services/messageQueue";
 import { Notifications } from "#exports/services/notifications";
+import { continuationHasNewContext, skipContinuation } from "#jobs/runGenerationContinuation";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { memoryEnabled } from "#memory/flag";
@@ -163,7 +170,8 @@ export const RunGeneration = createJob({
   payload: Schema.Struct({
     memberId: Schema.String,
     newUiMessage: Schema.optional(ValidUIMessage<AgentUIMessage>()),
-    continuationCommandId: Schema.optional(Schema.String),
+    continuationTaskIds: Schema.optional(Schema.Array(Schema.String).pipe(Schema.minItems(1))),
+    continuationRequestedAt: Schema.optional(Schema.Date),
     queuedMessageId: Schema.optional(Schema.String),
     chatId: Schema.String,
     modelProvider: ModelProviderSchema,
@@ -192,7 +200,8 @@ export const RunGeneration = createJob({
     assistantMessageId,
     clientToolResult,
     posthogSessionId,
-    continuationCommandId,
+    continuationTaskIds,
+    continuationRequestedAt,
     queuedMessageId,
   }) {
     const db = yield* PrismaService;
@@ -209,15 +218,15 @@ export const RunGeneration = createJob({
     const turnTrigger = agentTurnTrigger({
       clientToolResult,
       queuedMessageId,
-      continuationCommandId,
+      continuationTaskIds,
     });
 
     yield* Effect.addFinalizer((exit) =>
-      releaseCodingCommandContinuation(continuationCommandId!, streamId).pipe(
+      releaseAgentTaskContinuations({ taskIds: continuationTaskIds!, claimId: streamId }).pipe(
         Effect.when(() => Exit.isFailure(exit)),
         Effect.ignore,
       ),
-    ).pipe(Effect.when(() => continuationCommandId !== undefined));
+    ).pipe(Effect.when(() => continuationTaskIds !== undefined));
 
     yield* Effect.addFinalizer((exit) =>
       settleQueuedMessageAfterFailure(queuedMessageId!, streamId).pipe(
@@ -233,15 +242,33 @@ export const RunGeneration = createJob({
       ),
     );
 
-    const continuationCommand = yield* Effect.if(continuationCommandId !== undefined, {
-      onTrue: () =>
-        db.memberAgentConversationCodingCommand.findUnique({
-          where: { id: continuationCommandId },
-          select: { repository: { select: { githubRepositoryId: true } } },
-        }),
-      onFalse: () => Effect.succeed(null),
-    });
-    const continuationRepositoryId = continuationCommand?.repository?.githubRepositoryId;
+    yield* Effect.addFinalizer(() =>
+      codingRuntimeScheduling.scheduleContinuations(chatId).pipe(Effect.ignore),
+    );
+
+    const continuationRepositoryIds = yield* Option.match(
+      Option.fromNullable(continuationTaskIds),
+      {
+        onNone: () => Effect.succeed<ReadonlyArray<string>>([]),
+        onSome: (taskIds) =>
+          db.memberAgentConversationTask
+            .findMany({
+              where: { id: { in: [...taskIds] } },
+              select: { repository: { select: { githubRepositoryId: true } } },
+            })
+            .pipe(
+              Effect.map((tasks) =>
+                pipe(
+                  tasks,
+                  Array.filterMap((task) =>
+                    Option.fromNullable(task.repository?.githubRepositoryId),
+                  ),
+                  Array.dedupe,
+                ),
+              ),
+            ),
+      },
+    );
 
     yield* Effect.annotateCurrentSpan({
       "chat.stream_id": streamId,
@@ -275,6 +302,25 @@ export const RunGeneration = createJob({
       ),
     );
 
+    const continuationSkipped =
+      continuationTaskIds !== undefined &&
+      newUiMessage === undefined &&
+      queuedMessageId === undefined &&
+      clientToolResult === undefined &&
+      !(yield* continuationHasNewContext(chatId));
+
+    if (continuationSkipped) {
+      yield* skipContinuation({
+        chatId,
+        streamId,
+        taskIds: continuationTaskIds,
+        requestedAt: continuationRequestedAt,
+        requestedById: memberId,
+      });
+
+      return;
+    }
+
     const existingChat = yield* db.memberAgentConversation
       .findUnique({ where: { id: chatId }, select: { id: true } })
       .pipe(Effect.map(Option.fromNullable));
@@ -301,9 +347,12 @@ export const RunGeneration = createJob({
         Effect.ignore,
         Effect.when(() => queuedMessageId !== undefined),
       );
-      yield* releaseCodingCommandContinuation(continuationCommandId!, streamId).pipe(
+      yield* releaseAgentTaskContinuations({
+        taskIds: continuationTaskIds!,
+        claimId: streamId,
+      }).pipe(
         Effect.ignore,
-        Effect.when(() => continuationCommandId !== undefined),
+        Effect.when(() => continuationTaskIds !== undefined),
       );
       yield* db.memberAgentConversationEvent.deleteMany({ where: { assistantMessageId } }).pipe(
         Effect.ignore,
@@ -407,6 +456,12 @@ export const RunGeneration = createJob({
       { concurrency: "unbounded" },
     );
 
+    const session = analytics.forSubject({
+      memberId,
+      orgId: userData.orgId,
+      userId: userData.userId,
+    });
+
     const {
       chat,
       responseAlreadyPersisted,
@@ -429,15 +484,29 @@ export const RunGeneration = createJob({
       organizationId: userData.orgId,
       userId: userData.userId,
       clientToolResult,
-    });
+    }).pipe(
+      Effect.tapErrorTag("AiGenerationError", (error) =>
+        Effect.gen(function* () {
+          const failedAt = yield* Clock.currentTimeMillis;
 
-    const session = analytics.forSubject({
-      memberId,
-      orgId: userData.orgId,
-      userId: userData.userId,
-    });
+          yield* session.capture("agent_turn_failed", {
+            conversation_id: chatId,
+            stream_id: streamId,
+            model_id: modelId,
+            model_provider: modelProvider,
+            duration_ms: failedAt - turnStartedAt,
+            outcome: "history_invalid",
+            conversation_purpose: purpose,
+            turn_trigger: turnTrigger,
+            $insert_id: `agent-turn-failed-${streamId}`,
+          });
+        }).pipe(Effect.when(() => error.cause._tag === "AIValidationErrorCause")),
+      ),
+    );
 
     const turnResult = yield* Ref.make<AgentTurnResult>("answered");
+    const streamEnd = yield* Ref.make(Option.none<AgentStreamEnd>());
+    const nudgeResult = yield* Ref.make(Option.none<DeclarationSegmentResult>());
     const memoryRecord = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
 
     yield* Effect.addFinalizer((exit) =>
@@ -483,14 +552,10 @@ export const RunGeneration = createJob({
           onFalse: () => Effect.succeed(0),
         });
 
-        yield* Effect.if(cancelled || failed, {
-          onTrue: () =>
-            session.capture("agent_turn_failed", {
-              ...turnProperties,
-              outcome: cancelled ? "cancelled" : "failed",
-              $insert_id: `agent-turn-failed-${streamId}`,
-            }),
-          onFalse: () =>
+        const failure = turnFailure({ exit, streamEnd: yield* Ref.get(streamEnd) });
+
+        yield* Option.match(failure, {
+          onNone: () =>
             session.capture("agent_turn_completed", {
               ...turnProperties,
               ...memoryTurnCounters(memoryTurn),
@@ -498,6 +563,12 @@ export const RunGeneration = createJob({
               result,
               $insert_id: `agent-turn-completed-${streamId}`,
               $set_once: { first_agent_run_at: new Date(respondedAt) },
+            }),
+          onSome: (turnFailed) =>
+            session.capture("agent_turn_failed", {
+              ...turnProperties,
+              ...turnFailed,
+              $insert_id: `agent-turn-failed-${streamId}`,
             }),
         }).pipe(Effect.when(() => !responseAlreadyPersisted));
 
@@ -525,7 +596,6 @@ export const RunGeneration = createJob({
             ),
             Effect.when(() => codingEnabled),
           );
-        yield* codingRuntimeScheduling.schedulePendingContinuations(chatId).pipe(Effect.ignore);
         yield* queuedMessageScheduling.scheduleQueueDrain(chatId).pipe(
           Effect.ignore,
           Effect.when(() => !(cancelled || failed)),
@@ -559,14 +629,15 @@ export const RunGeneration = createJob({
 
         yield* Effect.gen(function* () {
           const taskOutcome = yield* loadTaskOutcome(chatId);
+          const nudge = yield* Ref.get(nudgeResult);
 
           yield* session.capture("agent_task_outcome_recorded", {
             conversation_id: chatId,
             stream_id: streamId,
-            outcome: Option.match(taskOutcome, {
-              onNone: () => "no_declaration" as const,
-              onSome: ({ outcome }) => outcome.kind,
-            }),
+            ...recordedTaskOutcome(
+              Option.map(taskOutcome, ({ outcome }) => outcome),
+              nudge,
+            ),
             post_id: initiatedFromPostId ?? undefined,
             duration_ms: respondedAt - turnStartedAt,
             model_id: modelId,
@@ -605,8 +676,8 @@ export const RunGeneration = createJob({
       .pipe(Effect.when(() => !responseAlreadyPersisted));
 
     if (responseAlreadyPersisted) {
-      if (continuationCommandId !== undefined) {
-        yield* consumeCodingCommandContinuation(continuationCommandId, streamId);
+      if (continuationTaskIds !== undefined) {
+        yield* consumeAgentTaskContinuations({ taskIds: continuationTaskIds, claimId: streamId });
       }
       if (queuedMessageId !== undefined) {
         yield* consumeQueuedMessage(queuedMessageId, streamId);
@@ -660,10 +731,12 @@ export const RunGeneration = createJob({
         streamId,
         assistantMessageId,
         startedAt,
-        continuationRepositoryId,
+        continuationRepositoryIds,
         triggeringUserMessageId: newUiMessage?.role === "user" ? newUiMessage.id : undefined,
         attributeSenders: chat.hasMultipleParticipants,
         turnResult,
+        streamEnd,
+        nudgeResult,
         memoryRecord,
       }).pipe(Effect.as(undefined), Effect.fork);
 
@@ -694,14 +767,15 @@ export const RunGeneration = createJob({
           input: agentTurnInput(newUiMessage, clientToolResult),
           trigger: turnTrigger,
           queuedMessageId,
-          continuationCommandId,
+          continuationTaskIds,
         }),
       ),
     );
 
-    yield* consumeCodingCommandContinuation(continuationCommandId!, streamId).pipe(
-      Effect.when(() => continuationCommandId !== undefined),
-    );
+    yield* consumeAgentTaskContinuations({
+      taskIds: continuationTaskIds!,
+      claimId: streamId,
+    }).pipe(Effect.when(() => continuationTaskIds !== undefined));
     yield* consumeQueuedMessage(queuedMessageId!, streamId).pipe(
       Effect.when(() => queuedMessageId !== undefined),
     );

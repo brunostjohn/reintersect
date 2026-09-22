@@ -76,7 +76,15 @@ const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
   ),
 );
 const GithubCodingLayer = GithubCoding.Default.pipe(
-  Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
+  Layer.provide(
+    Layer.mergeAll(
+      PrismaLayer,
+      WorkspaceIntegrationsLayer,
+      FetchHttpClient.layer,
+      RedisClientService.Default,
+      RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+    ),
+  ),
 );
 const CodingEnvironmentVariablesLayer = CodingEnvironmentVariables.Default.pipe(
   Layer.provide(Layer.mergeAll(PrismaLayer, AgentEnvironmentEncryption.Default)),

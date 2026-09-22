@@ -108,17 +108,17 @@ backend, Zero, or Meilisearch responses; user data remains owned by those client
 storage semantics. Images are the exception, with three runtime caches that store only real `200`
 responses so an error response can never be pinned. Apollo CDN images are refetched in CORS mode
 under StaleWhileRevalidate. Backend `/asset/*` images (circle banners, document images) are
-CacheFirst with a three-day TTL — asset keys are content-addressed, so a new image always gets a
-new URL — and, because a credentialed CORS fetch may not follow the authed cross-origin 302, the
+CacheFirst with a three-day TTL (asset keys are content-addressed, so a new image always gets a
+new URL) and, because a credentialed CORS fetch may not follow the authed cross-origin 302, the
 worker asks the backend for the presigned R2 URL as JSON (`?redirect=false`, credentialed) and
 fetches R2 directly. Both caches depend on the apollo and aphrodite R2 buckets (prod, `dev`,
-`local-dev`) sending `Access-Control-Allow-Origin: *` — configured on each bucket's CORS policy in
-Cloudflare, not in this repository. Removing those policies breaks image loading through the
-worker.
+`local-dev`) sending `Access-Control-Allow-Origin: *`, which is configured on each bucket's CORS
+policy in Cloudflare, not in this repository. Removing those policies breaks image loading through
+the worker.
 
 Composio toolkit logos are the third, CacheFirst for thirty days against backend
 `/toolkit-logo/:slug`. They deliberately do **not** point at Composio's logo CDN: it sends no
-`Access-Control-Allow-Origin`, so a CORS refetch fails there and a no-cors one would be opaque —
+`Access-Control-Allow-Origin`, so a CORS refetch fails there and a no-cors one would be opaque,
 which the "only real `200`s" rule rejects. Routing through our own origin is what makes the cache
 possible, and `ToolkitLogo.svelte` therefore takes a toolkit **slug** rather than a URL, building
 the src with `toolkitLogoUrl`. Unlike the Apollo route this one does not force `cache: "no-cache"`
@@ -129,7 +129,7 @@ bucket policy, and a CacheFirst route with no legacy entries has nothing to reva
 pick that rendering from the URL alone: vendor artwork is either a transparent glyph or an opaque tile carrying its own
 background, and the SVG markup does not say which. PostHog's black tile contains no `<rect>` at all
 while Notion's full-canvas `<rect>` is white. So the component profiles the pixels instead. On load
-it draws the image — readable only because of `crossorigin="anonymous"` — into a 64x64
+it draws the image (readable only because of `crossorigin="anonymous"`) into a 64x64
 canvas and reads coverage, corner alpha, ink bounds and tone spread, memoised per slug in
 `toolkitLogoProfile.ts`. Opaque artwork renders full bleed with the ring as its only edge;
 everything else is trimmed to its ink and inset to a fixed span, which is what makes Linear (12%
@@ -138,7 +138,7 @@ through a CSS mask in `currentColor` so GitHub does not vanish on a dark surface
 art such as Notion and Attio is deliberately excluded from that path, because masking would flatten
 it to a silhouette. A tainted canvas degrades to the plain inset rendering rather than throwing.
 
-At `sm` — the agent-chat activity column, and the only surface that uses it — there is no plate and
+At `sm` (the agent-chat activity column, and the only surface that uses it) there is no plate and
 no ring at any kind. A ring cannot survive there: `ChainStep`'s row is `grid-cols-[1rem_...]`, so
 the icon track is exactly 16px and sits flush against the left edge of a `Collapsible.Content` that
 carries `overflow-hidden` for its expand animation, and `ring-1` paints 1px *outside* the border box.
@@ -146,7 +146,7 @@ Widening the track is not an option either, because the connector rail is centre
 So a tile cannot keep its own background at that size, and `toolkitGlyphMask.ts` extracts the glyph
 out of it: it takes the mean of the opaque frame pixels as the background, scores every pixel by
 alpha-weighted max-channel distance from it, and keeps what clears a quarter of the peak. Real
-artwork separates by 4–6x — Sentry's purple gradient spans 31 against a 208 glyph — so one relative
+artwork separates by 4–6x (Sentry's purple gradient spans 31 against a 208 glyph), so one relative
 threshold covers every tile without per-logo tuning, and the alpha weight is what stops a
 vendor-rounded tile such as Stripe (`rx="64"`) from surviving as four corner blobs. The result is a
 ~1KB alpha PNG data URL, memoised per slug like the profile, painted through the same
@@ -159,13 +159,13 @@ solid page.
 `toolkitLogoUrl` appends `?v=2`, and that suffix is load-bearing. The proxy only emits
 `Access-Control-Allow-Origin` when the request carries an `Origin`, so a logo fetched by a plain
 `<img>` cached a response with no CORS headers under `max-age=2592000, immutable`. Adding
-`crossorigin` made every one of those cached entries fail the CORS check — reproduced in Chrome: a
-never-before-fetched slug loads, the same slug fetched once without `crossorigin` then fails
-forever. The route now always sends `Vary: Origin` so a no-CORS response can never be reused for a
-CORS request again, but that only protects entries written after the fix; `?v=2` is what moves past
-the ones already cached. `ToolkitLogo` also retries once without `crossorigin` when the CORS
-request fails, so a logo still renders — unprofiled — rather than collapsing to the fallback glyph
-on any origin the backend does not allow.
+`crossorigin` made every one of those cached entries fail the CORS check. That was reproduced in
+Chrome: a never-before-fetched slug loads, the same slug fetched once without `crossorigin` then
+fails forever. The route now always sends `Vary: Origin` so a no-CORS response can never be reused
+for a CORS request again, but that only protects entries written after the fix; `?v=2` is what moves
+past the ones already cached. `ToolkitLogo` also retries once without `crossorigin` when the CORS
+request fails, so a logo still renders, unprofiled, rather than collapsing to the fallback glyph on
+any origin the backend does not allow.
 
 For browser notifications, the fallback realtime stream (`FallbackNotificationStream`) is always
 mounted. Focused windows render an in-app toast unless the matching conversation is already being
@@ -257,7 +257,7 @@ only the Portless dashboard origin.
   model providers over Zero; Connectors manages Composio connected
   accounts over `ConnectionsRPC`, because for Composio-managed toolkits Composio is the system of
   record and nothing is persisted
-  locally. Query keys there are scoped by member id — the whole TanStack cache is dehydrated to
+  locally. Query keys there are scoped by member id: the whole TanStack cache is dehydrated to
   `localStorage`, so an unscoped key would surface one member's connections to another after an
   account switch. The `available-models` key is the one exception: model providers hang off the user
   (`ThirdPartyModelAuth.userId`) and the backend caches the list under `models::${userId}`, so it is
@@ -269,7 +269,7 @@ only the Portless dashboard origin.
   `/settings/agents/connectors` is strictly personal, while `/settings/workspace/connectors`
   (admin/owner-gated via `AdminOnlyWorkspaceSettings`, in the Workspace nav group) lists
   workspace-scoped rows. Both mount `ConnectionsList`/`BrowseConnections` with a `connectionScope`
-  prop and share the one member-keyed TanStack list slot — `ListConnections` returns both buckets
+  prop and share the one member-keyed TanStack list slot: `ListConnections` returns both buckets
   tagged with `scope` and each page filters its own. On the workspace page, the workspace
   GitHub/Linear integrations (synthesized from the Zero `workspaceIntegrations` query by
   `useWorkspaceIntegrationConnections`) appear as rows that manage through Settings → Workspace →
@@ -282,7 +282,7 @@ only the Portless dashboard origin.
   `Virtualizer`, the same library `EmojiPicker` uses. It deliberately owns **no** scroll container:
   the page flows normally and the virtualizer takes `appShell.mainContent` as its `scrollRef`, so the
   header, search and list scroll together as one page. That is the same approach
-  `NotificationsList.svelte` and `PostView.svelte` use, and it is the only one available —
+  `NotificationsList.svelte` and `PostView.svelte` use, and it is the only one available:
   `WindowVirtualizer` cannot work anywhere in this app because the shell holds the only scroller and
   the window never scrolls. A nested scroller does work mechanically but reads as a cramped inner
   pane, which is why it was removed.
@@ -291,26 +291,26 @@ only the Portless dashboard origin.
   scroller's content to the top of the list, and virtua's offsets are all wrong without it. Measure
   it against the scroller with `getBoundingClientRect()` rather than `offsetTop` (which
   `EmojiPicker.svelte` can get away with) because the settings shell has positioned ancestors, and
-  re-measure whenever anything above the list appears or disappears — the error line and the
+  re-measure whenever anything above the list appears or disappears, as the error line and the
   redirect-fallback button both do.
 
   The `Virtualizer` is also gated on `appShell.mainContent` being bound. virtua reads `scrollRef` once
   when it is created, and if the shell scroller is still null at that moment it silently falls back to
-  the virtualizer's parent — here an `overflow-hidden` card that never scrolls — which breaks sizing in
+  the virtualizer's parent (here an `overflow-hidden` card that never scrolls), which breaks sizing in
   a way that looks like a viewport-measurement bug.
 
-  Paging is automatic. The trigger is viewport-relative — `PREFETCH_VIEWPORTS = 1.5`, so the next page
+  Paging is automatic. The trigger is viewport-relative (`PREFETCH_VIEWPORTS = 1.5`), so the next page
   starts loading with one and a half screens of runway left rather than at a fixed pixel distance that
   is too eager on a small window and too late on a large one. It is evaluated both on scroll and
   whenever a page settles, so a page landing while the bottom is still inside the prefetch window
   immediately queues the next one.
 
   `listToolkitPage` in `connections.utils.ts` is one upstream call per client page at
-  `DEFAULT_TOOLKIT_PAGE_SIZE = 100`, and the only filter it applies is dropping `no_auth` toolkits —
-  those need no connection, so they have no place in a connect list. Do **not** reintroduce an
+  `DEFAULT_TOOLKIT_PAGE_SIZE = 100`, and the only filter it applies is dropping `no_auth` toolkits,
+  which need no connection and so have no place in a connect list. Do **not** reintroduce an
   auth-scheme filter. An earlier version admitted only OAuth1/OAuth2, which cut the catalogue from
   ~1400 toolkits to 153 and, because it filtered *after* fetching with no upstream auth filter to push
-  down, meant a full upstream page could yield one row while still returning a cursor — the surface
+  down, meant a full upstream page could yield one row while still returning a cursor. The surface
   appended one toolkit per scroll and then stalled. That filter was a holdover from the project-level
   `toolkits.authorize`; the session flow hands back a `connect.composio.dev/link/…` URL that collects
   an API key or runs OAuth as appropriate, so every toolkit is connectable. Verified against the live
@@ -329,24 +329,24 @@ only the Portless dashboard origin.
   navigate it afterwards: assigning `opener = null` disowns the popup, so the later `location.href`
   is silently discarded and the tab sits on `about:blank`. `ConnectionFlow` fetches the redirect URL
   first and opens it in one `window.open(url, "_blank", "noopener,noreferrer")` call. That form
-  always returns `null`, so a blocked popup cannot be detected — the flow keeps `redirectUrl`
+  always returns `null`, so a blocked popup cannot be detected. The flow keeps `redirectUrl`
   exposed and both surfaces render a visible "Continue in a new tab" link whenever it is set.
 
   `useClientTools` reports no pending client tool while `generation.isGenerating`, so the consent
   card and the question card only mount once the turn that asked has released the conversation
   mutex. Without that gate `CreateConnectionTool`'s already-connected effect fires the moment the
-  tool part streams in — before the generation ends — and `POST /chat` answers **500
+  tool part streams in, before the generation ends, and `POST /chat` answers **500
   `MutexLockAlreadyHeldError`**, stranding the tool call with nothing left to resume it. Only an
   automatic resolution is fast enough to lose that race; a human answering takes seconds. Keep any
   new self-resolving client tool behind the same gate.
 
-  A connection row shows one fact — `Connected since <date>` — plus an amber "Needs reconnection" chip
+  A connection row shows one fact, `Connected since <date>`, plus an amber "Needs reconnection" chip
   when the status is `EXPIRED`, `FAILED`, or `REVOKED`. The chip is a button and the `⋯` menu carries
   the same action; both restart the connect flow for that toolkit, which creates a fresh connected
   account rather than mutating the broken one, so the stale row disappears on invalidation. `Connected
   since` is deliberately absolute, unlike the relative `useTimestamp` on the provider rows above it.
 
-  Composio exposes **no account identity** — a connected account carries credentials, its own
+  Composio exposes **no account identity**: a connected account carries credentials, its own
   `wordId`, an unset `alias`, and per-toolkit connection params, but no email or handle. Showing "the
   account" would mean an app-tool call per connection behind a per-toolkit mapping and a cache, so the
   row shows none. `ConnectionSchema` is kept to exactly what the UI renders for this reason:
@@ -524,13 +524,45 @@ own copy file.
 
 `src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
 
+## Connector tool parts
+
+Connector meta-tool message parts are named after the public tool names, not the vendor slugs:
+`tool-SearchConnectorTools`, `tool-ExecuteConnectorTools`, and a `tool-` prefix on the rest of the
+`CONNECTOR_TOOL_NAMES` values from `packages/effect/src/schema/connectorTools.ts`.
+`messageSegments.ts`, `chainFacts.ts`, `messageCitations.ts`, `webSearchSources.ts`, and
+`AssistantMessageChain.svelte` all switch on those strings, so a rename there is a rename here.
+Nothing in the dashboard should match a `COMPOSIO_*` slug: use `publicConnectorToolName` if a raw
+slug ever reaches the browser.
+
+## Repository setup card
+
+`CodingToolActivity.svelte` renders the `OpenRepository` output as the repository setup card: the
+repository name, the setup duration, the branch, the setup steps, and the cache warnings. The step
+list comes from `visibleSetupSteps` in `codingActivity.ts`, which drops the toolchain version checks
+(`command -v 'node' >/dev/null && node --version`) unless that step failed, so a failing check stays
+visible and a run left with nothing else renders the repository line without a step list.
+
+## Preview cards
+
+`MdxPreview.svelte` renders the agent's `Preview` tag and reads live state rather than trusting the
+message it was written into. It subscribes to `queries.ai.codingPreviews({ conversationId })`,
+matches the tag's URL to a row by `hostname`, and hands the row to `previewPresentation` in
+`previewStatus.ts`. That function returns a `live` presentation, which renders the link with a
+`Live` badge, only when the preview is `Active` and its sandbox is `Running`; `WaitingForServer`
+becomes a `Waiting` pill, a `Stopped`, `Stopping`, or `Expired` sandbox (or a
+`Stopped`/`Unavailable` preview) becomes `Idle` with "Sandbox idle, ask the agent to restart the
+preview", and no matching row becomes `Unavailable`. While the query is incomplete, which includes
+every errored query, it renders a plain link with no badge, so the card never asserts a state it
+cannot see. The conversation id comes from `getPreviewConversationContext()`, and
+`isAllowedAgentLink` still gates the href.
+
 ## Agent working lines
 
-`src/lib/components/agents/workingLines.ts` holds the pick — the hash, `DEFAULT_WORKING_LINE`,
-`shippedAt`, and `pickWorkingLine` — behind the `agentsWorkingLineRetarded` flag. Every agent chain
+`src/lib/components/agents/workingLines.ts` holds the pick (the hash, `DEFAULT_WORKING_LINE`,
+`shippedAt`, and `pickWorkingLine`) behind the `agentsWorkingLineRetarded` flag. Every agent chain
 header reads one entry: `active` drives the running row (`Cooking... (12s)`) and `done` drives the
 settled sentence (`Cooked for 12s, used Gmail 6 times.`). Users without the flag always get
-`DEFAULT_WORKING_LINE`. The entries hold bare verbs — punctuation, the clock, and the trailing period
+`DEFAULT_WORKING_LINE`. The entries hold bare verbs: punctuation, the clock, and the trailing period
 stay owned by `formatWorkingLabel` and `getChainSummary` in `chainSummary.ts`.
 
 `useWorkingLine` exposes `lineFor(chainIndex)` rather than a single `line`, because one assistant turn
@@ -539,8 +571,8 @@ keeps the plain `messageId` seed, so a turn's opening line never moves; every la
 `${messageId}-${chainIndex}`. `AssistantMessage` derives those ordinals from the chain segments
 themselves, not from the segment index, since text and updates sit between them.
 
-The copy lives in one file per comedic register — `workingLinesGenz.ts`, `workingLinesSelfOwn.ts`,
-`workingLinesCorporate.ts`, `workingLinesDev.ts`, `workingLinesSpicy.ts`, `workingLinesTechBro.ts` —
+The copy lives in one file per comedic register (`workingLinesGenz.ts`, `workingLinesSelfOwn.ts`,
+`workingLinesCorporate.ts`, `workingLinesDev.ts`, `workingLinesSpicy.ts`, `workingLinesTechBro.ts`),
 and `workingLineCatalogue.ts` concatenates them into `WORKING_LINES`, currently 808 entries. Add a
 new line to the register it belongs to; the split exists so no single file outgrows the size gate as
 the pool keeps growing. Order does not matter anywhere, because the pick ranks by key, not by index.
@@ -559,7 +591,7 @@ A message keeps the same line on every viewing because the pick is a pure functi
 keeps the same line *forever* because of three invariants:
 
 - **Never change a line's `key` or its `since` once shipped.** The winner is
-  `argmax(hash(`key:messageId`))` across eligible lines — rendezvous hashing — so the `key` *is* the
+  `argmax(hash(`key:messageId`))` across eligible lines (rendezvous hashing), so the `key` *is* the
   assignment. Reordering or retiring entries is safe, and moving one between register files is safe;
   renaming one silently reshuffles the users who held it.
 - **A new line must carry a real ship date in `since`.** A message only draws from lines whose
@@ -574,20 +606,20 @@ keeps the same line *forever* because of three invariants:
 The pick uses FNV-1a with a murmur3 finalizer rather than `stringHash` from `@reintersect/facehash`;
 that hash is fine for avatar colours but has too little avalanche for rendezvous hashing and collapses
 whole families of structurally similar ids onto one line. `pickWorkingLine` carries the incumbent's
-score through the reduce rather than recomputing it, which halves the hashing — immaterial in
-production, but it halves the one expensive test.
+score through the reduce rather than recomputing it, which halves the hashing. That is immaterial
+in production, but it halves the one expensive test.
 
 ### Testing the pick at this pool size
 
 `workingLines.test.ts` is deliberately split in two, and the split matters:
 
-- **Algorithm tests run against `FIXTURE_LINES`, a five-entry synthetic array** — since-gating,
+- **Algorithm tests run against `FIXTURE_LINES`, a five-entry synthetic array**: since-gating,
   order-independence, stability, minimal churn, default fallback. These describe `pickWorkingLine`,
   not the shipped copy. Running them against the real array makes them decay as the pool grows: the
   since-gating test needs at least one sampled id to land on the newly-added line, which is ~1/(N+1)
   per id, so at 720 lines it drew **zero** hits out of 1,000 and failed outright. Against five
   fixture lines it draws ~140, with P(zero) around 1e-80. Never repoint these at `WORKING_LINES`.
-- **Data tests run against the real `WORKING_LINES`** — unique keys, leads with the default, and one
+- **Data tests run against the real `WORKING_LINES`**: unique keys, leads with the default, and one
   chi-square uniformity test.
 
 The uniformity test is a **chi-square goodness-of-fit** with the critical value derived from
@@ -598,7 +630,7 @@ expect(chiSquare).toBeLessThan(degreesOfFreedom + 5 * Math.sqrt(2 * degreesOfFre
 ```
 
 A per-bucket percentage or sigma band cannot survive growth. Buckets shrink as the pool grows, so at
-808 lines the expectation is ~6 per bucket and a 5σ band reaches below zero — a line that is never
+808 lines the expectation is ~6 per bucket and a 5σ band reaches below zero. A line that is never
 picked at all would still pass. Chi-square stays meaningful at any size: measured 858 against a
 critical 1008, while the djb2 `stringHash` control scores over 500,000, so it still catches the
 collapse the test exists to catch.
@@ -608,7 +640,7 @@ It samples **one combined 5,000-id pool** holding equal thirds of the three id s
 this pool size cost several seconds; merging them is ~5× cheaper and loses nothing, because a
 shape-specific collapse still blows the single statistic apart. Two constraints on that number:
 expected-per-bucket must stay above 5 for chi-square to be valid (the test asserts this directly),
-and empty buckets are ordinary sampling noise at this ratio — do **not** add a "no bucket is empty"
+and empty buckets are ordinary sampling noise at this ratio. Do **not** add a "no bucket is empty"
 assertion, it would be fragile by construction.
 
 ## Frontend analytics
@@ -682,7 +714,7 @@ Zero-to-SDK handoffs still take one owning snapshot where the SDK will mutate it
 The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
 `consumeStream` breaks on any body EOF and immediately reports `ready`, with no check that a `finish`
 chunk arrived. The signal the component watches instead is the contradiction between the two sources
-of truth — `chat.status` reads `ready` or `error` while Zero still reports `ongoingStreamId` on the
+of truth: `chat.status` reads `ready` or `error` while Zero still reports `ongoingStreamId` on the
 conversation row. That is only meaningful after a settle delay, because the worker's finalizer clears
 `ongoingStreamId` in Postgres and Zero syncs that a beat behind the client's own status transition.
 
@@ -697,7 +729,7 @@ a recovered drop is not worth interrupting them for.
 
 When a route-provided conversation id resolves to no row (`convo.notFound` with the query settled
 and not stale), the component renders `AgentConversationNotFound` in place of the list and composer
-instead of a typable empty chat. The state is passive — deletion flows keep owning their own
+instead of a typable empty chat. The state is passive: deletion flows keep owning their own
 navigation, and a conversation deleted from another surface or device lands here on its own.
 
 ## Execute a conversation
@@ -710,7 +742,7 @@ instead of `disabled`, so the explanation still shows), the last-used model
 (`agents/composer/defaultAgentModel.svelte.ts`), and `useExecutePost`. A plain click opens
 `ExecuteConversationDialog.svelte` (optional Tiptap `comments` note, a `ModelSelector`, a
 `NoModelProvider` card while the gate is blocked); holding ⌥/Alt on either Execute or Resolve skips
-the dialog with defaults — the dropdown latches the modifier through `<svelte:window>` capture
+the dialog with defaults. The dropdown latches the modifier through `<svelte:window>` capture
 listeners because menu `onSelect` events carry none. `useExecutePost` mints every id client-side
 like `useComposerSend`, calls `mutators.ai.executePost`, then calls `openAgentRunsFor(postId)`; the
 mutation is never wrapped in try/catch.
@@ -720,24 +752,24 @@ reaches the model as a `## Focus` section in the brief (see [`/architecture/ai`]
 the dialog retitles itself to "Execute using this reply?" when one is set. `ReplyDropdownContents`
 carries neither `postId` nor `teamId`, and the dialog lives up in `PostView`, so
 `postExecuteState.svelte.ts` provides post identity plus a `open({ source, focusReplyId })` opener
-as context — the same shape as the `postDecisionState` and `threadComposerState` stores beside it,
+as context, the same shape as the `postDecisionState` and `threadComposerState` stores beside it,
 and cheaper than threading two props through `ConversationEventRow` and both reply components. The glowing card under the post is the confirmation, so there
-is no toast — and the explicit open is what makes it visible, because a reader who collapsed the box
+is no toast, and the explicit open is what makes it visible, because a reader who collapsed the box
 by hand has stored `false` and `autoOpen` alone would leave it shut.
 
 Under the post body, `teams/postView/agentRuns/AgentRunsBlock.svelte` reads
 `queries.ai.conversationsForPost` and renders one `AgentRunCard` per run under a bare
-`Bot Agents (n)` label — no panel chrome, because a bordered card there reads as a second Decision
+`Bot Agents (n)` label: no panel chrome, because a bordered card there reads as a second Decision
 block. The count appears only from two runs up, open or closed. The `Collapsible` opens on sight
 while any run is queued, running, or waiting for an answer **or** while there are fewer than
 `ALWAYS_OPEN_BELOW` runs; `agentRunsOpenState.svelte.ts` keeps a manual toggle per post for the page
 session. The rows are gated on a `mounted` flag that outlives the close by
-`COLLAPSE_ANIMATION_MS` rather than on `open` directly — unmounting them with the collapsible kills
+`COLLAPSE_ANIMATION_MS` rather than on `open` directly. Unmounting them with the collapsible kills
 the `collapsible-up` animation, and the flag still disposes the stream watchers a beat later.
 
 Both ends of that query are warmed. `PostPrefetches.svelte` warms `ai.conversationsForPost` beside
-the post and its events, with the same `{ postId, teamId }` argument shape the block itself passes —
-a query's identity is `h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a
+the post and its events, with the same `{ postId, teamId }` argument shape the block itself passes.
+A query's identity is `h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a
 parallel query and the Agents box would still land cold and shift the post. Each `AgentRunCard`
 then warms its own destination on `pointerenter`/`focusin` through `claimConversationPrefetch` and
 `AgentConversationPrefetches`, exactly as `AgentConversationRow` does for the agents list, so
@@ -746,7 +778,7 @@ conversation already warmed there is not warmed twice. `AgentConversationPrefetc
 conversation row, the first events page, and `ai.queuedMessages`, which is the exact set a mount
 registers, so a warmed conversation sends zero desired-query changes on open; notification rows
 warm the same set for agent conversation targets through `useNotificationTargetPrefetch`. The card passes its own `postId` as
-`originPostId`, so the destination's `StartedFromChip` is warm on arrival too — until
+`originPostId`, so the destination's `StartedFromChip` is warm on arrival too. Until
 `posts.recent` lands, that chip has no `team.slug` and renders as a plain `<span>` rather than a
 link back to the post.
 
@@ -767,17 +799,17 @@ again, Mute, and an owner-only Delete that drives one `DeleteConversationDialog`
 That dialog settles optimistically: it closes and fires `onDeleted` on client acceptance and reports a
 late server rejection through `errorMessage`'s toast, rather than holding a spinner for the round
 trip. `zero-mutations` lists destructive confirms as a case for `settlement: "authoritative"`, but
-`DeleteCircleModal` already deletes a whole Circle this way — including its `goto` — so the house
+`DeleteCircleModal` already deletes a whole Circle this way, including its `goto`, so the house
 pattern covers it. The same dialog serves the agents list and the sidebar, whose `onDeleted` navigates
 away when the open conversation is the one deleted.
 The card sits inside the post's own context-menu area, so it wraps its `Root` in a `contents` div
-that stops `contextmenu` propagating — see [`@reintersect/ui`](/packages/ui) for why the outer menu
+that stops `contextmenu` propagating. See [`@reintersect/ui`](/packages/ui) for why the outer menu
 otherwise wins. Stop reuses `useGenerationControl`, whose `chat` input is optional so a queued run
 with no attached stream can still call the backend endpoint.
 
 A card describes the latest turn: `runPhase.ts` derives `queued | running | awaiting | failed |
 settled` from the row's lifecycle columns and the last assistant message; while a stream id exists
-the card attaches `runStreamWatcher.svelte.ts` — a resume-only AI SDK `Chat` seeded with Zero's
+the card attaches `runStreamWatcher.svelte.ts`, a resume-only AI SDK `Chat` seeded with Zero's
 placeholder, with the conversation page's reconnect constants and silent exhaustion. Every card mounts a `BorderBeam` (see `docs/packages/ui`) and toggles its `active` rather than
 wrapping it in `{#if}`, so a run that settles fades its glow out instead of remounting the row. It
 uses the outward `pulse-outside` bloom, anchored on `blobatarHue(run.id)` so each run glows its own
@@ -797,13 +829,13 @@ so it survives the first streamed part instead of vanishing with the working lin
 tick without disturbing the label's animation.
 
 A run blocked on the human names what it is blocked on. `getRunPhase` returns `awaiting` for exactly
-one condition — a **client** tool part in `input-available` — and `clientTools` is a closed two-entry
+one condition (a **client** tool part in `input-available`), and `clientTools` is a closed two-entry
 registry, so `getBlockedLine` has two cases: `multiChoice` shows `input.questions[0].title` (falling
 back to `Has a question` when the tool sent none) and `createConnection` shows
 `Needs access to {toolkit}`, the same wording `describePendingTool` uses for the attention
 notification. The toolkit name comes from a second `useToolkitNames` instance scoped to the pending
-slug — folding it into the one that feeds `getRunSummary`'s `connectedApps` would claim an app was
-connected when it was not — and falls back to the raw slug until it resolves. The connection line
+slug (folding it into the one that feeds `getRunSummary`'s `connectedApps` would claim an app was
+connected when it was not) and falls back to the raw slug until it resolves. The connection line
 keys on that slug rather than its text, so the name arriving late does not read as a new thing to
 say. The awaiting dot is `aria-hidden`: the pill is already `role="status" aria-live="polite"` and
 now announces the specific reason.
@@ -843,25 +875,25 @@ collapses. The existing collapsible animation and delayed content teardown remai
 
 `PopInLine` animates the line whenever it changes: the outgoing words rise and blur out while the
 incoming ones spring up in a staggered cascade. It keys on a `changeKey` the card derives separately
-from the text, so a line whose rendering changes without its meaning changing — a toolkit slug
-resolving into a display name — swaps silently instead of stuttering. The shimmer is suppressed for the cascade — one
-gradient clipped to the whole line cannot survive being split per word — and resumes with
-`phase="mount"`, so the sweep enters at the left edge as the last word lands rather than joining the
-page-wide cycle wherever it happens to be. The cascade timer lives in its own effect keyed to the
-line change, so a same-key text update cannot cancel it and leave `animating` stranded, and its
-duration counts staggers from the last word's index rather than the word count. A live line renders
-`text-muted-foreground`, since the shimmer's highlight mixes toward white and
-leaves nothing to see against `text-foreground`. A settled run shows the sentence from its `TaskComplete`/`TaskFailed` part
-when the latest turn has one — with `data-run-outcome` and a check or alert glyph — and otherwise
-`"Done in 1m 12s. Used Linear 7 times."` from `getRunSummary`. A new turn produces a new assistant
-message with no outcome part, so the stamp invalidates itself. The feed card shows a `Bot` count chip
-from the `memberAgentConversations` leg.
+from the text, so a line whose rendering changes without its meaning changing (a toolkit slug
+resolving into a display name) swaps silently instead of stuttering. The shimmer is suppressed for
+the cascade. One gradient clipped to the whole line cannot survive being split per word. It resumes
+with `phase="mount"`, so the sweep enters at the left edge as the last word lands rather than
+joining the page-wide cycle wherever it happens to be. The cascade timer lives in its own effect
+keyed to the line change, so a same-key text update cannot cancel it and leave `animating` stranded,
+and its duration counts staggers from the last word's index rather than the word count. A live line
+renders `text-muted-foreground`, since the shimmer's highlight mixes toward white and leaves nothing
+to see against `text-foreground`. A settled run shows the sentence from its
+`TaskComplete`/`TaskFailed` part when the latest turn has one (with `data-run-outcome` and a check
+or alert glyph) and otherwise `"Done in 1m 12s. Used Linear 7 times."` from `getRunSummary`. A new
+turn produces a new assistant message with no outcome part, so the stamp invalidates itself. The
+feed card shows a `Bot` count chip from the `memberAgentConversations` leg.
 
 The conversation view's "Started from" chip (`agents/conversation/StartedFromChip.svelte`) is a
 plain link, not a mention: it resolves the post through the light `queries.posts.recent` (title plus
 team, behind the same access gate) rather than the heavy `thisPost`, renders the title as plain text
 through `contentToPlainText`, caps its width, and only offers a tooltip with the full title when the
-text actually overflows — `useIsTruncated` re-measures on every text change, because a `truncate` box
+text actually overflows. `useIsTruncated` re-measures on every text change, because a `truncate` box
 keeps its `clientWidth` when the words inside it change and no resize is observed.
 
 ## Realtime activity
@@ -923,8 +955,8 @@ Typing UI is split into a query adapter and a presentational component. `TypersW
 
 `UserFooter.svelte` exposes two related entry points in the account menu:
 
-- **Roadmap** — a `data-featurebase-link` anchor that opens the Featurebase portal in a new tab.
-- **Changelog** — calls `openChangelogPopup()` from `featurebase-js` to open the popup inline.
+- **Roadmap**: a `data-featurebase-link` anchor that opens the Featurebase portal in a new tab.
+- **Changelog**: calls `openChangelogPopup()` from `featurebase-js` to open the popup inline.
 
 To open the changelog from another surface, import the helper directly:
 
@@ -987,13 +1019,13 @@ For responsive branches inside components, instantiate `IsPhone` or `IsTabletOrB
 ## User preferences
 
 `/settings/preferences` has two sections rendered by `parts/user/Preferences.svelte`. Each setting
-is a `PreferenceRow` — label and description on the left, a compact select on the right — styled
+is a `PreferenceRow` (label and description on the left, a compact select on the right) styled
 after the circle settings rows (`CircleSettingsAccess` + `VisibilitySelect`), with the popup using
 `COMPACT_MENU_CONTENT_CLASS` so it matches the refreshed context/dropdown menus:
 
-- **Keyboard** — which key sends on each surface. Hidden on phones, where `Enter` is always a
+- **Keyboard**: which key sends on each surface. Hidden on phones, where `Enter` is always a
   line break and sending happens through the send button.
-- **Appearance** — the theme picker (light / dark / system), bound to mode-watcher's
+- **Appearance**: the theme picker (light / dark / system), bound to mode-watcher's
   `userPrefersMode`. This is the only theme UI; the user-menu picker in `UserFooter` was removed
   in favor of it, so the section must stay reachable on phones.
 
@@ -1023,14 +1055,14 @@ fires in the tab that wrote it, so a second instance of the same key would silen
 
 An `onSend` callback must decide whether to send from live content, not from a debounced
 `readyToSend` flag. The extension consumes the keypress whether or not the callback does anything,
-so a handler that bails on a stale flag swallows the keystroke entirely — it neither sends nor
+so a handler that bails on a stale flag swallows the keystroke entirely. It neither sends nor
 inserts a line break.
 
 ### Last agent model
 
 `src/lib/preferences/agentModel.svelte.ts` remembers the model and reasoning effort a user last
 picked in the agent composer, under `reintersect::preferences::agent-model::<userId>`. It seeds
-**new** chats only — an existing conversation reads `modelProvider`, `modelId`, and
+**new** chats only. An existing conversation reads `modelProvider`, `modelId`, and
 `reasoningEffort` off its own `memberAgentConversation` row, and `ai.startGeneration` copies the
 seeded values onto the row it inserts on first send.
 
@@ -1045,8 +1077,8 @@ gets one remembered model across every org, matching the one model list they act
 Nothing in storage is trusted. `resolveAgentModelSelection` decodes the stored value through an
 Effect `Schema`, then requires the remembered `modelId` **and** `provider` to still appear in the
 live `available-models` list, and keeps the remembered effort only if that model still advertises
-it. Anything else — corrupt JSON, a disconnected provider, a retired model slug, fixture models
-toggled off — falls back to the first available model and its first effort. That check is what
+it. Anything else (corrupt JSON, a disconnected provider, a retired model slug, fixture models
+toggled off) falls back to the first available model and its first effort. That check is what
 keeps a stale id out of the trigger label, which renders empty for a model the list does not
 contain.
 
@@ -1054,7 +1086,7 @@ contain.
 
 `z.mutate(...)` returns `{ client, server }` promises that **resolve** with a
 `MutatorResultDetails` discriminant (`{ type: "success" }` or `{ type: "error", error }`) rather
-than rejecting — Zero's `MutatorProxy` normalizes every rejection through
+than rejecting, because Zero's `MutatorProxy` normalizes every rejection through
 `promise.then(successResult, wrapError)`. Error handling must branch on `result.type`; a bare
 `.catch()` is only a backstop and will not see mutation failures. When Zero is disconnected the
 mutator is never invoked at all and both promises resolve immediately with an error result, so

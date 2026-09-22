@@ -133,11 +133,11 @@ const partActivity = (
       return getReasoningActivity(part);
     case "tool-multiChoice":
       return getMultiChoiceActivity(part);
-    case "tool-COMPOSIO_SEARCH_TOOLS":
+    case "tool-SearchConnectorTools":
       return getSearchToolsActivity(part);
-    case "tool-COMPOSIO_REMOTE_WORKBENCH":
+    case "tool-ConnectorWorkbench":
       return getWorkbenchActivity(part);
-    case "tool-COMPOSIO_MULTI_EXECUTE_TOOL": {
+    case "tool-ExecuteConnectorTools": {
       const toolSlugs = getMultiExecuteToolSlugs(part);
 
       return getMultiExecuteActivity({

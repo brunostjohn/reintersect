@@ -1,7 +1,7 @@
 import { HttpServerResponse } from "@effect/platform";
 import {
   CodingSandboxRuntime,
-  disableCodingCommandContinuation,
+  disableAgentTaskContinuationForCommand,
   markCodingCommandTerminal,
 } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -171,7 +171,7 @@ export const stopCodingCommand = Effect.fn("chat.stopCodingCommand")(function* (
 
   const command = yield* codingCommand({ conversationId, commandId, writable: true });
 
-  yield* disableCodingCommandContinuation(commandId).pipe(
+  yield* disableAgentTaskContinuationForCommand(commandId).pipe(
     Effect.mapError(() => new GenericError({ message: "Could not prepare command stop" })),
   );
   yield* runtime

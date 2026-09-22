@@ -381,7 +381,7 @@ describe("textIssues", () => {
   it("rejects a memory carrying a credential", () => {
     const issues = textIssues({
       path: PATH,
-      text: "The dev stack needs DOCKER_HOST=unix:///var/run/colima.sock before pnpm dev starts.",
+      text: "The dev stack needs MEILI_MASTER_KEY=hunter2hunter2 before pnpm dev starts.",
       ...graphless,
     });
 

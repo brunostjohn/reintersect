@@ -227,6 +227,9 @@ describe("makePostHogTelemetry", () => {
           $ai_is_error: false,
           step: 0,
           tool_dynamic: false,
+          tool_connector: false,
+          tool_input: '{"limit":1}',
+          tool_output: '{"ok":true}',
         },
       });
       expect(second?.properties).toMatchObject({
@@ -262,8 +265,11 @@ describe("makePostHogTelemetry", () => {
         $ai_span_id: "call-1",
         $ai_is_error: true,
         $ai_error: { message: expect.stringContaining("boom") },
+        tool_error_code: "ToolBoom",
+        tool_input: '{"limit":1}',
       });
       expect(toolSpan?.properties).not.toHaveProperty("$ai_output_state");
+      expect(toolSpan?.properties).not.toHaveProperty("tool_output");
     }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 

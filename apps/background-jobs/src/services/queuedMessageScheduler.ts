@@ -151,9 +151,9 @@ export const QueuedMessageSchedulerLive = Layer.effect(
         return true;
       }
 
-      const continuationPending = yield* db.memberAgentConversationCodingCommand.findFirst({
+      const continuationPending = yield* db.memberAgentConversationTask.findFirst({
         where: {
-          sandbox: { conversationId },
+          conversationId,
           OR: [
             { continuationState: { in: ["AwaitingCompletion", "Pending"] } },
             { continuationState: "Claimed", continuationClaimedAt: { gte: staleClaimCutoff } },

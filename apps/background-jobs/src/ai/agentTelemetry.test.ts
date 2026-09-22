@@ -11,10 +11,10 @@ describe("agentTurnTrigger", () => {
       "client_tool_result",
     ],
     ["a queued message drain", { queuedMessageId: "queued-1" }, "queued_message"],
-    ["a coding continuation", { continuationCommandId: "command-1" }, "coding_continuation"],
+    ["a task continuation", { continuationTaskIds: ["task-1"] }, "coding_continuation"],
     [
       "a continuation over a queued message",
-      { continuationCommandId: "command-1", queuedMessageId: "queued-1" },
+      { continuationTaskIds: ["task-1", "task-2"], queuedMessageId: "queued-1" },
       "coding_continuation",
     ],
   ])("classifies %s", (_label, source, expected) => {
@@ -40,7 +40,7 @@ describe("agentTurnTraceInit", () => {
       input: { user_message: "hi" },
       trigger: "queued_message",
       queuedMessageId: "queued-1",
-      continuationCommandId: undefined,
+      continuationTaskIds: undefined,
     });
 
     expect(init.traceId).toBe("stream-1");

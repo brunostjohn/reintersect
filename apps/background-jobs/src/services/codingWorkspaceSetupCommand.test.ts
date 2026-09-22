@@ -9,7 +9,7 @@ import { OUTPUT_LIMIT } from "./codingWorkspaceTypes";
 const environment = { values: { API_KEY: "super-secret" }, sensitiveValues: ["super-secret"] };
 const target = {
   repositoryId: "repo-1",
-  repositoryPath: "/vercel/sandbox/repo",
+  repositoryPath: "/reintersect/sandbox/repo",
   workspaceId: "workspace-1",
 };
 

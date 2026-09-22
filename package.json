@@ -7,13 +7,15 @@
   "workspaces": [
     "config/*",
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "sandbox"
   ],
   "engines": {
     "pnpm": "11.15.1"
   },
   "dependencies": {
     "@effect/platform": "catalog:effect",
+    "@vercel/sandbox": "2.8.0",
     "effect": "catalog:effect"
   },
   "devDependencies": {
@@ -95,6 +97,10 @@
     "typecheck": "turbo run typecheck --continue=dependencies-successful",
     "typecheck:ci": "turbo run typecheck:ci --continue=dependencies-successful",
     "codegen": "turbo run codegen db:generate",
+    "sandbox:build": "bash sandbox/scripts/build.sh",
+    "sandbox:verify": "bash sandbox/scripts/verify-local.sh",
+    "sandbox:shell": "bash sandbox/scripts/shell.sh",
+    "sandbox:hash": "bash sandbox/scripts/manifest-hash.sh",
     "security:disable": "pnpm socket wrapper off",
     "security:enable": "pnpm socket wrapper on",
     "security:socket": "pnpm dlx @socketsecurity/cli@latest ci",

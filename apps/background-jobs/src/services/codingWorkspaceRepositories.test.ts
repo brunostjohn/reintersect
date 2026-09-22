@@ -1,3 +1,6 @@
+import type { OpenedRepository } from "#ai/tools/coding/schemas";
+import type { CodingRuntimeSchedulingService } from "#services/codingRuntimeScheduling";
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -6,20 +9,30 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Deferred, Effect, Exit, Layer, Option, Ref } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { CodingActionableError, CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
+import {
+  CodingActionableError,
+  CodingEnvironmentUnavailableError,
+  CodingGithubUnavailableError,
+  CodingRepositoryNotFoundError,
+} from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { CodingWorkspace } from "./codingWorkspace";
-import { diff, openRepository } from "./codingWorkspaceRepositories";
+import { diff, listRepositories, openRepository } from "./codingWorkspaceRepositories";
 import { repository, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -29,6 +42,7 @@ const sandboxRow = {
   runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
+  imageRef: SANDBOX_IMAGE,
   lastTurnAt: new Date(0),
   expiresAt: new Date(0),
 };
@@ -40,7 +54,7 @@ const repositoryRow = {
   githubRepositoryId: "123",
   owner: "acme",
   name: "widget",
-  localPath: "/vercel/sandbox/repositories/acme-widget",
+  localPath: "/reintersect/sandbox/repositories/acme-widget",
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
@@ -53,7 +67,7 @@ const secondRepositoryRow = {
   githubRepositoryId: "456",
   owner: "acme",
   name: "widget2",
-  localPath: "/vercel/sandbox/repositories/acme-widget2",
+  localPath: "/reintersect/sandbox/repositories/acme-widget2",
   branchName: "reintersect/second-repository",
 };
 
@@ -63,16 +77,32 @@ interface RepositoryLookup {
   };
 }
 
+interface SetupTaskRow {
+  readonly id: string;
+  readonly state: string;
+}
+
+interface TaskRow {
+  id: string;
+  state: string;
+  summary: string | null;
+  continuationState: string;
+  conversationId: string;
+  kind: string;
+  description: string;
+}
+
 interface FixtureOptions {
   readonly accessCache?: Ref.Ref<ReadonlyMap<string, ReadonlySet<string>>>;
   readonly accessRevoked?: boolean;
   readonly cacheBypassed?: boolean;
   readonly analyticsFails?: boolean;
+  readonly created?: boolean;
   readonly initiallyOpen?: boolean;
+  readonly latestSetupTask?: SetupTaskRow | null;
   readonly repositories?: ReadonlyArray<typeof repositoryRow>;
-  readonly beforeClone?: Effect.Effect<void>;
-  readonly beforeIdentity?: Effect.Effect<void>;
   readonly probe?: string;
+  readonly schedulingFails?: boolean;
   readonly writeFile?: (path: string) => Effect.Effect<void>;
 }
 
@@ -84,14 +114,30 @@ const openFixture = (options: FixtureOptions = {}) => {
   const updates: Array<boolean> = [];
   const saves: Array<string> = [];
   const prepared: Array<boolean | undefined> = [];
+  const scheduled: Array<Record<string, unknown>> = [];
+  const tasks: Array<TaskRow> = [];
+  const latestSetupTask =
+    options.latestSetupTask === undefined
+      ? { id: "setup-task-0", state: "Completed" }
+      : options.latestSetupTask;
   const exists = Ref.unsafeMake(options.initiallyOpen ?? true);
   const repositories = options.repositories ?? [repositoryRow];
   const persisted = Ref.unsafeMake({
     ...repositoryRow,
     cacheBypassed: options.cacheBypassed ?? false,
   });
+  const globalIdentity = { name: "", email: "" };
+  const leasedRow =
+    options.created === true ? { ...sandboxRow, leaseCommittedAt: null } : sandboxRow;
+  const commandStdout = (command: string) => {
+    if (command.includes(BOOT_SCRIPT_PATH)) return options.probe ?? PROBE_STDOUT;
+    if (command.startsWith("printf")) return `${globalIdentity.name}\n${globalIdentity.email}\n`;
+
+    return "";
+  };
   const sandbox = {
     id: "vercel-sandbox-1",
+    created: options.created ?? false,
     runtimeSession: Effect.succeed({
       id: "vercel-session-1",
       status: "running",
@@ -107,18 +153,19 @@ const openFixture = (options: FixtureOptions = {}) => {
     writeFile: ({ path }: { readonly path: string }) => options.writeFile?.(path) ?? Effect.void,
     writeFiles: () => Effect.void,
     gitClone: ({ url }: { readonly url: string }) =>
-      (options.beforeClone ?? Effect.void).pipe(
-        Effect.zipRight(
-          Effect.sync(() => {
-            clones.push(url);
+      Effect.sync(() => {
+        clones.push(url);
 
-            return { commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" };
-          }),
-        ),
-      ),
+        return { commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" };
+      }),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
-      const stdout = command.includes("runner=$?") ? (options.probe ?? PROBE_STDOUT) : "";
+      const written =
+        /^git config --global user\.name '(.+)' && git config --global user\.email '(.+)'$/u.exec(
+          command,
+        );
+      if (written !== null) Object.assign(globalIdentity, { name: written[1], email: written[2] });
+      const stdout = commandStdout(command);
 
       return Effect.succeed({
         commandId: `command-${commands.length}`,
@@ -131,12 +178,10 @@ const openFixture = (options: FixtureOptions = {}) => {
   } as unknown as VercelSandboxInstance;
   const github = {
     agentIdentity: () =>
-      (options.beforeIdentity ?? Effect.void).pipe(
-        Effect.as({
-          name: "Reintersect Agent",
-          email: "123+reintersect-dev[bot]@users.noreply.github.com",
-        }),
-      ),
+      Effect.succeed({
+        name: "Reintersect Agent",
+        email: "123+reintersect-dev[bot]@users.noreply.github.com",
+      }),
     accessRepository: ({ repositoryId }: { readonly repositoryId: string }) =>
       Effect.suspend(() => {
         accessed.push(repositoryId);
@@ -167,6 +212,18 @@ const openFixture = (options: FixtureOptions = {}) => {
     options.accessCache === undefined
       ? Layer.empty
       : Layer.succeed(CodingRepositoryAccessCache, options.accessCache);
+  const schedulingLayer = Layer.succeed(CodingRuntimeScheduling, {
+    resumeCommandWatches: () => Effect.void,
+    scheduleContinuations: () => Effect.void,
+    scheduleRepositorySetup: (payload: Record<string, unknown>) =>
+      Effect.suspend(() => {
+        scheduled.push(payload);
+
+        return options.schedulingFails === true
+          ? Effect.fail("enqueue-failed" as const)
+          : Effect.void;
+      }),
+  } as unknown as CodingRuntimeSchedulingService);
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
       $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => effect,
@@ -179,10 +236,11 @@ const openFixture = (options: FixtureOptions = {}) => {
         updateMany: () => Effect.succeed({ count: 0 }),
       },
       memberAgentConversationCodingSandbox: {
-        upsert: () => Effect.succeed(sandboxRow),
-        findFirst: () => Effect.succeed(sandboxRow),
-        findUnique: () => Effect.succeed(sandboxRow),
-        findUniqueOrThrow: () => Effect.succeed(sandboxRow),
+        upsert: () => Effect.succeed(leasedRow),
+        findFirst: () => Effect.succeed(leasedRow),
+        findUnique: () => Effect.succeed(leasedRow),
+        findUniqueOrThrow: () => Effect.succeed(leasedRow),
+        update: () => Effect.succeed(leasedRow),
       },
       memberAgentConversationCodingRepository: {
         findUnique: ({ where }: RepositoryLookup) =>
@@ -211,6 +269,63 @@ const openFixture = (options: FixtureOptions = {}) => {
             return { count: 1 };
           }),
       },
+      memberAgentConversationTask: {
+        create: ({ data }: { readonly data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            const row = {
+              id: `task-${tasks.length + 1}`,
+              state: "Running",
+              summary: null,
+              ...data,
+            } as TaskRow;
+            tasks.push(row);
+
+            return row;
+          }),
+        findFirst: () => Effect.succeed(latestSetupTask),
+        findUniqueOrThrow: ({ where }: { readonly where: { readonly id: string } }) =>
+          Effect.succeed(tasks.find((task) => task.id === where.id)),
+        updateMany: ({
+          where,
+          data,
+        }: {
+          readonly where: { readonly id: string; readonly state?: string };
+          readonly data: Record<string, unknown>;
+        }) =>
+          Effect.sync(() => {
+            const row = tasks.find(
+              (task) =>
+                task.id === where.id && (where.state === undefined || task.state === where.state),
+            );
+            if (row === undefined) return { count: 0 };
+            Object.assign(row, data);
+
+            return { count: 1 };
+          }),
+        update: ({
+          where,
+          data,
+        }: {
+          readonly where: { readonly id: string };
+          readonly data: Record<string, unknown>;
+        }) =>
+          Effect.sync(() => {
+            const row = tasks.find((task) => task.id === where.id);
+            if (row !== undefined) Object.assign(row, data);
+
+            return row;
+          }),
+      },
+      memberAgentConversationEvent: {
+        findFirst: () => Effect.succeed(null),
+        create: () => Effect.succeed({ id: "event-1" }),
+      },
+      memberAgentConversationSystemEvent: {
+        create: () => Effect.succeed({ id: "system-event-1" }),
+      },
+      memberAgentConversation: {
+        update: () => Effect.succeed({ id: "conversation-1" }),
+      },
     } as unknown as PrismaService),
     Layer.succeed(VercelSandbox, {
       createSandbox: () => Effect.succeed(sandbox),
@@ -237,8 +352,12 @@ const openFixture = (options: FixtureOptions = {}) => {
           return [];
         }),
     } as unknown as CodingWorkspaceCache),
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(new Map([["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE]])),
+    ),
     Layer.succeed(GithubCoding, github),
     accessCacheLayer,
+    schedulingLayer,
     CodingSandboxRuntime.Unavailable,
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
@@ -255,7 +374,19 @@ const openFixture = (options: FixtureOptions = {}) => {
     } as unknown as AnalyticsService),
   );
 
-  return { accessed, clones, commands, events, updates, saves, prepared, persisted, layer };
+  return {
+    accessed,
+    clones,
+    commands,
+    events,
+    updates,
+    saves,
+    prepared,
+    persisted,
+    scheduled,
+    tasks,
+    layer,
+  };
 };
 
 describe("resolveWorkspacePath", () => {
@@ -268,11 +399,11 @@ describe("resolveWorkspacePath", () => {
         requested: "src/index.ts",
       });
 
-      expect(resolved.absolute).toBe("/vercel/sandbox/repositories/acme-widget/src/index.ts");
+      expect(resolved.absolute).toBe("/reintersect/sandbox/repositories/acme-widget/src/index.ts");
       expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
         Option.some("123"),
       );
-      expect(resolved.root).toBe("/vercel/sandbox/repositories/acme-widget");
+      expect(resolved.root).toBe("/reintersect/sandbox/repositories/acme-widget");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -285,9 +416,9 @@ describe("resolveWorkspacePath", () => {
         requested: "src/index.ts",
       });
 
-      expect(resolved.absolute).toBe("/vercel/sandbox/src/index.ts");
+      expect(resolved.absolute).toBe("/reintersect/sandbox/src/index.ts");
       expect(resolved.repository).toStrictEqual(Option.none());
-      expect(resolved.root).toBe("/vercel/sandbox");
+      expect(resolved.root).toBe("/reintersect/sandbox");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -303,7 +434,7 @@ describe("resolveWorkspacePath", () => {
       expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
         Option.some("456"),
       );
-      expect(resolved.root).toBe("/vercel/sandbox/repositories/acme-widget2");
+      expect(resolved.root).toBe("/reintersect/sandbox/repositories/acme-widget2");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -319,7 +450,7 @@ describe("resolveWorkspacePath", () => {
       expect(Option.map(resolved.repository, (repo) => repo.githubRepositoryId)).toStrictEqual(
         Option.some("123"),
       );
-      expect(resolved.absolute).toBe("/vercel/sandbox/repositories/acme-widget");
+      expect(resolved.absolute).toBe("/reintersect/sandbox/repositories/acme-widget");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -333,7 +464,7 @@ describe("resolveWorkspacePath", () => {
       });
 
       expect(resolved.repository).toStrictEqual(Option.none());
-      expect(resolved.root).toBe("/vercel/sandbox");
+      expect(resolved.root).toBe("/reintersect/sandbox");
       expect(resolved.absolute).toBe("/tmp/out.pdf");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
@@ -552,7 +683,7 @@ describe("openRepository", () => {
     const fixture = openFixture();
 
     return Effect.gen(function* () {
-      const opened = yield* openRepository({
+      const opened: OpenedRepository = yield* openRepository({
         repositoryId: "123",
         branchName: "reintersect/fix-command-streaming",
       });
@@ -571,6 +702,155 @@ describe("openRepository", () => {
       expect(fixture.accessed).toStrictEqual(["123"]);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
+
+  it.effect("schedules setup as a background task and reports it as running", () => {
+    const fixture = openFixture({ initiallyOpen: false });
+
+    return Effect.gen(function* () {
+      const opened: OpenedRepository = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      expect(opened.setup).toStrictEqual({
+        taskId: "task-1",
+        state: "running",
+        durationMilliseconds: 0,
+        steps: [],
+        warnings: [],
+      });
+      expect(opened.cache).toStrictEqual([]);
+      expect(fixture.prepared).toStrictEqual([]);
+      expect(fixture.scheduled).toStrictEqual([
+        {
+          conversationId: "conversation-1",
+          repositoryId: "123",
+          taskId: "task-1",
+          bypassCache: false,
+          memberId: "member-1",
+          orgId: "org-1",
+          userId: "user-1",
+        },
+      ]);
+      expect(fixture.tasks[0]).toMatchObject({
+        state: "Running",
+        continuationState: "AwaitingCompletion",
+      });
+      expect(fixture.events).toStrictEqual([
+        {
+          event: "agent_coding_repository_opened",
+          properties: {
+            conversation_id: "conversation-1",
+            repository_id: "123",
+            setup_async: true,
+            setup_duration_ms: undefined,
+            setup_warning_count: undefined,
+          },
+        },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("runs setup inline and completes the task when async is false", () => {
+    const fixture = openFixture({ initiallyOpen: false });
+
+    return Effect.gen(function* () {
+      const opened: OpenedRepository = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+        async: false,
+      });
+
+      expect(opened.setup).toMatchObject({ taskId: "task-1", state: "completed", steps: [] });
+      expect(opened.cache).toStrictEqual([
+        { cacheName: "build", state: "skipped", reason: "model_bypass" },
+      ]);
+      expect(fixture.prepared).toStrictEqual([false]);
+      expect(fixture.scheduled).toStrictEqual([]);
+      expect(fixture.tasks[0]).toMatchObject({
+        state: "Completed",
+        continuationState: "Disabled",
+      });
+      expect(fixture.events.map(({ event }) => event)).toStrictEqual([
+        "agent_coding_repository_opened",
+        "agent_task_completed",
+      ]);
+      expect(fixture.events.at(-1)?.properties).toMatchObject({
+        conversation_id: "conversation-1",
+        task_id: "task-1",
+        kind: "repository_setup",
+        outcome: "completed",
+        repository_id: "123",
+        async: false,
+        $insert_id: "agent-task-task-1",
+      });
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("reports the running setup task of an already-open repository", () => {
+    const fixture = openFixture({ latestSetupTask: { id: "task-running", state: "Running" } });
+
+    return Effect.gen(function* () {
+      const opened: OpenedRepository = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      expect(opened.alreadyOpen).toBe(true);
+      expect(opened.setup).toStrictEqual({
+        taskId: "task-running",
+        state: "running",
+        durationMilliseconds: 0,
+        steps: [],
+        warnings: [],
+      });
+      expect(fixture.clones).toStrictEqual([]);
+      expect(fixture.scheduled).toStrictEqual([]);
+      expect(fixture.tasks).toStrictEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("reruns setup without cloning after the previous setup task failed", () => {
+    const fixture = openFixture({ latestSetupTask: { id: "task-failed", state: "Failed" } });
+
+    return Effect.gen(function* () {
+      const opened: OpenedRepository = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/fix-command-streaming",
+      });
+
+      expect(opened.alreadyOpen).toBe(true);
+      expect(opened.setup).toMatchObject({ taskId: "task-1", state: "running" });
+      expect(fixture.clones).toStrictEqual([]);
+      expect(fixture.scheduled).toHaveLength(1);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("fails the task and the call when setup can't be scheduled", () => {
+    const fixture = openFixture({ initiallyOpen: false, schedulingFails: true });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        openRepository({
+          repositoryId: "123",
+          branchName: "reintersect/fix-command-streaming",
+        }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingEnvironmentUnavailableError({
+            message: "The repository was cloned but its setup couldn't be scheduled.",
+            suggestedRecovery: "Call OpenRepository again.",
+          }),
+        ),
+      );
+      expect(fixture.tasks[0]).toMatchObject({
+        state: "Failed",
+        summary: "Repository setup couldn't be scheduled.",
+      });
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
 });
 
 describe("repository cache bypass", () => {
@@ -578,10 +858,11 @@ describe("repository cache bypass", () => {
     const fixture = openFixture({ initiallyOpen: false });
 
     return Effect.gen(function* () {
-      const opened = yield* openRepository({
+      const opened: OpenedRepository = yield* openRepository({
         repositoryId: "123",
         branchName: "reintersect/fix-command-streaming",
         bypassCache: true,
+        async: false,
       });
       expect(opened.cacheBypassed).toBe(true);
       expect(opened.cache).toEqual([
@@ -592,6 +873,7 @@ describe("repository cache bypass", () => {
       expect(fixture.events.map(({ event }) => event)).toEqual([
         "agent_coding_cache_bypass_changed",
         "agent_coding_repository_opened",
+        "agent_task_completed",
       ]);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
@@ -675,112 +957,21 @@ describe("repository cache bypass", () => {
   });
 });
 
-it.effect("resolves Git author identity while cloning", () =>
+it.effect("clones without repeating the Git author configuration", () =>
   Effect.gen(function* () {
-    const clone = yield* Deferred.make<void>();
-    const identity = yield* Deferred.make<void>();
-
-    const fixture = openFixture({
-      initiallyOpen: false,
-      beforeClone: Deferred.succeed(clone, undefined).pipe(
-        Effect.zipRight(Deferred.await(identity)),
-      ),
-      beforeIdentity: Deferred.succeed(identity, undefined).pipe(
-        Effect.zipRight(Deferred.await(clone)),
-      ),
-    });
+    const fixture = openFixture({ initiallyOpen: false });
 
     yield* openRepository({ repositoryId: "123", branchName: "reintersect/parallel" }).pipe(
       Effect.scoped,
       Effect.provide(fixture.layer),
     );
     expect(fixture.clones).toHaveLength(1);
-    expect(fixture.commands.some((command) => command.includes("git config user.name"))).toBe(true);
-  }),
-);
-
-it.effect("publishes the runner hash only after both concurrent file writes finish", () =>
-  Effect.gen(function* () {
-    const runner = yield* Deferred.make<void>();
-    const input = yield* Deferred.make<void>();
-    const written = yield* Ref.make<ReadonlyArray<string>>([]);
-
-    const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\nlink=0\n",
-      writeFile: (path) =>
-        Effect.gen(function* () {
-          if (path.endsWith("command-runner.mjs")) {
-            yield* Deferred.succeed(runner, undefined);
-            yield* Deferred.await(input);
-          }
-          if (path.endsWith("command-input.mjs")) {
-            yield* Deferred.succeed(input, undefined);
-            yield* Deferred.await(runner);
-          }
-          if (path.endsWith(".hash")) expect(yield* Ref.get(written)).toHaveLength(2);
-          yield* Ref.update(written, (paths) => [...paths, path]);
-        }),
-    });
-
-    yield* openRepository({ repositoryId: "123", branchName: "reintersect/parallel" }).pipe(
-      Effect.scoped,
-      Effect.provide(fixture.layer),
-    );
-    expect((yield* Ref.get(written)).at(-1)).toContain("command-runner.hash");
-  }),
-);
-
-it.effect("does not publish a runner hash after an interrupted file write", () =>
-  Effect.gen(function* () {
-    const hashWritten = yield* Ref.make(false);
-    const fixture = openFixture({
-      probe: "runner=0\ncurrent=1\nrg=0\ngh=0\nhelper=0\nlink=0\n",
-      writeFile: (path) => (path.endsWith(".hash") ? Ref.set(hashWritten, true) : Effect.interrupt),
-    });
-
-    const result = yield* openRepository({
-      repositoryId: "123",
-      branchName: "reintersect/parallel",
-    }).pipe(Effect.scoped, Effect.provide(fixture.layer), Effect.exit);
-    expect(Exit.isFailure(result)).toBe(true);
-    expect(yield* Ref.get(hashWritten)).toBe(false);
+    expect(fixture.commands.some((command) => command.includes("git config"))).toBe(false);
   }),
 );
 
 describe("sandbox bootstrap", () => {
-  it.effect("installs each missing system package on its own", () => {
-    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=0\ngh=1\nhelper=0\nlink=0\n" });
-
-    return Effect.gen(function* () {
-      yield* openRepository({
-        repositoryId: "123",
-        branchName: "reintersect/fix-command-streaming",
-      });
-
-      const installs = fixture.commands.filter((command) => command.includes("apt-get install"));
-      expect(installs).toHaveLength(1);
-      expect(installs[0]).toContain("'gh'");
-      expect(installs[0]).not.toContain("ripgrep");
-    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
-  });
-
-  it.effect("issues one install command per missing package", () => {
-    const fixture = openFixture({ probe: "runner=0\ncurrent=0\nrg=1\ngh=1\nhelper=0\nlink=0\n" });
-
-    return Effect.gen(function* () {
-      yield* openRepository({
-        repositoryId: "123",
-        branchName: "reintersect/fix-command-streaming",
-      });
-
-      const installs = fixture.commands.filter((command) => command.includes("apt-get install"));
-      expect(installs).toHaveLength(2);
-      expect(installs.some((command) => command.includes("'ripgrep'"))).toBe(true);
-      expect(installs.some((command) => command.includes("'gh'"))).toBe(true);
-    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
-  });
-
-  it.effect("probes for the GitHub CLI and its git credential helper", () => {
+  it.effect("boots the baked image and reads its manifest in one round trip", () => {
     const fixture = openFixture();
 
     return Effect.gen(function* () {
@@ -789,25 +980,141 @@ describe("sandbox bootstrap", () => {
         branchName: "reintersect/fix-command-streaming",
       });
 
-      const probe = fixture.commands.find((command) => command.includes("runner=$?"));
-      expect(probe).toContain("command -v gh");
-      expect(probe).toContain("gh auth git-credential");
+      const probes = fixture.commands.filter((command) => command.includes(BOOT_SCRIPT_PATH));
+      expect(probes).toHaveLength(1);
+      expect(probes[0]).not.toContain("mkdir");
+      expect(probes[0]).toContain("base64 -w0 '/etc/reintersect/image.json'");
+      expect(fixture.commands.some((command) => command.includes("apt-get"))).toBe(false);
+      expect(fixture.commands.some((command) => command.includes("git config"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
-  it.effect("links the display workspace path to the runtime root", () => {
-    const fixture = openFixture();
+  it.effect("configures the global Git author once on a newly created sandbox", () => {
+    const fixture = openFixture({ created: true });
 
     return Effect.gen(function* () {
-      yield* openRepository({
+      yield* openRepository({ repositoryId: "123", branchName: "reintersect/first" });
+      const afterFirst = fixture.commands.filter((command) => command.startsWith("git config"));
+
+      yield* openRepository({ repositoryId: "123", branchName: "reintersect/second" });
+      const afterSecond = fixture.commands.filter((command) => command.startsWith("git config"));
+
+      expect(afterFirst).toEqual([
+        "git config --global user.name 'Reintersect Agent' && git config --global user.email '123+reintersect-dev[bot]@users.noreply.github.com'",
+      ]);
+      expect(afterSecond).toEqual(afterFirst);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("refuses a sandbox that does not report the expected image", () => {
+    const fixture = openFixture({ probe: "reintersect-boot image=unknown dbus=0" });
+
+    return Effect.gen(function* () {
+      const result = yield* openRepository({
         repositoryId: "123",
         branchName: "reintersect/fix-command-streaming",
-      });
+      }).pipe(Effect.exit);
 
-      const probe = fixture.commands.find((command) => command.includes("runner=$?"));
-      expect(probe).toContain("[ -L '/reintersect/sandbox' ]");
-      expect(probe).toContain("ln -s -- '/vercel/sandbox' '/reintersect/sandbox'");
-      expect(probe).toContain('echo "link=$?"');
+      expect(Exit.isFailure(result)).toBe(true);
+      expect(JSON.stringify(result)).toContain(
+        "The coding environment is not running the expected sandbox image.",
+      );
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+});
+
+const summary = {
+  repositoryId: "123",
+  owner: "acme",
+  name: "widget",
+  fullName: "acme/widget",
+  defaultBranch: "main",
+  private: true,
+};
+
+interface ListingFixtureOptions {
+  readonly failure?: CodingGithubUnavailableError;
+  readonly cached?: ReadonlyArray<typeof summary>;
+}
+
+const listingFixture = ({ failure, cached }: ListingFixtureOptions = {}) => {
+  const cacheReads: Array<string> = [];
+  const layer = Layer.mergeAll(
+    Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
+    Layer.succeed(GithubCoding, {
+      listRepositories: () =>
+        failure === undefined ? Effect.succeed([summary]) : Effect.fail(failure),
+      cachedRepositories: (orgId: string) =>
+        Effect.sync(() => {
+          cacheReads.push(orgId);
+
+          return Option.fromNullable(cached);
+        }),
+    } as unknown as GithubCoding),
+  );
+
+  return { cacheReads, layer };
+};
+
+const githubUnavailable = new CodingGithubUnavailableError({
+  operation: "list the repositories it can access",
+  message: "GitHub couldn't list the repositories it can access.",
+});
+
+const githubNotConnected = new CodingGithubUnavailableError({
+  operation: "look up this workspace's GitHub connection",
+  code: "GITHUB_NOT_CONNECTED",
+  message: "Connect GitHub to this workspace before working with repositories.",
+});
+
+describe("listRepositories", () => {
+  it.effect("reports a fresh list without reading the cache", () => {
+    const fixture = listingFixture();
+
+    return Effect.gen(function* () {
+      const listing = yield* listRepositories();
+
+      expect(listing).toStrictEqual({ repositories: [summary], source: "github" });
+      expect(fixture.cacheReads).toStrictEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("serves the cached list when GitHub is unreachable", () => {
+    const fixture = listingFixture({ failure: githubUnavailable, cached: [summary] });
+
+    return Effect.gen(function* () {
+      const listing = yield* listRepositories();
+
+      expect(listing).toStrictEqual({ repositories: [summary], source: "cache" });
+      expect(fixture.cacheReads).toStrictEqual(["org-1"]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the GitHub failure when nothing is cached", () => {
+    const fixture = listingFixture({ failure: githubUnavailable });
+
+    return Effect.gen(function* () {
+      const error = yield* listRepositories().pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "list the repositories it can access",
+      });
+      expect(fixture.cacheReads).toStrictEqual(["org-1"]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("never serves a cached list to a disconnected workspace", () => {
+    const fixture = listingFixture({ failure: githubNotConnected, cached: [summary] });
+
+    return Effect.gen(function* () {
+      const error = yield* listRepositories().pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        code: "GITHUB_NOT_CONNECTED",
+      });
+      expect(fixture.cacheReads).toStrictEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
   });
 });

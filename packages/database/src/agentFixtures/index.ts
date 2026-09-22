@@ -24,7 +24,7 @@ export {
   searchToolsPart,
   type WorkbenchThought,
   workbenchPart,
-} from "./composioParts";
+} from "./connectorParts";
 export {
   AGENT_ERROR_PART_ID,
   type AgentErrorExtras,

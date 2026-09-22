@@ -1,8 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 import { Clock, Effect, Schema } from "effect";
+import { SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
 export const ATTACHMENT_CREDENTIAL_TTL_SECONDS = 3600;
-export const ATTACHMENT_CREDENTIAL_DIRECTORY = "/vercel/sandbox/.reintersect-attachments";
+export const ATTACHMENT_CREDENTIAL_DIRECTORY = `${SANDBOX_WORKSPACE_DIR}/.reintersect-attachments`;
 export const ATTACHMENT_CREDENTIAL_PATH = `${ATTACHMENT_CREDENTIAL_DIRECTORY}/credentials.json`;
 export const ATTACHMENT_PROFILE_PATH = `${ATTACHMENT_CREDENTIAL_DIRECTORY}/config`;
 export const ATTACHMENT_PROFILE = "reintersect-attachments";

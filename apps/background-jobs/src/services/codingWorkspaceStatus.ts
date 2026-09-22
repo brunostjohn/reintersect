@@ -2,16 +2,18 @@ import type { MemberAgentConversationCodingRepository } from "@reintersect/datab
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import type { WorkStatusResult } from "#ai/tools/coding/schemas";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Option, Ref } from "effect";
+import { redactSecrets } from "@reintersect/effect/utils";
+import { Array, Effect, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { readTodos } from "#ai/tools/todoState";
+import {
+  agentTaskSnapshot,
+  agentTaskStateLabel,
+  listAgentTasks,
+} from "#exports/services/agentTasks";
 import { listPreviews } from "./codingPreviewRegistry";
 import { commandStatus } from "./codingWorkspaceCommands";
-import {
-  repositoryPublicationIsCurrent,
-  shellQuote,
-  visibleRuntimeText,
-} from "./codingWorkspaceHelpers";
+import { repositoryPublicationIsCurrent, shellQuote } from "./codingWorkspaceHelpers";
 import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 
 interface GitCounts {
@@ -52,7 +54,7 @@ const repositoryStatus = (
   repositoryId: repo.githubRepositoryId,
   fullName: `${repo.owner}/${repo.name}`,
   branch: repo.branchName ?? repo.defaultBranch,
-  workDir: visibleRuntimeText(repo.localPath),
+  workDir: redactSecrets(repo.localPath),
   dirtyFiles: Option.getOrUndefined(Option.map(counts, ({ dirtyFiles }) => dirtyFiles)),
   commitsAhead: Option.getOrUndefined(Option.map(counts, ({ commitsAhead }) => commitsAhead)),
   pullRequest:
@@ -96,7 +98,13 @@ export const workStatus = Effect.fn("codingWorkspace.workStatus")(function* () {
   const commands = yield* db.memberAgentConversationCodingCommand.findMany({
     where: { sandbox: { conversationId }, state: { in: ["Queued", "Running"] } },
     orderBy: { createdAt: "asc" },
-    select: { id: true, command: true, state: true, mode: true },
+    select: { id: true, command: true, state: true, mode: true, task: { select: { id: true } } },
+  });
+  const runningTasks = yield* listAgentTasks({ conversationId, states: ["Running"] });
+  const setupTasks = yield* db.memberAgentConversationTask.findMany({
+    where: { conversationId, kind: "RepositorySetup", repositoryId: { not: null } },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, state: true, repositoryId: true },
   });
   const todos = yield* readTodos(conversationId);
   const repositoryStatuses = yield* Effect.forEach(
@@ -105,19 +113,31 @@ export const workStatus = Effect.fn("codingWorkspace.workStatus")(function* () {
       Option.match(lease, {
         onNone: () => Effect.succeed(Option.none<GitCounts>()),
         onSome: ({ wrapper }) => gitCounts(wrapper, repo),
-      }).pipe(Effect.map((counts) => repositoryStatus(repo, counts))),
+      }).pipe(
+        Effect.map((counts) => ({
+          ...repositoryStatus(repo, counts),
+          setup: Option.getOrUndefined(
+            Option.map(
+              Array.findFirst(setupTasks, (task) => task.repositoryId === repo.id),
+              (task) => ({ taskId: task.id, state: agentTaskStateLabel(task.state) }),
+            ),
+          ),
+        })),
+      ),
     { concurrency: 2 },
   );
 
   return {
     repositories: repositoryStatuses,
     previews: yield* listPreviews(),
-    commands: commands.map(({ id, command, state, mode }) => ({
+    commands: commands.map(({ id, command, state, mode, task }) => ({
       commandId: id,
+      taskId: task?.id,
       command,
       status: commandStatus(state),
       mode: mode === "Background" ? ("background" as const) : ("foreground" as const),
     })),
+    tasks: runningTasks.map(agentTaskSnapshot),
     todos,
   } satisfies WorkStatusResult;
 });

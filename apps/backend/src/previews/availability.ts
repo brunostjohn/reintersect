@@ -7,7 +7,7 @@ export const previewAvailability = ({
   readonly record: PreviewRecord;
   readonly now: number;
 }) => {
-  const { sandbox, command } = record;
+  const { sandbox } = record;
 
   if (record.state === "Stopped" || sandbox.state === "Stopped" || sandbox.state === "Stopping") {
     return { status: "unavailable", reason: "stopped" } as const;
@@ -21,9 +21,8 @@ export const previewAvailability = ({
   if (
     record.state !== "Active" ||
     sandbox.state !== "Running" ||
-    command === null ||
-    command.state !== "Running" ||
     sandbox.runtimeSessionId === null ||
+    record.runtimeSessionId !== sandbox.runtimeSessionId ||
     sandbox.previewGatewayOrigin === null ||
     sandbox.previewIdleUntil === null ||
     sandbox.previewMaxUntil === null ||

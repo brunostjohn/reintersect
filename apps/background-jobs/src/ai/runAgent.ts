@@ -6,6 +6,8 @@ import type {
 } from "@reintersect/effect/schema";
 import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services";
 import type { Instructions, ModelMessage, UIMessage } from "ai";
+import type { AgentStreamEnd } from "#ai/agentStream";
+import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclaration";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { SearchSyncScheduler } from "#services/searchSync";
@@ -40,7 +42,6 @@ import {
   Option,
   Ref,
   Runtime,
-  Schedule,
   Scope,
   Stream,
   Struct,
@@ -54,6 +55,7 @@ import {
   maybeCompactContext,
   summarizeCompaction,
 } from "#ai/compaction/index";
+import { declareOutcome, observeExecuteSignals } from "#ai/executeDeclaration";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { makeMemoryBlockState, maybeMemoryBlock, maybeRepositoryTopUp } from "#ai/memoryBlock";
 import { withMemoryBlock } from "#ai/memoryBlockQuery";
@@ -63,15 +65,16 @@ import {
   CodingToolkitLive,
   normalizeCodingToolFailure,
   OpenRepositoryStreamLive,
-  RunCommandLive,
+  runCommandStream,
   SubmitDraftPullRequestStreamLive,
 } from "#ai/tools/coding/handlers";
+import { awaitTasksStream } from "#ai/tools/coding/taskHandlers";
 import {
+  AwaitTasks,
   CodingToolkit,
   OpenRepository,
   RunCommand,
   SubmitDraftPullRequest,
-  WaitCommand,
 } from "#ai/tools/coding/tools";
 import {
   AgentConversationContext,
@@ -87,7 +90,10 @@ import {
   PrivateConversationToolkit,
   PrivateConversationToolkitLive,
 } from "#ai/tools/reintersectToolkit";
-import { parkCodingContinuations } from "#exports/services/codingRuntime";
+import {
+  parkAgentTaskContinuations,
+  promoteForegroundCommandTasks,
+} from "#exports/services/agentTaskContinuations";
 import { releaseSteerInjectClaims } from "#exports/services/messageQueue";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { priorReplyFailure } from "./agentError";
@@ -140,10 +146,12 @@ export interface CreateAgentOptions {
   streamId: string;
   assistantMessageId?: string;
   startedAt?: number;
-  continuationRepositoryId?: string;
+  continuationRepositoryIds: ReadonlyArray<string>;
   triggeringUserMessageId?: string;
   attributeSenders: boolean;
   turnResult: Ref.Ref<AgentTurnResult>;
+  streamEnd: Ref.Ref<Option.Option<AgentStreamEnd>>;
+  nudgeResult: Ref.Ref<Option.Option<DeclarationSegmentResult>>;
   memoryRecord: Ref.Ref<AgentTurnMemoryRecord>;
 }
 
@@ -167,10 +175,12 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   streamId,
   assistantMessageId,
   startedAt,
-  continuationRepositoryId,
+  continuationRepositoryIds,
   triggeringUserMessageId,
   attributeSenders,
   turnResult,
+  streamEnd,
+  nudgeResult,
   memoryRecord,
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
@@ -209,32 +219,25 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   if (codingEnabled) {
     yield* codingWorkspace.resetTouchedRepositories(chatId);
-    if (continuationRepositoryId !== undefined) {
-      yield* codingWorkspace.seedTouchedRepository(chatId, continuationRepositoryId);
-    }
+    yield* Effect.forEach(
+      continuationRepositoryIds,
+      (repositoryId) => codingWorkspace.seedTouchedRepository(chatId, repositoryId),
+      { discard: true },
+    );
     yield* Effect.addFinalizer(() => codingWorkspace.clearTouchedRepositories(chatId));
   }
 
   yield* Effect.addFinalizer((exit) =>
-    codingEnabled && Exit.isFailure(exit)
+    codingEnabled
       ? Effect.gen(function* () {
-          if (Cause.isInterruptedOnly(exit.cause)) {
-            yield* parkCodingContinuations(chatId);
+          if (Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause)) {
+            yield* parkAgentTaskContinuations(chatId);
 
             return;
           }
 
-          const promotedForegroundCommands =
-            yield* db.memberAgentConversationCodingCommand.updateMany({
-              where: {
-                sandbox: { conversationId: chatId },
-                mode: "Foreground",
-                state: { in: ["Queued", "Running"] },
-                continuationState: "Disabled",
-              },
-              data: { continuationState: "AwaitingCompletion" },
-            });
-          if (promotedForegroundCommands.count > 0) return;
+          const promotedForegroundCommands = yield* promoteForegroundCommandTasks(chatId);
+          if (Exit.isSuccess(exit) || promotedForegroundCommands > 0) return;
 
           const activeForegroundCommands = yield* db.memberAgentConversationCodingCommand.count({
             where: {
@@ -273,7 +276,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   } = yield* loadAgentTurnContext({
     codingEnabled,
     chatId,
-    continuationRepositoryId,
+    continuationRepositoryId: continuationRepositoryIds.at(0),
     user: { memberId, orgId, userId },
     runtime,
   });
@@ -421,38 +424,31 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     },
   };
 
-  const transformCodingToolEffect = <A, E, R>(
+  const transformTaskToolEffect = <A, E, R>(
     effect: Effect.Effect<A, E, R>,
     { toolCallId }: ToolEffectContext,
   ) =>
-    codingToolSemaphore.withPermits(1)(
-      effect.pipe(
-        Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-        Effect.provideService(CodingConversationContext, codingConversationContext),
-        Effect.provideService(Scope.Scope, scope),
-        withToolTrace(toolCallId),
-      ),
+    effect.pipe(
+      Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+      Effect.provideService(CodingConversationContext, codingConversationContext),
+      Effect.provideService(Scope.Scope, scope),
+      withToolTrace(toolCallId),
     );
-  const streamCommand = (commandId: string, samples: number) =>
-    Stream.repeatEffectWithSchedule(
-      Effect.flatMap(CodingWorkspace, (workspace) => workspace.commandResult(commandId)).pipe(
-        Effect.provideService(CodingConversationContext, codingConversationContext),
-        normalizeCodingToolFailure,
-      ),
-      Schedule.spaced("1 second"),
-    ).pipe(
-      Stream.take(samples),
-      Stream.takeUntil(({ status }) => status !== "running"),
-      Stream.provideContext(runtime.context),
-    );
+  const transformCodingToolEffect = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    context: ToolEffectContext,
+  ) => codingToolSemaphore.withPermits(1)(transformTaskToolEffect(effect, context));
   const streamingRunCommand = effectStreamToolToAiSdkTool({
     tool: RunCommand,
     handle: (input) =>
-      normalizeCodingToolFailure(RunCommandLive(input)).pipe(
-        Effect.map((started) =>
-          Stream.concat(
-            Stream.succeed(started),
-            streamCommand(started.commandId, Math.ceil((input.waitMilliseconds ?? 5000) / 1000)),
+      normalizeCodingToolFailure(runCommandStream(input)).pipe(
+        Effect.map((results) =>
+          results.pipe(
+            Stream.catchAll((failure) =>
+              Stream.fromEffect(normalizeCodingToolFailure(Effect.fail(failure))),
+            ),
+            Stream.provideService(CodingConversationContext, codingConversationContext),
+            Stream.provideContext(runtime.context),
           ),
         ),
       ),
@@ -465,14 +461,22 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     runtime,
     transformToolEffect: transformCodingToolEffect,
   });
-  const streamingWaitCommand = effectStreamToolToAiSdkTool({
-    tool: WaitCommand,
+  const streamingAwaitTasks = effectStreamToolToAiSdkTool({
+    tool: AwaitTasks,
     handle: (input) =>
-      Effect.succeed(
-        streamCommand(input.commandId, Math.ceil((input.waitMilliseconds ?? 5000) / 1000)),
+      normalizeCodingToolFailure(awaitTasksStream(input)).pipe(
+        Effect.map((snapshots) =>
+          snapshots.pipe(
+            Stream.catchAll((failure) =>
+              Stream.fromEffect(normalizeCodingToolFailure(Effect.fail(failure))),
+            ),
+            Stream.provideService(CodingConversationContext, codingConversationContext),
+            Stream.provideContext(runtime.context),
+          ),
+        ),
       ),
     runtime,
-    transformToolEffect: transformCodingToolEffect,
+    transformToolEffect: transformTaskToolEffect,
   });
   const streamingSubmitDraftPullRequest = effectStreamToolToAiSdkTool({
     tool: SubmitDraftPullRequest,
@@ -483,6 +487,13 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const meta = yield* makeMessageTiming(uiMessages as AgentUIMessage[], replyStartedAt);
   const compactionState = yield* makeCompactionState;
+  const executeSignals: ExecuteSignals = {
+    declared: yield* Ref.make(false),
+    awaitingClient: yield* Ref.make(false),
+  };
+  const lastPreparedMessages = yield* Ref.make<readonly ModelMessage[]>(modelMessages);
+  const declarationContext = yield* Ref.make<readonly ModelMessage[]>(modelMessages);
+
   const agentTools = {
     ...composioTools,
     ...clientTools,
@@ -493,7 +504,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       ...codingToolsForModel,
       OpenRepository: streamingOpenRepository,
       RunCommand: streamingRunCommand,
-      WaitCommand: streamingWaitCommand,
+      AwaitTasks: streamingAwaitTasks,
       SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
     }),
   };
@@ -663,14 +674,24 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             ...Option.match(topUp, { onNone: () => [], onSome: (message) => [message] }),
           ];
 
-          return {
-            messages: withTrailingCacheBreakpoint(
-              Option.match(memoryBlock, {
-                onNone: () => composed,
-                onSome: (block) => [...withMemoryBlock(composed, block)],
-              }),
+          const prepared = withTrailingCacheBreakpoint(
+            Option.match(memoryBlock, {
+              onNone: () => composed,
+              onSome: (block) => [...withMemoryBlock(composed, block)],
+            }),
+          );
+
+          await Ref.set(lastPreparedMessages, prepared).pipe(Runtime.runPromise(turnRuntime));
+
+          return { messages: prepared };
+        },
+        onStepEnd: async ({ response }) => {
+          await Ref.get(lastPreparedMessages).pipe(
+            Effect.flatMap((prepared) =>
+              Ref.set(declarationContext, [...prepared, ...response.messages]),
             ),
-          };
+            Runtime.runPromise(turnRuntime),
+          );
         },
       });
 
@@ -688,13 +709,15 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         runtime,
       });
 
+      const observed = observeExecuteSignals(executeSignals)(uiStream);
+
       const sanitized = codingEnabled
         ? sanitizeCodingUIStream(
-            uiStream,
+            observed,
             new Set(Object.keys(codingToolsForModel)),
             sensitiveValues,
           )
-        : uiStream;
+        : observed;
 
       return splitSteerSegments(sanitized, {
         chatId,
@@ -721,6 +744,27 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         priorFailure: priorReplyFailure(seedMessage),
         openStream: openModelStream,
       }).pipe(
+        Effect.tap((end) => Ref.set(streamEnd, Option.some(end))),
+        Effect.tap((end) =>
+          declareOutcome({
+            writer,
+            purpose,
+            end,
+            signals: executeSignals,
+            declarationContext,
+            currentReplyMessageId,
+            nudgeResult,
+            model: adapter(modelId),
+            instructions,
+            tools: executeTools,
+            meta,
+            modelProvider,
+            promptRef,
+            reasoning,
+            providerOptions,
+            runtime,
+          }),
+        ),
         Effect.andThen(
           codingEnabled
             ? codingWorkspace.assertTouchedRepositoriesPublished().pipe(

@@ -1,3 +1,4 @@
+import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
 import type { CommandResult } from "#ai/tools/coding/schemas";
 import type { CommandOptions } from "./codingWorkspaceTypes";
 import { Buffer } from "node:buffer";
@@ -5,17 +6,17 @@ import { posix } from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Clock, Effect, Option } from "effect";
+import { redactSecrets } from "@reintersect/effect/utils";
+import { Clock, Effect, Match, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CodingActionableError,
   CodingCommandNotFoundError,
   CodingEnvironmentUnavailableError,
 } from "#ai/tools/coding/errors";
-import {
-  disableCodingCommandContinuation,
-  markCodingCommandTerminal,
-} from "#exports/services/codingRuntime";
+import { disableAgentTaskContinuationForCommand } from "#exports/services/agentTaskContinuations";
+import { createAgentTask } from "#exports/services/agentTasks";
+import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { COMMAND_RUNNER_PATH } from "#services/codingCommandRunner";
 import {
@@ -24,8 +25,8 @@ import {
 } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { previewCommandEnvironment } from "./codingPreviewRegistry";
-import { suggestSimilarPaths } from "./codingWorkspaceFiles";
-import { shellQuote, visibleRuntimeText, withRepositoryToolchain } from "./codingWorkspaceHelpers";
+import { shellQuote, withRepositoryToolchain } from "./codingWorkspaceHelpers";
+import { suggestSimilarPaths } from "./codingWorkspacePaths";
 import { markRepositoryTouched, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { sandbox } from "./codingWorkspaceSandbox";
 
@@ -42,6 +43,34 @@ export const commandStatus = (state: string): CommandResult["status"] => {
 
   return "running";
 };
+
+const repositorySetupWarnings = Effect.fn("codingWorkspace.repositorySetupWarnings")(function* (
+  repository: Option.Option<MemberAgentConversationCodingRepository>,
+) {
+  const db = yield* PrismaService;
+
+  if (Option.isNone(repository)) return [];
+
+  const repo = repository.value;
+  const fullName = `${repo.owner}/${repo.name}`;
+  const latest = yield* db.memberAgentConversationTask.findFirst({
+    where: { repositoryId: repo.id, kind: "RepositorySetup" },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, state: true },
+  });
+
+  if (latest === null) return [];
+
+  return Match.value(latest.state).pipe(
+    Match.when("Running", () => [
+      `Repository setup task ${latest.id} for ${fullName} is still running; toolchain and dependencies may be missing. Call AwaitTasks({ taskIds: ["${latest.id}"] }) before install, build, test, typecheck, codegen, or dev-server commands.`,
+    ]),
+    Match.whenOr("Failed", "Lost", () => [
+      `Repository setup task ${latest.id} for ${fullName} failed; read its summary with CheckTasks and call OpenRepository again after fixing the cause.`,
+    ]),
+    Match.orElse(() => []),
+  );
+});
 
 export const command = Effect.fn("codingWorkspace.command")(function* (commandId: string) {
   const db = yield* PrismaService;
@@ -64,7 +93,7 @@ export const command = Effect.fn("codingWorkspace.command")(function* (commandId
       ],
       sandbox: { conversationId },
     },
-    include: { sandbox: true },
+    include: { sandbox: true, task: { select: { id: true } } },
   });
 
   return yield* Option.match(Option.fromNullable(found), {
@@ -112,10 +141,10 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
 
     return yield* new CodingActionableError({
       code: "PATH_NOT_FOUND",
-      path: visibleRuntimeText(commandCwd),
+      path: redactSecrets(commandCwd),
       message: "The working directory was not found.",
       similarPaths: suggestions?.map((suggestion) =>
-        visibleRuntimeText(posix.resolve(root, suggestion)),
+        redactSecrets(posix.resolve(root, suggestion)),
       ),
       suggestedRecovery: "List the parent directory and pass an existing cwd.",
     });
@@ -133,7 +162,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
       withSystemEnvironment(configured, { GH_TOKEN: accessToken, GITHUB_TOKEN: accessToken }),
   });
   const personalEnvironmentIncluded = includePersonal && environment.personalIncluded;
-  const displayCwd = visibleRuntimeText(commandCwd);
+  const displayCwd = redactSecrets(commandCwd);
   const encodedCommand = Buffer.from(
     Option.match(repository, {
       onNone: () => options.command,
@@ -142,7 +171,13 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   ).toString("base64");
   const execution = yield* wrapper.startCommand({
     command: "node",
-    args: [COMMAND_RUNNER_PATH, commandRowId, commandCwd, encodedCommand],
+    args: [
+      COMMAND_RUNNER_PATH,
+      commandRowId,
+      commandCwd,
+      encodedCommand,
+      options.interactive ? "pty" : "pipe",
+    ],
     environment: {
       ...previewEnvironment,
       ...environment.values,
@@ -160,7 +195,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
         commandRowId,
         environment.sensitiveEnvironment,
       );
-      const persisted = yield* db.$transaction(
+      const { commandRow: persisted, taskId } = yield* db.$transaction(
         Effect.gen(function* () {
           const commandRow = yield* db.memberAgentConversationCodingCommand.create({
             data: {
@@ -171,7 +206,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
               repositoryId: Option.getOrUndefined(Option.map(repository, (repo) => repo.id)),
               vercelSessionId: (yield* wrapper.runtimeSession).id,
               vercelCommandId: execution.id,
-              command: visibleRuntimeText(
+              command: redactSecrets(
                 options.displayCommand ?? options.command,
                 environment.sensitiveValues,
               ),
@@ -179,15 +214,24 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
               mode: options.background ? "Background" : "Foreground",
               state: "Running",
               startedAt: now,
-              continuationState: options.background ? "AwaitingCompletion" : "Disabled",
               nextWatchAt: now,
             },
+          });
+          const task = yield* createAgentTask({
+            conversationId,
+            kind: "Command",
+            description: commandRow.command,
+            initiatedByMemberId: currentUser.memberId,
+            commandId: commandRow.id,
+            repositoryId: Option.getOrUndefined(Option.map(repository, (repo) => repo.id)),
+            continuation: options.background ? "AwaitingCompletion" : "Disabled",
+            startedAt: now,
           });
           yield* db.memberAgentConversationCodingCommandEnvironment.create({
             data: { commandId: commandRow.id, encryptedEnvironment },
           });
 
-          return commandRow;
+          return { commandRow, taskId: task.id };
         }),
       );
       yield* Option.match(repository, {
@@ -199,14 +243,14 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
         (yield* environmentVariables.personalAvailable(conversationId));
 
       if (!personalEnvironmentStillAvailable) {
-        yield* disableCodingCommandContinuation(persisted.id);
+        yield* disableAgentTaskContinuationForCommand(persisted.id);
         yield* runtime.stopCommand({
           sandboxName: wrapper.id,
           commandId: execution.id,
         });
         yield* markCodingCommandTerminal({ commandId: persisted.id, state: "Cancelled" });
 
-        return { command: persisted, status: "cancelled" as const };
+        return { command: persisted, taskId, status: "cancelled" as const };
       }
 
       const handoff = Effect.gen(function* () {
@@ -243,12 +287,14 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
 
       yield* restore(handoff);
 
-      return { command: persisted, status: "running" as const };
+      return { command: persisted, taskId, status: "running" as const };
     }),
   );
+  const warnings = yield* repositorySetupWarnings(repository);
 
   return {
     commandId: created.command.id,
+    taskId: created.taskId,
     command: created.command.command,
     cwd: created.command.cwd,
     status: created.status,
@@ -258,5 +304,6 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     omittedBytes: 0,
     omittedLines: 0,
     modelOutputTruncated: false,
+    warnings: warnings.length > 0 ? warnings : undefined,
   } satisfies CommandResult;
 });

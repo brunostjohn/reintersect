@@ -121,6 +121,11 @@ const installLog = Array.from(
     `Progress: resolved ${index * 13}, reused ${index * 12}, downloaded ${index}, added ${index * 13}`,
 ).join("\n");
 
+const toolVersionChecks = [
+  { command: "command -v 'node' >/dev/null && node --version", output: "v22.20.0\n" },
+  { command: "command -v 'pnpm' >/dev/null && pnpm --version", output: "11.15.1\n" },
+];
+
 const setupSteps = [
   { command: "corepack enable", output: "" },
   {
@@ -162,6 +167,7 @@ const setupSteps = [
     command: "pnpm --filter @reintersect/dashboard test -- --run",
     output: " Test Files  188 passed (188)\n      Tests  1904 passed (1904)\n   Duration  61.20s\n",
   },
+  ...toolVersionChecks,
 ];
 
 const openedRepositoryOutput = {
@@ -171,6 +177,8 @@ const openedRepositoryOutput = {
   branch: "reintersect/coding-ui-showcase",
   workDir: "/reintersect/sandbox/repositories/reintersect",
   setup: {
+    taskId: "task-setup-inline",
+    state: "completed",
     durationMilliseconds: 136_200,
     steps: setupSteps,
     warnings: ["The saved cache couldn't be restored, so setup ran without it."],
@@ -180,10 +188,94 @@ const openedRepositoryOutput = {
 const settingUpRepositoryOutput = {
   ...openedRepositoryOutput,
   setup: {
+    taskId: "task-setup-inline",
+    state: "running",
     durationMilliseconds: 41_900,
     steps: setupSteps.slice(0, 3),
     warnings: [],
   },
+};
+
+const versionChecksOnlyRepositoryOutput = {
+  ...openedRepositoryOutput,
+  setup: {
+    taskId: "task-setup-inline",
+    state: "completed",
+    durationMilliseconds: 8600,
+    steps: toolVersionChecks,
+    warnings: [],
+  },
+};
+
+const failedToolCheckRepositoryOutput = {
+  ...openedRepositoryOutput,
+  setup: {
+    taskId: "task-setup-inline",
+    state: "running",
+    durationMilliseconds: 74_300,
+    steps: [
+      ...setupSteps.slice(0, 2),
+      {
+        command: "command -v 'bun' >/dev/null && bun --version",
+        output: "bun: command not found\n",
+        state: "failed",
+      },
+    ],
+    warnings: [],
+  },
+};
+
+const asyncSetupRepositoryOutput = {
+  ...openedRepositoryOutput,
+  setup: {
+    taskId: "task-setup-async",
+    state: "running",
+    durationMilliseconds: 1400,
+    steps: [{ command: "corepack enable", output: "", state: "running" }],
+    warnings: [],
+  },
+};
+
+const publishedPreviewsOutput = {
+  previews: [{ previewId: "preview-dashboard" }, { previewId: "preview-storybook" }],
+};
+
+const capturedScreenshotOutput = {
+  files: [
+    {
+      name: "agents-empty-state",
+      attachmentId: "screenshot-1",
+      fileName: "agents-empty-state.png",
+      mimeType: "image/png",
+      fileSize: 184_320,
+    },
+  ],
+};
+
+const settledTasksOutput = {
+  tasks: [
+    {
+      taskId: "task-setup-async",
+      kind: "repositorySetup",
+      description: "Set up reintersect/reintersect",
+      state: "completed",
+      summary: "Setup finished after 10 steps.",
+      repositoryId: "repo-1",
+      startedAt: "2026-08-29T18:00:00.000Z",
+      finishedAt: "2026-08-29T18:02:16.000Z",
+    },
+    {
+      taskId: "task-command-dev",
+      kind: "command",
+      description: "pnpm --filter @reintersect/dashboard test",
+      state: "completed",
+      summary: "Exited with code 0.",
+      commandId: "showcase-command-completed",
+      startedAt: "2026-08-29T18:00:04.000Z",
+      finishedAt: "2026-08-29T18:00:22.000Z",
+    },
+  ],
+  allDone: true,
 };
 
 const commitFiles = [
@@ -491,7 +583,7 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
   {
     title: "Commands",
     description:
-      "Every terminal status. Expand a row to inspect ANSI, interleaved output, and controls.",
+      "Every terminal status and the background-task wait. Expand a row to inspect ANSI, interleaved output, and controls.",
     items: [
       {
         label: "Queued",
@@ -631,12 +723,17 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
           errorText: "Command timed out",
         }),
       },
+      {
+        label: "Background tasks",
+        note: "AwaitTasks blocks until setup and background commands settle",
+        part: toolPart({ name: "AwaitTasks", input: {}, output: settledTasksOutput }),
+      },
     ],
   },
   {
     title: "Repository and delivery",
     description:
-      "Clone/setup progress, cache warnings, commits, and task/configuration pull requests.",
+      "Clone/setup progress, cache warnings, previews, screenshots, commits, and task/configuration pull requests.",
     items: [
       {
         label: "Opening",
@@ -657,8 +754,40 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
       },
       {
         label: "Set up",
-        note: "Ten steps; terminals mount only when a step is opened",
+        note: "Ten of twelve steps; version checks hidden, terminals mount when a step opens",
         part: toolPart({ name: "OpenRepository", output: openedRepositoryOutput }),
+      },
+      {
+        label: "Only version checks",
+        note: "Every step is hidden, so the card keeps just the repository line",
+        part: toolPart({ name: "OpenRepository", output: versionChecksOnlyRepositoryOutput }),
+      },
+      {
+        label: "Tool check failed",
+        note: "A failed version check stays visible",
+        part: toolPart({
+          name: "OpenRepository",
+          output: failedToolCheckRepositoryOutput,
+          preliminary: true,
+        }),
+      },
+      {
+        label: "Opened, setup still running",
+        note: "Async setup settles the call and finishes as a background task",
+        part: toolPart({ name: "OpenRepository", output: asyncSetupRepositoryOutput }),
+      },
+      {
+        label: "Previews",
+        note: "One row for every published port",
+        part: toolPart({ name: "StartPreview", input: {}, output: publishedPreviewsOutput }),
+      },
+      {
+        label: "Screenshot",
+        part: toolPart({
+          name: "CaptureScreenshot",
+          input: { url: "https://preview-5173.reintersect.dev/agents", fullPage: true },
+          output: capturedScreenshotOutput,
+        }),
       },
       {
         label: "Commit",

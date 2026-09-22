@@ -1,6 +1,7 @@
 import { type AgentCodingCommandState, PrismaService } from "@reintersect/database";
 import { VercelSandbox } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
+import { Clock, Effect, Option } from "effect";
+import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
 import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 
@@ -18,9 +19,9 @@ export const teardownCodingSandbox = Effect.fn("codingRuntime.teardownSandbox")(
     .pipe(Effect.map(Option.fromNullable));
   if (Option.isNone(sandbox) || sandbox.value.state === "Expired") return;
 
-  yield* db.memberAgentConversationCodingCommand.updateMany({
+  yield* db.memberAgentConversationTask.updateMany({
     where: {
-      sandboxId: sandbox.value.id,
+      conversationId,
       continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
     },
     data: { continuationState: "Disabled" },
@@ -34,6 +35,14 @@ export const teardownCodingSandbox = Effect.fn("codingRuntime.teardownSandbox")(
     ({ id }) => markCodingCommandTerminal({ commandId: id, state: "Cancelled" }),
     { discard: true },
   );
+  yield* db.memberAgentConversationTask.updateMany({
+    where: { conversationId, kind: "RepositorySetup", state: "Running" },
+    data: {
+      state: "Cancelled",
+      finishedAt: new Date(yield* Clock.currentTimeMillis),
+      summary: SANDBOX_STOPPED_SUMMARY,
+    },
+  });
   yield* db.memberAgentConversationCodingPreview.updateMany({
     where: { sandboxId: sandbox.value.id, state: { in: ["Active", "WaitingForServer"] } },
     data: { state: "Unavailable" },

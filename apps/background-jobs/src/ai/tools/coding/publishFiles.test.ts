@@ -1,75 +1,65 @@
 import { posix } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Effect, Layer, Ref } from "effect";
+import { S3Error, S3UploadCause } from "@reintersect/effect/errors";
+import { VercelSandboxOperationFailedError } from "@reintersect/effect/services";
+import { Effect, Layer, Option, Ref } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { CodingConversationContext } from "./context";
-import { PublishFilesLive } from "./handlers";
+import { publishFixture } from "#testFixtures/publish";
+import { normalizeCodingToolFailure, PublishFilesLive } from "./handlers";
 
-const REPOSITORY_WORK_DIR = "/vercel/sandbox/repositories/acme-widget";
+const REPOSITORY_WORK_DIR = "/reintersect/sandbox/repositories/acme-widget";
 
-const fixture = (byteSize = 4) => {
+interface FixtureOptions {
+  readonly byteSize?: number;
+  readonly fileExitCode?: number;
+  readonly similarPaths?: ReadonlyArray<string>;
+  readonly readBinaryFile?: Effect.Effect<Uint8Array, unknown>;
+  readonly s3?: Readonly<Record<string, unknown>>;
+}
+
+const fixture = ({
+  byteSize = 4,
+  fileExitCode = 0,
+  similarPaths = [],
+  readBinaryFile,
+  s3,
+}: FixtureOptions = {}) => {
   const paths: Array<{ path: string }> = [];
   const reads: Array<string> = [];
-  const uploaded: Array<{ key: string; file: Uint8Array }> = [];
-  const events: Array<{ name: string; properties: unknown }> = [];
-  const attachments: Array<{ data: Record<string, unknown> }> = [];
-  const replyMessageId = Ref.unsafeMake("message");
-  const layer = Layer.mergeAll(
-    Layer.succeed(CurrentUser, { userId: "user", orgId: "org", memberId: "member" }),
-    Layer.succeed(CodingConversationContext, {
-      conversationId: "conversation",
-      assistantMessageId: replyMessageId,
-    }),
+  const publish = publishFixture({ s3 });
+  const layer = Layer.merge(
+    publish.layer,
     Layer.succeed(CodingWorkspace, {
       filePath: (input: { path: string }) =>
         Effect.sync(() => {
           paths.push(input);
+          const absolute = posix.resolve(REPOSITORY_WORK_DIR, input.path);
+
           return {
-            absolute: posix.resolve(REPOSITORY_WORK_DIR, input.path),
+            absolute,
+            display: absolute,
+            relative: posix.relative(REPOSITORY_WORK_DIR, absolute),
+            root: REPOSITORY_WORK_DIR,
             sandbox: {
-              executeCommand: () => Effect.succeed({ exitCode: 0, stdout: String(byteSize) }),
+              executeCommand: ({ command }: { command: string }) =>
+                Effect.succeed(
+                  command.includes("similar-paths")
+                    ? { exitCode: 0, stdout: similarPaths.join("\n") }
+                    : { exitCode: fileExitCode, stdout: String(byteSize) },
+                ),
               readBinaryFile: ({ path }: { path: string }) =>
                 Effect.sync(() => {
                   reads.push(path);
-
-                  return new Uint8Array([37, 80, 68, 70]);
-                }),
+                }).pipe(Effect.andThen(readBinaryFile ?? Effect.succeed(PDF_MAGIC))),
             },
           };
         }),
     } as unknown as CodingWorkspace),
-    Layer.succeed(PrismaService, {
-      memberAgentConversationAttachment: {
-        findMany: () => Effect.succeed([]),
-        create: (args: { data: Record<string, unknown> }) =>
-          Effect.sync(() => {
-            attachments.push(args);
-          }),
-      },
-      fileUpload: { create: () => Effect.void },
-      $transaction: (effect: Effect.Effect<unknown>) => effect,
-    } as unknown as PrismaService),
-    Layer.succeed(S3Service, {
-      agentAttachmentsBucket: "test-attachments",
-      uploadAgentAttachment: (input: { key: string; file: Uint8Array }) =>
-        Effect.sync(() => {
-          uploaded.push(input);
-        }),
-      deleteAgentAttachment: () => Effect.void,
-    } as unknown as S3Service),
-    Layer.succeed(AnalyticsService, {
-      sessionFromCtx: () => ({
-        capture: (name: string, properties: unknown) =>
-          Effect.sync(() => {
-            events.push({ name, properties });
-          }),
-      }),
-    } as unknown as AnalyticsService),
   );
-  return { layer, paths, reads, uploaded, events, attachments, replyMessageId };
+  return { ...publish, layer, paths, reads };
 };
+
+const PDF_MAGIC = new Uint8Array([37, 80, 68, 70]);
 
 describe("PublishFiles", () => {
   it.scoped(
@@ -115,11 +105,72 @@ describe("PublishFiles", () => {
   });
 
   it.scoped("rejects oversized output before uploading any file", () => {
-    const test = fixture(251 * 1024 * 1024);
+    const test = fixture({ byteSize: 251 * 1024 * 1024 });
     return Effect.gen(function* () {
       const error = yield* PublishFilesLive({ paths: ["/tmp/large.pdf"] }).pipe(Effect.flip);
       expect(error).toMatchObject({ code: "OUTPUT_LIMIT_EXCEEDED" });
       expect(test.uploaded).toEqual([]);
+      expect(test.events).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("names a missing output path and the paths beside it before uploading", () => {
+    const test = fixture({ fileExitCode: 2, similarPaths: ["./results.pdf"] });
+    return Effect.gen(function* () {
+      const error = yield* PublishFilesLive({ paths: ["result.pdf"] }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        code: "PATH_NOT_FOUND",
+        path: `${REPOSITORY_WORK_DIR}/result.pdf`,
+        similarPaths: [`${REPOSITORY_WORK_DIR}/results.pdf`],
+      });
+      expect(test.uploaded).toEqual([]);
+      expect(test.attachments).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("reports an unreadable output file as a recoverable environment failure", () => {
+    const test = fixture({
+      readBinaryFile: Effect.fail(
+        new VercelSandboxOperationFailedError({
+          message: "sandbox filesystem offline",
+          operation: "filesystem.read",
+        }),
+      ),
+    });
+    return Effect.gen(function* () {
+      const error = yield* normalizeCodingToolFailure(
+        PublishFilesLive({ paths: ["/tmp/result.pdf"] }),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        code: "ENVIRONMENT_UNAVAILABLE",
+        message: "The coding environment couldn't read an output file.",
+        suggestedRecovery: "Wait a moment and publish the files again.",
+      });
+      expect(test.uploaded).toEqual([]);
+      expect(test.attachments).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("reports a failed upload as a recoverable environment failure", () => {
+    const test = fixture({
+      s3: {
+        uploadAgentAttachment: () =>
+          Effect.fail(new S3Error({ cause: new S3UploadCause({ originalError: Option.none() }) })),
+      },
+    });
+    return Effect.gen(function* () {
+      const error = yield* normalizeCodingToolFailure(
+        PublishFilesLive({ paths: ["/tmp/result.pdf"] }),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        code: "ENVIRONMENT_UNAVAILABLE",
+        message: "The coding environment couldn't upload an output file.",
+        suggestedRecovery: "Publish the files again in a moment.",
+      });
+      expect(test.attachments).toEqual([]);
       expect(test.events).toEqual([]);
     }).pipe(Effect.provide(test.layer));
   });

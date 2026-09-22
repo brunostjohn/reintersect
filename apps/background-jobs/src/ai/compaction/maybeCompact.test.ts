@@ -49,6 +49,7 @@ const telemetry = AnalyticsService.Default.pipe(Layer.provideMerge(AiObservabili
 const makeLayer = (options?: {
   readonly lastSortPath?: string;
   readonly retained?: readonly unknown[];
+  readonly runningTasks?: readonly unknown[];
 }) => {
   const systemEventUpdates = vi.fn();
   const systemEventDeletes = vi.fn();
@@ -57,6 +58,9 @@ const makeLayer = (options?: {
 
   const prisma = Layer.succeed(PrismaService, {
     $transaction: (effect: Effect.Effect<unknown>) => effect,
+    memberAgentConversationTask: {
+      findMany: () => Effect.succeed(options?.runningTasks ?? []),
+    },
     memberAgentConversation: {
       update: () => Effect.succeed({ id: CONVERSATION_ID }),
       updateMany: () => Effect.succeed({ count: 1 }),
@@ -256,6 +260,34 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("names the tasks still running when the summary was written", () => {
+    const { layer } = makeLayer({
+      runningTasks: [
+        {
+          id: "task-1",
+          kind: "RepositorySetup",
+          description: "Set up acme/widget",
+          state: "Running",
+          summary: null,
+          commandId: null,
+          repository: { githubRepositoryId: "repository-1" },
+          startedAt: new Date("2026-09-21T10:14:03.000Z"),
+          finishedAt: null,
+        },
+      ],
+    });
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const result = yield* run(state);
+
+      const replacement = JSON.stringify(Option.getOrThrow(result));
+      expect(replacement).toContain("## Running tasks");
+      expect(replacement).toContain("task-1 · repository setup · Set up acme/widget");
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("compacts with an empty retained list when the history read fails", () => {
     const systemEventUpdates = vi.fn();
     const failingRetained = Layer.mergeAll(
@@ -414,9 +446,41 @@ describe("maybeCompactContext", () => {
 
       yield* TestClock.adjust("16 minutes");
       const result = yield* Fiber.join(fiber);
+      const captured = yield* compactionEvents;
 
       expect(Option.isNone(result)).toBe(true);
       expect(systemEventDeletes).toHaveBeenCalledTimes(1);
+      expect(captured[0]?.properties).toMatchObject({
+        outcome: "abandoned",
+        reason: "timed_out",
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("settles an interrupted attempt so the run never summarizes twice", () => {
+    const { layer, systemEventDeletes } = makeLayer();
+    const summarize = vi.fn(() => Effect.never);
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const fiber = yield* Effect.fork(run(state, { summarize }));
+
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.interrupt(fiber);
+
+      const second = yield* run(state, { summarize });
+      const captured = yield* compactionEvents;
+
+      expect((yield* Ref.get(state))._tag).toBe("failed");
+      expect(Option.isNone(second)).toBe(true);
+      expect(summarize).toHaveBeenCalledTimes(1);
+      expect(systemEventDeletes).toHaveBeenCalledTimes(1);
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.properties).toMatchObject({
+        outcome: "abandoned",
+        reason: "interrupted",
+      });
     }).pipe(Effect.provide(layer));
   });
 
@@ -474,7 +538,11 @@ describe("maybeCompactContext", () => {
       expect(Option.isSome(result)).toBe(true);
       expect((yield* Ref.get(state))._tag).toBe("compacted");
       expect(systemEventDeletes).toHaveBeenCalledTimes(1);
-      expect(captured).toHaveLength(0);
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.properties).toMatchObject({
+        outcome: "abandoned",
+        reason: "checkpoint_lost",
+      });
     }).pipe(Effect.provide(failingComplete));
   });
 
@@ -513,6 +581,7 @@ describe("maybeCompactContext", () => {
       expect(captured[0]?.properties).toMatchObject({
         conversation_id: CONVERSATION_ID,
         outcome: "abandoned",
+        reason: "summarizer_failed",
         trigger: "automatic",
       });
     }).pipe(Effect.provide(layer));

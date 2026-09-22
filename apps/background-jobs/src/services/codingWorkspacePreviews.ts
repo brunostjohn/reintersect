@@ -1,16 +1,13 @@
-import type { StartPreviewParameters } from "#ai/tools/coding/previewSchemas";
+import type { PreviewPortRequest, StartPreviewParameters } from "#ai/tools/coding/previewSchemas";
+import type { PreviewTarget } from "./codingPreviewTarget";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import {
-  createPreviewHostname,
-  PREVIEW_GATEWAY_PORT,
-  PREVIEW_IDLE_LEASE_MS,
-  PREVIEW_MAX_SESSION_MS,
-} from "@reintersect/effect/previewUrls";
+import { createPreviewHostname } from "@reintersect/effect/previewUrls";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Clock, Effect, type Schema } from "effect";
+import { Array, Effect, Option, type Schema } from "effect";
 import { CodingActionableError } from "#ai/tools/coding/errors";
-import { ensurePreviewGateway } from "./codingPreviewGateway";
+import { activatePreviewLease } from "./codingPreviewActivation";
+import { discoverPreviewPorts } from "./codingPreviewDiscovery";
 import { previewReady } from "./codingPreviewReadiness";
 import {
   capturePreviewOutcome,
@@ -18,6 +15,46 @@ import {
   previewSummary,
 } from "./codingPreviewRegistry";
 import { resolvePreviewTarget } from "./codingPreviewTarget";
+
+interface ReservePreviewOptions {
+  readonly request: PreviewPortRequest;
+  readonly target: PreviewTarget;
+  readonly workspace: string;
+  readonly root: string;
+}
+
+const reservePreview = Effect.fn("codingPreview.reserve")(function* ({
+  request,
+  target,
+  workspace,
+  root,
+}: ReservePreviewOptions) {
+  const db = yield* PrismaService;
+
+  const id = createId();
+
+  return yield* db.memberAgentConversationCodingPreview.upsert({
+    where: { sandboxId_port: { sandboxId: target.sandboxId, port: request.port } },
+    create: {
+      id,
+      sandboxId: target.sandboxId,
+      repositoryId: target.repository?.id ?? null,
+      port: request.port,
+      protocol: request.protocol,
+      name: request.name,
+      hostname: createPreviewHostname({
+        port: request.port,
+        branch: target.repository?.branchName ?? target.repository?.defaultBranch ?? "sandbox",
+        workspace,
+        shortId: id.slice(0, 12),
+        root,
+      }),
+      personalEnvironmentIncluded: target.personalEnvironmentIncluded,
+      state: "WaitingForServer",
+    },
+    update: {},
+  });
+});
 
 export const startPreview = Effect.fn("codingPreview.start")(function* (
   options: Schema.Struct.Type<typeof StartPreviewParameters>,
@@ -33,135 +70,82 @@ export const startPreview = Effect.fn("codingPreview.start")(function* (
       suggestedRecovery: "Ask a workspace administrator to enable preview URLs.",
     });
 
-  const target = yield* resolvePreviewTarget(options);
+  const target = yield* resolvePreviewTarget(options.commandId);
+  const requests =
+    options.ports ??
+    Array.map(
+      yield* discoverPreviewPorts(target.wrapper),
+      (port): PreviewPortRequest => ({ port, protocol: "http" }),
+    );
   const organization = yield* db.organization.findUniqueOrThrow({
     where: { id: user.orgId },
     select: { slug: true, name: true },
   });
-  const id = createId();
   const repositoryId = target.repository?.id ?? null;
-  const preview = yield* db.memberAgentConversationCodingPreview.upsert({
-    where: { sandboxId_port: { sandboxId: target.sandboxId, port: options.port } },
-    create: {
-      id,
-      sandboxId: target.sandboxId,
-      repositoryId,
-      port: options.port,
-      protocol: options.protocol,
-      name: options.name,
-      hostname: createPreviewHostname({
-        port: options.port,
-        branch: target.repository?.branchName ?? target.repository?.defaultBranch ?? "sandbox",
-        workspace: organization.slug ?? organization.name,
-        shortId: id.slice(0, 12),
-        root: config.root,
-      }),
-      state: "WaitingForServer",
-    },
-    update: {},
-    include: { repository: { select: { githubRepositoryId: true } } },
-  });
-  if (preview.repositoryId !== null && preview.repositoryId !== repositoryId)
+  const reserved = yield* Effect.forEach(requests, (request) =>
+    reservePreview({
+      request,
+      target,
+      workspace: organization.slug ?? organization.name,
+      root: config.root,
+    }).pipe(Effect.map((preview) => ({ request, preview }))),
+  );
+
+  const conflicting = Array.some(
+    reserved,
+    ({ preview }) => preview.repositoryId !== null && preview.repositoryId !== repositoryId,
+  );
+
+  if (conflicting)
     return yield* new CodingActionableError({
       code: "PREVIEW_UNAVAILABLE",
       message: "That port is already reserved for another app in this conversation.",
       suggestedRecovery: "Use another app port, or reuse the preview with its owning app.",
     });
 
-  if (target.running === null)
-    return previewSummary({
-      preview,
-      publicPort: config.publicPort,
-      repositoryId: preview.repository?.githubRepositoryId,
-    });
-
-  const { running } = target;
-  const session = yield* target.wrapper.runtimeSession;
-  if (
-    running.vercelSessionId !== session.id ||
-    running.mode !== "Background" ||
-    running.state !== "Running"
-  ) {
-    yield* capturePreviewOutcome({ event: "agent_coding_preview_activation_failed", preview });
-    return yield* new CodingActionableError({
-      code: "PREVIEW_UNAVAILABLE",
-      message: "A preview requires a running background command from this sandbox session.",
-      suggestedRecovery:
-        "Launch the app using StartCommand, then pass its commandId to StartPreview.",
-    });
-  }
-  const ready = yield* previewReady({
-    wrapper: target.wrapper,
-    port: options.port,
-    protocol: options.protocol,
-  });
-  const attachment = {
-    repositoryId,
-    commandId: running.id,
-    name: options.name,
-    protocol: options.protocol,
-    runtimeSessionId: session.id,
-  };
-
-  if (!ready) {
-    const waiting = yield* db.memberAgentConversationCodingPreview.update({
-      where: { id: preview.id },
-      data: { ...attachment, state: "WaitingForServer" },
-    });
-
-    return previewSummary({
-      preview: waiting,
-      publicPort: config.publicPort,
-      repositoryId: target.repository?.githubRepositoryId,
-    });
-  }
-
-  yield* ensurePreviewGateway({ sandboxId: target.sandboxId, wrapper: target.wrapper }).pipe(
-    Effect.onError(() =>
-      capturePreviewOutcome({ event: "agent_coding_preview_activation_failed", preview }),
-    ),
+  const probed = yield* Effect.forEach(
+    reserved,
+    ({ request, preview }) =>
+      previewReady({
+        wrapper: target.wrapper,
+        port: request.port,
+        protocol: request.protocol,
+      }).pipe(Effect.map((reason) => ({ request, preview, reason }))),
+    { concurrency: 4 },
   );
-  const now = yield* Clock.currentTimeMillis;
-  const maximum = session.createdAt.getTime() + PREVIEW_MAX_SESSION_MS;
-  if (now >= maximum) {
-    return yield* new CodingActionableError({
-      code: "PREVIEW_UNAVAILABLE",
-      message: "This sandbox session reached its eight-hour preview limit.",
-      suggestedRecovery:
-        "Start a fresh sandbox session and restart the app to reuse this preview URL.",
-    });
-  }
-  const idleUntil = new Date(Math.min(now + PREVIEW_IDLE_LEASE_MS, maximum));
-  yield* target.wrapper.extendTimeout(idleUntil.getTime() - now);
-  const origin = yield* target.wrapper.domain(PREVIEW_GATEWAY_PORT);
-  const leased = yield* db.memberAgentConversationCodingSandbox.updateMany({
-    where: { id: target.sandboxId, runtimeSessionId: session.id, state: "Running" },
-    data: {
-      previewIdleUntil: idleUntil,
-      previewMaxUntil: new Date(maximum),
-      previewGatewayOrigin: origin,
-    },
-  });
-  if (leased.count !== 1) {
-    yield* capturePreviewOutcome({ event: "agent_coding_preview_activation_failed", preview });
-    return yield* new CodingActionableError({
-      code: "PREVIEW_UNAVAILABLE",
-      message: "The sandbox stopped before the preview could be activated.",
-      suggestedRecovery: "Restart the app through StartCommand before publishing its preview.",
-    });
-  }
+  const ready = Array.filter(probed, ({ reason }) => Option.isNone(reason));
 
-  const active = yield* db.memberAgentConversationCodingPreview.update({
-    where: { id: preview.id },
-    data: { ...attachment, state: "Active" },
-  });
-  yield* capturePreviewOutcome({ event: "agent_coding_preview_activated", preview: active }).pipe(
-    Effect.when(() => preview.state !== "Active"),
+  yield* activatePreviewLease({
+    target,
+    previews: Array.map(ready, ({ preview }) => preview),
+  }).pipe(Effect.when(() => ready.length > 0));
+
+  return yield* Effect.forEach(probed, ({ request, preview, reason }) =>
+    Effect.gen(function* () {
+      const updated = yield* db.memberAgentConversationCodingPreview.update({
+        where: { id: preview.id },
+        data: {
+          repositoryId,
+          protocol: request.protocol,
+          name: request.name,
+          runtimeSessionId: target.session.id,
+          commandId: target.attributedCommand?.id,
+          personalEnvironmentIncluded: target.personalEnvironmentIncluded,
+          state: Option.isNone(reason) ? "Active" : "WaitingForServer",
+        },
+      });
+
+      yield* capturePreviewOutcome({
+        event: "agent_coding_preview_activated",
+        preview: updated,
+      }).pipe(Effect.when(() => Option.isNone(reason) && preview.state !== "Active"));
+
+      return previewSummary({
+        preview: updated,
+        publicPort: config.publicPort,
+        repositoryId: target.repository?.githubRepositoryId,
+        reason: Option.getOrUndefined(reason),
+      });
+    }),
   );
-
-  return previewSummary({
-    preview: active,
-    publicPort: config.publicPort,
-    repositoryId: target.repository?.githubRepositoryId,
-  });
 });

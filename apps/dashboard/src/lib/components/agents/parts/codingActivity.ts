@@ -191,6 +191,12 @@ export interface PullRequestStatusOutput {
   };
 }
 
+export interface RepositorySetupStep {
+  command: string;
+  output: string;
+  state?: "running" | "completed" | "failed";
+}
+
 export interface OpenedRepositoryOutput {
   repositoryId: string;
   fullName: string;
@@ -198,11 +204,18 @@ export interface OpenedRepositoryOutput {
   branch: string;
   workDir: string;
   setup?: {
+    taskId: string;
+    state: "running" | "completed";
     durationMilliseconds: number;
-    steps: Array<{ command: string; output: string; state?: "completed" | "failed" }>;
+    steps: RepositorySetupStep[];
     warnings: string[];
   };
 }
+
+const TOOL_VERSION_CHECK = /^command -v '([^']+)'[^&|;]*&& \1 --version$/u;
+
+export const visibleSetupSteps = (steps: ReadonlyArray<RepositorySetupStep>) =>
+  steps.filter(({ command, state }) => state === "failed" || !TOOL_VERSION_CHECK.test(command));
 
 export interface CodingToolError {
   code: string;
@@ -258,8 +271,8 @@ export const isHiddenCodingTool = (part: CodingToolPart) => {
 
   return (
     name === "ListRepositories" ||
-    name === "WaitCommand" ||
     name === "CheckCommand" ||
+    name === "CheckTasks" ||
     name === "ReadCommandOutput" ||
     name === "SendCommandInput" ||
     name === "StopCommand"
@@ -337,6 +350,20 @@ export const getCommandOutput = (part: CodingToolPart): CommandOutput | undefine
   if (typeof part.output.status !== "string" || typeof part.output.startedAt !== "string") return;
 
   return part.output as unknown as CommandOutput;
+};
+
+export const getTasksOutput = (part: CodingToolPart): { allDone: boolean } | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (!Array.isArray(part.output.tasks) || typeof part.output.allDone !== "boolean") return;
+
+  return part.output as unknown as { allDone: boolean };
+};
+
+export const getStartedPreviews = (part: CodingToolPart): ReadonlyArray<unknown> | undefined => {
+  if (part.state !== "output-available" || !isRecord(part.output)) return;
+  if (!Array.isArray(part.output.previews)) return;
+
+  return part.output.previews;
 };
 
 export const isCommandRunning = (status: CommandStatus) =>

@@ -1,11 +1,9 @@
 import { type AgentCodingCommandState, PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
-import {
-  appendCodingSystemEvent,
-  disableCodingCommandContinuation,
-  markCodingCommandTerminal,
-} from "#exports/services/codingRuntime";
+import { disableAgentTaskContinuationForCommand } from "#exports/services/agentTaskContinuations";
+import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { appendConversationSystemEvent } from "#exports/services/conversationSystemEvents";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
@@ -34,30 +32,27 @@ export const revokePersonalCommandEnvironments = Effect.fn(
           select: { vercelSandboxName: true },
         });
         const sandboxName = yield* Option.fromNullable(sandboxRow?.vercelSandboxName);
-        yield* disableCodingCommandContinuation(command.id);
+        yield* disableAgentTaskContinuationForCommand(command.id);
         yield* runtime.stopCommand({
           sandboxName,
           commandId: command.vercelCommandId,
         });
-
-        const transitioned = yield* markCodingCommandTerminal({
-          commandId: command.id,
-          state: "Cancelled",
-        });
-
-        yield* Option.match(scheduling, {
-          onNone: () => Effect.void,
-          onSome: (service) =>
-            service.scheduleContinuation(command.id).pipe(Effect.when(() => transitioned)),
-        });
+        yield* markCodingCommandTerminal({ commandId: command.id, state: "Cancelled" });
       }).pipe(Effect.scoped),
     { concurrency: 2, discard: true },
   );
+  yield* Option.match(scheduling, {
+    onNone: () => Effect.void,
+    onSome: (service) =>
+      service.scheduleContinuations(conversationId).pipe(Effect.when(() => commands.length > 0)),
+  });
 
-  yield* appendCodingSystemEvent({
+  yield* appendConversationSystemEvent({
     conversationId,
     kind: "coding-personal-environment-revoked",
-    summary:
-      "Commands using personal environment variables were stopped because this conversation was shared. Personal environment variables are no longer injected here.",
+    data: {
+      summary:
+        "Commands using personal environment variables were stopped because this conversation was shared. Personal environment variables are no longer injected here.",
+    },
   }).pipe(Effect.when(() => commands.length > 0));
 });

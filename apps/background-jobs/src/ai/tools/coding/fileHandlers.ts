@@ -1,21 +1,15 @@
 import type { Tool } from "@effect/ai";
-import type { CreateFile, DeleteFile, EditFile, ListFiles, ReadFile, SearchFiles } from "./tools";
-import { posix } from "node:path";
+import type { CreateFile, DeleteFile, EditFile, ListFiles, ReadFile } from "./tools";
+import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Either } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { suggestSimilarDisplayPaths } from "#services/codingWorkspaceFiles";
-import {
-  environmentFailure,
-  hash,
-  shellQuote,
-  visibleRuntimeText,
-} from "#services/codingWorkspaceHelpers";
-import { regularFileSize } from "#services/codingWorkspacePaths";
+import { environmentFailure, hash } from "#services/codingWorkspaceHelpers";
+import { regularFileSize, suggestSimilarDisplayPaths } from "#services/codingWorkspacePaths";
 import { isAttachmentMountPath } from "./common";
 import { type EditPlanFailure, planEdits } from "./editPlan";
 import { CodingActionableError } from "./errors";
 
-const LISTING_PRUNED_DIRECTORIES = [
+export const LISTING_PRUNED_DIRECTORIES = [
   ".git",
   "node_modules",
   "dist",
@@ -41,8 +35,6 @@ const LISTING_PRUNED_DIRECTORIES = [
   ".DS_Store",
 ];
 const DEFAULT_LISTING_ENTRIES = 500;
-const SEARCH_OUTPUT_CHAR_LIMIT = 32_000;
-const SEARCH_LINE_CHAR_LIMIT = 500;
 
 interface ListedFileEntry {
   readonly isDirectory: boolean;
@@ -113,7 +105,7 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
       const entryPath = entry.path ?? entry.name;
       const path = entryPath.startsWith(`${located.absolute}/`)
         ? entryPath.slice(located.absolute.length + 1)
-        : visibleRuntimeText(entryPath);
+        : redactSecrets(entryPath);
       return {
         path,
         kind: listedFileKind(entry),
@@ -266,95 +258,6 @@ export const ReadFileLive = Effect.fn("ai.ReadFileLive")(function* (
     endLine: input.endLine,
   });
 });
-
-export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
-  input: Tool.Parameters<typeof SearchFiles>,
-) {
-  const workspace = yield* CodingWorkspace;
-  const located = yield* workspace.filePath({ path: input.path ?? "." });
-  const path = located.relative;
-  const glob = input.glob === undefined ? "" : ` --glob ${shellQuote(input.glob)}`;
-  const exclusions =
-    input.includeIgnored === true
-      ? " --no-ignore"
-      : LISTING_PRUNED_DIRECTORIES.map(
-          (directory) => ` --glob ${shellQuote(`!**/${directory}/**`)}`,
-        ).join("");
-  const matchFiles = [
-    `rg --with-filename --line-number --no-heading --color never --max-columns ${SEARCH_LINE_CHAR_LIMIT} --max-columns-preview -- ${shellQuote(input.query)} "$@"`,
-    "code=$?",
-    'case "$code" in 0|1|141) exit 0 ;; *) exit "$code" ;; esac',
-  ].join("\n");
-  const ignoredFilesFilter = [
-    'git_root="$1"',
-    '[ -d "$git_root" ] || git_root=$(dirname "$git_root")',
-    'git -C "$git_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { cat; exit 0; }',
-    'git -C "$git_root" check-ignore --stdin -z --verbose --non-matching |',
-    "while IFS= read -r -d '' source && IFS= read -r -d '' line && IFS= read -r -d '' pattern && IFS= read -r -d '' file; do",
-    '  [[ -z "$pattern" || "$pattern" == !* ]] && printf "%s\\0" "$file"',
-    "done",
-    `exit "\${PIPESTATUS[0]}"`,
-  ].join("\n");
-  const search = [
-    `scope=${shellQuote(path)}`,
-    '[ -e "$scope" ] || { printf "No such file or directory\\n" >&2; exit 2; }',
-    '[ -r "$scope" ] || { printf "Permission denied\\n" >&2; exit 2; }',
-    `rg --files --hidden -0${glob}${exclusions} -- "$scope" |`,
-    `${input.includeIgnored === true ? "cat" : `bash -c ${shellQuote(ignoredFilesFilter)} ignored-files ${shellQuote(path.startsWith("/") ? path : located.root)}`} |`,
-    `xargs -0 -r bash -c ${shellQuote(matchFiles)} search-files |`,
-    `head -n ${input.limit ?? 100} | head -c ${SEARCH_OUTPUT_CHAR_LIMIT + 1}`,
-    `statuses=("\${PIPESTATUS[@]}")`,
-    `for index in 0 1 2; do code=\${statuses[$index]}; case "$code" in 0|1|141) ;; *) exit "$code" ;; esac; done`,
-  ].join("\n");
-  const result = yield* located.sandbox.executeCommand({
-    cwd: located.root,
-    command: `bash -c ${shellQuote(search)}`,
-  });
-  if (result.exitCode > 1 && result.exitCode !== 141) {
-    const code = searchPathErrorCode(result.output);
-    const similarPaths =
-      code === "PATH_NOT_FOUND" ? yield* suggestSimilarDisplayPaths(located) : undefined;
-
-    return yield* new CodingActionableError({
-      code,
-      path: located.display,
-      message: "The search path couldn't be read.",
-      similarPaths,
-      suggestedRecovery: "List the nearest existing directory and correct the search path.",
-    });
-  }
-  const matches = result.stdout
-    .slice(0, SEARCH_OUTPUT_CHAR_LIMIT)
-    .split("\n")
-    .filter(Boolean)
-    .flatMap((line) => {
-      const match = /^(.+?):(\d+):(.*)$/.exec(line);
-      if (match === null) return [];
-
-      return [
-        {
-          path: visibleRuntimeText(posix.resolve(located.root, match[1])),
-          line: Number(match[2]),
-          text: match[3],
-        },
-      ];
-    });
-
-  return {
-    matches,
-    truncated:
-      result.stdout.length > SEARCH_OUTPUT_CHAR_LIMIT ||
-      matches.length >= (input.limit ?? 100) ||
-      matches.some(({ text }) => text.includes("[... omitted end of long line]")),
-  };
-});
-
-const searchPathErrorCode = (output: string) => {
-  if (/not a directory/iu.test(output)) return "NOT_A_DIRECTORY" as const;
-  if (/permission denied/iu.test(output)) return "PERMISSION_DENIED" as const;
-
-  return "PATH_NOT_FOUND" as const;
-};
 
 const editPlanFailure = (
   failure: EditPlanFailure,

@@ -102,6 +102,22 @@ describe("settleContinuedTail on the trailing reply", () => {
   });
 });
 
+describe("settleContinuedTail on an empty settled reply", () => {
+  it("drops a reply that settles to nothing and keeps the user turn before it", () => {
+    const user = message([text("hi")], "user");
+    const reasoningOnly = message([reasoning("half")]);
+
+    expect(settleContinuedTail([user, reasoningOnly])).toStrictEqual([user]);
+  });
+
+  it("keeps a reply that still carries a part after settling", () => {
+    const user = message([text("hi")], "user");
+    const partial = message([stepStart, text("partial")]);
+
+    expect(settleContinuedTail([user, partial])).toStrictEqual([user, partial]);
+  });
+});
+
 describe("settleContinuedTail on the tail position", () => {
   it("only settles a trailing assistant message", () => {
     const user = message([text("hi")], "user");

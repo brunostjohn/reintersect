@@ -15,6 +15,10 @@ interface FixtureOptions {
   readonly renewDuringClaim?: boolean;
   readonly failStop?: boolean;
   readonly state?: AgentCodingSandboxState;
+  readonly activeCommands?: ReadonlyArray<{
+    readonly id: string;
+    readonly vercelCommandId: string;
+  }>;
 }
 
 const fixture = (options: FixtureOptions = {}) =>
@@ -31,6 +35,7 @@ const fixture = (options: FixtureOptions = {}) =>
     const stops = yield* Ref.make(0);
     const deferrals = yield* Ref.make<ReadonlyArray<number>>([]);
     const invalidations = yield* Ref.make(0);
+    const taskUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
 
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
@@ -60,8 +65,19 @@ const fixture = (options: FixtureOptions = {}) =>
             Ref.update(invalidations, (count) => count + 1).pipe(Effect.as({ count: 1 })),
         },
         memberAgentConversationCodingCommand: {
-          findMany: () => Effect.succeed([]),
-          updateMany: () => Effect.succeed({ count: 0 }),
+          findMany: () => Effect.succeed(options.activeCommands ?? []),
+          findUniqueOrThrow: () => Effect.succeed({ outputCursor: 12 }),
+          updateMany: () => Effect.succeed({ count: 1 }),
+        },
+        memberAgentConversationCodingCommandOutputChunk: {
+          create: () => Effect.succeed({}),
+        },
+        memberAgentConversationCodingCommandEnvironment: {
+          deleteMany: () => Effect.succeed({ count: 1 }),
+        },
+        memberAgentConversationTask: {
+          updateMany: (request: Record<string, unknown>) =>
+            Ref.update(taskUpdates, (values) => [...values, request]).pipe(Effect.as({ count: 1 })),
         },
       } as unknown as PrismaService),
       Layer.succeed(RedisClientService, {
@@ -89,11 +105,11 @@ const fixture = (options: FixtureOptions = {}) =>
         scheduleCacheSave: () => Effect.void,
         scheduleCommandWatch: () => Effect.void,
         resumeCommandWatches: () => Effect.void,
-        scheduleContinuation: () => Effect.void,
-        schedulePendingContinuations: () => Effect.void,
+        scheduleContinuations: () => Effect.void,
+        scheduleRepositorySetup: () => Effect.void,
       }),
     );
-    return { row, stops, deferrals, invalidations, layer };
+    return { row, stops, deferrals, invalidations, taskUpdates, layer };
   });
 
 describe("preview-aware sandbox stop", () => {
@@ -131,6 +147,45 @@ describe("preview-aware sandbox stop", () => {
       expect(Exit.isFailure(exit)).toBe(true);
       expect((yield* Ref.get(test.row)).state).toBe("Stopping");
       expect(yield* Ref.get(test.invalidations)).toBe(1);
+    }),
+  );
+  it.effect("fails running command tasks and cancels running setup tasks", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({
+        activeCommands: [{ id: "command-1", vercelCommandId: "provider-command-1" }],
+      });
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+
+      const updates = yield* Ref.get(test.taskUpdates);
+      expect(updates[0]).toMatchObject({
+        where: {
+          conversationId: "conversation",
+          state: "Running",
+          continuationState: { in: ["AwaitingCompletion", "Pending", "Claimed"] },
+        },
+        data: { continuationState: "Disabled" },
+      });
+      expect(updates).toContainEqual(
+        expect.objectContaining({
+          where: { commandId: "command-1", state: "Running" },
+          data: expect.objectContaining({
+            state: "Failed",
+            summary: "Timed out when the idle sandbox stopped.",
+          }),
+        }),
+      );
+      expect(updates).toContainEqual(
+        expect.objectContaining({
+          where: { conversationId: "conversation", kind: "RepositorySetup", state: "Running" },
+          data: expect.objectContaining({
+            state: "Cancelled",
+            summary: "The sandbox stopped before setup finished.",
+          }),
+        }),
+      );
     }),
   );
   it.effect("retries an already claimed stop and ignores obsolete revisions", () =>

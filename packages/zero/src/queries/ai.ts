@@ -234,6 +234,25 @@ export const aiQueries = {
           }),
       ).one(),
   ),
+  codingPreviews: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.memberAgentConversationCodingPreview
+        .whereExists(
+          "sandbox",
+          (sandbox) =>
+            sandbox
+              .where("conversationId", "=", conversationId)
+              .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+                scalar: true,
+              }),
+          { scalar: true },
+        )
+        .related("sandbox")
+        .orderBy("port", "asc"),
+  ),
 };
 
 export type UnfinishedConversationsResult = QueryResultType<

@@ -159,6 +159,23 @@ next one. It terminates a port holder only when that process's working directory
 worktree; a listener owned by anything else fails the run by name instead of being killed. Container
 ports stay with Compose teardown.
 
+`createE2eEnvironment` pins `AGENT_MEMORY_PROCESSING_ENABLED=false` and `DECISION_PROCESSING_ENABLED=false`
+beside `IN_PLAYWRIGHT=true` and `AGENT_FIXTURE_MODELS=1`, and unlike the fixture-model default an
+inherited value does not override either switch. Playwright turns run on fixture models and cost
+nothing, but agent memory extraction, profile summaries, consolidation, and the decision pipeline all
+reach OpenRouter with the live `AI_KEY`, so a run whose worker consumed those jobs would bill real
+generations. The worker registers no agent memory and no decision consumer at startup, their jobs stay
+queued in the disposable E2E Redis, and `memoryEnabled` in `apps/background-jobs/src/memory/flag.ts`
+returns `false` under `IN_PLAYWRIGHT`, so nothing schedules or performs memory work even if the switch
+is overridden.
+
+The dev stack sets `AGENT_FIXTURE_MODELS=1` too, and a turn there is just as free: a conversation whose
+turn ran on a `fixture:*` model resolves to no memory route, because `memoryGenerationRoute` in
+`apps/background-jobs/src/memory/route.ts` turns the fixture-model resolution into `Option.none()`
+instead of the OpenRouter fallback. The extraction is skipped, and with it the profile refresh it would
+have scheduled. Turns on a real model keep their route and still extract, on the member's subscription
+when they hold one.
+
 `prisma db push` refuses destructive operations when it detects an AI agent unless
 `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` is set. Stack environments pre-set it because every
 database the controller mutates is worktree-local and disposable; an inherited value from the shell
@@ -181,6 +198,13 @@ Read-only status commands do not rewrite leases. Browser and auth origin handlin
 The dashboard Vite server proxies `/__api` to its leased backend with host-only cookies.
 Browser API and image requests use that same origin for WebKit session persistence.
 Zero uses `/__zero` with WebSocket forwarding to retain that host-only session.
+
+`PORTLESS_LAN` decides whether `portless proxy start` gets `--lan`. `createStackEnvironment` in
+`src/environment.ts` sets it to `0` when the stack is running in sandbox-preview mode, meaning all three
+of `STACK_PUBLIC_DASHBOARD_URL`, `STACK_PUBLIC_BACKEND_URL`, and `STACK_PUBLIC_ZERO_URL` resolve to
+HTTPS hosts directly beneath `previews.reintersect.com`, and to `1` otherwise. `registerAliases`
+in `src/compose.ts` omits `--lan` from the proxy arguments on `0`. A coding sandbox has no LAN to
+advertise on, and asking Portless for one there is a startup failure rather than a degraded mode.
 
 The shared proxy is not automatically stopped on a configuration conflict. Coordinate
 its one-time LAN transition across running worktrees, preserving the Portless CA and

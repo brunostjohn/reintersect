@@ -13,12 +13,16 @@ import { CodingActionableError } from "#ai/tools/coding/errors";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { startCommand } from "./codingWorkspaceCommands";
-import { CodingTouchedRepositories, SANDBOX_BASE_ENVIRONMENT } from "./codingWorkspaceTypes";
+import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
-const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\ngh=0\nhelper=0\nlink=0\n";
+const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
+const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
+  JSON.stringify(SANDBOX_IMAGE_MANIFEST),
+).toString("base64")}`;
 const SANDBOX_TOKEN = "ghs_sandbox";
 
 const sandboxRow = {
@@ -29,6 +33,7 @@ const sandboxRow = {
   runtimeSessionId: "vercel-session-1",
   lifecycleRevision: 1,
   leaseCommittedAt: new Date(0),
+  imageRef: SANDBOX_IMAGE,
   lastTurnAt: new Date(0),
   expiresAt: new Date(0),
 };
@@ -39,7 +44,7 @@ const repositoryRow = {
   githubRepositoryId: "123",
   owner: "acme",
   name: "widget",
-  localPath: "/vercel/sandbox/repositories/acme-widget",
+  localPath: "/reintersect/sandbox/repositories/acme-widget",
 };
 
 const secondRepositoryRow = {
@@ -47,7 +52,7 @@ const secondRepositoryRow = {
   id: "repository-row-2",
   githubRepositoryId: "456",
   name: "widget2",
-  localPath: "/vercel/sandbox/repositories/acme-widget2",
+  localPath: "/reintersect/sandbox/repositories/acme-widget2",
 };
 
 interface CommandLaunch {
@@ -63,12 +68,14 @@ interface FixtureOptions {
   readonly environment?: Readonly<Record<string, string>>;
   readonly repositories?: ReadonlyArray<typeof repositoryRow>;
   readonly directoryExitCode?: number;
+  readonly setupTask?: { readonly id: string; readonly state: string };
 }
 
 const startFixture = (options: FixtureOptions = {}) => {
   const scopes: Array<ReadonlyArray<string>> = [];
   const launches: Array<CommandLaunch> = [];
   const created: Array<Record<string, unknown>> = [];
+  const createdTasks: Array<Record<string, unknown>> = [];
   const creations: Array<Record<string, unknown>> = [];
   const repositories = options.repositories ?? [repositoryRow];
   const touched = Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
@@ -85,7 +92,7 @@ const startFixture = (options: FixtureOptions = {}) => {
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
     executeCommand: ({ command }: { readonly command: string }) => {
-      const stdout = command.includes("runner=$?") ? PROBE_STDOUT : "";
+      const stdout = command.includes(BOOT_SCRIPT_PATH) ? PROBE_STDOUT : "";
 
       return Effect.succeed({
         commandId: "probe",
@@ -105,9 +112,12 @@ const startFixture = (options: FixtureOptions = {}) => {
   const layer = Layer.mergeAll(
     Layer.setConfigProvider(
       ConfigProvider.fromMap(
-        new Map(
-          options.previewRoot === undefined ? [] : [["PREVIEW_PROXY_ROOT", options.previewRoot]],
-        ),
+        new Map([
+          ["CODING_SANDBOX_IMAGE", SANDBOX_IMAGE],
+          ...(options.previewRoot === undefined
+            ? []
+            : [["PREVIEW_PROXY_ROOT", options.previewRoot] as const]),
+        ]),
       ),
     ),
     Layer.succeed(PrismaService, {
@@ -133,6 +143,15 @@ const startFixture = (options: FixtureOptions = {}) => {
 
             return data;
           }),
+      },
+      memberAgentConversationTask: {
+        create: ({ data }: { readonly data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            createdTasks.push(data);
+
+            return { ...data, id: "task-row" };
+          }),
+        findFirst: () => Effect.succeed(options.setupTask ?? null),
       },
       memberAgentConversationCodingCommandEnvironment: { create: () => Effect.void },
     } as unknown as PrismaService),
@@ -175,7 +194,7 @@ const startFixture = (options: FixtureOptions = {}) => {
     Layer.succeed(CodingTouchedRepositories, touched),
   );
 
-  return { created, creations, launches, scopes, touched, layer };
+  return { created, createdTasks, creations, launches, scopes, touched, layer };
 };
 
 describe("startCommand", () => {
@@ -200,15 +219,14 @@ describe("startCommand", () => {
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
-  it.effect("starts every sandbox with the Reintersect marker in its environment", () => {
+  it.effect("starts every sandbox on the image environment without runtime overrides", () => {
     const fixture = startFixture();
 
     return Effect.gen(function* () {
       yield* startCommand({ command: "env", background: false });
 
       expect(fixture.creations).toHaveLength(1);
-      expect(fixture.creations[0]?.environment).toStrictEqual(SANDBOX_BASE_ENVIRONMENT);
-      expect(SANDBOX_BASE_ENVIRONMENT).toStrictEqual({ REINTERSECT: "1" });
+      expect(fixture.creations[0]?.environment).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
@@ -245,7 +263,7 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "pnpm test", background: false });
 
-      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox/repositories/acme-widget");
+      expect(fixture.launches[0]?.args[2]).toBe("/reintersect/sandbox/repositories/acme-widget");
       expect(launchedCommand(fixture.launches[0])).toMatch(/^export PATH=/u);
       expect(fixture.created[0]).toMatchObject({ repositoryId: "repository-row" });
       expect(yield* Ref.get(fixture.touched)).toStrictEqual(
@@ -260,7 +278,7 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "ls", cwd: "/reintersect/sandbox", background: false });
 
-      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+      expect(fixture.launches[0]?.args[2]).toBe("/reintersect/sandbox");
       expect(launchedCommand(fixture.launches[0])).toBe("ls");
       expect(fixture.created[0]).toMatchObject({ repositoryId: undefined });
     }).pipe(Effect.provide(fixture.layer));
@@ -272,7 +290,7 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "ls", cwd: "  /reintersect/sandbox  ", background: false });
 
-      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+      expect(fixture.launches[0]?.args[2]).toBe("/reintersect/sandbox");
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -282,8 +300,66 @@ describe("startCommand", () => {
     return Effect.gen(function* () {
       yield* startCommand({ command: "ls", background: false });
 
-      expect(fixture.launches[0]?.args[2]).toBe("/vercel/sandbox");
+      expect(fixture.launches[0]?.args[2]).toBe("/reintersect/sandbox");
       expect(launchedCommand(fixture.launches[0])).toBe("ls");
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("creates the command task inside the same transaction", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      const result = yield* startCommand({ command: "pnpm test", background: true });
+
+      expect(fixture.createdTasks).toStrictEqual([
+        {
+          conversationId: "conversation-1",
+          kind: "Command",
+          description: "pnpm test",
+          initiatedByMemberId: "member-1",
+          commandId: fixture.created[0]?.id,
+          repositoryId: "repository-row",
+          continuationState: "AwaitingCompletion",
+          startedAt: expect.any(Date),
+        },
+      ]);
+      expect(fixture.created[0]).not.toHaveProperty("continuationState");
+      expect(result.taskId).toBe("task-row");
+      expect(result.warnings).toBeUndefined();
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("disables the continuation of a foreground command task", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "pnpm test", background: false });
+
+      expect(fixture.createdTasks[0]).toMatchObject({ continuationState: "Disabled" });
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("warns while the repository setup task is still running", () => {
+    const fixture = startFixture({ setupTask: { id: "setup-1", state: "Running" } });
+
+    return Effect.gen(function* () {
+      const result = yield* startCommand({ command: "pnpm install", background: false });
+
+      expect(result.warnings).toStrictEqual([
+        'Repository setup task setup-1 for acme/widget is still running; toolchain and dependencies may be missing. Call AwaitTasks({ taskIds: ["setup-1"] }) before install, build, test, typecheck, codegen, or dev-server commands.',
+      ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("warns when the latest repository setup task failed", () => {
+    const fixture = startFixture({ setupTask: { id: "setup-2", state: "Failed" } });
+
+    return Effect.gen(function* () {
+      const result = yield* startCommand({ command: "pnpm install", background: false });
+
+      expect(result.warnings).toStrictEqual([
+        "Repository setup task setup-2 for acme/widget failed; read its summary with CheckTasks and call OpenRepository again after fixing the cause.",
+      ]);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -307,6 +383,7 @@ describe("startCommand", () => {
         ),
       );
       expect(fixture.created).toStrictEqual([]);
+      expect(fixture.createdTasks).toStrictEqual([]);
     }).pipe(Effect.provide(fixture.layer));
   });
 });

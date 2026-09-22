@@ -1,5 +1,8 @@
 const REDACTED = "[Redacted]";
 
+const EXACT_VALUE_MIN_LENGTH = 4;
+export const SECRET_KEY_NAME = /SECRET|TOKEN|PASSWORD|PASSWD|KEY|CREDENTIAL|AUTH|COOKIE/i;
+
 const SECRET_ASSIGNMENT =
   /(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth(?:orization)?|cookie|client[_-]?secret|password|passwd|secret|token)\b\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const JSON_SECRET =
@@ -10,7 +13,10 @@ const SECRET_TOKEN =
   /\b(?:github_pat_[A-Za-z0-9_]+|gh[opsu]_[A-Za-z0-9]+|sk-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]+|xox[baprs]-[A-Za-z0-9-]+|AKIA[A-Z0-9]{16})\b/g;
 const PRIVATE_KEY = /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g;
 
+const SHELL_REFERENCE = /^["']?\$/u;
+
 const redactedValue = (value: string) => {
+  if (SHELL_REFERENCE.test(value)) return value;
   if (value.startsWith('"')) return `"${REDACTED}"`;
   if (value.startsWith("'")) return `'${REDACTED}'`;
 
@@ -19,7 +25,7 @@ const redactedValue = (value: string) => {
 
 export const redactExactValues = (value: string, sensitiveValues: Iterable<string>) =>
   [...new Set(sensitiveValues)]
-    .filter((sensitiveValue) => sensitiveValue.length > 0)
+    .filter((sensitiveValue) => sensitiveValue.length >= EXACT_VALUE_MIN_LENGTH)
     .sort((left, right) => right.length - left.length)
     .reduce((redacted, sensitiveValue) => redacted.replaceAll(sensitiveValue, REDACTED), value);
 

@@ -89,21 +89,28 @@ const scenario = ({
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
-    yield* Fiber.join(fiber);
+    const end = yield* Fiber.join(fiber);
 
     const attemptSpans = (yield* posthog.getCapturedEvents).filter(
       (event) => event.properties?.$ai_span_name === "agent_attempt",
     );
 
-    return { writes, errors: errorParts(writes), attempts: yield* Ref.get(calls), attemptSpans };
+    return {
+      writes,
+      end,
+      errors: errorParts(writes),
+      attempts: yield* Ref.get(calls),
+      attemptSpans,
+    };
   }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
 
 it.effect("writes chunks straight through when nothing goes wrong", () =>
   Effect.gen(function* () {
-    const { writes, errors } = yield* scenario({ failures: [] });
+    const { writes, errors, end } = yield* scenario({ failures: [] });
 
     expect(writes).toHaveLength(1);
     expect(errors).toHaveLength(0);
+    expect(end).toStrictEqual({ _tag: "completed" });
   }),
 );
 
@@ -160,7 +167,7 @@ it.effect("never retries once chunks have already reached the client", () =>
 
 it.effect("does not retry a reached usage limit, it reports it", () =>
   Effect.gen(function* () {
-    const { errors, attempts } = yield* scenario({
+    const { errors, attempts, end } = yield* scenario({
       failures: [
         providerFailure(429, {
           "anthropic-ratelimit-unified-status": "rejected",
@@ -176,6 +183,10 @@ it.effect("does not retry a reached usage limit, it reports it", () =>
       phase: "failed",
       retryable: false,
     });
+    expect(end).toMatchObject({ _tag: "failed", attempt: 1 });
+    expect(
+      Option.getOrUndefined(end._tag === "failed" ? end.providerCause : Option.none())?._tag,
+    ).toBe("AIProviderUsageLimitReachedCause");
   }),
 );
 
@@ -190,11 +201,12 @@ it.effect("does not retry rejected credentials", () =>
 
 it.effect("gives up after the retry budget and reports the failure once", () =>
   Effect.gen(function* () {
-    const { errors, attempts } = yield* scenario({
+    const { errors, attempts, end } = yield* scenario({
       failures: Array.from({ length: AGENT_STREAM_MAX_RETRIES + 1 }, () => providerFailure(529)),
       succeedAfterFailures: false,
     });
 
+    expect(end._tag).toBe("failed");
     expect(attempts).toBe(AGENT_STREAM_MAX_RETRIES + 1);
     expect(errors.filter((error) => error.phase === "retrying")).toHaveLength(
       AGENT_STREAM_MAX_RETRIES,
@@ -381,19 +393,20 @@ const chunkScenario = (chunks: readonly Chunk[]) =>
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
-    yield* Fiber.join(fiber);
+    const end = yield* Fiber.join(fiber);
 
-    return { writes, errors: errorParts(writes), attempts: yield* Ref.get(calls) };
+    return { writes, end, errors: errorParts(writes), attempts: yield* Ref.get(calls) };
   }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
 
 it.effect("shows a declined reply as a failed error part ahead of the finish chunk", () =>
   Effect.gen(function* () {
-    const { writes, errors, attempts } = yield* chunkScenario([
+    const { writes, errors, attempts, end } = yield* chunkScenario([
       textChunk("declined"),
       finishChunk("content-filter"),
     ]);
 
     expect(attempts).toBe(1);
+    expect(end).toStrictEqual({ _tag: "declined" });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ kind: "provider-declined", phase: "failed" });
     expect(writes.findIndex((chunk) => chunk.type === "data-agentError")).toBeLessThan(

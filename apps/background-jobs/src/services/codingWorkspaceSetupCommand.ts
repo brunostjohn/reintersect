@@ -5,10 +5,11 @@ import type {
 } from "./codingWorkspaceSetupTypes";
 import { Buffer } from "node:buffer";
 import { createId } from "@paralleldrive/cuid2";
+import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Option, Ref, Schedule, Stream, SynchronizedRef } from "effect";
 import { observeCommandSnapshot } from "./codingCommandObservation";
 import { COMMAND_RUNNER_PATH } from "./codingCommandRunner";
-import { visibleRuntimeText, withRepositoryToolchain } from "./codingWorkspaceHelpers";
+import { withRepositoryToolchain } from "./codingWorkspaceHelpers";
 import { CodingWorkspaceSetupError } from "./codingWorkspaceSetupTypes";
 import { OUTPUT_LIMIT } from "./codingWorkspaceTypes";
 
@@ -28,7 +29,7 @@ export const makeSetupCommandRunner = Effect.fn("codingWorkspaceSetup.makeComman
     const run = Effect.fn("codingWorkspaceSetup.command")((operation: string, command: string) =>
       Effect.gen(function* () {
         const runtimeCommandId = createId();
-        const visibleCommand = visibleRuntimeText(command, environment.sensitiveValues);
+        const visibleCommand = redactSecrets(command, environment.sensitiveValues);
         const outputCursor = yield* Ref.make(0);
         const accumulatedOutput = yield* Ref.make("");
 
@@ -84,7 +85,7 @@ export const makeSetupCommandRunner = Effect.fn("codingWorkspaceSetup.makeComman
               cursor,
             );
             yield* Ref.set(outputCursor, observation.cursor);
-            const appended = visibleRuntimeText(
+            const appended = redactSecrets(
               observation.chunks.map(({ content }) => content).join(""),
               environment.sensitiveValues,
             );

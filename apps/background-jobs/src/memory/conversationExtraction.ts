@@ -159,11 +159,22 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
   const routed = yield* Effect.if(routing === "member_subscription", {
     onTrue: () => resolveConversationMemoryRoute({ conversation, events, owner }),
     onFalse: () =>
-      Effect.succeed({
-        route: OPENROUTER_ROUTE,
-        fallbackReason: "routing_disabled",
-      } satisfies MemoryRouteResolution),
+      Effect.succeed(
+        Option.some<MemoryRouteResolution>({
+          route: OPENROUTER_ROUTE,
+          fallbackReason: "routing_disabled",
+        }),
+      ),
   });
+
+  if (Option.isNone(routed)) {
+    yield* Effect.logInfo("Skipped memory extraction for a fixture model turn", {
+      conversationId: conversation.id,
+    });
+
+    return NOTHING_EXTRACTED;
+  }
+
   const counters = yield* runMemoryExtraction({
     advanceCursor: agentMemory.cursors.advanceConversation({
       conversationId: conversation.id,
@@ -189,8 +200,8 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
     now,
     organizationId: conversation.organizationId,
     owner: Option.some(owner),
-    route: routed.route,
-    routeFallbackReason: routed.fallbackReason,
+    route: routed.value.route,
+    routeFallbackReason: routed.value.fallbackReason,
     source: built.source,
   });
 

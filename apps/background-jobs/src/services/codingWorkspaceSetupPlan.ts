@@ -1,6 +1,7 @@
 import type { SetupDagNode } from "./codingSetupDag";
 import type { WorkspaceConfiguration } from "./codingWorkspaceConfiguration";
 import { Effect, HashMap } from "effect";
+import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { repositoryToolchainRoot, shellQuote } from "./codingWorkspaceHelpers";
 import {
   installSystemPackagesCommand,
@@ -95,7 +96,7 @@ export const buildWorkspaceSetupDag = <E, R>({
     id: `docker-pull:${index}`,
     dependencies: [docker.id],
     resource: "docker-pull" as const,
-    run: Effect.asVoid(run("pull Docker image", `sudo docker pull -- ${shellQuote(image)}`)),
+    run: Effect.asVoid(run("pull Docker image", `docker pull -- ${shellQuote(image)}`)),
   }));
   const imageIds = HashMap.fromIterable(
     images.map((image, index) => [image, pulls[index].id] as const),
@@ -164,30 +165,36 @@ export const buildWorkspaceSetupDag = <E, R>({
     ...pulls.map(({ id }) => id),
     ...initialize.completions,
   ];
-  const validate = requestedTools.map((tool) => ({
-    id: `validate:${tool}`,
-    dependencies: initialized,
-    run: Effect.gen(function* () {
-      if (!tools.includes(tool)) {
-        return yield* new CodingWorkspaceSetupError({
-          operation: "validate tools",
-          message: `This coding environment doesn't provide the tool ${tool}.`,
-        });
-      }
-      const output = yield* run(
-        "validate tools",
-        `command -v ${shellQuote(tool)} >/dev/null && ${tool} --version`,
-      );
-      const expected = explicitVersions[tool] ?? requestedVersions.get(tool);
+  const validate = requestedTools.flatMap((tool) => {
+    const expected = explicitVersions[tool] ?? requestedVersions.get(tool);
+    if (expected === undefined && Object.hasOwn(SANDBOX_IMAGE_MANIFEST.tools, tool)) return [];
 
-      if (expected !== undefined && !setupVersionMatches(output.output, expected)) {
-        return yield* new CodingWorkspaceSetupError({
-          operation: "validate native pins",
-          message: `This coding environment doesn't provide ${tool} version ${expected}.`,
-        });
-      }
-    }),
-  }));
+    return [
+      {
+        id: `validate:${tool}`,
+        dependencies: initialized,
+        run: Effect.gen(function* () {
+          if (!tools.includes(tool)) {
+            return yield* new CodingWorkspaceSetupError({
+              operation: "validate tools",
+              message: `This coding environment doesn't provide the tool ${tool}.`,
+            });
+          }
+          const output = yield* run(
+            "validate tools",
+            `command -v ${shellQuote(tool)} >/dev/null && ${tool} --version`,
+          );
+
+          if (expected !== undefined && !setupVersionMatches(output.output, expected)) {
+            return yield* new CodingWorkspaceSetupError({
+              operation: "validate native pins",
+              message: `This coding environment doesn't provide ${tool} version ${expected}.`,
+            });
+          }
+        }),
+      },
+    ];
+  });
 
   return [
     ...provisions,

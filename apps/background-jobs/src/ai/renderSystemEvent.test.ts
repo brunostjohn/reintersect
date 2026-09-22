@@ -8,7 +8,20 @@ const chat = { id: "conversation-1", memberId: "member-1", organizationId: "org-
 const CHECKPOINT_SORT_PATH = "01J000000000000000000000ZZ";
 const untouchedPrisma = Layer.succeed(PrismaService, {} as never);
 
+const runningTaskRow = {
+  id: "task-1",
+  kind: "Command",
+  description: "pnpm test --filter api",
+  state: "Running",
+  summary: null,
+  commandId: "command-1",
+  repository: null,
+  startedAt: new Date("2026-08-28T09:59:00.000Z"),
+  finishedAt: null,
+};
+
 const retainedPrisma = Layer.succeed(PrismaService, {
+  memberAgentConversationTask: { findMany: () => Effect.succeed([runningTaskRow]) },
   memberAgentConversationEvent: {
     findMany: () =>
       Effect.succeed([
@@ -91,10 +104,21 @@ describe("renderSystemEvent", () => {
             body: renderCompactionBody({
               summary: "Everything so far.",
               retainedUserMessages: ["Sort my inbox"],
+              runningTasks: [
+                {
+                  taskId: "task-1",
+                  kind: "command",
+                  description: "pnpm test --filter api",
+                  state: "running",
+                  commandId: "command-1",
+                  startedAt: "2026-08-28T09:59:00.000Z",
+                },
+              ],
             }),
           });
           expect(rendered.body).toContain("Everything so far.");
           expect(rendered.body).toContain("Sort my inbox");
+          expect(rendered.body).toContain("## Running tasks");
         }),
       ),
       Effect.provide(retainedPrisma),

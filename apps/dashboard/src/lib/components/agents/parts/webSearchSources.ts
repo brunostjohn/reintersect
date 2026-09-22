@@ -20,7 +20,7 @@ export interface WebSearchCall {
   sources: WebSearchSource[];
 }
 
-type MultiExecutePart = PartByType<"tool-COMPOSIO_MULTI_EXECUTE_TOOL">;
+type MultiExecutePart = PartByType<"tool-ExecuteConnectorTools">;
 
 const decodeResponse = Schema.decodeUnknownOption(WebSearchResponseSchema);
 const decodeArguments = Schema.decodeUnknownOption(WebSearchArgumentsSchema);

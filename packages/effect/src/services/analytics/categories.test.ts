@@ -17,4 +17,25 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
   expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["decision_failed"]["stage"]
   >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_turn_failed"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_turn_failed"]["provider_cause"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_task_outcome_recorded"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_conversation_compacted"]["reason"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_history_event_skipped"]["reason"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_history_event_skipped"]["event_kind"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_history_event_skipped"]["load_purpose"]
+  >();
 });

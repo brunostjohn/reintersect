@@ -1,6 +1,10 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
-import { VercelSandbox, type VercelSandboxInstance } from "@reintersect/effect/services";
+import {
+  VercelSandbox,
+  VercelSandboxCommandNotFoundError,
+  type VercelSandboxInstance,
+} from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingSandboxRuntimeLive } from "./codingSandboxRuntime";
@@ -41,6 +45,24 @@ const runtimeLayer = (options: RuntimeLayerOptions) => {
 
   return CodingSandboxRuntimeLive.pipe(Layer.provide(vercel));
 };
+
+const forgottenCommandLayer = CodingSandboxRuntimeLive.pipe(
+  Layer.provide(
+    Layer.succeed(VercelSandbox, {
+      getSandboxWithoutResume: () =>
+        Effect.succeed({
+          getCommand: () =>
+            Effect.fail(
+              new VercelSandboxCommandNotFoundError({
+                message: "The command no longer exists.",
+                operation: "command.get",
+                resourceId: "provider-command",
+              }),
+            ),
+        } as unknown as VercelSandboxInstance),
+    } as unknown as VercelSandbox),
+  ),
+);
 
 const inspect = (cursor = 0) =>
   Effect.gen(function* () {
@@ -184,5 +206,15 @@ describe("CodingSandboxRuntime", () => {
         },
       ]);
     }),
+  );
+
+  it.effect("treats a command the provider has forgotten as already stopped", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodingSandboxRuntime;
+
+      expect(
+        yield* runtime.stopCommand({ sandboxName: "sandbox", commandId: "provider-command" }),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(forgottenCommandLayer)),
   );
 });

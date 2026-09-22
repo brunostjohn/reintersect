@@ -1,10 +1,13 @@
 import type { MemberAgentConversationCodingPreview } from "@reintersect/database";
-import type { PreviewSummary } from "#ai/tools/coding/previewSchemas";
+import type { PreviewProbeReason, PreviewSummary } from "#ai/tools/coding/previewSchemas";
+import type { CodingSandboxLease } from "./codingWorkspaceTypes";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Config, Effect, Option } from "effect";
+import { Config, Effect, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
+import { previewReady } from "./codingPreviewReadiness";
+import { CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 
 export const previewPublicConfiguration = Config.all({
   root: Config.string("PREVIEW_PROXY_ROOT").pipe(Config.withDefault("")),
@@ -28,9 +31,15 @@ interface PreviewSummaryOptions {
   readonly preview: MemberAgentConversationCodingPreview;
   readonly publicPort: Option.Option<number>;
   readonly repositoryId?: string;
+  readonly reason?: PreviewProbeReason;
 }
 
-export const previewSummary = ({ preview, publicPort, repositoryId }: PreviewSummaryOptions) =>
+export const previewSummary = ({
+  preview,
+  publicPort,
+  repositoryId,
+  reason,
+}: PreviewSummaryOptions) =>
   ({
     previewId: preview.id,
     repositoryId,
@@ -43,7 +52,63 @@ export const previewSummary = ({ preview, publicPort, repositoryId }: PreviewSum
       onSome: (port) => `https://${preview.hostname}:${port}`,
     }),
     status: previewStatuses[preview.state],
+    reason,
   }) satisfies PreviewSummary;
+
+interface PreviewProbeSession {
+  readonly wrapper: CodingSandboxLease["wrapper"];
+  readonly sessionId: string;
+}
+
+const previewProbeSession = Effect.fn("codingPreview.probeSession")(function* (
+  conversationId: string,
+) {
+  const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
+
+  const lease = yield* Option.match(leaseCache, {
+    onNone: () => Effect.succeedNone,
+    onSome: (leases) =>
+      Ref.get(leases).pipe(
+        Effect.map((current) => Option.fromNullable(current.get(conversationId))),
+      ),
+  });
+
+  return yield* Option.match(lease, {
+    onNone: () => Effect.succeedNone,
+    onSome: ({ wrapper }) =>
+      wrapper.runtimeSession.pipe(
+        Effect.map(({ id }) => Option.some<PreviewProbeSession>({ wrapper, sessionId: id })),
+        Effect.orElseSucceed(Option.none<PreviewProbeSession>),
+      ),
+  });
+});
+
+const activePreviewReason = Effect.fn("codingPreview.reprobe")(function* (
+  preview: MemberAgentConversationCodingPreview,
+  session: Option.Option<PreviewProbeSession>,
+) {
+  const db = yield* PrismaService;
+
+  const probing = Option.filter(
+    session,
+    ({ sessionId }) => preview.state === "Active" && preview.runtimeSessionId === sessionId,
+  );
+
+  if (Option.isNone(probing)) return Option.none<PreviewProbeReason>();
+
+  const reason = yield* previewReady({
+    wrapper: probing.value.wrapper,
+    port: preview.port,
+    protocol: preview.protocol,
+    attempts: 1,
+  }).pipe(Effect.option, Effect.map(Option.flatten));
+
+  yield* db.memberAgentConversationCodingPreview
+    .updateMany({ where: { id: preview.id, state: "Active" }, data: { state: "WaitingForServer" } })
+    .pipe(Effect.when(() => Option.isSome(reason)));
+
+  return reason;
+});
 
 export const listPreviews = Effect.fn("codingPreview.list")(function* () {
   const db = yield* PrismaService;
@@ -55,9 +120,24 @@ export const listPreviews = Effect.fn("codingPreview.list")(function* () {
     orderBy: { createdAt: "asc" },
     include: { repository: { select: { githubRepositoryId: true } } },
   });
+  const session = yield* previewProbeSession(conversationId);
 
-  return previews.map((preview) =>
-    previewSummary({ preview, publicPort, repositoryId: preview.repository?.githubRepositoryId }),
+  return yield* Effect.forEach(
+    previews,
+    (preview) =>
+      activePreviewReason(preview, session).pipe(
+        Effect.map((reason) =>
+          previewSummary({
+            preview: Option.isSome(reason)
+              ? { ...preview, state: "WaitingForServer" as const }
+              : preview,
+            publicPort,
+            repositoryId: preview.repository?.githubRepositoryId,
+            reason: Option.getOrUndefined(reason),
+          }),
+        ),
+      ),
+    { concurrency: 4 },
   );
 });
 
@@ -80,6 +160,7 @@ export const capturePreviewOutcome = Effect.fn("codingPreview.captureOutcome")(
       preview_id: options.preview.id,
       repository_id: options.preview.repositoryId ?? undefined,
       command_id: options.preview.commandId ?? undefined,
+      port: options.preview.port,
       protocol: options.preview.protocol,
     };
     const subject = analytics.forSubject({ memberId, orgId, userId });

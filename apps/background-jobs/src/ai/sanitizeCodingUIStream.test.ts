@@ -122,22 +122,22 @@ describe("sanitizeCodingUIStream", () => {
     expect(JSON.stringify(chunks)).not.toContain("still-private");
   });
 
-  it("aliases command paths while preserving literal paths in repository source", async () => {
+  it("passes sandbox paths through unchanged in commands and repository source", async () => {
     const chunks = await collect([
       {
         type: "tool-input-available",
         toolCallId: "command-1",
         toolName: "RunCommand",
         input: {
-          command: "ls /vercel/sandbox/repositories/example",
-          cwd: "/vercel/sandbox/repositories/example",
+          command: "ls /reintersect/sandbox/repositories/example",
+          cwd: "/reintersect/sandbox/repositories/example",
         },
       },
       {
         type: "tool-input-available",
         toolCallId: "create-1",
         toolName: "CreateFile",
-        input: { path: "src/path.ts", content: 'export const root = "/vercel/sandbox";' },
+        input: { path: "src/path.ts", content: 'export const root = "/reintersect/sandbox";' },
       },
     ]);
 
@@ -148,34 +148,8 @@ describe("sanitizeCodingUIStream", () => {
       },
     });
     expect(chunks[1]).toMatchObject({
-      input: { content: 'export const root = "/vercel/sandbox";' },
+      input: { content: 'export const root = "/reintersect/sandbox";' },
     });
-  });
-
-  it("aliases the sandbox paths every runtime tool accepts", async () => {
-    const chunks = await collect([
-      {
-        type: "tool-input-available",
-        toolCallId: "code-1",
-        toolName: "RunCode",
-        input: {
-          language: "python",
-          code: "print(1)",
-          cwd: "/vercel/sandbox/repositories/example",
-        },
-      },
-      {
-        type: "tool-input-available",
-        toolCallId: "publish-1",
-        toolName: "PublishFiles",
-        input: { paths: ["/vercel/sandbox/report.pdf"] },
-      },
-    ]);
-
-    expect(chunks[0]).toMatchObject({
-      input: { cwd: "/reintersect/sandbox/repositories/example" },
-    });
-    expect(chunks[1]).toMatchObject({ input: { paths: ["/reintersect/sandbox/report.pdf"] } });
   });
 
   it("masks command environment values when input validation fails", async () => {

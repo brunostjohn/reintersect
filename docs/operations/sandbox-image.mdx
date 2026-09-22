@@ -1,0 +1,420 @@
+---
+title: "Sandbox image"
+description: "The prebaked Vercel Sandbox image the coding agent runs on, its local build loop, and the CI pipeline that publishes it."
+---
+
+The coding agent no longer installs its toolchain lazily inside a stock sandbox. It boots a
+prebaked image published to the Vercel Container Registry (VCR), and the worker refuses to start
+a sandbox on anything else.
+
+## What the image contains
+
+`sandbox/Dockerfile` layers Reintersect provisioning onto the `vercel/sandbox` universal base
+(Ubuntu 26.04, Node 24, Python 3.14, pnpm 11, bun, uv, git, gh).
+
+Provisioning lives in the final stage of that Dockerfile as one BuildKit heredoc `RUN` per
+concern. There is no separate script directory: the Dockerfile is the whole recipe.
+
+| Block | Contents |
+| --- | --- |
+| apt | every apt package in one index refresh: ripgrep, `fd-find`, `bat`, ShellCheck, htop, strace, gh, jq, tmux, git-lfs, util-linux, `e2fsprogs` for `chattr` and `lsattr`, ImageMagick, ffmpeg, curl, CA certificates, gnupg, xz-utils, `docker.io`, `docker-compose-v2` with the sandbox account in the `docker` group, dbus, avahi-daemon, avahi-utils, libnss-mdns, fontconfig, DejaVu, Liberation 2, Noto (core and colour emoji). Ubuntu ships the first two as `fdfind` and `batcat`, so the block also symlinks `/usr/local/bin/fd` and `/usr/local/bin/bat` and asserts both answer `--version`; it also asserts `chattr` and `lsattr` resolve |
+| yq | `yq` at `/opt/reintersect/bin/yq`, pinned and checksum-verified |
+| mdns | `mdns4_minimal` in `/etc/nsswitch.conf` and the avahi daemon settings |
+| fonts | Inter, downloaded and checksum-verified when apt has no `fonts-inter`, then `fc-cache` |
+| python | Pillow in the image's Python 3.14 |
+| playwright | Playwright and Chromium with its system dependencies under `/opt/playwright` |
+| caddy | Caddy at `/opt/reintersect/bin/caddy`, pinned and checksum-verified |
+| mount-s3 | Mountpoint for Amazon S3, checksum-verified and installed as a local `.deb` so apt pulls `fuse` and `libfuse2`, reachable at `/usr/bin/mount-s3` |
+| relocate | moves `/vercel` to `/reintersect`, renames the account to `reintersect`, and deletes the old root |
+| banner | the login banner, replacing Ubuntu's dynamic motd |
+| git | the GitHub credential helper in `reintersect`'s global git config |
+| manifest | writes `/etc/reintersect/image.json` |
+
+Each block is its own `RUN` and its own layer, so Playwright's large browser download stays
+alone and the rest stay small, and editing one block only invalidates that block and the ones
+after it. The heredoc form needs the BuildKit frontend, so the first line of the Dockerfile is
+`# syntax=docker/dockerfile:1`, and each block opens with `#!/usr/bin/env bash` and
+`set -euo pipefail`. The apt block owns the package index: it runs one `apt-get update`,
+installs the union of every package the image needs, and ends with `apt-get clean` and the
+removal of `/var/lib/apt/lists`. The mount-s3 block runs the last `apt-get update` of the build,
+because installing a local `.deb` needs a populated index, and it deliberately keeps that index:
+it runs `apt-get clean` but leaves `/var/lib/apt/lists` in place so the image ships a warm index.
+A repository whose `reintersect.toml` declares `system_packages` then installs straight away
+instead of paying a full `apt-get update` under the apt lock on every setup and every restore;
+the worker only refreshes the index when that first install fails.
+`DEBIAN_FRONTEND=noninteractive` and the pinned versions
+are build `ARG`s, which a heredoc `RUN` reads as ordinary environment variables, so no block
+exports them itself.
+
+## The `reintersect` account
+
+The image runs as `reintersect`, uid 1000 and gid 1000. The relocation block renames the
+upstream `ubuntu` user and its group with `usermod -l` and `groupmod -n` rather than creating a
+new account, so both ids stay 1000 and the Vercel runtime, which resolves the sandbox account by
+id, keeps working. The block rewrites `/etc/sudoers.d/sandbox` for the new name, validates it
+with `visudo -cf`, puts `reintersect` in the `docker` group, and asserts all three facts before
+the layer commits.
+
+`docker` therefore works without `sudo`. The `docker-info` and `docker-hello-world` verify
+checks call the CLI directly, which is what proves the group membership survived the rename.
+
+Nothing in `/etc/passwd`, `/etc/group`, or `/etc/sudoers.d` still says `ubuntu` after the rename.
+The name survives only in the shadow backup `/etc/group-` and in the `/etc/subuid` and
+`/etc/subgid` ranges, none of which the image reads: `dockerd` runs as root without user
+namespace remapping.
+
+## The `/reintersect` layout
+
+`/vercel` does not exist in the image, and nothing symlinks to it. The relocation moves every
+entry of the upstream home directory, rewrites absolute `/vercel` strings inside moved text
+files (and in `/etc/environment`, `/etc/profile.d`, and `/etc/sudoers.d` when they mention it),
+repoints the account, and deletes the directory.
+
+| Path | Purpose |
+| --- | --- |
+| `/reintersect` | `$HOME` for `reintersect` |
+| `/reintersect/sandbox` | `WORKDIR`, so every sandbox command starts here |
+| `/reintersect/sandbox/.reintersect` | agent runtime state, command sockets, probes |
+| `/reintersect/sandbox/.reintersect/commands` | one directory per agent command |
+| `/reintersect/sandbox/.reintersect/toolchains` | per-repository provisioned toolchains |
+| `/reintersect/sandbox/repositories` | checked-out repositories |
+| `/reintersect/sandbox/.reintersect-attachments` | mode 700, the attachment credential directory |
+| `/reintersect/sandbox/.reintersect-attachments/config` | mode 600, the baked Mountpoint AWS profile |
+| `/mnt/reintersect-attachments` | the attachment mount point |
+| `/opt/reintersect/bin` | Caddy and any other vendored binaries, first on `PATH` |
+| `/opt/playwright` | Playwright package and browsers |
+| `/etc/reintersect/image.json` | the baked manifest |
+
+The relocation block creates every one of those directories with `install -d`, so neither
+`boot.sh` nor the worker creates them per sandbox. The attachment profile is static, naming a
+`credential_process` that cats `credentials.json`, so it ships as `runtime/attachments-config`.
+Only `credentials.json`, which carries a one-hour scoped R2 token, is written at mount time.
+
+`WORKDIR` must stay ahead of every `RUN` that follows the relocation: BuildKit recreates a
+missing working directory, so a `RUN` still inheriting `/vercel` silently resurrects it.
+
+The final stage sets these environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `HOME` | `/reintersect` |
+| `PATH` | `/opt/reintersect/bin` first, then the account's `.local/bin` and its pnpm and npm global bins, then the system path |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/opt/playwright/browsers` |
+| `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE` | `ubuntu24.04-x64` |
+| `REINTERSECT_IMAGE_MANIFEST` | `/etc/reintersect/image.json` |
+| `REINTERSECT` | `1`, so a command, a shell profile, or an agent can tell it is inside the image |
+| `REINTERSECT_SANDBOX` | `1`, the sandbox-specific marker; both are baked, persistent, and named in the coding prompt |
+
+## Baked runtime scripts
+
+The sandbox-side scripts the worker used to write on every acquisition ship in the image instead,
+under `/opt/reintersect/runtime` (root-owned, mode 644, world-readable). `sandbox/runtime/` holds
+the committed copies and is the only source of truth: the worker no longer carries them as
+template literals.
+
+| Path | What runs it | Reached through |
+| --- | --- | --- |
+| `/opt/reintersect/runtime/command-runner.mjs` | every agent command, in `pipe` or `pty` mode | a fixed path in the worker |
+| `/opt/reintersect/runtime/command-input.mjs` | stdin delivery to a running command | a fixed path in the worker |
+| `/opt/reintersect/runtime/cache-runtime.py` | workspace cache prepare and restore | a fixed path in the worker |
+| `/opt/reintersect/runtime/preview.Caddyfile` | the preview gateway Caddy config | `runtime.previewCaddyfile` |
+| `/opt/reintersect/runtime/screenshot-runner.mjs` | `CaptureScreenshot` walkthroughs | `runtime.screenshotRunner` |
+| `/opt/reintersect/runtime/list-files.sh` | every `ListFiles` and `listFiles` call | a fixed path in `packages/effect` |
+| `/opt/reintersect/runtime/search-files.sh` | every `SearchFiles` call | a fixed path in the worker |
+| `/opt/reintersect/runtime/similar-paths.sh` | the "did you mean" suggestions on a missing path | a fixed path in the worker |
+| `/opt/reintersect/runtime/attachments-config` | copied to the attachment credential directory at build time | `AWS_CONFIG_FILE` on the Mountpoint process |
+
+The three shell scripts were generated as argv on every call before they were baked: the listing
+script travelled as a 30-line `bash -c` string, and the search pipeline re-expanded one
+`--glob '!**/<dir>/**'` per pruned directory per call. Their variable parts are positional
+arguments now (directory, depth, limit, counted glob lists; query, glob, limits, scope, git root,
+pruned directories), and their exit codes are unchanged: 2, 3 and 4 for a missing, non-directory
+or unreadable listing path, 3, 4 and 5 for the search guards, with ripgrep's 0, 1 and 141
+tolerated in each pipeline stage.
+
+The directory is exported as `@reintersect/sandbox-image/runtime/*` so worker code and its tests
+read the same bytes the image ships.
+
+`command-runner.mjs` resolves its state directory from `REINTERSECT_RUNTIME_DIR`, defaulting to
+`/reintersect/sandbox/.reintersect`, so the worker sets one environment variable rather than
+having a path compiled into the script.
+
+`screenshot-runner.mjs` takes one argument, the path to a spec JSON compiled by
+`screenshotPlan.ts`: `target`, `viewport`, `colorScheme`, `fullPage`, `deviceScaleFactor`,
+`timeoutMs`, `outputDir`, `launchArgs` and `packagePath` from the manifest's `playwright` block,
+and `steps`, where each screenshot step carries a `name` and an absolute `path`. It writes
+`<outputDir>/result.json` with `files`, `finalUrl` and `consoleErrors`, and on failure writes the
+same shape with an `error` field and exits non-zero.
+
+The preview Caddyfile answers an upstream `502` with `503` and
+`{"error":"waiting_for_server"}`, so a dev server that has not finished booting reads as a
+retryable wait rather than a gateway failure.
+
+The cache runtime is Python, not JavaScript: it is executed with `python3`, and the extension
+follows the interpreter.
+
+Four verify checks cover this directory, so a broken script fails the build rather than the first
+sandbox that uses it:
+
+| Check | What it proves |
+| --- | --- |
+| `runtime-scripts` | all three `.mjs` files pass `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
+| `runtime-caddyfile` | `caddy validate --adapter caddyfile` accepts the config with `REINTERSECT_PREVIEW_SECRET` set |
+| `runtime-screenshot` | the runner captures a real `data:text/html` page end to end and `result.json` lists one file whose bytes carry the PNG magic number |
+| `banner` | `/etc/motd` exists and non-interactive login shells stay silent |
+
+`runtime-screenshot` launches Chromium through the same `packagePath` and `launchArgs` the worker
+will pass, so a Playwright or launch-flag regression is caught in the image rather than in a
+customer capture.
+
+The git block bakes the GitHub credential helper into `/reintersect/.gitconfig` and asserts it at
+build time. The commit author cannot be baked with it: it names the GitHub App bot of the current
+stage, so acquisition writes `user.name` and `user.email` into the same global config once, on a
+newly created sandbox only, after reading the current values back.
+
+## Login banner
+
+`sandbox/motd.txt` is installed at `/etc/motd`, and Ubuntu's `/etc/update-motd.d` is removed so
+nothing else can print over it. `/etc/profile.d/99-reintersect-banner.sh` prints it only for an
+interactive login shell on a TTY:
+
+```sh
+case $- in
+  *i*) [ -t 1 ] && cat /etc/motd ;;
+esac
+```
+
+Both conditions matter. The agent runs its commands through non-interactive login shells, which
+stay silent even when the sandbox allocates a pty, so the banner never contaminates command
+output. The `banner` verify check asserts `/etc/motd` exists and that `sh -lc 'echo x'` prints
+exactly `x`.
+
+## Boot and verify
+
+`/opt/reintersect/boot.sh` runs at the start of every session and is idempotent. It reaps the
+stale dbus, avahi, and docker pid files a snapshot restore leaves behind, starts the system bus,
+avahi, and `dockerd` only when they do not already answer, locks the baked runtime, prints one
+status line, and always exits 0:
+
+```
+reintersect-boot image=<manifest hash> dbus=<0|1> avahi=<0|1> docker=<0|1> immutable=<0|1>
+```
+
+The lock is the ext4 and XFS immutable attribute, set with `chattr -R +i` over `/opt/reintersect`,
+`/etc/reintersect`, `/etc/motd`, and the banner profile script. While it holds, nothing under those
+paths can be written, renamed, or deleted, `sudo rm -rf` included, and `docker`, `apt`, and
+`git clean` cannot reach them either. Root can still run `chattr -i` deliberately, so the lock
+guards against accidents and careless scripts, not a determined operator; every session start
+reapplies it. `immutable=1` means every target carries the attribute after that pass. The
+sandbox root is XFS on a virtio disk with the full capability set, so the attribute holds there.
+Inside a Docker container (`/.dockerenv` present) boot skips the lock and reports `immutable=0`:
+the CI and local verify runs are privileged, an immutable file in the container's upper layer
+would make the container impossible to remove, and the real check runs on the published image
+during the smoke step.
+
+It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
+proves it.
+
+`/opt/reintersect/verify.sh` is the acceptance suite, 44 checks. It runs as `reintersect`, prints
+`ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
+the absence of `/vercel`, every tool version the manifest records, the presence of the extra
+command-line tools, a Pillow TrueType render, the login banner, the four baked-runtime checks
+above, one boot status line, the runtime lock, the Docker engine, an mDNS publish and resolve, and
+a Unix socket round trip under the workspace state directory. The build-time assertions in the
+provisioning blocks own what they already prove, so verify does not repeat them.
+
+`runtime-immutable` runs right after the boot line and asserts that `sudo rm -f` of
+`command-runner.mjs` fails and the file survives. When `/opt/reintersect` carries no immutable
+attribute, which is the Docker case above, the check prints `warn runtime-immutable` instead of
+failing, so the local loop and CI stay green while the smoke step on a real sandbox proves the
+lock.
+
+Seventeen of those checks belong to the account, the baked directories, and the toolchain this
+image adds:
+
+| Check | What it proves |
+| --- | --- |
+| `identity-user` | the shell runs as `reintersect` |
+| `identity-docker-group` | `id -nG` lists `docker`, so the CLI needs no `sudo` |
+| `identity-state-writable` | the state directory, which the image created, accepts a write |
+| `identity-state-directories` | the four workspace state directories exist and belong to `reintersect` |
+| `attachments-credential-directory` | `.reintersect-attachments` is mode 700 and owned by `reintersect` |
+| `attachments-mount-directory` | `/mnt/reintersect-attachments` is mode 755 and owned by root |
+| `attachments-config` | the baked AWS profile matches the bytes the worker expects |
+| `env-reintersect` | `REINTERSECT` is `1` |
+| `env-reintersect-sandbox` | `REINTERSECT_SANDBOX` is `1` |
+| `tool-mount-s3` | `mount-s3 --version` matches the version the manifest records |
+| `tool-fd` | `fd --version` answers through the `/usr/local/bin/fd` symlink |
+| `tool-bat` | `bat --version` answers through the `/usr/local/bin/bat` symlink |
+| `tool-shellcheck` | `shellcheck --version` answers |
+| `tool-yq` | `/opt/reintersect/bin/yq --version` answers |
+| `tool-htop` | `htop --version` answers |
+| `tool-strace` | `strace -V` answers |
+| `runtime-immutable` | `sudo rm -f` cannot delete a baked runtime script while the lock holds |
+
+Flags:
+
+- `--json` prints the baked manifest verbatim and moves the per-check lines to stderr.
+- `--soft-mdns` downgrades an mDNS failure to a warning, for environments without multicast.
+- `--no-network` skips `docker run hello-world`.
+
+## Local loop
+
+```sh
+pnpm sandbox:build
+pnpm sandbox:verify
+```
+
+`sandbox:verify` writes `sandbox/manifest.json` only when every check passes. Iterate until the
+output is all `ok`, then commit the regenerated manifest with the change that produced it.
+
+`--platform linux/amd64` runs under emulation on Apple Silicon. Keep it: the shipped manifest
+must come from an amd64 verify. `SANDBOX_PLATFORM=linux/arm64` is available for quick native
+iteration only.
+
+The local runs mount an anonymous volume at `/var/lib/docker` so the nested Docker daemon can use
+overlay2; without it a Docker-in-Docker `docker run` fails to mount its snapshot.
+
+Editing a provisioning block invalidates that block and every block after it, so a change high in
+the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, or a `scripts/` entry
+rebuilds just the final layers.
+
+## Hash and tag scheme
+
+`sandbox/scripts/manifest-hash.sh` is the single source of truth for local and CI. It hashes the
+tracked (and not-yet-committed but unignored) files under `sandbox/`, excluding `manifest.json`
+and `README.md`, and prints the first 12 hex characters. Those two exclusions let a verify run
+regenerate the manifest without invalidating the tag that produced it.
+
+Images are tagged `<stage>-<hash>`, plus a moving `<stage>` tag, in the VCR repository
+`reintersect-sandbox`:
+
+```
+vcr.vercel.com/<team-slug>/<project-slug>/reintersect-sandbox:staging-<hash>
+```
+
+## CI pipeline
+
+`.github/workflows/sandbox-image.yml` runs on pushes to `dev` and `main` that touch `sandbox/**`,
+the workflow, or `.github/scripts/sandbox-*.mjs`; on pull requests that touch `sandbox/**` (build
+and verify only, never a push); and on `workflow_dispatch` with a `stage` choice and a `force`
+toggle.
+
+| Job | Work |
+| --- | --- |
+| `resolve` | picks the stage (dispatch input, else `main` means production), computes the hash and tag, reads the VCR coordinates from Infisical, logs in, and reports whether the tag already exists |
+| `build` | builds the image with `--load`, runs `verify.sh --json --no-network`, diffs the result against `sandbox/manifest.json`, and pushes the tags on non-PR events |
+| `smoke` | starts a real sandbox on the published image and runs `.github/scripts/sandbox-smoke.mjs` |
+| `release` | writes `CODING_SANDBOX_IMAGE` to Infisical, sets the shared Railway variable of the same name in the target environment, and redeploys the worker |
+
+`build` is skipped when the tag already exists, unless the run is a pull request or `force` is
+set. The manifest diff fails with `run pnpm sandbox:verify and commit sandbox/manifest.json`.
+
+`release` shares the stage's deployment concurrency group with the main push workflow
+(`production` or `dev`) and never cancels in progress, so an image release and an application
+deploy cannot overlap.
+
+There is no Infisical to Railway sync. A deployed Railway service reads only Railway variables, so
+`release` writes the new tag itself: `railway-deploy.mjs` with `RAILWAY_ACTION=set-shared-variable`
+upserts the shared `CODING_SANDBOX_IMAGE` in the target Railway environment, and the redeploy step
+then restarts the worker onto it. Infisical keeps the same key as the source of truth the smoke job
+and local development read.
+
+## The smoke run
+
+`sandbox-smoke.mjs` proves the published image works where it will actually run. It creates a
+sandbox with `networkPolicy: "allow-all"` and 2 vCPUs, boots and verifies with `--soft-mdns`,
+which is where `identity-vercel-absent` proves `/vercel` stays absent in the live runtime, asserts
+the reported `manifestHash` matches the tag, writes a probe under
+`/reintersect/sandbox/.reintersect`, stops the sandbox, resumes it, and requires both the probe
+and `pwd` to come back intact. The sandbox is always deleted in a finalizer.
+
+### Readiness wait
+
+A freshly pushed image is not immediately usable: `Sandbox.create({ image })` fails with
+`image_not_ready` until VCR reports the repository `Ready`. The smoke run retries creation on a
+jittered 20-second schedule bounded by `SMOKE_TIMEOUT_MS` (25 minutes in CI) and only that error
+is retried; anything else fails immediately.
+
+## Prerequisites
+
+Before the workflow can publish:
+
+- Registry access through the Infisical `VERCEL_TOKEN` and `VERCEL_TEAM_ID` of the target
+  environment: both the tag lookup in `resolve` and the push in `build` run
+  `docker login vcr.vercel.com --username "$VERCEL_TEAM_ID" --password-stdin` with that token,
+  so no Vercel OIDC policy and no repository variable are involved. Pull request builds never
+  log in and never push.
+- A VCR repository named `reintersect-sandbox` in the sandbox Vercel project; VCR creates it on
+  the first push.
+- Infisical keys per environment: `VERCEL_TOKEN`, `VERCEL_TEAM_ID`,
+  `VERCEL_SANDBOX_PROJECT_ID`, and the two keys this pipeline adds, `VERCEL_TEAM_SLUG` and
+  `VERCEL_SANDBOX_PROJECT_SLUG`. The slugs form the registry path; the ids drive the SDK. Today
+  `VERCEL_TEAM_SLUG` is `reintersect` and `VERCEL_SANDBOX_PROJECT_SLUG` is `dashboard`, because
+  `VERCEL_SANDBOX_PROJECT_ID` points at the `dashboard` project rather than a project of its own.
+  A VCR repository lives under a project, so the registry path follows whichever project the
+  sandboxes are scoped to; move both together if a dedicated sandbox project is ever created.
+- `CODING_SANDBOX_IMAGE` in every environment the worker reads, including `dev` pointing at the
+  current staging tag. Infisical holds it for the smoke job and local development; the deployed
+  worker reads the Railway value.
+- A one-time binding per Railway environment: the worker service takes `CODING_SANDBOX_IMAGE`,
+  `VERCEL_TEAM_SLUG`, and `VERCEL_SANDBOX_PROJECT_SLUG` from the project's shared variables, with
+  the service value written as `${{shared.CODING_SANDBOX_IMAGE}}` and the matching references for
+  the other two. Without that binding the release job updates a shared variable the worker never
+  reads, and the worker keeps its previous image.
+
+The worker treats `CODING_SANDBOX_IMAGE` as required with no default, so a missing value fails
+configuration rather than silently falling back to the stock runtime.
+
+### Pulling the base image locally
+
+```sh
+printf '%s' "$VERCEL_TOKEN" | docker login vcr.vercel.com --username "$VERCEL_TEAM_ID" --password-stdin
+```
+
+VCR scopes repositories to the authenticated team, so `vcr.vercel.com/vercel/sandbox/universal`
+answers `401` unauthenticated and `not found` after a successful login with Reintersect
+credentials. `sandbox/Dockerfile` therefore carries the upstream image definitions as its first
+three stages, copied from `vercel/sandbox` at `5c9e2d5`:
+
+| Stage | Upstream source |
+| --- | --- |
+| `ubuntu-base` | `images/ubuntu/Dockerfile`, pinned to `ubuntu:26.04@sha256:da6fc2be…` |
+| `upstream-node` | the `node` stage of `images/universal/Dockerfile` |
+| `universal` | the final stage of `images/universal/Dockerfile` |
+
+`ARG SANDBOX_BASE_IMAGE=universal` then selects that stage by name, so the whole image is one
+`docker buildx build` on any builder, with no local image store or named build context involved.
+Overriding the arg with a registry reference switches the build to a pulled base and BuildKit
+drops the three vendored stages from the graph:
+
+```sh
+SANDBOX_BASE_IMAGE=vcr.vercel.com/vercel/sandbox/universal@sha256:… pnpm sandbox:build
+```
+
+Pin that reference by digest when the access exists. Until then the one remaining unpinned input
+is upstream's own `COPY --from=oven/bun:latest`, kept as upstream writes it; the manifest records
+bun at `major.minor` so ordinary drift does not churn the committed file.
+
+### Playwright on Ubuntu 26.04
+
+`playwright install --with-deps` is run with `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`
+because Playwright has no dependency list for Ubuntu 26.04 yet. The same variable is baked into
+the image so runtime installs behave consistently. Chromium launches with no extra arguments, so
+the manifest records `playwright.launchArgs: []`, and `runtime-screenshot` launches through that
+same value, which is what proves a plain launch still works.
+
+The Playwright layer is the largest in the image at roughly 750 MB uncompressed. It stays alone
+in its layer so the zstd-compressed result keeps clear of the 500 MB per-layer registry limit.
+
+## Rollout policy
+
+The image reference is part of the worker's contract, not a hint. Any sandbox that is not running
+the configured image is deleted and rebuilt on next use, and uncommitted edits inside it are lost.
+Ship image changes when that is acceptable, and prefer landing them ahead of long-running agent
+work.
+
+Replacement is owned by that next turn, never by a background sweep. The nightly
+`sweep-expired-coding-sandboxes` job removes a stale-image sandbox only once it is already
+`Stopped` or `Stopping`, so a running or mid-provision sandbox keeps its commands, previews, and
+pending continuations until its own conversation rebuilds it.

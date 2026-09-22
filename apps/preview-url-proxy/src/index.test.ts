@@ -74,6 +74,34 @@ it("returns every app cookie to the browser while withholding platform cookies",
   }
 });
 
+it("passes the gateway's waiting_for_server 503 through with the JSON body and no-store", async () => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(AUTHORIZATION))
+    .mockResolvedValueOnce(
+      new Response('{"error":"waiting_for_server"}', {
+        status: 503,
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "private, no-store",
+          "retry-after": "2",
+        },
+      }),
+    );
+  const handler = makeHandler(transport);
+
+  try {
+    const result = await call(handler, new Request(PUBLIC_URL));
+
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ error: "waiting_for_server" });
+    expect(result.headers.get("cache-control")).toBe("private, no-store");
+    expect(result.headers.get("retry-after")).toBe("2");
+  } finally {
+    await handler.dispose();
+  }
+});
+
 it("redirects only document navigations and preserves their deep link", async () => {
   const transport = vi
     .fn<typeof fetch>()

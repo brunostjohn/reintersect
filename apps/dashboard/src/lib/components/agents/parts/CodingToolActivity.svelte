@@ -12,6 +12,7 @@
     getOpenedRepositoryOutput,
     getPullRequestOutput,
     getPullRequestStatusOutput,
+    visibleSetupSteps,
   } from "./codingActivity";
   import { getCodingActivityIcon, getCodingActivityLabelParts } from "./codingLabels";
   import FileChangeActivity from "./FileChangeActivity.svelte";
@@ -50,6 +51,7 @@
       ? undefined
       : [toolError.code, toolError.correlationId].filter(Boolean).join(" · "),
   );
+  const setupSteps = $derived(visibleSetupSteps(repository?.setup?.steps ?? []));
   const setupWarnings = $derived(Array.dedupe(repository?.setup?.warnings ?? []));
   const setupSettled = $derived(part.state === "output-available" && !part.preliminary);
   const reportedSetupMs = $derived(repository?.setup?.durationMilliseconds);
@@ -128,17 +130,17 @@
           {repository.branch}
         </p>
 
-        {#if repository.setup}
+        {#if setupSteps.length > 0}
           <div class="mt-2 space-y-1">
-            {#each repository.setup.steps as step, index (`${index}-${step.command}`)}
+            {#each setupSteps as step, index (`${index}-${step.command}`)}
               <RepositorySetupStep {step} />
             {/each}
           </div>
-
-          {#each setupWarnings as warning (warning)}
-            <p class="mt-2 text-amber-600 dark:text-amber-400">{warning}</p>
-          {/each}
         {/if}
+
+        {#each setupWarnings as warning (warning)}
+          <p class="mt-2 text-amber-600 dark:text-amber-400">{warning}</p>
+        {/each}
       </div>
     {:else if toolError}
       <div

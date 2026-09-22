@@ -1,88 +1,12 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import type { FileMutationResult } from "#ai/tools/coding/schemas";
 import type { FileOptions } from "./codingWorkspaceTypes";
-import { posix } from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Option } from "effect";
 import { CodingActionableError } from "#ai/tools/coding/errors";
-import { fileChangeSet, hash, shellQuote, visibleRuntimeText } from "./codingWorkspaceHelpers";
-import { filePath, regularFileSize } from "./codingWorkspacePaths";
+import { fileChangeSet, hash, shellQuote } from "./codingWorkspaceHelpers";
+import { filePath, pathNotFound, regularFileSize, statRegularFile } from "./codingWorkspacePaths";
 import { markRepositoryTouched } from "./codingWorkspaceRepositoryResolution";
-
-const SIMILAR_PATH_LIMIT = 5;
-const SIBLING_PATH_LIMIT = 10;
-const SIMILAR_PATHS_SCRIPT = [
-  'cd "$1" || exit 0',
-  `matches=$(find . \\( -name .git -o -name node_modules \\) -prune -o -name "$2" -print 2>/dev/null | head -n ${SIMILAR_PATH_LIMIT})`,
-  'if [ -n "$matches" ]; then printf "%s\\n" "$matches"; exit 0; fi',
-  'dir="$3"',
-  'while [ "$dir" != "." ] && [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done',
-  `ls -1A -- "$dir" 2>/dev/null | head -n ${SIBLING_PATH_LIMIT} | while IFS= read -r entry; do printf "%s/%s\\n" "$dir" "$entry"; done`,
-].join("\n");
-
-interface SuggestSimilarPathsOptions {
-  readonly sandbox: VercelSandboxInstance;
-  readonly localPath: string;
-  readonly relative: string;
-}
-
-export const suggestSimilarPaths = Effect.fn("codingWorkspace.suggestSimilarPaths")(function* ({
-  sandbox,
-  localPath,
-  relative,
-}: SuggestSimilarPathsOptions) {
-  const basename = relative.split("/").filter(Boolean).at(-1) ?? relative;
-  const result = yield* sandbox
-    .executeCommand({
-      command: `bash -c ${shellQuote(SIMILAR_PATHS_SCRIPT)} similar-paths ${shellQuote(localPath)} ${shellQuote(basename)} ${shellQuote(relative)}`,
-    })
-    .pipe(Effect.option);
-  const suggestions = Option.match(result, {
-    onNone: () => [],
-    onSome: ({ stdout }) =>
-      Array.from(
-        new Set(
-          stdout
-            .split("\n")
-            .map((line) => line.replace(/^\.\//u, ""))
-            .filter((line) => line !== "" && line !== relative),
-        ),
-      ),
-  });
-
-  return suggestions.length === 0 ? undefined : suggestions;
-});
-
-export const suggestSimilarDisplayPaths = (
-  located: Effect.Effect.Success<ReturnType<typeof filePath>>,
-) =>
-  suggestSimilarPaths({
-    sandbox: located.sandbox,
-    localPath: located.root,
-    relative: located.relative,
-  }).pipe(
-    Effect.map((suggestions) =>
-      suggestions?.map((suggestion) => visibleRuntimeText(posix.resolve(located.root, suggestion))),
-    ),
-  );
-
-const pathNotFound = (located: Effect.Effect.Success<ReturnType<typeof filePath>>) =>
-  suggestSimilarDisplayPaths(located).pipe(
-    Effect.flatMap((similarPaths) =>
-      Effect.fail(
-        new CodingActionableError({
-          code: "PATH_NOT_FOUND",
-          path: located.display,
-          message: "The file was not found.",
-          similarPaths,
-          suggestedRecovery:
-            similarPaths === undefined
-              ? "List or search the sandbox to find the current path."
-              : "Use one of the similar paths or list the directory to confirm the current path.",
-        }),
-      ),
-    ),
-  );
 
 const rejectSymlinkMutation = Effect.fn("codingWorkspace.rejectSymlinkMutation")(function* (
   located: Effect.Effect.Success<ReturnType<typeof filePath>>,
@@ -100,11 +24,7 @@ const rejectSymlinkMutation = Effect.fn("codingWorkspace.rejectSymlinkMutation")
 const checkMutationTarget = Effect.fn("codingWorkspace.checkMutationTarget")(function* (
   located: Effect.Effect.Success<ReturnType<typeof filePath>>,
 ) {
-  const bytes = yield* regularFileSize(located).pipe(
-    Effect.catchTag("CodingActionableError", (error) =>
-      error.code === "PATH_NOT_FOUND" ? Effect.succeed(0) : Effect.fail(error),
-    ),
-  );
+  const bytes = yield* statRegularFile(located).pipe(Effect.map(Option.getOrElse(() => 0)));
   if (bytes > 20 * 1024 * 1024) {
     return yield* new CodingActionableError({
       code: "OUTPUT_LIMIT_EXCEEDED",

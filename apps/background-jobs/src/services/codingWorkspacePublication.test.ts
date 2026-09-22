@@ -12,7 +12,7 @@ interface CommandResponse {
 
 type CommandRouter = (command: string) => CommandResponse | undefined;
 
-const LOCAL_PATH = "/vercel/sandbox/repositories/acme-widget";
+const LOCAL_PATH = "/reintersect/sandbox/repositories/acme-widget";
 
 const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
   ({

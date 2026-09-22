@@ -166,7 +166,7 @@ describe("compileAgentPrompt", () => {
         Effect.sync(() => {
           expect(codingEnabled).toBe(true);
           expect(compiledPrompt).toContain("You always have access to an isolated computer");
-          expect(compiledPrompt).toContain("always begin with repository setup");
+          expect(compiledPrompt).toContain("always begin with OpenRepository");
           expect(compiledPrompt).toMatch(/install\s+dependencies before editing/);
           expect(compiledPrompt).toContain("Every turn that changes");
           expect(promptRef).toEqual(

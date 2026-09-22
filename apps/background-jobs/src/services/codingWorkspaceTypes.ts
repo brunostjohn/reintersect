@@ -1,11 +1,10 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import type { Effect, Option, Ref } from "effect";
+import type { SandboxImageManifest } from "#services/codingSandboxImage";
 import { Context } from "effect";
 
-export const SANDBOX_WORKSPACE_DIR = "/vercel/sandbox";
-export const SANDBOX_DISPLAY_DIR = "/reintersect/sandbox";
-export const SANDBOX_BASE_ENVIRONMENT: Readonly<Record<string, string>> = { REINTERSECT: "1" };
+export const SANDBOX_WORKSPACE_DIR = "/reintersect/sandbox";
 export const OUTPUT_LIMIT = 64 * 1024;
 export const SETUP_STEP_RESULT_OUTPUT_LIMIT = 8 * 1024;
 
@@ -17,6 +16,7 @@ export interface SandboxGithubCredential {
 export interface CodingSandboxLease {
   readonly row: MemberAgentConversationCodingSandbox;
   readonly wrapper: VercelSandboxInstance;
+  readonly image: SandboxImageManifest;
   readonly githubCredential: (
     repositoryIds: ReadonlyArray<string>,
   ) => Effect.Effect<Option.Option<SandboxGithubCredential>>;
@@ -42,6 +42,7 @@ export interface OpenRepositoryOptions extends RepositoryOptions {
   readonly repositoryId: string;
   readonly bypassCache?: boolean;
   readonly branchName: string;
+  readonly async?: boolean;
 }
 
 export interface FileOptions {
@@ -53,5 +54,6 @@ export interface CommandOptions {
   readonly displayCommand?: string;
   readonly cwd?: string;
   readonly env?: Record<string, string>;
+  readonly interactive?: boolean;
   readonly background: boolean;
 }

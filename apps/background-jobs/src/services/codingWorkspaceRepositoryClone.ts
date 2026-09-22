@@ -1,0 +1,172 @@
+import type { VercelSandboxInstance } from "@reintersect/effect/services";
+import { Buffer } from "node:buffer";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect } from "effect";
+import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
+import { GithubCoding } from "#services/githubCoding";
+import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
+import { SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
+
+export const REPOSITORIES_PATH = `${SANDBOX_WORKSPACE_DIR}/repositories`;
+const GIT_IDENTITY_COMMAND = `printf '%s\\n%s\\n' "$(git config --global --get user.name)" "$(git config --global --get user.email)"`;
+
+export type RepositoryAccess = Effect.Effect.Success<ReturnType<GithubCoding["accessRepository"]>>;
+
+export const configureGitIdentity = Effect.fn("codingWorkspace.configureGitIdentity")(function* (
+  wrapper: VercelSandboxInstance,
+  orgId: string,
+) {
+  const github = yield* GithubCoding;
+
+  const current = yield* wrapper.executeCommand({ command: GIT_IDENTITY_COMMAND });
+  const [name = "", email = ""] = current.stdout.split("\n");
+  if (name !== "" && email !== "") return;
+
+  const identity = yield* github.agentIdentity(orgId);
+
+  yield* wrapper.executeCommand({
+    command: `git config --global user.name ${shellQuote(identity.name)} && git config --global user.email ${shellQuote(identity.email)}`,
+  });
+});
+
+interface CloneRepositoryOptions {
+  readonly access: RepositoryAccess;
+  readonly localPath: string;
+  readonly wrapper: VercelSandboxInstance;
+}
+
+export const cloneRepository = Effect.fn("codingWorkspace.cloneRepository")(function* ({
+  access,
+  localPath,
+  wrapper,
+}: CloneRepositoryOptions) {
+  yield* wrapper.deleteFile({ path: localPath, recursive: true }).pipe(
+    Effect.catchTag("VercelSandboxFileNotFoundError", () => Effect.void),
+    environmentFailure("clear an incomplete repository clone"),
+  );
+  const cloned = yield* wrapper
+    .gitClone({
+      url: `https://github.com/${access.repository.fullName}.git`,
+      path: localPath,
+      branch: access.repository.defaultBranch,
+      depth: 1,
+      username: "x-access-token",
+      password: access.accessToken,
+    })
+    .pipe(environmentFailure("clone the repository"));
+  if (cloned.exitCode !== 0) {
+    return yield* new CodingEnvironmentUnavailableError({
+      message: "The coding environment couldn't clone the repository.",
+    });
+  }
+});
+
+interface ClaimRepositoryBranchOptions {
+  readonly access: RepositoryAccess;
+  readonly branchName: string;
+  readonly bypassCache: boolean;
+  readonly localPath: string;
+  readonly sandboxId: string;
+  readonly wrapper: VercelSandboxInstance;
+}
+
+export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryBranch")(function* ({
+  access,
+  branchName,
+  bypassCache,
+  localPath,
+  sandboxId,
+  wrapper,
+}: ClaimRepositoryBranchOptions) {
+  const db = yield* PrismaService;
+
+  const authentication = Buffer.from(`x-access-token:${access.accessToken}`).toString("base64");
+  const remoteBranchList = yield* wrapper
+    .executeCommand({
+      cwd: localPath,
+      command: "git ls-remote --heads origin 'refs/heads/reintersect/*'",
+      environment: {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "http.extraHeader",
+        GIT_CONFIG_VALUE_0: `Authorization: Basic ${authentication}`,
+      },
+    })
+    .pipe(environmentFailure("list the branches already in use"));
+  if (remoteBranchList.exitCode !== 0) {
+    return yield* new CodingEnvironmentUnavailableError({
+      message: "The coding environment couldn't list the branches already in use.",
+    });
+  }
+  const branchList = yield* wrapper.executeCommand({
+    cwd: localPath,
+    command: "git branch --all --format='%(refname:short)'",
+  });
+  if (branchList.exitCode !== 0) {
+    return yield* new CodingEnvironmentUnavailableError({
+      message: "The coding environment couldn't list the local branches.",
+    });
+  }
+  const occupiedRemoteBranches = [
+    ...branchList.stdout.split("\n").map((name) => name.trim().replace(/^origin\//, "")),
+    ...remoteBranchList.stdout.split("\n").map(
+      (line) =>
+        line
+          .trim()
+          .split(/\s+/)[1]
+          ?.replace(/^refs\/heads\//, "") ?? "",
+    ),
+  ].filter(Boolean);
+
+  return yield* db.$transaction(
+    Effect.gen(function* () {
+      yield* db.$queryRawUnsafe(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0)) IS NULL AS acquired",
+        access.repository.repositoryId,
+      );
+      const claimedBranches = yield* db.memberAgentConversationCodingRepository.findMany({
+        where: { githubRepositoryId: access.repository.repositoryId, branchName: { not: null } },
+        select: { branchName: true },
+      });
+      const occupied = new Set([
+        ...occupiedRemoteBranches,
+        ...claimedBranches.map(({ branchName: claimedBranch }) => claimedBranch ?? ""),
+      ]);
+      const branch =
+        [branchName, ...Array.makeBy(99, (index) => `${branchName}-${index + 2}`)].find(
+          (candidate) => !occupied.has(candidate),
+        ) ?? `${branchName}-101`;
+      const prepared = yield* wrapper
+        .executeCommand({
+          cwd: localPath,
+          command: `git remote set-url origin ${shellQuote(`https://github.com/${access.repository.fullName}.git`)} && git checkout -b ${shellQuote(branch)}`,
+        })
+        .pipe(environmentFailure("create the branch for this task"));
+      if (prepared.exitCode !== 0) {
+        return yield* new CodingEnvironmentUnavailableError({
+          message: "The coding environment couldn't create the branch for this task.",
+        });
+      }
+      const base = yield* wrapper.executeCommand({ cwd: localPath, command: "git rev-parse HEAD" });
+      if (base.exitCode !== 0) {
+        return yield* new CodingEnvironmentUnavailableError({
+          message: "The coding environment couldn't read the commit this work starts from.",
+        });
+      }
+
+      return yield* db.memberAgentConversationCodingRepository.create({
+        data: {
+          sandboxId,
+          cacheBypassed: bypassCache,
+          githubInstallationId: access.installationId,
+          githubRepositoryId: access.repository.repositoryId,
+          owner: access.repository.owner,
+          name: access.repository.name,
+          localPath,
+          defaultBranch: access.repository.defaultBranch,
+          baseSha: base.stdout.trim(),
+          branchName: branch,
+        },
+      });
+    }),
+  );
+});

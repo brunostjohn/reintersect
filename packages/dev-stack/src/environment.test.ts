@@ -114,6 +114,18 @@ describe("stack environment", () => {
     expect(environment.VITE_STACK_ZERO_URL).toBe("http://127.0.0.1:20263");
   });
 
+  it("pins Playwright to fixture models and refuses inherited model-billing switches", () => {
+    const environment = createE2eEnvironment(lease, {
+      AGENT_MEMORY_PROCESSING_ENABLED: "true",
+      DECISION_PROCESSING_ENABLED: "true",
+    });
+
+    expect(environment.IN_PLAYWRIGHT).toBe("true");
+    expect(environment.AGENT_FIXTURE_MODELS).toBe("1");
+    expect(environment.AGENT_MEMORY_PROCESSING_ENABLED).toBe("false");
+    expect(environment.DECISION_PROCESSING_ENABLED).toBe("false");
+  });
+
   it("keeps the JSON status contract stable and secret-free", () => {
     const summary = stackSummary(lease);
 

@@ -94,6 +94,38 @@ describe("OpenRepository cache contract", () => {
   });
 });
 
+describe("task tool contract", () => {
+  it("bounds the wait and the number of task ids", () => {
+    const awaitTasks = CodingToolkit.tools.AwaitTasks.parametersSchema;
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `task-${index}`);
+
+    expect(Schema.is(awaitTasks)({})).toBe(true);
+    expect(Schema.is(awaitTasks)({ taskIds: ids(50) })).toBe(true);
+    expect(Schema.is(awaitTasks)({ taskIds: ids(51) })).toBe(false);
+    expect(Schema.is(awaitTasks)({ taskIds: [""] })).toBe(false);
+    expect(Schema.is(awaitTasks)({ waitMilliseconds: 250 })).toBe(true);
+    expect(Schema.is(awaitTasks)({ waitMilliseconds: 600_000 })).toBe(true);
+    expect(Schema.is(awaitTasks)({ waitMilliseconds: 249 })).toBe(false);
+    expect(Schema.is(awaitTasks)({ waitMilliseconds: 600_001 })).toBe(false);
+    expect(Schema.is(awaitTasks)({ waitMilliseconds: 1000.5 })).toBe(false);
+  });
+
+  it("lets CheckTasks run without arguments and rejects a wait", () => {
+    const checkTasks = CodingToolkit.tools.CheckTasks.parametersSchema;
+
+    expect(Schema.is(checkTasks)({})).toBe(true);
+    expect(Schema.is(checkTasks)({ taskIds: ["task-1"] })).toBe(true);
+    expect(toolJsonSchema(checkTasks).properties.waitMilliseconds).toBeUndefined();
+  });
+
+  it("describes the task ids and the wait bound for the model", () => {
+    const schema = toolJsonSchema(CodingToolkit.tools.AwaitTasks.parametersSchema);
+
+    expect(schema.properties.taskIds?.description).toMatch(/^Task ids from OpenRepository/);
+    expect(schema.properties.waitMilliseconds?.description).toMatch(/250 to 600000/);
+  });
+});
+
 describe("PublishFiles contract", () => {
   it("tells the model that the sandbox is not a repository and which paths to publish", () => {
     const schema = toolJsonSchema(CodingToolkit.tools.PublishFiles.parametersSchema);
@@ -101,5 +133,29 @@ describe("PublishFiles contract", () => {
     expect(schema.required).toContain("paths");
     expect(schema.properties.repositoryId).toBeUndefined();
     expect(schema.properties.paths?.description).toMatch(/\/reintersect\/sandbox/);
+  });
+});
+
+describe("command tool contract", () => {
+  it("bounds the RunCommand wait and names its default", () => {
+    const runCommand = CodingToolkit.tools.RunCommand.parametersSchema;
+    const command = { command: "pnpm build", interactive: false };
+
+    expect(Schema.is(runCommand)(command)).toBe(true);
+    expect(Schema.is(runCommand)({ ...command, waitMilliseconds: 250 })).toBe(true);
+    expect(Schema.is(runCommand)({ ...command, waitMilliseconds: 600_000 })).toBe(true);
+    expect(Schema.is(runCommand)({ ...command, waitMilliseconds: 249 })).toBe(false);
+    expect(Schema.is(runCommand)({ ...command, waitMilliseconds: 600_001 })).toBe(false);
+    expect(Schema.is(runCommand)({ ...command, waitMilliseconds: 1000.5 })).toBe(false);
+
+    const schema = toolJsonSchema(runCommand);
+    expect(schema.properties.waitMilliseconds?.description).toMatch(/250 to 600000, default 60000/);
+    expect(schema.properties.waitMilliseconds?.description).toMatch(
+      /keeps running in the background/,
+    );
+  });
+
+  it("no longer exposes a tool for waiting on one command", () => {
+    expect(Object.keys(CodingToolkit.tools)).not.toContain("WaitCommand");
   });
 });

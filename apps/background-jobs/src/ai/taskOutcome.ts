@@ -39,3 +39,22 @@ export const getTaskOutcome = (message: AgentUIMessage | undefined) =>
     Option.map(toTaskOutcome),
     Option.filter(({ sentence }) => sentence.trim().length > 0),
   );
+
+export type DeclarationNudgeResult = "declared" | "undeclared";
+
+export const recordedTaskOutcome = (
+  taskOutcome: Option.Option<TaskOutcome>,
+  nudge: Option.Option<DeclarationNudgeResult>,
+) =>
+  Option.match(taskOutcome, {
+    onNone: () => ({
+      outcome: Option.isSome(nudge)
+        ? ("undeclared_after_nudge" as const)
+        : ("no_declaration" as const),
+      declared_after_nudge: false,
+    }),
+    onSome: ({ kind }) => ({
+      outcome: kind,
+      declared_after_nudge: Option.contains(nudge, "declared"),
+    }),
+  });

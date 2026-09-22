@@ -1,7 +1,13 @@
 import { createHash, createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, TestClock } from "effect";
-import { mintAttachmentCredentials } from "./codingWorkspaceAttachmentCredentials";
+import {
+  ATTACHMENT_CREDENTIAL_PATH,
+  ATTACHMENT_PROFILE,
+  mintAttachmentCredentials,
+} from "./codingWorkspaceAttachmentCredentials";
 
 const options = {
   endpoint: "https://account123.eu.r2.cloudflarestorage.com",
@@ -105,4 +111,17 @@ describe("conversation-scoped R2 credentials", () => {
       expect(padded).toEqual(canonical);
     }),
   );
+
+  it("reads the mount profile the sandbox image bakes beside the credentials", () => {
+    const baked = readFileSync(
+      createRequire(import.meta.url).resolve(
+        "@reintersect/sandbox-image/runtime/attachments-config",
+      ),
+      "utf8",
+    );
+
+    expect(baked).toBe(
+      `[profile ${ATTACHMENT_PROFILE}]\ncredential_process = /bin/cat ${ATTACHMENT_CREDENTIAL_PATH}\nregion = auto\n`,
+    );
+  });
 });

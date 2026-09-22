@@ -16,11 +16,12 @@ const forceReleaseFixture = ({ clearedCount = 1 }: ForceReleaseFixtureOptions = 
   const selections: Array<Record<string, unknown>> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];
   const queuedMessageUpdates: Array<Record<string, unknown>> = [];
-  const codingCommandUpdates: Array<Record<string, unknown>> = [];
+  const taskUpdates: Array<Record<string, unknown>> = [];
   const systemEventDeletes: Array<Record<string, unknown>> = [];
   const interrupted: string[] = [];
   const forceReleased: string[] = [];
   const sandboxStops: string[] = [];
+  const continuationSchedules: string[] = [];
   const calls: string[] = [];
 
   const layer = Layer.mergeAll(
@@ -50,9 +51,9 @@ const forceReleaseFixture = ({ clearedCount = 1 }: ForceReleaseFixtureOptions = 
           return Effect.succeed({ count: 3 });
         },
       },
-      memberAgentConversationCodingCommand: {
+      memberAgentConversationTask: {
         updateMany: (request: Record<string, unknown>) => {
-          codingCommandUpdates.push(request);
+          taskUpdates.push(request);
           calls.push("releaseContinuationClaims");
 
           return Effect.succeed({ count: 1 });
@@ -92,12 +93,17 @@ const forceReleaseFixture = ({ clearedCount = 1 }: ForceReleaseFixtureOptions = 
           sandboxStops.push(conversationId);
           calls.push("scheduleSandboxStop");
         }),
+      scheduleContinuations: (conversationId: string) =>
+        Effect.sync(() => {
+          continuationSchedules.push(conversationId);
+          calls.push("scheduleContinuations");
+        }),
     } as unknown as typeof CodingRuntimeScheduling.Service),
   );
 
   return {
     calls,
-    codingCommandUpdates,
+    continuationSchedules,
     conversationUpdates,
     forceReleased,
     interrupted,
@@ -106,6 +112,7 @@ const forceReleaseFixture = ({ clearedCount = 1 }: ForceReleaseFixtureOptions = 
     sandboxStops,
     selections,
     systemEventDeletes,
+    taskUpdates,
   };
 };
 
@@ -135,9 +142,13 @@ describe("ForceReleaseStuckGenerations", () => {
           data: { status: "Pending", claimId: null, claimedAt: null },
         },
       ]);
-      expect(fixture.codingCommandUpdates).toStrictEqual([
+      expect(fixture.taskUpdates).toStrictEqual([
         {
-          where: { sandbox: { conversationId: CONVERSATION_ID }, continuationState: "Claimed" },
+          where: {
+            conversationId: CONVERSATION_ID,
+            continuationState: "Claimed",
+            continuationClaimedAt: { lt: new Date(0) },
+          },
           data: {
             continuationState: "Pending",
             continuationClaimId: null,
@@ -149,6 +160,7 @@ describe("ForceReleaseStuckGenerations", () => {
         where: { id: { in: ["compaction-orphan"] } },
       });
       expect(fixture.sandboxStops).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.continuationSchedules).toStrictEqual([CONVERSATION_ID]);
       expect(fixture.calls).toStrictEqual([
         "clear",
         "interrupt",
@@ -157,6 +169,7 @@ describe("ForceReleaseStuckGenerations", () => {
         "releaseContinuationClaims",
         "deleteCompactions",
         "scheduleSandboxStop",
+        "scheduleContinuations",
       ]);
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -181,7 +194,7 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.interrupted).toStrictEqual([]);
       expect(fixture.forceReleased).toStrictEqual([]);
       expect(fixture.queuedMessageUpdates).toStrictEqual([]);
-      expect(fixture.codingCommandUpdates).toStrictEqual([]);
+      expect(fixture.taskUpdates).toStrictEqual([]);
       expect(fixture.systemEventDeletes).toStrictEqual([]);
       expect(fixture.sandboxStops).toStrictEqual([]);
     }).pipe(Effect.provide(fixture.layer));

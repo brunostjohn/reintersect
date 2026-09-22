@@ -1,3 +1,4 @@
+import { SECRET_KEY_NAME } from "@reintersect/effect/utils";
 import { Array, pipe } from "effect";
 
 const OMITTED = "[value omitted]";
@@ -36,7 +37,11 @@ export const SECRET_PATTERNS: ReadonlyArray<SecretPattern> = [
   {
     name: "environmentAssignment",
     pattern: /\b[A-Z][A-Z0-9_]{2,}\s*=\s*(?:"[^"\n]*"|'[^'\n]*'|\S+)/gu,
-    scrub: (match) => `${match.slice(0, match.indexOf("=")).trimEnd()}=${OMITTED}`,
+    scrub: (match) => {
+      const key = match.slice(0, match.indexOf("=")).trim();
+
+      return SECRET_KEY_NAME.test(key) ? `${key}=${OMITTED}` : match;
+    },
   },
   { name: "githubPersonalAccessToken", pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}/gu, scrub: omit },
   { name: "githubToken", pattern: /\bgh[pousr]_[A-Za-z0-9]{16,}/gu, scrub: omit },

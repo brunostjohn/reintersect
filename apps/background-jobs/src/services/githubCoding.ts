@@ -1,17 +1,17 @@
 import type { GithubInstallationPermission } from "@reintersect/effect/services/githubApp";
 import type { RepositorySummary } from "#ai/tools/coding/schemas";
 import type { SandboxGithubCredential } from "./codingWorkspaceTypes";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
+import { HttpClient, HttpClientRequest, HttpClientResponse, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import {
+  RedisClientService,
   readCodingRepositories,
   readWorkspaceIntegration,
   WorkspaceIntegrations,
   writeCodingRepositories,
 } from "@reintersect/effect/services";
 import { mintInstallationToken } from "@reintersect/effect/services/githubApp";
-import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Either, Option, Schema } from "effect";
 import {
   CodingGithubUnavailableError,
   CodingRepositoryNotFoundError,
@@ -24,7 +24,8 @@ import {
 import { type GithubPublishBranchOptions, publishGitData } from "./githubCodingGitData";
 import { readGithubPullRequest } from "./githubCodingPullRequestStatus";
 import { configuredGithubAppBotIdentity, submitGithubDraft } from "./githubCodingPullRequests";
-import { executeJson, GITHUB_API_BASE, headers } from "./githubCodingRequests";
+import { listAccessibleRepositories } from "./githubCodingRepositoryList";
+import { executeJson, GITHUB_API_BASE, githubFailure, headers } from "./githubCodingRequests";
 
 const RepositorySchema = Schema.Struct({
   id: Schema.Number,
@@ -60,23 +61,8 @@ export const SANDBOX_GITHUB_READ_PERMISSIONS: Readonly<
   statuses: "read",
 };
 
-const githubFailure =
-  (operation: string) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.tapErrorCause((cause) =>
-        Effect.logWarning("A GitHub coding operation failed", cause).pipe(
-          Effect.annotateLogs({ operation }),
-        ),
-      ),
-      Effect.mapError(
-        () =>
-          new CodingGithubUnavailableError({
-            operation,
-            message: `GitHub couldn't ${operation}.`,
-          }),
-      ),
-    );
+const GITHUB_NOT_CONNECTED_OPERATION = "look up this workspace's GitHub connection";
+const REFRESH_CONNECTION_OPERATION = "refresh this workspace's GitHub connection";
 
 interface PullRequestOptions {
   readonly orgId: string;
@@ -95,37 +81,52 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
       const db = yield* PrismaService;
       const integrations = yield* WorkspaceIntegrations;
       const client = yield* HttpClient.HttpClient;
+      const keyValueStore = yield* KeyValueStore.KeyValueStore;
+      const redis = yield* RedisClientService;
 
       const services = {
         db,
         integrations,
         client,
       };
+      const withCacheServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, keyValueStore),
+          Effect.provideService(RedisClientService, redis),
+        );
+
+      const notConnected = (message: string) =>
+        new CodingGithubUnavailableError({
+          operation: GITHUB_NOT_CONNECTED_OPERATION,
+          code: "GITHUB_NOT_CONNECTED",
+          message,
+        });
 
       const installation = Effect.fn("githubCoding.installation")(function* (orgId: string) {
-        yield* services.integrations.ensureFreshForOrg({ orgId });
+        const outcomes = yield* services.integrations.ensureFreshForOrg({
+          orgId,
+          providers: ["Github"],
+        });
+        if (outcomes.some(({ outcome }) => Either.isLeft(outcome))) {
+          return yield* new CodingGithubUnavailableError({
+            operation: REFRESH_CONNECTION_OPERATION,
+            message: `GitHub couldn't ${REFRESH_CONNECTION_OPERATION}.`,
+          });
+        }
 
         const integration = yield* readWorkspaceIntegration({ orgId, provider: "Github" }).pipe(
           Effect.provideService(PrismaService, services.db),
-          githubFailure("look up this workspace's GitHub connection"),
+          githubFailure(GITHUB_NOT_CONNECTED_OPERATION),
         );
 
         return yield* Option.match(integration, {
           onNone: () =>
             Effect.fail(
-              new CodingGithubUnavailableError({
-                operation: "look up this workspace's GitHub connection",
-                message: "Connect GitHub to this workspace before working with repositories.",
-              }),
+              notConnected("Connect GitHub to this workspace before working with repositories."),
             ),
           onSome: ({ githubProviderSpecifics, status }) =>
             githubProviderSpecifics === null || status !== "Active"
-              ? Effect.fail(
-                  new CodingGithubUnavailableError({
-                    operation: "look up this workspace's GitHub connection",
-                    message: "This workspace's GitHub connection isn't active.",
-                  }),
-                )
+              ? Effect.fail(notConnected("This workspace's GitHub connection isn't active."))
               : Effect.succeed(githubProviderSpecifics),
         });
       });
@@ -179,43 +180,36 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
       ) {
         const { accessToken } = yield* installation(orgId);
 
-        const repositories = yield* listInstallationRepositories({
-          installationToken: accessToken,
-        }).pipe(
-          Effect.provideService(HttpClient.HttpClient, services.client),
-          githubFailure("list the repositories it can access"),
-        );
+        const repositories = yield* listAccessibleRepositories({
+          accessToken,
+          client: services.client,
+        });
 
-        return Array.map(
-          repositories,
-          (repository): RepositorySummary => ({
-            repositoryId: String(repository.id),
-            owner: repository.owner,
-            name: repository.name,
-            fullName: repository.fullName,
-            defaultBranch: repository.defaultBranch,
-            private: repository.private,
-          }),
+        yield* withCacheServices(writeCodingRepositories(orgId, repositories));
+
+        return repositories;
+      });
+
+      const cachedRepositories = Effect.fn("githubCoding.cachedRepositories")(function* (
+        orgId: string,
+      ) {
+        return yield* withCacheServices(readCodingRepositories(orgId)).pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("Failed to read cached coding repositories", error),
+          ),
+          Effect.orElseSucceed(() => Option.none<readonly RepositorySummary[]>()),
         );
       });
 
       const listRepositoriesCached = Effect.fn("githubCoding.listRepositoriesCached")(function* (
         orgId: string,
       ) {
-        const cached = yield* readCodingRepositories(orgId).pipe(
-          Effect.tapError((error) =>
-            Effect.logWarning("Failed to read cached coding repositories", error),
-          ),
-          Effect.orElseSucceed(() => Option.none<readonly RepositorySummary[]>()),
-        );
+        const cached = yield* cachedRepositories(orgId);
 
-        if (Option.isSome(cached)) return cached.value;
-
-        const repositories = yield* listRepositories(orgId);
-
-        yield* writeCodingRepositories(orgId, repositories);
-
-        return repositories;
+        return yield* Option.match(cached, {
+          onNone: () => listRepositories(orgId),
+          onSome: Effect.succeed,
+        });
       });
 
       const accessRepository = Effect.fn("githubCoding.accessRepository")(function* (options: {
@@ -397,6 +391,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
       });
 
       return {
+        cachedRepositories,
         listRepositories,
         listRepositoriesCached,
         accessRepository,

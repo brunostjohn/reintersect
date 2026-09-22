@@ -3,13 +3,16 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { commandResult, readCommandOutput } from "./codingWorkspaceCommandResults";
+import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { commandResult, readCommandOutput, stopCommand } from "./codingWorkspaceCommandResults";
 
-const commandRow = (content: string) => ({
+const commandRow = (content: string, state = "Completed") => ({
   id: "command-1",
+  vercelCommandId: "vercel-command-1",
   command: "run diagnostics",
   cwd: "/reintersect/sandbox/repositories/example",
-  state: "Completed",
+  state,
+  task: { id: "task-1" },
   startedAt: new Date("2026-08-29T12:00:00.000Z"),
   createdAt: new Date("2026-08-29T12:00:00.000Z"),
   finishedAt: new Date("2026-08-29T12:00:01.000Z"),
@@ -17,7 +20,7 @@ const commandRow = (content: string) => ({
   outputBytes: Buffer.byteLength(content),
   outputLines: content.match(/\n/gu)?.length ?? 0,
   firstDiagnostic: "error: first diagnostic",
-  sandbox: {},
+  sandbox: { vercelSandboxName: "vercel-sandbox-1" },
 });
 
 const layer = (content: string) =>
@@ -44,6 +47,103 @@ const provideCommand = <A, E>(
   effect.pipe(
     Effect.provideService(CodingConversationContext, { conversationId: "conversation-1" }),
   );
+
+interface StopFixtureOptions {
+  readonly state: string;
+}
+
+const stopFixture = ({ state }: StopFixtureOptions) => {
+  const stops: Array<string> = [];
+  const taskUpdates: Array<Record<string, unknown>> = [];
+  const commandUpdates: Array<Record<string, unknown>> = [];
+  const stopLayer = Layer.mergeAll(
+    Layer.succeed(PrismaService, {
+      $transaction: (effect: Effect.Effect<unknown>) => effect,
+      memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
+      memberAgentConversationCodingCommand: {
+        findFirst: () => Effect.succeed(commandRow("", state)),
+        findUniqueOrThrow: () => Effect.succeed({ firstDiagnostic: null, task: { id: "task-1" } }),
+        updateMany: (request: Record<string, unknown>) =>
+          Effect.sync(() => {
+            commandUpdates.push(request);
+
+            return { count: 1 };
+          }),
+      },
+      memberAgentConversationTask: {
+        updateMany: (request: Record<string, unknown>) =>
+          Effect.sync(() => {
+            taskUpdates.push(request);
+
+            return { count: 1 };
+          }),
+        findUniqueOrThrow: () =>
+          Effect.succeed({
+            id: "task-1",
+            conversationId: "conversation-1",
+            kind: "Command",
+            description: "run diagnostics",
+            state: "Cancelled",
+            summary: null,
+            continuationState: "Disabled",
+          }),
+      },
+      memberAgentConversationCodingCommandEnvironment: {
+        deleteMany: () => Effect.succeed({ count: 1 }),
+      },
+      memberAgentConversationCodingCommandOutputChunk: {
+        findMany: () => Effect.succeed([]),
+      },
+    } as unknown as PrismaService),
+    Layer.succeed(CodingSandboxRuntime, {
+      stopSandbox: () => Effect.die("unused"),
+      inspectCommand: () => Effect.die("unused"),
+      sendCommandInput: () => Effect.die("unused"),
+      stopCommand: ({ commandId }: { readonly commandId: string }) =>
+        Effect.sync(() => {
+          stops.push(commandId);
+        }),
+    }),
+  );
+
+  return { commandUpdates, layer: stopLayer, stops, taskUpdates };
+};
+
+describe("stopCommand", () => {
+  it.effect("cancels an active command through the runtime", () => {
+    const fixture = stopFixture({ state: "Running" });
+
+    return Effect.gen(function* () {
+      const result = yield* stopCommand("command-1");
+
+      expect(fixture.stops).toStrictEqual(["vercel-command-1"]);
+      expect(fixture.taskUpdates[0]).toMatchObject({
+        where: { commandId: "command-1" },
+        data: { continuationState: "Disabled" },
+      });
+      expect(result.taskId).toBe("task-1");
+    }).pipe(
+      Effect.provideService(CodingConversationContext, { conversationId: "conversation-1" }),
+      Effect.provide(fixture.layer),
+    );
+  });
+
+  it.effect("returns the stored result for an already terminal command", () => {
+    const fixture = stopFixture({ state: "Completed" });
+
+    return Effect.gen(function* () {
+      const result = yield* stopCommand("command-1");
+
+      expect(fixture.stops).toStrictEqual([]);
+      expect(fixture.taskUpdates).toStrictEqual([]);
+      expect(fixture.commandUpdates).toStrictEqual([]);
+      expect(result.status).toBe("completed");
+    }).pipe(
+      Effect.provideService(CodingConversationContext, { conversationId: "conversation-1" }),
+      Effect.provide(fixture.layer),
+    );
+  });
+});
 
 describe("coding workspace command output", () => {
   it.effect("returns a compact model projection while retaining totals", () => {

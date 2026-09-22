@@ -1,9 +1,11 @@
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { PosthogService } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
+import { Config, Effect, Option } from "effect";
 
 export const AGENT_MEMORY_FLAG = "agent-memory";
+
+const inPlaywright = Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false), Effect.orDie);
 
 export interface MemoryEnabledOptions {
   readonly organizationId: string;
@@ -47,6 +49,8 @@ const evaluateMemoryFlag = Effect.fn("memory.flag.evaluate")(function* ({
 });
 
 export const memoryEnabled = Effect.fn("memory.flag")(function* (options: MemoryEnabledOptions) {
+  if (yield* inPlaywright) return false;
+
   return yield* Effect.if(dev, {
     onTrue: () => Effect.succeed(true),
     onFalse: () =>

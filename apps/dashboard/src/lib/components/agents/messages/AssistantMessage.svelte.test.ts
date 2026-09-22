@@ -109,7 +109,7 @@ class TestAnimation {
 
 const searchPart = (state: "input-streaming" | "output-available" = "input-streaming") =>
   ({
-    type: "tool-COMPOSIO_SEARCH_TOOLS" as const,
+    type: "tool-SearchConnectorTools" as const,
     ...toolInvocation({
       state,
       toolCallId: "search-1",
@@ -164,7 +164,7 @@ const runningCommandPart = () =>
 
 const workbenchPart = (state: "input-streaming" | "input-available" = "input-available") =>
   ({
-    type: "tool-COMPOSIO_REMOTE_WORKBENCH" as const,
+    type: "tool-ConnectorWorkbench" as const,
     ...toolInvocation({
       state,
       toolCallId: "workbench-1",

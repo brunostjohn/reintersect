@@ -1,10 +1,14 @@
+import type { AgentCompactionAbandonReason } from "@reintersect/effect/services";
 import type { LanguageModelUsage, ModelMessage } from "ai";
+import type { AgentTaskSnapshot } from "#ai/tools/coding/schemas";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database";
 import { AnalyticsService, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Config, Duration, Effect, Option, Ref } from "effect";
+import { Array, Cause, Config, Duration, Effect, Either, Match, Option, Ref } from "effect";
 import { systemEventToMarkdown } from "#ai/eventsToUiMessages";
+import { agentTaskSnapshots } from "#exports/services/agentTasks";
+import { abandonReasonOf } from "./abandonReason";
 import { estimateContextTokens } from "./estimate";
 import {
   abandonCompactionEvent,
@@ -56,6 +60,8 @@ interface CompactionCheckpoint {
   readonly summary: string;
   readonly retainedUserMessages: readonly string[];
 }
+
+type CompactionAttempt = Either.Either<CompactionCheckpoint, AgentCompactionAbandonReason>;
 
 interface RetainedForCheckpointOptions {
   readonly conversationId: string;
@@ -129,10 +135,17 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     ? yield* placement.beginSegment
     : placement.assistantMessageId;
 
+  const settleInterrupted = Ref.update(state, (current) =>
+    Match.value(current).pipe(
+      Match.when({ _tag: "untried" }, (): CompactionRunState => ({ _tag: "failed" })),
+      Match.orElse((settled) => settled),
+    ),
+  );
+
   const begun = yield* beginCompactionEvent({
     conversationId: options.conversationId,
     assistantMessageId: checkpointMessageId,
-  });
+  }).pipe(Effect.onError(() => settleInterrupted));
 
   if (Option.isNone(begun)) {
     yield* abandonSegment;
@@ -158,7 +171,10 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
       }),
     ),
   );
-  const captureOutcome = (outcome: "compacted" | "abandoned") =>
+  const captureOutcome = (
+    outcome: "compacted" | "abandoned",
+    reason?: AgentCompactionAbandonReason,
+  ) =>
     analytics
       .forSubject(options.user)
       .capture(
@@ -167,6 +183,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
           conversation_id: options.conversationId,
           system_event_id: begun.value.systemEventId,
           outcome,
+          reason,
           tokens_before: tokensBefore,
           trigger: "automatic",
           $insert_id: `agent-compaction-${begun.value.systemEventId}`,
@@ -193,18 +210,25 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
           codingEnabled: options.codingEnabled,
           sensitiveValues: options.sensitiveValues,
         }),
-        (retainedUserMessages) =>
-          Option.some<CompactionCheckpoint>({
+        (retainedUserMessages): CompactionAttempt =>
+          Either.right({
             summary: redactSecrets(text, options.sensitiveValues),
             retainedUserMessages,
           }),
       ),
     ),
     Effect.catchAllCause((cause) =>
-      Effect.logWarning("Context compaction failed; continuing without it", {
-        cause,
-        conversationId: options.conversationId,
-      }).pipe(Effect.zipRight(abandonQuietly), Effect.as(Option.none<CompactionCheckpoint>())),
+      Effect.if(Cause.isInterruptedOnly(cause), {
+        onTrue: () => Effect.failCause(cause),
+        onFalse: () =>
+          Effect.logWarning("Context compaction failed; continuing without it", {
+            cause,
+            conversationId: options.conversationId,
+          }).pipe(
+            Effect.zipRight(abandonQuietly),
+            Effect.as<CompactionAttempt>(Either.left(abandonReasonOf(cause))),
+          ),
+      }),
     ),
     withAiSpan({
       name: "compact_context",
@@ -217,23 +241,29 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
         messages: messages.length,
       },
       output: (result) => ({
-        compacted: Option.isSome(result),
-        summary_chars: Option.match(result, {
-          onNone: () => 0,
-          onSome: ({ summary }) => summary.length,
+        compacted: Either.isRight(result),
+        summary_chars: Either.match(result, {
+          onLeft: () => 0,
+          onRight: ({ summary }) => summary.length,
         }),
-        retained_messages: Option.match(result, {
-          onNone: () => 0,
-          onSome: ({ retainedUserMessages }) => retainedUserMessages.length,
+        retained_messages: Either.match(result, {
+          onLeft: () => 0,
+          onRight: ({ retainedUserMessages }) => retainedUserMessages.length,
         }),
       }),
       properties: { feature: "agent", conversation_id: options.conversationId },
     }),
+    Effect.onInterrupt(() =>
+      settleInterrupted.pipe(
+        Effect.zipRight(abandonQuietly),
+        Effect.zipRight(captureOutcome("abandoned", "interrupted")),
+      ),
+    ),
   );
 
-  if (Option.isNone(checkpoint)) {
+  if (Either.isLeft(checkpoint)) {
     yield* Ref.set<CompactionRunState>(state, { _tag: "failed" });
-    yield* captureOutcome("abandoned");
+    yield* captureOutcome("abandoned", checkpoint.left);
     yield* abandonSegment;
 
     return Option.none<CompactedMessages>();
@@ -242,7 +272,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
   const completed = yield* completeCompactionEvent({
     systemEventId: begun.value.systemEventId,
     startedAtMs: begun.value.startedAtMs,
-    summary: checkpoint.value.summary,
+    summary: checkpoint.right.summary,
     tokensBefore,
   }).pipe(
     Effect.catchAllCause((cause) =>
@@ -253,9 +283,25 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     ),
   );
 
-  yield* Effect.when(captureOutcome("compacted"), () => completed);
+  yield* Effect.if(completed, {
+    onTrue: () => captureOutcome("compacted"),
+    onFalse: () => captureOutcome("abandoned", "checkpoint_lost"),
+  });
 
-  const replacement: CompactedMessages = [summaryMessage(renderCompactionBody(checkpoint.value))];
+  const runningTasks = yield* agentTaskSnapshots({
+    conversationId: options.conversationId,
+    states: ["Running"],
+  }).pipe(
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Failed to load the running tasks for the checkpoint", {
+        cause,
+        conversationId: options.conversationId,
+      }).pipe(Effect.as(Array.empty<AgentTaskSnapshot>())),
+    ),
+  );
+  const replacement: CompactedMessages = [
+    summaryMessage(renderCompactionBody({ ...checkpoint.right, runningTasks })),
+  ];
 
   yield* Ref.set<CompactionRunState>(state, { _tag: "compacted", replacement });
 

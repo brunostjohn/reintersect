@@ -20,6 +20,8 @@ const CONFIG = ConfigProvider.fromMap(
   ]),
 );
 
+const IMAGE = "vcr.vercel.com/reintersect/dashboard/reintersect-sandbox:staging-b5add12cec56";
+
 const CUSTOM_POLICY: NetworkPolicy = {
   allow: {
     "example.r2.cloudflarestorage.com": [],
@@ -71,6 +73,7 @@ describe("VercelSandbox", () => {
     return Effect.gen(function* () {
       const service = yield* VercelSandbox;
       const sandbox = yield* service.createSandbox({
+        image: IMAGE,
         name: "reintersect-conversation-1",
         networkPolicy: CUSTOM_POLICY,
       });
@@ -79,7 +82,7 @@ describe("VercelSandbox", () => {
       expect(getOrCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           __region: "iad1",
-          image: "vercel/sandbox/universal:latest",
+          image: IMAGE,
           keepLastSnapshots: {
             count: 1,
             deleteEvicted: true,
@@ -125,6 +128,7 @@ describe("VercelSandbox", () => {
       const service = yield* VercelSandbox;
 
       yield* service.createSandbox({
+        image: IMAGE,
         name: "reintersect-conversation-1",
         networkPolicy: CUSTOM_POLICY,
       });
@@ -154,7 +158,7 @@ describe("VercelSandbox", () => {
     return Effect.gen(function* () {
       const service = yield* VercelSandbox;
 
-      yield* service.createSandbox({ name: "reintersect-conversation-1" });
+      yield* service.createSandbox({ image: IMAGE, name: "reintersect-conversation-1" });
 
       expect(received.policy).toEqual({ networkPolicy: "allow-all" });
     }).pipe(

@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
-import { CODING_CACHE_RUNTIME_SOURCE } from "./codingCacheRuntime";
+import { createRequire } from "node:module";
+import { describe, expect, it } from "@effect/vitest";
+import { CODING_CACHE_RUNTIME_PATH } from "./codingCacheRuntime";
 
-const directory = mkdtempSync(join(tmpdir(), "coding-cache-runtime-test-"));
-const runtime = join(directory, "runtime.py");
+const runtime = createRequire(import.meta.url).resolve(
+  "@reintersect/sandbox-image/runtime/cache-runtime.py",
+);
 
 const harness = `
 import contextlib
@@ -97,10 +96,12 @@ const run = (scenario: string) =>
     }),
   );
 
-beforeAll(() => writeFileSync(runtime, CODING_CACHE_RUNTIME_SOURCE));
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
 describe("sandbox-local cache archive runtime", () => {
+  it("runs the cache runtime baked into the sandbox image", () => {
+    expect(CODING_CACHE_RUNTIME_PATH).toBe("/opt/reintersect/runtime/cache-runtime.py");
+    expect(runtime.endsWith("/sandbox/runtime/cache-runtime.py")).toBe(true);
+  });
+
   it("restores a complete nested archive and preserves executable permission", () => {
     const result = run(`
 (repo / "cache" / "nested").mkdir()

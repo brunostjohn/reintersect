@@ -226,8 +226,11 @@ const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(functio
 
   const [personal, workspace] = yield* Effect.all(
     [
-      composio.create(user.memberId, { manageConnections: false }),
-      composio.create(composioWorkspaceUserId(user.orgId), { manageConnections: false }),
+      composio.create(user.memberId, { manageConnections: false, sandbox: { enable: false } }),
+      composio.create(composioWorkspaceUserId(user.orgId), {
+        manageConnections: false,
+        sandbox: { enable: false },
+      }),
     ],
     { concurrency: "unbounded" },
   );

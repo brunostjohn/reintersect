@@ -57,6 +57,7 @@ model MemberAgentConversation {
   attachmentUploads       FileUpload[]
   agentMemoryCursor       AgentMemoryConversationCursor?
   agentMemoryProvenance   AgentMemoryProvenance[]
+  tasks                   MemberAgentConversationTask[]
 
   @@index([memberId])
   @@index([parentId])
@@ -104,7 +105,20 @@ enum AgentCodingCommandState {
   Lost
 }
 
-enum AgentCodingCommandContinuationState {
+enum AgentTaskKind {
+  Command
+  RepositorySetup
+}
+
+enum AgentTaskState {
+  Running
+  Completed
+  Failed
+  Cancelled
+  Lost
+}
+
+enum AgentTaskContinuationState {
   Disabled
   AwaitingCompletion
   Pending
@@ -125,6 +139,7 @@ model MemberAgentConversationCodingSandbox {
   state                     AgentCodingSandboxState                                 @default(Provisioning)
   lifecycleRevision         Int                                                     @default(0)
   leaseCommittedAt          DateTime?
+  imageRef                  String?
   runtimeSessionId          String?
   previewIdleUntil          DateTime?
   previewMaxUntil           DateTime?
@@ -151,21 +166,22 @@ model MemberAgentConversationCodingSandboxSecret {
 }
 
 model MemberAgentConversationCodingPreview {
-  id               String                                   @id @default(cuid())
-  sandboxId        String
-  sandbox          MemberAgentConversationCodingSandbox     @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingPreview_sandboxId_fkey")
-  repositoryId     String?
-  repository       MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: Cascade, map: "CodingPreview_repositoryId_fkey")
-  commandId        String?
-  command          MemberAgentConversationCodingCommand?    @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "CodingPreview_commandId_fkey")
-  port             Int
-  protocol         AgentCodingPreviewProtocol               @default(http)
-  hostname         String                                   @unique(map: "CodingPreview_hostname_key")
-  name             String?
-  runtimeSessionId String?
-  state            AgentCodingPreviewState                  @default(WaitingForServer)
-  createdAt        DateTime                                 @default(now())
-  updatedAt        DateTime                                 @updatedAt
+  id                          String                                   @id @default(cuid())
+  sandboxId                   String
+  sandbox                     MemberAgentConversationCodingSandbox     @relation(fields: [sandboxId], references: [id], onDelete: Cascade, map: "CodingPreview_sandboxId_fkey")
+  repositoryId                String?
+  repository                  MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: Cascade, map: "CodingPreview_repositoryId_fkey")
+  commandId                   String?
+  command                     MemberAgentConversationCodingCommand?    @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "CodingPreview_commandId_fkey")
+  port                        Int
+  protocol                    AgentCodingPreviewProtocol               @default(http)
+  hostname                    String                                   @unique(map: "CodingPreview_hostname_key")
+  name                        String?
+  runtimeSessionId            String?
+  state                       AgentCodingPreviewState                  @default(WaitingForServer)
+  personalEnvironmentIncluded Boolean                                  @default(false)
+  createdAt                   DateTime                                 @default(now())
+  updatedAt                   DateTime                                 @updatedAt
 
   @@unique([sandboxId, port], map: "CodingPreview_sandboxId_port_key")
   @@index([repositoryId], map: "CodingPreview_repositoryId_idx")
@@ -193,6 +209,7 @@ model MemberAgentConversationCodingRepository {
   configurationOfferedAt DateTime?
   commands               MemberAgentConversationCodingCommand[]
   previews               MemberAgentConversationCodingPreview[]
+  setupTasks             MemberAgentConversationTask[]
   createdAt              DateTime                               @default(now())
   updatedAt              DateTime                               @updatedAt
 
@@ -243,10 +260,6 @@ model MemberAgentConversationCodingCommand {
   outputLines                 Int                                               @default(0)
   outputEndsWithNewline       Boolean                                           @default(true)
   firstDiagnostic             String?                                           @db.Text
-  continuationState           AgentCodingCommandContinuationState               @default(Disabled)
-  continuationClaimId         String?
-  continuationClaimedAt       DateTime?
-  continuationConsumedAt      DateTime?
   nextWatchAt                 DateTime?
   watchAttempts               Int                                               @default(0)
   createdAt                   DateTime                                          @default(now())
@@ -255,12 +268,41 @@ model MemberAgentConversationCodingCommand {
   outputChunks                MemberAgentConversationCodingCommandOutputChunk[]
   previews                    MemberAgentConversationCodingPreview[]
   agentMemoryProvenance       AgentMemoryProvenance[]
+  task                        MemberAgentConversationTask?
 
   @@unique([sandboxId, vercelSessionId, vercelCommandId], map: "CodingCommand_sandboxId_vercelSessionId_vercelCommandId_key")
   @@index([repositoryId, createdAt])
   @@index([initiatedByMemberId])
   @@index([state, nextWatchAt])
-  @@index([continuationState, finishedAt], map: "CodingCommand_continuationState_finishedAt_idx")
+}
+
+model MemberAgentConversationTask {
+  id                     String                                   @id @default(cuid())
+  conversationId         String
+  conversation           MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "AgentTask_conversationId_fkey")
+  kind                   AgentTaskKind
+  description            String
+  state                  AgentTaskState                           @default(Running)
+  commandId              String?                                  @unique(map: "AgentTask_commandId_key")
+  command                MemberAgentConversationCodingCommand?    @relation(fields: [commandId], references: [id], onDelete: SetNull, map: "AgentTask_commandId_fkey")
+  repositoryId           String?
+  repository             MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull, map: "AgentTask_repositoryId_fkey")
+  initiatedByMemberId    String?
+  initiatedByMember      Member?                                  @relation("AgentTaskInitiatedBy", fields: [initiatedByMemberId], references: [id], onDelete: SetNull, map: "AgentTask_initiatedByMemberId_fkey")
+  summary                String?                                  @db.Text
+  continuationState      AgentTaskContinuationState               @default(Disabled)
+  continuationClaimId    String?
+  continuationClaimedAt  DateTime?
+  continuationConsumedAt DateTime?
+  startedAt              DateTime
+  finishedAt             DateTime?
+  createdAt              DateTime                                 @default(now())
+  updatedAt              DateTime                                 @updatedAt
+
+  @@index([conversationId, state], map: "AgentTask_conversationId_state_idx")
+  @@index([continuationState, finishedAt], map: "AgentTask_continuationState_finishedAt_idx")
+  @@index([repositoryId, kind, state], map: "AgentTask_repositoryId_kind_state_idx")
+  @@index([initiatedByMemberId], map: "AgentTask_initiatedByMemberId_idx")
 }
 
 model MemberAgentConversationCodingCommandOutputChunk {

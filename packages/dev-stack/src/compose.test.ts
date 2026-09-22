@@ -3,7 +3,7 @@ import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeEach, vi } from "vitest";
-import { unregisterAliases } from "#compose";
+import { registerAliases, unregisterAliases } from "#compose";
 import { createStackLease } from "#identity";
 import { StackCommandError } from "#types";
 
@@ -31,14 +31,58 @@ const lease = createStackLease({
   worktreePath: runtime.cwd,
 });
 
+const SANDBOX_PREVIEW_ENVIRONMENT = {
+  STACK_PUBLIC_BACKEND_URL: "https://20200-backend-reintersect-abcdef.previews.reintersect.com",
+  STACK_PUBLIC_DASHBOARD_URL: "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com",
+  STACK_PUBLIC_ZERO_URL: "https://20213-zero-reintersect-abcdef.previews.reintersect.com",
+};
+
+const proxyArgs = () => mocks.runCommand.mock.calls[0]?.[0].args as ReadonlyArray<string>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.runCommand.mockReturnValue(Effect.void);
   mocks.runCommandResult.mockReturnValue(
     Effect.succeed({
       exitCode: 1,
       stderr: 'Error: No alias found for "missing.localhost".',
       stdout: "",
     }),
+  );
+});
+
+describe("compose proxy", () => {
+  it.effect("starts the shared Portless proxy on the LAN", () =>
+    Effect.gen(function* () {
+      yield* registerAliases(runtime, lease);
+
+      expect(proxyArgs()).toStrictEqual([
+        "exec",
+        "portless",
+        "proxy",
+        "start",
+        "--https",
+        "--lan",
+        "-p",
+        "1355",
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("keeps the proxy off the LAN while a sandbox preview owns the stack", () =>
+    Effect.gen(function* () {
+      yield* registerAliases({ ...runtime, environment: SANDBOX_PREVIEW_ENVIRONMENT }, lease);
+
+      expect(proxyArgs()).toStrictEqual([
+        "exec",
+        "portless",
+        "proxy",
+        "start",
+        "--https",
+        "-p",
+        "1355",
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
   );
 });
 

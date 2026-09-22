@@ -19,40 +19,7 @@ const NOT_DIRECTORY_EXIT_CODE = 3;
 const PERMISSION_DENIED_EXIT_CODE = 4;
 const SIGPIPE_EXIT_CODE = 141;
 const DEFAULT_LISTING_LIMIT = 100_000;
-const RECORD_FORMAT = "%y\\t%m\\t%s\\t%P\\0";
-const LIST_FILES_SCRIPT = [
-  "set -u",
-  "directory=$1",
-  "depth=$2",
-  "limit=$3",
-  "respect_git_ignore=$4",
-  "shift 4",
-  `[ -e "$directory" ] || exit ${NOT_FOUND_EXIT_CODE}`,
-  `[ -d "$directory" ] || exit ${NOT_DIRECTORY_EXIT_CODE}`,
-  `[ -r "$directory" ] && [ -x "$directory" ] || exit ${PERMISSION_DENIED_EXIT_CODE}`,
-  "ignored=(-false)",
-  'if [ "$respect_git_ignore" = true ] && git -C "$directory" rev-parse --is-inside-work-tree >/dev/null 2>&1; then',
-  '  ignored=(-exec git -C "$directory" check-ignore --quiet -- {} ";")',
-  "fi",
-  "prune_count=$1",
-  "shift",
-  "pruned=(-false)",
-  'for ((i = 0; i < prune_count; i++)); do pruned+=(-o -name "$1"); shift; done',
-  "include_count=$1",
-  "shift",
-  "included=()",
-  'if [ "$include_count" -gt 0 ]; then',
-  '  included=("(" -false)',
-  '  for ((i = 0; i < include_count; i++)); do included+=(-o -path "$directory/$1"); shift; done',
-  '  included+=(")")',
-  "fi",
-  "exclude_count=$1",
-  "shift",
-  "excluded=(-false)",
-  'for ((i = 0; i < exclude_count; i++)); do excluded+=(-o -path "$directory/$1"); shift; done',
-  `find -H "$directory" -mindepth 1 -maxdepth "$depth" "(" "\${ignored[@]}" ")" -prune -o "(" "\${pruned[@]}" ")" -prune -printf "${RECORD_FORMAT}" -o "(" "\${excluded[@]}" ")" -prune -o \${included[@]+"\${included[@]}"} -printf "${RECORD_FORMAT}" | head -z -n "$limit"`,
-  `exit "\${PIPESTATUS[0]}"`,
-].join("\n");
+export const LIST_FILES_SCRIPT_PATH = "/opt/reintersect/runtime/list-files.sh";
 
 export const fileListingCommand = ({
   depth = 1,
@@ -64,9 +31,7 @@ export const fileListingCommand = ({
   respectGitIgnore = false,
 }: VercelSandboxListFilesOptions) => ({
   args: [
-    "-c",
-    LIST_FILES_SCRIPT,
-    "vercel-sandbox-list-files",
+    LIST_FILES_SCRIPT_PATH,
     directory,
     Math.max(1, depth).toString(),
     (Math.max(1, limit) + 1).toString(),

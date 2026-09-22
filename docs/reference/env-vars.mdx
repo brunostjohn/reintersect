@@ -36,7 +36,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `SENTRY_DSN` | Server-side Sentry project DSN. |
 | `POSTHOG_API_TOKEN` | PostHog server token. |
 | `POSTHOG_PERSONAL_API_KEY` | PostHog personal API key used by `PosthogService` to read the prompt registry. |
-| `POSTHOG_AI_PRIVACY_MODE` | Strips prompts, outputs, reasoning and state from LLM analytics events while keeping ids, tokens, cost and latency. Defaults to `false`. |
+| `POSTHOG_AI_PRIVACY_MODE` | Strips prompts, outputs, reasoning and state from LLM analytics events while keeping ids, tokens, cost and latency. The bounded `tool_input`, `tool_output` and `tool_error_code` span properties survive it, because they are redacted and budgeted at the source. Defaults to `false`. |
 | `POSTHOG_AI_SOURCE` | Tags LLM analytics events with `production`, `eval`, or `local`. Defaults to `local` under `APP_STAGE=local-dev`, otherwise `production`. |
 | `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events: the Reintersect Dev survey for `dev` and `staging`, the Reintersect survey for `prod`. Unset disables survey capture; a non-UUID value is logged and ignored. |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
@@ -55,6 +55,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `VERCEL_TOKEN` | Vercel API token used to create, resume, and manage coding sandboxes. |
 | `VERCEL_TEAM_ID` | Vercel team that owns the coding sandboxes. |
 | `VERCEL_SANDBOX_PROJECT_ID` | Vercel project the coding sandboxes are created under. |
+| `CODING_SANDBOX_IMAGE` | Required on the worker. Full Vercel Container Registry reference of the prebaked sandbox image (`vcr.vercel.com/<team>/<project>/reintersect-sandbox:<tag>`). The worker refuses to create a sandbox without it and never falls back to the stock base image. The `Sandbox image 📦` workflow writes it to Infisical, upserts the shared Railway variable of the same name in the target environment, and redeploys the worker; see [Sandbox image](/operations/sandbox-image). |
 | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | Canonical base64 for 32 bytes; encrypts stored agent environment variable values (AES-256-GCM). Rotating or losing it makes every stored value undecryptable, so treat it as unrotatable without a re-encryption migration. |
 | `STRIPE_SECRET_KEY_V2` | Stripe secret key. |
 | `STRIPE_WEBHOOK_SECRET_V2` | Stripe webhook signing secret. |
@@ -65,8 +66,8 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_PROVIDER` | AI provider selector. |
 | `AI_KEY` | AI provider key. |
 | `AI_SUMMARY_MODEL` | AI summary model name. |
-| `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. |
-| `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. |
+| `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a decision generation. |
+| `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a memory generation. |
 | `AI_MEMORY_EXTRACTION_MODEL` | OpenRouter model for agent memory extraction. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
 | `AI_MEMORY_EXTRACTION_REASONING` | Reasoning effort for memory extraction. Defaults to `low`. |
 | `AI_MEMORY_SUMMARY_MODEL` | OpenRouter model for memory profile summaries. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
@@ -99,7 +100,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `SENTRY_PROJECT_ID` | Sentry project id metadata for PostHog/Sentry integration. |
 | `MEILISEARCH_URL` | Meilisearch endpoint. |
 | `OPENAI_API_KEY` | Meilisearch embedder setup key. |
-| `IN_PLAYWRIGHT` | Test runtime flag that selects the Loops test layer and changes instrumentation and ports. |
+| `IN_PLAYWRIGHT` | Test runtime flag that selects the Loops test layer, turns agent memory off through `memoryEnabled`, and changes instrumentation and ports. |
 | `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. Tests isolate Loops through `LoopsTestLayer`. |
 | `VAPID_PUBLIC_KEY` | Public VAPID key used by server-side Web Push delivery. |
 | `VAPID_PRIVATE_KEY` | Secret VAPID key used to sign Web Push delivery requests. |
@@ -175,6 +176,15 @@ zero-cache is configured by Rocicorp and does not read these.
 | `EXPO_IN_EAS` | Build/runtime flag for EAS execution contexts. |
 | `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
 | `SENTRY_AUTH_TOKEN` | Build-time source map upload token. |
+
+## Continuous integration
+
+Read from Infisical by `.github/workflows/sandbox-image.yml` only. No application process reads them.
+
+| Variable | Use |
+| --- | --- |
+| `VERCEL_TEAM_SLUG` | Team slug in the sandbox image's registry path, `vcr.vercel.com/<team slug>/<project slug>/reintersect-sandbox`. Currently `reintersect`. |
+| `VERCEL_SANDBOX_PROJECT_SLUG` | Project slug in that same registry path. Currently `dashboard`, because `VERCEL_SANDBOX_PROJECT_ID` points at the `dashboard` project. |
 
 ## Rule
 

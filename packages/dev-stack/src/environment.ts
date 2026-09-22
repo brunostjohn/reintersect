@@ -158,6 +158,8 @@ export const createE2eEnvironment = (
     IN_PLAYWRIGHT: "true",
     VITE_PLAYWRIGHT: "true",
     AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+    AGENT_MEMORY_PROCESSING_ENABLED: "false",
+    DECISION_PROCESSING_ENABLED: "false",
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };

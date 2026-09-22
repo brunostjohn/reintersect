@@ -2,6 +2,7 @@ packages:
   - config/*
   - apps/*
   - packages/*
+  - sandbox
 
 enableGlobalVirtualStore: false
 minimumReleaseAge: 10080

@@ -1,4 +1,5 @@
 import type { Tool } from "@effect/ai";
+import type { CommandResult } from "./schemas";
 import type {
   CheckCommand,
   ReadCommandOutput,
@@ -7,13 +8,17 @@ import type {
   SendCommandInput,
   StartCommand,
   StopCommand,
-  WaitCommand,
 } from "./tools";
 import { Buffer } from "node:buffer";
 import { createId } from "@paralleldrive/cuid2";
-import { Effect } from "effect";
+import { Effect, Ref, Schedule, Stream } from "effect";
+import {
+  disableAgentTaskContinuationForCommand,
+  promoteAgentTaskContinuationForCommand,
+} from "#exports/services/agentTaskContinuations";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { shellQuote } from "#services/codingWorkspaceHelpers";
+import { RUN_COMMAND_DEFAULT_WAIT_MILLISECONDS } from "./common";
 
 const CODE_EXECUTION = {
   javascript: { extension: "js", runtime: "bun" },
@@ -64,16 +69,75 @@ export const ReadCommandOutputLive = Effect.fn("ai.ReadCommandOutputLive")(funct
   return yield* workspace.readCommandOutput(commandId, { cursor, query });
 });
 
-export const WaitCommandLive = Effect.fn("ai.WaitCommandLive")(function* ({
-  commandId,
-  waitMilliseconds = 5000,
-}: Tool.Parameters<typeof WaitCommand>) {
-  const workspace = yield* CodingWorkspace;
-  const initial = yield* workspace.commandResult(commandId);
-  if (initial.status !== "running" && initial.status !== "queued") return initial;
-  yield* Effect.sleep(`${waitMilliseconds} millis`);
+export const RUN_COMMAND_POLL_SCHEDULE = Schedule.spaced("1 second").pipe(
+  Schedule.intersect(Schedule.recurs(30)),
+  Schedule.andThen(Schedule.spaced("5 seconds")),
+);
 
-  return yield* workspace.commandResult(commandId);
+export const RUN_COMMAND_HANDOFF_WARNING =
+  "The wait elapsed while the command was still running. It keeps running in the background and this conversation is continued with a system message when it finishes. Block on it with AwaitTasks and its taskId, or read its output with CheckCommand or ReadCommandOutput and the commandId; do not run it again.";
+
+const RUN_COMMAND_READ_RETRY = Schedule.exponential("250 millis").pipe(
+  Schedule.jittered,
+  Schedule.intersect(Schedule.recurs(2)),
+);
+
+interface HandOffRunningCommandOptions {
+  readonly workspace: CodingWorkspace;
+  readonly commandId: string;
+  readonly latest: Ref.Ref<CommandResult["status"]>;
+}
+
+const handOffRunningCommand = Effect.fn("ai.handOffRunningCommand")(function* ({
+  workspace,
+  commandId,
+  latest,
+}: HandOffRunningCommandOptions) {
+  const observed = yield* Ref.get(latest);
+  if (observed !== "running") return Stream.empty;
+
+  yield* promoteAgentTaskContinuationForCommand(commandId);
+  const settled = yield* workspace
+    .commandResult(commandId)
+    .pipe(Effect.retry(RUN_COMMAND_READ_RETRY));
+
+  if (settled.status === "running") {
+    return Stream.succeed({ ...settled, warnings: [RUN_COMMAND_HANDOFF_WARNING] });
+  }
+
+  yield* disableAgentTaskContinuationForCommand(commandId);
+
+  return Stream.succeed(settled);
+});
+
+const sameCommandProgress = (previous: CommandResult, next: CommandResult) =>
+  previous.status === next.status &&
+  previous.totalBytes === next.totalBytes &&
+  previous.warnings === next.warnings;
+
+export const runCommandStream = Effect.fn("ai.runCommandStream")(function* (
+  input: Tool.Parameters<typeof RunCommand>,
+) {
+  const workspace = yield* CodingWorkspace;
+
+  const started = yield* startCommand(input, false);
+  const latest = yield* Ref.make<CommandResult["status"]>(started.status);
+  const waitMilliseconds = input.waitMilliseconds ?? RUN_COMMAND_DEFAULT_WAIT_MILLISECONDS;
+  const polled = Stream.repeatEffectWithSchedule(
+    workspace.commandResult(started.commandId).pipe(Effect.retry(RUN_COMMAND_READ_RETRY)),
+    RUN_COMMAND_POLL_SCHEDULE.pipe(Schedule.upTo(`${waitMilliseconds} millis`)),
+  ).pipe(
+    Stream.tap(({ status }) => Ref.set(latest, status)),
+    Stream.takeUntil(({ status }) => status !== "running"),
+  );
+
+  return Stream.succeed(started).pipe(
+    Stream.concat(polled),
+    Stream.concat(
+      Stream.unwrap(handOffRunningCommand({ workspace, commandId: started.commandId, latest })),
+    ),
+    Stream.changesWith(sameCommandProgress),
+  );
 });
 
 export const SendCommandInputLive = Effect.fn("ai.SendCommandInputLive")(function* ({
@@ -106,6 +170,7 @@ export const RunCodeLive = Effect.fn("ai.RunCodeLive")(function* (
       command,
       displayCommand: `Run ${input.language} code`,
       cwd: input.cwd,
+      interactive: false,
     },
     false,
   );

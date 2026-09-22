@@ -1,0 +1,46 @@
+import type { AgentCodingPreviewState, AgentCodingSandboxState } from "@reintersect/database/zero";
+
+const IDLE_SANDBOX_STATES: readonly AgentCodingSandboxState[] = ["Stopped", "Stopping", "Expired"];
+const IDLE_PREVIEW_STATES: readonly AgentCodingPreviewState[] = ["Stopped", "Unavailable"];
+
+interface PreviewSandboxView {
+  readonly state: AgentCodingSandboxState;
+}
+
+export interface PreviewRowView {
+  readonly state: AgentCodingPreviewState;
+  readonly sandbox?: PreviewSandboxView | undefined;
+}
+
+const PLAIN_LINK = { kind: "link" } as const;
+const LIVE = { kind: "live" } as const;
+const UNAVAILABLE = { kind: "unavailable", message: "Preview not available" } as const;
+const IDLE = {
+  kind: "idle",
+  message: "Sandbox idle, ask the agent to restart the preview",
+} as const;
+const WAITING = { kind: "waiting", message: "Waiting for the server" } as const;
+
+interface PreviewPresentationOptions {
+  readonly row: PreviewRowView | undefined;
+  readonly loading: boolean;
+}
+
+export const previewPresentation = ({ row, loading }: PreviewPresentationOptions) => {
+  if (loading) return PLAIN_LINK;
+  if (row === undefined) return UNAVAILABLE;
+
+  const sandboxState = row.sandbox?.state;
+
+  if (
+    (sandboxState !== undefined && IDLE_SANDBOX_STATES.includes(sandboxState)) ||
+    IDLE_PREVIEW_STATES.includes(row.state)
+  ) {
+    return IDLE;
+  }
+
+  if (row.state === "WaitingForServer") return WAITING;
+  if (row.state === "Active" && sandboxState === "Running") return LIVE;
+
+  return PLAIN_LINK;
+};

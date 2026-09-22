@@ -112,7 +112,7 @@
     <Reasoning {part} {isLast} {shimmer} {nowMs} />
   {:else if part.type === "tool-multiChoice"}
     <MultiChoicePart {part} {isLast} {shimmer} />
-  {:else if part.type === "tool-COMPOSIO_MULTI_EXECUTE_TOOL"}
+  {:else if part.type === "tool-ExecuteConnectorTools"}
     <MultiExecutePart {part} {isLast} {shimmer} />
   {:else if codingPart}
     <CodingToolActivity part={codingPart} {isLast} {shimmer} {conversationId} />

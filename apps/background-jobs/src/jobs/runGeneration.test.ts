@@ -63,6 +63,16 @@ const WITHDRAWN_QUEUED_MESSAGE_ID = createId();
 
 const CORRUPT_SUMMARY_DATA = { status: "pending" } satisfies AgentSystemEventPayload;
 
+const SETTLED_CHAT_ID = "run-generation-settled-conversation";
+const SETTLED_STREAM_ID = "run-generation-settled-stream";
+const SETTLED_UNLOCK_ID = "run-generation-settled-unlock";
+const SETTLED_TASK_ID = "run-generation-settled-task";
+
+const PENDING_CHAT_ID = "run-generation-pending-conversation";
+const PENDING_STREAM_ID = "run-generation-pending-stream";
+const PENDING_UNLOCK_ID = "run-generation-pending-unlock";
+const PENDING_TASK_ID = "run-generation-pending-task";
+
 interface ActivationRecord {
   readonly milestone: Milestone;
   readonly userId: string;
@@ -78,8 +88,8 @@ const SchedulingTestLayer = Layer.mergeAll(
     scheduleSandboxStop: () => Effect.void,
     scheduleCacheSave: () => Effect.void,
     resumeCommandWatches: () => Effect.void,
-    scheduleContinuation: () => Effect.void,
-    schedulePendingContinuations: () => Effect.void,
+    scheduleContinuations: () => Effect.void,
+    scheduleRepositorySetup: () => Effect.void,
   }),
   Layer.succeed(QueuedMessageScheduling, {
     scheduleQueueDrain: () => Effect.void,
@@ -226,6 +236,90 @@ const seedWithdrawnConversation = Effect.gen(function* () {
   });
 });
 
+interface ContinuationSeedOptions {
+  readonly chatId: string;
+  readonly streamId: string;
+  readonly taskId: string;
+  readonly taskEventAfterReply: boolean;
+}
+
+const seedContinuationConversation = Effect.fn("runGeneration.test.seedContinuation")(function* ({
+  chatId,
+  streamId,
+  taskId,
+  taskEventAfterReply,
+}: ContinuationSeedOptions) {
+  const db = yield* PrismaService;
+  const assistantMessageId = createId();
+  const replySortPath = taskEventAfterReply ? `${chatId}-event-1` : `${chatId}-event-2`;
+  const taskSortPath = taskEventAfterReply ? `${chatId}-event-2` : `${chatId}-event-1`;
+  const generationRequestedAt = new Date();
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: chatId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "New Chat",
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+      generationRequestedAt,
+      generationRequestedById: BRUNO_MEMBER_ID,
+    },
+  });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: assistantMessageId,
+      conversationId: chatId,
+      triggeredById: BRUNO_MEMBER_ID,
+      message: { id: assistantMessageId, role: "assistant", parts: [] },
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: {
+      id: `${chatId}-reply`,
+      conversationId: chatId,
+      sortPath: replySortPath,
+      assistantMessageId,
+    },
+  });
+
+  const systemEvent = yield* db.memberAgentConversationSystemEvent.create({
+    data: {
+      conversationId: chatId,
+      kind: taskEventAfterReply ? "summary" : "agent-task-completed",
+      data: taskEventAfterReply ? CORRUPT_SUMMARY_DATA : { summary: "Task finished.", taskId },
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: {
+      id: `${chatId}-task-event`,
+      conversationId: chatId,
+      sortPath: taskSortPath,
+      systemEventId: systemEvent.id,
+    },
+  });
+  yield* db.memberAgentConversationTask.create({
+    data: {
+      id: taskId,
+      conversationId: chatId,
+      kind: "Command",
+      description: "pnpm test",
+      state: "Completed",
+      initiatedByMemberId: BRUNO_MEMBER_ID,
+      continuationState: "Claimed",
+      continuationClaimId: streamId,
+      continuationClaimedAt: new Date(),
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    },
+  });
+
+  return { generationRequestedAt };
+});
+
 describe("memoryTurnCounters", () => {
   it("counts every memory the turn injected, searched, and wrote", () => {
     expect(
@@ -364,6 +458,87 @@ describe("RunGeneration", () => {
         expect(conversation.lastRespondedById).toBeNull();
 
         expect(activations).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "consumes a continuation whose tasks precede the last assistant message without generating",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { generationRequestedAt } = yield* seedContinuationConversation({
+          chatId: SETTLED_CHAT_ID,
+          streamId: SETTLED_STREAM_ID,
+          taskId: SETTLED_TASK_ID,
+          taskEventAfterReply: false,
+        });
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: SETTLED_CHAT_ID,
+            continuationTaskIds: [SETTLED_TASK_ID],
+            continuationRequestedAt: generationRequestedAt,
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: SETTLED_STREAM_ID,
+            unlockId: SETTLED_UNLOCK_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+
+        const task = yield* db.memberAgentConversationTask.findUniqueOrThrow({
+          where: { id: SETTLED_TASK_ID },
+        });
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: SETTLED_CHAT_ID },
+        });
+
+        expect(task.continuationState).toBe("Consumed");
+        expect(conversation.generationRequestedAt).toBeNull();
+        expect(conversation.generationRequestedById).toBeNull();
+        expect(conversation.ongoingStreamId).toBeNull();
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "generates when a task event is newer than the last assistant message",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedContinuationConversation({
+          chatId: PENDING_CHAT_ID,
+          streamId: PENDING_STREAM_ID,
+          taskId: PENDING_TASK_ID,
+          taskEventAfterReply: true,
+        });
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: PENDING_CHAT_ID,
+            continuationTaskIds: [PENDING_TASK_ID],
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: PENDING_STREAM_ID,
+            unlockId: PENDING_UNLOCK_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+
+        const task = yield* db.memberAgentConversationTask.findUniqueOrThrow({
+          where: { id: PENDING_TASK_ID },
+        });
+
+        expect(task.continuationState).toBe("Pending");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

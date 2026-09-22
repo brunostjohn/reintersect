@@ -187,6 +187,7 @@
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@reintersect/agent-memory": "workspace:*",
     "@reintersect/decisions": "workspace:*",
+    "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "ioredis": "catalog:",
     "smol-toml": "catalog:"

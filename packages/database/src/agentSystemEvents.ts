@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { AgentTaskCompletedPayload } from "./agentTasks";
 
 export const EXECUTE_SYSTEM_EVENT_KIND = "execute";
 
@@ -35,4 +36,5 @@ export interface AgentExecuteSystemEventPayload {
 export type AgentSystemEventPayload =
   | AgentExecuteSystemEventPayload
   | AgentCompactionSystemEventPayload
+  | AgentTaskCompletedPayload
   | AgentSystemSummaryPayload;

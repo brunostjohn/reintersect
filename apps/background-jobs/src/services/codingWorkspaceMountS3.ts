@@ -1,15 +1,6 @@
-import type {
-  VercelSandboxCommand,
-  VercelSandboxCommandResult,
-  VercelSandboxInstance,
-} from "@reintersect/effect/services";
+import type { VercelSandboxCommand, VercelSandboxInstance } from "@reintersect/effect/services";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
-import { shellQuote } from "./codingWorkspaceHelpers";
-import { withSystemPackageLock } from "./codingWorkspaceProvisioning";
 
-const MOUNT_S3_PACKAGE_URL =
-  "https://s3.amazonaws.com/mountpoint-s3-release/latest/x86_64/mount-s3.deb";
-const MOUNT_S3_PACKAGE_PATH = "/tmp/mount-s3.deb";
 const MOUNT_TIMEOUT_MS = 120_000;
 const MOUNT_READY_INTERVAL = Duration.millis(500);
 
@@ -17,18 +8,6 @@ export class CodingWorkspaceMountS3Error extends Schema.TaggedError<CodingWorksp
   "CodingWorkspaceMountS3Error",
   { output: Schema.String },
 ) {}
-
-const commandResult = <E extends { readonly message: string }>(
-  effect: Effect.Effect<VercelSandboxCommandResult, E>,
-) =>
-  effect.pipe(
-    Effect.mapError((error) => new CodingWorkspaceMountS3Error({ output: error.message })),
-    Effect.flatMap((result) =>
-      result.exitCode === 0
-        ? Effect.succeed(result)
-        : Effect.fail(new CodingWorkspaceMountS3Error({ output: result.stderr })),
-    ),
-  );
 
 const commandLogs = (command: VercelSandboxCommand) =>
   command.getLogs.pipe(
@@ -83,38 +62,6 @@ interface MountS3Options {
 }
 
 export const mountS3 = Effect.fn("codingWorkspace.mountS3")(function* (options: MountS3Options) {
-  const installed = yield* options.sandbox
-    .executeCommand({ command: "command -v mount-s3 >/dev/null 2>&1" })
-    .pipe(Effect.mapError((error) => new CodingWorkspaceMountS3Error({ output: error.message })));
-
-  if (installed.exitCode !== 0) {
-    yield* commandResult(
-      options.sandbox.runCommand({
-        args: [
-          "-ec",
-          withSystemPackageLock(
-            [
-              "if command -v mount-s3 >/dev/null 2>&1; then exit 0; fi",
-              `curl --fail --location --output ${shellQuote(MOUNT_S3_PACKAGE_PATH)} ${shellQuote(MOUNT_S3_PACKAGE_URL)}`,
-              "apt-get update",
-              `env DEBIAN_FRONTEND=noninteractive apt-get install -y -- ${shellQuote(MOUNT_S3_PACKAGE_PATH)}`,
-            ].join("\n"),
-          ),
-        ],
-        command: "sh",
-        timeoutMs: MOUNT_TIMEOUT_MS,
-      }),
-    );
-  }
-
-  yield* commandResult(
-    options.sandbox.runCommand({
-      args: ["-p", options.mountPath],
-      command: "mkdir",
-      sudo: true,
-    }),
-  );
-
   const mounted = yield* options.sandbox
     .runCommand({ args: ["-q", "--", options.mountPath], command: "mountpoint" })
     .pipe(Effect.mapError((error) => new CodingWorkspaceMountS3Error({ output: error.message })));

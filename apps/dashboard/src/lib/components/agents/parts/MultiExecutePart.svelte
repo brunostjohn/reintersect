@@ -15,7 +15,7 @@
   import WebSearchSources from "./WebSearchSources.svelte";
   import { getWebSearchCalls } from "./webSearchSources";
 
-  const { part, isLast, shimmer }: ChainPartProps<"tool-COMPOSIO_MULTI_EXECUTE_TOOL"> = $props();
+  const { part, isLast, shimmer }: ChainPartProps<"tool-ExecuteConnectorTools"> = $props();
 
   const toolSlugs = $derived(getMultiExecuteToolSlugs(part));
   const toolProviders = useToolProviders(() => toolSlugs);

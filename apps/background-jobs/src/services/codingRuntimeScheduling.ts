@@ -1,7 +1,19 @@
 import type { PrismaService } from "@reintersect/database";
 import type { Duration, Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
-import { Context } from "effect";
+import { Context, Schema } from "effect";
+
+export const CodingRepositorySetupPayload = Schema.Struct({
+  conversationId: Schema.String,
+  repositoryId: Schema.String,
+  taskId: Schema.String,
+  bypassCache: Schema.Boolean,
+  memberId: Schema.String,
+  orgId: Schema.String,
+  userId: Schema.String,
+});
+
+export type CodingRepositorySetupPayload = Schema.Schema.Type<typeof CodingRepositorySetupPayload>;
 
 export interface CodingRuntimeSchedulingService {
   readonly deferSandboxStop: (options: {
@@ -26,10 +38,12 @@ export interface CodingRuntimeSchedulingService {
   readonly resumeCommandWatches: (
     conversationId: string,
   ) => Effect.Effect<void, unknown, PrismaService>;
-  readonly scheduleContinuation: (commandId: string) => Effect.Effect<void, unknown, PrismaService>;
-  readonly schedulePendingContinuations: (
+  readonly scheduleContinuations: (
     conversationId: string,
   ) => Effect.Effect<void, unknown, PrismaService>;
+  readonly scheduleRepositorySetup: (
+    options: CodingRepositorySetupPayload,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 
 export class CodingRuntimeScheduling extends Context.Tag(
