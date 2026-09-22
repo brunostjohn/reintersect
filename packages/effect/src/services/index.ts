@@ -11,6 +11,7 @@ export * from "./drizzle";
 export * from "./expo";
 export * from "./foreignTurnAnalytics";
 export * from "./generationTrace";
+export * from "./githubReferences";
 export * from "./integrations";
 export * from "./linearIssues";
 export * from "./log";
