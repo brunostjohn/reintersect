@@ -595,6 +595,11 @@ whenever a new family fails to appear.
 
 ### Vercel AI SDK bridge
 
+`src/ai/validateUIMessages` keeps conversation history strict: every message needs at least one
+part, including assistant messages that newer AI SDK versions accept as empty placeholders.
+Rejecting those rows preserves `agent_history_event_skipped` analytics. `ValidUIMessage` uses
+the same validation when decoding and encoding request and generation-job payloads.
+
 `src/ai/vercelSdk` adapts Effect schemas and streams to the Vercel AI SDK. `toAiSchema` generates
 the JSON schema on our side: the AI SDK only understands the Standard JSON Schema extension of
 Standard Schema (`~standard.jsonSchema`), which effect's `Schema.standardSchemaV1` does not
@@ -635,18 +640,40 @@ derives from the body and provider options, and retries. The adapter is a custom
 attempt per invocation.
 
 These conventions are **unofficial and reverse-engineered**. They are not documented Anthropic API
-requirements, and they are version-specific: the pinned profile is Claude Code `2.1.258` with
-entrypoint `sdk-cli`, recovered in
+requirements. The pinned profile is Claude Code `2.1.280` with entrypoint `sdk-cli`, audited on
+2026-09-22 against the native `darwin-arm64` binary and its
+[release manifest](https://downloads.claude.ai/claude-code-releases/2.1.280/manifest.json).
+The binary's SHA-256 is `387a5c5dcdbb815085edf0baf79591f9d8894efe922bceaf3d75b1b08055229d`,
+and its embedded source commit is `80abbfe7d7232280011ff01a21ae3338f4c6e372`.
+
+The earlier `2.1.258` baseline comes from
 [`paoloanzn/pi-black`](https://github.com/paoloanzn/pi-black/blob/9a8b98b56551739739c9910bf6e4430f30741523/src/claude-code-protocol.ts)
-at commit `9a8b98b56551739739c9910bf6e4430f30741523` (release `v0.84.1-cc2.1.258.1`). The version
-string, entrypoint, user agent, both system prompts, the fingerprint salt, and the checksum seed are
-**one profile**, held together in `constants.ts`. They are deliberately not configurable: a request
-carrying one version's user agent and another's billing header is a shape no real client emits.
+at commit `9a8b98b56551739739c9910bf6e4430f30741523` (release `v0.84.1-cc2.1.258.1`); that reference
+has no Opus 5.5 update. The native audit verified the new version, fingerprint selection, billing
+placeholder, and request identity. The checksum algorithm retains the tested earlier baseline;
+the native audit did not independently recover its complete implementation. The version string,
+entrypoint, user agent, system prefix, fingerprint salt, and checksum seed form **one profile** in
+`constants.ts` and are deliberately not configurable.
+
+Opus 5.5 support uses `@ai-sdk/anthropic` `4.0.60`, `ai` `7.0.107`, `@ai-sdk/provider` `4.0.17`,
+and `@ai-sdk/provider-utils` `5.0.45` from the named `ai` catalog. The core and shared type upgrades
+are required because the new Anthropic provider permits readonly JSON values that the previous
+core's model types reject. Core `7.0.107` also shares the provider utilities' nominal schema types
+with the Anthropic provider. Svelte `5.0.107`, harness `1.0.117`, the Claude/Codex harness adapters
+`1.0.121`/`1.0.119`, and `@ai-sdk/otel` `1.0.107` align the corresponding exported types.
+`@ai-sdk/openai` `4.0.71` aligns the Codex adapter's JSON provider-option types with that graph.
+The Effect harness wrappers accept the SDK's `ToolApprovalResponse` entries directly for
+continuations and retain text-only session output with no additional callbacks or stop conditions.
+
+Version-specific patch registrations preserve timing and streamed message-id behavior in both
+installed cores: `patches/ai.patch` applies to `ai@7.0.16`, retained by older harness integrations,
+while `patches/ai@7.0.107.patch` applies to the upgraded core. Do not register either patch against
+every `ai` version; their generated-code contexts differ.
 
 Only `POST https://api.anthropic.com/v1/messages` is rewritten, and the origin is checked before any
 credential is attached, so an OAuth token can never be handed to a proxy or a caller-chosen host.
 The body transform prepends two system blocks ahead of the application's own blocks: a billing
-header `cc_version=2.1.258.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
+header `cc_version=2.1.280.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
 SDK sentence. The application blocks' order and cache control survive untouched.
 
 Prompt caching is opt-in on Anthropic, so the agent loop sets the breakpoints itself: `runAgent`
@@ -662,8 +689,10 @@ A context compaction reuses the same adapter instance, instructions object, tool
 effort so its request differs from the loop's only by the appended compaction message; changing
 `tool_choice`, thinking, or effort would invalidate the messages cache, so the compaction request
 disables tools by prompt guard rather than by `tool_choice`.
-The fingerprint is a SHA-256 over characters 4, 7, and 20 of the first user message's concatenated
-text; `metadata.user_id` is emitted only when the stored device id and account uuid both validate.
+The fingerprint uses characters at indices 4, 7, and 20 of the first user message's string content
+or its first text block. Later text blocks do not contribute. Missing characters become `0`; the
+salt, selected characters, and version feed SHA-256, whose first three hex digits form the suffix.
+`metadata.user_id` is emitted only when the stored device id and account uuid both validate.
 
 Ordering inside that transform is load-bearing. The `cch` checksum is an XXH64 (seed
 `0x4d659218e32a3268`) over the **final serialized body** with the top-level `model` blanked and
@@ -677,6 +706,20 @@ Before cloaking, `applyThinkingDisplay` sets `thinking.display` to `summarized` 
 `omitted` on current models, which streams thinking blocks with empty text. The rule hangs off the
 SDK's own adaptive-versus-budget decision, so budget-thinking models such as Haiku 4.5 are never
 handed a field they reject, and an explicit `display` from a caller wins.
+
+`claudeCodeProviderOptions` preserves native `max` effort by supplying
+`anthropic: { effort: "max", thinking: { type: "adaptive" } }`. Generic SDK reasoning omits `max`
+because its type does not include that level; other supported efforts use the SDK's normal
+reasoning conversion. Validation checks the model's advertised capabilities without folding
+`max` into `xhigh`. The helper is shared by agent generation, live and detached compaction,
+execute declarations, and subscription generation. Subscription generation also retains
+`structuredOutputMode: "outputFormat"`; the SDK owns model restrictions, forced tool-choice
+handling, and stable structured-output serialization.
+
+The model list remains dynamic: the OAuth `/v1/models` response supplies model ids, limits,
+modalities, and supported effort levels. Its per-credential cache lasts one hour, so newly
+available models can take up to an hour to appear. Existing `low` effort defaults remain unchanged;
+there is no local Opus 5.5 allowlist or model-specific limit override.
 
 Headers start from the provider's own `Headers` and only the OAuth-owned fields are overwritten, so
 `anthropic-version`, tracing headers, and every SDK-derived beta survive; the two baseline betas

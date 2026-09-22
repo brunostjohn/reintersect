@@ -1,5 +1,5 @@
+import type { ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "#schema/modelDetails";
-import { ModelProvider } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { ModelNotAvailableError, ReasoningEffortUnsupportedError } from "#errors/index";
 import {
@@ -21,9 +21,6 @@ export interface ValidateModelSelectionOptions {
  * Both the chat request path and the generation worker must agree on whether a member may use a
  * model at the effort they asked for. They validate separately, because the worker runs long after
  * the request and credentials can be revoked in between, but they share this one definition.
- *
- * Returns the effort to hand the adapter: Claude Code tops out at `xhigh`, so `max` folds into it
- * there, while Codex exposes `max` as a level of its own above `xhigh`.
  */
 export const validateModelSelection = Effect.fn(
   "UserModelCredentialsProvider.validateModelSelection",
@@ -71,10 +68,8 @@ export const validateModelSelection = Effect.fn(
     });
   }
 
-  const capsAtXhigh = modelProvider === ModelProvider.AnthropicClaudeCode;
-
   return {
-    reasoningEffortToUse: capsAtXhigh && reasoningEffort === "max" ? "xhigh" : reasoningEffort,
+    reasoningEffortToUse: reasoningEffort,
     contextWindow: selected.contextWindow,
     cheapModel: Option.getOrElse(resolveCheapModel(modelProvider, models), () => selected),
     model: selected,

@@ -120,7 +120,7 @@ describe("validateModelSelection", () => {
     }).pipe(Effect.provide(ProviderStub)),
   );
 
-  it.effect("folds max into xhigh for Claude Code", () =>
+  it.effect("preserves the max effort advertised by Claude Code", () =>
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
@@ -129,7 +129,7 @@ describe("validateModelSelection", () => {
         reasoningEffort: "max",
       });
 
-      expect(reasoningEffortToUse).toBe("xhigh");
+      expect(reasoningEffortToUse).toBe("max");
     }).pipe(Effect.provide(ProviderStub)),
   );
 

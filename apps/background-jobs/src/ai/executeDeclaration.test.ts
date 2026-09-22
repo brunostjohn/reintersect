@@ -4,7 +4,7 @@ import type { AgentStreamEnd } from "#ai/agentStream";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
-import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
+import { claudeCodeProviderOptions, effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import {
   AiObservabilityTestLayer,
   PosthogTest,
@@ -155,6 +155,40 @@ describe("runDeclarationSegment", () => {
 
       expect(startChunk(writes)).toMatchObject({ messageId: REPLY_MESSAGE_ID });
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("forwards native max effort to the outcome declaration", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime<PrismaService>();
+      const meta = yield* makeMessageTiming([], 0);
+      const tools = yield* effectToolkitToAiSdkToolset({
+        toolkit: ExecuteToolkit,
+        runtime: Runtime.defaultRuntime,
+        transformToolEffect: identity,
+      }).pipe(Effect.provide(ExecuteToolkitLive));
+
+      const calls: LanguageModelV4CallOptions[] = [];
+      const result = yield* runDeclarationSegment({
+        writer: collectingWriter([]),
+        model: scriptedModel({ calls, parts: declarationParts("TaskComplete") }),
+        instructions: undefined,
+        messages: [{ role: "user", content: "Sort my inbox" }],
+        tools,
+        replyMessageId: REPLY_MESSAGE_ID,
+        meta,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        promptRef: PROMPT_REF,
+        providerOptions: claudeCodeProviderOptions("max"),
+        runtime,
+      });
+
+      expect(result).toBe("declared");
+      expect(calls[0]?.reasoning).toBeUndefined();
+      expect(calls[0]?.providerOptions).toStrictEqual({
+        anthropic: { effort: "max", thinking: { type: "adaptive" } },
+      });
+      expect(calls[0]?.toolChoice).toStrictEqual({ type: "required" });
+    }).pipe(provideTestAiTrace(), Effect.provide(layer)),
   );
 
   it.effect("reports undeclared and writes no error card when the model hangs", () =>

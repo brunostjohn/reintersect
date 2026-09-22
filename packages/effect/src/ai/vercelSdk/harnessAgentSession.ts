@@ -2,10 +2,9 @@ import type { HarnessV1BuiltinToolFiltering } from "@ai-sdk/harness";
 import type {
   HarnessAgentSession as BaseHarnessAgentSession,
   HarnessAgentPrompt,
-  HarnessAgentToolApprovalContinuation,
   HarnessAgentToolSpec,
 } from "@ai-sdk/harness/agent";
-import type { Context } from "@ai-sdk/provider-utils";
+import type { Context, ToolApprovalResponse } from "@ai-sdk/provider-utils";
 import type { TelemetryOptions, ToolSet } from "ai";
 import { Effect, Option } from "effect";
 import { checkForAIErrorAndReturnTheRightCause } from "#ai/vercelSdk/errorCleanup";
@@ -138,9 +137,15 @@ export class HarnessAgentSession {
 
       const { result, done } = yield* Effect.try({
         try: () =>
-          session.promptTurn<TOOLS, RUNTIME_CONTEXT>({
+          session.promptTurn<TOOLS, RUNTIME_CONTEXT, never>({
             ...options,
             abortSignal: controller.signal,
+            model: undefined,
+            skills: [],
+            responseFormat: undefined,
+            output: undefined,
+            callbacks: {},
+            stopConditions: [],
           }),
         catch: (e) =>
           checkForAIErrorAndReturnTheRightCause(
@@ -181,7 +186,7 @@ export class HarnessAgentSession {
     builtinToolFiltering: HarnessV1BuiltinToolFiltering | undefined;
     runtimeContext: RUNTIME_CONTEXT;
     telemetry: TelemetryOptions | undefined;
-    toolApprovalContinuations?: readonly HarnessAgentToolApprovalContinuation[] | undefined;
+    toolApprovalContinuations?: readonly ToolApprovalResponse[] | undefined;
   }) {
     const session = this.#session;
 
@@ -190,9 +195,15 @@ export class HarnessAgentSession {
 
       const { result, done } = yield* Effect.try({
         try: () =>
-          session.continueTurn<TOOLS, RUNTIME_CONTEXT>({
+          session.continueTurn<TOOLS, RUNTIME_CONTEXT, never>({
             ...options,
             abortSignal: controller.signal,
+            model: undefined,
+            skills: [],
+            responseFormat: undefined,
+            output: undefined,
+            callbacks: {},
+            stopConditions: [],
           }),
         catch: (e) =>
           checkForAIErrorAndReturnTheRightCause(

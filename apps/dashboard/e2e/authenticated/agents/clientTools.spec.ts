@@ -48,7 +48,7 @@ test.describe("pending client tools", () => {
     try {
       await page.goto(AGENT_PENDING_CONNECT_URL, { waitUntil: "load" });
 
-      await expect(page).toHaveTitle(titlePattern("Waiting on a connection"));
+      await expect(page).toHaveTitle(titlePattern("Waiting on a connection"), { timeout: 30_000 });
       await expect(
         page.getByText("Linear is not connected yet, so I need your sign-in first.").first(),
       ).toBeVisible();

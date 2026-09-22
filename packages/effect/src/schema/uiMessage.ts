@@ -1,7 +1,7 @@
+import type { UIMessage } from "ai";
 import type { ValidUIMessageOptions } from "#types/index";
-import { type UIMessage, validateUIMessages } from "ai";
 import { Effect, ParseResult, Schema } from "effect";
-import { GenericError } from "#errors/index";
+import { validateUIMessages } from "#ai/validateUIMessages";
 
 /**
  * Validates a list of UI messages.
@@ -20,15 +20,11 @@ export const ValidUIMessage = <UI_MESSAGE extends UIMessage>({
     {
       decode: (item) => (input, parseOptions, ast) =>
         Effect.gen(function* () {
-          const [validatedInput] = yield* Effect.tryPromise({
-            try: () =>
-              validateUIMessages<UI_MESSAGE>({
-                messages: [input],
-                metadataSchema,
-                dataSchemas,
-                tools,
-              }),
-            catch: (_error) => new GenericError({ message: "Invalid UI message" }),
+          const [validatedInput] = yield* validateUIMessages<UI_MESSAGE>({
+            messages: [input],
+            metadataSchema,
+            dataSchemas,
+            tools,
           }).pipe(Effect.orElseSucceed(() => [null]));
 
           if (validatedInput === null) {
@@ -39,15 +35,11 @@ export const ValidUIMessage = <UI_MESSAGE extends UIMessage>({
         }).pipe(Effect.flatten),
       encode: (item) => (input, parseOptions, ast) =>
         Effect.gen(function* () {
-          const [validatedInput] = yield* Effect.tryPromise({
-            try: () =>
-              validateUIMessages<UI_MESSAGE>({
-                messages: [input],
-                metadataSchema,
-                dataSchemas,
-                tools,
-              }),
-            catch: (_error) => new GenericError({ message: "Invalid UI message" }),
+          const [validatedInput] = yield* validateUIMessages<UI_MESSAGE>({
+            messages: [input],
+            metadataSchema,
+            dataSchemas,
+            tools,
           }).pipe(Effect.orElseSucceed(() => [null]));
 
           if (validatedInput === null) {

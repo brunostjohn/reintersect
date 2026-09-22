@@ -1,4 +1,4 @@
-import type { Context } from "@ai-sdk/provider-utils";
+import type { Context, ToolApprovalResponse } from "@ai-sdk/provider-utils";
 import type { AgentCallParameters, AgentStreamParameters, ToolSet } from "ai";
 import type { HarnessAgentCallExtensions } from "#ai/vercelSdk/types";
 import {
@@ -7,7 +7,6 @@ import {
   type HarnessAgentContinueTurnState,
   type HarnessAgentResumeSessionState,
   type HarnessAgentSettings,
-  type HarnessAgentToolApprovalContinuation,
   type HarnessAllTools,
 } from "@ai-sdk/harness/agent";
 import { Effect, Option } from "effect";
@@ -151,7 +150,7 @@ export class HarnessAgent<
 
   continueGenerate(options: {
     session: HarnessAgentSession;
-    toolApprovalContinuations?: readonly HarnessAgentToolApprovalContinuation[];
+    toolApprovalContinuations?: readonly ToolApprovalResponse[];
   }) {
     const harnessAgent = this.#harnessAgent;
 
@@ -177,7 +176,7 @@ export class HarnessAgent<
 
   continueStream(options: {
     session: HarnessAgentSession;
-    toolApprovalContinuations?: readonly HarnessAgentToolApprovalContinuation[];
+    toolApprovalContinuations?: readonly ToolApprovalResponse[];
   }) {
     const harnessAgent = this.#harnessAgent;
 

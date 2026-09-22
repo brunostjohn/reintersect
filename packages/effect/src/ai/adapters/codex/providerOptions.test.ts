@@ -61,7 +61,7 @@ interface ResponsesInputItem {
   readonly role?: string;
   readonly id?: string;
   readonly encrypted_content?: string;
-  readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>;
+  readonly content?: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>;
 }
 
 interface CapturedBody {
@@ -100,10 +100,7 @@ const captureRequest = async (providerOptions: ProviderOptions) => {
 };
 
 const assistantTexts = (input: ReadonlyArray<ResponsesInputItem>) =>
-  input
-    .filter((item) => item.role === "assistant")
-    .flatMap((item) => item.content ?? [])
-    .map((part) => part.text);
+  input.filter((item) => item.role === "assistant").map((item) => item.content);
 
 const reasoningItems = (input: ReadonlyArray<ResponsesInputItem>) =>
   input.filter((item) => item.type === "reasoning");

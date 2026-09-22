@@ -13,6 +13,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
+  claudeCodeProviderOptions,
   codexProviderOptions,
   createClaudeCode,
   createCodex,
@@ -517,7 +518,13 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
         };
   const reasoning = reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse;
-  const providerOptions = codexProviderOptions(chatId);
+  const providerOptions = {
+    ...codexProviderOptions(chatId),
+    ...(modelProvider === ModelProvider.AnthropicClaudeCode
+      ? claudeCodeProviderOptions(reasoningEffortToUse)
+      : {}),
+  };
+
   const liveCompactionRequest: LiveCompactionRequest = {
     modelProvider,
     model: adapter(modelId),

@@ -273,7 +273,7 @@ describe("makePostHogTelemetry", () => {
     }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 
-  it.effect("records a failing model stream as an error generation when the consumer fails", () =>
+  it.effect("records a failed model stream once with its original provider error", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
 
@@ -287,7 +287,7 @@ describe("makePostHogTelemetry", () => {
       expect(generations).toHaveLength(1);
       expect(generations[0]?.properties).toMatchObject({
         $ai_is_error: true,
-        $ai_error: { tag: "AIStreamTextErrorCause", status: 500 },
+        $ai_error: { tag: "AI_APICallError", status: 500 },
         $ai_http_status: 500,
         $ai_prompt_name: "reintersect-agent",
         $ai_input: [
@@ -297,6 +297,7 @@ describe("makePostHogTelemetry", () => {
       });
       expect(generations[0]?.properties).not.toHaveProperty("$ai_output_choices");
       expect(generations[0]?.properties).not.toHaveProperty("cancelled");
+      expect(yield* posthog.getCapturedEvents).toHaveLength(0);
     }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 

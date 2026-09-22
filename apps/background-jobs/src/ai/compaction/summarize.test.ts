@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
+import { claudeCodeProviderOptions } from "@reintersect/effect/ai";
 import { PosthogService } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer, UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { jsonSchema, simulateReadableStream, tool } from "ai";
@@ -242,6 +243,34 @@ describe("summarizeCompaction on the live request", () => {
     }),
   );
 
+  it.effect("preserves the live Claude request's native max effort during compaction", () =>
+    Effect.gen(function* () {
+      mocks.state.reply = "<summary>\nThe summary.\n</summary>";
+
+      yield* summarize(
+        {
+          live: {
+            ...liveRequest(ModelProvider.AnthropicClaudeCode),
+            reasoning: undefined,
+            providerOptions: {
+              openai: { promptCacheKey: "chat-1" },
+              ...claudeCodeProviderOptions("max"),
+            },
+          },
+        },
+        conversation,
+      );
+      const call = lastCall();
+
+      expect(call?.reasoning).toBeUndefined();
+      expect(call?.providerOptions).toStrictEqual({
+        openai: { promptCacheKey: "chat-1" },
+        anthropic: { effort: "max", thinking: { type: "adaptive" } },
+      });
+      expect(call?.toolChoice).toStrictEqual({ type: "auto" });
+    }),
+  );
+
   it.effect("carries one trailing Anthropic breakpoint on the appended request", () =>
     Effect.gen(function* () {
       mocks.state.reply = "<summary>\nThe summary.\n</summary>";
@@ -294,6 +323,40 @@ describe("summarizeCompaction on the detached request", () => {
       expect(lastPromptText()).toBe(compactionRequestMessage(COMPILED_PROMPT));
       expect(call?.reasoning).toBe("low");
       expect(call?.maxOutputTokens).toBeUndefined();
+      expect(call?.providerOptions).toStrictEqual({});
+    }),
+  );
+
+  it.effect("forwards native max effort to detached Claude compaction", () =>
+    Effect.gen(function* () {
+      mocks.state.reply = "<summary>\nThe recap.\n</summary>";
+
+      yield* summarize({ detached: { ...detachedRequest, reasoningEffort: "max" } }, conversation);
+      const call = lastCall();
+
+      expect(call?.reasoning).toBeUndefined();
+      expect(call?.providerOptions).toStrictEqual({
+        anthropic: { effort: "max", thinking: { type: "adaptive" } },
+      });
+    }),
+  );
+
+  it.effect("keeps Anthropic effort settings out of detached Codex compaction", () =>
+    Effect.gen(function* () {
+      mocks.state.reply = "<summary>\nThe recap.\n</summary>";
+
+      yield* summarize(
+        {
+          detached: {
+            ...detachedRequest,
+            modelProvider: ModelProvider.OpenAICodex,
+            reasoningEffort: "max",
+          },
+        },
+        conversation,
+      );
+
+      expect(lastCall()?.providerOptions).toBeUndefined();
     }),
   );
 

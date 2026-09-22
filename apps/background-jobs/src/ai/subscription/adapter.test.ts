@@ -41,10 +41,10 @@ const TIMEOUT = Duration.minutes(2);
 
 const CLAUDE_MODEL: ModelDetails = {
   provider: "AnthropicClaudeCode",
-  id: "claude-opus-5",
-  displayName: "Claude Opus 5",
-  contextWindow: 500_000,
-  maxOutputTokens: 64_000,
+  id: "claude-opus-5-5",
+  displayName: "Claude Opus 5.5",
+  contextWindow: 1_000_000,
+  maxOutputTokens: 128_000,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
 };
 
@@ -77,12 +77,32 @@ describe("subscriptionAdapter", () => {
       expect(captured.claudeCode?.timeouts).toStrictEqual({ messages: TIMEOUT });
       expect(settings.providerOptions.anthropic).toStrictEqual({
         structuredOutputMode: "outputFormat",
-        anthropicBeta: ["structured-outputs-2025-11-13"],
       });
       expect(settings.maxOutputTokens).toBe(CLAUDE_MODEL.maxOutputTokens);
       expect(settings.instructions).toBe(INSTRUCTIONS);
       expect(settings.reasoning).toBe("low");
       expect(settings.model).toBe(`anthropic:${CLAUDE_MODEL.id}`);
+    }).pipe(Effect.provide(RuntimeStub)),
+  );
+
+  it.effect("preserves native max effort alongside Claude structured output", () =>
+    Effect.gen(function* () {
+      const settings = yield* subscriptionAdapter({
+        instructions: INSTRUCTIONS,
+        model: CLAUDE_MODEL,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        reasoningEffort: "max",
+        timeout: TIMEOUT,
+        userId: "usr_1",
+      });
+
+      expect(settings.reasoning).toBeUndefined();
+      expect(settings.providerOptions.anthropic).toStrictEqual({
+        structuredOutputMode: "outputFormat",
+        effort: "max",
+        thinking: { type: "adaptive" },
+      });
+      expect(settings.maxOutputTokens).toBe(CLAUDE_MODEL.maxOutputTokens);
     }).pipe(Effect.provide(RuntimeStub)),
   );
 
@@ -106,7 +126,7 @@ describe("subscriptionAdapter", () => {
       });
       expect(settings.instructions).toBeUndefined();
       expect(settings.reasoning).toBeUndefined();
-      expect(settings.providerOptions.openai).toStrictEqual({ strictJsonSchema: false });
+      expect(settings.providerOptions).toStrictEqual({ openai: { strictJsonSchema: false } });
       expect(settings.maxOutputTokens).toBe(CODEX_MODEL.maxOutputTokens);
       expect(settings.model).toBe(`codex:${CODEX_MODEL.id}`);
     }).pipe(Effect.provide(RuntimeStub)),

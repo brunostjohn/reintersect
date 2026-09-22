@@ -1,6 +1,6 @@
 import type { UIMessage, UIMessageChunk } from "ai";
-import { readUIMessageStream } from "ai";
-import { describe, expect, it } from "vitest";
+import { readUIMessageStream, validateUIMessages } from "ai";
+import { describe, expect, it, vi } from "vitest";
 
 const chunkStream = (chunks: ReadonlyArray<UIMessageChunk>) =>
   new ReadableStream<UIMessageChunk>({
@@ -14,6 +14,38 @@ const textOf = (message: UIMessage | undefined) =>
   (message?.parts ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 
 describe("patched multi-message UI stream folding", () => {
+  it("preserves reasoning and step timestamps through message validation", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+
+    try {
+      const chunks: ReadonlyArray<UIMessageChunk> = [
+        { type: "start", messageId: "message-timing" },
+        { type: "start-step" },
+        { type: "reasoning-start", id: "reasoning-1" },
+        { type: "reasoning-delta", id: "reasoning-1", delta: "Thinking" },
+        { type: "reasoning-end", id: "reasoning-1" },
+        { type: "finish-step" },
+        { type: "finish" },
+      ];
+      const messages = await Array.fromAsync(readUIMessageStream({ stream: chunkStream(chunks) }));
+      const message = messages.at(-1);
+
+      expect(message?.parts).toEqual([
+        { type: "step-start", startedAt: 1_700_000_000_000 },
+        expect.objectContaining({
+          type: "reasoning",
+          text: "Thinking",
+          state: "done",
+          startedAt: 1_700_000_000_000,
+          finishedAt: 1_700_000_000_000,
+        }),
+      ]);
+      expect(await validateUIMessages({ messages: [message] })).toEqual([message]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("resets the folded message when a second start carries a new id", async () => {
     const chunks: ReadonlyArray<UIMessageChunk> = [
       { type: "start", messageId: "message-a" },

@@ -3,6 +3,7 @@ export * from "./constants";
 export * from "./create";
 export * from "./fetch";
 export * from "./headers";
+export * from "./providerOptions";
 export * from "./sessionId";
 export * from "./thinkingDisplay";
 export * from "./types";

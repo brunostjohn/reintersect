@@ -15,7 +15,14 @@ interface ResolveClientToolCallOptions<Name extends ClientToolName> {
 
 type AgentUIMessagePart = AgentUIMessage["parts"][number];
 
-const isPendingCall = (part: AgentUIMessagePart, toolCallId: string, toolName: ClientToolName) =>
+const isPendingCall = (
+  part: AgentUIMessagePart,
+  toolCallId: string,
+  toolName: ClientToolName,
+): part is Extract<
+  AgentUIMessagePart,
+  { type: `tool-${ClientToolName}`; state: "input-available" }
+> =>
   part.type === `tool-${toolName}` &&
   "toolCallId" in part &&
   part.toolCallId === toolCallId &&

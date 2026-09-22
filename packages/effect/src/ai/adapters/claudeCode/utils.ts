@@ -45,7 +45,8 @@ export const firstUserPromptText = (messages: unknown) => {
         ? Option.some(block.text)
         : Option.none(),
     ),
-    Array.join(""),
+    Array.head,
+    Option.getOrElse(() => ""),
   );
 };
 

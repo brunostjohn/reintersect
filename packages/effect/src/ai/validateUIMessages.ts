@@ -1,4 +1,5 @@
 import type { InferUIMessageData, InferUIMessageTools } from "#types/ai";
+import { TypeValidationError } from "@ai-sdk/provider";
 import {
   type FlexibleSchema,
   type Tool,
@@ -29,7 +30,26 @@ export const validateUIMessages = <UI_MESSAGE extends UIMessage>({
   };
 }) =>
   Effect.tryPromise({
-    try: () => validateUIMessagesAi<UI_MESSAGE>({ messages, metadataSchema, dataSchemas, tools }),
+    try: async () => {
+      const validated = await validateUIMessagesAi<UI_MESSAGE>({
+        messages,
+        metadataSchema,
+        dataSchemas,
+        tools,
+      });
+      const emptyIndex = validated.findIndex(({ parts }) => parts.length === 0);
+
+      if (emptyIndex !== -1) {
+        throw new TypeValidationError({
+          value: [],
+          cause: [
+            { message: "Message must contain at least one part", path: [emptyIndex, "parts"] },
+          ],
+        });
+      }
+
+      return validated;
+    },
     catch: (error) =>
       new AiGenerationError({
         cause: new AIValidationErrorCause({

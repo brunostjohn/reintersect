@@ -4,11 +4,11 @@ import { CCH_SEED } from "#ai/adapters/claudeCode/constants";
 
 const encoder = new TextEncoder();
 
-const GOLDEN_BODY = `{"model":"claude-opus-5","messages":[{"role":"user","content":"A"}],"max_tokens":64000,"stream":true,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.224.000; cc_entrypoint=sdk-cli; cch=00000;"}]}`;
-const GOLDEN_NORMALIZED = `{"model":"","messages":[{"role":"user","content":"A"}],"stream":true,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.224.000; cc_entrypoint=sdk-cli; cch=00000;"}]}`;
+const GOLDEN_BODY = `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"A"}],"max_tokens":128000,"stream":true,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.280.d7b; cc_entrypoint=sdk-cli; cch=00000;"}]}`;
+const GOLDEN_NORMALIZED = `{"model":"","messages":[{"role":"user","content":"A"}],"stream":true,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.280.d7b; cc_entrypoint=sdk-cli; cch=00000;"}]}`;
 
 const billingText = (cch: string) =>
-  `x-anthropic-billing-header: cc_version=2.1.224.000; cc_entrypoint=sdk-cli; ${cch};`;
+  `x-anthropic-billing-header: cc_version=2.1.280.d7b; cc_entrypoint=sdk-cli; ${cch};`;
 
 const bodyWith = (system: ReadonlyArray<unknown>, overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -34,8 +34,8 @@ describe("patchClaudeCodeCch", () => {
       .toString(16)
       .padStart(5, "0");
 
-    expect(checksum).toBe("7ba34");
-    expect(patchClaudeCodeCch(GOLDEN_BODY)).toContain("cch=7ba34");
+    expect(checksum).toBe("bafbe");
+    expect(patchClaudeCodeCch(GOLDEN_BODY)).toContain("cch=bafbe");
   });
 
   it("normalizes only the top-level model and max_tokens", () => {

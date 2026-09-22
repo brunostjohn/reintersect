@@ -1,7 +1,12 @@
 import type { ModelMessage } from "ai";
 import type { DetachedCompactionRequest, SummarizeCompactionSource } from "./types";
 import { ModelProvider } from "@reintersect/database";
-import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
+import {
+  claudeCodeProviderOptions,
+  createClaudeCode,
+  createCodex,
+  streamText,
+} from "@reintersect/effect/ai";
 import { PosthogService, UserModelCredentials } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, pipe, Schema } from "effect";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
@@ -128,6 +133,10 @@ export const summarizeCompaction = Effect.fn("ai.compaction.summarize")(function
         request,
       ],
       reasoning: detached.reasoningEffort === "max" ? undefined : detached.reasoningEffort,
+      providerOptions:
+        detached.modelProvider === ModelProvider.AnthropicClaudeCode
+          ? claudeCodeProviderOptions(detached.reasoningEffort)
+          : undefined,
       telemetry,
     });
 

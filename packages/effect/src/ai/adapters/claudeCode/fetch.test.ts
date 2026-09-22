@@ -15,6 +15,7 @@ import {
   CLAUDE_CODE_USER_AGENT,
 } from "#ai/adapters/claudeCode/constants";
 import { createClaudeCodeFetch } from "#ai/adapters/claudeCode/fetch";
+import { claudeCodeProviderOptions } from "#ai/adapters/claudeCode/providerOptions";
 
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const SESSION_ID = "11111111-2222-4333-8444-555555555555";
@@ -163,7 +164,7 @@ describe("createClaudeCodeFetch", () => {
     const sent = await sentBody(seen[0]);
 
     expect(sent.system[0].text).toMatch(
-      /^x-anthropic-billing-header: cc_version=2\.1\.258\.01c; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
+      /^x-anthropic-billing-header: cc_version=2\.1\.280\.022; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
     );
     expect(sent.system[0].text).not.toContain("cch=00000");
     expect(sent.system[1].text).toBe(
@@ -392,5 +393,149 @@ describe("createClaudeCodeFetch", () => {
 
     expect(unpatched).not.toBe(sent);
     expect(patchClaudeCodeCch(unpatched)).toBe(sent);
+  });
+
+  it.each(["low", "medium", "high", "xhigh", "max"] as const)(
+    "sends Opus 5.5 at %s effort with adaptive thinking and its full output limit",
+    async (effort) => {
+      const { claudeFetch, seen } = harness();
+
+      await generateText({
+        model: claudeCodeAnthropic(claudeFetch)("claude-opus-5-5"),
+        prompt: "Reply with exactly: PROBE_OK",
+        maxRetries: 0,
+        reasoning: effort === "max" ? undefined : effort,
+        providerOptions: claudeCodeProviderOptions(effort),
+      });
+
+      const sent = await sentBody(seen[0]);
+
+      expect(sent.model).toBe("claude-opus-5-5");
+      expect(sent.max_tokens).toBe(128_000);
+      expect(sent.thinking).toEqual({ type: "adaptive", display: "summarized" });
+      expect(sent.output_config.effort).toBe(effort);
+    },
+  );
+
+  it("lets the SDK minimize Opus 5.5 thinking without disabling it", async () => {
+    const { claudeFetch, seen } = harness();
+
+    await generateText({
+      model: claudeCodeAnthropic(claudeFetch)("claude-opus-5-5"),
+      prompt: "Reply with exactly: PROBE_OK",
+      maxRetries: 0,
+      reasoning: "none",
+    });
+
+    const sent = await sentBody(seen[0]);
+
+    expect(sent.thinking?.type).not.toBe("disabled");
+    expect(sent.thinking?.budget_tokens).toBeUndefined();
+    expect(sent.output_config.effort).toBe("low");
+    expect(claudeCodeProviderOptions()).toEqual({});
+  });
+
+  it("uses native structured output and supported tool choice for Opus 5.5", async () => {
+    const { claudeFetch, seen } = harness();
+    const schema = {
+      type: "object" as const,
+      properties: { complete: { type: "boolean" as const } },
+      required: ["complete"],
+      additionalProperties: false,
+    };
+
+    await claudeCodeAnthropic(claudeFetch)("claude-opus-5-5").doGenerate({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Declare the outcome." }] }],
+      tools: [{ type: "function", name: "TaskComplete", inputSchema: schema }],
+      toolChoice: { type: "required" },
+      responseFormat: { type: "json", schema },
+      reasoning: "low",
+      providerOptions: { anthropic: { structuredOutputMode: "outputFormat" } },
+    });
+
+    const sent = await sentBody(seen[0]);
+
+    expect(sent.tool_choice).toEqual({ type: "auto" });
+    expect(sent.output_config.format).toEqual({ type: "json_schema", schema });
+    expect(seen[0].headers.get("anthropic-beta")).toContain("structured-outputs-2025-11-13");
+  });
+
+  it("passes Opus 5.5 reasoning and tool-call streams through the SDK", async () => {
+    const events = [
+      {
+        type: "message_start",
+        message: {
+          id: "msg_test",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 3, output_tokens: 0 },
+        },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "Check." },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "signature_delta", signature: "sig" },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "call_test", name: "TaskComplete", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: '{"complete":true}' },
+      },
+      { type: "content_block_stop", index: 1 },
+      { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 7 } },
+      { type: "message_stop" },
+    ];
+    const sse = events
+      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      .join("");
+    const { claudeFetch, seen } = harness({
+      respond: async () => new Response(sse, { headers: { "content-type": "text/event-stream" } }),
+    });
+
+    const { stream } = await claudeCodeAnthropic(claudeFetch)("claude-opus-5-5").doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Declare the outcome." }] }],
+      reasoning: "low",
+    });
+    const chunks = await Array.fromAsync(stream);
+
+    expect(chunks).toContainEqual(
+      expect.objectContaining({ type: "reasoning-delta", delta: "Check." }),
+    );
+    expect(chunks).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "call_test",
+        toolName: "TaskComplete",
+        input: '{"complete":true}',
+      }),
+    );
+    expect(chunks).toContainEqual(
+      expect.objectContaining({
+        type: "finish",
+        finishReason: { unified: "tool-calls", raw: "tool_use" },
+        usage: expect.objectContaining({
+          inputTokens: expect.objectContaining({ total: 3 }),
+          outputTokens: expect.objectContaining({ total: 7 }),
+        }),
+      }),
+    );
+    expect(chunks.some((chunk) => chunk.type === "error")).toBe(false);
+    expect((await sentBody(seen[0])).stream).toBe(true);
   });
 });
