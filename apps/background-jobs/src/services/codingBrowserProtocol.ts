@@ -185,7 +185,8 @@ export const BROWSER_FAILURE_BY_CODE: Record<BrowserErrorCode, BrowserFailureSha
   SCRIPT_FAILED: {
     code: "SCRIPT_FAILED",
     message: "The Playwright script failed.",
-    suggestedRecovery: "Fix the script from the error in context, or use a Browser* tool instead.",
+    suggestedRecovery:
+      "Fix the script from the error in context, or use a Browser* tool instead. Scripts run in Node, not in the page: document and window only exist inside page.evaluate.",
   },
   PROXY_UNAVAILABLE: {
     code: "BROWSER_UNAVAILABLE",

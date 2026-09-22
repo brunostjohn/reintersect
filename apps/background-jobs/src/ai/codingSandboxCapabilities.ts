@@ -34,8 +34,10 @@ call starts a fresh session. When no Browser tool expresses an operation, and on
 \`EvalPlaywrightScript\` runs an inline async function against the live session with
 \`{ page, context, browser, playwright, cdp, CDP, remoteDebuggingPort }\` in scope (\`cdp()\` opens a
 CDPSession for the current page, \`CDP\` is chrome-remote-interface), and \`RunPlaywrightScript\`
-runs a file whose default export is that function. Route handlers and listeners end with the script,
-and a script that hangs costs the browser session. For standalone automation outside that session,
+runs a file whose default export is that function. Scripts run in Node inside the browser daemon,
+not in the page, so \`document\` and \`window\` are only reachable through \`page.evaluate\`. Route
+handlers and listeners end with the script, and a script that hangs costs the browser session. For
+standalone automation outside that session,
 write a \`RunCode\` script that imports Playwright from \`${SANDBOX_IMAGE_MANIFEST.playwright.packagePath}\` and uses the shared
 browsers at \`${SANDBOX_IMAGE_MANIFEST.playwright.browsersPath}\`; do not install another Chromium for a repository that
 pins a different Playwright unless its own tests need it.`;

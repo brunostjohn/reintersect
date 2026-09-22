@@ -17,7 +17,7 @@ export const EvalPlaywrightScriptParameters = {
     Schema.maxLength(60_000),
     Schema.annotations({
       description:
-        "Async arrow function source, such as async ({ page }) => page.title(). Its JSON-serializable return value comes back as value.",
+        "Async arrow function source, such as async ({ page }) => page.title(). It runs in Node, so read DOM values through page.evaluate. Its JSON-serializable return value comes back as value.",
     }),
   ),
   timeoutSeconds: TimeoutSeconds,
