@@ -234,15 +234,6 @@ jobs:
         run: corepack enable
       - name: Install release helper runtime 📦
         run: pnpm --filter reintersect install --frozen-lockfile
-      - name: Publish the image reference to Infisical 🔐
-        env:
-          IMAGE_REF: ${{ needs.resolve.outputs.image_ref }}
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
-        run: |
-          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
-          pnpm infisical secrets set "CODING_SANDBOX_IMAGE=$IMAGE_REF" --env=${{ needs.resolve.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent
       - name: Publish the image reference to Railway 🚄
         env:
           ENVIRONMENT_ID: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
@@ -258,3 +249,13 @@ jobs:
           RAILWAY_PROJECT_TOKEN: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
           SERVICE_ID: ${{ needs.resolve.outputs.stage == 'production' && secrets.RAILWAY_WORKER_PROD_SERVICE_ID || secrets.RAILWAY_WORKER_DEV_SERVICE_ID }}
         run: node .github/scripts/railway-deploy.mjs
+      - name: Publish the image reference to Infisical 🔐
+        continue-on-error: true
+        env:
+          IMAGE_REF: ${{ needs.resolve.outputs.image_ref }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          pnpm infisical secrets set "CODING_SANDBOX_IMAGE=$IMAGE_REF" --env=${{ needs.resolve.outputs.infisical_env }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent

@@ -305,7 +305,7 @@ toggle.
 | `resolve` | picks the stage (dispatch input, else `main` means production), computes the hash and tag, reads the VCR coordinates from Infisical, logs in, and reports whether the tag already exists |
 | `build` | builds the image with `--load`, runs `verify.sh --json --no-network`, diffs the result against `sandbox/manifest.json`, and pushes the tags on non-PR events |
 | `smoke` | starts a real sandbox on the published image and runs `.github/scripts/sandbox-smoke.mjs` |
-| `release` | writes `CODING_SANDBOX_IMAGE` to Infisical, sets the shared Railway variable of the same name in the target environment, and redeploys the worker |
+| `release` | sets the shared Railway `CODING_SANDBOX_IMAGE` in the target environment, redeploys the worker, then mirrors the same tag into Infisical without failing the job |
 
 `build` is skipped when the tag already exists, unless the run is a pull request or `force` is
 set. The manifest diff fails with `run pnpm sandbox:verify and commit sandbox/manifest.json`.
@@ -317,8 +317,11 @@ deploy cannot overlap.
 There is no Infisical to Railway sync. A deployed Railway service reads only Railway variables, so
 `release` writes the new tag itself: `railway-deploy.mjs` with `RAILWAY_ACTION=set-shared-variable`
 upserts the shared `CODING_SANDBOX_IMAGE` in the target Railway environment, and the redeploy step
-then restarts the worker onto it. Infisical keeps the same key as the source of truth the smoke job
-and local development read.
+then restarts the worker onto it. The Infisical write runs last with `continue-on-error`, so a
+missing edit permission on the CI machine identity shows as a warning on that step instead of
+leaving the worker on the old image; Infisical keeps the same key for local development, and the
+smoke job reads the tag from the `resolve` outputs. Grant the identity edit access on secrets in
+`staging` and `prod` for the mirror to succeed.
 
 ## The smoke run
 
