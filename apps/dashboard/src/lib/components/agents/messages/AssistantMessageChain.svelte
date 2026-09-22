@@ -6,6 +6,7 @@
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { Collapsible, Shimmer } from "@reintersect/ui";
   import { untrack } from "svelte";
+  import BrowserGroupActivity from "$lib/components/agents/parts/BrowserGroupActivity.svelte";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
   import CodingToolActivity from "$lib/components/agents/parts/CodingToolActivity.svelte";
@@ -165,6 +166,8 @@
                 <FileChangeGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else if item.kind === "exploration"}
                 <ExplorationGroupActivity parts={item.parts} {isLast} {shimmer} />
+              {:else if item.kind === "browser"}
+                <BrowserGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else if item.kind === "commands"}
                 <CommandGroupActivity parts={item.parts} {isLast} {shimmer} {conversationId} />
               {:else if item.kind === "reasoning"}

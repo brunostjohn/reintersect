@@ -31,6 +31,7 @@ interface ContinuationTaskOptions {
 
 interface ContinuationFixtureOptions {
   readonly paused?: boolean;
+  readonly queuePaused?: boolean;
   readonly locked?: boolean;
   readonly conversationDeletedAt?: Date | null;
   readonly tasks?: ReadonlyArray<ContinuationTaskOptions>;
@@ -53,6 +54,7 @@ const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
   const conversationUpdates: Array<Record<string, unknown>> = [];
   const tasks = (options.tasks ?? [{ id: "task-1" }]).map(continuationTask);
   const claimed = new Set<string>();
+  const mutexCalls: Array<string> = [];
   const layer = CodingRuntimeSchedulerLive.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -88,6 +90,7 @@ const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
                 modelId: "gpt-5",
                 reasoningEffort: "high",
                 deletedAt: options.conversationDeletedAt ?? null,
+                queuePausedAt: options.queuePaused ? new Date(0) : null,
               }),
             update: (request: Record<string, unknown>) =>
               Effect.sync(() => {
@@ -99,25 +102,29 @@ const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
         } as unknown as PrismaService),
         Layer.succeed(RedisClientService, {
           get: () => Effect.succeed(options.paused ? "maintenance" : null),
-          synchronizedMutex: () => ({
-            unsafeLock:
-              options.locked === true
-                ? Effect.fail(
-                    new MutexLockAlreadyHeldError({
-                      id: "conversation-1",
-                      message: "held",
-                    }),
-                  )
-                : Effect.void,
-            passLock: () => Effect.void,
-            unlock: Effect.void,
-          }),
+          synchronizedMutex: (id: string) => {
+            mutexCalls.push(id);
+
+            return {
+              unsafeLock:
+                options.locked === true
+                  ? Effect.fail(
+                      new MutexLockAlreadyHeldError({
+                        id: "conversation-1",
+                        message: "held",
+                      }),
+                    )
+                  : Effect.void,
+              passLock: () => Effect.void,
+              unlock: Effect.void,
+            };
+          },
         } as unknown as RedisClientService),
       ),
     ),
   );
 
-  return { conversationUpdates, updates, layer };
+  return { conversationUpdates, mutexCalls, updates, layer };
 };
 
 describe("CodingRuntimeScheduler", () => {
@@ -313,6 +320,22 @@ describe("CodingRuntimeScheduler", () => {
       yield* scheduler.scheduleContinuations("conversation-1");
 
       expect(fixture.updates).toHaveLength(0);
+      expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("does nothing while the queue is paused", () => {
+    const fixture = continuationFixture({ queuePaused: true });
+
+    return Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleContinuations("conversation-1");
+
+      expect(fixture.updates).toHaveLength(0);
+      expect(fixture.conversationUpdates).toHaveLength(0);
+      expect(fixture.mutexCalls).toHaveLength(0);
       expect(yield* jobs.getScheduledJobs).toHaveLength(0);
     }).pipe(Effect.provide(fixture.layer));
   });

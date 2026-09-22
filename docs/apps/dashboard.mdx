@@ -556,6 +556,26 @@ every errored query, it renders a plain link with no badge, so the card never as
 cannot see. The conversation id comes from `getPreviewConversationContext()`, and
 `isAllowedAgentLink` still gates the href.
 
+## Browser steps
+
+The coding agent drives a sandbox browser through the `Browser*` tools and the two Playwright script
+tools. Their labels live in `parts/codingBrowserLabels.ts` and their input and output readers,
+icons, failure reasons, and failure actions in `parts/codingBrowserActivity.ts`; both spread into
+the `Record<CodingToolName, …>` maps in `codingLabels.ts`, so a new tool name fails the typecheck
+until it has a label. Subjects come from the tool input (`element`, `key`, `text`, and `url` shown
+as host plus path) and are cut to 48 characters.
+
+`groupCodingChainParts` collapses two or more consecutive settled browser steps into a `browser`
+item, which `BrowserGroupActivity.svelte` renders as "Used the browser · N steps" with the step
+rows inside. A running step, a failed or declined step, and `BrowserScreenshot` always stand alone:
+the screenshot row is the one that carries files, and its tile renders from the published
+attachment exactly as `PublishFiles` output does.
+
+`CaptureScreenshot` is retired but persisted in saved conversations. `codingActivity.ts` treats
+`CodingToolName` as the active names plus `RETIRED_CODING_TOOL_NAMES`, so those parts still resolve
+and keep their "Captured N screenshots" label and upload icon through the `RETIRED_*` records.
+Remove the retired entries once no retained conversation contains a `tool-CaptureScreenshot` part.
+
 ## Agent working lines
 
 `src/lib/components/agents/workingLines.ts` holds the pick (the hash, `DEFAULT_WORKING_LINE`,

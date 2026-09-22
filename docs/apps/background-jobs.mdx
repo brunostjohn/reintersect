@@ -463,10 +463,73 @@ and `CheckTasks` answers immediately for a single decision. Both return
 `startedAt`, and `finishedAt`. `CommandResult` now carries `taskId` and `warnings`: a command that
 needs a toolchain still being provisioned runs anyway and comes back with a warning naming the
 running setup task, which is the signal to await it rather than to trust the output.
-`CaptureScreenshot` drives the image's headless Chromium with `previewId` plus `path` over loopback
-or an arbitrary `url`, optional `steps`, `viewport`, `colorScheme`, `fullPage`, `deviceScaleFactor`,
-and `storageStatePath`. It publishes each capture as an attachment, and returns their ids alongside
-`consoleErrors` and `finalUrl`. `StartPreview` takes a `ports` array instead of one port.
+`StartPreview` takes a `ports` array instead of one port.
+
+#### Browser tools
+
+Twenty-five tools drive one stateful headless Chromium per sandbox session, shaped after the
+Playwright MCP server and named in `BROWSER_TOOL_NAMES`: `BrowserNavigate`, `BrowserOpenPreview`,
+`BrowserNavigateBack`, `BrowserSnapshot`, `BrowserFind`, `BrowserClick`, `BrowserType`,
+`BrowserFillForm`, `BrowserPressKey`, `BrowserHover`, `BrowserSelectOption`, `BrowserDrag`,
+`BrowserWaitFor`, `BrowserScreenshot`, `BrowserConsoleMessages`, `BrowserNetworkRequests`,
+`BrowserNetworkRequest`, `BrowserResize`, `BrowserEmulateMedia`, `BrowserHandleDialog`,
+`BrowserEvaluate`, `BrowserTabs`, `BrowserClose`, `EvalPlaywrightScript`, and
+`RunPlaywrightScript`. They replace the one-shot `CaptureScreenshot`, which stays in
+`RETIRED_CODING_TOOL_NAMES` so the dashboard can still render persisted calls. Schemas live in
+`browserSchemas.ts`, `browserInputSchemas.ts`, `browserInspectSchemas.ts`, and
+`browserScriptSchemas.ts`; handlers in `browserHandlers.ts` (the generic `browserActionLive`),
+`browserPreviewHandlers.ts`, `browserScreenshotHandler.ts`, and `browserScriptHandlers.ts`. Every
+tool has one required target and no either-or optionals, and optional strings carry no regex
+pattern, because OpenAI strict mode makes the model fill every key and blank optionals are dropped
+before decoding.
+
+Transport is `services/codingBrowserSession.ts` over the constants in
+`services/codingBrowserProtocol.ts`. Each call runs
+`node <image.runtime.browserClient> <socket> <base64 { id, op, params }>` with a per-op timeout
+(navigate and openPreview 90 s, actions 30 s, waitFor 45 s, evaluate 30 s, reads 15 s, scripts
+their `timeoutSeconds` plus 15 s). The client prints one JSON line, or a `resultFile` path under the
+daemon state directory when the payload exceeds 32 KB. `browserOp` runs the op first; client exit 3
+means the daemon is not running, so `ensureBrowserDaemon` starts
+`node <image.runtime.browserDaemon> /reintersect/sandbox/.reintersect/browser` with
+`ownership: "background"`, pings it on a jittered 250 ms schedule bounded to 20 retries, and the op
+runs once more. A timed-out op pings the daemon; a ping that also times out means a wedged event
+loop, so the worker kills the pid from `daemon.pid`, removes the socket, and restarts it. The daemon
+exits after five idle minutes. No state lives in the worker.
+
+Daemon error codes map to `CodingActionableError`: `STALE_REF`, `DIALOG_OPEN`, `NO_DIALOG`,
+`NO_TAB`, `TAB_NOT_FOUND`, `INVALID_PARAMS`, `TIMEOUT`, and `NAVIGATION` become `BROWSER_FAILED`
+with a recovery naming the next tool (`ERR_CONNECTION_REFUSED` points at the app command output);
+`SCRIPT_FAILED` keeps its own code with the script error in `context`; `PROXY_UNAVAILABLE`,
+`INTERNAL`, a failed start, and a client crash become `BROWSER_UNAVAILABLE`. Stderr and daemon
+context pass through `redactSecrets`.
+
+`BrowserOpenPreview` resolves the preview row by `{ id, sandboxId }` (`PREVIEW_NOT_FOUND`
+otherwise). The default `origin: "loopback"` opens `<protocol>://127.0.0.1:<port><path>`;
+`origin: "public"` opens `https://<hostname><path>` and hands the daemon a `route` so its local
+TLS proxy answers for that hostname and pipes SSE and WebSockets to the app. Without
+`PREVIEW_PROXY_ROOT` the public origin fails with `BROWSER_FAILED` and a loopback recovery.
+`BrowserScreenshot` captures `browser-<cuid>.png` (or `.jpg`) under the daemon state directory,
+publishes it through `publishSandboxFiles`, and returns the same `files` shape `CaptureScreenshot`
+did, so the dashboard's published-file rendering is unchanged. Its `toModelOutput`
+(`browserScreenshotModelOutput`) reads the daemon's copy downscaled to 1568 px through
+`ai/sandboxFileModelOutput.ts`, the helper `ReadFile` also uses, so the model sees the image as a
+native file part when its input modalities include images.
+
+`EvalPlaywrightScript` (inline source) and `RunPlaywrightScript` (a sandbox file resolved through
+`workspace.filePath`, default export) are the escape hatch. Both run an async function inside the
+daemon against the live session with `{ page, context, browser, playwright, cdp, CDP,
+remoteDebuggingPort }` and return `{ value, logs, durationMs }` with the usual page result. Their
+descriptions and the prompt call them a last resort.
+
+Compatibility window: `runtime.browserDaemon`, `runtime.browserClient`, and `cdp` are optional in
+`codingSandboxImage.ts` because a new worker can meet sandboxes from the previous image while the
+image release rolls out. Without them every browser tool fails with `BROWSER_UNAVAILABLE` and a
+RunCode fallback; other tools keep working. Make the keys required once the dev and prod image
+releases have completed.
+
+The browser tools add no product events. They are intermediate steps of a coding turn and appear
+as `$ai_span` tool spans; `BrowserScreenshot` keeps emitting `agent_files_published` through
+`publishSandboxFiles`.
 
 There is no tool for waiting on one command. `RunCommand` owns the wait: `waitMilliseconds` runs
 from 250 to 600000 and defaults to 60000, the stream ends as soon as the command exits, and a
@@ -781,7 +844,9 @@ entrypoints the dashboard imports at runtime:
   `## Rich responses` component index, and the `describeComponents` lookup behind
   `GetComponentDetails`; Svelte-free by rule so both the worker and the dashboard import it.
 - `@reintersect/background-jobs/ai/codingToolNames`: the coding tool-name tuple the dashboard
-  renders, asserted against the toolkit so a new tool cannot be silently hidden.
+  renders, asserted against the toolkit so a new tool cannot be silently hidden, plus
+  `BROWSER_TOOL_NAMES` for grouping browser steps and `RETIRED_CODING_TOOL_NAMES` for tool parts
+  that only persisted messages still carry.
 
 ## Deployment
 

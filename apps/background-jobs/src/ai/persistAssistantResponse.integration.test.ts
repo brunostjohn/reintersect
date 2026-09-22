@@ -108,37 +108,40 @@ describe("assistant response persistence transaction", () => {
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
-  it.effect("rolls back the reply, event, and lifecycle if the final counter update fails", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
+  it.effect(
+    "keeps the reply, rolls back event and lifecycle if the final counter update fails",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
 
-      yield* createConversation;
+        yield* createConversation;
 
-      const failedDb = {
-        ...db,
-        $executeRaw: () => Effect.dieMessage("simulated counter update failure"),
-      };
-      const result = yield* persistAssistantResponse(options).pipe(
-        Effect.provideService(PrismaService, failedDb),
-        Effect.exit,
-      );
+        const failedDb = {
+          ...db,
+          $executeRaw: () => Effect.dieMessage("simulated counter update failure"),
+        };
+        const result = yield* persistAssistantResponse(options).pipe(
+          Effect.provideService(PrismaService, failedDb),
+          Effect.exit,
+        );
 
-      expect(Exit.isFailure(result)).toBe(true);
-      expect(
-        yield* db.memberAgentConversationAssistantMessage.count({
-          where: { conversationId: CHAT_ID },
-        }),
-      ).toBe(0);
-      expect(
-        yield* db.memberAgentConversationEvent.count({ where: { conversationId: CHAT_ID } }),
-      ).toBe(0);
+        expect(Exit.isFailure(result)).toBe(true);
 
-      const chat = yield* db.memberAgentConversation.findUniqueOrThrow({
-        where: { id: CHAT_ID },
-      });
+        const message = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+          where: { id: responseMessage.id },
+        });
 
-      expect(chat.ongoingStreamId).toBe(STREAM_ID);
-      expect(chat.lastRespondedById).toBeNull();
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+        expect(message.message).toMatchObject({ parts: responseMessage.parts });
+        expect(
+          yield* db.memberAgentConversationEvent.count({ where: { conversationId: CHAT_ID } }),
+        ).toBe(0);
+
+        const chat = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: CHAT_ID },
+        });
+
+        expect(chat.ongoingStreamId).toBe(STREAM_ID);
+        expect(chat.lastRespondedById).toBeNull();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

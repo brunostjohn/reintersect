@@ -32,7 +32,9 @@ export const CodingErrorCode = Schema.Literal(
   "INTERNAL_FAILURE",
   "PREVIEW_NOT_FOUND",
   "PREVIEW_UNAVAILABLE",
-  "SCREENSHOT_FAILED",
+  "BROWSER_FAILED",
+  "BROWSER_UNAVAILABLE",
+  "SCRIPT_FAILED",
   "SEARCH_FAILED",
 );
 export type CodingErrorCode = Schema.Schema.Type<typeof CodingErrorCode>;

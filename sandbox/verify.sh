@@ -7,8 +7,7 @@ STATE_DIR="$WORKSPACE_DIR/.reintersect"
 ATTACHMENT_DIR="$WORKSPACE_DIR/.reintersect-attachments"
 ATTACHMENT_MOUNT_DIR=/mnt/reintersect-attachments
 RUNTIME_DIR=/opt/reintersect/runtime
-SCREENSHOT_OUTPUT_DIR=/tmp/reintersect-verify-screenshot
-SCREENSHOT_SPEC=/tmp/reintersect-verify-screenshot-spec.json
+BROWSER_CHECK_SCRIPT=/tmp/reintersect-verify-browser.mjs
 PILLOW_SCREENSHOT=/tmp/reintersect-verify-pillow.png
 
 json_mode=0
@@ -111,7 +110,14 @@ attachment_config_baked() {
 runtime_scripts_parse() {
   node --check "$RUNTIME_DIR/command-runner.mjs" &&
     node --check "$RUNTIME_DIR/command-input.mjs" &&
-    node --check "$RUNTIME_DIR/screenshot-runner.mjs" &&
+    node --check "$RUNTIME_DIR/browser-protocol.mjs" &&
+    node --check "$RUNTIME_DIR/browser-client.mjs" &&
+    node --check "$RUNTIME_DIR/browser-daemon.mjs" &&
+    node --check "$RUNTIME_DIR/browser-session.mjs" &&
+    node --check "$RUNTIME_DIR/browser-ops.mjs" &&
+    node --check "$RUNTIME_DIR/browser-inspect.mjs" &&
+    node --check "$RUNTIME_DIR/browser-proxy.mjs" &&
+    node --check "$RUNTIME_DIR/browser-scripts.mjs" &&
     bash -n "$RUNTIME_DIR/list-files.sh" &&
     bash -n "$RUNTIME_DIR/search-files.sh" &&
     bash -n "$RUNTIME_DIR/similar-paths.sh" &&
@@ -123,31 +129,180 @@ preview_caddyfile_validates() {
     --config "$RUNTIME_DIR/preview.Caddyfile" --adapter caddyfile
 }
 
-screenshot_runner_captures() {
-  rm -rf "$SCREENSHOT_OUTPUT_DIR"
-  mkdir -p "$SCREENSHOT_OUTPUT_DIR"
-  jq -n \
-    --arg target 'data:text/html,<h1>ok</h1>' \
-    --arg outputDir "$SCREENSHOT_OUTPUT_DIR" \
-    --arg packagePath "$(jq -r '.playwright.packagePath' "$MANIFEST_PATH")" \
-    --argjson launchArgs "$(jq -c '.playwright.launchArgs' "$MANIFEST_PATH")" \
-    '{
-      target: $target,
-      viewport: { width: 1280, height: 800 },
-      colorScheme: "light",
-      fullPage: false,
-      deviceScaleFactor: 1,
-      timeoutMs: 30000,
-      outputDir: $outputDir,
-      launchArgs: $launchArgs,
-      packagePath: $packagePath,
-      steps: [{ screenshot: { name: "final", path: ($outputDir + "/01-final.png") } }]
-    }' >"$SCREENSHOT_SPEC"
-  node "$RUNTIME_DIR/screenshot-runner.mjs" "$SCREENSHOT_SPEC" || return 1
-  captured="$SCREENSHOT_OUTPUT_DIR/result.json"
-  [ "$(jq -r '.files | length' "$captured")" = "1" ] || return 1
-  [ "$(jq -r '.error // "none"' "$captured")" = "none" ] || return 1
-  is_png "$(jq -r '.files[0].path' "$captured")"
+write_browser_check() {
+  cat >"$BROWSER_CHECK_SCRIPT" <<'NODE'
+import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+
+const [mode, runtimeDir, manifestPath] = process.argv.slice(2);
+const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const stateDir = mkdtempSync("/tmp/rbv-");
+const socketPath = `${stateDir}/daemon.sock`;
+const root = "verify.reintersect.test";
+const host = `3000-verify.${root}`;
+const daemon = spawn("node", [`${runtimeDir}/browser-daemon.mjs`, stateDir], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    REINTERSECT_BROWSER_PACKAGE_PATH: manifest.playwright.packagePath,
+    REINTERSECT_CDP_PACKAGE_PATH: manifest.cdp.packagePath,
+    REINTERSECT_BROWSER_LAUNCH_ARGS: JSON.stringify(manifest.playwright.launchArgs),
+    REINTERSECT_BROWSER_IDLE_MS: "5000",
+    REINTERSECT_PREVIEW_PROXY_ROOT: mode === "proxy" ? root : "",
+  },
+});
+const exited = new Promise((resolve) => daemon.on("exit", resolve));
+
+const fail = (message) => {
+  console.error(`browser check: ${message}`);
+  daemon.kill("SIGKILL");
+  process.exit(1);
+};
+
+const op = async (id, name, params = {}) => {
+  const request = Buffer.from(JSON.stringify({ id, op: name, params })).toString("base64");
+
+  try {
+    const { stdout } = await promisify(execFile)("node", [
+      `${runtimeDir}/browser-client.mjs`,
+      socketPath,
+      request,
+    ]);
+    const response = JSON.parse(stdout);
+
+    return response.resultFile === undefined
+      ? response.result
+      : JSON.parse(readFileSync(response.resultFile, "utf8")).result;
+  } catch (error) {
+    return fail(`${name}: ${error.stdout || error.message}`);
+  }
+};
+
+const awaitExit = async () => {
+  await Promise.race([exited, delay(30_000).then(() => fail("daemon did not exit"))]);
+  if (existsSync(socketPath)) fail("socket left behind");
+  rmSync(stateDir, { recursive: true, force: true });
+};
+
+for (const _attempt of Array.from({ length: 240 })) {
+  if (existsSync(socketPath)) break;
+  await delay(250);
+}
+
+if ((await op("ping", "ping")).ok !== true) fail("ping");
+
+if (mode === "basic") {
+  const page = await op("navigate", "navigate", {
+    url: `data:text/html,<title>verify</title><button onclick="document.title='clicked'">go</button>`,
+  });
+  const ref = page.snapshot.match(/button "go" \[ref=(e\d+)\]/)?.[1];
+
+  if (!page.snapshot.includes("[ref=") || ref === undefined) fail("snapshot has no refs");
+  await op("click", "click", { ref, element: "go button" });
+
+  const shot = await op("screenshot", "screenshot", { fileName: "verify.png" });
+
+  if (readFileSync(shot.path).subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail("not a png");
+
+  const script = await op("script", "evalScript", {
+    script: `async ({ page, cdp, CDP }) => {
+      const session = await cdp();
+      const { result } = await session.send("Runtime.evaluate", { expression: "6 * 7" });
+      return { title: await page.title(), value: result.value, cdp: typeof CDP };
+    }`,
+    timeoutMs: 15_000,
+  });
+
+  if (script.value !== JSON.stringify({ title: "clicked", value: 42, cdp: "function" })) {
+    fail(`script returned ${script.value}`);
+  }
+  await op("close", "close");
+  await awaitExit();
+  process.exit(0);
+}
+
+const accept = (key) =>
+  createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+const upstream = createServer((request, response) => {
+  if (request.url !== "/events") {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(`<title>${request.headers["x-forwarded-proto"]} ${request.headers.host}</title>`);
+    return;
+  }
+
+  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  for (const frame of [1, 2, 3]) {
+    setTimeout(() => response.write(`data: tick ${frame}\n\n`), frame * 400);
+  }
+  setTimeout(() => response.end(), 2_000);
+});
+
+upstream.on("upgrade", (request, socket) => {
+  socket.write(
+    `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(request.headers["sec-websocket-key"])}\r\n\r\n`,
+  );
+  socket.on("data", (frame) => {
+    const mask = frame.subarray(2, 6);
+    const payload = Buffer.from(frame.subarray(6, 6 + (frame[1] & 0x7f)).map((byte, index) => byte ^ mask[index % 4]));
+    const reply = Buffer.from(`echo:${payload}`);
+
+    socket.write(Buffer.concat([Buffer.from([0x81, reply.length]), reply]));
+  });
+});
+await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+
+const opened = await op("preview", "openPreview", {
+  url: `https://${host}/`,
+  route: { host, port: upstream.address().port, protocol: "http" },
+});
+
+if (opened.title !== `https ${host}`) fail(`preview title ${opened.title}`);
+
+const events = JSON.parse(
+  (await op("events", "evaluate", {
+    function: `() => new Promise((resolve) => {
+      const started = performance.now();
+      const frames = [];
+      const source = new EventSource("/events");
+      source.onmessage = () => {
+        frames.push(Math.round(performance.now() - started));
+        if (frames.length === 3) { source.close(); resolve(frames); }
+      };
+      setTimeout(() => resolve(frames), 5000);
+    })`,
+  })).value,
+);
+
+if (events.length !== 3 || events[0] > 1_500 || events[2] - events[0] < 400) {
+  fail(`events arrived at ${events}`);
+}
+
+const echo = (await op("socket", "evaluate", {
+  function: `() => new Promise((resolve) => {
+    const socket = new WebSocket("wss://${host}/ws");
+    socket.onopen = () => socket.send("ping");
+    socket.onmessage = (event) => { resolve(event.data); socket.close(); };
+    socket.onerror = () => resolve("error");
+    setTimeout(() => resolve("timeout"), 5000);
+  })`,
+})).value;
+
+if (echo !== JSON.stringify("echo:ping")) fail(`websocket returned ${echo}`);
+daemon.kill("SIGTERM");
+await awaitExit();
+upstream.closeAllConnections();
+upstream.close();
+process.exit(0);
+NODE
+}
+
+browser_daemon_roundtrip() {
+  write_browser_check
+  node "$BROWSER_CHECK_SCRIPT" "$1" "$RUNTIME_DIR" "$MANIFEST_PATH"
 }
 
 banner_is_login_shell_only() {
@@ -258,7 +413,8 @@ check fonts-pillow-truetype pillow_renders_truetype_text
 check banner banner_is_login_shell_only
 check runtime-scripts runtime_scripts_parse
 check runtime-caddyfile preview_caddyfile_validates
-check runtime-screenshot screenshot_runner_captures
+check runtime-browser browser_daemon_roundtrip basic
+check runtime-browser-proxy browser_daemon_roundtrip proxy
 
 check boot-reports boot_reports_status
 immutable_result=0

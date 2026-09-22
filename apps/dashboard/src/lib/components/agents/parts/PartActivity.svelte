@@ -5,6 +5,7 @@
   import BookDashedIcon from "@lucide/svelte/icons/book-dashed";
   import BookOpenIcon from "@lucide/svelte/icons/book-open";
   import BrainIcon from "@lucide/svelte/icons/brain";
+  import CameraIcon from "@lucide/svelte/icons/camera";
   import CircleIcon from "@lucide/svelte/icons/circle";
   import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import CircleHelpIcon from "@lucide/svelte/icons/circle-help";
@@ -14,8 +15,10 @@
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import GitPullRequestIcon from "@lucide/svelte/icons/git-pull-request";
   import GithubIcon from "@lucide/svelte/icons/github";
+  import GlobeIcon from "@lucide/svelte/icons/globe";
   import HammerIcon from "@lucide/svelte/icons/hammer";
   import ListTodoIcon from "@lucide/svelte/icons/list-todo";
+  import MousePointerClickIcon from "@lucide/svelte/icons/mouse-pointer-click";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import PencilRulerIcon from "@lucide/svelte/icons/pencil-ruler";
   import PlugZapIcon from "@lucide/svelte/icons/plug-zap";
@@ -47,6 +50,8 @@
     <BrainIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "bookOpen"}
     <BookOpenIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "camera"}
+    <CameraIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "check"}
     <CheckCircleIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "connection"}
@@ -63,12 +68,16 @@
     <GithubIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "git"}
     <GitCommitIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "globe"}
+    <GlobeIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "listTodo"}
     <ListTodoIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "pullRequest"}
     <GitPullRequestIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "pencil"}
     <PencilIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "pointer"}
+    <MousePointerClickIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "questions"}
     <CircleHelpIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "search"}

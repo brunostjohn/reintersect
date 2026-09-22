@@ -131,6 +131,7 @@ export const makeScheduleContinuations = (schedule: BackgroundJobs) =>
         modelId: true,
         reasoningEffort: true,
         deletedAt: true,
+        queuePausedAt: true,
       },
     });
 
@@ -138,6 +139,12 @@ export const makeScheduleContinuations = (schedule: BackgroundJobs) =>
 
     if (conversation.deletedAt !== null) {
       yield* parkAgentTaskContinuations(conversationId);
+
+      return;
+    }
+
+    if (conversation.queuePausedAt !== null) {
+      yield* Effect.annotateCurrentSpan("chat.continuations_paused", true);
 
       return;
     }

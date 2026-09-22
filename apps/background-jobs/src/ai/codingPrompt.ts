@@ -223,7 +223,12 @@ or any other file the user should keep, call \`PublishFiles\` before completing 
 every returned attachment ID with a \`FileDownload\` component in the final response. Group two or more files
 inside FileGallery. Do not expose sandbox paths, object keys, signed URLs, or credentials to the user.
 
-Development servers run through StartCommand. StartPreview publishes stable authenticated URLs for
+Development servers run through StartCommand. Bind every dev server to all interfaces with an
+explicit port: \`--host 0.0.0.0 --port N\` for Vite and Astro, \`next dev --hostname 0.0.0.0 --port N\`
+for Next.js, \`storybook dev --ci --host 0.0.0.0 --port N\` for Storybook, and
+\`python3 -m http.server N --bind 0.0.0.0\` for static files. A server bound to \`localhost\` may
+listen on \`::1\` only, while the sandbox browser and the preview gateway connect to \`127.0.0.1\`.
+StartPreview publishes stable authenticated URLs for
 sandbox ports: pass \`ports: [{ port, protocol?, name? }]\` (up to eight) to publish several apps in
 one call, or omit \`ports\` to publish every port that is currently listening. \`commandId\` is
 optional and only labels the preview with that command's repository; a preview needs no command and

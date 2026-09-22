@@ -1,5 +1,6 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
+import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { watch } from "runed";
 import { onDestroy, untrack } from "svelte";
@@ -398,7 +399,14 @@ export class ConversationCore {
   #zeroSeed() {
     if (this.#messages.current === undefined || this.#messages.stale) return undefined;
 
-    return $state.snapshot(this.#uiMessages) as AgentUIMessage[];
+    const seed = $state.snapshot(this.#uiMessages) as AgentUIMessage[];
+    const trailing = seed.at(-1);
+    const startedAt = trailing?.metadata?.timing?.startedAt;
+
+    if (this.#ongoingStreamId === null || trailing?.role !== "assistant") return seed;
+    if (startedAt === undefined || hasLandedReply({ trailing, uiMessages: [] })) return seed;
+
+    return [...seed.slice(0, -1), assistantPlaceholderMessage(trailing.id, startedAt)];
   }
 
   #createSession(nextId: string | undefined, nextToken: number, seedMessages: AgentUIMessage[]) {

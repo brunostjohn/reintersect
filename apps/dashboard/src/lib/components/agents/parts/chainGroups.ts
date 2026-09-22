@@ -9,6 +9,7 @@ import {
   getFileChangeOutput,
   getInputQuery,
 } from "./codingActivity";
+import { isGroupableBrowserStep } from "./codingBrowserActivity";
 import { ELLIPSIS } from "./sentence";
 
 export interface GroupedCodingPart {
@@ -47,12 +48,19 @@ export interface ExplorationGroupItem {
   parts: GroupedCodingPart[];
 }
 
+export interface BrowserGroupItem {
+  kind: "browser";
+  partIndex: number;
+  parts: GroupedCodingPart[];
+}
+
 export type ChainRenderItem =
   | ChainPartItem
   | ReadGroupItem
   | MutationGroupItem
   | ExplorationGroupItem
-  | CommandGroupItem;
+  | CommandGroupItem
+  | BrowserGroupItem;
 
 export interface PooledFileChange {
   change: FileChange;
@@ -101,8 +109,25 @@ const groupableCommand = (grouped: GroupedCodingPart | undefined) => {
   return output?.status === "completed" && (output.exitCode ?? 0) === 0 ? grouped : undefined;
 };
 
+const groupableBrowser = (grouped: GroupedCodingPart | undefined) =>
+  grouped && isGroupableBrowserStep(grouped.codingPart) ? grouped : undefined;
+
 const deferrableExploration = (grouped: GroupedCodingPart | undefined) =>
   grouped && EXPLORATION_TOOLS.has(getCodingToolName(grouped.codingPart)) ? grouped : undefined;
+
+type GroupKind = Exclude<ChainRenderItem["kind"], "part">;
+
+const pushRun = (items: ChainRenderItem[], kind: GroupKind, pending: GroupedCodingPart[]) => {
+  const [first] = pending;
+
+  if (pending.length >= 2 && first) {
+    items.push({ kind, partIndex: first.partIndex, parts: [...pending] });
+  } else if (first) {
+    items.push({ kind: "part", part: first.part, partIndex: first.partIndex });
+  }
+
+  pending.length = 0;
+};
 
 export const groupCodingChainParts = (
   parts: ReadonlyArray<IndexedChainPart>,
@@ -113,60 +138,18 @@ export const groupCodingChainParts = (
   const pendingExploration: GroupedCodingPart[] = [];
   const pendingMutations: GroupedCodingPart[] = [];
   const pendingCommands: GroupedCodingPart[] = [];
+  const pendingBrowser: GroupedCodingPart[] = [];
 
-  const flushCommands = () => {
-    const [first] = pendingCommands;
-
-    if (pendingCommands.length >= 2 && first) {
-      items.push({ kind: "commands", partIndex: first.partIndex, parts: [...pendingCommands] });
-    } else if (first) {
-      items.push({ kind: "part", part: first.part, partIndex: first.partIndex });
-    }
-
-    pendingCommands.length = 0;
-  };
-
-  const flushExploration = () => {
-    const [first] = pendingExploration;
-
-    if (pendingExploration.length >= 2 && first) {
-      items.push({
-        kind: "exploration",
-        partIndex: first.partIndex,
-        parts: [...pendingExploration],
-      });
-    } else if (first) {
-      items.push({ kind: "part", part: first.part, partIndex: first.partIndex });
-    }
-
-    pendingExploration.length = 0;
-  };
+  const flushCommands = () => pushRun(items, "commands", pendingCommands);
+  const flushExploration = () => pushRun(items, "exploration", pendingExploration);
+  const flushMutations = () => pushRun(items, "mutations", pendingMutations);
+  const flushBrowser = () => pushRun(items, "browser", pendingBrowser);
 
   const flushReads = () => {
-    const [first] = pendingReads;
-
-    if (pendingReads.length >= 2 && first) {
-      items.push({ kind: "reads", partIndex: first.partIndex, parts: [...pendingReads] });
-    } else if (first) {
-      items.push({ kind: "part", part: first.part, partIndex: first.partIndex });
-    }
-
-    pendingReads.length = 0;
+    pushRun(items, "reads", pendingReads);
     pendingExploration.push(...deferredExploration);
     deferredExploration.length = 0;
     flushExploration();
-  };
-
-  const flushMutations = () => {
-    const [first] = pendingMutations;
-
-    if (pendingMutations.length >= 2 && first) {
-      items.push({ kind: "mutations", partIndex: first.partIndex, parts: [...pendingMutations] });
-    } else if (first) {
-      items.push({ kind: "part", part: first.part, partIndex: first.partIndex });
-    }
-
-    pendingMutations.length = 0;
   };
 
   for (const { part, partIndex } of parts) {
@@ -175,8 +158,18 @@ export const groupCodingChainParts = (
     const mutation = groupableMutation(grouped);
     const exploration = deferrableExploration(grouped);
     const commandRun = groupableCommand(grouped);
+    const browserStep = groupableBrowser(grouped);
+
+    if (browserStep) {
+      flushCommands();
+      flushReads();
+      flushMutations();
+      pendingBrowser.push(browserStep);
+      continue;
+    }
 
     if (commandRun) {
+      flushBrowser();
       flushReads();
       flushMutations();
       pendingCommands.push(commandRun);
@@ -184,6 +177,7 @@ export const groupCodingChainParts = (
     }
 
     if (read) {
+      flushBrowser();
       flushCommands();
       flushMutations();
       flushExploration();
@@ -192,6 +186,7 @@ export const groupCodingChainParts = (
     }
 
     if (mutation) {
+      flushBrowser();
       flushCommands();
       flushReads();
       pendingMutations.push(mutation);
@@ -204,12 +199,14 @@ export const groupCodingChainParts = (
         continue;
       }
 
+      flushBrowser();
       flushCommands();
       flushMutations();
       pendingExploration.push(exploration);
       continue;
     }
 
+    flushBrowser();
     flushCommands();
     flushReads();
     flushMutations();
@@ -217,6 +214,7 @@ export const groupCodingChainParts = (
     items.push({ kind: "part", part, partIndex });
   }
 
+  flushBrowser();
   flushCommands();
   flushReads();
   flushMutations();

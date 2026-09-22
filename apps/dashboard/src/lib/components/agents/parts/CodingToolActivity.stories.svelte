@@ -5,6 +5,7 @@
   import type { ChainPart, IndexedChainPart } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
+  import BrowserGroupActivity from "./BrowserGroupActivity.svelte";
   import CodingToolActivity from "./CodingToolActivity.svelte";
   import CommandActivity from "./CommandActivity.svelte";
   import CommandGroupActivity from "./CommandGroupActivity.svelte";
@@ -133,6 +134,8 @@
       <ExplorationGroupActivity parts={item.parts} {isLast} shimmer={false} />
     {:else if item.kind === "commands"}
       <CommandGroupActivity parts={item.parts} {isLast} shimmer={false} />
+    {:else if item.kind === "browser"}
+      <BrowserGroupActivity parts={item.parts} {isLast} shimmer={false} />
     {:else}
       {@render chainPartRow(item, isLast)}
     {/if}
@@ -173,6 +176,10 @@
 
 <Story name="Errors"> {@render groupPage("Errors")} </Story>
 
+<Story name="Browser"> {@render groupPage("Browser")} </Story>
+
+<Story name="Retired tools"> {@render groupPage("Retired tools")} </Story>
+
 <Story name="Conversation chain">
   <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
     <div class="mx-auto max-w-2xl">
@@ -197,8 +204,8 @@
       <header>
         <h1 class="text-base font-medium">Grouped runs</h1>
         <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          Consecutive reads and file changes collapse into single expandable rows; failures stand
-          alone and split the run.
+          Consecutive reads, file changes, and settled browser steps collapse into single expandable
+          rows; failures stand alone and split the run.
         </p>
       </header>
 

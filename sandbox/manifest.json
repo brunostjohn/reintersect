@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "3d9e3f5ef7ea",
+  "manifestHash": "d569259a5685",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -22,13 +22,18 @@
   "caddyPath": "/opt/reintersect/bin/caddy",
   "runtime": {
     "previewCaddyfile": "/opt/reintersect/runtime/preview.Caddyfile",
-    "screenshotRunner": "/opt/reintersect/runtime/screenshot-runner.mjs"
+    "browserDaemon": "/opt/reintersect/runtime/browser-daemon.mjs",
+    "browserClient": "/opt/reintersect/runtime/browser-client.mjs"
   },
   "playwright": {
     "version": "1.57.0",
     "browsersPath": "/opt/playwright/browsers",
     "packagePath": "/opt/playwright/lib/node_modules/playwright",
     "launchArgs": []
+  },
+  "cdp": {
+    "version": "0.34.0",
+    "packagePath": "/opt/playwright/lib/node_modules/chrome-remote-interface"
   },
   "fonts": ["DejaVu Sans", "Noto Sans", "Inter", "Noto Color Emoji"]
 }

@@ -19,6 +19,7 @@ import {
   readGroupLabel,
   readGroupLabelParts,
 } from "./chainGroups";
+import { browserGroupLabelParts } from "./codingBrowserActivity";
 
 const chainPart = (value: unknown) => value as ChainPart;
 
@@ -94,12 +95,64 @@ const edit = (path: string, options?: MutationOptions) => {
 const create = (path: string, options?: Omit<MutationOptions, "tool" | "status">) =>
   edit(path, { ...options, tool: "CreateFile", status: "created" });
 
+const browser = (
+  name: string,
+  input: Record<string, unknown> = {},
+  state: CodingToolState = "output-available",
+) =>
+  chainPart({
+    type: `tool-${name}`,
+    state,
+    toolCallId: `${name}-${state}-${JSON.stringify(input)}`,
+    input,
+    ...(state === "output-available" ? { output: { url: "http://127.0.0.1:5173/" } } : {}),
+  });
+
 const reasoning = () => chainPart({ type: "reasoning", text: "thinking", state: "done" });
 
 const indexed = (parts: ChainPart[]): IndexedChainPart[] =>
   parts.map((part, partIndex) => ({ part, partIndex }));
 
 describe("groupCodingChainParts", () => {
+  it("collapses settled browser steps and keeps screenshots and failures apart", () => {
+    const items = groupCodingChainParts(
+      indexed([
+        browser("BrowserNavigate", { url: "http://127.0.0.1:5173/" }),
+        browser("BrowserSnapshot"),
+        browser("BrowserClick", { element: "Sign in" }),
+        browser("BrowserScreenshot"),
+        browser("BrowserConsoleMessages"),
+        browser("BrowserClick", { element: "Stale" }, "output-error"),
+        browser("BrowserSnapshot"),
+        browser("BrowserClick", { element: "Save" }, "input-available"),
+      ]),
+    );
+
+    expect(items.map((item) => item.kind)).toEqual([
+      "browser",
+      "part",
+      "part",
+      "part",
+      "part",
+      "part",
+    ]);
+    expect(items[0]?.kind === "browser" && items[0].parts.length).toBe(3);
+    expect(items[1]?.kind === "part" && items[1].part.type).toBe("tool-BrowserScreenshot");
+  });
+
+  it("labels a browser group by its step count", () => {
+    const items = groupCodingChainParts(
+      indexed([browser("BrowserNavigate"), browser("BrowserSnapshot"), read("a.ts")]),
+    );
+    const [group] = items;
+
+    expect(group?.kind === "browser" && browserGroupLabelParts(group.parts)).toEqual({
+      before: "Used the browser ·",
+      count: 2,
+      after: "steps",
+    });
+  });
+
   it("groups consecutive reads and leaves a single read alone", () => {
     const items = groupCodingChainParts(
       indexed([read("a.ts"), read("b.ts"), reasoning(), read("c.ts")]),

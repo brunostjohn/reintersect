@@ -67,6 +67,7 @@ export interface SplitSteerSegmentsOptions {
   readonly boundary: Ref.Ref<Option.Option<SteerBoundarySignal>>;
   readonly currentReplyMessageId: Ref.Ref<string>;
   readonly seedMessage?: AgentUIMessage;
+  readonly beforePersist?: Effect.Effect<void>;
 }
 
 interface SplitterState {
@@ -121,6 +122,7 @@ export const splitSteerSegments = <E, R>(
 
           if (Option.isNone(folded)) return passthrough;
 
+          yield* options.beforePersist ?? Effect.void;
           const settled = yield* persistAssistantSegment({
             chatId: options.chatId,
             segmentMessage: folded.value,

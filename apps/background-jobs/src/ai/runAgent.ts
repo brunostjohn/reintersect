@@ -60,6 +60,7 @@ import { declareOutcome, observeExecuteSignals } from "#ai/executeDeclaration";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { makeMemoryBlockState, maybeMemoryBlock, maybeRepositoryTopUp } from "#ai/memoryBlock";
 import { withMemoryBlock } from "#ai/memoryBlockQuery";
+import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingTurnIncompleteError } from "#ai/tools/coding/errors";
 import {
@@ -104,6 +105,7 @@ import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
 import { assistantResponseSummary } from "./assistantResponseSummary";
 import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
+import { makeAssistantCheckpoints } from "./checkpointAssistantResponse";
 import { clientTools } from "./clientTools";
 import {
   type PersistAssistantResponseFailure,
@@ -423,6 +425,21 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           Runtime.runPromise(turnRuntime),
         ),
     },
+    BrowserScreenshot: {
+      ...codingTools.BrowserScreenshot,
+      toModelOutput: ({
+        output,
+      }: Parameters<NonNullable<typeof codingTools.BrowserScreenshot.toModelOutput>>[0]) =>
+        browserScreenshotModelOutput({
+          output,
+          inputModalities: modelDetails.inputModalities ?? [],
+        }).pipe(
+          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+          Effect.provideService(CodingConversationContext, codingConversationContext),
+          Effect.provideService(Scope.Scope, scope),
+          Runtime.runPromise(turnRuntime),
+        ),
+    },
   };
 
   const transformTaskToolEffect = <A, E, R>(
@@ -534,6 +551,8 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     reasoning,
     providerOptions,
   };
+
+  const checkpoints = yield* makeAssistantCheckpoints({ chatId, streamId });
 
   const openModelStream = (attempt: number) =>
     Effect.gen(function* () {
@@ -735,6 +754,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         boundary,
         currentReplyMessageId,
         seedMessage,
+        beforePersist: checkpoints.flush,
       }).pipe(Stream.provideContext(turnRuntime.context));
     });
 
@@ -792,11 +812,13 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         ),
         Effect.provideService(Scope.Scope, scope),
       ),
+    onStepEnd: (event) => checkpoints.onStep(event.responseMessage),
     onEnd: ({ responseMessage }) => {
       const summary = assistantResponseSummary(responseMessage);
 
       return setAiTraceOutput(summary.output, { error: summary.error }).pipe(
         Effect.zipRight(Ref.set(turnResult, turnResultOf(responseMessage))),
+        Effect.zipRight(checkpoints.flush),
         Effect.zipRight(
           persistAssistantResponse({
             chatId,

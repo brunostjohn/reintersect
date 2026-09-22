@@ -16,7 +16,7 @@ const responseMessage = {
 } as AgentUIMessage;
 
 describe("persistAssistantResponse", () => {
-  it.effect("clears the matching active stream in the response transaction", () => {
+  it.effect("writes the reply before the bookkeeping transaction that clears the stream", () => {
     const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
     const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
     const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
@@ -48,7 +48,11 @@ describe("persistAssistantResponse", () => {
       Effect.tap(() =>
         Effect.sync(() => {
           expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
+          expect(upsert).toHaveBeenCalledOnce();
           expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
+          expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(
+            transaction.mock.invocationCallOrder[0] ?? 0,
+          );
           expect(updateMany).toHaveBeenCalledOnce();
           expect(updateMany).toHaveBeenCalledWith({
             where: { id: CHAT_ID, ongoingStreamId: STREAM_ID },
@@ -65,7 +69,7 @@ describe("persistAssistantResponse", () => {
     );
   });
 
-  it.effect("uses the same bounded transaction and minimal write results for segment saves", () => {
+  it.effect("writes the segment before its bounded bookkeeping transaction", () => {
     const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
     const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
     const layer = Layer.succeed(PrismaService, {
@@ -93,6 +97,12 @@ describe("persistAssistantResponse", () => {
         Effect.sync(() => {
           expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
           expect(upsert).toHaveBeenCalledTimes(2);
+          expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(
+            transaction.mock.invocationCallOrder[0] ?? 0,
+          );
+          expect(upsert.mock.invocationCallOrder[1]).toBeGreaterThan(
+            transaction.mock.invocationCallOrder[0] ?? 0,
+          );
 
           expect(upsert).toHaveBeenNthCalledWith(
             1,

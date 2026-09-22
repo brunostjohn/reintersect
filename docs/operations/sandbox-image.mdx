@@ -22,7 +22,7 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | mdns | `mdns4_minimal` in `/etc/nsswitch.conf` and the avahi daemon settings |
 | fonts | Inter, downloaded and checksum-verified when apt has no `fonts-inter`, then `fc-cache` |
 | python | Pillow in the image's Python 3.14 |
-| playwright | Playwright and Chromium with its system dependencies under `/opt/playwright` |
+| playwright | Playwright and Chromium with its system dependencies under `/opt/playwright`, plus `chrome-remote-interface` and `devtools-protocol` for browser scripts |
 | caddy | Caddy at `/opt/reintersect/bin/caddy`, pinned and checksum-verified |
 | mount-s3 | Mountpoint for Amazon S3, checksum-verified and installed as a local `.deb` so apt pulls `fuse` and `libfuse2`, reachable at `/usr/bin/mount-s3` |
 | relocate | moves `/vercel` to `/reintersect`, renames the account to `reintersect`, and deletes the old root |
@@ -118,7 +118,9 @@ template literals.
 | `/opt/reintersect/runtime/command-input.mjs` | stdin delivery to a running command | a fixed path in the worker |
 | `/opt/reintersect/runtime/cache-runtime.py` | workspace cache prepare and restore | a fixed path in the worker |
 | `/opt/reintersect/runtime/preview.Caddyfile` | the preview gateway Caddy config | `runtime.previewCaddyfile` |
-| `/opt/reintersect/runtime/screenshot-runner.mjs` | `CaptureScreenshot` walkthroughs | `runtime.screenshotRunner` |
+| `/opt/reintersect/runtime/browser-daemon.mjs` | the long-lived browser behind every `Browser*` tool | `runtime.browserDaemon` |
+| `/opt/reintersect/runtime/browser-client.mjs` | one `Browser*` tool call, forwarded to the daemon | `runtime.browserClient` |
+| `/opt/reintersect/runtime/browser-*.mjs` | the daemon's modules: protocol, session, ops, inspection, scripts, and the preview proxy | imported by the daemon |
 | `/opt/reintersect/runtime/list-files.sh` | every `ListFiles` and `listFiles` call | a fixed path in `packages/effect` |
 | `/opt/reintersect/runtime/search-files.sh` | every `SearchFiles` call | a fixed path in the worker |
 | `/opt/reintersect/runtime/similar-paths.sh` | the "did you mean" suggestions on a missing path | a fixed path in the worker |
@@ -139,12 +141,9 @@ read the same bytes the image ships.
 `/reintersect/sandbox/.reintersect`, so the worker sets one environment variable rather than
 having a path compiled into the script.
 
-`screenshot-runner.mjs` takes one argument, the path to a spec JSON compiled by
-`screenshotPlan.ts`: `target`, `viewport`, `colorScheme`, `fullPage`, `deviceScaleFactor`,
-`timeoutMs`, `outputDir`, `launchArgs` and `packagePath` from the manifest's `playwright` block,
-and `steps`, where each screenshot step carries a `name` and an absolute `path`. It writes
-`<outputDir>/result.json` with `files`, `finalUrl` and `consoleErrors`, and on failure writes the
-same shape with an `error` field and exits non-zero.
+The browser tools talk to one daemon per sandbox, described in [The browser daemon](#the-browser-daemon).
+`browser-protocol.mjs` is the contract both sides share: op names, error codes, size caps, and
+the client exit codes. The worker mirrors it in TypeScript.
 
 The preview Caddyfile answers an upstream `502` with `503` and
 `{"error":"waiting_for_server"}`, so a dev server that has not finished booting reads as a
@@ -153,24 +152,112 @@ retryable wait rather than a gateway failure.
 The cache runtime is Python, not JavaScript: it is executed with `python3`, and the extension
 follows the interpreter.
 
-Four verify checks cover this directory, so a broken script fails the build rather than the first
+Five verify checks cover this directory, so a broken script fails the build rather than the first
 sandbox that uses it:
 
 | Check | What it proves |
 | --- | --- |
-| `runtime-scripts` | all three `.mjs` files pass `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
+| `runtime-scripts` | every `.mjs` file passes `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
 | `runtime-caddyfile` | `caddy validate --adapter caddyfile` accepts the config with `REINTERSECT_PREVIEW_SECRET` set |
-| `runtime-screenshot` | the runner captures a real `data:text/html` page end to end and `result.json` lists one file whose bytes carry the PNG magic number |
+| `runtime-browser` | the daemon starts with a 5 second idle timeout, answers `ping`, navigates a `data:text/html` page whose snapshot carries `[ref=`, clicks by ref, writes a screenshot with the PNG magic number, runs an `evalScript` that reads `page.title()` and a `cdp()` `Runtime.evaluate` with `CDP` loaded, closes, then exits on idle and removes its socket |
+| `runtime-browser-proxy` | through the public-origin proxy, a page served as `https://3000-verify.verify.reintersect.test/` sees `X-Forwarded-Proto: https` and its real Host, receives three server-sent events incrementally, and gets a WebSocket echo back; `SIGTERM` then shuts the daemon down cleanly |
 | `banner` | `/etc/motd` exists and non-interactive login shells stay silent |
 
-`runtime-screenshot` launches Chromium through the same `packagePath` and `launchArgs` the worker
-will pass, so a Playwright or launch-flag regression is caught in the image rather than in a
-customer capture.
+Both browser checks launch Chromium through the same `packagePath`, `launchArgs`, and
+`cdp.packagePath` the worker will pass, so a Playwright, launch-flag, or private-API regression is
+caught in the image rather than in a customer session.
 
 The git block bakes the GitHub credential helper into `/reintersect/.gitconfig` and asserts it at
 build time. The commit author cannot be baked with it: it names the GitHub App bot of the current
 stage, so acquisition writes `user.name` and `user.email` into the same global config once, on a
 newly created sandbox only, after reading the current values back.
+
+## The browser daemon
+
+`browser-daemon.mjs` keeps one headless Chromium alive per sandbox so a sequence of `Browser*`
+tool calls shares tabs, cookies, console history, and element refs. The worker starts it as a
+background command and sends each tool call through `browser-client.mjs`.
+
+```sh
+node /opt/reintersect/runtime/browser-daemon.mjs <stateDir>
+node /opt/reintersect/runtime/browser-client.mjs <stateDir>/daemon.sock <base64 request>
+```
+
+The worker passes these environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `REINTERSECT_BROWSER_PACKAGE_PATH` | the Playwright package directory, from `playwright.packagePath` |
+| `REINTERSECT_CDP_PACKAGE_PATH` | the `chrome-remote-interface` directory, from `cdp.packagePath`; optional, scripts see `CDP: undefined` without it |
+| `REINTERSECT_BROWSER_LAUNCH_ARGS` | a JSON array, from `playwright.launchArgs` |
+| `REINTERSECT_PREVIEW_PROXY_ROOT` | the public preview domain; when empty the origin proxy does not start |
+| `REINTERSECT_BROWSER_IDLE_MS` | overrides the 5 minute idle timeout, for tests and `verify.sh` |
+
+### Lifecycle
+
+The state directory is created with mode 700 and holds `daemon.sock`, `daemon.pid`,
+`screenshots/`, `results/`, and `proxy/` (`key.pem`, `cert.pem`, `pin.txt`).
+
+- **Start.** If the socket already answers `ping`, the new process exits 0, so a racing start is
+  harmless. A socket file nobody answers on is unlinked. The daemon writes its pid, starts the
+  proxy, launches Chromium, asserts that Playwright still exposes `_snapshotForAI` and
+  `_evaluateFunction`, and only then listens on the socket, so a listening socket always means a
+  ready browser.
+- **Requests.** One JSON line per connection, `{ id, op, params }`, answered with
+  `{ id, ok: true, result }` or `{ id, ok: false, error: { code, message, context? } }`. Ops run
+  one at a time. A response larger than 32 KB is written to `results/<id>.json` and the line
+  carries `resultFile` instead.
+- **Client exit codes.** `0` for `ok: true`, `2` for an op error, `3` when the socket is missing,
+  refuses, or drops before answering, which tells the worker to restart the daemon.
+- **Idle exit.** Five minutes after the last op finishes, the daemon shuts down. `SIGTERM` and a
+  Chromium disconnect do the same: close the context and browser, close the proxy and its open
+  connections, unlink the socket and pid, and delete `screenshots/` and `results/`.
+
+Chromium also listens on `--remote-debugging-port=9223` on loopback, so a browser script can
+attach its own CDP client. `evalScript` and `runScriptFile` run inside the daemon process with
+`{ page, context, browser, playwright, cdp, CDP, remoteDebuggingPort }`; a script that never
+settles is cut off by its deadline, but a runaway synchronous loop blocks the daemon until the
+worker kills and restarts it.
+
+### Public-origin proxy
+
+A preview reached through the real preview domain behaves differently from `localhost`: cookies,
+`Origin` checks, and HMR sockets depend on the public host. When
+`REINTERSECT_PREVIEW_PROXY_ROOT` is set, the daemon reproduces that origin inside the sandbox
+without leaving it:
+
+1. At start it generates a 30-day EC P-256 certificate for `*.<root>` with the `openssl` CLI and
+   computes the SHA-256 SPKI pin of its public key.
+2. It starts a `node:https` server on an ephemeral loopback port.
+3. Chromium launches with `--host-resolver-rules=MAP *.<root> 127.0.0.1:<port>` and
+   `--ignore-certificate-errors-spki-list=<pin>`.
+4. `openPreview` with a `route` registers `host -> { port, protocol }` and navigates to
+   `https://<host>/`.
+
+The proxy forwards each request to `127.0.0.1:<port>` with the original `Host`,
+`X-Forwarded-Host`, and `X-Forwarded-Proto: https`, the same three headers the preview Caddyfile
+sets, and streams the response without buffering, so server-sent events arrive as they are
+written. `upgrade` requests are piped over a raw socket, so WebSockets work. An unrouted host
+answers `502` with `{"error":"preview_not_routed"}`; an upstream that refuses answers `503` with
+`{"error":"waiting_for_server"}`, matching the gateway.
+
+Trust stays narrow. The pin makes Chromium accept only this daemon's own key, and only for hosts
+the resolver rule sends to the proxy; every other certificate is validated normally. The key
+never leaves the mode-700 state directory, is regenerated on each start, and the proxy listens on
+loopback only. `ignoreHTTPSErrors` is not used.
+
+### Manifest keys
+
+| Key | Value |
+| --- | --- |
+| `runtime.browserDaemon` | `/opt/reintersect/runtime/browser-daemon.mjs` |
+| `runtime.browserClient` | `/opt/reintersect/runtime/browser-client.mjs` |
+| `cdp.version` | the pinned `chrome-remote-interface` version (`CDP_VERSION`, 0.34.0) |
+| `cdp.packagePath` | `/opt/playwright/lib/node_modules/chrome-remote-interface` |
+
+`devtools-protocol` is pinned beside it (`DEVTOOLS_PROTOCOL_VERSION`) so script authors get the
+protocol definitions that match the baked Chromium closely enough. `puppeteer-core` is
+deliberately not baked.
 
 ## Login banner
 
@@ -215,10 +302,10 @@ during the smoke step.
 It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
 proves it.
 
-`/opt/reintersect/verify.sh` is the acceptance suite, 44 checks. It runs as `reintersect`, prints
+`/opt/reintersect/verify.sh` is the acceptance suite, 45 checks. It runs as `reintersect`, prints
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
-command-line tools, a Pillow TrueType render, the login banner, the four baked-runtime checks
+command-line tools, a Pillow TrueType render, the login banner, the five baked-runtime checks
 above, one boot status line, the runtime lock, the Docker engine, an mDNS publish and resolve, and
 a Unix socket round trip under the workspace state directory. The build-time assertions in the
 provisioning blocks own what they already prove, so verify does not repeat them.
@@ -406,7 +493,7 @@ bun at `major.minor` so ordinary drift does not churn the committed file.
 `playwright install --with-deps` is run with `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`
 because Playwright has no dependency list for Ubuntu 26.04 yet. The same variable is baked into
 the image so runtime installs behave consistently. Chromium launches with no extra arguments, so
-the manifest records `playwright.launchArgs: []`, and `runtime-screenshot` launches through that
+the manifest records `playwright.launchArgs: []`, and `runtime-browser` launches through that
 same value, which is what proves a plain launch still works.
 
 The Playwright layer is the largest in the image at roughly 750 MB uncompressed. It stays alone

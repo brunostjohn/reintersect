@@ -252,6 +252,26 @@ const capturedScreenshotOutput = {
   ],
 };
 
+const PREVIEW_URL = "http://127.0.0.1:5173/agents";
+
+const browserActionOutput = (url: string, title: string) => ({
+  url,
+  title,
+  snapshot: '- heading "Agents" [level=1] [ref=e2]\n- button "New agent" [ref=e7]',
+  snapshotKind: "incremental",
+  truncated: false,
+  newConsoleMessages: [],
+});
+
+const signInInput = { ref: "e12", element: "Sign in button" };
+
+const staleRefError = actionableError({
+  code: "BROWSER_FAILED",
+  message: "Ref e12 is not in the current page snapshot.",
+  context: "locator.click: Timeout 5000ms exceeded waiting for aria-ref=e12",
+  suggestedRecovery: "Take a new BrowserSnapshot and retry with a ref from it.",
+});
+
 const settledTasksOutput = {
   tasks: [
     {
@@ -782,14 +802,6 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
         part: toolPart({ name: "StartPreview", input: {}, output: publishedPreviewsOutput }),
       },
       {
-        label: "Screenshot",
-        part: toolPart({
-          name: "CaptureScreenshot",
-          input: { url: "https://preview-5173.reintersect.dev/agents", fullPage: true },
-          output: capturedScreenshotOutput,
-        }),
-      },
-      {
         label: "Commit",
         part: toolPart({ name: "CommitChanges", output: commitOutput }),
       },
@@ -907,6 +919,165 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
     ],
   },
   {
+    title: "Browser",
+    description:
+      "Browser steps in running, settled, empty, failed, and declined states. Settled runs collapse into one row in a chain.",
+    items: [
+      {
+        label: "Opening a page",
+        part: toolPart({
+          name: "BrowserNavigate",
+          state: "input-available",
+          input: { url: PREVIEW_URL },
+        }),
+      },
+      {
+        label: "Opened the preview",
+        note: "The subject is the loaded URL as host and path",
+        part: toolPart({
+          name: "BrowserOpenPreview",
+          input: { previewId: "preview-dashboard", path: "/agents", origin: "loopback" },
+          output: browserActionOutput(PREVIEW_URL, "Agents"),
+        }),
+      },
+      {
+        label: "Clicking",
+        part: toolPart({ name: "BrowserClick", state: "input-available", input: signInInput }),
+      },
+      {
+        label: "Clicked",
+        part: toolPart({
+          name: "BrowserClick",
+          input: signInInput,
+          output: browserActionOutput(PREVIEW_URL, "Agents"),
+        }),
+      },
+      {
+        label: "Typed",
+        part: toolPart({
+          name: "BrowserType",
+          input: { ref: "e14", element: "Email", text: "founder@example.com" },
+          output: browserActionOutput(PREVIEW_URL, "Agents"),
+        }),
+      },
+      {
+        label: "Taking a screenshot",
+        part: toolPart({
+          name: "BrowserScreenshot",
+          state: "input-available",
+          input: { fullPage: true },
+        }),
+      },
+      {
+        label: "Screenshot",
+        note: "The file tile renders from the published attachment in the reply",
+        part: toolPart({
+          name: "BrowserScreenshot",
+          input: { fullPage: true },
+          output: { ...capturedScreenshotOutput, url: PREVIEW_URL, width: 1280, height: 2140 },
+        }),
+      },
+      {
+        label: "Console errors",
+        part: toolPart({
+          name: "BrowserConsoleMessages",
+          input: { level: "error", all: false },
+          output: {
+            messages: [
+              {
+                type: "error",
+                text: "Failed to load resource: 404",
+                at: "2026-09-22T10:00:00.000Z",
+              },
+              {
+                type: "error",
+                text: "Uncaught TypeError: x is undefined",
+                at: "2026-09-22T10:00:01.000Z",
+              },
+            ],
+            count: 2,
+          },
+        }),
+      },
+      {
+        label: "Empty console",
+        note: "No errors reads as a result, not a missing step",
+        part: toolPart({
+          name: "BrowserConsoleMessages",
+          input: { level: "error", all: false },
+          output: { messages: [], count: 0 },
+        }),
+      },
+      {
+        label: "No matches",
+        part: toolPart({
+          name: "BrowserFind",
+          input: { text: "Welcome back", match: "text" },
+          output: { matches: [], count: 0, truncated: false },
+        }),
+      },
+      {
+        label: "Script running",
+        part: toolPart({
+          name: "RunPlaywrightScript",
+          state: "input-available",
+          input: { filePath: "e2e/scripts/check-onboarding.ts", timeoutSeconds: 60 },
+        }),
+      },
+      {
+        label: "Script settled",
+        part: toolPart({
+          name: "EvalPlaywrightScript",
+          input: { script: "async ({ page }) => page.title()", timeoutSeconds: 60 },
+          output: {
+            ...browserActionOutput(PREVIEW_URL, "Agents"),
+            value: '"Agents"',
+            logs: [],
+            durationMs: 184,
+          },
+        }),
+      },
+      {
+        label: "Stale ref",
+        note: "BROWSER_FAILED with the Playwright message as context",
+        part: toolPart({
+          name: "BrowserClick",
+          state: "output-error",
+          input: signInInput,
+          errorText: staleRefError,
+        }),
+      },
+      {
+        label: "Browser unavailable",
+        part: toolPart({
+          name: "BrowserNavigate",
+          state: "output-error",
+          input: { url: PREVIEW_URL },
+          errorText: actionableError({
+            code: "BROWSER_UNAVAILABLE",
+            message: "The browser did not start in this sandbox.",
+          }),
+        }),
+      },
+      {
+        label: "Script threw",
+        part: toolPart({
+          name: "EvalPlaywrightScript",
+          state: "output-error",
+          input: { script: "async ({ page }) => page.click('#missing')", timeoutSeconds: 60 },
+          errorText: actionableError({
+            code: "SCRIPT_FAILED",
+            message: "page.click: Timeout 5000ms exceeded.",
+          }),
+        }),
+      },
+      {
+        label: "Declined",
+        part: toolPart({ name: "BrowserClick", state: "output-denied", input: signInInput }),
+      },
+    ],
+  },
+  {
     title: "Errors",
     description:
       "Structured tool failures with hashes, failed hunks, recovery guidance, and references.",
@@ -996,6 +1167,22 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
       },
     ],
   },
+  {
+    title: "Retired tools",
+    description:
+      "Tools the agent no longer has that still appear in saved conversations. They keep their original labels.",
+    items: [
+      {
+        label: "CaptureScreenshot",
+        note: "Replaced by BrowserScreenshot",
+        part: toolPart({
+          name: "CaptureScreenshot",
+          input: { url: "https://preview-5173.reintersect.dev/agents", fullPage: true },
+          output: capturedScreenshotOutput,
+        }),
+      },
+    ],
+  },
 ];
 
 export interface CodingGroupShowcase {
@@ -1040,6 +1227,9 @@ const editPart = (
       ],
     },
   });
+
+const browserStep = (name: CodingToolName, input: unknown, title = "Agents") =>
+  toolPart({ name, input, output: browserActionOutput(PREVIEW_URL, title) });
 
 export const codingGroupShowcases: ReadonlyArray<CodingGroupShowcase> = [
   {
@@ -1133,6 +1323,68 @@ export const codingGroupShowcases: ReadonlyArray<CodingGroupShowcase> = [
       }),
     ],
   },
+  {
+    title: "Browser run",
+    note: "Settled steps collapse; the screenshot keeps its own row",
+    parts: [
+      browserStep("BrowserOpenPreview", { previewId: "preview-dashboard", path: "/agents" }),
+      toolPart({
+        name: "BrowserSnapshot",
+        input: {},
+        output: {
+          url: PREVIEW_URL,
+          title: "Agents",
+          snapshot: "",
+          snapshotKind: "full",
+          truncated: false,
+        },
+      }),
+      browserStep("BrowserClick", { ref: "e7", element: "New agent" }),
+      browserStep("BrowserType", { ref: "e14", element: "Agent name", text: "Release notes" }),
+      browserStep("BrowserPressKey", { key: "Enter" }),
+      browserStep("BrowserWaitFor", { until: "textVisible", text: "Release notes" }),
+      toolPart({
+        name: "BrowserScreenshot",
+        input: {},
+        output: { ...capturedScreenshotOutput, url: PREVIEW_URL, width: 1280, height: 800 },
+      }),
+      toolPart({
+        name: "BrowserConsoleMessages",
+        input: { level: "error", all: false },
+        output: { messages: [], count: 0 },
+      }),
+      toolPart({
+        name: "BrowserNetworkRequests",
+        input: { filter: "/api", static: false },
+        output: { requests: [], count: 4 },
+      }),
+    ],
+  },
+  {
+    title: "Browser run split by a failure",
+    note: "A stale ref stands alone with its recovery guidance",
+    parts: [
+      browserStep("BrowserNavigate", { url: PREVIEW_URL }),
+      browserStep("BrowserHover", { ref: "e9", element: "Workspace menu" }),
+      toolPart({
+        name: "BrowserClick",
+        state: "output-error",
+        input: signInInput,
+        errorText: staleRefError,
+      }),
+      browserStep("BrowserSnapshot", {}),
+      browserStep("BrowserClick", { ref: "e31", element: "Sign in button" }),
+    ],
+  },
+  {
+    title: "Streaming browser run",
+    note: "The running step stays on its own row until it settles",
+    parts: [
+      browserStep("BrowserNavigate", { url: PREVIEW_URL }),
+      browserStep("BrowserSnapshot", {}),
+      toolPart({ name: "BrowserClick", state: "input-available", input: signInInput }),
+    ],
+  },
 ];
 
 export const codingChainParts: ReadonlyArray<CodingToolPart> = [
@@ -1149,6 +1401,12 @@ export const codingChainParts: ReadonlyArray<CodingToolPart> = [
     output: editedPageOutput,
   }),
   toolPart({ name: "RunCommand", output: completedCommand("completed") }),
+  browserStep("BrowserOpenPreview", { previewId: "preview-dashboard", path: "/agents" }),
+  toolPart({
+    name: "BrowserScreenshot",
+    input: {},
+    output: { ...capturedScreenshotOutput, url: PREVIEW_URL, width: 1280, height: 800 },
+  }),
   toolPart({ name: "CommitChanges", output: commitOutput }),
   toolPart({ name: "SubmitDraftPullRequest", output: draftPullRequestOutput }),
 ];

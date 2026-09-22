@@ -4,6 +4,7 @@ import {
   type InferUIMessageChunk,
   type UIMessage,
   type UIMessageStreamOnEndCallback,
+  type UIMessageStreamOnStepEndCallback,
   type UIMessageStreamWriter,
 } from "ai";
 import { Effect, Option, Runtime, Stream } from "effect";
@@ -13,6 +14,9 @@ export interface CreateUIMessageStreamOptions<UI_MESSAGE extends UIMessage, R> {
   execute: (writer: UIMessageStreamWriter<UI_MESSAGE>) => Effect.Effect<void, never, R>;
   onEnd?: (
     event: Parameters<UIMessageStreamOnEndCallback<UI_MESSAGE>>[0],
+  ) => Effect.Effect<void, never, R>;
+  onStepEnd?: (
+    event: Parameters<UIMessageStreamOnStepEndCallback<UI_MESSAGE>>[0],
   ) => Effect.Effect<void, never, R>;
   onError?: (error: unknown) => string;
   originalMessages?: UI_MESSAGE[];
@@ -26,6 +30,7 @@ export const createUIMessageStream = Effect.fn("ai.createUIMessageStream")(funct
 >({
   execute,
   onEnd,
+  onStepEnd,
   onError,
   originalMessages,
   generateId,
@@ -39,6 +44,7 @@ export const createUIMessageStream = Effect.fn("ai.createUIMessageStream")(funct
     originalMessages,
     generateId,
     onEnd: onEnd ? (event) => run(onEnd(event)) : undefined,
+    onStepEnd: onStepEnd ? (event) => run(onStepEnd(event)) : undefined,
   });
 
   return Stream.fromReadableStream<InferUIMessageChunk<UI_MESSAGE>, AiGenerationError>({

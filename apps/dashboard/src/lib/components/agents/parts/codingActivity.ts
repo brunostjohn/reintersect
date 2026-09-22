@@ -1,11 +1,15 @@
 import type { AllParts } from "$lib/components/agents/parts/types";
 import {
+  type CodingToolName as ActiveCodingToolName,
   CODING_TOOL_NAMES,
-  type CodingToolName,
+  RETIRED_CODING_TOOL_NAMES,
+  type RetiredCodingToolName,
 } from "@reintersect/background-jobs/ai/codingToolNames";
 import { pluralize } from "./sentence";
 
-export { CODING_TOOL_NAMES, type CodingToolName };
+export { CODING_TOOL_NAMES, RETIRED_CODING_TOOL_NAMES, type RetiredCodingToolName };
+
+export type CodingToolName = ActiveCodingToolName | RetiredCodingToolName;
 export type CodingToolState =
   | "input-streaming"
   | "input-available"
@@ -251,7 +255,7 @@ export const getCodingToolError = (part: CodingToolPart): CodingToolError | unde
   }
 };
 
-const CODING_TOOL_NAME_SET = new Set<string>(CODING_TOOL_NAMES);
+const CODING_TOOL_NAME_SET = new Set<string>([...CODING_TOOL_NAMES, ...RETIRED_CODING_TOOL_NAMES]);
 
 export const getCodingToolPart = (
   part: AllParts | CodingToolPartShape,
@@ -279,10 +283,10 @@ export const isHiddenCodingTool = (part: CodingToolPart) => {
   );
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const stringField = (value: unknown, field: string) => {
+export const stringField = (value: unknown, field: string) => {
   if (!isRecord(value)) return;
 
   const fieldValue = value[field];

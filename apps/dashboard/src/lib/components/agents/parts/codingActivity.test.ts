@@ -496,6 +496,18 @@ describe("coding activity", () => {
     );
   });
 
+  it("still resolves retired CaptureScreenshot parts from saved conversations", () => {
+    const retired = codingPart({
+      type: "tool-CaptureScreenshot",
+      state: "output-available",
+      toolCallId: "retired",
+      output: { files: [] },
+    });
+
+    expect(getCodingActivityIcon("CaptureScreenshot")).toEqual({ type: "upload" });
+    expect(isHiddenCodingTool(retired)).toBe(false);
+  });
+
   it("names the missing path in structured not-found failures", () => {
     const missingFile = codingPart({
       type: "tool-ReadFile",
@@ -731,5 +743,238 @@ describe("coding activity", () => {
       output: "Ready\n",
     });
     expect(resolveCommandOutput(runningCommand, undefined)).toBe(runningCommand);
+  });
+});
+
+describe("browser activity", () => {
+  const actionResult = {
+    url: "http://127.0.0.1:5173/agents?tab=all",
+    title: "Agents",
+    snapshot: "",
+    snapshotKind: "incremental",
+    truncated: false,
+    newConsoleMessages: [],
+  };
+
+  const browserPart = (
+    name: string,
+    input: Record<string, unknown>,
+    output: unknown = actionResult,
+  ) => ({
+    running: codingPart({
+      type: `tool-${name}`,
+      state: "input-available",
+      toolCallId: name,
+      input,
+    }),
+    settled: codingPart({
+      type: `tool-${name}`,
+      state: "output-available",
+      toolCallId: name,
+      input,
+      output,
+    }),
+  });
+
+  const labels = (name: string, input: Record<string, unknown>, output?: unknown) => {
+    const { running, settled } = browserPart(name, input, output);
+
+    return [getCodingActivityLabel(running), getCodingActivityLabel(settled)];
+  };
+
+  it("names the page by host and path", () => {
+    expect(labels("BrowserNavigate", { url: "http://127.0.0.1:5173/agents?tab=all" })).toEqual([
+      "Opening 127.0.0.1:5173/agents…",
+      "Opened 127.0.0.1:5173/agents.",
+    ]);
+    expect(labels("BrowserOpenPreview", { previewId: "p1", path: "/agents" })).toEqual([
+      "Opening the preview at /agents…",
+      "Opened 127.0.0.1:5173/agents.",
+    ]);
+    expect(labels("BrowserNavigateBack", {})).toEqual([
+      "Going back…",
+      "Went back to 127.0.0.1:5173/agents.",
+    ]);
+  });
+
+  it("names the element an input step acted on", () => {
+    expect(labels("BrowserClick", { ref: "e1", element: "Sign in" })).toEqual([
+      "Clicking Sign in…",
+      "Clicked Sign in.",
+    ]);
+    expect(labels("BrowserClick", { ref: "e1", element: "Row", doubleClick: true })).toEqual([
+      "Double-clicking Row…",
+      "Double-clicked Row.",
+    ]);
+    expect(labels("BrowserType", { ref: "e2", element: "Email", text: "a@b.c" })).toEqual([
+      "Typing into Email…",
+      "Typed into Email.",
+    ]);
+    expect(labels("BrowserHover", { ref: "e3", element: "Menu" })).toEqual([
+      "Hovering over Menu…",
+      "Hovered over Menu.",
+    ]);
+    expect(labels("BrowserSelectOption", { ref: "e4", element: "Plan", values: ["pro"] })).toEqual([
+      "Choosing an option in Plan…",
+      "Chose an option in Plan.",
+    ]);
+    expect(labels("BrowserPressKey", { key: "Enter" })).toEqual([
+      "Pressing Enter…",
+      "Pressed Enter.",
+    ]);
+    expect(labels("BrowserFillForm", { fields: [{}, {}, {}] })).toEqual([
+      "Filling in 3 fields…",
+      "Filled in 3 fields.",
+    ]);
+    expect(
+      labels("BrowserDrag", {
+        startRef: "e5",
+        startElement: "Card",
+        endRef: "e6",
+        endElement: "Done",
+      }),
+    ).toEqual(["Dragging Card to Done…", "Dragged Card to Done."]);
+    expect(labels("BrowserHandleDialog", { accept: false })).toEqual([
+      "Dismissing the dialog…",
+      "Dismissed the dialog.",
+    ]);
+  });
+
+  it("keeps the subject apart from the sentence", () => {
+    const { settled } = browserPart("BrowserClick", { ref: "e1", element: "Sign in" });
+
+    expect(getCodingActivityLabelParts(settled)).toEqual([
+      { text: "Clicked ", kind: "text" },
+      { text: "Sign in", kind: "subject" },
+      { text: ".", kind: "text" },
+    ]);
+  });
+
+  it("truncates long subjects", () => {
+    const element = "A very long accessible name that goes on well past the subject limit";
+    const [, settled] = labels("BrowserClick", { ref: "e1", element });
+
+    expect(settled).toBe("Clicked A very long accessible name that goes on well p…");
+  });
+
+  it("reads the page and reports what a search found", () => {
+    expect(labels("BrowserSnapshot", {})).toEqual(["Reading the page…", "Read the page."]);
+    expect(
+      labels("BrowserFind", { text: "Sign in", match: "text" }, { matches: [], count: 2 }),
+    ).toEqual(["Finding “Sign in” on the page…", "Found 2 matches for “Sign in”."]);
+    expect(labels("BrowserFind", { text: "Gone" }, { matches: [], count: 0 })[1]).toBe(
+      "No matches for “Gone”.",
+    );
+    expect(labels("BrowserWaitFor", { until: "textVisible", text: "Saved" })).toEqual([
+      "Waiting for “Saved”…",
+      "Waited for “Saved”.",
+    ]);
+    expect(labels("BrowserWaitFor", { until: "textGone", text: "Loading" })[1]).toBe(
+      "Waited for “Loading” to disappear.",
+    );
+    expect(labels("BrowserWaitFor", { until: "time", seconds: 2 })[1]).toBe("Waited 2 seconds.");
+  });
+
+  it("counts screenshots from the published files", () => {
+    const file = {
+      name: "agents",
+      attachmentId: "s1",
+      fileName: "agents.png",
+      mimeType: "image/png",
+      fileSize: 1024,
+    };
+    const shot = { files: [file], url: actionResult.url, width: 1280, height: 800 };
+
+    expect(labels("BrowserScreenshot", {}, shot)).toEqual([
+      "Taking a screenshot…",
+      "Took a screenshot.",
+    ]);
+    expect(labels("BrowserScreenshot", { fullPage: true }, shot)[1]).toBe(
+      "Took a full-page screenshot.",
+    );
+    expect(labels("BrowserScreenshot", { ref: "e9", element: "Header" }, shot)[1]).toBe(
+      "Took a screenshot of Header.",
+    );
+    expect(labels("BrowserScreenshot", {}, { ...shot, files: [file, file] })[1]).toBe(
+      "Took 2 screenshots.",
+    );
+  });
+
+  it("reports console and network reads with their counts", () => {
+    expect(
+      labels("BrowserConsoleMessages", { level: "error", all: false }, { messages: [], count: 2 }),
+    ).toEqual(["Reading the console…", "Read 2 console errors."]);
+    expect(
+      labels("BrowserConsoleMessages", { level: "error" }, { messages: [], count: 0 })[1],
+    ).toBe("No console errors.");
+    expect(
+      labels("BrowserNetworkRequests", { filter: "/api" }, { requests: [], count: 3 })[1],
+    ).toBe("Listed 3 network requests matching “/api”.");
+    expect(labels("BrowserNetworkRequest", { index: 3, part: "responseBody" }, {})).toEqual([
+      "Inspecting request #3…",
+      "Read the response body of request #3.",
+    ]);
+  });
+
+  it("describes page settings, tabs, and scripts", () => {
+    expect(labels("BrowserResize", { width: 390, height: 844 })[1]).toBe(
+      "Resized the browser to 390×844.",
+    );
+    expect(labels("BrowserEmulateMedia", { colorScheme: "dark" })[1]).toBe(
+      "Emulated dark color scheme.",
+    );
+    expect(labels("BrowserEvaluate", { function: "() => 1" })[1]).toBe(
+      "Ran JavaScript on the page.",
+    );
+    expect(labels("BrowserTabs", { action: "select", index: 1 }, { tabs: [], current: 1 })[1]).toBe(
+      "Switched to tab 2.",
+    );
+    expect(labels("BrowserClose", {}, { closed: true, tabs: [] })[1]).toBe("Closed the browser.");
+    expect(labels("EvalPlaywrightScript", { script: "async () => 1" })).toEqual([
+      "Running a Playwright script…",
+      "Ran a Playwright script.",
+    ]);
+    expect(labels("RunPlaywrightScript", { filePath: "e2e/check.ts" })).toEqual([
+      "Running Playwright script e2e/check.ts…",
+      "Ran Playwright script e2e/check.ts.",
+    ]);
+  });
+
+  it("explains browser failures and declines with the element", () => {
+    const input = { ref: "e12", element: "Sign in" };
+    const failed = (code: string, name = "BrowserClick") =>
+      codingPart({
+        type: `tool-${name}`,
+        state: "output-error",
+        toolCallId: "failed",
+        input,
+        errorText: structuredError({ code, message: "Playwright said no." }),
+      });
+    const declined = codingPart({
+      type: "tool-BrowserClick",
+      state: "output-denied",
+      toolCallId: "declined",
+      input,
+    });
+
+    expect(getCodingActivityLabel(failed("BROWSER_FAILED"))).toBe(
+      "Couldn't click “Sign in”. The browser could not complete the step.",
+    );
+    expect(getCodingActivityLabel(failed("BROWSER_UNAVAILABLE", "BrowserSnapshot"))).toBe(
+      "Couldn't read the page. The browser isn't available in this sandbox yet. Try again.",
+    );
+    expect(getCodingActivityLabel(failed("SCRIPT_FAILED", "EvalPlaywrightScript"))).toBe(
+      "Couldn't run a Playwright script. The Playwright script threw.",
+    );
+    expect(getCodingActivityLabel(declined)).toBe("You declined to click “Sign in”.");
+  });
+
+  it("picks an icon for every browser tool and keeps the steps visible", () => {
+    expect(getCodingActivityIcon("BrowserNavigate")).toEqual({ type: "globe" });
+    expect(getCodingActivityIcon("BrowserClick")).toEqual({ type: "pointer" });
+    expect(getCodingActivityIcon("BrowserScreenshot")).toEqual({ type: "camera" });
+    expect(getCodingActivityIcon("BrowserSnapshot")).toEqual({ type: "bookOpen" });
+    expect(getCodingActivityIcon("EvalPlaywrightScript")).toEqual({ type: "terminal" });
+    expect(isHiddenCodingTool(browserPart("BrowserClick", {}).settled)).toBe(false);
   });
 });

@@ -22,7 +22,31 @@ export const CODING_TOOL_NAMES = [
   "SendCommandInput",
   "StopCommand",
   "RunCode",
-  "CaptureScreenshot",
+  "BrowserNavigate",
+  "BrowserOpenPreview",
+  "BrowserNavigateBack",
+  "BrowserSnapshot",
+  "BrowserFind",
+  "BrowserClick",
+  "BrowserType",
+  "BrowserFillForm",
+  "BrowserPressKey",
+  "BrowserHover",
+  "BrowserSelectOption",
+  "BrowserDrag",
+  "BrowserWaitFor",
+  "BrowserScreenshot",
+  "BrowserConsoleMessages",
+  "BrowserNetworkRequests",
+  "BrowserNetworkRequest",
+  "BrowserResize",
+  "BrowserEmulateMedia",
+  "BrowserHandleDialog",
+  "BrowserEvaluate",
+  "BrowserTabs",
+  "BrowserClose",
+  "EvalPlaywrightScript",
+  "RunPlaywrightScript",
   "PublishFiles",
   "CommitChanges",
   "SubmitDraftPullRequest",
@@ -31,3 +55,37 @@ export const CODING_TOOL_NAMES = [
 ] as const;
 
 export type CodingToolName = (typeof CODING_TOOL_NAMES)[number];
+
+export const RETIRED_CODING_TOOL_NAMES = ["CaptureScreenshot"] as const;
+
+export type RetiredCodingToolName = (typeof RETIRED_CODING_TOOL_NAMES)[number];
+
+export const BROWSER_TOOL_NAMES = [
+  "BrowserNavigate",
+  "BrowserOpenPreview",
+  "BrowserNavigateBack",
+  "BrowserSnapshot",
+  "BrowserFind",
+  "BrowserClick",
+  "BrowserType",
+  "BrowserFillForm",
+  "BrowserPressKey",
+  "BrowserHover",
+  "BrowserSelectOption",
+  "BrowserDrag",
+  "BrowserWaitFor",
+  "BrowserScreenshot",
+  "BrowserConsoleMessages",
+  "BrowserNetworkRequests",
+  "BrowserNetworkRequest",
+  "BrowserResize",
+  "BrowserEmulateMedia",
+  "BrowserHandleDialog",
+  "BrowserEvaluate",
+  "BrowserTabs",
+  "BrowserClose",
+  "EvalPlaywrightScript",
+  "RunPlaywrightScript",
+] as const satisfies ReadonlyArray<CodingToolName>;
+
+export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];

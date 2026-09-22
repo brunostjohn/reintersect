@@ -329,7 +329,9 @@ sandbox mount, and that produced files reach the person only through `PublishFil
 `FileDownload` tag. For multiple files, `FileGallery` groups nested `FileDownload` tags into a
 compact wrapping layout. Document cards fit their content, show the actual filename once with
 size beneath it, and retain individual download controls. Published images render inline through
-`FileDownload`; anything published but never referenced is shown as a plain card after the reply. The coding prompt (`codingPrompt.ts`)
+`FileDownload`; anything published but never referenced is shown as a plain card after the reply.
+Browser screenshots reach the model the same way as attached images, as native file parts built by
+the shared `sandboxFileModelOutput` helper that `ReadFile` also uses. The coding prompt (`codingPrompt.ts`)
 carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path,
 and an active app preview reaches the person only through a `Preview` tag
 carrying the tool's URL verbatim.
@@ -1012,6 +1014,25 @@ placeholder row upserted before the stream starts. Coding tools such as `Publish
 id from a `Ref` on `CodingConversationContext`, steer and compaction segments advance the same
 `Ref` once the next segment's placeholder exists, compaction anchors its checkpoint on it, and
 `onEnd` upserts the real response into that row and its pre-minted event.
+
+Long turns checkpoint and persist in two phases. `makeAssistantCheckpoints`
+(`ai/checkpointAssistantResponse.ts`) runs on the AI SDK's `onStepEnd` and writes the in-flight
+reply into its message row with `settleStreamingParts` and the trace id, at most once every 15
+seconds and never while an earlier write is still running. It is forked off the stream, and a
+failure is only logged. A checkpoint never settles `metadata.timing`, because `timing.finishedAt`
+means the reply finished for `responseAlreadyPersisted` and for the dashboard's landed-reply check.
+At the end of the turn, `persistAssistantResponse` and `persistAssistantSegment` upsert the message
+row as a single statement outside any transaction, then run the short bookkeeping transaction
+(event, conversation, lifecycle, counts). A multi-megabyte reply therefore cannot outlive the
+transaction timeout, and when bookkeeping fails the reply stays visible through its placeholder
+event while the job's failure path clears the lifecycle with `hasError`. On reload mid-turn the
+dashboard seeds `attachToStream` with the in-flight reply reduced to its placeholder, because the
+resumable stream replays from offset 0 and would otherwise duplicate the checkpointed parts.
+
+`scheduleContinuations` is gated on `queuePausedAt`: a failed or cancelled turn sets it, so pending
+task continuations stay `Pending` instead of starting a new generation from a turn that never
+persisted. A later turn that persists (a person sends or hits Try again) or a queue resume clears
+the pause, and the next `scheduleContinuations` call claims them.
 
 ### Attachments on the write path
 

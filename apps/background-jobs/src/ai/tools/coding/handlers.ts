@@ -1,12 +1,29 @@
 import type { Tool } from "@effect/ai";
 import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
 import type { PullRequestResult } from "./schemas";
-import { createId } from "@paralleldrive/cuid2";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Cause, Effect, Option, Queue, Schema, Stream } from "effect";
+import { Effect, Option, Queue, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { pullRequestPresentation } from "#services/codingWorkspaceHelpers";
 import { publishSandboxFiles } from "#services/codingWorkspacePublish";
+import {
+  BrowserFindLive,
+  BrowserNetworkRequestLive,
+  BrowserWaitForLive,
+  browserActionLive,
+} from "./browserHandlers";
+import {
+  BrowserCloseResult,
+  BrowserConsoleMessagesResult,
+  BrowserEvaluateResult,
+  BrowserNetworkRequestsResult,
+  BrowserTabsResult,
+} from "./browserInspectSchemas";
+import { BrowserOpenPreviewLive } from "./browserPreviewHandlers";
+import { BrowserActionResult, BrowserSnapshotResult } from "./browserSchemas";
+import { BrowserScreenshotLive } from "./browserScreenshotHandler";
+import { EvalPlaywrightScriptLive, RunPlaywrightScriptLive } from "./browserScriptHandlers";
+import { normalizeCodingToolFailure } from "./codingToolFailure";
 import {
   CheckCommandLive,
   ReadCommandOutputLive,
@@ -16,13 +33,7 @@ import {
   StartCommandLive,
   StopCommandLive,
 } from "./commandHandlers";
-import {
-  CodingActionableError,
-  CodingEnvironmentUnavailableError,
-  type CodingErrorCode,
-  CodingSemanticFailure,
-  type CodingToolFailure,
-} from "./errors";
+import { CodingEnvironmentUnavailableError, type CodingToolFailure } from "./errors";
 import {
   CreateFileLive,
   DeleteFileLive,
@@ -30,7 +41,6 @@ import {
   ListFilesLive,
   ReadFileLive,
 } from "./fileHandlers";
-import { CaptureScreenshotLive } from "./screenshotHandlers";
 import { SearchFilesLive } from "./searchHandlers";
 import { AwaitTasksLive, CheckTasksLive } from "./taskHandlers";
 import {
@@ -46,6 +56,7 @@ import {
   type SubmitWorkspaceConfigurationPullRequest,
 } from "./tools";
 
+export { normalizeCodingToolFailure } from "./codingToolFailure";
 export {
   CheckCommandLive,
   ReadCommandOutputLive,
@@ -64,49 +75,6 @@ export {
   ReadFileLive,
 } from "./fileHandlers";
 export { SearchFilesLive } from "./searchHandlers";
-
-const STATIC_FAILURE_CODES: Partial<Record<CodingToolFailure["_tag"], CodingErrorCode>> = {
-  CodingBranchRejectedError: "BRANCH_REJECTED",
-  CodingCommandNotFoundError: "COMMAND_NOT_FOUND",
-  CodingEnvironmentUnavailableError: "ENVIRONMENT_UNAVAILABLE",
-  CodingProtectedBranchError: "PROTECTED_BRANCH",
-  CodingRepositoryNotFoundError: "REPOSITORY_NOT_FOUND",
-};
-
-const RECOVERY_BY_CODE: Partial<Record<CodingErrorCode, string>> = {
-  BRANCH_REJECTED: "Choose a branch name that fits the required shape, then try again.",
-  COMMAND_NOT_FOUND: "Check the command ID, or start the command again.",
-  COMMIT_FAILED: "Fix what the output reports, then commit again.",
-  ENVIRONMENT_UNAVAILABLE: "Open the repository again, then retry this step.",
-  GITHUB_NOT_CONNECTED:
-    "Tell the user this workspace has no active GitHub connection and stop. Retrying will not help until they connect GitHub in workspace settings.",
-  GITHUB_UNAVAILABLE: "Try again in a moment. If GitHub keeps failing, check its status page.",
-  INVALID_COMMIT_MESSAGE: "Write the message as type(scope): summary, then commit again.",
-  INVALID_PATH: "Use a repository-relative path, then try again.",
-  PATH_OUTSIDE_REPOSITORY: "Use a path inside the open repository, then try again.",
-  PROTECTED_BRANCH: "Open a pull request instead of pushing to this branch.",
-  REPOSITORY_AMBIGUOUS: "Pass the repository ID or its workDir from OpenRepository.",
-  REPOSITORY_NOT_FOUND: "Check that the GitHub connection includes this repository.",
-  REPOSITORY_NOT_OPEN:
-    "Only a repository ID or workDir that OpenRepository returned names an open repository. Open it first, or omit repositoryId when one repository is open.",
-};
-
-const legacyFailureCode = (failure: CodingToolFailure): CodingErrorCode => {
-  if (failure._tag === "CodingPathRejectedError") {
-    return failure.message.includes("outside") ? "PATH_OUTSIDE_REPOSITORY" : "INVALID_PATH";
-  }
-  if (failure._tag === "CodingGithubUnavailableError") {
-    return failure.code ?? "GITHUB_UNAVAILABLE";
-  }
-  if (failure._tag === "CodingCommitRejectedError") {
-    return (
-      failure.code ??
-      (failure.message.includes("Conventional Commit") ? "INVALID_COMMIT_MESSAGE" : "COMMIT_FAILED")
-    );
-  }
-
-  return STATIC_FAILURE_CODES[failure._tag] ?? "ENVIRONMENT_UNAVAILABLE";
-};
 
 export const ListRepositoriesLive = Effect.fn("ai.ListRepositoriesLive")(function* () {
   const workspace = yield* CodingWorkspace;
@@ -299,75 +267,6 @@ export const SubmitWorkspaceConfigurationPullRequestLive = Effect.fn(
   return yield* workspace.submitWorkspaceConfigurationPullRequest(input);
 });
 
-export const normalizeCodingToolFailure = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, CodingToolFailure, R> =>
-  effect.pipe(
-    Effect.catchAll((error) =>
-      Schema.decodeUnknown(CodingSemanticFailure)(error).pipe(
-        Effect.matchEffect({
-          onFailure: () => {
-            const correlationId = createId();
-
-            return Effect.logError("Unexpected coding tool failure", error).pipe(
-              Effect.annotateLogs({ correlationId }),
-              Effect.andThen(
-                Effect.fail(
-                  new CodingActionableError({
-                    code: "INTERNAL_FAILURE",
-                    message: "This tool failed unexpectedly.",
-                    correlationId,
-                    suggestedRecovery:
-                      "Try once more. If it keeps failing, share the reference below with support.",
-                  }),
-                ),
-              ),
-            );
-          },
-          onSuccess: (failure) => {
-            if (failure._tag === "CodingActionableError") return Effect.fail(failure);
-
-            const code = legacyFailureCode(failure);
-
-            return Effect.fail(
-              new CodingActionableError({
-                code,
-                message: failure.message,
-                path: "path" in failure ? failure.path : undefined,
-                suggestedRecovery:
-                  ("suggestedRecovery" in failure ? failure.suggestedRecovery : undefined) ??
-                  RECOVERY_BY_CODE[code] ??
-                  "Try this step again.",
-              }),
-            );
-          },
-        }),
-      ),
-    ),
-    Effect.catchAllCause((cause) => {
-      const failure = Cause.failureOption(cause);
-      if (Option.isSome(failure)) return Effect.fail(failure.value);
-      if (Cause.isInterruptedOnly(cause)) return Effect.failCause(cause);
-
-      const correlationId = createId();
-
-      return Effect.logError("Unexpected coding tool defect", cause).pipe(
-        Effect.annotateLogs({ correlationId }),
-        Effect.andThen(
-          Effect.fail(
-            new CodingActionableError({
-              code: "INTERNAL_FAILURE",
-              message: "This tool failed unexpectedly.",
-              correlationId,
-              suggestedRecovery:
-                "Try once more. If it keeps failing, share the reference below with support.",
-            }),
-          ),
-        ),
-      );
-    }),
-  );
-
 export const CodingToolkitLive = CodingToolkit.toLayer(
   Effect.succeed({
     StartPreview: (input) =>
@@ -405,7 +304,85 @@ export const CodingToolkitLive = CodingToolkit.toLayer(
     SendCommandInput: (input) => normalizeCodingToolFailure(SendCommandInputLive(input)),
     StopCommand: (input) => normalizeCodingToolFailure(StopCommandLive(input)),
     RunCode: (input) => normalizeCodingToolFailure(RunCodeLive(input)),
-    CaptureScreenshot: (input) => normalizeCodingToolFailure(CaptureScreenshotLive(input)),
+    BrowserNavigate: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "navigate", result: BrowserActionResult })(input),
+      ),
+    BrowserOpenPreview: (input) => normalizeCodingToolFailure(BrowserOpenPreviewLive(input)),
+    BrowserNavigateBack: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "back", result: BrowserActionResult })(input),
+      ),
+    BrowserSnapshot: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "snapshot", result: BrowserSnapshotResult })(input),
+      ),
+    BrowserFind: (input) => normalizeCodingToolFailure(BrowserFindLive(input)),
+    BrowserClick: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "click", result: BrowserActionResult })(input),
+      ),
+    BrowserType: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "type", result: BrowserActionResult })(input),
+      ),
+    BrowserFillForm: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "fillForm", result: BrowserActionResult })(input),
+      ),
+    BrowserPressKey: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "pressKey", result: BrowserActionResult })(input),
+      ),
+    BrowserHover: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "hover", result: BrowserActionResult })(input),
+      ),
+    BrowserSelectOption: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "selectOption", result: BrowserActionResult })(input),
+      ),
+    BrowserDrag: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "drag", result: BrowserActionResult })(input),
+      ),
+    BrowserWaitFor: (input) => normalizeCodingToolFailure(BrowserWaitForLive(input)),
+    BrowserScreenshot: (input) => normalizeCodingToolFailure(BrowserScreenshotLive(input)),
+    BrowserConsoleMessages: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "console", result: BrowserConsoleMessagesResult })(input),
+      ),
+    BrowserNetworkRequests: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "requests", result: BrowserNetworkRequestsResult })(input),
+      ),
+    BrowserNetworkRequest: (input) => normalizeCodingToolFailure(BrowserNetworkRequestLive(input)),
+    BrowserResize: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "resize", result: BrowserActionResult })(input),
+      ),
+    BrowserEmulateMedia: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "emulateMedia", result: BrowserActionResult })(input),
+      ),
+    BrowserHandleDialog: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "handleDialog", result: BrowserActionResult })(input),
+      ),
+    BrowserEvaluate: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "evaluate", result: BrowserEvaluateResult })(input),
+      ),
+    BrowserTabs: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "tabs", result: BrowserTabsResult })(input),
+      ),
+    BrowserClose: (input) =>
+      normalizeCodingToolFailure(
+        browserActionLive({ op: "close", result: BrowserCloseResult })(input),
+      ),
+    EvalPlaywrightScript: (input) => normalizeCodingToolFailure(EvalPlaywrightScriptLive(input)),
+    RunPlaywrightScript: (input) => normalizeCodingToolFailure(RunPlaywrightScriptLive(input)),
     GitStatus: (input) => normalizeCodingToolFailure(GitStatusLive(input)),
     GitDiff: (input) => normalizeCodingToolFailure(GitDiffLive(input)),
     CommitChanges: (input) => normalizeCodingToolFailure(CommitChangesLive(input)),

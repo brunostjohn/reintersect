@@ -1,5 +1,35 @@
 import { Toolkit } from "@effect/ai";
 import {
+  BrowserClick,
+  BrowserDrag,
+  BrowserFillForm,
+  BrowserHandleDialog,
+  BrowserHover,
+  BrowserPressKey,
+  BrowserSelectOption,
+  BrowserType,
+  BrowserWaitFor,
+} from "./browserInputTools";
+import {
+  BrowserClose,
+  BrowserConsoleMessages,
+  BrowserEmulateMedia,
+  BrowserEvaluate,
+  BrowserNetworkRequest,
+  BrowserNetworkRequests,
+  BrowserResize,
+  BrowserScreenshot,
+  BrowserTabs,
+} from "./browserInspectTools";
+import {
+  BrowserFind,
+  BrowserNavigate,
+  BrowserNavigateBack,
+  BrowserOpenPreview,
+  BrowserSnapshot,
+} from "./browserNavigationTools";
+import { EvalPlaywrightScript, RunPlaywrightScript } from "./browserScriptTools";
+import {
   CheckCommand,
   ReadCommandOutput,
   RunCode,
@@ -27,9 +57,38 @@ import {
   ReadFile,
   SearchFiles,
 } from "./repositoryTools";
-import { CaptureScreenshot } from "./screenshotTools";
 import { AwaitTasks, CheckTasks } from "./taskTools";
 
+export {
+  BrowserClick,
+  BrowserDrag,
+  BrowserFillForm,
+  BrowserHandleDialog,
+  BrowserHover,
+  BrowserPressKey,
+  BrowserSelectOption,
+  BrowserType,
+  BrowserWaitFor,
+} from "./browserInputTools";
+export {
+  BrowserClose,
+  BrowserConsoleMessages,
+  BrowserEmulateMedia,
+  BrowserEvaluate,
+  BrowserNetworkRequest,
+  BrowserNetworkRequests,
+  BrowserResize,
+  BrowserScreenshot,
+  BrowserTabs,
+} from "./browserInspectTools";
+export {
+  BrowserFind,
+  BrowserNavigate,
+  BrowserNavigateBack,
+  BrowserOpenPreview,
+  BrowserSnapshot,
+} from "./browserNavigationTools";
+export { EvalPlaywrightScript, RunPlaywrightScript } from "./browserScriptTools";
 export {
   CheckCommand,
   ReadCommandOutput,
@@ -58,7 +117,6 @@ export {
   ReadFile,
   SearchFiles,
 } from "./repositoryTools";
-export { CaptureScreenshot } from "./screenshotTools";
 export { AwaitTasks, CheckTasks } from "./taskTools";
 
 export const CodingToolkit = Toolkit.make(
@@ -84,7 +142,31 @@ export const CodingToolkit = Toolkit.make(
   SendCommandInput,
   StopCommand,
   RunCode,
-  CaptureScreenshot,
+  BrowserNavigate,
+  BrowserOpenPreview,
+  BrowserNavigateBack,
+  BrowserSnapshot,
+  BrowserFind,
+  BrowserClick,
+  BrowserType,
+  BrowserFillForm,
+  BrowserPressKey,
+  BrowserHover,
+  BrowserSelectOption,
+  BrowserDrag,
+  BrowserWaitFor,
+  BrowserScreenshot,
+  BrowserConsoleMessages,
+  BrowserNetworkRequests,
+  BrowserNetworkRequest,
+  BrowserResize,
+  BrowserEmulateMedia,
+  BrowserHandleDialog,
+  BrowserEvaluate,
+  BrowserTabs,
+  BrowserClose,
+  EvalPlaywrightScript,
+  RunPlaywrightScript,
   GitStatus,
   GitDiff,
   CommitChanges,

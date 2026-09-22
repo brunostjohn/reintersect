@@ -15,8 +15,22 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(flattened).toContain(`\`${SANDBOX_IMAGE_MANIFEST.playwright.packagePath}\``);
     expect(flattened).toContain(`\`${SANDBOX_IMAGE_MANIFEST.playwright.browsersPath}\``);
     expect(flattened).toContain("Docker Engine and `docker compose` are present");
-    expect(flattened).toContain("Verify UI work with `CaptureScreenshot`");
+    expect(flattened).toContain("then BrowserScreenshot only to check visuals");
+    expect(flattened).not.toContain("CaptureScreenshot");
     expect(flattened).not.toContain("Check which utilities are available");
+  });
+
+  it("tells the agent to bind dev servers to all interfaces", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain(
+      "Bind every dev server to all interfaces with an explicit port: `--host 0.0.0.0 --port N` for Vite and Astro",
+    );
+    expect(flattened).toContain("`storybook dev --ci --host 0.0.0.0 --port N`");
+    expect(flattened).toContain("`python3 -m http.server N --bind 0.0.0.0`");
+    expect(flattened).toContain(
+      "A server bound to `localhost` may listen on `::1` only, while the sandbox browser and the preview gateway connect to `127.0.0.1`",
+    );
   });
 
   it("opens repositories asynchronously and waits on the setup task", () => {

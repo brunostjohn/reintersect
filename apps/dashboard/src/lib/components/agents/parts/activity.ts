@@ -8,6 +8,7 @@ export type PartActivityIcon =
   | { type: "ban" }
   | { type: "brain" }
   | { type: "bookOpen" }
+  | { type: "camera" }
   | { type: "check" }
   | { type: "connection" }
   | { type: "dot" }
@@ -16,9 +17,11 @@ export type PartActivityIcon =
   | { type: "folderSearch" }
   | { type: "github" }
   | { type: "git" }
+  | { type: "globe" }
   | { type: "listTodo" }
   | { type: "pullRequest" }
   | { type: "pencil" }
+  | { type: "pointer" }
   | { type: "questions" }
   | { type: "search" }
   | { type: "terminal" }

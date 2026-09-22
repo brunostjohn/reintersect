@@ -16,16 +16,28 @@ import {
   getStartedPreviews,
   getTasksOutput,
 } from "./codingActivity";
+import {
+  BROWSER_FAILURE_REASONS,
+  BROWSER_ICONS,
+  BROWSER_TOOL_ACTIONS,
+  browserToolAction,
+  isBrowserToolName,
+  RETIRED_TOOL_ACTIONS,
+} from "./codingBrowserActivity";
+import { BROWSER_ACTIVITY_LABELS, RETIRED_ACTIVITY_LABELS } from "./codingBrowserLabels";
 import { ELLIPSIS, ongoingLabel, pluralize, settledLabel } from "./sentence";
 
 type CodingActivityIconType =
   | "bookOpen"
+  | "camera"
   | "check"
   | "file"
   | "folderOpen"
   | "folderSearch"
   | "github"
   | "git"
+  | "globe"
+  | "pointer"
   | "pullRequest"
   | "pencil"
   | "search"
@@ -45,6 +57,7 @@ const TERMINAL_ICON_TOOLS = new Set<CodingToolName>([
 ]);
 
 export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActivityIconType } => {
+  if (isBrowserToolName(name)) return { type: BROWSER_ICONS[name] };
   if (name === "OpenRepository") return { type: "github" };
   if (
     name === "SubmitDraftPullRequest" ||
@@ -53,14 +66,18 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
   ) {
     return { type: "pullRequest" };
   }
-  if (name === "GetWorkStatus") return { type: "git" };
   if (name === "ReadFile") return { type: "bookOpen" };
   if (name === "ListFiles") return { type: "folderOpen" };
   if (name === "SearchFiles") return { type: "folderSearch" };
   if (name === "EditFile") return { type: "pencil" };
   if (name === "PublishFiles" || name === "CaptureScreenshot") return { type: "upload" };
   if (name === "CreateFile" || name === "DeleteFile") return { type: "file" };
-  if (name === "CommitChanges" || name === "GitStatus" || name === "GitDiff") {
+  if (
+    name === "GetWorkStatus" ||
+    name === "CommitChanges" ||
+    name === "GitStatus" ||
+    name === "GitDiff"
+  ) {
     return { type: "git" };
   }
   if (TERMINAL_ICON_TOOLS.has(name)) return { type: "terminal" };
@@ -69,6 +86,8 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
 };
 
 const TOOL_ACTIONS: Record<CodingToolName, string> = {
+  ...BROWSER_TOOL_ACTIONS,
+  ...RETIRED_TOOL_ACTIONS,
   ListFiles: "list the files",
   ReadFile: "read the file",
   SearchFiles: "search the files",
@@ -90,7 +109,6 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   StopPreview: "unpublish the preview",
   RunCode: "run the code",
   PublishFiles: "publish the files",
-  CaptureScreenshot: "capture a screenshot",
   CommitChanges: "commit the changes",
   SubmitDraftPullRequest: "open the draft pull request",
   SubmitWorkspaceConfigurationPullRequest: "open the setup pull request",
@@ -100,7 +118,7 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   GetWorkStatus: "check the work status",
 };
 
-interface CodingLabelContext {
+export interface CodingLabelContext {
   part: CodingToolPart;
   path?: string;
   query?: string;
@@ -129,6 +147,7 @@ const subjectSentence = (
     : [textSegment(`${lead}${fallback}${closing}`)];
 
 const FAILURE_REASONS: Record<string, string> = {
+  ...BROWSER_FAILURE_REASONS,
   EDIT_TARGET_AMBIGUOUS: "The text to replace appears more than once.",
   EDIT_TARGET_NOT_FOUND: "The text to replace wasn't there.",
   EDIT_TARGETS_OVERLAP: "Two edits covered the same lines.",
@@ -185,7 +204,7 @@ const terminalFailureLabel = (
   part: CodingToolPart,
   name: CodingToolName,
 ): CodingLabelSegment[] | undefined => {
-  const action = TOOL_ACTIONS[name];
+  const action = browserToolAction(part) ?? TOOL_ACTIONS[name];
 
   if (part.state === "output-denied") return [textSegment(`You declined to ${action}.`)];
   if (part.state !== "output-error") return;
@@ -239,18 +258,6 @@ const publishedCountLabel =
 
     return [textSegment(`Published ${pluralize(published.length, noun)}.`)];
   };
-
-const captureScreenshotLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
-  const files = settled ? getPublishedFiles(part) : undefined;
-
-  if (!files) return [textSegment(ongoingLabel("Capturing a screenshot"))];
-
-  return [
-    textSegment(
-      files.length === 1 ? "Captured a screenshot." : `Captured ${files.length} screenshots.`,
-    ),
-  ];
-};
 
 const awaitTasksLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   if (!settled) return [textSegment(ongoingLabel("Waiting for background tasks"))];
@@ -347,6 +354,8 @@ const CODING_ACTIVITY_LABELS: Record<
   CodingToolName,
   (context: CodingLabelContext) => CodingLabelSegment[]
 > = {
+  ...BROWSER_ACTIVITY_LABELS,
+  ...RETIRED_ACTIVITY_LABELS,
   ListRepositories: () => [],
   OpenRepository: openRepositoryLabel,
   ListFiles: listFilesLabel,
@@ -402,7 +411,6 @@ const CODING_ACTIVITY_LABELS: Record<
     ongoing: "Publishing files",
     noun: "file",
   }),
-  CaptureScreenshot: captureScreenshotLabel,
   CommitChanges: commitLabel,
   SubmitDraftPullRequest: pullRequestLabel,
   CheckPullRequest: pullRequestStatusLabel,

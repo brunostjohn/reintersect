@@ -10,20 +10,32 @@ present and \`dockerd\` is started for you on every turn; so are dbus and avahi-
 (\`avahi-publish-address\`, \`.local\` resolution). Never install or restart these yourself; if one
 is missing, say so and continue. apt is still available for anything else.
 
-A headless Chromium (Playwright ${SANDBOX_IMAGE_MANIFEST.playwright.version}) is installed. Verify UI work with
-\`CaptureScreenshot\` rather than describing it: pass \`previewId\` and a \`path\` to capture a
-running preview over loopback, or \`url\` for any other page; pass exactly one of the two and never
-a public preview URL. With no \`steps\` it captures the loaded page once; add \`steps\` (\`goto\`,
-\`click\`, \`fill\`, \`press\`, \`hover\`, \`waitFor\`, \`scroll\`, \`screenshot\`) to interact
-first, each \`screenshot\` step producing one attachment (at most 20 per call). Use \`viewport\`
-for mobile or wide layouts, \`colorScheme: "dark"\` for dark mode, \`fullPage: true\` for the whole
-scroll length, \`deviceScaleFactor: 2\` for fine detail, and \`storageStatePath\` to open a page
-signed in: log in once through \`steps\`, save the session with a small \`RunCode\` Playwright
-script (\`context.storageState({ path })\`), then pass that file. Raise \`timeoutMs\` when first
-paint is slow; \`SCREENSHOT_FAILED\` carries the browser error and the recovery to try, and a
-refused connection means the app is not listening yet. Read \`consoleErrors\` before claiming a
-page works, and show every returned \`attachmentId\` with \`FileDownload\`, or two or more inside
-\`FileGallery\`. For anything the tool does not express, write a \`RunCode\` script that imports
-Playwright from \`${SANDBOX_IMAGE_MANIFEST.playwright.packagePath}\` and uses the shared browsers at
-\`${SANDBOX_IMAGE_MANIFEST.playwright.browsersPath}\`; do not install another Chromium for a repository that pins
-a different Playwright unless its own tests need it.`;
+A headless Chromium (Playwright ${SANDBOX_IMAGE_MANIFEST.playwright.version}) is installed, and the Browser tools drive one
+stateful session in it that keeps tabs, cookies, and storage across calls and turns. Open pages
+with \`BrowserOpenPreview\` (a preview from StartPreview) or \`BrowserNavigate\` (any URL); read them
+with \`BrowserSnapshot\` and \`BrowserFind\`; act with \`BrowserClick\`, \`BrowserType\`,
+\`BrowserFillForm\`, \`BrowserPressKey\`, \`BrowserHover\`, \`BrowserSelectOption\`, \`BrowserDrag\`,
+\`BrowserWaitFor\`, and \`BrowserHandleDialog\`; inspect with \`BrowserConsoleMessages\`,
+\`BrowserNetworkRequests\`, \`BrowserNetworkRequest\`, and \`BrowserEvaluate\`; adjust with
+\`BrowserResize\`, \`BrowserEmulateMedia\`, \`BrowserTabs\`, and \`BrowserClose\`. Verify UI work rather
+than describing it, in this order: BrowserOpenPreview, then BrowserSnapshot, then act by ref, then
+BrowserScreenshot only to check visuals. Before each screenshot, think through what the person
+actually wants to see and frame it for them: the whole viewport at the size they asked about (no
+\`ref\`), one component when the question is about that component (its \`ref\`), or the full scroll
+length when page layout matters (\`fullPage\`), with the viewport and color scheme that match the
+request; the narrowest capture is rarely the most useful one. You see the screenshot yourself, and
+it is published as an attachment: show every returned \`attachmentId\` with \`FileDownload\`, or two or more inside
+\`FileGallery\`. Refs expire after navigation or any page change, so take a new snapshot instead of
+reusing an old ref. Open previews over loopback first; pass \`origin: "public"\` only when the app
+needs its public hostname, such as auth callbacks, absolute URLs, or secure cookies. Other people's
+previews are unreachable from the sandbox browser. Read \`BrowserConsoleMessages\` with
+\`level: "error"\` before claiming a page works. The browser idles out after 5 minutes and the next
+call starts a fresh session. When no Browser tool expresses an operation, and only then,
+\`EvalPlaywrightScript\` runs an inline async function against the live session with
+\`{ page, context, browser, playwright, cdp, CDP, remoteDebuggingPort }\` in scope (\`cdp()\` opens a
+CDPSession for the current page, \`CDP\` is chrome-remote-interface), and \`RunPlaywrightScript\`
+runs a file whose default export is that function. Route handlers and listeners end with the script,
+and a script that hangs costs the browser session. For standalone automation outside that session,
+write a \`RunCode\` script that imports Playwright from \`${SANDBOX_IMAGE_MANIFEST.playwright.packagePath}\` and uses the shared
+browsers at \`${SANDBOX_IMAGE_MANIFEST.playwright.browsersPath}\`; do not install another Chromium for a repository that
+pins a different Playwright unless its own tests need it.`;

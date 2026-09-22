@@ -169,6 +169,52 @@ describe("getLatestActivity", () => {
       label: "Opened reintersect/reintersect.",
     });
   });
+
+  it("still describes a retired CaptureScreenshot step from a saved run", () => {
+    const activity = getLatestActivity({
+      ...options,
+      message: message([
+        { type: "step-start" },
+        {
+          type: "tool-CaptureScreenshot",
+          toolCallId: "capture-1",
+          state: "output-available",
+          input: { url: "https://preview-5173.example.test/agents" },
+          output: {
+            files: [
+              {
+                name: "agents",
+                attachmentId: "attachment-1",
+                fileName: "agents.png",
+                mimeType: "image/png",
+                fileSize: 2048,
+              },
+            ],
+          },
+        },
+      ]),
+    });
+
+    expect(activity).toStrictEqual({ icon: { type: "upload" }, label: "Captured a screenshot." });
+  });
+
+  it("describes a browser step in an Execute run card", () => {
+    const activity = getLatestActivity({
+      ...options,
+      message: message([
+        { type: "step-start" },
+        {
+          type: "tool-BrowserClick",
+          toolCallId: "click-1",
+          state: "output-available",
+          input: { ref: "e7", element: "New agent" },
+          output: { url: "http://127.0.0.1:5173/agents", title: "Agents" },
+        },
+      ]),
+    });
+
+    expect(activity).toStrictEqual({ icon: { type: "pointer" }, label: "Clicked New agent." });
+  });
 });
 
 describe("getRunDurationMs", () => {

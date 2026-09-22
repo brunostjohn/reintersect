@@ -36,12 +36,29 @@ describe("SANDBOX_CAPABILITIES_SECTION", () => {
     expect(flattened).toContain("apt is still available for anything else");
   });
 
-  it("documents the screenshot workflow the CaptureScreenshot tool supports", () => {
-    expect(flattened).toContain("pass `previewId` and a `path` to capture a running preview");
-    expect(flattened).toContain("never a public preview URL");
-    expect(flattened).toContain("at most 20 per call");
-    expect(flattened).toContain("`storageStatePath` to open a page signed in");
-    expect(flattened).toContain("Read `consoleErrors` before claiming a page works");
+  it("documents the snapshot-first browser workflow and the script escape hatch", () => {
+    expect(flattened).toContain(
+      "in this order: BrowserOpenPreview, then BrowserSnapshot, then act by ref, then BrowserScreenshot only to check visuals",
+    );
+    expect(flattened).toContain("You see the screenshot yourself");
+    expect(flattened).toContain(
+      "think through what the person actually wants to see and frame it for them",
+    );
+    expect(flattened).toContain("the narrowest capture is rarely the most useful one");
+    expect(flattened).toContain("Refs expire after navigation or any page change");
+    expect(flattened).toContain(
+      'pass `origin: "public"` only when the app needs its public hostname',
+    );
+    expect(flattened).toContain("Other people's previews are unreachable from the sandbox browser");
+    expect(flattened).toContain(
+      'Read `BrowserConsoleMessages` with `level: "error"` before claiming a page works',
+    );
+    expect(flattened).toContain("The browser idles out after 5 minutes");
+    expect(flattened).toContain(
+      "`{ page, context, browser, playwright, cdp, CDP, remoteDebuggingPort }` in scope",
+    );
+    expect(flattened).toContain("a script that hangs costs the browser session");
     expect(flattened).toContain("two or more inside `FileGallery`");
+    expect(flattened).not.toContain("CaptureScreenshot");
   });
 });

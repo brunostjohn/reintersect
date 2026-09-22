@@ -132,6 +132,8 @@ FROM ${SANDBOX_BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG PLAYWRIGHT_VERSION=1.57.0
+ARG CDP_VERSION=0.34.0
+ARG DEVTOOLS_PROTOCOL_VERSION=0.0.1702366
 ARG CADDY_VERSION=2.11.4
 ARG CADDY_SHA256=527fbf917c39189a1e3b31d34fa955601680b2d5c8055d2a87b8b9588dec7bb9
 ARG MOUNT_S3_VERSION=1.24.0
@@ -265,7 +267,10 @@ set -euo pipefail
 export PLAYWRIGHT_BROWSERS_PATH=/opt/playwright/browsers
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64
 
-npm install --global --prefix /opt/playwright "playwright@${PLAYWRIGHT_VERSION:?}"
+npm install --global --prefix /opt/playwright \
+  "playwright@${PLAYWRIGHT_VERSION:?}" \
+  "chrome-remote-interface@${CDP_VERSION:?}" \
+  "devtools-protocol@${DEVTOOLS_PROTOCOL_VERSION:?}"
 /opt/playwright/bin/playwright install --with-deps chromium
 
 npm cache clean --force
@@ -513,6 +518,7 @@ jq -n \
   --arg manifestHash "${MANIFEST_HASH:-unbuilt}" \
   --arg caddy "${CADDY_VERSION:?}" \
   --arg playwright "${PLAYWRIGHT_VERSION:?}" \
+  --arg cdp "${CDP_VERSION:?}" \
   --argjson script "$(boolean command -v script)" \
   --argjson tools "$(tool_versions | jq -Rn '[inputs | split("\t")] | map({ key: .[0], value: .[1] }) | from_entries')" \
   --argjson fonts "$(present_fonts | jq -Rn '[inputs]')" \
@@ -523,13 +529,18 @@ jq -n \
     caddyPath: "/opt/reintersect/bin/caddy",
     runtime: {
       previewCaddyfile: "/opt/reintersect/runtime/preview.Caddyfile",
-      screenshotRunner: "/opt/reintersect/runtime/screenshot-runner.mjs"
+      browserDaemon: "/opt/reintersect/runtime/browser-daemon.mjs",
+      browserClient: "/opt/reintersect/runtime/browser-client.mjs"
     },
     playwright: {
       version: $playwright,
       browsersPath: "/opt/playwright/browsers",
       packagePath: "/opt/playwright/lib/node_modules/playwright",
       launchArgs: []
+    },
+    cdp: {
+      version: $cdp,
+      packagePath: "/opt/playwright/lib/node_modules/chrome-remote-interface"
     },
     fonts: $fonts
   }' >/etc/reintersect/image.json

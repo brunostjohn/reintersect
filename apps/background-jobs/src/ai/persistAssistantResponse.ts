@@ -97,6 +97,41 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
   });
 });
 
+interface UpsertAssistantMessageRowOptions {
+  chatId: string;
+  message: AgentUIMessage;
+  memberId: string;
+  modelProvider: ModelProvider;
+  modelId: string;
+  reasoningEffort?: ReasoningEffort;
+}
+
+const upsertAssistantMessageRow = Effect.fn("ai.upsertAssistantMessageRow")(function* ({
+  chatId,
+  message,
+  memberId,
+  modelProvider,
+  modelId,
+  reasoningEffort,
+}: UpsertAssistantMessageRowOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversationAssistantMessage.upsert({
+    select: { id: true },
+    where: { id: message.id, conversationId: chatId },
+    create: {
+      id: message.id,
+      conversationId: chatId,
+      triggeredById: memberId,
+      message,
+      modelProvider,
+      modelId,
+      reasoningEffort,
+    },
+    update: { message },
+  });
+});
+
 export interface PersistAssistantSegmentOptions {
   chatId: string;
   segmentMessage: AgentUIMessage;
@@ -126,25 +161,17 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
 
   const settledMessage = settleMessageTiming(settleStreamingParts(segmentMessage), boundaryNow);
 
+  yield* upsertAssistantMessageRow({
+    chatId,
+    message: settledMessage,
+    memberId,
+    modelProvider,
+    modelId,
+    reasoningEffort,
+  });
+
   yield* db.$transaction(
     Effect.gen(function* () {
-      yield* db.memberAgentConversationAssistantMessage.upsert({
-        select: { id: true },
-        where: { id: segmentMessage.id, conversationId: chatId },
-        create: {
-          id: segmentMessage.id,
-          conversationId: chatId,
-          triggeredById: memberId,
-          message: settledMessage,
-          modelProvider,
-          modelId,
-          reasoningEffort,
-        },
-        update: {
-          message: settledMessage,
-        },
-      });
-
       const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
         where: { conversationId: chatId },
         orderBy: { sortPath: "desc" },
@@ -209,25 +236,17 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
     streamId,
   );
 
+  yield* upsertAssistantMessageRow({
+    chatId,
+    message: settledMessage,
+    memberId,
+    modelProvider,
+    modelId,
+    reasoningEffort,
+  });
+
   yield* db.$transaction(
     Effect.gen(function* () {
-      yield* db.memberAgentConversationAssistantMessage.upsert({
-        select: { id: true },
-        where: { id: responseMessage.id, conversationId: chatId },
-        create: {
-          id: responseMessage.id,
-          conversationId: chatId,
-          triggeredById: memberId,
-          message: settledMessage,
-          modelProvider,
-          modelId,
-          reasoningEffort,
-        },
-        update: {
-          message: settledMessage,
-        },
-      });
-
       const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
         where: { conversationId: chatId },
         orderBy: { sortPath: "desc" },
