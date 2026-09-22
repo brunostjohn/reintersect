@@ -7,6 +7,7 @@ import {
   LinearReferenceTarget,
 } from "./linear";
 
+export * from "./github";
 export * from "./linear";
 
 export const EXTERNAL_REFERENCE_PROVIDERS = [LINEAR_REFERENCE_PROVIDER] as const;
