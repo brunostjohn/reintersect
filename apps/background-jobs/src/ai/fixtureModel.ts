@@ -129,12 +129,12 @@ const isCompactionRequest = (text: string) => text.startsWith(COMPACTION_REQUEST
 
 const externalReferenceLinks = (text: string) =>
   text.replaceAll(
-    /<ExternalReference provider="linear" identifier="([A-Z][A-Z0-9]*-[1-9][0-9]*)" url="([^"]+)"(?: title="[^"]*")? \/>/g,
-    (token, identifier: string, encodedUrl: string) => {
+    /<ExternalReference provider="(linear|github)" identifier="([^"<>]+)" url="([^"]+)"(?: title="[^"]*")? \/>/g,
+    (token, provider: string, identifier: string, encodedUrl: string) => {
       const url = encodedUrl.replaceAll("&amp;", "&");
       const target = parseExternalReferenceUrl(url);
 
-      return target?.identifier === identifier && target.url === url
+      return target?.provider === provider && target.identifier === identifier && target.url === url
         ? `[${identifier}](<${url}>)`
         : token;
     },

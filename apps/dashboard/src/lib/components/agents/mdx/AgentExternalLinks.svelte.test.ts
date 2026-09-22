@@ -22,6 +22,29 @@ describe("agent Markdown external references", () => {
     expect(link.getAttribute("aria-haspopup")).toBe("dialog");
   });
 
+  it.each([
+    ["https://github.com/acme/repo", "acme/repo"],
+    ["https://github.com/acme/repo/pull/123#discussion_r1", "acme/repo#123"],
+    ["https://github.com/acme/repo/actions/workflows/ci.yml", "acme/repo/actions/workflows/ci.yml"],
+    [
+      "https://github.com/acme/repo/actions/runs/456/attempts/2",
+      "acme/repo/actions/runs/456/attempts/2",
+    ],
+    [
+      "https://github.com/acme/repo/actions/runs/456/job/789#step:3:1",
+      "acme/repo/actions/runs/456/job/789",
+    ],
+  ])("renders GitHub citations as interactive references: %s", async (url, identifier) => {
+    render(AgentMarkdown, { content: `See [Review this](<${url}>).` });
+
+    const link = await screen.findByRole("link", { name: /GitHub/ });
+    expect(link.getAttribute("data-type")).toBe("externalReference");
+    expect(link.getAttribute("data-identifier")).toBe(identifier);
+    expect(link.getAttribute("href")).toBe(url);
+    expect(link.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(link.textContent).toContain("Review this");
+  });
+
   it("keeps custom plain link text inside the shared reference", async () => {
     render(AgentMarkdown, {
       content: "See [the tracking issue](https://linear.app/example/issue/REI-123).",

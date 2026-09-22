@@ -65,6 +65,43 @@ describe("createFixtureAdapter", () => {
   });
 
   it.each([
+    ["https://github.com/acme/repo", "acme/repo"],
+    ["https://github.com/acme/repo/pull/123", "acme/repo#123"],
+    ["https://github.com/acme/repo/actions/workflows/ci.yml", "acme/repo/actions/workflows/ci.yml"],
+    ["https://github.com/acme/repo/actions/runs/456", "acme/repo/actions/runs/456"],
+    ["https://github.com/acme/repo/actions/runs/456/job/789", "acme/repo/actions/runs/456/job/789"],
+  ])(
+    "preserves GitHub references through prompt serialization and fixture replies: %s",
+    async (url, identifier) => {
+      const input = agentDocToMarkdown({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "externalReference",
+                attrs: { provider: "github", identifier, url, title: "Saved title" },
+              },
+            ],
+          },
+        ],
+      });
+      const { stream } = await createFixtureAdapter()("fixture:echo").doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: input }] }],
+      });
+      const text = (await drain(stream))
+        .flatMap((part) => (part.type === "text-delta" ? [part.delta] : []))
+        .join("");
+
+      expect(input).toBe(
+        `<ExternalReference provider="github" identifier="${identifier}" url="${url}" title="Saved title" />`,
+      );
+      expect(text).toBe(`You said:\n\n> [${identifier}](<${url}>)`);
+    },
+  );
+
+  it.each([
     '<ExternalReference provider="linear" identifier="DEMO-123" url="javascript:alert(1)" />',
     '<ExternalReference provider="linear" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-456" />',
     '<ExternalReference provider="github" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-123" />',

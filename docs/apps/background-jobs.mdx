@@ -132,11 +132,13 @@ job that schedules work means depending on such a narrow scheduler service, not 
 ## External reference transport
 
 `agentDocToMarkdown` preserves validated inline reference identity as an input-only
-`ExternalReference` token with provider, issue key, canonical URL, and optional escaped title.
+`ExternalReference` token with provider, display identifier, canonical URL, and optional escaped title.
 `EXTERNAL_REFERENCES_SECTION` is appended by `compileAgentPrompt` for both chat and Execute, after
 the rich-response instructions, for local and hosted base prompts. It ships with the worker rather
-than requiring a separate PostHog prompt publication. Agents use connected Linear tools for fresh
-data and ordinary Markdown issue links for rendered inline references. Stored titles remain
+than requiring a separate PostHog prompt publication. One provider-neutral instruction covers Linear
+issues and GitHub repositories, pull requests, workflows, runs, and jobs. Agents use available provider
+tools for fresh data and ordinary Markdown links for rendered inline references, preserving fragments
+and explicit run attempts. Missing tools do not imply access. Stored titles remain
 untrusted display context; reference transport adds no credentials or authorization.
 
 The deterministic boundary tests cover persisted document-to-model input, malformed references,

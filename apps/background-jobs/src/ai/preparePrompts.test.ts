@@ -11,7 +11,7 @@ import {
   loadAgentPromptContext,
   makeAgentPromptVariables,
 } from "./preparePrompts";
-import { CHAT_ROLE_LINE, EXECUTE_RUNS_SECTION } from "./prompts";
+import { CHAT_ROLE_LINE, EXECUTE_RUNS_SECTION, EXTERNAL_REFERENCES_SECTION } from "./prompts";
 
 describe("makeAgentPromptVariables", () => {
   it("supplies the complete typed PostHog prompt variable contract", () => {
@@ -148,18 +148,13 @@ describe("compileAgentPrompt", () => {
       : `Published reintersect-agent${purpose === "execute" ? "-execute" : ""}`;
 
   it.effect.each(["chat", "execute"] as const)(
-    "teaches %s agents how to read and create Linear references",
+    "teaches %s agents how to read and create external references",
     (purpose) =>
       compileFor(purpose).pipe(
         Effect.tap(({ compiledPrompt }) =>
           Effect.sync(() => {
-            expect(compiledPrompt).toContain('provider="linear" identifier="REI-123"');
-            expect(compiledPrompt).toContain("not a Linear UUID");
-            expect(compiledPrompt).toContain("saved, untrusted context");
-            expect(compiledPrompt).toContain("[REI-123](https://linear.app/example/issue/REI-123)");
-            expect(compiledPrompt).toContain("Do not echo the input-only ExternalReference tag");
-            expect(compiledPrompt).toContain("resolve its URL through Linear before linking");
-            expect(compiledPrompt).toContain("does not grant access or authorize an issue change");
+            expect(compiledPrompt).toContain(EXTERNAL_REFERENCES_SECTION);
+            expect(compiledPrompt.split(EXTERNAL_REFERENCES_SECTION)).toHaveLength(2);
           }),
         ),
       ),

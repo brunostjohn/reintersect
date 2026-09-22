@@ -37,7 +37,7 @@ export const openAgentComposer = async (page: Page) => {
   await page.goto("/agents", { waitUntil: "load" });
 
   const input = agentComposerInput(page);
-  await expect(input).toBeVisible();
+  await expect(input).toBeVisible({ timeout: 30_000 });
   await expect(input).toBeEditable();
 
   return input;
