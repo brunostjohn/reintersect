@@ -23,6 +23,7 @@ for (const { arch, target } of targets) {
       target,
     },
     bytecode: true,
+    format: "esm",
     define: {
       COMMIT_SHORT_SHA: `"${commitHash}"`,
     },
