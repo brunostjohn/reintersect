@@ -47,7 +47,8 @@ The sheet supports `Item`, `Separator`, `Group`, `GroupHeading`, and `ContextOnl
 The parent remains open underneath; dismissing or swiping down the nested drawer returns to it.
 Set `Sub.mobileTitle` to label the option screen and `SubContent.mobileDescription` for optional
 explanatory text shown only in the mobile drawer. `RadioGroup` and `RadioItem` use native
-radio inputs within these screens. Items become native buttons with
+radio inputs within these screens; an `aria-label` on `RadioItem` reaches that input, so a
+shortened visible label can keep its full accessible name in both presentations. Items become native buttons with
 44px minimum height, keep their disabled and mode-specific selection behavior, and close by
 default. `closeOnSelect={false}` keeps the sheet open. Use `Item.deferSelectUntilClosed` for the Invite redirect, which must release the outgoing modal state before navigation. Other actions remain immediate, including modal actions, clipboard, and native Share. The sheet uses the standard drawer surface and handle, with swipe, backdrop, and Escape
 dismissal, scrolling, and safe-area padding. Downward gestures may start over the actions; scrollable content keeps its normal scrolling until it reaches the top. It has no visible title or close button. Drawers disable animations, transitions, and page scaling

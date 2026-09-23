@@ -27,7 +27,6 @@
 </script>
 
 {#if sheet}
-  <!-- biome-ignore lint/a11y/noLabelWithoutControl: The children snippet supplies the associated radio label. -->
   <label
     for={inputId}
     class={cn("flex min-h-11 items-center rounded-lg px-3 py-2.5 text-base leading-6 text-primary hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring", disabled && "pointer-events-none opacity-50", className)}
@@ -39,6 +38,7 @@
       name={radio.name}
       {value}
       {disabled}
+      aria-label={restProps["aria-label"]}
       checked={radio.value === value}
       onclick={(event) => {
         onSelect?.(event);
