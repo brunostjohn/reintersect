@@ -116,7 +116,6 @@ describe("usePaletteActions", () => {
 
     expect(titles(actions)).toEqual([
       "Home",
-      "Circles",
       "Drafts",
       "New conversation",
       "New agent chat",
@@ -203,9 +202,9 @@ describe("usePaletteActions", () => {
 
     const { actions, dispose } = mount();
 
-    find(actions, "Circles").run();
+    find(actions, "Drafts").run();
 
-    expect(mocks.goto).toHaveBeenLastCalledWith("/base/circles");
+    expect(mocks.goto).toHaveBeenLastCalledWith("/base/drafts");
 
     find(actions, "Settings → General → Preferences").run();
 

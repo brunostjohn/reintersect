@@ -2,7 +2,6 @@ import type { Component } from "svelte";
 import type { ActionSearchResult } from "$lib/search/types";
 import Bot from "@lucide/svelte/icons/bot";
 import Brain from "@lucide/svelte/icons/brain";
-import Circle from "@lucide/svelte/icons/circle";
 import FileText from "@lucide/svelte/icons/file-text";
 import House from "@lucide/svelte/icons/house";
 import Plus from "@lucide/svelte/icons/plus";
@@ -91,13 +90,6 @@ export const usePaletteActions = () => {
       context: PAGE_CONTEXT,
       aliases: ["notifications", "inbox"],
       run: () => void goto(resolve("/")),
-    },
-    {
-      id: "circles",
-      path: ["Circles"],
-      icon: Circle,
-      context: PAGE_CONTEXT,
-      run: () => void goto(resolve("/circles")),
     },
     {
       id: "drafts",
