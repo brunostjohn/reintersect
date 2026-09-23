@@ -5,6 +5,7 @@ import type {
   CreateCodexOptions,
 } from "#ai/adapters/codex/types";
 import { Predicate } from "effect";
+import { type CodexAffinity, createCodexAffinity } from "#ai/adapters/codex/affinity";
 import {
   CODEX_API_ORIGIN,
   CODEX_BASE_PATH,
@@ -21,6 +22,7 @@ export interface CodexFetchOptions {
   fetchImplementation?: CodexFetch;
   resolveRequestContext: CodexRequestContextResolver;
   options?: CreateCodexOptions;
+  affinity?: CodexAffinity;
 }
 
 interface BuildHeadersOptions {
@@ -59,6 +61,7 @@ export const createCodexFetch =
     fetchImplementation = globalThis.fetch,
     resolveRequestContext,
     options = {},
+    affinity = createCodexAffinity(),
   }: CodexFetchOptions): CodexFetch =>
   async (input, init) => {
     const request = new Request(input, init);
@@ -69,18 +72,20 @@ export const createCodexFetch =
     }
 
     const context = await resolveRequestContext();
-    const headers = buildHeaders({
-      headers: request.headers,
-      context,
-      sessionId: options.sessionId,
+    const responses = request.method === "POST" && url.pathname === CODEX_RESPONSES_PATH;
+    const headers = await affinity.withHeaders({
+      headers: buildHeaders({ headers: request.headers, context, sessionId: options.sessionId }),
+      responses,
     });
+    const outgoing = responses
+      ? new Request(request, {
+          body: JSON.stringify(normalizeResponsesBody(await readResponsesBody(request), options)),
+          headers,
+        })
+      : new Request(request, { headers });
+    const response = await fetchImplementation(outgoing);
 
-    if (request.method !== "POST" || url.pathname !== CODEX_RESPONSES_PATH) {
-      return fetchImplementation(new Request(request, { headers }));
-    }
+    await affinity.absorb({ response, responses });
 
-    const body = await readResponsesBody(request);
-    const outgoingBody = JSON.stringify(normalizeResponsesBody(body, options));
-
-    return fetchImplementation(new Request(request, { body: outgoingBody, headers }));
+    return response;
   };

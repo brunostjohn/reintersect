@@ -595,7 +595,17 @@ whenever a new family fails to appear. The same pin travels as the `version` hea
 list and on every Responses request, as the CLI sends it. Token refresh reads `refresh_token` and
 `id_token` as optional and keeps the stored values when the response omits them, and the failure
 classifier treats the newer quota and spend-limit codes as billing, a `slow_down` 503 as a rate
-limit, and policy refusals as rejections even when they arrive as a 403.
+limit, and policy refusals as rejections even when they arrive as a 403. `createCodexFetch` also
+carries the Codex CLI's affinity state through `ai/adapters/codex/affinity.ts`: the first
+`x-codex-turn-state` header a Responses call returns is replayed on every later Responses call from
+the same instance and never outlives it, matching the upstream one-session-per-turn contract. The
+Cloudflare and `__oailb` infrastructure cookies from `Set-Cookie` go through a cookie jar
+(`cookies.ts`): when `createCodex` runs with a `sessionId` and a `RedisClientService`, the jar is
+`reintersect::codex::cookies::{<conversation id>}`, each cookie keeps the `Max-Age` or `Expires` the
+server set, the key expires with the longest cookie, and every turn of that conversation replays the
+live cookies as `Cookie`. Without a session or Redis the jar is in memory for the instance. Cookies
+outside the upstream allowlist, and cookies without a server lifetime, are never stored; an explicit
+`Cookie` header on a request wins.
 
 ### Vercel AI SDK bridge
 

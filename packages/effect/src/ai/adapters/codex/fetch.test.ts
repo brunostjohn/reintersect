@@ -1,5 +1,8 @@
+import type { CodexCookieJar, StoredCookie } from "#ai/adapters/codex/cookies";
 import type { CodexRequestContext, CreateCodexOptions } from "#ai/adapters/codex/types";
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { createCodexAffinity } from "#ai/adapters/codex/affinity";
 import { CODEX_BASE_URL } from "#ai/adapters/codex/constants";
 import { createCodexFetch } from "#ai/adapters/codex/fetch";
 import { CODEX_CLIENT_VERSION } from "#services/userModelCredentials/adapters/codex/constants";
@@ -17,9 +20,13 @@ const responsesInit = (body: Record<string, unknown> = {}): RequestInit => ({
 interface HarnessOptions {
   contexts?: ReadonlyArray<CodexRequestContext>;
   options?: CreateCodexOptions;
+  replies?: ReadonlyArray<HeadersInit>;
+  cookies?: CodexCookieJar;
 }
 
-const harness = ({ contexts = [CONTEXT], options }: HarnessOptions = {}) => {
+const JSON_REPLY: HeadersInit = { "content-type": "application/json" };
+
+const harness = ({ contexts = [CONTEXT], options, replies = [], cookies }: HarnessOptions = {}) => {
   const seen: Request[] = [];
   const resolveRequestContext = vi.fn(() =>
     Promise.resolve(contexts[Math.min(seen.length, contexts.length - 1)] ?? CONTEXT),
@@ -31,7 +38,7 @@ const harness = ({ contexts = [CONTEXT], options }: HarnessOptions = {}) => {
 
     seen.push(input);
 
-    return Promise.resolve(new Response("{}", { headers: { "content-type": "application/json" } }));
+    return Promise.resolve(new Response("{}", { headers: replies[seen.length - 1] ?? JSON_REPLY }));
   });
 
   return {
@@ -39,6 +46,7 @@ const harness = ({ contexts = [CONTEXT], options }: HarnessOptions = {}) => {
       fetchImplementation: transport,
       resolveRequestContext,
       options,
+      affinity: createCodexAffinity({ cookies }),
     }),
     resolveRequestContext,
     seen,
@@ -82,6 +90,79 @@ describe("createCodexFetch", () => {
 
     expect(seen[0]?.headers.get("session-id")).toBe("chat-1");
     expect(seen[1]?.headers.get("session-id")).toBe("chat-1");
+  });
+
+  it("replays the turn-state token on every later responses call of the turn", async () => {
+    const { codexFetch, seen } = harness({
+      replies: [{ "x-codex-turn-state": "turn-1" }, { "x-codex-turn-state": "turn-2" }],
+    });
+
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(MODELS_URL, { method: "GET" });
+    await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(seen[0]?.headers.has("x-codex-turn-state")).toBe(false);
+    expect(seen[1]?.headers.get("x-codex-turn-state")).toBe("turn-1");
+    expect(seen[2]?.headers.has("x-codex-turn-state")).toBe(false);
+    expect(seen[3]?.headers.get("x-codex-turn-state")).toBe("turn-1");
+  });
+
+  it("keeps infrastructure cookies with a lifetime and drops every other cookie", async () => {
+    const { codexFetch, seen } = harness({
+      replies: [
+        [
+          ["set-cookie", "__oailb=lb-1; Path=/; Max-Age=3600; Secure; HttpOnly"],
+          ["set-cookie", "__cf_bm=bm-1; Path=/; Expires=Thu, 01 Jan 2099 00:00:00 GMT; Secure"],
+          ["set-cookie", "_account=secret; Path=/; Max-Age=3600"],
+          ["set-cookie", "__cflb=session-only; Path=/"],
+        ],
+        [["set-cookie", "__oailb=lb-2; Path=/; Max-Age=3600"]],
+      ],
+    });
+
+    await codexFetch(MODELS_URL, { method: "GET" });
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(seen[0]?.headers.has("cookie")).toBe(false);
+    expect(seen[1]?.headers.get("cookie")).toBe("__oailb=lb-1; __cf_bm=bm-1");
+    expect(seen[2]?.headers.get("cookie")).toBe("__oailb=lb-2; __cf_bm=bm-1");
+  });
+
+  it("reads and writes the cookie jar it was given", async () => {
+    const stored: StoredCookie[][] = [];
+    const jar: CodexCookieJar = {
+      read: Effect.succeed([
+        { name: "__cflb", value: "lb-stored", expiresAt: Number.MAX_SAFE_INTEGER },
+      ]),
+      store: (cookies) => Effect.sync(() => void stored.push([...cookies])),
+    };
+    const { codexFetch, seen } = harness({
+      cookies: jar,
+      replies: [[["set-cookie", "__oailb=lb-1; Path=/; Max-Age=60"]]],
+    });
+
+    await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(seen[0]?.headers.get("cookie")).toBe("__cflb=lb-stored");
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.map(({ name, value }) => [name, value])).toStrictEqual([["__oailb", "lb-1"]]);
+  });
+
+  it("leaves an explicit cookie header alone and never shares affinity across instances", async () => {
+    const first = harness({ replies: [[["set-cookie", "__oailb=lb-1; Path=/; Max-Age=60"]]] });
+    const second = harness();
+
+    await first.codexFetch(RESPONSES_URL, responsesInit());
+    await first.codexFetch(RESPONSES_URL, {
+      ...responsesInit(),
+      headers: { "content-type": "application/json", cookie: "pinned=1" },
+    });
+    await second.codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(first.seen[1]?.headers.get("cookie")).toBe("pinned=1");
+    expect(second.seen[0]?.headers.has("cookie")).toBe(false);
   });
 
   it("sends no session-id header without a session", async () => {
