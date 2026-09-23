@@ -1,5 +1,6 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
+import { hasSharePermission } from "@reintersect/zero/helpers";
 import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { watch } from "runed";
@@ -93,6 +94,7 @@ export class ConversationCore {
   readonly #runTriggeredByMe;
   readonly #isGuestConversation;
   readonly #reactionsEnabled;
+  readonly #canWrite;
   readonly #selfPerson;
   readonly #selfAuthor = $derived.by((): MessageAuthor | undefined => {
     if (!this.#hasMultipleParticipants) return undefined;
@@ -245,6 +247,22 @@ export class ConversationCore {
     this.#reactionsEnabled = $derived(
       this.#convo.current !== undefined && conversationHasShares(this.#convo.current),
     );
+    this.#canWrite = $derived.by(() => {
+      const conversation = this.#convo.current;
+      const { memberId } = this.#auth;
+      if (!this.#conversationReady || conversation === undefined) return false;
+      if (conversation.memberId === memberId) return true;
+
+      return (
+        conversation.sharedWithMembers.some(
+          (share) =>
+            share.memberId === memberId && hasSharePermission(share.permission, "readWrite"),
+        ) ||
+        conversation.sharedWithCircles.some((share) =>
+          hasSharePermission(share.permission, "readWrite"),
+        )
+      );
+    });
 
     this.#selfPerson = useZeroQuery(() => queries.people.meMember());
 
@@ -496,6 +514,10 @@ export class ConversationCore {
 
   get reactionsEnabled() {
     return this.#reactionsEnabled;
+  }
+
+  get canWrite() {
+    return this.#canWrite;
   }
 
   get selfAuthor() {

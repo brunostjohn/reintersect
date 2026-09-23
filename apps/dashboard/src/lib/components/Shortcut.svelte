@@ -7,6 +7,7 @@
   import { cn } from "@reintersect/ui";
 
   interface Props {
+    ctrl?: boolean;
     meta?: boolean;
     shift?: boolean;
     option?: boolean;
@@ -18,6 +19,7 @@
   }
 
   const {
+    ctrl = false,
     meta = false,
     shift = false,
     option = false,
@@ -52,6 +54,9 @@
     className
   )}
 >
+  {#if ctrl}
+    <ControlKey class={iconClass} />
+  {/if}
   {#if meta}
     {#if isMac}
       <CommandKey class={iconClass} />

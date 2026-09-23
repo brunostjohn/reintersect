@@ -70,6 +70,8 @@
     "@ai-sdk/svelte": "catalog:ai",
     "@andypf/json-viewer": "^2.2.0",
     "@ap0nia/eden": "catalog:",
+    "@atlaskit/pragmatic-drag-and-drop": "catalog:",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@better-auth/api-key": "catalog:",
     "@better-auth/electron": "catalog:",
     "@better-auth/expo": "catalog:",

@@ -24,6 +24,7 @@ export * from "./public";
 export * from "./push";
 export * from "./realtimeActivity";
 export * from "./team";
+export * from "./terminal";
 export * from "./toolkitLogo";
 export * from "./user";
 export * from "./workspace";

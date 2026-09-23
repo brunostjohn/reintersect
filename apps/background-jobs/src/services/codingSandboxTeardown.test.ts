@@ -148,7 +148,12 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-row" },
-          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+          data: {
+            state: "Expired",
+            previewIdleUntil: null,
+            previewGatewayOrigin: null,
+            terminalIdleUntil: null,
+          },
         },
       ]);
     });
@@ -190,7 +195,12 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-row" },
-          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+          data: {
+            state: "Expired",
+            previewIdleUntil: null,
+            previewGatewayOrigin: null,
+            terminalIdleUntil: null,
+          },
         },
       ]);
     });
@@ -205,7 +215,12 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-row" },
-          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+          data: {
+            state: "Expired",
+            previewIdleUntil: null,
+            previewGatewayOrigin: null,
+            terminalIdleUntil: null,
+          },
         },
       ]);
     });

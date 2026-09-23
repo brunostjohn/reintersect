@@ -102,6 +102,15 @@ import {
 import { notificationsClientMutators } from "#mutations/notifications";
 import { orgClientMutators } from "#mutations/org";
 import {
+  AddPanelTabArgsSchema,
+  PANEL_TAB_LIMIT,
+  PANEL_TAB_TITLE_MAX_LENGTH,
+  panelTabClientMutators,
+  RemovePanelTabArgsSchema,
+  RenamePanelTabArgsSchema,
+  ReorderPanelTabArgsSchema,
+} from "#mutations/panelTab";
+import {
   isValidPositionKey,
   resolveAppendPosition,
   resolveBetweenPosition,
@@ -157,6 +166,7 @@ const __clientMutators = {
   messageReaction: messageReactionClientMutators,
   notifications: notificationsClientMutators,
   org: orgClientMutators,
+  panelTab: panelTabClientMutators,
   post: postClientMutators,
   postDraft: postDraftClientMutators,
   postReaction: postReactionClientMutators,
@@ -174,6 +184,7 @@ export { TimeZoneSchema } from "#mutations/member";
 export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
+  AddPanelTabArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   aiClientToolMutators,
@@ -236,11 +247,14 @@ export {
   nextQueuePosition,
   notificationsClientMutators,
   orgClientMutators,
+  PANEL_TAB_LIMIT,
+  PANEL_TAB_TITLE_MAX_LENGTH,
   PosthogSessionIdSchema,
   type PostNotificationPreference,
   type PostNotificationPreferenceAction,
   PostNotificationPreferenceActionSchema,
   PostNotificationPreferenceSchema,
+  panelTabClientMutators,
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
@@ -248,8 +262,11 @@ export {
   RemoveDecisionArgsSchema,
   RemoveFavouriteArgsSchema,
   RemoveMessageReactionArgsSchema,
+  RemovePanelTabArgsSchema,
   RemoveQueuedMessageArgsSchema,
+  RenamePanelTabArgsSchema,
   ReorderFavouriteArgsSchema,
+  ReorderPanelTabArgsSchema,
   ReorderQueuedMessageArgsSchema,
   ResumeQueueArgsSchema,
   resolveAppendPosition,

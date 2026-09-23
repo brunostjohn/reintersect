@@ -1,11 +1,21 @@
+import type { Snippet } from "svelte";
 import { getContext, setContext } from "svelte";
 
 class AppShellContext {
-  shouldPadMainForTopbar = $state(true);
   mainContent = $state<HTMLElement | null>(null);
 
-  setShouldPadMainForTopbar = (value: boolean) => {
-    this.shouldPadMainForTopbar = value;
+  #mobileTopbar = $state.raw<Snippet | null>(null);
+
+  get mobileTopbar() {
+    return this.#mobileTopbar;
+  }
+
+  setMobileTopbar = (snippet: Snippet) => {
+    this.#mobileTopbar = snippet;
+
+    return () => {
+      if (this.#mobileTopbar === snippet) this.#mobileTopbar = null;
+    };
   };
 }
 

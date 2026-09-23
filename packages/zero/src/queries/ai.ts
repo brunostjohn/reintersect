@@ -253,6 +253,18 @@ export const aiQueries = {
         .related("sandbox")
         .orderBy("port", "asc"),
   ),
+  codingSandbox: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.memberAgentConversationCodingSandbox
+        .where("conversationId", "=", conversationId)
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .one(),
+  ),
 };
 
 export type UnfinishedConversationsResult = QueryResultType<

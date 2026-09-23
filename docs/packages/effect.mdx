@@ -20,6 +20,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/test`
 - `@reintersect/effect/previewUrls`
+- `@reintersect/effect/codingTerminal`
 
 The `previewUrls` entrypoint contains the Effect 3 control request/response schemas, gateway
 header names, reserved-port validation, lease durations and stable hostname construction.
@@ -302,6 +303,36 @@ Commands store the real session ID for generation fencing. Preview analytics exp
 `agent_coding_preview_activated`, `agent_coding_preview_unpublished`, and
 `agent_coding_preview_activation_failed`; payloads contain scoped IDs and protocol, never URLs,
 headers, environment values or application content.
+
+`openInteractive` opens a PTY on the current `Session` through `Session.openInteractive` and
+returns `VercelSandboxInteractiveSession { url, token }`. It never uses the SDK's
+`Sandbox.openInteractive`, which resumes a stopped VM, so a terminal cannot resurrect a sandbox
+the stop job has claimed. Failures map through `toVercelSandboxError` under the
+`session.openInteractive` operation: 404 becomes `VercelSandboxNotFoundError` and 409 becomes
+`VercelSandboxConflictError`. The token is wrapped in `Redacted` at the SDK boundary; unwrap it
+only inside `interactiveSocketUrl`, and never log, annotate or capture it. The file methods
+(`readFile`, `readBinaryFile`, `writeFile`, `writeFiles`, `deleteFile`) live in `sandboxFiles.ts`
+and are bound onto the instance in its constructor.
+
+`vercelSandbox/interactive.ts` holds the controller's PTY contract. Health-check
+`interactiveHealthUrl(url)` (`https://<host>/health`) until it answers, then connect to
+`interactiveSocketUrl(url, token)` (`<url>?token=<url-encoded token>`). The client sends TEXT
+`VercelPtyStartFrame` (`type: "start"`, `command`, `args`, `env` as `K=V` strings, `cwd`, `cols`,
+`rows`), stdin as BINARY frames, and TEXT `VercelPtyResizeFrame`. The controller sends stdout as
+BINARY frames and TEXT `VercelPtyExitFrame` (`type: "exit"`, `code`).
+
+The `@reintersect/effect/codingTerminal` entrypoint is the service-free contract shared by the
+backend terminal relay and the dashboard. It defines the lease and keepalive durations
+(`TERMINAL_IDLE_LEASE_MS`, `TERMINAL_LEASE_RENEW_INTERVAL`, `TERMINAL_CLIENT_KEEPALIVE_MS`,
+`TERMINAL_CLIENT_IDLE_MS`, `TERMINAL_START_TIMEOUT`), the tab and frame size caps, the
+application close codes in `TERMINAL_CLOSE_CODES` (4000 to 4008), the browser frame schemas
+`TerminalClientFrame` (`start`, `resize`, `ping`) and `TerminalServerFrame` (`exit`, `pong`) with
+`TerminalDimensions` bounds of 2 to 500 columns and 1 to 300 rows, the tmux session name
+`terminalTmuxSession(tabId)` (`rei-<tabId>`), the relay path `terminalSocketPath` and the wake
+endpoint's `SandboxWakeResponse`. Browser stdin and relay stdout travel as BINARY frames; only
+control messages are TEXT. Terminal analytics are `agent_coding_terminal_connected` (relay) and
+`agent_coding_sandbox_woken` (worker, with the closed `AgentCodingWakeFailureReason`), and never
+carry tokens, URLs, commands or terminal output.
 
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.

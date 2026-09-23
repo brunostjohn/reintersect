@@ -82,6 +82,8 @@ iterations with the production span processor, alongside tests for trace links a
 - `RunRepositorySetup`
 - `SaveCodingCaches`
 - `StopCodingSandbox`
+- `WakeCodingSandbox`
+- `KillCodingTerminalSession`
 - `SweepPendingTaskContinuations`
 - `WatchCodingCommand`
 - `WatchConnection`
@@ -189,7 +191,9 @@ every process inside can tell it runs in a Reintersect sandbox (the coding promp
 creation opens only the preview gateway port.
 
 `SANDBOX_WORKSPACE_DIR` is `/reintersect/sandbox` and is the image's real workspace root;
-repositories live under `/reintersect/sandbox/repositories`. The former `/vercel/sandbox` root and
+repositories live under `/reintersect/sandbox/repositories`. `@reintersect/background-jobs/services`
+re-exports it for the backend terminal relay, which starts a tab there unless exactly one
+repository is open. The former `/vercel/sandbox` root and
 the display alias that was linked onto it on every lease are both gone, so a literal path inside a
 shell command, a heredoc, or a tool result all name the same directory.
 
@@ -227,7 +231,7 @@ transitions.
 
 `RunGeneration` advances the sandbox lifecycle revision at turn start and schedules
 `StopCodingSandbox` when the generation finishes. The revision-fenced stop runs 30 minutes later,
-first waits for any authorized preview idle lease, atomically claims `Running -> Stopping`,
+first waits for the authorized preview and terminal idle leases, atomically claims `Running -> Stopping`,
 disables continuations for remaining commands, marks them timed out, and stops the persistent
 sandbox so Vercel snapshots it. It settles that conversation's tasks in the same pass: a still
 running command task becomes `Failed` with "Timed out when the idle sandbox stopped.", while a
@@ -236,6 +240,45 @@ finished." A command that was interrupted did fail; setup that never got to run 
 generation makes the older stop job inert. Failed provider stops retry from `Stopping`. Provider
 lifecycle, repository inference, and cloning remain internal; file changes, commands, validation,
 commits, and draft pull requests remain visible in chat.
+
+Terminal tabs hold a second idle lease, `terminalIdleUntil`, which the backend terminal relay renews
+while a socket is open. The stop deadline is the latest of `lastTurnAt` plus 30 minutes,
+`previewIdleUntil`, and `terminalIdleUntil`, and the `Running -> Stopping` claim requires both
+leases to be null or past, so a renewal that lands between the deadline check and the claim wins
+and the job defers again. The `Stopped` update, `finishStoppingSandbox`, a runtime session change in
+`synchronizeCodingRuntimeSession`, and teardown to `Expired` all clear `terminalIdleUntil`. Terminal
+tabs run as `tmux` sessions named `rei-<tabId>`; they live only as long as the VM process tree, so
+they do not survive a stop and resume, and a reopened tab starts a fresh shell.
+
+`WakeCodingSandbox` (`wake-coding-sandbox`, payload `{ conversationId, memberId, orgId, userId }`)
+restarts a stopped sandbox for a terminal without an agent turn. The backend wake endpoint moves a
+`Stopped` row to `Provisioning` and enqueues the job with five attempts and exponential backoff
+(2 s base, 20% jitter). The job returns unless the row is still `Provisioning`, so a row that is
+already `Running`, or that an earlier attempt reverted to `Stopped`, is left alone. It then takes
+the conversation mutex; a held mutex fails the attempt with `WakeLockBusyError` so BullMQ retries
+it, because the holder (a turn, compaction, a watcher, a continuation, or the stop job) may never
+provision the sandbox. After the lock it checks the row again and runs
+`CodingWorkspace.sandbox({ retention: "keep" })` under the member's `CurrentUser`, clearing the
+cached lease afterwards. `retention: "keep"` makes `touchCodingSandboxTurn` bump
+`lifecycleRevision` and `lastTurnAt`, so the stop clock restarts, but leave `expiresAt` alone: a
+wake never extends the 30-day retention, and only agent turns (`retention: "extend"`, the default)
+do. Reaching `Running` clears `wakeFailedAt`. On success the job schedules the usual stop and
+captures `agent_coding_sandbox_woken` with `outcome: "running"` and `duration_ms`. When the
+sandbox itself fails to start, including defects and interruption, the attempt moves the row from
+`Provisioning` back to `Stopped` with `wakeFailedAt`, captures `outcome: "failed"` with a
+`failure_reason` of `environment_unavailable`, `actionable`, `provider`, or `unexpected`
+(classified from the typed failure; defects, untagged failures, and an exhausted lock map to
+`unexpected`), and fails the job; the next retry sees `Stopped` and returns. Lock-busy attempts
+never revert. The job's `onFinalFailure` hook reverts any row still `Provisioning` after the last
+attempt, whatever the cause, and captures the failure with `duration_ms` measured from the claim,
+so the UI always reaches "Try again". `Expired` sandboxes are never woken because their VM was
+deleted; the next agent turn rebuilds them.
+
+`KillCodingTerminalSession` (`kill-coding-terminal-session`, payload `{ conversationId, tabId }`)
+runs `tmux kill-session -t rei-<tabId>` as argv through `getSandboxWithoutResume` when a terminal
+tab closes. It is best effort: it skips sandboxes that are not `Running`, ignores a non-zero exit
+(the session was already gone) and a sandbox that disappeared mid-call, and never resumes a stopped
+VM.
 
 `RunGeneration` also schedules `SaveCodingCaches` for coding conversations. The job is debounced per
 conversation through BullMQ deduplication (`replace` plus `extend` on a five-minute TTL), so a

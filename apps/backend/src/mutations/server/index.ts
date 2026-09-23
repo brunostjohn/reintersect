@@ -13,6 +13,7 @@ import { messageServerMutators } from "#mutations/server/message";
 import { messageReactionServerMutators } from "#mutations/server/messageReaction";
 import { notificationsServerMutators } from "#mutations/server/notifications";
 import { orgServerMutators } from "#mutations/server/org";
+import { panelTabServerMutators } from "#mutations/server/panelTab";
 import { postServerMutators } from "#mutations/server/post";
 import { postDraftServerMutators } from "#mutations/server/postDraft";
 import { postReactionServerMutators } from "#mutations/server/postReaction";
@@ -34,6 +35,7 @@ const __serverOverrides = {
   messageReaction: messageReactionServerMutators,
   notifications: notificationsServerMutators,
   org: orgServerMutators,
+  panelTab: panelTabServerMutators,
   post: postServerMutators,
   postDraft: postDraftServerMutators,
   postReaction: postReactionServerMutators,

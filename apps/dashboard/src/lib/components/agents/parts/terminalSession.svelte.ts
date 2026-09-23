@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { untrack } from "svelte";
 import { TerminalHoverBand } from "./terminalHoverBand.svelte";
-import { resolveTerminalScheme, resolveTerminalTheme } from "./terminalTheme";
+import { applyTerminalTheme, resolveTerminalTheme, TERMINAL_FONT_FAMILY } from "./terminalTheme";
 import { createTerminalWriter } from "./terminalWriter";
 
 const RESIZE_EPSILON_PX = 0.5;
@@ -12,9 +12,6 @@ export const MIN_TERMINAL_ROWS = 2;
 export const MAX_TERMINAL_ROWS = 14;
 export const TERMINAL_FALLBACK_ROW_HEIGHT = 18;
 export const STICK_SLACK_ROWS = 1;
-
-const TERMINAL_FONT_FAMILY =
-  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
 const containWheelScroll = (event: WheelEvent) => {
   if (!event.ctrlKey) event.preventDefault();
@@ -153,12 +150,11 @@ export class TerminalSession {
     const surface = this.#surface;
     if (!(terminal && surface)) return;
 
-    const theme = resolveTerminalTheme(surface);
-    const signature = `${resolveTerminalScheme(surface)}|${theme.background}|${theme.foreground}`;
-    if (signature === this.#appliedTheme) return;
-
-    this.#appliedTheme = signature;
-    terminal.options.theme = theme;
+    this.#appliedTheme = applyTerminalTheme({
+      terminal,
+      node: surface,
+      applied: this.#appliedTheme,
+    });
   }
 
   pointerMoved(event: PointerEvent) {

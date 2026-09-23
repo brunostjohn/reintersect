@@ -8,6 +8,7 @@ import {
   Multipart,
 } from "@effect/platform";
 import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTools";
+import { SandboxWakeResponse } from "@reintersect/effect/codingTerminal";
 import {
   AssertionError,
   GenericError,
@@ -574,6 +575,15 @@ export const ChatApi = HttpApiGroup.make("Chat")
     HttpApiEndpoint.post("codingCommandStop", "/chat/:id/commands/:commandId/stop")
       .setPath(Schema.Struct({ id: Schema.String, commandId: Schema.String }))
       .addSuccess(Schema.Void)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("codingSandboxWake", "/chat/:id/sandbox/wake")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .addSuccess(SandboxWakeResponse)
       .addError(GenericError)
       .addError(UnauthorizedError)
       .addError(NotFoundError)

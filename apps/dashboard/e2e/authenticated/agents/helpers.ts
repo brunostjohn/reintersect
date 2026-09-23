@@ -1,7 +1,17 @@
 import { expect, type Page } from "@playwright/test";
-import { connectFixtureModelAuth, isolatedTest } from "$e2e/fixtures";
+import {
+  connectFixtureModelAuth,
+  fillEditor,
+  isolatedTest,
+  setConversationTitle,
+  shortId,
+  waitForGenerationSettled,
+} from "$e2e/fixtures";
 
 export const AGENT_CONVERSATION_URL_PATTERN = /\/agents\/[a-z0-9]{20,}$/;
+
+export const NO_SANDBOX_BODY =
+  "The shell opens once the agent has a sandbox for this conversation.";
 
 export const titlePattern = (title: string) =>
   new RegExp(`^(\\(\\d+\\+?\\) )?${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} - Reintersect$`);
@@ -71,4 +81,31 @@ export const conversationIdFromPage = (page: Page) => {
   }
 
   return id;
+};
+
+interface CreateTitledConversationOptions {
+  readonly page: Page;
+  readonly prompt: string;
+  readonly titlePrefix: string;
+}
+
+export const createTitledConversation = async ({
+  page,
+  prompt,
+  titlePrefix,
+}: CreateTitledConversationOptions) => {
+  await page.goto("/agents", { waitUntil: "load" });
+  await fillEditor({ locator: page.locator("body"), text: prompt });
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  await page.waitForURL(AGENT_CONVERSATION_URL_PATTERN);
+  await expect(page.getByText("You said:")).toBeVisible({ timeout: 30_000 });
+
+  const conversationId = conversationIdFromPage(page);
+  const title = `${titlePrefix} ${shortId()}`;
+
+  await waitForGenerationSettled(conversationId);
+  await setConversationTitle(conversationId, title);
+
+  return { conversationId, title };
 };

@@ -1,6 +1,12 @@
-import type { ITheme } from "@xterm/xterm";
+import type { ITheme, Terminal } from "@xterm/xterm";
 
 export type TerminalScheme = "light" | "dark";
+
+interface ApplyTerminalThemeOptions {
+  readonly terminal: Terminal;
+  readonly node: HTMLElement;
+  readonly applied: string | undefined;
+}
 
 interface TerminalAnsiColors {
   black: string;
@@ -41,6 +47,8 @@ interface ColorChannels {
   alpha: number;
 }
 
+export const TERMINAL_FONT_FAMILY =
+  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 export const TERMINAL_SURFACE_ALPHA_THRESHOLD = 0.5;
 export const TERMINAL_DARK_LUMINANCE_THRESHOLD = 0.35;
 
@@ -197,4 +205,12 @@ export const resolveTerminalTheme = (node: HTMLElement) => {
     selectionBackground: palette.selection,
     selectionInactiveBackground: palette.selectionInactive,
   } satisfies ITheme;
+};
+
+export const applyTerminalTheme = ({ terminal, node, applied }: ApplyTerminalThemeOptions) => {
+  const theme = resolveTerminalTheme(node);
+  const signature = `${resolveTerminalScheme(node)}|${theme.background}|${theme.foreground}`;
+  if (signature !== applied) terminal.options.theme = theme;
+
+  return signature;
 };

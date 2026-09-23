@@ -434,6 +434,18 @@ export interface BackendAnalyticsEventProperties {
     repository_id: string;
     failing_stage: AgentCodingSetupStage;
   };
+  agent_coding_terminal_connected: {
+    conversation_id: string;
+    tab_id: string;
+    cols: number;
+    rows: number;
+  };
+  agent_coding_sandbox_woken: {
+    conversation_id: string;
+    outcome: AgentCodingWakeOutcome;
+    duration_ms: number;
+    failure_reason?: AgentCodingWakeFailureReason;
+  };
   agent_task_outcome_recorded: {
     conversation_id: string;
     stream_id: string;
@@ -758,6 +770,14 @@ export type AgentCodingSetupStage =
   | "validate_native_pins"
   | "workspace_setup"
   | "other";
+
+export type AgentCodingWakeOutcome = "running" | "failed";
+
+export type AgentCodingWakeFailureReason =
+  | "environment_unavailable"
+  | "actionable"
+  | "provider"
+  | "unexpected";
 
 export type AgentTaskOutcome = "complete" | "failed" | "no_declaration" | "undeclared_after_nudge";
 

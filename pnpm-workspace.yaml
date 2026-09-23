@@ -37,6 +37,8 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 
 catalog:
+  '@atlaskit/pragmatic-drag-and-drop': 3.1.0
+  '@atlaskit/pragmatic-drag-and-drop-hitbox': 2.2.2
   '@visulima/free-email-domains': 1.0.1
   '@fontsource-variable/geist': 5.3.0
   '@types/web-push': 3.6.4

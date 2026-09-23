@@ -83,7 +83,12 @@ describe("SweepExpiredCodingSandboxes", () => {
       expect(sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-conversation-due" },
-          data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+          data: {
+            state: "Expired",
+            previewIdleUntil: null,
+            previewGatewayOrigin: null,
+            terminalIdleUntil: null,
+          },
         },
       ]);
     });

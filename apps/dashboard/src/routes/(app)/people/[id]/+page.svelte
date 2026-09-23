@@ -3,8 +3,8 @@
   import { createId } from "@paralleldrive/cuid2";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import { IsTabletOrBelow } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
-  import { onMount } from "svelte";
   import {
     MessageComposer,
     MessageDisplay,
@@ -28,13 +28,12 @@
 
   let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
   const appShell = useAppShellContext();
+  const isTabletOrBelow = new IsTabletOrBelow();
 
-  onMount(() => {
-    appShell.setShouldPadMainForTopbar(false);
+  $effect(() => {
+    if (!isTabletOrBelow.current) return;
 
-    return () => {
-      appShell.setShouldPadMainForTopbar(true);
-    };
+    return appShell.setMobileTopbar(mobileTopbar);
   });
 
   const z = useZero();
@@ -61,17 +60,21 @@
   });
 </script>
 
+{#snippet mobileTopbar()}
+  <MessagePartner memberId={toMemberId} />
+{/snippet}
+
 <div class="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
-  <div
-    class="absolute left-0 right-0 top-[var(--mobile-topbar-offset,0rem)] z-10 flex w-full items-center gap-2 border-b px-3 py-2 backdrop-blur-md backdrop-brightness-110 dark:backdrop-brightness-50 backdrop-saturate-150 transition-[top] duration-200 ease-out sm:p-4 lg:top-0"
-  >
-    <MessagePartner memberId={toMemberId} />
-  </div>
+  {#if !isTabletOrBelow.current}
+    <div class="flex h-12 shrink-0 items-center border-b border-border/70 bg-background px-3">
+      <MessagePartner memberId={toMemberId} />
+    </div>
+  {/if}
 
   {#if personQuery.notFound}
     <MessagesNotFound />
   {:else}
-    <div class="min-h-0 flex-1 pt-12 sm:pt-[73px]">
+    <div class="min-h-0 flex-1">
       {#key toMemberId}
         <MessageDisplay
           id={toMemberId}

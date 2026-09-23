@@ -193,6 +193,31 @@ describe("coding runtime persistence", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("keeps the retention deadline when a wake touches the sandbox", () => {
+    const requests: Record<string, unknown>[] = [];
+    const layer = Layer.succeed(PrismaService, {
+      memberAgentConversationCodingSandbox: {
+        upsert: (request: Record<string, unknown>) => {
+          requests.push(request);
+
+          return Effect.succeed({ id: "sandbox-row" });
+        },
+      },
+    } as unknown as PrismaService);
+
+    return Effect.gen(function* () {
+      yield* touchCodingSandboxTurn({ conversationId: "conversation-1", retention: "keep" });
+
+      const request = requests[0] as {
+        update: { expiresAt: unknown; lastTurnAt: Date; lifecycleRevision: { increment: number } };
+      };
+
+      expect(request.update.lifecycleRevision).toStrictEqual({ increment: 1 });
+      expect(request.update.lastTurnAt).toBeInstanceOf(Date);
+      expect(request.update.expiresAt).toBeUndefined();
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("settles the linked task instead of writing a command completion event", () => {
     const fixture = linkedTaskFixture();
 

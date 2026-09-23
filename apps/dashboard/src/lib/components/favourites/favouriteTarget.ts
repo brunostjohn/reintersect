@@ -3,7 +3,7 @@ import type { queries } from "@reintersect/zero";
 import type { FavouriteTarget } from "@reintersect/zero/mutations";
 import type { ReorderIntent } from "$lib/dnd/sortable";
 import { Match } from "effect";
-import { resolveDrop } from "$lib/dnd/sortable";
+import { moveIntent as moveRowIntent } from "$lib/dnd/sortable";
 
 export type FavouriteRow = QueryResultType<typeof queries.favourites.mine>[number];
 export type MoveDirection = "up" | "down";
@@ -46,19 +46,8 @@ export const hasResolvedTarget = (row: FavouriteRow) =>
   row.person?.user !== undefined ||
   row.memberAgentConversation !== undefined;
 
-export const moveIntent = ({ rows, id, direction }: MoveIntentOptions): ReorderIntent | null => {
-  const index = rows.findIndex((row) => row.id === id);
-  const neighbour = rows[direction === "up" ? index - 1 : index + 1];
-
-  if (index === -1 || neighbour === undefined) return null;
-
-  return resolveDrop({
-    items: rows,
-    draggedId: id,
-    targetId: neighbour.id,
-    dropPosition: direction === "up" ? "before" : "after",
-  });
-};
+export const moveIntent = ({ rows, id, direction }: MoveIntentOptions) =>
+  moveRowIntent({ items: rows, id, direction: direction === "up" ? "before" : "after" });
 
 export const reorderIndexes = (rows: ReadonlyArray<FavouriteRow>, intent: ReorderIntent) => {
   const remaining = rows.filter((row) => row.id !== intent.id);

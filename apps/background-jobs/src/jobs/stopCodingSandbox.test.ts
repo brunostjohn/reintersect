@@ -12,7 +12,9 @@ import { StopCodingSandbox } from "./stopCodingSandbox";
 
 interface FixtureOptions {
   readonly idleUntil?: number;
+  readonly terminalIdleUntil?: number;
   readonly renewDuringClaim?: boolean;
+  readonly renewTerminalDuringClaim?: boolean;
   readonly failStop?: boolean;
   readonly state?: AgentCodingSandboxState;
   readonly activeCommands?: ReadonlyArray<{
@@ -31,11 +33,14 @@ const fixture = (options: FixtureOptions = {}) =>
       state: options.state ?? "Running",
       lastTurnAt: new Date(-3_600_000),
       previewIdleUntil: options.idleUntil === undefined ? null : new Date(options.idleUntil),
+      terminalIdleUntil:
+        options.terminalIdleUntil === undefined ? null : new Date(options.terminalIdleUntil),
     });
     const stops = yield* Ref.make(0);
     const deferrals = yield* Ref.make<ReadonlyArray<number>>([]);
     const invalidations = yield* Ref.make(0);
     const taskUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
+    const sandboxUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
 
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
@@ -47,12 +52,21 @@ const fixture = (options: FixtureOptions = {}) =>
                 where.lifecycleRevision === current.lifecycleRevision ? current : null,
               ),
             ),
-          updateMany: ({ data }: { data: { state: AgentCodingSandboxState } }) =>
+          updateMany: (request: { data: { state: AgentCodingSandboxState } }) =>
             Effect.gen(function* () {
+              const { data } = request;
+              yield* Ref.update(sandboxUpdates, (values) => [...values, request]);
               if (data.state === "Stopping" && options.renewDuringClaim) {
                 yield* Ref.update(row, (current) => ({
                   ...current,
                   previewIdleUntil: new Date(1_800_000),
+                }));
+                return { count: 0 };
+              }
+              if (data.state === "Stopping" && options.renewTerminalDuringClaim) {
+                yield* Ref.update(row, (current) => ({
+                  ...current,
+                  terminalIdleUntil: new Date(1_800_000),
                 }));
                 return { count: 0 };
               }
@@ -109,7 +123,7 @@ const fixture = (options: FixtureOptions = {}) =>
         scheduleRepositorySetup: () => Effect.void,
       }),
     );
-    return { row, stops, deferrals, invalidations, taskUpdates, layer };
+    return { row, stops, deferrals, invalidations, taskUpdates, sandboxUpdates, layer };
   });
 
 describe("preview-aware sandbox stop", () => {
@@ -135,6 +149,55 @@ describe("preview-aware sandbox stop", () => {
       expect(yield* Ref.get(test.stops)).toBe(0);
       expect((yield* Ref.get(test.row)).state).toBe("Running");
       expect(yield* Ref.get(test.deferrals)).toEqual([1_800_000]);
+    }),
+  );
+  it.effect("defers to a live terminal lease", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ terminalIdleUntil: 1_800_000 });
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+      expect(yield* Ref.get(test.stops)).toBe(0);
+      expect(yield* Ref.get(test.invalidations)).toBe(0);
+      expect(yield* Ref.get(test.deferrals)).toEqual([1_800_000]);
+    }),
+  );
+  it.effect("a terminal renewal winning the atomic claim prevents shutdown", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ renewTerminalDuringClaim: true });
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+      expect(yield* Ref.get(test.stops)).toBe(0);
+      expect((yield* Ref.get(test.row)).state).toBe("Running");
+      expect(yield* Ref.get(test.deferrals)).toEqual([1_800_000]);
+      expect((yield* Ref.get(test.sandboxUpdates))[0]).toMatchObject({
+        where: {
+          AND: [
+            { OR: [{ previewIdleUntil: null }, { previewIdleUntil: { lte: new Date(0) } }] },
+            { OR: [{ terminalIdleUntil: null }, { terminalIdleUntil: { lte: new Date(0) } }] },
+          ],
+        },
+      });
+    }),
+  );
+  it.effect("the stopped update clears an expired terminal lease", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ terminalIdleUntil: -1 });
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+      expect(yield* Ref.get(test.stops)).toBe(1);
+      expect(yield* Ref.get(test.row)).toMatchObject({
+        state: "Stopped",
+        terminalIdleUntil: null,
+      });
+      expect((yield* Ref.get(test.sandboxUpdates)).at(-1)).toMatchObject({
+        data: { state: "Stopped", terminalIdleUntil: null },
+      });
     }),
   );
   it.effect("claims before provider stop and preserves the fence on failure", () =>

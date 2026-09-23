@@ -8,6 +8,10 @@
   "version": "1.0.0",
   "description": "",
   "exports": {
+    "./codingTerminal": {
+      "types": "./src/codingTerminal.ts",
+      "default": "./src/codingTerminal.ts"
+    },
     "./previewUrls": {
       "types": "./src/previewUrls.ts",
       "default": "./src/previewUrls.ts"

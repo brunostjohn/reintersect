@@ -1,7 +1,7 @@
 import type { Command, Sandbox as SdkSandbox } from "@vercel/sandbox";
 import { describe, expect, it } from "@effect/vitest";
 import { APIError } from "@vercel/sandbox";
-import { Effect, Fiber, Logger, Ref } from "effect";
+import { Effect, Fiber, Logger, Redacted, Ref } from "effect";
 import { VercelSandboxCommand } from "./command";
 import { LIST_FILES_SCRIPT_PATH } from "./fileListing";
 import { VercelSandboxInstance } from "./sandbox";
@@ -153,6 +153,55 @@ describe("VercelSandboxInstance", () => {
       yield* sandbox.updatePorts([3199]);
       expect(calls).toEqual([{ ports: [3199] }]);
       expect(yield* sandbox.domain(3199)).toBe("https://gateway-3199.example");
+    }),
+  );
+
+  it.effect("opens an interactive session on the current session without resuming", () =>
+    Effect.gen(function* () {
+      const token = "pty-secret-token";
+      const signals: Array<AbortSignal | undefined> = [];
+      const sdkSandbox = {
+        name: "sandbox",
+        openInteractive: () => Promise.reject(new Error("The auto-resume wrapper must never run")),
+        currentSession: () => ({
+          openInteractive: (options?: { signal?: AbortSignal }) => {
+            signals.push(options?.signal);
+
+            return Promise.resolve({ url: "wss://sb.vercel.run/pty", token });
+          },
+        }),
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      const session = yield* sandbox.openInteractive;
+
+      expect(session.url).toBe("wss://sb.vercel.run/pty");
+      expect(Redacted.value(session.token)).toBe(token);
+      expect(JSON.stringify(session)).not.toContain(token);
+      expect(String(session.token)).not.toContain(token);
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+    }),
+  );
+
+  it.effect("maps missing and conflicting interactive sessions to semantic errors", () =>
+    Effect.gen(function* () {
+      const failWith = (status: number) =>
+        makeInstance(
+          {
+            name: "sandbox",
+            currentSession: () => ({
+              openInteractive: () => Promise.reject(new APIError(new Response("", { status }))),
+            }),
+          } as unknown as SdkSandbox,
+          false,
+        ).pipe(Effect.flatMap((sandbox) => Effect.flip(sandbox.openInteractive)));
+
+      const missing = yield* failWith(404);
+      const conflict = yield* failWith(409);
+
+      expect(missing._tag).toBe("VercelSandboxNotFoundError");
+      expect(missing.operation).toBe("session.openInteractive");
+      expect(conflict._tag).toBe("VercelSandboxConflictError");
     }),
   );
 

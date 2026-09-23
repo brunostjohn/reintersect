@@ -10,7 +10,12 @@ import {
 import { Array, Clock, Duration, Effect, Option, Order, pipe, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import { markCodingCommandTerminal, touchCodingSandboxTurn } from "#exports/services/codingRuntime";
+import {
+  CLEARED_SANDBOX_LEASES,
+  type CodingSandboxRetention,
+  markCodingCommandTerminal,
+  touchCodingSandboxTurn,
+} from "#exports/services/codingRuntime";
 import { appendConversationSystemEvent } from "#exports/services/conversationSystemEvents";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
@@ -219,12 +224,17 @@ const finishStoppingSandbox = Effect.fn("codingWorkspace.finishStoppingSandbox")
   yield* previous.stop;
   yield* db.memberAgentConversationCodingSandbox.updateMany({
     where: { id: row.id, lifecycleRevision: row.lifecycleRevision, state: "Stopping" },
-    data: { state: "Stopped", previewIdleUntil: null, previewGatewayOrigin: null },
+    data: { state: "Stopped", ...CLEARED_SANDBOX_LEASES },
   });
 });
 
+interface SandboxOptions {
+  readonly touchTurn?: boolean;
+  readonly retention?: CodingSandboxRetention;
+}
+
 export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
-  options: { readonly touchTurn?: boolean } = {},
+  options: SandboxOptions = {},
 ) {
   const db = yield* PrismaService;
   const vercel = yield* VercelSandbox;
@@ -259,7 +269,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
           }),
         ),
       )
-    : touchCodingSandboxTurn({ conversationId });
+    : touchCodingSandboxTurn({ conversationId, retention: options.retention });
   if (options.touchTurn === false && row.state !== "Running") {
     return yield* new CodingEnvironmentUnavailableError({
       message: "The coding environment isn't running.",
@@ -333,6 +343,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       data: {
         vercelSandboxName: wrapper.id,
         state: "Running",
+        wakeFailedAt: null,
         leaseCommittedAt: new Date(),
         imageRef: image,
       },
@@ -371,7 +382,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   } else if (options.touchTurn !== false && row.state !== "Running") {
     yield* db.memberAgentConversationCodingSandbox.update({
       where: { id: row.id },
-      data: { state: "Running" },
+      data: { state: "Running", wakeFailedAt: null },
     });
   }
 

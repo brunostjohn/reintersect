@@ -9,7 +9,7 @@ import {
 import { Clock, Effect, Option } from "effect";
 import { previewAvailability } from "#previews/availability";
 import { previewConfiguration } from "#previews/configuration";
-import { renewPreviewLease } from "#previews/lease";
+import { renewSandboxLease } from "#sandboxLeases/renew";
 import { BetterAuth } from "#services/betterAuth";
 
 const previewInclude = {
@@ -154,7 +154,8 @@ export const authorizePreview = Effect.fn("preview.authorize")(function* (
 
   if (availability.status === "unavailable") return availability;
 
-  const expiresAt = yield* renewPreviewLease({
+  const expiresAt = yield* renewSandboxLease({
+    kind: "preview",
     sandboxId: sandbox.id,
     sandboxName: sandbox.vercelSandboxName,
     runtimeSessionId: availability.runtimeSessionId,

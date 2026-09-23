@@ -188,6 +188,7 @@ model Member {
   memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
   initiatedCodingCommands                       MemberAgentConversationCodingCommand[]    @relation("CodingCommandInitiatedBy")
   agentTasksInitiated                           MemberAgentConversationTask[]             @relation("AgentTaskInitiatedBy")
+  panelTabs                                     MemberAgentConversationPanelTab[]
   agentEnvironmentVariables                     AgentEnvironmentVariable[]
   integrationConnections                        IntegrationConnection[]
   installedWorkspaceIntegrations                WorkspaceIntegration[]

@@ -2,21 +2,22 @@ import type {
   VercelSandboxCommandOptions,
   VercelSandboxCommandResult,
   VercelSandboxCredentials,
-  VercelSandboxDeleteFileOptions,
   VercelSandboxGitCloneOptions,
+  VercelSandboxInteractiveSession,
   VercelSandboxListFilesOptions,
-  VercelSandboxReadFileOptions,
   VercelSandboxShellCommandOptions,
-  VercelSandboxWriteFileOptions,
 } from "./types";
 import { Buffer } from "node:buffer";
 import { Sandbox as SdkSandbox } from "@vercel/sandbox";
-import { Clock, Duration, Effect, Ref } from "effect";
+import { Clock, Duration, Effect, Redacted, Ref } from "effect";
 import { VercelSandboxCommand } from "./command";
 import { decodeFileListing, fileListingCommand } from "./fileListing";
+import { vercelSandboxFiles } from "./sandboxFiles";
 import { vercelSandboxSdkEffect } from "./sdk";
 
 const MINIMUM_TIMEOUT_EXTENSION_MS = 60_000;
+
+type VercelSandboxFiles = ReturnType<typeof vercelSandboxFiles>;
 
 const result = async (
   command: Awaited<ReturnType<SdkSandbox["runCommand"]>>,
@@ -47,6 +48,11 @@ interface VercelSandboxInstanceOptions {
 export class VercelSandboxInstance {
   readonly created: boolean;
   readonly id: string;
+  readonly readFile: VercelSandboxFiles["readFile"];
+  readonly readBinaryFile: VercelSandboxFiles["readBinaryFile"];
+  readonly writeFile: VercelSandboxFiles["writeFile"];
+  readonly writeFiles: VercelSandboxFiles["writeFiles"];
+  readonly deleteFile: VercelSandboxFiles["deleteFile"];
   private readonly credentials: VercelSandboxCredentials;
   private readonly leaseCommitted: Ref.Ref<boolean>;
   private readonly sandbox: Ref.Ref<SdkSandbox>;
@@ -57,6 +63,13 @@ export class VercelSandboxInstance {
     this.id = options.id;
     this.leaseCommitted = options.leaseCommitted;
     this.sandbox = options.sandbox;
+    ({
+      deleteFile: this.deleteFile,
+      readBinaryFile: this.readBinaryFile,
+      readFile: this.readFile,
+      writeFile: this.writeFile,
+      writeFiles: this.writeFiles,
+    } = vercelSandboxFiles(options.sandbox));
   }
 
   get runtimeSession() {
@@ -179,84 +192,6 @@ export class VercelSandboxInstance {
     });
   });
 
-  readonly readFile = Effect.fn("vercelSandbox.instance.readFile")(
-    ({ path: filePath }: VercelSandboxReadFileOptions) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "filesystem.read",
-            resourceId: sandbox.name,
-            try: (signal) => sandbox.fs.readFile(filePath, { encoding: "utf8", signal }),
-          }),
-        ),
-      ),
-  );
-
-  readonly readBinaryFile = Effect.fn("vercelSandbox.instance.readBinaryFile")(
-    ({ path: filePath }: VercelSandboxReadFileOptions) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "filesystem.read",
-            resourceId: sandbox.name,
-            try: (signal) => sandbox.fs.readFile(filePath, { encoding: null, signal }),
-          }),
-        ),
-      ),
-  );
-
-  readonly writeFile = Effect.fn("vercelSandbox.instance.writeFile")(
-    ({ content, mode, path: filePath }: VercelSandboxWriteFileOptions) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "filesystem.write",
-            resourceId: sandbox.name,
-            try: async (signal) => {
-              await sandbox.writeFiles([{ content: Buffer.from(content), mode, path: filePath }], {
-                signal,
-              });
-            },
-          }),
-        ),
-      ),
-  );
-
-  readonly writeFiles = Effect.fn("vercelSandbox.instance.writeFiles")(
-    (files: ReadonlyArray<VercelSandboxWriteFileOptions>) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "filesystem.write",
-            resourceId: sandbox.name,
-            try: async (signal) => {
-              await sandbox.writeFiles(
-                files.map(({ content, mode, path: filePath }) => ({
-                  content: Buffer.from(content),
-                  mode,
-                  path: filePath,
-                })),
-                { signal },
-              );
-            },
-          }),
-        ),
-      ),
-  );
-
-  readonly deleteFile = Effect.fn("vercelSandbox.instance.deleteFile")(
-    ({ path: filePath, recursive = false }: VercelSandboxDeleteFileOptions) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "filesystem.delete",
-            resourceId: sandbox.name,
-            try: (signal) => sandbox.fs.rm(filePath, { recursive, signal }),
-          }),
-        ),
-      ),
-  );
-
   readonly executeCommand = Effect.fn("vercelSandbox.instance.executeCommand")(
     ({ command, cwd, environment, sudo, timeoutMs }: VercelSandboxShellCommandOptions) =>
       this.runCommand({
@@ -293,6 +228,22 @@ export class VercelSandboxInstance {
         ),
       ),
   );
+
+  get openInteractive() {
+    return Ref.get(this.sandbox).pipe(
+      Effect.flatMap((sandbox) =>
+        vercelSandboxSdkEffect({
+          operation: "session.openInteractive",
+          resourceId: sandbox.name,
+          try: async (signal): Promise<VercelSandboxInteractiveSession> => {
+            const { url, token } = await sandbox.currentSession().openInteractive({ signal });
+
+            return { url, token: Redacted.make(token) };
+          },
+        }),
+      ),
+    );
+  }
 
   readonly startCommand = Effect.fn("vercelSandbox.instance.startCommand")(function* (
     this: VercelSandboxInstance,

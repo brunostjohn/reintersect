@@ -11,6 +11,7 @@ export { useConversationReadState } from "./useConversationReadState.svelte";
 export { useConversationRowDialogs } from "./useConversationRowDialogs.svelte";
 export { useCopyConversation } from "./useCopyConversation.svelte";
 export { useGenerationControl } from "./useGenerationControl.svelte";
+export { useInlineEdit } from "./useInlineEdit.svelte";
 export { useInlineRename } from "./useInlineRename.svelte";
 export { useMessageFeedback } from "./useMessageFeedback.svelte";
 export { useModelProviderGate } from "./useModelProviderGate.svelte";

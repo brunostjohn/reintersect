@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { seededTest as test } from "$e2e/fixtures";
-import { SHARED_ACTIVE_URL, sharePill, shareSearchInput } from "./helpers";
+import { SHARED_ACTIVE_URL, shareSearchInput } from "./helpers";
 
 test.describe("seeded phone share surfaces", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "phone forks are chromium-only");
@@ -18,7 +18,11 @@ test.describe("seeded phone share surfaces", () => {
         .getByRole("button", { name: "Add reaction" }),
     ).toBeVisible();
 
-    await sharePill(adminPage).click();
+    await adminPage.getByRole("button", { name: "Conversation actions" }).click();
+    await adminPage
+      .getByRole("dialog", { name: "Conversation actions", exact: true })
+      .getByRole("button", { name: "Share", exact: true })
+      .click();
 
     const accessDrawer = adminPage.getByRole("dialog", { name: "In this conversation" });
     await expect(accessDrawer).toBeVisible();

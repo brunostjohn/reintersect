@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 
-type ShareConversation = NonNullable<QueryResultType<typeof queries.ai.conversation>>;
+export type ShareConversation = NonNullable<QueryResultType<typeof queries.ai.conversation>>;
 
 export type ShareOwner = NonNullable<ShareConversation["member"]>;
 export type ShareCircleGrant = NonNullable<ShareConversation["sharedWithCircles"]>[number];

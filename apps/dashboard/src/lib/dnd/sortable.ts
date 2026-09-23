@@ -4,7 +4,7 @@ export interface SortableRow {
   readonly id: string;
 }
 
-interface PositionedRow extends SortableRow {
+export interface PositionedRow extends SortableRow {
   readonly position: string;
 }
 
@@ -18,6 +18,12 @@ export interface PreviewOrderOptions<T extends SortableRow> {
 }
 
 export type ResolveDropOptions = PreviewOrderOptions<PositionedRow>;
+
+export interface MoveIntentOptions<T extends PositionedRow> {
+  readonly items: ReadonlyArray<T>;
+  readonly id: string;
+  readonly direction: DropPosition;
+}
 
 export interface ReorderIntent {
   readonly id: string;
@@ -76,4 +82,17 @@ export const resolveDrop = (options: ResolveDropOptions): ReorderIntent | null =
   } catch {
     return null;
   }
+};
+
+export const moveIntent = <T extends PositionedRow>({
+  items,
+  id,
+  direction,
+}: MoveIntentOptions<T>) => {
+  const index = items.findIndex((row) => row.id === id);
+  const neighbour = items[direction === "before" ? index - 1 : index + 1];
+
+  if (index === -1 || neighbour === undefined) return null;
+
+  return resolveDrop({ items, draggedId: id, targetId: neighbour.id, dropPosition: direction });
 };

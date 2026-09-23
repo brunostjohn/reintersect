@@ -16,38 +16,33 @@
   const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
 </script>
 
-{#if personQuery.current}
-  <AvatarWrapper {memberId} user={personQuery.current.user ?? null} class="size-8 sm:size-10" />
-  <div class="min-w-0">
-    <p class="truncate text-sm font-semibold leading-tight sm:mb-1 sm:text-xl sm:leading-none">
+<div class="flex min-w-0 flex-1 items-center gap-2">
+  {#if personQuery.current}
+    <AvatarWrapper {memberId} user={personQuery.current.user ?? null} class="size-7 shrink-0" />
+    <p class="min-w-0 truncate text-sm font-medium">
       {userDisplayName(personQuery.current.user)}
     </p>
     {#if personQuery.current.subtitle}
-      <p class="truncate text-xs leading-tight text-muted-foreground sm:text-sm sm:leading-none">
+      <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {personQuery.current.subtitle}
       </p>
     {/if}
-  </div>
-{:else if personQuery.loading}
-  <SkeletonContext group="people-conversation-skeleton" timeToShowMs={500}>
-    <div class="flex items-center gap-2">
-      <Skeleton class="size-8 rounded-full" />
-      <div class="flex flex-col gap-1">
+  {:else if personQuery.loading}
+    <SkeletonContext group="people-conversation-skeleton" timeToShowMs={500}>
+      <div class="flex items-center gap-2">
+        <Skeleton class="size-7 rounded-full" />
         <Skeleton class="h-4 w-24" />
-        <Skeleton class="h-3 w-12" />
       </div>
-    </div>
-  </SkeletonContext>
-{:else if personQuery.error}
-  <div class="flex items-center gap-2">
-    <CircleAlert class="size-6 shrink-0 text-destructive" />
-    <p class="text-sm leading-none text-muted-foreground">Couldn't load this person. Try again.</p>
-  </div>
-{:else if personQuery.notFound}
-  <div class="flex items-center gap-2">
-    <UserX class="size-6 shrink-0 text-muted-foreground" />
-    <p class="text-sm leading-none text-muted-foreground">
+    </SkeletonContext>
+  {:else if personQuery.error}
+    <CircleAlert class="size-5 shrink-0 text-destructive" />
+    <p class="min-w-0 truncate text-sm text-muted-foreground">
+      Couldn't load this person. Try again.
+    </p>
+  {:else if personQuery.notFound}
+    <UserX class="size-5 shrink-0 text-muted-foreground" />
+    <p class="min-w-0 truncate text-sm text-muted-foreground">
       This person does not exist or has been deleted.
     </p>
-  </div>
-{/if}
+  {/if}
+</div>

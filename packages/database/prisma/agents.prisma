@@ -58,6 +58,7 @@ model MemberAgentConversation {
   agentMemoryCursor       AgentMemoryConversationCursor?
   agentMemoryProvenance   AgentMemoryProvenance[]
   tasks                   MemberAgentConversationTask[]
+  panelTabs               MemberAgentConversationPanelTab[]
 
   @@index([memberId])
   @@index([parentId])
@@ -126,6 +127,10 @@ enum AgentTaskContinuationState {
   Consumed
 }
 
+enum AgentConversationPanelTabKind {
+  terminal
+}
+
 enum AgentCodingCommandOutputStream {
   Stdout
   Stderr
@@ -143,6 +148,8 @@ model MemberAgentConversationCodingSandbox {
   runtimeSessionId          String?
   previewIdleUntil          DateTime?
   previewMaxUntil           DateTime?
+  terminalIdleUntil         DateTime?
+  wakeFailedAt              DateTime?
   previewGatewayOrigin      String?
   lastTurnAt                DateTime
   expiresAt                 DateTime
@@ -303,6 +310,22 @@ model MemberAgentConversationTask {
   @@index([continuationState, finishedAt], map: "AgentTask_continuationState_finishedAt_idx")
   @@index([repositoryId, kind, state], map: "AgentTask_repositoryId_kind_state_idx")
   @@index([initiatedByMemberId], map: "AgentTask_initiatedByMemberId_idx")
+}
+
+model MemberAgentConversationPanelTab {
+  id             String                        @id @default(cuid())
+  memberId       String
+  member         Member                        @relation(fields: [memberId], references: [id], onDelete: Cascade, map: "PanelTab_memberId_fkey")
+  conversationId String
+  conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "PanelTab_conversationId_fkey")
+  kind           AgentConversationPanelTabKind
+  title          String
+  position       String
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+
+  @@index([memberId, conversationId, position], map: "PanelTab_memberId_conversationId_position_idx")
+  @@index([conversationId], map: "PanelTab_conversationId_idx")
 }
 
 model MemberAgentConversationCodingCommandOutputChunk {

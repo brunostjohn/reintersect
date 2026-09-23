@@ -1,4 +1,5 @@
 import type { NetworkPolicy } from "@vercel/sandbox";
+import type { Redacted } from "effect";
 
 export type { NetworkPolicy as VercelSandboxNetworkPolicy } from "@vercel/sandbox";
 
@@ -43,6 +44,11 @@ export interface VercelSandboxCommandResult {
   readonly output: string;
   readonly stderr: string;
   readonly stdout: string;
+}
+
+export interface VercelSandboxInteractiveSession {
+  readonly token: Redacted.Redacted<string>;
+  readonly url: string;
 }
 
 export interface VercelSandboxCommandLogs {

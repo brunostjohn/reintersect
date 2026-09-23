@@ -12,13 +12,21 @@ export const CODING_SANDBOX_STOP_DELAY = Duration.minutes(30);
 export const CODING_CACHE_SAVE_DELAY = Duration.minutes(5);
 export const CODING_COMMAND_OUTPUT_BYTE_LIMIT = 16 * 1024 * 1024;
 export const CODING_COMMAND_OUTPUT_LINE_LIMIT = 100_000;
+export const CLEARED_SANDBOX_LEASES = {
+  previewIdleUntil: null,
+  previewGatewayOrigin: null,
+  terminalIdleUntil: null,
+} as const;
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
 const COMMAND_TASK_SUMMARY_FOOTER =
   "Use CheckCommand or ReadCommandOutput with the command id for the full output.";
 
+export type CodingSandboxRetention = "extend" | "keep";
+
 export interface TouchCodingSandboxTurnOptions {
   readonly conversationId: string;
+  readonly retention?: CodingSandboxRetention;
 }
 
 export interface MarkCodingCommandTerminalOptions {
@@ -70,6 +78,7 @@ const commandTaskSummary = ({ exitCode, firstDiagnostic, state }: CommandTaskSum
 
 export const touchCodingSandboxTurn = Effect.fn("codingRuntime.touchSandboxTurn")(function* ({
   conversationId,
+  retention = "extend",
 }: TouchCodingSandboxTurnOptions) {
   const db = yield* PrismaService;
 
@@ -88,7 +97,7 @@ export const touchCodingSandboxTurn = Effect.fn("codingRuntime.touchSandboxTurn"
     update: {
       lifecycleRevision: { increment: 1 },
       lastTurnAt: timestamp,
-      expiresAt,
+      expiresAt: retention === "extend" ? expiresAt : undefined,
     },
   });
 });

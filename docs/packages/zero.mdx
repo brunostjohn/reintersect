@@ -34,8 +34,8 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `position.ts` holds the jittered fractional-index validation shared by favourites and the agent message queue |
+| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -308,6 +308,18 @@ conversation queries use, so the preview registry is visible to exactly the peop
 conversation. The dashboard's `MdxPreview` card matches the `Preview` tag's URL against `hostname`
 and reads the row's `state` plus `sandbox.state` live, which is what lets a card that was written
 into an old message still say whether that app is answering now.
+
+`queries.ai.codingSandbox({ conversationId })` returns that conversation's single
+`memberAgentConversationCodingSandbox` row (`conversationId` is unique) or `undefined`, behind the
+same `accessibleAgentConversationById` scalar gate. It is the liveness feed for the terminal panel:
+`state`, `runtimeSessionId`, `lifecycleRevision`, `terminalIdleUntil`, and `wakeFailedAt`.
+`queries.panelTabs.forConversation({ conversationId })` returns the caller's own
+`memberAgentConversationPanelTab` rows for that conversation, ordered by `position` then `id`. Tabs
+are personal layout: a share grantee sees only the tabs they opened, never the owner's, and the
+`conversation` scalar gate empties the list once the conversation is deleted or unshared. Adding a
+tab requires write access to the conversation; rename, remove, and reorder only touch rows the
+caller owns and are silent no-ops otherwise. Tab mutations capture no analytics because panel
+layout is UI state, not a product outcome.
 
 ### Setup checklist
 

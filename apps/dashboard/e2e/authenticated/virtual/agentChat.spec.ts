@@ -248,18 +248,27 @@ test("lands an agent message permalink centred and ringed", async ({ virtualPage
   await expect(target).toHaveCount(1);
   await expect(target.locator("[data-permalink-ring]")).toHaveCount(1);
 
-  const centerRatio = await virtualPage.evaluate((selector) => {
+  const landing = await virtualPage.evaluate((selector) => {
     const scroller = document.querySelector(selector);
     const row = document.querySelector("[data-permalink-target]");
     if (!(scroller && row)) throw new Error("permalink target missing");
 
     const scrollerRect = scroller.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
-    return (rowRect.top + rowRect.height / 2 - scrollerRect.top) / scrollerRect.height;
+    return {
+      centerRatio: (rowRect.top + rowRect.height / 2 - scrollerRect.top) / scrollerRect.height,
+      topRatio: (rowRect.top - scrollerRect.top) / scrollerRect.height,
+      tallerThanViewport: rowRect.height > scrollerRect.height,
+    };
   }, SCROLLER);
 
-  expect(centerRatio).toBeGreaterThan(0.12);
-  expect(centerRatio).toBeLessThan(0.88);
+  if (landing.tallerThanViewport) {
+    expect(landing.topRatio).toBeGreaterThanOrEqual(0);
+    expect(landing.topRatio).toBeLessThan(0.12);
+  } else {
+    expect(landing.centerRatio).toBeGreaterThan(0.12);
+    expect(landing.centerRatio).toBeLessThan(0.88);
+  }
   await expectNoBoundary(virtualPage);
 });
 

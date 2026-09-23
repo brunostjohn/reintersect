@@ -1,21 +1,33 @@
 <script lang="ts">
   import type { AgentEventRow } from "$lib/components/agents/model";
   import type { ZeroVirtualListController } from "$lib/components/zero";
-  import { ProgressiveBlur } from "@reintersect/ui";
-  import { PromptInput } from "$lib/components/agents/composer";
+  import { cn, IsTabletOrBelow, Resizable, useIsPhone } from "@reintersect/ui";
+  import { createHotkey } from "@tanstack/svelte-hotkeys";
+  import { untrack } from "svelte";
   import {
     AgentConversationNotFound,
-    AgentMessageList,
-    ConversationBottomChrome,
     ConversationCore,
-    ConversationOverlays,
+    ConversationMain,
+    ConversationMobileTopbar,
+    ConversationTopbar,
   } from "$lib/components/agents/conversation";
   import { useConversationAttention } from "$lib/components/agents/hooks";
   import { setComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
-  import { NewConversationEmptyState } from "$lib/components/agents/newConversation";
+  import {
+    ConversationPanel,
+    ConversationPanelDrawer,
+    ConversationPanelState,
+    NewTabMenu,
+    PanelToggleButton,
+  } from "$lib/components/agents/panel";
+  import {
+    PaneMotion,
+    paneGroupContentWidth,
+  } from "$lib/components/agents/panel/paneMotion.svelte";
+  import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import { useTitle } from "$lib/hooks";
-
-  const BOTTOM_THRESHOLD_PX = 50;
+  import { PANEL_MAX_PERCENT, PANEL_MIN_PERCENT } from "$lib/preferences";
+  import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
   interface Props {
     id?: string;
@@ -23,6 +35,10 @@
   }
 
   const { id, resetToken = 0 }: Props = $props();
+
+  const appShell = useAppShellContext();
+  const isTabletOrBelow = new IsTabletOrBelow();
+  const isPhone = useIsPhone();
 
   const core = new ConversationCore({
     id: () => id,
@@ -49,95 +65,149 @@
 
   setComposerSendContext(core.composerSend);
 
-  let containerRef = $state<HTMLDivElement | null>(null);
-  let endSentinel = $state<HTMLDivElement | null>(null);
-  let bottomInset = $state(176);
+  const panel = new ConversationPanelState({
+    conversationId: () => core.conversationId,
+    canWrite: () => core.canWrite,
+    isPhone: () => isPhone.current,
+  });
+  const panelDefaultSize = untrack(() => (panel.sidePanelOpen ? panel.size : 0));
+  const paneMotion = new PaneMotion();
+
   let awayFromBottom = $state(false);
   let listController = $state.raw<ZeroVirtualListController<AgentEventRow>>();
+  let panelPane = $state<ReturnType<typeof Resizable.Pane> | null>(null);
+  let panelPaneElement = $state<HTMLElement | null>(null);
+
+  const showDesktopTopbar = $derived(!isTabletOrBelow.current && core.conversationId !== undefined);
+  const showSidePanel = $derived(!isPhone.current && core.conversationId !== undefined);
+  const showDrawer = $derived(isPhone.current && core.conversationId !== undefined);
+  const panelPaneLaidOut = $derived(panelPane !== null && panelPane.getSize() !== undefined);
+
+  createHotkey("Control+`", panel.toggle, () => ({
+    enabled: core.conversationId !== undefined,
+    ignoreInputs: false,
+    preventDefault: true,
+  }));
+  createHotkey(
+    { key: "`", ctrl: true, shift: true },
+    () => panel.addTab("terminal"),
+    () => ({
+      enabled: core.conversationId !== undefined && core.canWrite,
+      ignoreInputs: false,
+      preventDefault: true,
+    }),
+  );
 
   $effect(() => {
-    const container = containerRef;
-    const sentinel = endSentinel;
-    if (container === null || sentinel === null) return;
+    const { open } = panel;
+    const pane = panelPane;
+    const element = panelPaneElement;
 
-    const tracked: { observer: IntersectionObserver | null } = { observer: null };
-    const rebuild = new ResizeObserver(() => {
-      const threshold = Math.max(BOTTOM_THRESHOLD_PX, container.clientHeight / 2);
-      tracked.observer?.disconnect();
-      tracked.observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries.at(-1);
-          if (entry === undefined) return;
+    if (pane === null || element === null || !panelPaneLaidOut) return;
 
-          awayFromBottom = !entry.isIntersecting;
-        },
-        { root: container, rootMargin: `0px 0px ${threshold}px 0px` },
-      );
-      tracked.observer.observe(sentinel);
+    untrack(() => {
+      if (open && pane.isCollapsed()) {
+        const { size } = panel;
+
+        pane.expand();
+        pane.resize(size);
+        paneMotion.start("open", (paneGroupContentWidth(element) * (pane.getSize() ?? size)) / 100);
+      }
+
+      if (!(open || pane.isCollapsed())) {
+        paneMotion.start("close", paneMotion.contentWidth ?? element.getBoundingClientRect().width);
+        pane.collapse();
+      }
     });
-    rebuild.observe(container);
+  });
 
-    return () => {
-      rebuild.disconnect();
-      tracked.observer?.disconnect();
-    };
+  $effect(() => {
+    if (!isTabletOrBelow.current || core.conversationId === undefined) return;
+
+    return appShell.setMobileTopbar(mobileTopbar);
   });
 </script>
 
-<main class="bg-background flex h-full w-full flex-col relative">
+{#snippet mobileTopbar()}
+  <ConversationMobileTopbar {core}>
+    {#snippet trailing()}
+      <PanelToggleButton {panel} class={MOBILE_ACTION_CLASS} />
+      <NewTabMenu {core} {panel} class={MOBILE_ACTION_CLASS} />
+    {/snippet}
+  </ConversationMobileTopbar>
+{/snippet}
+
+<main class="bg-background relative flex h-full w-full flex-col">
   {#if core.conversationMissing}
     <div class="flex flex-1 items-center justify-center overflow-y-auto px-4">
       <AgentConversationNotFound />
     </div>
   {:else}
-    <div class="relative flex-1 overflow-hidden">
-      {#if core.conversationId === undefined && core.composerSend.pendingMessages.length === 0}
-        <div
-          bind:this={containerRef}
-          class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-12"
+    <div class="relative h-full w-full">
+      <Resizable.PaneGroup
+        direction="horizontal"
+        onLayoutChange={panel.rememberLayout}
+        data-pane-animating={paneMotion.direction}
+        ontransitionend={paneMotion.ontransitionend}
+      >
+        <Resizable.Pane
+          order={1}
+          defaultSize={showSidePanel ? 100 - panelDefaultSize : 100}
+          minSize={40}
+          class="relative flex min-w-0 flex-col"
         >
-          <div
-            class="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end md:px-6"
-            style:padding-bottom="{bottomInset + 32}px"
-          >
-            <NewConversationEmptyState {core} />
-          </div>
-          <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
-            <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
-          </div>
-          <div bind:this={endSentinel} class="h-px shrink-0"></div>
-        </div>
-      {:else}
-        <div
-          bind:this={containerRef}
-          role="log"
-          class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-20"
-        >
-          <AgentMessageList
-            bind:controller={listController}
-            {core}
-            scroller={containerRef}
-            endInset={bottomInset + 24}
-          />
-          {#if (listController?.total ?? 0) > 0}
-            <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
-              <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
-            </div>
+          {#if showDesktopTopbar}
+            <ConversationTopbar {core} reserveToggleSpace={!panel.open} />
           {/if}
-          <div bind:this={endSentinel} class="h-px shrink-0"></div>
+          <ConversationMain {core} bind:listController bind:awayFromBottom />
+        </Resizable.Pane>
+        {#if showSidePanel}
+          <Resizable.Handle
+            class={cn(
+              "bg-transparent transition-colors hover:bg-border data-[active]:bg-border",
+              !panel.open && "pointer-events-none",
+            )}
+          />
+          <Resizable.Pane
+            bind:this={panelPane}
+            bind:ref={panelPaneElement}
+            order={2}
+            collapsible
+            collapsedSize={0}
+            defaultSize={panelDefaultSize}
+            minSize={PANEL_MIN_PERCENT}
+            maxSize={PANEL_MAX_PERCENT}
+            onCollapse={() => panel.setOpen(false)}
+            onExpand={() => panel.setOpen(true)}
+          >
+            <ConversationPanel {core} {panel} clampWidth={paneMotion.contentWidth} />
+          </Resizable.Pane>
+        {/if}
+      </Resizable.PaneGroup>
+      {#if showSidePanel && showDesktopTopbar}
+        <div class="absolute right-3 top-0 z-30 flex h-12 items-center">
+          <PanelToggleButton {panel} />
         </div>
       {/if}
-
-      <ConversationOverlays {core} />
     </div>
-
-    <ConversationBottomChrome
-      {core}
-      {bottomInset}
-      {awayFromBottom}
-      onScrollToEnd={() => listController?.scrollToEnd()}
-    />
-
-    <PromptInput {core} bind:bottomInset />
+    {#if showDrawer}
+      <ConversationPanelDrawer {core} {panel} title={core.convo.current?.title ?? "New Chat"} />
+    {/if}
   {/if}
 </main>
+
+<style>
+  main :global([data-pane-animating] > [data-pane]) {
+    transition-property: flex-grow;
+  }
+
+  main :global([data-pane-animating="open"] > [data-pane]) {
+    transition-duration: 220ms;
+    transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  main :global([data-pane-animating="close"] > [data-pane]) {
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+</style>

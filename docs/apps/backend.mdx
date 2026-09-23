@@ -17,6 +17,8 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/routes` | HTTP route implementations. |
 | `src/auth/better-auth.ts` | Better Auth configuration and plugins. |
 | `src/middleware` | Auth, org, and paid middleware. |
+| `src/terminal` | Coding terminal WebSocket relay, bridge, and admission registry. |
+| `src/sandboxLeases` | Preview and terminal idle leases on the coding sandbox. |
 | `src/services` | Shared backend services, including Redis-backed realtime activity and access policy services. |
 | `src/effects.ts` | Main Effect runtime layer composition. |
 | `src/rpc.ts` | Effect RPC groups and layers. |
@@ -219,6 +221,84 @@ Both handlers write through `toSSEStream`, which carries the heartbeat that keep
 alive across a silent tool call. `BunHttpServer.layer` also raises `idleTimeout` above Bun's
 10-second default, which covers the window before the first byte, because `oneShot.await` plus the
 stream acquisition retry can legitimately outlast it.
+
+## Coding terminal relay
+
+`GET /chat/:id/terminal/:tabId` upgrades to a WebSocket that bridges a dashboard terminal tab to a
+tmux session inside the conversation's Vercel sandbox. HttpApi cannot express an upgrade, so the
+route is an `HttpLayerRouter.route` in `src/routes/terminal.ts` (`TerminalRoutes`, spread into
+`AdditionalRoutes`). `TerminalRelay` (`src/terminal/relay.ts`) owns the admission checks,
+`src/terminal/bridge.ts` owns the socket session, `src/terminal/upstream.ts` builds the Vercel
+`start` frame and health checks the PTY endpoint, and `src/terminal/registry.ts` holds the
+process-local admission state. The shared constants, frame schemas, and close codes live in
+`@reintersect/effect/codingTerminal`; the Vercel PTY frames live beside the sandbox SDK wrapper.
+
+The relay checks the `Origin` against `allowedOrigin` from `src/cors.ts`, the same allowlist the
+internal CORS policy uses (`devAllowedOrigin` in development, `productionAllowedOrigin` otherwise).
+A missing `Origin` is rejected too, and sandbox preview hosts never pass, because preview pages
+share the cookie site and must never reach a shell. Only the origin and authentication outcomes
+answer plain HTTP, because a browser WebSocket sees every other rejected handshake as close `1006`:
+
+| Status | Meaning |
+| --- | --- |
+| 400 | The request is not upgradeable. |
+| 401 | No valid Better Auth session cookie. |
+| 402 | The workspace is not paid. |
+| 403 | The `Origin` header is missing or not on the internal CORS allowlist. |
+| 503 | Auth, database, or Redis failed before the upgrade. |
+
+After authentication the relay upgrades first, then decides. A tab that is missing, is not the
+caller's terminal tab, or sits in a conversation the caller cannot write closes `4005` after the
+lookup retries three times over about 1.5 s, so an optimistic `panelTab.add` racing the socket
+still connects. A sandbox that is missing, not `Running`, without a runtime session, past
+`previewMaxUntil`, or whose first terminal lease does not renew closes `4001`. Only then does the
+registry admit the socket, so a connect that fails its lease never supersedes the live one; a
+member already holding `PANEL_TAB_LIMIT` sockets in the conversation closes `4008`. Any other
+failure after the upgrade closes `4004`.
+
+A second admitted socket for the same tab supersedes the first. After the upgrade the browser sends TEXT
+`{"type":"start","cols","rows"}` within `TERMINAL_START_TIMEOUT`, then stdin as BINARY frames, TEXT
+`resize`, and TEXT `ping` every 30 s. The relay opens the sandbox's interactive endpoint, health
+checks it, connects upstream, and sends the Vercel `start` frame running
+`tmux new-session -A -s rei-<tabId> ; set -g status off ; set -g mouse on`, each `;` its own argv
+element so tmux reads it as a command separator. The working directory is the repository when the
+sandbox has exactly one, otherwise the sandbox workspace root. Stdout returns as BINARY frames;
+the upstream `exit` becomes TEXT `{"type":"exit","code"}` followed by close `1000` with reason
+`exit:<code>`. The first stdout byte captures `agent_coding_terminal_connected`.
+
+| Close code | Name | When |
+| --- | --- | --- |
+| 1000 | exit | The shell exited; the reason is `exit:<code>`. |
+| 4000 | `protocolError` | Missing or malformed `start`, a second `start`, an unknown control frame, or a frame over its size cap. |
+| 4001 | `sandboxNotRunning` | The sandbox is gone, stopped, or conflicted. |
+| 4002 | `sessionChanged` | The sandbox restarted into a different runtime session. |
+| 4003 | `leaseLost` | The terminal lease could not be renewed, usually because the stop job claimed the sandbox. |
+| 4004 | `upstreamUnavailable` | The PTY endpoint failed its health check, the upstream socket failed to open or take the `start` frame, the upstream socket dropped, or admission failed on infrastructure after the upgrade. |
+| 4005 | `tabClosed` | The tab is missing or was removed, the member lost write access, or a lease tick found the session signed out or the workspace unpaid. |
+| 4006 | `superseded` | The same tab connected again elsewhere. |
+| 4007 | `idle` | No client frame for `TERMINAL_CLIENT_IDLE_MS`. |
+| 4008 | `capacity` | The member already has `PANEL_TAB_LIMIT` sockets open in this conversation. |
+
+Every `TERMINAL_LEASE_RENEW_INTERVAL` (jittered) the bridge re-runs the cookie authentication, re-reads
+the tab through the same access predicate, and calls `renewSandboxLease({ kind: "terminal" })` from
+`src/sandboxLeases/renew.ts`, the lease primitive previews share. An expired session or an unpaid
+workspace closes `4005`; a renewal that returns `null` closes `4003`. A database, auth-backend, or
+provider error skips that tick with a warning carrying the error `_tag`, and the next tick tries
+again. The terminal kind writes `terminalIdleUntil`, starts from `null`, coalesces renewals inside
+`TERMINAL_LEASE_REAUTHORIZE_MS` of a full lease (previews use `PREVIEW_REAUTHORIZE_MS`), and may
+renew an expired lease on a `Running` row because the stop job's claim is the arbiter; the cap stays
+`previewMaxUntil`. Closing a tab kills its tmux session through the `panelTab.remove`
+server mutator, never through the relay, because the tab may close on another device.
+
+Bun's WebSocket `idleTimeout` is fixed at 120 s by the Effect server layer, which is why the client
+pings every 30 s. The Bun writer exposes no backpressure signal, so stdout is written as it arrives.
+That is accepted for terminal volumes; add a bounded outbound queue if backend memory grows under a
+runaway command. Never log the interactive token or terminal bytes.
+
+`POST /chat/:id/sandbox/wake` (chat HttpApi group, paid) wakes a `Stopped` sandbox: it moves the
+row to `Provisioning` with a compare-and-set, clears `wakeFailedAt`, and enqueues one
+`wake-coding-sandbox` attempt. A failed enqueue reverts the row to `Stopped` with `wakeFailedAt`.
+`Running` and `Provisioning` rows answer their state; other states fail with `GenericError`.
 
 ## Integration webhooks
 

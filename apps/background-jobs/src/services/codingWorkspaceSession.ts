@@ -38,6 +38,7 @@ export const synchronizeCodingRuntimeSession = Effect.fn(
             previewMaxUntil: new Date(session.createdAt.getTime() + PREVIEW_MAX_SESSION_MS),
             previewIdleUntil: null,
             previewGatewayOrigin: null,
+            terminalIdleUntil: null,
           },
         });
       }),

@@ -576,6 +576,123 @@ attachment exactly as `PublishFiles` output does.
 and keep their "Captured N screenshots" label and upload icon through the `RETIRED_*` records.
 Remove the retired entries once no retained conversation contains a `tool-CaptureScreenshot` part.
 
+## Agents conversation view: topbar, panel, terminal
+
+`Conversation.svelte` owns one `ConversationCore` and lays the conversation out as a horizontal
+paneforge `Resizable.PaneGroup`: `ConversationMain` in the first pane and the side panel in a
+second, collapsible pane. Everything below reads the same core, so the topbar, the panel, and the
+message list never disagree about which conversation is open or whether the viewer can write.
+
+### Topbar
+
+At `lg` and above, `ConversationTopbar` renders a 48px (`h-12`) translucent bar over the first
+pane: the inline-renamable title (`ConversationTitle`, double-click or the menu's Rename), the
+Copied from and Started from chips at `xl`, Share, the conversation menu, then a `trailing` snippet
+that `Conversation.svelte` fills with `PanelToggleButton` and `NewTabMenu`.
+
+Below `lg` there is no second bar. The conversation registers `ConversationMobileTopbar` into the
+global 56px app bar through `appShell.setMobileTopbar({ content })` from
+`src/lib/stores/appShell.svelte.ts`. The `(app)` layout renders that snippet next to the sidebar
+trigger in place of `NewPostTopbarButton`, and the release function returned by
+`setMobileTopbar` clears the slot when the conversation unmounts. Only the slot that is still
+registered can clear it, so a fast navigation between conversations never blanks the bar. The
+mobile snippet carries the title, the conversation menu with Share folded in, the panel toggle,
+and the "+" menu. Below `lg` there is no Share pill, so the menu's Share item opens
+`SharedAccessDialog`: the "In this conversation" access list as a drawer on phones and a dialog on
+tablets, with "Add people or circles" for owners. The desktop pill's popover and that dialog share
+`SharedAccessMenu`.
+
+### Panel
+
+`ConversationPanelState` (`panel/panelState.svelte.ts`) is the single controller. Its `open` and
+`size` come from `src/lib/preferences/conversationPanel.svelte.ts`, stored per user and per
+browser in `localStorage` under `reintersect::preferences::conversation-panel::<userId>` (open
+flag, pane size as a percentage clamped to 24 to 60, default 38, and the last active tab for up to
+50 conversations). On phones `open` is a plain in-memory flag instead, so the drawer starts closed
+on every visit.
+
+Tabs are server state. `ConversationPanelState` reads `queries.panelTabs.forConversation({ conversationId })`
+(the caller's own rows, ordered by `position`, then `id`) and writes through the `panelTab`
+mutators: `add`, `rename`, `remove`, and `reorder`. Positions are fractional-index keys, so a
+reorder writes one row. A member can hold at most `PANEL_TAB_LIMIT` (8) tabs per conversation;
+the mutator enforces it and the "+" menu disables Terminal at the limit. Terminal tabs need write
+access, so a read-only share sees no Terminal item and an empty state that asks for edit access.
+New tabs are titled "Terminal", then the lowest free "Terminal N".
+
+`PanelTabStrip` is an ARIA tablist ("Panel tabs") with roving focus: arrow keys, Home, and End
+move between tabs, Delete closes, F2 or a double-click renames inline, and a middle click closes.
+Reordering uses Pragmatic drag and drop (`panelTabDnd.svelte.ts`, drop resolution in
+`panelTabOrder.ts`) with an insertion line on the target edge. Every tab also has a context menu
+(long-press on touch) with Rename, Move left, Move right, Close, and Close others, which is the
+keyboard and phone fallback for drag and drop. The phone strip disables drag.
+
+Hotkeys live in `Conversation.svelte` through `@tanstack/svelte-hotkeys`, with `ignoreInputs:
+false` so they work from the composer: `Ctrl+backtick` toggles the panel and
+`Ctrl+Shift+backtick` opens a new terminal. The terminal's xterm key handler lets both through.
+
+On phones the panel is `ConversationPanelDrawer`, a full-height vaul `Drawer` titled with the
+conversation title. It has a close chevron, its own "+", the tab strip, and the tab host, and it
+pads its content by the visual-viewport keyboard inset.
+
+### Terminal tab
+
+`TerminalTab.svelte` renders one tab. It reads the sandbox row through
+`queries.ai.codingSandbox` and derives everything it shows from
+`deriveTerminalView` in `terminalState.ts`: no sandbox ("No sandbox yet"), provisioning, stopping,
+expired, asleep with a Wake button, waking, or running with the xterm surface and an optional
+status line. Copy interpolates the agent noun preference.
+
+The socket opens only while the sandbox is `Running`, the tab has been activated at least once,
+and xterm has measured its size. `interactiveTerminalSession.svelte.ts` owns the xterm instance
+(DOM renderer, fit addon, theme from the surface's CSS tokens) and `terminalConnection.ts` owns
+the socket: `wss://<API>/chat/:id/terminal/:tabId` with the Better Auth cookie, a TEXT `start`
+frame with cols and rows, stdin and stdout as BINARY frames, `resize` on fit, and a `ping` every
+30 seconds (`TERMINAL_CLIENT_KEEPALIVE_MS`). The protocol constants and schemas come from
+`@reintersect/effect/codingTerminal`.
+
+Close codes decide what happens next. `sandbox_not_running`, `upstream_unavailable`, `idle`, and
+plain drops retry: a connection that never opened backs off exponentially with jitter for up to
+two minutes and then shows "Couldn't reconnect." with a Reconnect action, and a connection that
+was open resumes right away. `exit` shows the exit code with Restart shell, `session_changed` (the
+sandbox restarted) offers a new shell, `lease_lost` offers Reconnect, and `tab_closed` or
+`superseded` report that the shell was closed elsewhere. When the sandbox leaves `Running` the
+session resets and waits.
+
+The relay runs every tab inside the tmux session `rei-<tabId>`, so a reload or reconnect reattaches
+to the same shell and tmux repaints the screen; the client resets xterm on every reconnect after the
+first. Closing the tab removes the row and the backend kills that tmux session.
+
+Wake calls `POST /chat/:id/sandbox/wake`, which only wakes a `Stopped` sandbox. The tab shows
+"Waking the sandbox…" until the row turns `Running` and then connects on its own. It falls back
+to "Couldn't wake the sandbox." with Try again when the request fails, when the row's
+`wakeFailedAt` is newer than the request, or after 90 seconds.
+
+On phones `TerminalKeyBar` sits under a connected terminal as a toolbar ("Terminal keys") with Esc,
+Tab, a sticky Ctrl, arrows, `^C`, and Paste. It is not rendered while the tab shows an empty or
+waking state.
+
+### Key files
+
+| Path | Purpose |
+| --- | --- |
+| `agents/Conversation.svelte` | Pane group, topbar placement, mobile topbar slot, hotkeys, phone drawer. |
+| `agents/conversation/ConversationTopbar.svelte` | Desktop 48px bar with title, chips, Share, menu, and trailing slot. |
+| `agents/conversation/ConversationMobileTopbar.svelte` | Content registered into the global mobile bar. |
+| `agents/panel/panelState.svelte.ts` | `ConversationPanelState`: open, size, active tab, the tab rows query and `panelTab` mutators, add, rename, close, move, reorder. |
+| `agents/panel/ConversationPanel.svelte` | Desktop panel: strip, empty and error states, tab host. |
+| `agents/panel/ConversationPanelDrawer.svelte` | Phone drawer version of the panel. |
+| `agents/panel/PanelTabStrip.svelte`, `PanelTab.svelte`, `PanelTabMenuItems.svelte` | Tablist, keyboard handling, inline rename, tab context menu. |
+| `agents/panel/panelTabDnd.svelte.ts`, `panelTabOrder.ts` | Drag and drop wiring and drop resolution. |
+| `agents/panel/NewTabMenu.svelte`, `PanelToggleButton.svelte`, `tabKinds.ts` | "+" menu, panel toggle, tab kind registry. |
+| `agents/panel/terminal/TerminalTab.svelte` | Terminal tab view, wake mutation, key bar placement. |
+| `agents/panel/terminal/terminalState.ts` | Pure view derivation and product copy for every sandbox and connection state. |
+| `agents/panel/terminal/interactiveTerminalSession.svelte.ts` | xterm lifecycle, fit, theme, sticky Ctrl, connection phases. |
+| `agents/panel/terminal/terminalConnection.ts`, `terminalFrames.ts` | WebSocket transport, keepalive, close-code classification, retry schedules. |
+| `agents/panel/terminal/TerminalKeyBar.svelte` | Phone key bar. |
+
+Paths are relative to `src/lib/components`. E2E coverage lives in
+`e2e/authenticated/agents/panel.spec.ts` and `panelPhone.spec.ts`; neither needs a sandbox.
+
 ## Agent working lines
 
 `src/lib/components/agents/workingLines.ts` holds the pick (the hash, `DEFAULT_WORKING_LINE`,

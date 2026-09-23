@@ -2,6 +2,14 @@ import { composeStories, type composeStory } from "@storybook/sveltekit";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
+import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
+import * as conversationPanel from "$lib/components/agents/panel/ConversationPanel.stories.svelte";
+import * as conversationPanelDrawer from "$lib/components/agents/panel/ConversationPanelDrawer.stories.svelte";
+import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
+import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalKeyBar.stories.svelte";
+import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
+import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
 import * as memberResult from "$lib/components/search/MemberResult.stories.svelte";
 import * as postIdResult from "$lib/components/search/PostIdResult.stories.svelte";
@@ -17,7 +25,7 @@ import * as userRow from "$lib/components/ui/settings/parts/organisation/members
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
-vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
 vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
 vi.mock("$lib/components/Head.svelte", () => ({ default: () => undefined }));
 vi.mock("$lib/components/UpdatePlease.svelte", () => ({ default: () => undefined }));
@@ -32,6 +40,7 @@ vi.mock("$lib/posthog", () => ({
 const { networkRequest } = vi.hoisted(() => {
   const fetchRequest = vi.fn(() => Promise.reject(new Error("Unexpected story network request")));
   vi.stubGlobal("fetch", fetchRequest);
+  Element.prototype.scrollTo = () => undefined;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -45,6 +54,14 @@ const { networkRequest } = vi.hoisted(() => {
 });
 
 const modules = {
+  conversationTopbar,
+  conversationMobileTopbar,
+  conversationPanel,
+  conversationPanelDrawer,
+  panelTabStrip,
+  terminalKeyBar,
+  terminalTab,
+  sharedAccessDialog,
   reactionChip,
   memberResult,
   postIdResult,

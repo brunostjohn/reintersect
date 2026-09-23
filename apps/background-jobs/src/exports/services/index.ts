@@ -6,6 +6,7 @@ export {
   CodingRuntimeScheduling,
   type CodingRuntimeSchedulingService,
 } from "#services/codingRuntimeScheduling";
+export { SANDBOX_WORKSPACE_DIR } from "#services/codingWorkspaceTypes";
 export { GithubCoding } from "#services/githubCoding";
 export { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 export { SearchSyncScheduler } from "#services/searchSync";

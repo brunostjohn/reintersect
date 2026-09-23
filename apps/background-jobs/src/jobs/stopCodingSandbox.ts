@@ -4,21 +4,25 @@ import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
-import { CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
+import { CLEARED_SANDBOX_LEASES, CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { createJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
 const IDLE_TIMEOUT_MESSAGE =
-  "Stopped after 30 minutes without an agent turn or authorized preview activity.\n";
+  "Stopped after 30 minutes without an agent turn, authorized preview activity, or terminal activity.\n";
 const COMMAND_TIMEOUT_TASK_SUMMARY = "Timed out when the idle sandbox stopped.";
 
 const codingSandboxStopDeadline = (
-  sandbox: Pick<MemberAgentConversationCodingSandbox, "lastTurnAt" | "previewIdleUntil">,
+  sandbox: Pick<
+    MemberAgentConversationCodingSandbox,
+    "lastTurnAt" | "previewIdleUntil" | "terminalIdleUntil"
+  >,
 ) =>
   Math.max(
     sandbox.lastTurnAt.getTime() + Duration.toMillis(CODING_SANDBOX_STOP_DELAY),
     sandbox.previewIdleUntil?.getTime() ?? 0,
+    sandbox.terminalIdleUntil?.getTime() ?? 0,
   );
 
 const deferCodingSandboxStop = Effect.fn("codingPreview.deferSandboxStop")(function* (
@@ -80,7 +84,10 @@ export const StopCodingSandbox = createJob({
           id: sandbox.value.id,
           lifecycleRevision,
           state: "Running",
-          OR: [{ previewIdleUntil: null }, { previewIdleUntil: { lte: new Date(now) } }],
+          AND: [
+            { OR: [{ previewIdleUntil: null }, { previewIdleUntil: { lte: new Date(now) } }] },
+            { OR: [{ terminalIdleUntil: null }, { terminalIdleUntil: { lte: new Date(now) } }] },
+          ],
         },
         data: { state: "Stopping" },
       });
@@ -181,7 +188,7 @@ export const StopCodingSandbox = createJob({
     yield* runtime.stopSandbox(sandbox.value.vercelSandboxName);
     yield* db.memberAgentConversationCodingSandbox.updateMany({
       where: { id: sandbox.value.id, lifecycleRevision, state: "Stopping" },
-      data: { state: "Stopped", previewIdleUntil: null, previewGatewayOrigin: null },
+      data: { state: "Stopped", ...CLEARED_SANDBOX_LEASES },
     });
   }, Effect.scoped),
 });

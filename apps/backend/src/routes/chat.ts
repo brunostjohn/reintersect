@@ -28,6 +28,7 @@ import {
   sendCodingCommandInput,
   stopCodingCommand,
 } from "#routes/chatCodingCommand";
+import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
 import * as ChatStream from "#routes/chatStreamConfiguration";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 import {
@@ -398,6 +399,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
       sendCodingCommandInput({ conversationId: id, commandId, input }),
     )
     .handle("codingCommandStop", ({ path: { id, commandId } }) => stopCodingCommand(id, commandId))
+    .handle("codingSandboxWake", ({ path: { id } }) => wakeCodingSandbox(id))
     .handle(
       "stopGeneration",
       Effect.fn("chat.stop.route")(function* ({ path: { id } }) {

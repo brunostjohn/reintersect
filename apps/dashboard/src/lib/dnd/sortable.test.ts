@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewOrder, resolveDrop } from "./sortable";
+import { moveIntent, previewOrder, resolveDrop } from "./sortable";
 
 const items = [
   { id: "first", position: "a1" },
@@ -164,5 +164,30 @@ describe("previewOrder", () => {
       beforeId: preview[index - 1]?.id ?? null,
       afterId: preview[index + 1]?.id ?? null,
     }).toEqual({ beforeId: intent.beforeId, afterId: intent.afterId });
+  });
+});
+
+describe("moveIntent", () => {
+  it("swaps a row with its previous neighbour", () => {
+    const intent = moveIntent({ items, id: "second", direction: "before" });
+
+    expect(intent).toMatchObject({ id: "second", beforeId: null, afterId: "first" });
+    expect(intent !== null && intent.position < "a1").toBe(true);
+  });
+
+  it("swaps a row with its next neighbour", () => {
+    const intent = moveIntent({ items, id: "second", direction: "after" });
+
+    expect(intent).toMatchObject({ id: "second", beforeId: "third", afterId: null });
+    expect(intent !== null && intent.position > "a3").toBe(true);
+  });
+
+  it("refuses to move past either edge", () => {
+    expect(moveIntent({ items, id: "first", direction: "before" })).toBe(null);
+    expect(moveIntent({ items, id: "third", direction: "after" })).toBe(null);
+  });
+
+  it("refuses an unknown row", () => {
+    expect(moveIntent({ items, id: "missing", direction: "after" })).toBe(null);
   });
 });

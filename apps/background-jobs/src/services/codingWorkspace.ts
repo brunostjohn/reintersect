@@ -191,7 +191,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
       });
 
       return {
-        sandbox: () => withServices(sandbox()),
+        sandbox: (options?: Parameters<typeof sandbox>[0]) => withServices(sandbox(options)),
         repository: (options: Parameters<typeof repository>[0]) =>
           withServices(repository(options)),
         command: (commandId: string) => withServices(command(commandId)),

@@ -2,7 +2,7 @@ import "#sentry";
 
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
-import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { BunFileSystem, BunHttpServer, BunRuntime, BunSocket } from "@effect/platform-bun";
 import { ReintersectApi } from "@reintersect/api";
 import { BackgroundJobs, GithubCoding, Notifications } from "@reintersect/background-jobs";
 import { CodingSandboxRuntimeLive } from "@reintersect/background-jobs/services/codingSandboxRuntimeLive";
@@ -88,6 +88,7 @@ import {
   RivetRoot,
   SentryProxy,
   TeamApiLive,
+  TerminalRoutes,
   ToolkitLogoProxy,
   UserApiLive,
   WorkspaceApiLive,
@@ -102,6 +103,7 @@ import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#servic
 import { RateLimiterRedisLayer } from "#services/rateLimiter";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
+import { TerminalRelay } from "#terminal/relay";
 
 export type { Auth } from "#auth/index";
 export { ac } from "#auth/acl/index";
@@ -173,6 +175,7 @@ const DevRoutes =
 const AdditionalRoutes = HttpLayerRouter.addAll([
   ...AgentAttachmentRoutes,
   ...PreviewRoutes,
+  ...TerminalRoutes,
   BetterAuth,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
@@ -212,6 +215,16 @@ const AgentAttachmentsLayer = AgentAttachments.Default.pipe(
       RedisClientService.Default,
       RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
       S3Service.Default,
+    ),
+  ),
+);
+const TerminalRelayLayer = TerminalRelay.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      BetterAuthService.Default,
+      DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
+      RedisClientService.Default,
+      RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
     ),
   ),
 );
@@ -270,8 +283,10 @@ const LayersLive = Layer.mergeAll(
   Notifications.Default,
   BetterAuthService.Default,
   AgentAttachmentsLayer,
+  TerminalRelayLayer,
   Zero.Default,
   FetchHttpClient.layer,
+  BunSocket.layerWebSocketConstructor,
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),

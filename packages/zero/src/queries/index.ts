@@ -14,6 +14,7 @@ import { memoryQueries } from "#queries/memories";
 import { mySearches } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
+import { panelTabQueries } from "#queries/panelTabs";
 import { personQueries } from "#queries/people";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
@@ -27,6 +28,7 @@ export const queries = defineQueries({
   conversationNudges: conversationNudgeQueries,
   decisions: decisionQueries,
   orgs: orgQueries,
+  panelTabs: panelTabQueries,
   people: personQueries,
   postDrafts: postDraftQueries,
   posts: postQueries,

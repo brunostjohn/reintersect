@@ -77,6 +77,15 @@ the live VM was created from, so the worker can tell a stale image from the conf
 published preview was started with personal environment variables, which is what preview
 authorization reads before letting anyone but the sole participant through.
 
+`MemberAgentConversationPanelTab` stores each member's side-panel tabs for a conversation (`kind`
+is `AgentConversationPanelTabKind`, currently only `terminal`; `position` is a fractional index like
+`MemberFavourite.position`). Its constraint and index names use explicit `PanelTab_*` maps for the
+same 63-byte reason as `AgentTask_*`. The sandbox row gained two nullable columns for the terminal:
+`terminalIdleUntil` is the idle lease that open terminals renew, mirroring `previewIdleUntil`, and
+`wakeFailedAt` durably records that the last wake attempt failed so the dashboard can say so after a
+reload. There is no separate terminal cap column: `previewMaxUntil` is already the runtime-session
+cap and doubles as the hard limit on how long a terminal can keep the sandbox awake.
+
 ## Prisma schema layout
 
 The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.

@@ -31,8 +31,11 @@ const devAllowedOrigin = (origin: string) => {
 const productionAllowedOrigin = (origin: string) =>
   !isPlatformPreviewOrigin(origin) && /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
 
+export const allowedOrigin = (origin: string) =>
+  dev ? devAllowedOrigin(origin) : productionAllowedOrigin(origin);
+
 const internalCors = HttpMiddleware.cors({
-  allowedOrigins: dev ? devAllowedOrigin : productionAllowedOrigin,
+  allowedOrigins: allowedOrigin,
   allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
   credentials: true,
   maxAge: CORS_MAX_AGE_SECONDS,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { flipDeltas } from "./rowMotion";
 
 describe("flipDeltas", () => {
-  it("reports the vertical distance each surviving row must travel from its previous top", () => {
+  it("reports the distance each surviving row must travel from its previous offset", () => {
     const previous = new Map([
       ["first", 0],
       ["second", 32],
@@ -15,8 +15,8 @@ describe("flipDeltas", () => {
     ]);
 
     expect(flipDeltas(previous, next)).toStrictEqual([
-      { id: "second", dy: 32 },
-      { id: "first", dy: -32 },
+      { id: "second", delta: 32 },
+      { id: "first", delta: -32 },
     ]);
   });
 

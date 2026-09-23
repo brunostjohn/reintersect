@@ -2,7 +2,7 @@ import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
 import { CurrentProduct } from "@reintersect/effect/product";
 import { Effect, FiberRef, Layer } from "effect";
-import { CorsMiddleware, isMcpAuthPath, isMcpPath, isPublicApiPath } from "#cors";
+import { allowedOrigin, CorsMiddleware, isMcpAuthPath, isMcpPath, isPublicApiPath } from "#cors";
 
 const TestRoutes = HttpLayerRouter.add(
   "*",
@@ -119,6 +119,14 @@ describe("CORS middleware", () => {
       for (const { actual, expected } of products) expect(actual).toBe(expected);
     }),
   );
+
+  it("shares the internal allowlist with WebSocket origin checks", () => {
+    expect(allowedOrigin("http://localhost:5173")).toBe(true);
+    expect(allowedOrigin("http://localhost:5174")).toBe(false);
+    expect(allowedOrigin("https://attacker.example")).toBe(false);
+    expect(allowedOrigin("https://3000-app-team-abc123.previews.reintersect.com")).toBe(false);
+    expect(allowedOrigin("null")).toBe(false);
+  });
 
   it("classifies only the exact public API namespace", () => {
     expect(isPublicApiPath("/v0/replies")).toBe(true);

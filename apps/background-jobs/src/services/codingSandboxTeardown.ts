@@ -2,7 +2,7 @@ import { type AgentCodingCommandState, PrismaService } from "@reintersect/databa
 import { VercelSandbox } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
 import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
-import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
+import { CLEARED_SANDBOX_LEASES, markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
@@ -53,6 +53,6 @@ export const teardownCodingSandbox = Effect.fn("codingRuntime.teardownSandbox")(
     .pipe(Effect.catchTag("VercelSandboxNotFoundError", () => Effect.void));
   yield* db.memberAgentConversationCodingSandbox.updateMany({
     where: { id: sandbox.value.id },
-    data: { state: "Expired", previewIdleUntil: null, previewGatewayOrigin: null },
+    data: { state: "Expired", ...CLEARED_SANDBOX_LEASES },
   });
 });
