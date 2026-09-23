@@ -21,13 +21,13 @@ describe("conversationPanelStorageKey", () => {
 });
 
 describe("useConversationPanelPreferences", () => {
-  it("hands every caller the same store with the panel open at the default width", () => {
+  it("hands every caller the same store with the panel closed at the default width", () => {
     const store = useConversationPanelPreferences();
 
     store.bindUser("user_defaults");
 
     expect(store).toBe(useConversationPanelPreferences());
-    expect(store.open).toBe(true);
+    expect(store.open).toBe(false);
     expect(store.size).toBe(PANEL_DEFAULT_PERCENT);
     expect(store.activeTabFor("conversation_a")).toBeUndefined();
   });
@@ -36,22 +36,22 @@ describe("useConversationPanelPreferences", () => {
     const store = useConversationPanelPreferences();
 
     store.bindUser("user_abc");
-    store.setOpen(false);
+    store.setOpen(true);
     store.setSize(45);
     store.setActiveTab("conversation_a", "tab_1");
 
-    expect(store.open).toBe(false);
+    expect(store.open).toBe(true);
     expect(store.size).toBe(45);
     expect(store.activeTabFor("conversation_a")).toBe("tab_1");
     expect(storedFor("user_abc")).toEqual({
-      open: false,
+      open: true,
       size: 45,
       activeTabs: { conversation_a: "tab_1" },
     });
 
     store.bindUser("user_xyz");
 
-    expect(store.open).toBe(true);
+    expect(store.open).toBe(false);
     expect(store.size).toBe(PANEL_DEFAULT_PERCENT);
     expect(store.activeTabFor("conversation_a")).toBeUndefined();
   });
@@ -124,7 +124,7 @@ describe("useConversationPanelPreferences", () => {
 
     store.bindUser("user_broken");
 
-    expect(store.open).toBe(true);
+    expect(store.open).toBe(false);
     expect(store.size).toBe(PANEL_DEFAULT_PERCENT);
   });
 });
