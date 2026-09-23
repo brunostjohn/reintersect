@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { seededTest as test } from "$e2e/fixtures";
+import { restoreSeededRunningConversations, seededTest as test } from "$e2e/fixtures";
 import { AGENT_CONVERSATIONS_URL } from "$e2e/fixtures/virtualLists";
 import { titlePattern } from "./helpers";
 
@@ -45,6 +45,10 @@ const scrollListUntilVisible = async (page: Page, target: Locator) => {
 };
 
 test.describe("seeded agent conversation list", () => {
+  test.beforeEach(async () => {
+    await restoreSeededRunningConversations();
+  });
+
   test("renders seeded rows with day groups and hides deleted and child rows", async ({
     adminPage,
   }) => {

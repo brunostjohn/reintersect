@@ -971,6 +971,24 @@ const setWorkspaceTrialDaysRemainingEffect = Effect.fn("setWorkspaceTrialDaysRem
 const setWorkspaceTrialDaysRemaining = async (organizationId: string, days: number) =>
   setWorkspaceTrialDaysRemainingEffect(organizationId, days).pipe(TestRuntime.runPromise);
 
+const SEEDED_RUNNING_CONVERSATIONS = [
+  { id: "ltcvresponding", ongoingStreamId: "ltcvstreamresponding", hasError: false },
+  { id: "ltcvrespondingfailed", ongoingStreamId: "ltcvstreamboth", hasError: true },
+];
+
+export const restoreSeededRunningConversations = () =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const updatedAt = new Date();
+
+    yield* Effect.forEach(
+      SEEDED_RUNNING_CONVERSATIONS,
+      ({ id, ...state }) =>
+        db.memberAgentConversation.updateMany({ where: { id }, data: { ...state, updatedAt } }),
+      { discard: true },
+    );
+  }).pipe(TestRuntime.runPromise);
+
 export const setUserWorkspaceTrialDaysRemaining = async (email: string, days: number) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
