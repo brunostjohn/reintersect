@@ -36,11 +36,10 @@ const PONG = answered({ ok: true, browserVersion: "143", tabs: 0, startedAt: 0, 
 
 interface FixtureOptions {
   readonly runs: ReadonlyArray<VercelSandboxCommandResult>;
-  readonly runtime?: boolean;
   readonly files?: Readonly<Record<string, string>>;
 }
 
-const fixture = ({ runs, runtime = true, files = {} }: FixtureOptions) => {
+const fixture = ({ runs, files = {} }: FixtureOptions) => {
   const commands: Array<VercelSandboxCommandOptions> = [];
   const started: Array<VercelSandboxCommandOptions> = [];
   const shell: Array<string> = [];
@@ -48,9 +47,7 @@ const fixture = ({ runs, runtime = true, files = {} }: FixtureOptions) => {
     row: { id: "sandbox-row" },
     image: {
       ...SANDBOX_IMAGE_MANIFEST,
-      runtime: runtime
-        ? { previewCaddyfile: "/caddy", browserDaemon: DAEMON, browserClient: CLIENT }
-        : { previewCaddyfile: "/caddy" },
+      runtime: { previewCaddyfile: "/caddy", browserDaemon: DAEMON, browserClient: CLIENT },
       cdp: { version: "0.33.0", packagePath: "/opt/playwright/cdp" },
     },
     wrapper: {
@@ -201,22 +198,6 @@ describe("browserOp", () => {
         suggestedRecovery: "Call BrowserSnapshot and reuse a ref it returns.",
         context: "Ref e3 not found",
       });
-    }).pipe(withPreviewRoot);
-  });
-
-  it.scoped("fails before any command when the image predates the browser tools", () => {
-    const test = fixture({ runs: [PONG], runtime: false });
-
-    return Effect.gen(function* () {
-      const error = yield* browserOp({ lease: test.lease, request: CLICK }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        code: "BROWSER_UNAVAILABLE",
-        message: "This sandbox image predates the browser tools.",
-        suggestedRecovery:
-          "Retry after the image rolls out, or use RunCode with Playwright meanwhile.",
-      });
-      expect(test.commands).toStrictEqual([]);
     }).pipe(withPreviewRoot);
   });
 });

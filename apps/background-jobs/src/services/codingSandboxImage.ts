@@ -19,8 +19,8 @@ export const SandboxImageManifest = Schema.Struct({
   caddyPath: Schema.String,
   runtime: Schema.Struct({
     previewCaddyfile: Schema.String,
-    browserDaemon: Schema.optional(Schema.String),
-    browserClient: Schema.optional(Schema.String),
+    browserDaemon: Schema.String,
+    browserClient: Schema.String,
   }),
   playwright: Schema.Struct({
     version: Schema.String,
@@ -28,7 +28,7 @@ export const SandboxImageManifest = Schema.Struct({
     packagePath: Schema.String,
     launchArgs: Schema.Array(Schema.String),
   }),
-  cdp: Schema.optional(Schema.Struct({ version: Schema.String, packagePath: Schema.String })),
+  cdp: Schema.Struct({ version: Schema.String, packagePath: Schema.String }),
 });
 
 export type SandboxImageManifest = Schema.Schema.Type<typeof SandboxImageManifest>;

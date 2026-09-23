@@ -5,7 +5,7 @@ export const ISSUER = "https://auth.openai.com";
 export const REDIRECT_URI = "http://localhost:1455/auth/callback";
 export const CODEX_API_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses";
 export const CODEX_MODELS_ENDPOINT = "https://chatgpt.com/backend-api/codex/models";
-export const CODEX_CLIENT_VERSION = "0.154.0";
+export const CODEX_CLIENT_VERSION = "0.156.0";
 export const REFRESH_MARGIN_MS = 15 * 60 * 1000;
 
 export const ORIGINATOR = "codex_cli_rs";

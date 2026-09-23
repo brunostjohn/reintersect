@@ -7,6 +7,13 @@ export const OpenAITokenResponseSchema = Schema.Struct({
   expiresAt: Schema.optional(Schema.Number).pipe(Schema.fromKey("expires_in")),
 });
 
+export const OpenAIRefreshResponseSchema = Schema.Struct({
+  idToken: Schema.optional(Schema.String).pipe(Schema.fromKey("id_token")),
+  accessToken: Schema.String.pipe(Schema.propertySignature, Schema.fromKey("access_token")),
+  refreshToken: Schema.optional(Schema.String).pipe(Schema.fromKey("refresh_token")),
+  expiresAt: Schema.optional(Schema.Number).pipe(Schema.fromKey("expires_in")),
+});
+
 export const DeviceUserCodeResponseSchema = Schema.Struct({
   deviceAuthId: Schema.optional(Schema.String).pipe(Schema.fromKey("device_auth_id")),
   userCode: Schema.optional(Schema.String).pipe(Schema.fromKey("user_code")),

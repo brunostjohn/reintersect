@@ -243,6 +243,40 @@ describe("Codex failures", () => {
     expect(codex({ status: 402, body: "usage_not_included" })._tag).toBe("AIProviderBillingCause");
   });
 
+  it("reads the newer quota and spend-limit codes as billing", () => {
+    const codes = [
+      "insufficient_quota",
+      "credit_balance_exhausted",
+      "organization_spend_limit_exceeded",
+      "project_spend_limit_exceeded",
+      "organization_usage_limit_exceeded",
+    ];
+
+    for (const code of codes) {
+      const cause = codex({ status: 429, body: JSON.stringify({ error: { type: code, code } }) });
+
+      expect(cause._tag).toBe("AIProviderBillingCause");
+    }
+  });
+
+  it("treats a slow_down 503 as a rate limit rather than capacity", () => {
+    const cause = codex({ status: 503, body: JSON.stringify({ error: { code: "slow_down" } }) });
+
+    expect(cause._tag).toBe("AIProviderRateLimitedCause");
+  });
+
+  it("keeps a policy refusal a rejection even when it arrives as a 403", () => {
+    const cause = codex({
+      status: 403,
+      body: JSON.stringify({ error: { code: "misalignment_policy_violation" } }),
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderRequestRejectedCause",
+      providerErrorType: Option.some("misalignment_policy_violation"),
+    });
+  });
+
   it("falls back to the secondary reset when there is no primary one", () => {
     const cause = codex({
       status: 429,

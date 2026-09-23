@@ -188,7 +188,7 @@ The worker passes these environment variables:
 | Variable | Purpose |
 | --- | --- |
 | `REINTERSECT_BROWSER_PACKAGE_PATH` | the Playwright package directory, from `playwright.packagePath` |
-| `REINTERSECT_CDP_PACKAGE_PATH` | the `chrome-remote-interface` directory, from `cdp.packagePath`; optional, scripts see `CDP: undefined` without it |
+| `REINTERSECT_CDP_PACKAGE_PATH` | the `chrome-remote-interface` directory, from `cdp.packagePath`; the daemon tolerates an empty value for local runs, scripts then see `CDP: undefined` |
 | `REINTERSECT_BROWSER_LAUNCH_ARGS` | a JSON array, from `playwright.launchArgs` |
 | `REINTERSECT_PREVIEW_PROXY_ROOT` | the public preview domain; when empty the origin proxy does not start |
 | `REINTERSECT_BROWSER_IDLE_MS` | overrides the 5 minute idle timeout, for tests and `verify.sh` |

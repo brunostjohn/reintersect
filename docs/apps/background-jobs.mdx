@@ -521,11 +521,9 @@ daemon against the live session with `{ page, context, browser, playwright, cdp,
 remoteDebuggingPort }` and return `{ value, logs, durationMs }` with the usual page result. Their
 descriptions and the prompt call them a last resort.
 
-Compatibility window: `runtime.browserDaemon`, `runtime.browserClient`, and `cdp` are optional in
-`codingSandboxImage.ts` because a new worker can meet sandboxes from the previous image while the
-image release rolls out. Without them every browser tool fails with `BROWSER_UNAVAILABLE` and a
-RunCode fallback; other tools keep working. Make the keys required once the dev and prod image
-releases have completed.
+`runtime.browserDaemon`, `runtime.browserClient`, and `cdp` are required manifest keys. A sandbox
+whose manifest lacks them fails the environment probe as "not running the expected sandbox image",
+the same as any other manifest drift, and is replaced on the next acquisition.
 
 The browser tools add no product events. They are intermediate steps of a coding turn and appear
 as `$ai_span` tool spans; `BrowserScreenshot` keeps emitting `agent_files_published` through

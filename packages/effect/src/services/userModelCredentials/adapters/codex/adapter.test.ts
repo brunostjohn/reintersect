@@ -87,6 +87,8 @@ describe("CodexAdapter.listModels", () => {
       expect(init.headers).toMatchObject({
         authorization: "Bearer access-1",
         "chatgpt-account-id": "acct-1",
+        originator: "codex_cli_rs",
+        version: CODEX_CLIENT_VERSION,
       });
     }),
   );
@@ -140,6 +142,54 @@ describe("CodexAdapter.listModels", () => {
       const models = yield* listModels;
 
       expect(models[0]?.reasoningEfforts).toStrictEqual(["high", "max"]);
+    }),
+  );
+});
+
+describe("CodexAdapter.refreshTokenIfExpired", () => {
+  const expired = { ...SPECIFICS, expiresAt: null, idToken: "id-1" };
+  const respondWithTokens = (body: Record<string, unknown>) =>
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  const refresh = CodexAdapter.refreshTokenIfExpired(expired).pipe(
+    Effect.provide(FetchHttpClient.layer),
+  );
+
+  it.effect("keeps the stored refresh and id tokens when the response omits them", () =>
+    Effect.gen(function* () {
+      respondWithTokens({ access_token: "access-2", expires_in: 3600 });
+
+      const result = yield* refresh;
+
+      expect(result.refreshed).toBe(true);
+      expect(result.specifics).toMatchObject({
+        accessToken: "access-2",
+        refreshToken: "refresh-1",
+        idToken: "id-1",
+      });
+    }),
+  );
+
+  it.effect("rotates every token the response carries", () =>
+    Effect.gen(function* () {
+      respondWithTokens({
+        access_token: "access-2",
+        refresh_token: "refresh-2",
+        id_token: "id-2",
+        expires_in: 3600,
+      });
+
+      const result = yield* refresh;
+
+      expect(result.specifics).toMatchObject({
+        accessToken: "access-2",
+        refreshToken: "refresh-2",
+        idToken: "id-2",
+      });
     }),
   );
 });

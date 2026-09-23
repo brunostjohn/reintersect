@@ -591,7 +591,11 @@ sent blindly: `reasoning.summary` is omitted when the model reports
 (ChatGPT auth ignores `supported_in_api`, matching the CLI). The list itself is gated server side by
 the `client_version` query parameter, pinned as `CODEX_CLIENT_VERSION`: a model whose minimum
 client version is above the pin is silently absent, so bump the pin to the current Codex CLI release
-whenever a new family fails to appear.
+whenever a new family fails to appear. The same pin travels as the `version` header on the model
+list and on every Responses request, as the CLI sends it. Token refresh reads `refresh_token` and
+`id_token` as optional and keeps the stored values when the response omits them, and the failure
+classifier treats the newer quota and spend-limit codes as billing, a `slow_down` 503 as a rate
+limit, and policy refusals as rejections even when they arrive as a 403.
 
 ### Vercel AI SDK bridge
 

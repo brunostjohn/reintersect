@@ -1,7 +1,7 @@
 import type { AIProviderLimitWindow } from "#errors/index";
 import type { ProviderFailure } from "./types";
 import { ModelProvider } from "@reintersect/database";
-import { Option } from "effect";
+import { Array, Option } from "effect";
 import {
   AIProviderBillingCause,
   AIProviderCredentialsRejectedCause,
@@ -24,11 +24,20 @@ import {
 const FIVE_HOUR_WINDOW_MINUTES = 300;
 const SEVEN_DAY_WINDOW_MINUTES = 10_080;
 
-const CREDITS_DEPLETED = "credits_depleted";
 const USAGE_LIMIT_REACHED = "usage_limit_reached";
 const RATE_LIMIT_REACHED = "rate_limit_reached";
-const USAGE_NOT_INCLUDED = "usage_not_included";
-const QUOTA_EXCEEDED = "quota_exceeded";
+const SLOW_DOWN = "slow_down";
+const BILLING_MARKERS = [
+  "credits_depleted",
+  "quota_exceeded",
+  "usage_not_included",
+  "insufficient_quota",
+  "credit_balance_exhausted",
+  "organization_spend_limit_exceeded",
+  "project_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+];
+const POLICY_MARKERS = ["bio_policy", "cyber_policy", "misalignment_policy_violation"];
 
 const reachedType = (failure: ProviderFailure) =>
   header(failure, "x-codex-rate-limit-reached-type").pipe(
@@ -59,7 +68,19 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
   const mentions = (marker: string) =>
     Option.exists(reached, (value) => value.includes(marker)) || body.includes(marker);
 
-  if (hasStatus(failure, 529) || hasStatus(failure, 503)) {
+  const policy = Array.findFirst(POLICY_MARKERS, mentions);
+
+  if (Option.isSome(policy)) {
+    return new AIProviderRequestRejectedCause({
+      provider,
+      status,
+      providerErrorType: policy,
+      originalError,
+      message: "OpenAI declined the request under its content policy",
+    });
+  }
+
+  if ((hasStatus(failure, 529) || hasStatus(failure, 503)) && !mentions(SLOW_DOWN)) {
     return new AIProviderOverloadedCause({
       provider,
       status,
@@ -79,7 +100,7 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
     });
   }
 
-  if (mentions(CREDITS_DEPLETED) || mentions(QUOTA_EXCEEDED) || mentions(USAGE_NOT_INCLUDED)) {
+  if (Array.some(BILLING_MARKERS, mentions)) {
     return new AIProviderBillingCause({
       provider,
       status,
@@ -100,7 +121,7 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
     });
   }
 
-  if (hasStatus(failure, 429) || mentions(RATE_LIMIT_REACHED)) {
+  if (hasStatus(failure, 429) || mentions(RATE_LIMIT_REACHED) || mentions(SLOW_DOWN)) {
     const reset = resetsAt(failure);
 
     return new AIProviderRateLimitedCause({

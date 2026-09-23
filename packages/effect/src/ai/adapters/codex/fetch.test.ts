@@ -2,9 +2,10 @@ import type { CodexRequestContext, CreateCodexOptions } from "#ai/adapters/codex
 import { describe, expect, it, vi } from "vitest";
 import { CODEX_BASE_URL } from "#ai/adapters/codex/constants";
 import { createCodexFetch } from "#ai/adapters/codex/fetch";
+import { CODEX_CLIENT_VERSION } from "#services/userModelCredentials/adapters/codex/constants";
 
 const RESPONSES_URL = `${CODEX_BASE_URL}/responses`;
-const MODELS_URL = `${CODEX_BASE_URL}/models?client_version=0.154.0`;
+const MODELS_URL = `${CODEX_BASE_URL}/models?client_version=${CODEX_CLIENT_VERSION}`;
 const CONTEXT: CodexRequestContext = { accessToken: "oauth-access-1", accountId: "acct-1" };
 
 const responsesInit = (body: Record<string, unknown> = {}): RequestInit => ({
@@ -69,6 +70,7 @@ describe("createCodexFetch", () => {
     expect(request?.headers.get("chatgpt-account-id")).toBe("acct-1");
     expect(request?.headers.get("openai-beta")).toBe("responses=experimental");
     expect(request?.headers.get("originator")).toBe("codex_cli_rs");
+    expect(request?.headers.get("version")).toBe(CODEX_CLIENT_VERSION);
     expect(request?.headers.get("accept")).toBe("application/json");
   });
 

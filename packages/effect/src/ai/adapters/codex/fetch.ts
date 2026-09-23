@@ -12,7 +12,10 @@ import {
   CODEX_RESPONSES_PATH,
 } from "#ai/adapters/codex/constants";
 import { normalizeResponsesBody } from "#ai/adapters/codex/normalizeBody";
-import { ORIGINATOR } from "#services/userModelCredentials/adapters/codex/constants";
+import {
+  CODEX_CLIENT_VERSION,
+  ORIGINATOR,
+} from "#services/userModelCredentials/adapters/codex/constants";
 
 export interface CodexFetchOptions {
   fetchImplementation?: CodexFetch;
@@ -34,6 +37,7 @@ const buildHeaders = ({ headers, context, sessionId }: BuildHeadersOptions) => {
   outgoing.set("chatgpt-account-id", context.accountId);
   outgoing.set("openai-beta", CODEX_RESPONSES_BETA);
   outgoing.set("originator", ORIGINATOR);
+  outgoing.set("version", CODEX_CLIENT_VERSION);
   if (sessionId !== undefined) outgoing.set("session-id", sessionId);
 
   return outgoing;

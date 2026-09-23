@@ -35,41 +35,21 @@ describe("coding sandbox image manifest", () => {
     expect(IMAGE_MANIFEST_PATH).toBe("/etc/reintersect/image.json");
   });
 
-  it("treats the browser runtime keys as optional during the image rollout", () => {
-    const legacy = {
-      ...manifest,
-      runtime: { previewCaddyfile: manifest.runtime.previewCaddyfile },
-      cdp: undefined,
-    };
-    const current = {
-      ...manifest,
-      runtime: {
-        previewCaddyfile: manifest.runtime.previewCaddyfile,
-        browserDaemon: "/opt/reintersect/runtime/browser-daemon.mjs",
-        browserClient: "/opt/reintersect/runtime/browser-client.mjs",
-      },
-      cdp: {
-        version: "0.33.0",
-        packagePath: "/opt/playwright/lib/node_modules/chrome-remote-interface",
-      },
-    };
+  it("requires the browser runtime and CDP keys", () => {
+    const { cdp: _cdp, ...withoutCdp } = manifest;
+    const { browserDaemon: _daemon, ...runtimeWithoutDaemon } = manifest.runtime;
+    const { browserClient: _client, ...runtimeWithoutClient } = manifest.runtime;
 
+    expect(SANDBOX_IMAGE_MANIFEST.runtime.browserDaemon).toBe(manifest.runtime.browserDaemon);
+    expect(SANDBOX_IMAGE_MANIFEST.runtime.browserClient).toBe(manifest.runtime.browserClient);
+    expect(SANDBOX_IMAGE_MANIFEST.cdp).toStrictEqual(manifest.cdp);
+    expect(decodeImageManifest(base64(withoutCdp))).toStrictEqual(Option.none());
     expect(
-      Option.map(decodeImageManifest(base64(legacy)), ({ runtime }) => runtime.browserDaemon),
-    ).toStrictEqual(Option.some(undefined));
+      decodeImageManifest(base64({ ...manifest, runtime: runtimeWithoutDaemon })),
+    ).toStrictEqual(Option.none());
     expect(
-      Option.map(decodeImageManifest(base64(current)), ({ runtime, cdp }) => ({
-        daemon: runtime.browserDaemon,
-        client: runtime.browserClient,
-        cdp: cdp?.packagePath,
-      })),
-    ).toStrictEqual(
-      Option.some({
-        daemon: "/opt/reintersect/runtime/browser-daemon.mjs",
-        client: "/opt/reintersect/runtime/browser-client.mjs",
-        cdp: "/opt/playwright/lib/node_modules/chrome-remote-interface",
-      }),
-    );
+      decodeImageManifest(base64({ ...manifest, runtime: runtimeWithoutClient })),
+    ).toStrictEqual(Option.none());
   });
 
   it("reads a base64 probe line and rejects one without playwright metadata", () => {

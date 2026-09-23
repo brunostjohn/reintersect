@@ -76,22 +76,6 @@ const browserUnavailable = ({ message, suggestedRecovery, stderr }: BrowserUnava
     suggestedRecovery,
   });
 
-const browserRuntime = (lease: CodingSandboxLease) => {
-  const { browserClient, browserDaemon } = lease.image.runtime;
-
-  if (browserClient === undefined || browserDaemon === undefined) {
-    return Effect.fail(
-      browserUnavailable({
-        message: "This sandbox image predates the browser tools.",
-        suggestedRecovery:
-          "Retry after the image rolls out, or use RunCode with Playwright meanwhile.",
-      }),
-    );
-  }
-
-  return Effect.succeed({ client: browserClient, daemon: browserDaemon });
-};
-
 interface RunClientOptions {
   readonly lease: CodingSandboxLease;
   readonly client: string;
@@ -164,8 +148,8 @@ export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* (
   lease,
   previewRoot,
 }: EnsureBrowserDaemonOptions) {
-  const runtime = yield* browserRuntime(lease);
-  const probe = yield* runClient({ lease, client: runtime.client, request: PING });
+  const { browserClient: client, browserDaemon: daemon } = lease.image.runtime;
+  const probe = yield* runClient({ lease, client, request: PING });
 
   if (isHealthy(probe)) return "running" as const;
 
@@ -173,10 +157,10 @@ export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* (
   yield* Effect.scoped(
     lease.wrapper.startCommand({
       command: "node",
-      args: [runtime.daemon, BROWSER_STATE_DIR],
+      args: [daemon, BROWSER_STATE_DIR],
       environment: {
         REINTERSECT_BROWSER_PACKAGE_PATH: lease.image.playwright.packagePath,
-        REINTERSECT_CDP_PACKAGE_PATH: lease.image.cdp?.packagePath ?? "",
+        REINTERSECT_CDP_PACKAGE_PATH: lease.image.cdp.packagePath,
         REINTERSECT_BROWSER_LAUNCH_ARGS: JSON.stringify(lease.image.playwright.launchArgs),
         REINTERSECT_PREVIEW_PROXY_ROOT: previewRoot,
         PLAYWRIGHT_BROWSERS_PATH: lease.image.playwright.browsersPath,
@@ -184,7 +168,7 @@ export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* (
       ownership: "background",
     }),
   );
-  yield* runClient({ lease, client: runtime.client, request: PING }).pipe(
+  yield* runClient({ lease, client, request: PING }).pipe(
     Effect.filterOrFail(isHealthy, () =>
       browserUnavailable({
         message: "The sandbox browser did not start.",
@@ -212,14 +196,14 @@ export const browserOp = Effect.fn("codingBrowser.op")(function* ({
   request,
 }: BrowserOpOptions) {
   const { root: previewRoot } = yield* previewPublicConfiguration;
-  const runtime = yield* browserRuntime(lease);
+  const client = lease.image.runtime.browserClient;
 
   yield* Effect.annotateCurrentSpan({ "browser.op": request.op });
-  const first = yield* runClient({ lease, client: runtime.client, request });
+  const first = yield* runClient({ lease, client, request });
   const outcome =
     first._tag === "NotRunning"
       ? yield* ensureBrowserDaemon({ lease, previewRoot }).pipe(
-          Effect.andThen(runClient({ lease, client: runtime.client, request })),
+          Effect.andThen(runClient({ lease, client, request })),
         )
       : first;
 

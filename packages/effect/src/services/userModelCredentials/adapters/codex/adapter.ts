@@ -8,7 +8,11 @@ import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
 } from "#errors/index";
-import { CodexModelsResponseSchema, OpenAITokenResponseSchema } from "#schema/codex";
+import {
+  CodexModelsResponseSchema,
+  OpenAIRefreshResponseSchema,
+  OpenAITokenResponseSchema,
+} from "#schema/codex";
 import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
 import { readCodexIdentity } from "#services/userModelCredentials/adapters/codex/claims";
 import {
@@ -175,7 +179,7 @@ export const CodexAdapter = {
     } = yield* client
       .execute(request)
       .pipe(
-        Effect.andThen(HttpClientResponse.schemaBodyJson(OpenAITokenResponseSchema)),
+        Effect.andThen(HttpClientResponse.schemaBodyJson(OpenAIRefreshResponseSchema)),
         wrapRequestEffectErrors,
       );
 
@@ -186,8 +190,8 @@ export const CodexAdapter = {
       specifics: {
         ...specifics,
         accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-        idToken: newIdToken,
+        refreshToken: newRefreshToken ?? specifics.refreshToken,
+        idToken: newIdToken ?? specifics.idToken,
         expiresAt: newExpiresIn ? new Date(now + newExpiresIn * 1000) : null,
       },
     };
@@ -206,6 +210,7 @@ export const CodexAdapter = {
         "chatgpt-account-id": accountId ?? "",
         "OpenAI-Beta": "responses=experimental",
         originator: ORIGINATOR,
+        version: CODEX_CLIENT_VERSION,
         accept: "application/json",
       }),
     );
