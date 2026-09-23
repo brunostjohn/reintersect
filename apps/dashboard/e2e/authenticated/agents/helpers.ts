@@ -46,7 +46,12 @@ export const openAgentComposer = async (page: Page) => {
 export const pickAgentModel = async (page: Page, displayName: string) => {
   const trigger = modelSelectorTrigger(page);
   await trigger.click();
-  await page.getByRole("menuitemradio", { name: displayName }).click();
+
+  const menuItem = page.getByRole("menuitemradio", { name: displayName });
+  const sheetRow = page
+    .locator("label")
+    .filter({ has: page.getByRole("radio", { name: displayName }) });
+  await menuItem.or(sheetRow).first().click();
   await expect(trigger).toContainText(displayName);
 };
 

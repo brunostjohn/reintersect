@@ -1090,6 +1090,17 @@ Only an explicit pick in `ModelSelector`'s dropdowns writes. Opening or replying
 conversation never overwrites the remembered pick, so the default stays "the last model you chose"
 rather than "the model of the last thread you touched".
 
+`ModelSelector` owns that data flow and hands rendering to `ModelMenu.svelte`, a
+`DropdownContextMenu` fed by `agents/composer/modelMenuTree.ts`. The tree nests Provider → Family →
+Model (Claude → Fable → Fable 5.1, GPT → GPT-5.6 → GPT-5.6-Sol, Fixtures → Echo) from `ModelDetails`
+alone: families are parsed from `displayName` and `id` and ordered by capability (Fable, Opus,
+Sonnet, Haiku; GPT by generation; unrecognised names after the known ones), models inside a
+family run newest first by `createdAt`, the provider level is skipped while only one provider is
+connected, and a lone branch at the root is hoisted so a fixtures-only list stays flat.
+Desktop renders nested submenus; phones get a bottom sheet whose provider rows open one nested
+drawer with families as headings. Leaves carry the full `displayName` as `aria-label`, so Playwright
+and screen readers still address `Fixture: Echo` while the row shows `Echo`.
+
 The key is scoped by user id, not member id, for the same reason `available-models` is: model
 providers hang off `ThirdPartyModelAuth.userId` (see the query-key note above). A multi-org user
 gets one remembered model across every org, matching the one model list they actually have.

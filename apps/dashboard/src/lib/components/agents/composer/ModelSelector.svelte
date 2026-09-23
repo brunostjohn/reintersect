@@ -5,16 +5,15 @@
     ReasoningEffort,
   } from "@reintersect/effect/schema";
   import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
-  import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { Button, Dropdown } from "@reintersect/ui/components";
+  import type { ModelMenuStatus } from "./types";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { createQuery } from "@tanstack/svelte-query";
   import { watch } from "runed";
-  import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { LastAgentModelStore } from "$lib/preferences/agentModel.svelte";
-  import { modelMenuGroups } from "./modelMenuGroups";
+  import ModelMenu from "./ModelMenu.svelte";
+  import { resolveSelectedModel } from "./modelMenuTree";
   import { availableModelsQueryOptions } from "./modelQueries";
   import ReasoningEffortSelector from "./ReasoningEffortSelector.svelte";
 
@@ -29,31 +28,38 @@
 
   let { onModelChange = () => {}, chatId }: Props = $props();
 
+  const ctx = useAuthContext();
+  const z = useZero();
   const convo = useZeroQuery(() =>
     chatId === undefined ? undefined : queries.ai.conversation({ id: chatId }),
   );
-
-  let modelMenuOpen = $state(false);
+  const lastAgentModel = new LastAgentModelStore(ctx.userId);
+  const availableModelQuery = createQuery(() => availableModelsQueryOptions(ctx.userId));
 
   let modelIdOverride = $state<string | null>(null);
   let modelVendorOverride = $state<(typeof ModelProviderSchema)["Type"] | null>(null);
   let modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
   let hasModelReasoningEffortOverride = $state(false);
 
-  const modelId = $derived(modelIdOverride ?? convo.current?.modelId);
-  const modelVendor = $derived(modelVendorOverride ?? convo.current?.modelProvider);
+  const modelId = $derived(modelIdOverride ?? convo.current?.modelId ?? undefined);
+  const modelVendor = $derived(modelVendorOverride ?? convo.current?.modelProvider ?? undefined);
   const modelReasoningEffort = $derived(
     hasModelReasoningEffortOverride
       ? modelReasoningEffortOverride
       : (convo.current?.reasoningEffort ?? undefined),
   );
 
-  const ctx = useAuthContext();
-  const z = useZero();
-  const lastAgentModel = new LastAgentModelStore(ctx.userId);
+  const models = $derived(availableModelQuery.data?.models ?? []);
+  const status = $derived.by((): ModelMenuStatus => {
+    if (availableModelQuery.isLoading) return "loading";
+    if (models.length > 0) return "ready";
+    if (availableModelQuery.isError) return "error";
 
-  const availableModelQuery = createQuery(() => availableModelsQueryOptions(ctx.userId));
-  const groups = $derived(modelMenuGroups(availableModelQuery.data?.models ?? []));
+    return "empty";
+  });
+  const reasoningEffortsForSelectedModel = $derived(
+    resolveSelectedModel(models, modelId)?.reasoningEfforts,
+  );
 
   const applySelection = (selection: AgentModelSelection) => {
     modelIdOverride = selection.modelId;
@@ -85,13 +91,7 @@
     },
   );
 
-  const reasoningEffortsForSelectedModel = $derived(
-    availableModelQuery.data?.models.find((model) => model.id === modelId)?.reasoningEfforts,
-  );
-
-  const handleModelChange = async (checked: boolean, model: ModelDetails) => {
-    if (!checked) return;
-
+  const handleModelChange = async (model: ModelDetails) => {
     const selection = {
       modelId: model.id,
       provider: model.provider,
@@ -113,11 +113,7 @@
     await client;
   };
 
-  const handleReasoningEffortChange = async (
-    checked: boolean,
-    reasoningEffort: ReasoningEffort,
-  ) => {
-    if (!checked) return;
+  const handleReasoningEffortChange = async (reasoningEffort: ReasoningEffort) => {
     modelReasoningEffortOverride = reasoningEffort;
     hasModelReasoningEffortOverride = true;
 
@@ -139,76 +135,17 @@
   };
 </script>
 
-<Dropdown.Root bind:open={modelMenuOpen}>
-  <Dropdown.Trigger>
-    {#snippet child({ props })}
-      <Button
-        {...props}
-        disabled={availableModelQuery.isLoading || availableModelQuery.data?.models.length === 0}
-        variant="ghost"
-        class="min-w-0 rounded-full bg-transparent"
-      >
-        {#if modelVendor === "OpenAICodex"}
-          <OpenAIIcon class="size-4 shrink-0" />
-        {/if}
-
-        {#if modelVendor === "AnthropicClaudeCode"}
-          <ClaudeIcon class="size-4 shrink-0" />
-        {/if}
-
-        {#if modelId && availableModelQuery.data}
-          <span class="truncate">
-            {availableModelQuery.data.models.find((model) => model.id === modelId)?.displayName}
-          </span>
-        {/if}
-
-        {#if availableModelQuery.isLoading}
-          <LoaderCircleIcon class="size-4 animate-spin" />
-          Loading models…
-        {:else if availableModelQuery.data?.models.length === 0}
-          No models available
-        {/if}
-      </Button>
-    {/snippet}
-  </Dropdown.Trigger>
-  {#if modelMenuOpen}
-    <Dropdown.Content
-      class="min-w-48 max-h-[var(--bits-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain"
-    >
-      {#if availableModelQuery.data}
-        <Dropdown.RadioGroup value={modelId ?? ""}>
-          {#each groups as group (group.key)}
-            <Dropdown.Group>
-              {#if groups.length > 1}
-                <Dropdown.GroupHeading>{group.label}</Dropdown.GroupHeading>
-              {/if}
-              {#each group.models as model (model.id)}
-                <Dropdown.RadioItem
-                  class="gap-2"
-                  value={model.id}
-                  textValue={model.displayName}
-                  onSelect={() => void handleModelChange(true, model)}
-                >
-                  {#if model.provider === "OpenAICodex"}
-                    <OpenAIIcon />
-                  {/if}
-                  {#if model.provider === "AnthropicClaudeCode"}
-                    <ClaudeIcon />
-                  {/if}
-                  {model.displayName}
-                </Dropdown.RadioItem>
-              {/each}
-            </Dropdown.Group>
-          {/each}
-        </Dropdown.RadioGroup>
-      {/if}
-    </Dropdown.Content>
-  {/if}
-</Dropdown.Root>
+<ModelMenu
+  {models}
+  {status}
+  selectedModelId={modelId}
+  selectedProvider={modelVendor}
+  onSelect={(model) => void handleModelChange(model)}
+/>
 
 <ReasoningEffortSelector
   efforts={reasoningEffortsForSelectedModel}
   selectedEffort={modelReasoningEffort}
   disabled={availableModelQuery.isLoading}
-  onChange={handleReasoningEffortChange}
+  onChange={(effort) => void handleReasoningEffortChange(effort)}
 />
