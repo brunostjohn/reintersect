@@ -306,6 +306,166 @@ describe("GetConversation", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("marks attachments in text and lists the uploaded ones", () => {
+    const findUploads = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "asset-file",
+          fileName: "plan.pdf",
+          mimeType: "application/pdf",
+          fileSize: 2048,
+          uploadLocation: "Comment",
+          locationId: "reply-1",
+        },
+        {
+          id: "asset-image",
+          fileName: "chart.png",
+          mimeType: "image/png",
+          fileSize: 512,
+          uploadLocation: "Post",
+          locationId: "conversation-1",
+        },
+      ]),
+    );
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      Layer.succeed(PrismaService, {
+        fileUpload: { findMany: findUploads },
+        teamMessageBoardPost: {
+          findUnique: () =>
+            Effect.succeed({
+              id: "conversation-1",
+              title: textDocument("Launch plan"),
+              content: {
+                type: "doc",
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "See the chart" }] },
+                  { type: "image", attrs: { id: "asset-image", title: "chart.png" } },
+                ],
+              },
+              createdAt: new Date("2026-08-20T09:00:00.000Z"),
+              commentCount: 1,
+              author: author("Ada", "Lovelace"),
+              team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
+              currentDecision: null,
+            }),
+        },
+        teamMessageBoardPostComment: {
+          findMany: () =>
+            Effect.succeed([
+              {
+                id: "reply-1",
+                repliesToId: null,
+                content: {
+                  type: "doc",
+                  content: [
+                    {
+                      type: "file",
+                      attrs: {
+                        id: "asset-file",
+                        title: "plan.pdf",
+                        type: "application/pdf",
+                        size: 2048,
+                      },
+                    },
+                    {
+                      type: "file",
+                      attrs: { id: "asset-missing", title: "gone.txt", type: "text/plain" },
+                    },
+                  ],
+                },
+                createdAt: new Date("2026-08-20T10:00:00.000Z"),
+                author: author("Grace", "Hopper"),
+              },
+            ]),
+        },
+      } as never),
+    );
+
+    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.content).toBe(
+            'See the chart\n\n[image "chart.png" asset:asset-image]',
+          );
+          expect(conversation.attachments).toEqual([
+            {
+              assetId: "asset-image",
+              fileName: "chart.png",
+              mediaCategory: "image",
+              fileSize: 512,
+            },
+          ]);
+          expect(conversation.replies).toEqual([
+            expect.objectContaining({
+              id: "reply-1",
+              content: expect.stringContaining(
+                '[file "plan.pdf" (application/pdf, 2.0 KB) asset:asset-file]',
+              ),
+              attachments: [
+                {
+                  assetId: "asset-file",
+                  fileName: "plan.pdf",
+                  mediaCategory: "pdf",
+                  fileSize: 2048,
+                },
+              ],
+            }),
+          ]);
+          expect(findUploads).toHaveBeenCalledTimes(1);
+          expect(findUploads).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                id: { in: ["asset-image", "asset-file", "asset-missing"] },
+                status: "Uploaded",
+                member: { organizationId: "org-1" },
+                OR: [
+                  { uploadLocation: "Post", locationId: "conversation-1" },
+                  { uploadLocation: "Comment", locationId: "reply-1" },
+                ],
+              },
+            }),
+          );
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect(
+    "skips the upload lookup and returns empty attachments without attachment nodes",
+    () => {
+      const layer = Layer.mergeAll(
+        Layer.succeed(CurrentUser, SUBJECT),
+        Layer.succeed(PrismaService, {
+          teamMessageBoardPost: {
+            findUnique: () =>
+              Effect.succeed({
+                id: "conversation-1",
+                title: textDocument("Launch plan"),
+                content: textDocument("Conversation body"),
+                createdAt: new Date("2026-08-20T09:00:00.000Z"),
+                commentCount: 0,
+                author: author("Ada", "Lovelace"),
+                team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
+                currentDecision: null,
+              }),
+          },
+        } as never),
+      );
+
+      return GetConversationLive({ conversationId: "conversation-1", includeReplies: false }).pipe(
+        Effect.tap((conversation) =>
+          Effect.sync(() => {
+            expect(conversation.attachments).toEqual([]);
+            expect(conversation).not.toHaveProperty("replies");
+          }),
+        ),
+        Effect.provide(layer),
+      );
+    },
+  );
+
   it.effect("returns a safe typed error when the conversation lookup fails", () => {
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),

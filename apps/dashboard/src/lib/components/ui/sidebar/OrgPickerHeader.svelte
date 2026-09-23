@@ -3,7 +3,16 @@
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
-  import { Button, cn, Dropdown, IsTabletOrBelow, Sidebar, Skeleton } from "@reintersect/ui";
+  import SquarePen from "@lucide/svelte/icons/square-pen";
+  import {
+    Button,
+    cn,
+    Dropdown,
+    IsTabletOrBelow,
+    Sidebar,
+    Skeleton,
+    Tooltip,
+  } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
   import { formatForDisplay } from "@tanstack/svelte-hotkeys";
@@ -11,14 +20,13 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { page } from "$app/state";
   import { auth } from "$lib/authClient";
   import { composerState } from "$lib/components/composer";
+  import { paletteState } from "$lib/components/palette/paletteState.svelte";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useSearchPrefetchIntent } from "$lib/prefetches/useSearchPrefetchIntent.svelte";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, wrapApollo } from "$lib/utils";
 
@@ -68,7 +76,6 @@
   const sidebar = Sidebar.useSidebar();
   const isTabletOrBelow = new IsTabletOrBelow();
   const activeCircle = useActiveCircle();
-  const searchIntent = useSearchPrefetchIntent();
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -80,6 +87,11 @@
       circleId: activeCircle.circleId ?? undefined,
       entrypoint: "sidebar",
     });
+  };
+
+  const openPalette = () => {
+    closeMobileSidebar();
+    paletteState.openFrom({ entrypoint: "sidebar" });
   };
 </script>
 
@@ -167,37 +179,50 @@
       <Button
         variant="ghost"
         class="aspect-square size-10 shrink-0 p-2"
-        href="/search"
-        onclick={closeMobileSidebar}
-        {@attach searchIntent.attach}
+        aria-label="Search"
+        onclick={openPalette}
       >
         <Search class="size-4" />
-        <span class="sr-only">Search</span>
       </Button>
     {/if}
   </div>
 
   {#if !isTabletOrBelow.current}
-    <div class="flex flex-row gap-2">
+    <div class="flex flex-row gap-2 pl-[6px] pr-2">
+      <Tooltip.Root delayDuration={700}>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              variant="secondary"
+              class="size-9 shrink-0 p-0 !outline-none !ring-0 !ring-transparent desktop:bg-muted-foreground/25"
+              aria-label="New Conversation"
+              aria-keyshortcuts="Shift+N"
+              onclick={openComposer}
+            >
+              <SquarePen class="size-4" />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content class="flex items-center gap-2">
+          New Conversation
+          <span class="text-xs text-muted-foreground">{formatForDisplay("Shift+N")}</span>
+        </Tooltip.Content>
+      </Tooltip.Root>
       <Button
         variant="secondary"
-        class="h-10 w-full p-2 !outline-none !ring-0 !ring-transparent desktop:bg-muted-foreground/25"
-        onclick={openComposer}
+        class="h-9 min-w-0 flex-1 justify-start gap-2 border border-card-foreground/10 bg-card px-2.5 font-normal text-muted-foreground !outline-none !ring-0 !ring-transparent transition-colors hover:border-card-foreground/15 hover:bg-muted/50 hover:text-foreground"
+        aria-label="Search"
+        aria-keyshortcuts="Meta+K Control+K"
+        onclick={openPalette}
       >
-        New Conversation
-        <span class="text-xs text-muted-foreground">{formatForDisplay("Shift+N")}</span>
-      </Button>
-      <Button
-        variant="secondary"
-        class={cn("aspect-square size-10 shrink-0 p-2 transition-all desktop:bg-muted-foreground/25", {
-          "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
-        })}
-        href="/search"
-        onclick={closeMobileSidebar}
-        {@attach searchIntent.attach}
-      >
-        <Search class="size-4" />
-        <span class="sr-only">Search</span>
+        <Search class="size-4 shrink-0" />
+        <span aria-hidden="true" class="flex-1 truncate text-left text-sm">Search</span>
+        <kbd
+          aria-hidden="true"
+          class="shrink-0 rounded-sm border border-border/60 bg-background/40 px-1 py-0.5 font-sans text-[10px] leading-none text-muted-foreground"
+          >{formatForDisplay("Mod+K")}</kbd
+        >
       </Button>
     </div>
   {/if}

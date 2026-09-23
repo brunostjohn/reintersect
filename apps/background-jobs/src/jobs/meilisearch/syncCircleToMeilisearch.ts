@@ -33,6 +33,10 @@ export const syncCircleToMeilisearch = Effect.fn("SyncCircleToMeilisearchJob.run
           filter: `teamId = "${teamId}"`,
         });
         yield* meilisearch.waitForTask(memoriesTask.taskUid);
+        const assetsTask = yield* meilisearch.assets.deleteDocuments({
+          filter: `teamId = "${teamId}"`,
+        });
+        yield* meilisearch.waitForTask(assetsTask.taskUid);
       }),
     onSome: (document) =>
       Effect.gen(function* () {

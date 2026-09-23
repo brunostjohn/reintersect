@@ -189,6 +189,7 @@ const commentsMapped = allComments.map(
   ({
     id,
     postId,
+    repliesToId,
     content,
     authorId,
     createdAt,
@@ -201,6 +202,7 @@ const commentsMapped = allComments.map(
     orgId,
     teamId,
     postId,
+    ...(repliesToId === null ? {} : { parentId: repliesToId }),
     author: authorId,
     circle: teamId,
     post: postId,

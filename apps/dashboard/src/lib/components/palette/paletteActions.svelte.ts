@@ -1,0 +1,234 @@
+import type { Component } from "svelte";
+import type { ActionSearchResult } from "$lib/search/types";
+import Bot from "@lucide/svelte/icons/bot";
+import Brain from "@lucide/svelte/icons/brain";
+import Circle from "@lucide/svelte/icons/circle";
+import FileText from "@lucide/svelte/icons/file-text";
+import House from "@lucide/svelte/icons/house";
+import Plus from "@lucide/svelte/icons/plus";
+import Settings from "@lucide/svelte/icons/settings";
+import Variable from "@lucide/svelte/icons/variable";
+import Workflow from "@lucide/svelte/icons/workflow";
+import { queries } from "@reintersect/zero";
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { page } from "$app/state";
+import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
+import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
+import { useZeroQuery } from "$lib/components/zero";
+import {
+  useAgentMemoryFeature,
+  useFeatureFlag,
+  useIsDesktop,
+  useManagedCircles,
+  useOrgPermissions,
+} from "$lib/hooks";
+import { useAgentNoun } from "$lib/preferences";
+import { resultKey } from "$lib/search/types";
+import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
+import { CREATE_CONTEXT, PAGE_CONTEXT } from "./actionContext";
+
+interface PaletteActionDefinition {
+  id: string;
+  path: string[];
+  icon: Component;
+  emoji?: string;
+  avatarId?: string;
+  context: string;
+  aliases?: string[];
+  shortcut?: string;
+  run: () => void;
+}
+
+export const ACTION_PATH_SEPARATOR = " → ";
+
+const SETTINGS_ROOT = "Settings";
+
+const toAction = ({ id, aliases = [], ...definition }: PaletteActionDefinition) =>
+  ({
+    ...definition,
+    title: definition.path.join(ACTION_PATH_SEPARATOR),
+    key: resultKey("action", id),
+    kind: "action",
+    id,
+    aliases,
+  }) satisfies ActionSearchResult;
+
+const openSettings = (href: string) => {
+  const state = page.url.pathname.startsWith("/settings")
+    ? { ...page.state }
+    : { settingsReturnMeToUrl: page.url.pathname };
+
+  void goto(href, { state });
+};
+
+export const usePaletteActions = () => {
+  const isDesktop = useIsDesktop();
+  const agentNoun = useAgentNoun();
+  const orgPermissions = useOrgPermissions();
+  const managedCircles = useManagedCircles();
+  const memoryFeature = useAgentMemoryFeature();
+  const activeCircle = useActiveCircle();
+  const agentsFlag = useFeatureFlag(
+    () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
+  const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
+
+  const agentsEnabled = $derived(agentsFlag.flagValue === true);
+  const activeManagedCircle = $derived(
+    (circlesQuery.current ?? []).find(
+      ({ role, team }) =>
+        team?.id === activeCircle.circleId && (role === "owner" || role === "admin"),
+    )?.team,
+  );
+
+  const navigation = $derived<PaletteActionDefinition[]>([
+    {
+      id: "home",
+      path: ["Home"],
+      icon: House,
+      context: PAGE_CONTEXT,
+      aliases: ["notifications", "inbox"],
+      run: () => void goto(resolve("/")),
+    },
+    {
+      id: "circles",
+      path: ["Circles"],
+      icon: Circle,
+      context: PAGE_CONTEXT,
+      run: () => void goto(resolve("/circles")),
+    },
+    {
+      id: "drafts",
+      path: ["Drafts"],
+      icon: FileText,
+      context: PAGE_CONTEXT,
+      run: () => void goto(resolve("/drafts")),
+    },
+    {
+      id: "new-conversation",
+      path: ["New conversation"],
+      icon: Plus,
+      context: CREATE_CONTEXT,
+      aliases: ["post", "compose"],
+      shortcut: "Shift+N",
+      run: () =>
+        dialogHandoff.openComposerFromPalette({ circleId: activeCircle.circleId ?? undefined }),
+    },
+  ]);
+
+  const agents = $derived<PaletteActionDefinition[]>(
+    agentsEnabled
+      ? [
+          {
+            id: "new-agent-chat",
+            path: [`New ${agentNoun.lower} chat`],
+            icon: Plus,
+            avatarId: "new-agent-chat",
+            context: CREATE_CONTEXT,
+            aliases: ["ask", agentNoun.lower],
+            run: () => void goto(resolve("/agents")),
+          },
+          {
+            id: "all-agent-chats",
+            path: [`All ${agentNoun.lower} chats`],
+            icon: Bot,
+            avatarId: "all-agent-chats",
+            context: PAGE_CONTEXT,
+            run: () => void goto(resolve("/agents/all")),
+          },
+        ]
+      : [],
+  );
+
+  const settingsSections = $derived(
+    getSettingsNavigation({
+      isAdminOrOwner: orgPermissions.hasRole(["admin", "owner"]),
+      isDesktop: isDesktop.current,
+      managedCircles: managedCircles.current,
+      pendingInvitesCount: 0,
+      hasAgentsFeatureFlag: agentsEnabled,
+      agentsLabel: agentNoun.titlePlural,
+    }).flatMap((group) =>
+      group.subsections.map(
+        (subsection): PaletteActionDefinition => ({
+          id: `settings-${group.id}-${subsection.id}`,
+          path: [SETTINGS_ROOT, group.name, subsection.name],
+          icon: subsection.icon ?? Settings,
+          emoji: subsection.emoji,
+          context: PAGE_CONTEXT,
+          run: () => openSettings(subsection.href),
+        }),
+      ),
+    ),
+  );
+
+  const agentSettings = $derived<PaletteActionDefinition[]>(
+    agentsEnabled
+      ? [
+          {
+            id: "connectors",
+            name: "Connectors",
+            icon: Workflow,
+            href: "/settings/agents/connectors",
+          },
+          {
+            id: "env-vars",
+            name: "Environment variables",
+            icon: Variable,
+            href: "/settings/agents/env-vars",
+          },
+          ...(memoryFeature.current
+            ? [{ id: "memory", name: "Memory", icon: Brain, href: "/settings/agents/memory" }]
+            : []),
+        ].map(({ id, name, icon, href }) => ({
+          id: `settings-agents-${id}`,
+          path: [SETTINGS_ROOT, agentNoun.titlePlural, name],
+          icon,
+          context: PAGE_CONTEXT,
+          run: () => openSettings(href),
+        }))
+      : [],
+  );
+
+  const circleSettings = $derived<PaletteActionDefinition[]>(
+    activeManagedCircle
+      ? [
+          {
+            id: `circle-settings-${activeManagedCircle.slug}`,
+            path: [SETTINGS_ROOT, "Circle settings", activeManagedCircle.name],
+            icon: Settings,
+            emoji: activeManagedCircle.emoji,
+            context: PAGE_CONTEXT,
+            run: () => openSettings(`/settings/circle/${activeManagedCircle.slug}`),
+          },
+        ]
+      : [],
+  );
+
+  const actions = $derived(
+    [
+      ...navigation,
+      ...agents,
+      {
+        id: "settings",
+        path: [SETTINGS_ROOT],
+        icon: Settings,
+        context: PAGE_CONTEXT,
+        aliases: ["preferences"],
+        shortcut: "Mod+,",
+        run: () => openSettings("/settings"),
+      },
+      ...settingsSections,
+      ...agentSettings,
+      ...circleSettings,
+    ].map(toAction),
+  );
+
+  return {
+    get current() {
+      return actions;
+    },
+  };
+};

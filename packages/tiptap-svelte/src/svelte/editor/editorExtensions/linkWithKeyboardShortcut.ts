@@ -58,7 +58,7 @@ export const linkWithKeyboardShortcut = Link.extend({
   addKeyboardShortcuts() {
     return {
       ...(this.parent?.() ?? {}),
-      "Mod-k": () => this.editor.commands.createLinkFromSelection(),
+      "Mod-Shift-k": () => this.editor.commands.createLinkFromSelection(),
     };
   },
 });

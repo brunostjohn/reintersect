@@ -108,6 +108,7 @@ const SchedulingTestLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,

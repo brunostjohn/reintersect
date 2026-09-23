@@ -44,6 +44,19 @@ const SearchResult = Schema.Union(
     url: Schema.String,
   }),
   Schema.Struct({
+    kind: Schema.Literal("file"),
+    caption: Schema.NullOr(Schema.String),
+    circle: Schema.optional(CircleContext),
+    conversationId: Schema.optional(Schema.String),
+    conversationTitle: Schema.optional(Schema.NullOr(Schema.String)),
+    excerpt: Schema.String,
+    fileName: Schema.String,
+    id: Schema.String,
+    mediaCategory: Schema.Literal("image", "pdf", "text", "other"),
+    source: Schema.Literal("post", "reply", "agent_conversation"),
+    url: Schema.String,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("person"),
     id: Schema.String,
     name: Schema.String,
@@ -87,14 +100,14 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       ReintersectSearchKind.pipe(
         Schema.annotations({
           description:
-            "One result kind to include: circle, conversation, decision, person, or reply.",
+            "One result kind to include: circle, conversation, decision, file, person, or reply.",
         }),
       ),
     ).pipe(
-      Schema.maxItems(5),
+      Schema.maxItems(6),
       Schema.annotations({
         description:
-          "Optional result kinds. Omit to search conversations, replies, decisions, circles, and people together.",
+          "Optional result kinds. Omit to search conversations, replies, decisions, files, circles, and people together.",
       }),
       Schema.optional,
     ),
@@ -121,7 +134,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, and text files attached to conversations, replies, or agent chats, matched by caption, OCR, or extracted text; read one by passing its id as assetId to ViewAsset. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

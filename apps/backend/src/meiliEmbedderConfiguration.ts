@@ -1,44 +1,26 @@
-import { isDeepStrictEqual } from "node:util";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
-const DEFAULT_DOCUMENT_TEMPLATE_MAX_BYTES = 400;
-const OPENAI_MODEL_DIMENSIONS = {
-  "text-embedding-3-large": 3072,
-  "text-embedding-3-small": 1536,
-} as const;
-
-const normalizeOpenAiDefaults = (value: Record<string, unknown>) => {
-  if (
-    value.source !== "openAi" ||
-    typeof value.model !== "string" ||
-    !Object.hasOwn(OPENAI_MODEL_DIMENSIONS, value.model)
-  ) {
-    return value;
+const isSubsetOf = (desired: unknown, current: unknown): boolean => {
+  if (Array.isArray(desired)) {
+    return (
+      Array.isArray(current) &&
+      desired.length === current.length &&
+      desired.every((item, index) => isSubsetOf(item, current[index]))
+    );
   }
 
-  const model = value.model as keyof typeof OPENAI_MODEL_DIMENSIONS;
-  return {
-    ...value,
-    dimensions: Object.hasOwn(value, "dimensions")
-      ? value.dimensions
-      : OPENAI_MODEL_DIMENSIONS[model],
-    documentTemplateMaxBytes: Object.hasOwn(value, "documentTemplateMaxBytes")
-      ? value.documentTemplateMaxBytes
-      : DEFAULT_DOCUMENT_TEMPLATE_MAX_BYTES,
-  };
-};
+  if (isRecord(desired)) {
+    return (
+      isRecord(current) &&
+      Object.entries(desired).every(
+        ([key, nested]) => Object.hasOwn(current, key) && isSubsetOf(nested, current[key]),
+      )
+    );
+  }
 
-const normalize = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(normalize);
-  if (value === null || typeof value !== "object") return value;
-
-  return normalizeOpenAiDefaults(
-    Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => key !== "apiKey")
-        .map(([key, nested]) => [key, normalize(nested)]),
-    ),
-  );
+  return Object.is(desired, current);
 };
 
 export const embedderSettingsMatch = (current: unknown, desired: unknown) =>
-  isDeepStrictEqual(normalize(current), normalize(desired));
+  isSubsetOf(desired, current);

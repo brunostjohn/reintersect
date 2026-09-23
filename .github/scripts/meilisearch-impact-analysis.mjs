@@ -2,10 +2,16 @@ const REEMBEDDING_SETTINGS = new Set([
   "dimensions",
   "documentTemplate",
   "documentTemplateMaxBytes",
+  "headers",
+  "indexingEmbedder",
+  "indexingFragments",
   "model",
   "request",
   "response",
+  "searchEmbedder",
+  "searchFragments",
   "source",
+  "url",
 ]);
 
 const fail = (message) => {
@@ -176,7 +182,7 @@ export const formatMeilisearchImpactComment = (impact) => {
   const changeList = impact.changes.map(({ detail }) => `- ${detail}`).join("\n");
   return `# Meilisearch deployment impact
 
-${impact.reembeds ? "🟡 **Full OpenAI document re-embedding required** — confirm the cost and completion window." : "🟢 **No full OpenAI document re-embedding required**"}
+${impact.reembeds ? "🟡 **Full document re-embedding required** — confirm the cost and completion window." : "🟢 **No full document re-embedding required**"}
 
 ${impact.breaking ? "🔴 **Potentially breaking live change** — a release owner must confirm the rollout plan." : "🟢 **No potentially breaking live change detected**"}
 

@@ -133,6 +133,7 @@ export const isChainPart = (part: AllParts): part is ChainPart => {
     case "tool-SearchConnectorTools":
     case "tool-ExecuteConnectorTools":
     case "tool-ConnectorWorkbench":
+    case "tool-ViewAsset":
       return true;
     default:
       return false;

@@ -36,6 +36,7 @@ export const CodingErrorCode = Schema.Literal(
   "BROWSER_UNAVAILABLE",
   "SCRIPT_FAILED",
   "SEARCH_FAILED",
+  "ASSET_NOT_FOUND",
 );
 export type CodingErrorCode = Schema.Schema.Type<typeof CodingErrorCode>;
 

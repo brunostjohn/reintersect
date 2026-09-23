@@ -709,10 +709,22 @@ export interface BackendAnalyticsEventProperties {
   };
   search_result_opened: {
     query_length: number;
-    result_type: string;
+    result_type:
+      | "post"
+      | "circle"
+      | "member"
+      | "decision"
+      | "file"
+      | "agent_conversation"
+      | "action";
+    search_surface?: "palette" | "mentions";
     target_post_id?: string;
     target_circle_id?: string;
     target_member_id?: string;
+    target_decision_id?: string;
+    target_file_upload_id?: string;
+    target_agent_conversation_id?: string;
+    target_action_id?: string;
   };
   post_draft_saved: {
     draft_id: string;

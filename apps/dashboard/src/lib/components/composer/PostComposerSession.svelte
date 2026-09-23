@@ -2,7 +2,12 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { KeyboardInset } from "@reintersect/ui";
   import type { queries as zeroQueries } from "@reintersect/zero";
-  import type { ComposerSource, ResolvedComposerSource, SavedDraftRow } from "./types";
+  import type {
+    ComposerCloseReason,
+    ComposerSource,
+    ResolvedComposerSource,
+    SavedDraftRow,
+  } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -16,10 +21,11 @@
     source: ComposerSource;
     keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof zeroQueries.circles.myCircles>>;
-    finalizeClose: () => void;
+    finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
   const { source, keyboardInset, circles, finalizeClose }: Props = $props();
+  const dismiss = () => finalizeClose("dismissed");
 
   const draftQuery = useZeroQuery(() =>
     source.type === "draft" ? queries.postDrafts.byId({ id: source.draftId }) : undefined,
@@ -55,7 +61,7 @@
   <DraftErrorState
     message="This draft could not be loaded."
     onRetry={() => draftQuery.refetch()}
-    onClose={finalizeClose}
+    onClose={dismiss}
   />
 {:else if draftQuery.notFound}
   <div
@@ -65,7 +71,7 @@
     <p class="text-sm text-muted-foreground">
       This draft is no longer available. It may have been deleted or already published.
     </p>
-    <Button variant="outline" onclick={finalizeClose}>Close</Button>
+    <Button variant="outline" onclick={dismiss}>Close</Button>
   </div>
 {:else}
   <div
@@ -73,6 +79,6 @@
     {...testIdProps("savedDraftLoading")}
   >
     <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
-    <Button variant="outline" aria-label="Close composer" onclick={finalizeClose}>Close</Button>
+    <Button variant="outline" aria-label="Close composer" onclick={dismiss}>Close</Button>
   </div>
 {/if}

@@ -14,6 +14,8 @@ model FileUpload {
   agentConversationId         String?
   agentConversation           MemberAgentConversation?           @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
   agentConversationAttachment MemberAgentConversationAttachment?
+  derivative                  FileUploadDerivative?
+  searches                    SearchQuery[]                      @relation("searchesFile")
   createdAt                   DateTime                           @default(now())
   updatedAt                   DateTime                           @updatedAt
 
@@ -22,6 +24,20 @@ model FileUpload {
   @@index([uploadLocation, locationId, status])
   @@index([agentConversationId])
   @@map("fileUploads")
+}
+
+model FileUploadDerivative {
+  fileUploadId       String     @id
+  fileUpload         FileUpload @relation(fields: [fileUploadId], references: [id], onDelete: Cascade)
+  caption            String     @default("")
+  ocrText            String     @default("")
+  extractedText      String     @default("")
+  embeddingText      String     @default("")
+  thumbnailKey       String?
+  derivationRevision Int        @default(0)
+  derivedAt          DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
 }
 
 enum AgentAttachmentSource {

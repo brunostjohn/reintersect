@@ -2,21 +2,10 @@ import type { ModelDetails } from "@reintersect/effect/schema";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { neutralizeSystemMetadataSentinel } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
+import { assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
 
 const MAX_NATIVE_ATTACHMENT_COUNT = 20;
 const MAX_NATIVE_ATTACHMENT_BYTES = 32 * 1024 * 1024;
-const MAX_NATIVE_TEXT_ATTACHMENT_BYTES = 256 * 1024;
-
-const NATIVE_TEXT_MIME_TYPES: ReadonlyArray<string> = [
-  "application/json",
-  "application/xml",
-  "application/x-yaml",
-  "application/yaml",
-  "application/toml",
-  "application/javascript",
-  "application/typescript",
-  "application/x-sh",
-];
 
 const attachmentTextDecoder = new TextDecoder("utf-8", { fatal: false });
 
@@ -33,9 +22,8 @@ export interface NativeAttachmentCandidate {
   readonly fileUpload: NativeAttachmentFile;
 }
 
-const isNativeTextAttachment = ({ fileSize, mimeType }: NativeAttachmentFile) =>
-  fileSize <= MAX_NATIVE_TEXT_ATTACHMENT_BYTES &&
-  (mimeType.startsWith("text/") || NATIVE_TEXT_MIME_TYPES.includes(mimeType));
+export const isNativeTextAttachment = ({ fileSize, mimeType }: NativeAttachmentFile) =>
+  fileSize <= TEXT_ASSET_MAX_BYTES && assetKind(mimeType) === "text";
 
 const nativeAttachmentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Array) => {
   const { fileName, mimeType } = fileUpload;

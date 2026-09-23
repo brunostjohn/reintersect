@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import OrgPickerHeaderPlayground from "./OrgPickerHeaderPlayground.svelte";
 
 const mocks = vi.hoisted(() => ({
-  usePrefetch: vi.fn<(getOptions: () => { queries?: unknown; ttl?: string }) => void>(),
+  openFrom: vi.fn(),
 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
@@ -18,10 +18,10 @@ vi.mock("$lib/components/zero", () => ({
   useZeroQuery: () => ({ current: [] }),
 }));
 vi.mock("$lib/components/onboarding", () => ({ OrganisationForm: () => undefined }));
-vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: mocks.usePrefetch }));
-vi.mock("@reintersect/zero", () => ({
-  queries: { searches: (args: unknown) => ({ kind: "searches", args }) },
+vi.mock("$lib/components/palette/paletteState.svelte", () => ({
+  paletteState: { openFrom: mocks.openFrom },
 }));
+vi.mock("@reintersect/zero", () => ({ queries: {} }));
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: { error: vi.fn() } }));
 
@@ -30,27 +30,20 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("forwards the search intent to the rendered responsive links", async () => {
+test("opens the palette from the sidebar search button", async () => {
   const view = render(OrgPickerHeaderPlayground, {
     props: { state: "populated" },
   });
   await tick();
 
-  const searchLinks = view.getAllByRole("link", { name: "Search" });
-  expect(searchLinks).toHaveLength(1);
-  const searchLink = searchLinks.at(0);
-  if (!searchLink) throw new Error("Expected a search link");
+  expect(view.queryByRole("link", { name: "Search" })).toBeNull();
 
-  const activeOptions = () =>
-    mocks.usePrefetch.mock.calls
-      .map(([getOptions]) => getOptions())
-      .filter(({ queries }) => queries);
-  expect(activeOptions()).toEqual([]);
-  await fireEvent.pointerEnter(searchLink);
-  expect(activeOptions()).toEqual([
-    { queries: { kind: "searches", args: { limit: 30 } }, ttl: "2m" },
-  ]);
+  const searchButtons = view.getAllByRole("button", { name: "Search" });
+  expect(searchButtons).toHaveLength(1);
+  const searchButton = searchButtons.at(0);
+  if (!searchButton) throw new Error("Expected a search button");
 
-  await fireEvent.pointerLeave(searchLink);
-  expect(activeOptions()).toEqual([]);
+  await fireEvent.click(searchButton);
+
+  expect(mocks.openFrom).toHaveBeenCalledExactlyOnceWith({ entrypoint: "sidebar" });
 });

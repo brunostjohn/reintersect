@@ -1,5 +1,6 @@
 import type { PostsSearchDocument } from "@reintersect/backend/meilisearch";
 import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { Schema } from "effect";
 
 export const SIMILAR_CONVERSATIONS_LIMIT = 3;
@@ -90,7 +91,7 @@ export const buildSimilarConversationQueries = ({
       : SIMILAR_RANKING_SCORE_THRESHOLD,
     ...(!localRuntime && {
       hybrid: {
-        embedder: "posts-openai",
+        embedder: EMBEDDER_NAME_BY_INDEX.posts,
         semanticRatio: SIMILAR_SEMANTIC_RATIO,
       },
     }),

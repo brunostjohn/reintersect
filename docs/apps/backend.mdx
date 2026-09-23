@@ -35,7 +35,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `test` | Vitest with Infisical dev env. |
 | `build` | Runs `build.ts` to compile deployable backend artifacts. |
 | `codegen` | Runs `tsdown`. |
-| `meili:setup` | Sets up local Meilisearch with Infisical dev secrets and experimental foreign keys. |
+| `meili:setup` | Sets up local Meilisearch with Infisical dev secrets: creates and configures every index, reconciles embedders, and migrates data. Under `APP_STAGE=local-dev` it enables the `foreignKeys` and `multimodal` experimental features. |
 
 ## Testing
 
@@ -349,6 +349,25 @@ with no discriminated union to anchor them.
 Authorization is centralized in `RealtimeActivityAccessPolicy` and cached for each connection by `RealtimeActivityAccessCache`. The session identity includes the workspace member id, workspace id, and auth user id. Keep post, comment, and direct-message access checks in that policy rather than inlining Prisma predicates in the route.
 
 State reconciliation must stay atomic from the route's perspective: validate the desired state, reconcile Redis side effects, commit local connection state, then reindex the broker. Cleanup is best-effort per Redis signal but must always delete the local registry entry and clear the access cache.
+
+## Meilisearch setup
+
+`scripts/meiliSetup.ts` runs three steps from the validated `MEILISEARCH_INDEX_DEFINITIONS` registry
+in `@reintersect/effect/types`: `meiliCreateAndConfigureIndices.ts`, `meiliCreateEmbedders.ts`, and
+`meiliMigrateScript.ts`. Every embedder is a Voyage `rest` embedder, so `meiliCreateEmbedders.ts`
+requires `VOYAGE_API_KEY` and injects it as each embedder's `apiKey`. The script skips an index whose
+stored embedder settings already match, unless `MEILISEARCH_FORCE_EMBEDDER_UPDATE=true` (the API
+never returns the key, so a key rotation needs the force).
+
+Embedder renames expand and then contract across two runs; see [Search](/architecture/search#indices-and-setup).
+Managed environments skip the experimental-features call, so on Meilisearch Cloud enable `multimodal`
+in the project settings UI before the first setup that creates `assets-multimodal`.
+
+## Asset thumbnails
+
+`GET /asset/thumb/:fileUploadId/:token` in `src/routes/assetThumbnail.ts` serves the JPEG thumbnail
+Voyage fetches while Meilisearch embeds an asset document. See
+[Files and assets](/architecture/files#thumbnails) for the token, rate limit, and caching.
 
 ## Deployment
 

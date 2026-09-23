@@ -1,6 +1,7 @@
 import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
+import type { SearchMode } from "$lib/search/types";
 import type {
   AppUpdateProperties,
   AppUpdateSeverity,
@@ -36,6 +37,7 @@ export type ComposerEntrypoint =
   | "drafts_page"
   | "saved_draft"
   | "sidebar"
+  | "palette"
   | "unknown";
 
 export type ReactionAction = "add" | "remove";
@@ -44,7 +46,16 @@ export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_men
 
 export type ReactionSource = "reaction_chip" | "reaction_picker";
 
-export type SearchFilter = "everything" | "conversations" | "people" | "circles";
+export type SearchFilter =
+  | "everything"
+  | "conversations"
+  | "people"
+  | "circles"
+  | "decisions"
+  | "files"
+  | "agent_chats";
+
+export type SearchPaletteEntrypoint = "keyboard_shortcut" | "sidebar" | "top_bar" | "app_shortcut";
 
 export type AuthGuardRedirectReason =
   | "no_user"
@@ -254,6 +265,16 @@ export interface FrontendAnalyticsEventProperties {
     query_length: number;
     filter: SearchFilter;
     result_count: number;
+    search_mode: SearchMode;
+  };
+  search_palette_opened: {
+    entrypoint: SearchPaletteEntrypoint;
+    palette_category: SearchFilter;
+  };
+  search_agent_asked: {
+    query_length: number;
+    question_detected: boolean;
+    search_mode: SearchMode;
   };
   similar_conversations_shown: {
     target_circle_id?: string;

@@ -8,6 +8,7 @@ import {
   messageAttachmentAnalytics,
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
+import { SearchSyncScheduler } from "#services/searchSync";
 
 export interface ClaimedSteerRow {
   readonly id: string;
@@ -48,6 +49,7 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
     userId,
   }: QueuedAttachmentDeliveryOptions) {
     const db = yield* PrismaService;
+    const analytics = yield* Effect.serviceOption(AnalyticsService);
 
     const row = yield* db.memberAgentConversationQueuedMessage.findUnique({
       where: { id: queuedMessageId },
@@ -55,7 +57,7 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
     });
     const attachmentIds = row?.attachmentIds ?? [];
 
-    if (attachmentIds.length === 0) return;
+    if (attachmentIds.length === 0) return attachmentIds;
 
     const files = yield* db.fileUpload.findMany({
       where: { id: { in: attachmentIds } },
@@ -87,8 +89,6 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
       })),
     });
 
-    const analytics = yield* Effect.serviceOption(AnalyticsService);
-
     yield* Option.match(analytics, {
       onNone: () => Effect.void,
       onSome: (service) =>
@@ -100,8 +100,30 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
           )
           .pipe(Effect.ignore),
     });
+
+    return attachmentIds;
   },
 );
+
+interface AttachmentSearchSyncOptions {
+  readonly attachmentIds: ReadonlyArray<string>;
+  readonly queuedMessageId: string;
+}
+
+export const scheduleCommittedAttachmentSearchSync = Effect.fn(
+  "messageQueue.scheduleAttachmentSearchSync",
+)(function* ({ attachmentIds, queuedMessageId }: AttachmentSearchSyncOptions) {
+  const searchSync = yield* SearchSyncScheduler;
+
+  yield* Effect.forEach(attachmentIds, searchSync.scheduleAssetSync, { discard: true }).pipe(
+    Effect.catchAll((cause) =>
+      Effect.logWarning("Could not schedule the attachment search sync", {
+        cause,
+        queuedMessageId,
+      }),
+    ),
+  );
+});
 
 export const steerInjectClaimId = (streamId: string) => `${streamId}-inject`;
 

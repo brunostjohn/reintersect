@@ -2,20 +2,39 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { SearchResultTypeSchema, SearchSurfaceSchema } from "#helpers/search";
 
 export const searchesClientMutators = {
   create: defineEffectMutator(
     Schema.Struct({
       query: Schema.String,
       id: Schema.String,
+      type: SearchResultTypeSchema,
+      surface: SearchSurfaceSchema,
       postId: Schema.optional(Schema.String),
       circleId: Schema.optional(Schema.String),
       memberId: Schema.optional(Schema.String),
-      type: Schema.String,
+      decisionId: Schema.optional(Schema.String),
+      fileUploadId: Schema.optional(Schema.String),
+      agentConversationId: Schema.optional(Schema.String),
+      actionId: Schema.optional(Schema.String),
       createdAt: Schema.Int,
     }),
     Effect.fn("searches.create.client")(function* ({
-      args: { query, id, postId, circleId, memberId: searchMemberId, type: searchType, createdAt },
+      args: {
+        query,
+        id,
+        type,
+        surface,
+        postId,
+        circleId,
+        memberId: searchMemberId,
+        decisionId,
+        fileUploadId,
+        agentConversationId,
+        actionId,
+        createdAt,
+      },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -23,11 +42,16 @@ export const searchesClientMutators = {
       yield* tx.mutate.searchQuery.insert({
         id,
         query,
-        memberId: memberId,
+        memberId,
+        type,
+        surface,
         selectedPostId: postId,
         selectedCircleId: circleId,
         selectedMemberId: searchMemberId,
-        type: searchType,
+        selectedDecisionId: decisionId,
+        selectedFileUploadId: fileUploadId,
+        selectedAgentConversationId: agentConversationId,
+        selectedActionId: actionId,
         createdAt,
         updatedAt: createdAt,
       });

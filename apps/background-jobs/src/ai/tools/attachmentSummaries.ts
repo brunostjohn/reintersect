@@ -1,0 +1,79 @@
+import type { JSONContent } from "@tiptap/core";
+import { PrismaService } from "@reintersect/database";
+import { CurrentUser } from "@reintersect/effect/services";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { AssetKind, assetKind } from "#assets/assetDocument";
+import { attachmentRefs } from "#assets/attachmentRefs";
+
+export const AttachmentSummary = Schema.Struct({
+  assetId: Schema.String,
+  fileName: Schema.String,
+  mediaCategory: AssetKind,
+  fileSize: Schema.Number,
+});
+
+export type AttachmentSummary = typeof AttachmentSummary.Type;
+
+export interface AttachmentContent {
+  readonly content: JSONContent;
+  readonly key: string;
+  readonly location: "Comment" | "Post";
+}
+
+export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function* (
+  contents: ReadonlyArray<AttachmentContent>,
+) {
+  const currentUser = yield* CurrentUser;
+  const db = yield* PrismaService;
+
+  const refsByContent = Array.map(
+    contents,
+    (content) => [content, attachmentRefs(content.content)] as const,
+  );
+  const assetIds = pipe(
+    refsByContent,
+    Array.flatMap(([, refs]) => Array.map(refs, ({ id }) => id)),
+    Array.dedupe,
+  );
+  const uploads = yield* Effect.if(Array.isNonEmptyReadonlyArray(assetIds), {
+    onTrue: () =>
+      db.fileUpload.findMany({
+        where: {
+          id: { in: [...assetIds] },
+          status: "Uploaded",
+          member: { organizationId: currentUser.orgId },
+          OR: Array.map(contents, ({ key, location }) => ({
+            uploadLocation: location,
+            locationId: key,
+          })),
+        },
+        select: {
+          id: true,
+          fileName: true,
+          mimeType: true,
+          fileSize: true,
+          uploadLocation: true,
+          locationId: true,
+        },
+      }),
+    onFalse: () => Effect.succeed([]),
+  });
+  const uploadsById = HashMap.fromIterable(
+    Array.map(uploads, (upload) => [upload.id, upload] as const),
+  );
+
+  return Array.map(refsByContent, ([{ key, location }, refs]) =>
+    Array.filterMap(refs, ({ id }) =>
+      pipe(
+        HashMap.get(uploadsById, id),
+        Option.filter((upload) => upload.uploadLocation === location && upload.locationId === key),
+        Option.map((upload) => ({
+          assetId: upload.id,
+          fileName: upload.fileName,
+          mediaCategory: assetKind(upload.mimeType),
+          fileSize: upload.fileSize,
+        })),
+      ),
+    ),
+  );
+});

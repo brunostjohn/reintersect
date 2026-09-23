@@ -135,6 +135,37 @@ describe("coding activity", () => {
     expect(getCodingActivityIcon("ListFiles")).toEqual({ type: "folderOpen" });
     expect(getCodingActivityIcon("SearchFiles")).toEqual({ type: "folderSearch" });
     expect(getCodingActivityIcon("EditFile")).toEqual({ type: "pencil" });
+    expect(getCodingActivityIcon("DownloadAsset")).toEqual({ type: "file" });
+  });
+
+  it("labels an attachment download without exposing the asset id", () => {
+    const downloading = codingPart({
+      type: "tool-DownloadAsset",
+      state: "input-available",
+      toolCallId: "download",
+      input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n" },
+    });
+    const downloaded = codingPart({
+      type: "tool-DownloadAsset",
+      state: "output-available",
+      toolCallId: "download",
+      input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n" },
+      output: {
+        path: "/reintersect/sandbox/attachments/deck.pdf",
+        bytes: 2048,
+        mediaCategory: "pdf",
+      },
+    });
+    const failed = codingPart({
+      type: "tool-DownloadAsset",
+      state: "output-error",
+      toolCallId: "download",
+      errorText: "boom",
+    });
+
+    expect(getCodingActivityLabel(downloading)).toBe("Downloading an attachment…");
+    expect(getCodingActivityLabel(downloaded)).toBe("Downloaded an attachment.");
+    expect(getCodingActivityLabel(failed)).toBe("Couldn't download the attachment. Try again.");
   });
 
   it("renders compact read and search labels from persisted inputs", () => {

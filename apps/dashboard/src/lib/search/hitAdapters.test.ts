@@ -1,0 +1,308 @@
+import type { Hit } from "meilisearch";
+import type { CirclesById } from "./hitAdapters";
+import { describe, expect, it } from "vitest";
+import { hitsToResults } from "./hitAdapters";
+
+const circle = {
+  id: "circle-1",
+  name: "Launch",
+  slug: "launch",
+  emoji: "🚀",
+  description: "Shipping things",
+  orgId: "org-1",
+};
+
+const author = { id: "member-1", name: "Ada Lovelace", avatar: "https://avatar/ada.png" };
+
+const postHit: Hit = {
+  id: "post-1",
+  titleWithoutMarkdown: "Launch plan",
+  betterTitle: "Better launch plan",
+  contentWithoutMarkdown: "We ship the launch on Friday",
+  decisionTitle: "Ship on Friday",
+  author,
+  circle,
+  _matchesPosition: { contentWithoutMarkdown: [{ start: 12, length: 6 }] },
+  _federation: { indexUid: "posts", queriesPosition: 0, weightedRankingScore: 0.8 },
+  _rankingScore: 0.4,
+};
+
+const decisionHit: Hit = {
+  id: "decision-1",
+  postId: "post-1",
+  title: "Ship on Friday",
+  summary: "Agreed to ship on Friday",
+  context: "Release timing",
+  circle,
+  _matchesPosition: { summary: [{ start: 10, length: 4 }] },
+  _rankingScore: 0.7,
+};
+
+const assetHit: Hit = {
+  id: "asset-1",
+  kind: "image",
+  fileName: "launch.png",
+  mimeType: "image/png",
+  caption: "",
+  source: "agent_conversation",
+  conversationId: "conversation-1",
+  _matchesPosition: { fileName: [{ start: 0, length: 6 }] },
+  _rankingScore: 0.5,
+};
+
+const adapt = (hit: Hit, indexUid: string, circles?: CirclesById) =>
+  hitsToResults({
+    hits: [
+      {
+        ...hit,
+        _federation: {
+          indexUid,
+          queriesPosition: 0,
+          weightedRankingScore: hit._federation?.weightedRankingScore ?? hit._rankingScore ?? 0,
+        },
+      },
+    ],
+    circles,
+  })[0] ?? null;
+
+describe("hitsToResults per index", () => {
+  it("adapts a hydrated post with a snippet and the weighted score", () => {
+    expect(adapt(postHit, "posts")).toEqual({
+      key: "post:post-1",
+      kind: "post",
+      id: "post-1",
+      title: "Launch plan",
+      context: "Launch",
+      circleSlug: "launch",
+      circleEmoji: "🚀",
+      circleName: "Launch",
+      authorName: "Ada Lovelace",
+      authorAvatar: "https://avatar/ada.png",
+      decidedAt: undefined,
+      meiliScore: 0.8,
+      snippet: [
+        { text: "We ship the ", highlighted: false },
+        { text: "launch", highlighted: true },
+        { text: " on Friday", highlighted: false },
+      ],
+    });
+  });
+
+  it("drops a post without hydrated relations", () => {
+    expect(adapt({ ...postHit, author: "member-1", circle: "circle-1" }, "posts")).toBeNull();
+  });
+
+  it("adapts a decision keyed by its post", () => {
+    expect(adapt(decisionHit, "decisions")).toEqual({
+      key: "decision:post-1",
+      kind: "decision",
+      id: "post-1",
+      title: "Ship on Friday",
+      context: "Launch",
+      postId: "post-1",
+      decisionId: "decision-1",
+      circleSlug: "launch",
+      circleName: "Launch",
+      meiliScore: 0.7,
+      snippet: [
+        { text: "Agreed to ", highlighted: false },
+        { text: "ship", highlighted: true },
+        { text: " on Friday", highlighted: false },
+      ],
+    });
+  });
+
+  it("drops a decision without a hydrated circle", () => {
+    expect(adapt({ ...decisionHit, circle: "circle-1" }, "decisions")).toBeNull();
+  });
+
+  it("adapts a member", () => {
+    expect(adapt({ ...author, subtitle: "Engineer", _rankingScore: 0.9 }, "members")).toEqual({
+      key: "member:member-1",
+      kind: "member",
+      id: "member-1",
+      title: "Ada Lovelace",
+      context: "Engineer",
+      subtitle: "Engineer",
+      meiliScore: 0.9,
+      snippet: undefined,
+    });
+  });
+
+  it("adapts a circle", () => {
+    expect(adapt({ ...circle, _rankingScore: 0.3 }, "circles")).toEqual({
+      key: "circle:circle-1",
+      kind: "circle",
+      id: "circle-1",
+      title: "Launch",
+      context: "Shipping things",
+      slug: "launch",
+      emoji: "🚀",
+      meiliScore: 0.3,
+      snippet: undefined,
+    });
+  });
+
+  it("adapts an agent chat asset with an empty caption", () => {
+    expect(adapt(assetHit, "assets")).toEqual({
+      key: "file:asset-1",
+      kind: "file",
+      id: "asset-1",
+      title: "launch.png",
+      context: "Agent chat",
+      mimeType: "image/png",
+      assetKind: "image",
+      caption: null,
+      postId: undefined,
+      commentId: undefined,
+      commentParentId: undefined,
+      conversationId: "conversation-1",
+      circleSlug: undefined,
+      circleName: undefined,
+      thumbnailUrl: undefined,
+      meiliScore: 0.5,
+      snippet: undefined,
+    });
+  });
+
+  it("adapts a reply into a row that opens the conversation at the reply", () => {
+    const commentHit: Hit = {
+      id: "reply-1",
+      postId: "post-1",
+      contentWithoutMarkdown: "We should ship the palette behind the flag first.",
+      author: { id: "member-2", name: "Grace Hopper" },
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+      post: { id: "post-1", titleWithoutMarkdown: "Launch plan" },
+      _matchesPosition: { contentWithoutMarkdown: [{ start: 15, length: 7 }] },
+      _rankingScore: 0.7,
+    };
+
+    expect(adapt(commentHit, "comments")).toMatchObject({
+      key: "reply:reply-1",
+      kind: "reply",
+      id: "reply-1",
+      title: "We should ship the palette behind the flag first.",
+      postId: "post-1",
+      postTitle: "Launch plan",
+      circleSlug: "launch",
+      circleEmoji: "🚀",
+      authorName: "Grace Hopper",
+      meiliScore: 0.7,
+    });
+    expect(adapt({ ...commentHit, parentId: "reply-0" }, "comments")).toMatchObject({
+      parentReplyId: "reply-0",
+    });
+  });
+
+  it("links a reply asset to the reply, including a sub-reply hash", () => {
+    const replyHit = {
+      ...assetHit,
+      source: "reply",
+      conversationId: undefined,
+      teamId: "circle-1",
+      postId: {
+        id: "post-1",
+        circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: null },
+      },
+      commentId: "reply-1",
+    };
+
+    expect(adapt(replyHit, "assets")).toMatchObject({
+      commentId: "reply-1",
+      postId: "post-1",
+      circleSlug: "launch",
+    });
+    expect(adapt({ ...replyHit, commentParentId: "reply-0" }, "assets")).toMatchObject({
+      commentId: "reply-1",
+      commentParentId: "reply-0",
+    });
+  });
+
+  it("never repeats the file name as the snippet and falls back to the extracted text", () => {
+    expect(
+      adapt(
+        {
+          ...assetHit,
+          thumbnailUrl: "https://thumbs/asset-1.webp",
+          _matchesPosition: { fileName: [{ start: 0, length: 6 }], extractedText: [] },
+          _formatted: { extractedText: "…the launch checklist for Friday…" },
+        },
+        "assets",
+      ),
+    ).toMatchObject({
+      snippet: [{ text: "…the launch checklist for Friday…", highlighted: false }],
+      thumbnailUrl: "https://thumbs/asset-1.webp",
+    });
+  });
+
+  it("links a post asset through its hydrated circle", () => {
+    expect(
+      adapt(
+        {
+          ...assetHit,
+          caption: "Launch banner",
+          source: "post",
+          conversationId: undefined,
+          postId: { id: "post-1", circle },
+        },
+        "assets",
+      ),
+    ).toMatchObject({
+      caption: "Launch banner",
+      postId: "post-1",
+      circleSlug: "launch",
+      circleName: "Launch",
+      context: "Launch",
+    });
+  });
+
+  it("resolves an unhydrated post circle through the member's circles", () => {
+    const hit = {
+      ...assetHit,
+      source: "reply",
+      conversationId: undefined,
+      postId: { id: "post-1", circle: "circle-1" },
+      teamId: "circle-1",
+    };
+
+    expect(
+      adapt(hit, "assets", new Map([["circle-1", { slug: "launch", name: "Launch" }]])),
+    ).toMatchObject({
+      circleSlug: "launch",
+      context: "Launch",
+    });
+    expect(adapt(hit, "assets")).toMatchObject({
+      postId: "post-1",
+      circleSlug: undefined,
+    });
+  });
+
+  it("drops an asset with an unknown kind", () => {
+    expect(adapt({ ...assetHit, kind: "video" }, "assets")).toBeNull();
+  });
+
+  it("drops hits from unknown indexes", () => {
+    expect(adapt(circle, "comments")).toBeNull();
+  });
+});
+
+describe("hitsToResults", () => {
+  it("routes by federation index and drops unusable hits", () => {
+    const results = hitsToResults({
+      hits: [
+        postHit,
+        {
+          ...circle,
+          _federation: { indexUid: "circles", queriesPosition: 1, weightedRankingScore: 0.2 },
+        },
+        {
+          id: "orphan",
+          _federation: { indexUid: "members", queriesPosition: 2, weightedRankingScore: 0.1 },
+        },
+        { ...circle },
+      ],
+    });
+
+    expect(results.map((result) => result.key)).toEqual(["post:post-1", "circle:circle-1"]);
+  });
+});

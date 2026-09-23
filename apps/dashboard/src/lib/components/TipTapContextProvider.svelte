@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { Snippet } from "svelte";
+  import { createId } from "@paralleldrive/cuid2";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { MentionIdSchema, makeMentionNode } from "@reintersect/tiptap/isomorphic";
   import {
@@ -12,9 +13,9 @@
     type UploadProviderContext,
   } from "@reintersect/tiptap-svelte";
   import { setImageGalleryAnalytics } from "@reintersect/ui/image-gallery";
-  import { queries } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
-  import { Effect, Fiber, Runtime } from "effect";
+  import { Effect, Fiber, Match, Runtime } from "effect";
   import { setContext } from "svelte";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -24,8 +25,9 @@
   import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
   import { getDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
   import { parseMentionLink, resolveCachedOrComplete } from "$lib/mentions/mentionLinks";
-  import { createMentionSearch } from "$lib/mentions/searchMentions";
+  import { createMentionInstant, createMentionSearch } from "$lib/mentions/searchMentions";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
+  import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -115,6 +117,18 @@
   const z = useZero();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
   const peopleQuery = useZeroQuery(() => queries.people.myPeople());
+  const mentionSearches = useZeroQuery(() =>
+    queries.searchHistory({ limit: FRECENCY_RECENT_LIMIT, surface: "mentions" }),
+  );
+  const mentionFrecency = createFrecencyAdapter(() => mentionSearches.current ?? []);
+
+  const mentionSearchOptions = {
+    auth: authContext,
+    people: () => peopleQuery.current ?? [],
+    circles: () => circlesQuery.current ?? [],
+    frecency: mentionFrecency,
+    imageResolver: wrapApollo,
+  };
 
   const resolveLink: MentionLinkResolver = (url) => {
     const target = parseMentionLink(url, [DASHBOARD_URL, "https://app.reintersect.com"]);
@@ -197,8 +211,25 @@
       };
     },
     resolveLink,
-    search: createMentionSearch(authContext),
+    search: createMentionSearch(mentionSearchOptions),
+    instant: createMentionInstant(mentionSearchOptions),
     imageResolver: wrapApollo,
+    onSelect: (item, query) => {
+      z.tryMutate(
+        mutators.searches.create({
+          id: createId(),
+          query,
+          surface: "mentions",
+          createdAt: Date.now(),
+          ...Match.value(item.type).pipe(
+            Match.when("person", () => ({ type: "member" as const, memberId: item.id })),
+            Match.when("circle", () => ({ type: "circle" as const, circleId: item.id })),
+            Match.when("post", () => ({ type: "post" as const, postId: item.id })),
+            Match.exhaustive,
+          ),
+        }),
+      );
+    },
   });
 </script>
 

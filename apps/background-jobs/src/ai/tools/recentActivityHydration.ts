@@ -125,7 +125,7 @@ const loadPostSummaries = Effect.fn("ai.GetRecentActivity.loadPosts")(function* 
   return yield* Effect.forEach(posts, (post) =>
     Effect.all([
       convertToPlainText("title", post.title as JSONContent),
-      convertToPlainText("posts", post.content as JSONContent),
+      convertToPlainText("posts", post.content as JSONContent, { assetMarkers: true }),
     ]).pipe(
       Effect.map(([title, text]): [string, PostSummary] => [
         post.id,
@@ -169,7 +169,7 @@ const loadReplySummaries = Effect.fn("ai.GetRecentActivity.loadReplies")(functio
   return yield* Effect.forEach(replies, (reply) =>
     Effect.all([
       convertToPlainText("title", reply.post.title as JSONContent),
-      convertToPlainText("comments", reply.content as JSONContent),
+      convertToPlainText("comments", reply.content as JSONContent, { assetMarkers: true }),
     ]).pipe(
       Effect.map(([title, text]): [string, ReplySummary] => {
         const teamSlug = reply.post.team.slug;
@@ -225,7 +225,7 @@ const loadMessageSummaries = Effect.fn("ai.GetRecentActivity.loadMessages")(func
   );
 
   return yield* Effect.forEach(messages, (message) =>
-    convertToPlainText("messages", message.content as JSONContent).pipe(
+    convertToPlainText("messages", message.content as JSONContent, { assetMarkers: true }).pipe(
       Effect.map((text): [string, MessageSummary] => {
         const sentByMe = message.fromMemberId === currentUser.memberId;
         const counterpart = sentByMe ? message.toMember : message.fromMember;

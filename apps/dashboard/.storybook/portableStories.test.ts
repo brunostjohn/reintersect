@@ -10,9 +10,9 @@ import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stori
 import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalKeyBar.stories.svelte";
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
+import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
+import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
-import * as memberResult from "$lib/components/search/MemberResult.stories.svelte";
-import * as postIdResult from "$lib/components/search/PostIdResult.stories.svelte";
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
 import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
@@ -63,8 +63,8 @@ const modules = {
   terminalTab,
   sharedAccessDialog,
   reactionChip,
-  memberResult,
-  postIdResult,
+  commandPalette,
+  paletteRow,
   circleActions,
   inviteTrigger,
   teamSidebar,

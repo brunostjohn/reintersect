@@ -11,6 +11,7 @@ import {
   upsertMessageAttachments,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { scheduleAssetSync } from "#meilisearchSync";
 import { finalizedAttachmentKey, unfinishedAttachmentKey } from "#services/agentAttachmentTypes";
 
 export interface FinalizedAttachmentsOptions {
@@ -179,5 +180,6 @@ export const commitMessageAttachments = Effect.fn("ai.commitMessageAttachments")
         "agent_message_sent_with_attachments",
         messageAttachmentAnalytics({ files, conversationId, userMessageId }),
       ),
+    ...Array.map(attachmentIds, scheduleAssetSync),
   );
 });

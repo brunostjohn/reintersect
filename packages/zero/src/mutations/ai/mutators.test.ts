@@ -1189,6 +1189,38 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
+    "lets a read-write grantee set the model on a shared conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            memberId: FABIA_MEMBER_ID,
+            conversationId: id,
+            permission: "readWrite",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+
+        yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id, modelProvider: "AnthropicClaudeCode", modelId: "claude-opus-4" },
+          ctx: fabiaContext,
+        });
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.modelId).toBe("claude-opus-4");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "sets the model and the reasoning effort on an owned conversation",
     Effect.fn(
       function* () {

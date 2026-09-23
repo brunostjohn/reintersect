@@ -59,6 +59,7 @@ model MemberAgentConversation {
   agentMemoryProvenance   AgentMemoryProvenance[]
   tasks                   MemberAgentConversationTask[]
   panelTabs               MemberAgentConversationPanelTab[]
+  searches                SearchQuery[]                             @relation("searchesAgentConversation")
 
   @@index([memberId])
   @@index([parentId])

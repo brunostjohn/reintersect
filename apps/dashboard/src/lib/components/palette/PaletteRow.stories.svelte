@@ -1,0 +1,141 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { fn } from "storybook/test";
+  import PaletteResultRow from "./PaletteResultRow.svelte";
+  import PaletteRowStoryFrame from "./PaletteRowStoryFrame.svelte";
+  import {
+    STORY_ACTION,
+    STORY_AGENT_CHAT,
+    STORY_ASK,
+    STORY_CIRCLE,
+    STORY_CIRCLE_SETTINGS_ACTION,
+    STORY_DECIDED_POST,
+    STORY_DECISION,
+    STORY_EMPTY_ASK,
+    STORY_EXCERPT_FILE,
+    STORY_IMAGE_FILE,
+    STORY_MEMBER,
+    STORY_PAGE_ACTION,
+    STORY_PDF_FILE,
+    STORY_POST,
+    STORY_REPLY,
+    STORY_SETTINGS_ACTION,
+    STORY_THUMBNAIL_FILE,
+  } from "./storyFixtures";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Palette/Row",
+    component: PaletteResultRow,
+    parameters: { layout: "fullscreen" },
+  });
+
+  const onSelect = fn();
+</script>
+
+<Story asChild name="Conversation">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_POST} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Reply">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_REPLY} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Decided conversation">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_DECIDED_POST} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Person">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_MEMBER} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Circle">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CIRCLE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Decision">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_DECISION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Image file with a broken thumbnail">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_IMAGE_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Image file with a thumbnail">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_THUMBNAIL_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Document file">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_PDF_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Document file with an extracted excerpt">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_EXCERPT_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Agent chat">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_AGENT_CHAT} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Create action">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_ACTION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Page action">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_PAGE_ACTION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Settings action">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_SETTINGS_ACTION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Circle settings action">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CIRCLE_SETTINGS_ACTION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Ask the agent">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_ASK} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="New agent chat">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_EMPTY_ASK} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Ask without a model">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_ASK} {onSelect} askDisabled />
+  </PaletteRowStoryFrame>
+</Story>

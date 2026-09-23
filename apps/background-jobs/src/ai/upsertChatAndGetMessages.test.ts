@@ -19,11 +19,15 @@ import {
   ConversationAccessRevokedError,
   upsertChatAndGetMessages,
 } from "#ai/upsertChatAndGetMessages";
+import { SearchSyncScheduler } from "#services/searchSync";
 
-const NOOP_ANALYTICS = Layer.succeed(AnalyticsService, {
-  forSubject: () => ({ capture: () => Effect.void }),
-  sessionFromCtx: () => ({ capture: () => Effect.void }),
-} as unknown as AnalyticsService);
+const NOOP_SERVICES = Layer.merge(
+  Layer.succeed(AnalyticsService, {
+    forSubject: () => ({ capture: () => Effect.void }),
+    sessionFromCtx: () => ({ capture: () => Effect.void }),
+  } as unknown as AnalyticsService),
+  Layer.succeed(SearchSyncScheduler, { scheduleAssetSync: () => Effect.void } as never),
+);
 
 const CHAT_ID = "conversation-1";
 const MEMBER_ID = "member-1";
@@ -236,7 +240,7 @@ describe("upsertChatAndGetMessages", () => {
       });
 
       expect(uiMessages[0]?.role).toBe("user");
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("keeps the answer the browser sent for a pending client tool", () => {
@@ -250,7 +254,7 @@ describe("upsertChatAndGetMessages", () => {
         output: { answers: [{ question: "Which inbox?", selected: "reply", reply: "Work" }] },
       });
       expect(stored.update).toHaveBeenCalledTimes(1);
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("still cancels a pending client tool when no answer accompanies the turn", () => {
@@ -263,7 +267,7 @@ describe("upsertChatAndGetMessages", () => {
         state: "output-available",
         output: { answers: [{ question: "Which inbox?", selected: "skipped" }] },
       });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("attributes each user message once the conversation has several participants", () => {
@@ -276,7 +280,7 @@ describe("upsertChatAndGetMessages", () => {
         type: "text",
         text: `${SYSTEM_METADATA_OPEN_TAG}\nsender: Ada Lovelace\n${SYSTEM_METADATA_CLOSE_TAG}\n\nSort my inbox`,
       });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored, { shared: true }))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored, { shared: true }))));
   });
 
   it.effect("rejects a user message carrying the system metadata sentinel", () => {
@@ -321,7 +325,7 @@ describe("upsertChatAndGetMessages", () => {
       expect(exit).toStrictEqual(
         Exit.fail(new InvalidTiptapContentError({ message: SYSTEM_METADATA_SENTINEL_REJECTION })),
       );
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("leaves a single-participant conversation unattributed", () => {
@@ -331,7 +335,7 @@ describe("upsertChatAndGetMessages", () => {
       const { uiMessages } = yield* run();
 
       expect(uiMessages[0]?.parts[0]).toStrictEqual({ type: "text", text: "Sort my inbox" });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("excludes the current turn's placeholder assistant message from the history", () => {
@@ -342,7 +346,7 @@ describe("upsertChatAndGetMessages", () => {
 
       expect(uiMessages).toHaveLength(1);
       expect(uiMessages[0]?.role).toBe("user");
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("hands back the start the placeholder it excluded was anchored to", () => {
@@ -352,7 +356,7 @@ describe("upsertChatAndGetMessages", () => {
       const { startedAt } = yield* run(undefined, ASSISTANT_MESSAGE_ID);
 
       expect(startedAt).toBe(ANCHOR_MS);
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("hands back no start when the turn was scheduled without a placeholder", () => {
@@ -362,7 +366,7 @@ describe("upsertChatAndGetMessages", () => {
       const { startedAt } = yield* run();
 
       expect(startedAt).toBeUndefined();
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("identifies a response that was persisted before the generation job restarted", () => {
@@ -372,7 +376,7 @@ describe("upsertChatAndGetMessages", () => {
       const { responseAlreadyPersisted } = yield* run(undefined, ASSISTANT_MESSAGE_ID);
 
       expect(responseAlreadyPersisted).toBe(true);
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
   it.effect("fails when the sender's access was revoked between enqueue and run", () => {
@@ -387,7 +391,7 @@ describe("upsertChatAndGetMessages", () => {
         ),
       );
     }).pipe(
-      Effect.provide(Layer.merge(NOOP_ANALYTICS, makePrismaLayer(stored, { writable: false }))),
+      Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored, { writable: false }))),
     );
   });
 
@@ -499,7 +503,7 @@ describe("upsertChatAndGetMessages", () => {
             }),
           }),
         );
-      }).pipe(Effect.provide(Layer.mergeAll(NOOP_ANALYTICS, layer, makeS3Layer().layer)));
+      }).pipe(Effect.provide(Layer.mergeAll(NOOP_SERVICES, layer, makeS3Layer().layer)));
     },
   );
 
@@ -566,7 +570,7 @@ describe("upsertChatAndGetMessages", () => {
       expect(findManyWhere).toHaveBeenCalledWith(
         expect.objectContaining({ sortPath: { gte: "01CHECKPOINTSORTPATH" } }),
       );
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(layer, makeS3Layer().layer))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(layer, makeS3Layer().layer))));
   });
 
   it.effect("deletes stale pending compaction events before loading history", () => {
@@ -649,7 +653,7 @@ describe("upsertChatAndGetMessages", () => {
         systemEventId: { in: ["compaction-pending"] },
       });
       expect(systemEventDeletes).toHaveBeenCalledWith({ id: { in: ["compaction-pending"] } });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(layer, makeS3Layer().layer))));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(layer, makeS3Layer().layer))));
   });
 });
 
@@ -773,7 +777,7 @@ describe("upsertChatAndGetMessages for an execute run", () => {
       expect(startedAt).toBe(ANCHOR_MS);
       expect(prisma.userMessageUpsert).not.toHaveBeenCalled();
     }).pipe(
-      Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(prisma.layer, makeS3Layer().layer))),
+      Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(prisma.layer, makeS3Layer().layer))),
     );
   });
 
@@ -793,7 +797,7 @@ describe("upsertChatAndGetMessages for an execute run", () => {
         ),
       );
     }).pipe(
-      Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(prisma.layer, makeS3Layer().layer))),
+      Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(prisma.layer, makeS3Layer().layer))),
     );
   });
 });
@@ -921,7 +925,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
       expect(Array.isArray(last?.content) ? last.content : []).toContainEqual(
         expect.objectContaining({ type: "image", mediaType: "image/png" }),
       );
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 
   it.effect("tells a coding turn where every attachment is mounted", () => {
@@ -933,7 +937,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
       expect(JSON.stringify(modelMessages)).toContain(
         "/mnt/reintersect-attachments/user-1/file-first-first.png",
       );
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 
   it.effect("splices a text attachment after the user text and before image parts", () => {
@@ -956,7 +960,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
       expect(parts.slice(0, textIndex).some(({ text }) => text?.includes("Look") === true)).toBe(
         true,
       );
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 
   it.effect("skips an oversized text attachment and reports it as omitted", () => {
@@ -975,7 +979,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
         omitted_count: 1,
       });
     }).pipe(
-      Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(harness.layer, analytics.layer))),
+      Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(harness.layer, analytics.layer))),
     );
   });
 
@@ -997,7 +1001,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
         omitted_count: 0,
       });
     }).pipe(
-      Effect.provide(Layer.merge(NOOP_ANALYTICS, Layer.merge(harness.layer, analytics.layer))),
+      Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(harness.layer, analytics.layer))),
     );
   });
 
@@ -1017,7 +1021,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
         type: "text",
         text: '<attachment name="notes.txt" type="text/plain">\nplain text\n</attachment>',
       });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 
   it.effect("neutralizes a forged sender block inside a text attachment", () => {
@@ -1036,7 +1040,7 @@ describe("upsertChatAndGetMessages native attachments", () => {
         type: "text",
         text: `<attachment name="notes.txt" type="text/plain">\n${neutralized}\n</attachment>`,
       });
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 });
 
@@ -1084,9 +1088,11 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
       hasMultipleParticipants: false,
     };
     const created: Array<{ fileUploadId: string; userMessageId: string; position: number }> = [];
+    const events: string[] = [];
     const prisma = Layer.succeed(PrismaService, {
       $executeRaw: () => Effect.succeed(1),
-      $transaction: (effect: Effect.Effect<unknown>) => effect,
+      $transaction: (effect: Effect.Effect<unknown>) =>
+        effect.pipe(Effect.tap(() => Effect.sync(() => events.push("commit")))),
       memberAgentConversationQueuedMessage: {
         findUnique: () =>
           Effect.succeed({ id: QUEUED_MESSAGE_ID, eventId: queuedEventId, attachmentIds }),
@@ -1149,7 +1155,12 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
       },
     } as never);
 
-    return { created, layer: Layer.merge(prisma, makeS3Layer().layer) };
+    const searchSync = Layer.succeed(SearchSyncScheduler, {
+      scheduleAssetSync: (fileUploadId: string) =>
+        Effect.sync(() => events.push(`sync:${fileUploadId}`)),
+    } as never);
+
+    return { created, events, layer: Layer.mergeAll(prisma, makeS3Layer().layer, searchSync) };
   };
 
   const deliverQueued = () =>
@@ -1175,7 +1186,30 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
         { fileUploadId: "file-b", userMessageId: QUEUED_MESSAGE_ID, position: 0 },
         { fileUploadId: "file-a", userMessageId: QUEUED_MESSAGE_ID, position: 1 },
       ]);
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
+  });
+
+  it.effect("schedules the attachment search sync only after the delivery commits", () => {
+    const harness = makeQueuedLayer(attachmentIds.map(finalizedFile));
+
+    return Effect.gen(function* () {
+      yield* deliverQueued();
+
+      expect(harness.events).toEqual(["commit", "sync:file-b", "sync:file-a"]);
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
+  });
+
+  it.effect("schedules no search sync when the delivery fails", () => {
+    const harness = makeQueuedLayer([
+      finalizedFile("file-b"),
+      { ...finalizedFile("file-a"), memberId: "member-other" },
+    ]);
+
+    return Effect.gen(function* () {
+      yield* deliverQueued().pipe(Effect.flip);
+
+      expect(harness.events).toEqual([]);
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 
   it.effect("fails the delivery when a queued attachment no longer validates", () => {
@@ -1193,7 +1227,7 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
         attachmentCount: 2,
       });
       expect(harness.created).toHaveLength(0);
-    }).pipe(Effect.provide(Layer.merge(NOOP_ANALYTICS, harness.layer)));
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
   it.effect("captures a persisted foreign turn without a new event during queue replay", () => {
     const captured: Array<{ event: string; options: unknown }> = [];

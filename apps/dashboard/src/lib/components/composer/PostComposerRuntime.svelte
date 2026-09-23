@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { KeyboardInset } from "@reintersect/ui";
   import type { queries } from "@reintersect/zero";
-  import type { ResolvedComposerSource } from "./types";
+  import type { ComposerCloseReason, ResolvedComposerSource } from "./types";
   import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
   import { AlertDialog, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -20,7 +20,7 @@
     source: ResolvedComposerSource;
     keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
-    finalizeClose: () => void;
+    finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
   const { source, keyboardInset, circles, finalizeClose }: Props = $props();
@@ -72,7 +72,7 @@
     selectedCircle: () => selectedCircle,
     similarSearchOutcome: () => similarConversations.outcome,
     focusCircleSelector: () => frameRef?.focusCircleSelector(),
-    finalizeClose: () => finalizeClose(),
+    finalizeClose: (reason) => finalizeClose(reason),
   });
 
   const titleHasContent = titleEditor.derived((editor) => !getDocStatus(editor.state.doc).isEmpty);

@@ -2,8 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { accessibleAssetLayer } from "#testFixtures/accessibleAsset";
 import { CodingConversationContext } from "./context";
-import { ListFilesLive, ReadFileLive } from "./fileHandlers";
+import { DownloadAssetLive, ListFilesLive, ReadFileLive } from "./fileHandlers";
 
 const callerLayer = Layer.mergeAll(
   Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
@@ -133,4 +134,131 @@ describe("ReadFileLive", () => {
       expect(result.hash).toBe("hash-1");
     }),
   );
+});
+
+interface DownloadFixtureOptions {
+  readonly memberId?: string;
+  readonly fileSize?: number;
+  readonly mimeType?: string;
+  readonly sharedWithCaller?: boolean;
+}
+
+const downloadFixture = ({
+  memberId = "member-1",
+  fileSize = 3,
+  mimeType = "application/pdf",
+  sharedWithCaller = false,
+}: DownloadFixtureOptions) => {
+  const commands: Array<string> = [];
+  const written: Array<{ readonly path: string; readonly content: Uint8Array }> = [];
+  const assets = accessibleAssetLayer({
+    files: [{ id: "asset-1", fileName: "Q3 report (final).pdf", mimeType, fileSize, memberId }],
+    sharedWithCaller,
+  });
+  const layer = Layer.mergeAll(
+    callerLayer,
+    assets.layer,
+    Layer.succeed(CodingWorkspace, {
+      filePath: ({ path }: { readonly path: string }) =>
+        Effect.succeed({
+          absolute: path,
+          display: path,
+          sandbox: {
+            executeCommand: ({ command }: { readonly command: string }) =>
+              Effect.sync(() => {
+                commands.push(command);
+
+                return { exitCode: 0, stdout: "", stderr: "" };
+              }),
+            writeFiles: (
+              files: ReadonlyArray<{ readonly path: string; readonly content: Uint8Array }>,
+            ) =>
+              Effect.sync(() => {
+                written.push(...files);
+              }),
+          },
+        }),
+    } as unknown as CodingWorkspace),
+  );
+
+  return { layer, commands, written };
+};
+
+describe("DownloadAssetLive", () => {
+  it.scoped("writes the asset bytes under the default assets directory", () => {
+    const test = downloadFixture({});
+
+    return Effect.gen(function* () {
+      const result = yield* DownloadAssetLive({ assetId: "asset-1" });
+
+      expect(result).toStrictEqual({
+        path: "/reintersect/sandbox/assets/asset-1-Q3_report_final_.pdf",
+        bytes: 3,
+        mediaCategory: "pdf",
+      });
+      expect(test.commands).toEqual(["mkdir -p -- '/reintersect/sandbox/assets'"]);
+      expect(test.written).toEqual([
+        {
+          path: "/reintersect/sandbox/assets/asset-1-Q3_report_final_.pdf",
+          content: new Uint8Array([1, 2, 3]),
+        },
+      ]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("writes to an explicit path", () => {
+    const test = downloadFixture({});
+
+    return Effect.gen(function* () {
+      const result = yield* DownloadAssetLive({
+        assetId: "asset-1",
+        path: "/reintersect/sandbox/work/report.pdf",
+      });
+
+      expect(result.path).toBe("/reintersect/sandbox/work/report.pdf");
+      expect(test.commands).toEqual(["mkdir -p -- '/reintersect/sandbox/work'"]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("downloads a chat attachment from a conversation shared with the caller", () => {
+    const test = downloadFixture({ memberId: "member-2", sharedWithCaller: true });
+
+    return Effect.gen(function* () {
+      const result = yield* DownloadAssetLive({ assetId: "asset-1" });
+
+      expect(result.bytes).toBe(3);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("reports another member's attachment as ASSET_NOT_FOUND to a stranger", () => {
+    const test = downloadFixture({ memberId: "member-2" });
+
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(DownloadAssetLive({ assetId: "asset-1" }));
+
+      expect(error).toMatchObject({ _tag: "CodingActionableError", code: "ASSET_NOT_FOUND" });
+      expect(test.written).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("rejects assets above the published file cap", () => {
+    const test = downloadFixture({ fileSize: 251 * 1024 * 1024 });
+
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(DownloadAssetLive({ assetId: "asset-1" }));
+
+      expect(error).toMatchObject({ code: "OUTPUT_LIMIT_EXCEEDED" });
+      expect(test.written).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("reports the shared asset kind for text-like MIME types", () => {
+    const test = downloadFixture({ mimeType: "application/json" });
+
+    return Effect.gen(function* () {
+      const result = yield* DownloadAssetLive({ assetId: "asset-1" });
+
+      expect(result.mediaCategory).toBe("text");
+    }).pipe(Effect.provide(test.layer));
+  });
 });

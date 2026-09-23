@@ -297,6 +297,7 @@ test.describe("mentions", () => {
       commentComposer.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toBeVisible();
     await expect(commentComposer.getByRole("textbox")).toContainText(trailingText.trim());
+    await awaitServerMutations(adminPage);
   });
 
   test("keeps editable mention selection and deletion atomic", async ({
@@ -473,6 +474,7 @@ test.describe("mentions", () => {
       commentComposer.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toHaveCount(1);
     await expect(commentTextbox).toContainText(middleText.trim().slice(0, 6));
+    await awaitServerMutations(adminPage);
   });
 
   test("persists comment and direct-message mentions", async ({

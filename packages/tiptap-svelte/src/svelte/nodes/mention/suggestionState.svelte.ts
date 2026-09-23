@@ -3,7 +3,7 @@ import type {
   MentionNodeAttrs,
   MentionSuggestionItem,
 } from "@reintersect/tiptap/isomorphic";
-import type { MentionDefaultItems, MentionSearchFn } from "./searchContext";
+import type { MentionDefaultItems, MentionInstantFn, MentionSearchFn } from "./searchContext";
 import { untrack } from "svelte";
 
 const SEARCH_DEBOUNCE_MS = 100;
@@ -43,6 +43,8 @@ export class MentionSuggestionState {
   activeIndex = $state(0);
   typeFilter = $state<Mentionable | null>(null);
   listElement = $state<HTMLElement | null>(null);
+  #lastSource: "defaults" | "search" = "defaults";
+  #lastTypeFilter: Mentionable | null = null;
 
   selectedValue = $derived(
     this.items[this.activeIndex]
@@ -74,7 +76,7 @@ export class MentionSuggestionState {
     }
   }
 
-  resetResults(items: MentionSuggestionItem[]) {
+  #showItems(items: MentionSuggestionItem[]) {
     const active = untrack(() => this.items[this.activeIndex]);
     const preserved = active
       ? items.findIndex((item) => item.type === active.type && item.id === active.id)
@@ -82,6 +84,10 @@ export class MentionSuggestionState {
 
     this.items = items;
     this.activeIndex = preserved < 0 ? 0 : preserved;
+  }
+
+  resetResults(items: MentionSuggestionItem[]) {
+    this.#showItems(items);
     this.loading = false;
   }
 
@@ -94,9 +100,14 @@ export class MentionSuggestionState {
     query: string,
     search: MentionSearchFn | undefined,
     getDefaultItems?: () => MentionDefaultItems,
+    instant?: MentionInstantFn,
   ) {
     const normalizedQuery = query.trim();
-    const types = this.typeFilter ? [this.typeFilter] : undefined;
+    const { typeFilter } = this;
+    const typeChanged = typeFilter !== this.#lastTypeFilter;
+    const types = typeFilter ? [typeFilter] : undefined;
+
+    this.#lastTypeFilter = typeFilter;
     if (!search) {
       this.clear();
       return;
@@ -110,6 +121,7 @@ export class MentionSuggestionState {
       }
 
       const defaults = getDefaultItems();
+      this.#lastSource = "defaults";
       if (defaults.loading) {
         this.items = [];
         this.loading = true;
@@ -120,9 +132,22 @@ export class MentionSuggestionState {
       return;
     }
 
-    this.items = [];
+    if (this.#lastSource === "defaults" || typeChanged) this.items = [];
+    this.#lastSource = "search";
     this.loading = true;
     this.failed = false;
+
+    const instantItems = instant?.(normalizedQuery, { types }) ?? [];
+
+    if (instantItems.length > 0) {
+      const instantKeys = new Set(instantItems.map((item) => `${item.type}:${item.id}`));
+      const kept = untrack(() => this.items).filter(
+        (item) => !instantKeys.has(`${item.type}:${item.id}`),
+      );
+
+      this.#showItems([...instantItems, ...kept]);
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => {
       search(normalizedQuery, { types, signal: controller.signal })

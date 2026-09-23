@@ -336,6 +336,27 @@ carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by
 and an active app preview reaches the person only through a `Preview` tag
 carrying the tool's URL verbatim.
 
+Files already in the workspace reach the model through asset markers. `GetConversation` and the
+recent-activity tools render post, reply, and message bodies with
+`convertToPlainText(..., { assetMarkers: true })`, so an image reads as `[image "name" asset:ID]`
+and any other file as `[file "name" (type, size) asset:ID]`. `GetConversation` also returns an
+`attachments` list (`assetId`, `fileName`, `mediaCategory`, `fileSize`) on the conversation and on
+each reply, limited to `Uploaded` files in the caller's workspace. `SearchReintersect`'s `file` kind
+returns the same ids. `ViewAsset { assetId }` opens one: it checks `hasAccessToFile`, answers a miss
+or a forbidden file with the same `AssetNotFoundError`, and returns the file's name, `mediaCategory`,
+size, permalink `url`, and a `delivery` field. `native` means the image or PDF follows as a native
+file part, which `viewAssetModelOutput` attaches only when the turn's model lists that input
+modality and the file is at most 20 MB. `text` carries a text file inline, or a PDF's extracted text
+when the model cannot read PDFs. `unsupported` carries a `note` that points at `DownloadAsset`, the
+coding tool that copies the file into the sandbox. `ViewAsset` is on `AgentOnlyReintersectToolkit`,
+so it never reaches MCP.
+
+`ATTACHMENTS_SECTION` in `prompts/sections.ts` explains the markers and names both tools, and it
+tells the model never to describe an attachment it has not opened. Its paragraph ends in
+`ATTACHMENT_MARKER_SENTENCE`, and `compileAgentPrompt` in `preparePrompts.ts` logs a warning while the
+compiled PostHog prompt lacks that sentence. Republish `reintersect-agent` and
+`reintersect-agent-execute` with the section to clear it.
+
 `## Attribution` is the one section built from a runtime value rather than a constant. It embeds
 `agentSessionUrl`, so the agent can sign what it creates with a link back to the run that wrote it:
 `preparePromptsAndUserData` now takes the `chatId` and derives that URL through
@@ -966,7 +987,7 @@ unconditionally and its `mdx` plugin strips unclosed tags, so a chip appears ato
 closes rather than flashing raw text while streaming.
 
 Reaching for a mention requires the model to know an id. `SearchReintersect` discovers people,
-circles, conversations, replies, and decisions by natural-language query while enforcing the
+circles, conversations, replies, decisions, and files by natural-language query while enforcing the
 current member's active circle access. `GetCircles` also returns Circle ids, and `GetConversations`
 browses recent conversations across all accessible Circles or an optional subset.
 `GetConversation` reads one exact Conversation, its current formal Decision when present, and by

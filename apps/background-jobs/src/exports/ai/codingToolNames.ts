@@ -4,6 +4,7 @@ export const CODING_TOOL_NAMES = [
   "GetWorkStatus",
   "ListFiles",
   "ReadFile",
+  "DownloadAsset",
   "SearchFiles",
   "GitStatus",
   "GitDiff",

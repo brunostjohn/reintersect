@@ -76,6 +76,7 @@ const S3ServiceTestLayer = Layer.effect(
       deleteAgentAttachment: () => Effect.void,
       getAgentAttachment: (key) => Effect.succeed(`https://downloads.example.test/${key}`),
       readAgentAttachment: () => Effect.succeed(new Uint8Array()),
+      readFile: () => Effect.succeed(new Uint8Array()),
       deleteFile: Effect.fn("s3.deleteFile.test")(function* (
         key: string,
         bucket: "apollo" | "aphrodite" = "aphrodite",

@@ -4,6 +4,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { aiShareClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
+import { scheduleConversationAssetsSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const aiShareServerMutators = {
@@ -44,6 +45,7 @@ export const aiShareServerMutators = {
           conversation_id: conversationId,
           target_member_id: memberId,
         }),
+        scheduleConversationAssetsSync(conversationId),
       );
     }),
   ),
@@ -78,6 +80,7 @@ export const aiShareServerMutators = {
           conversation_id: conversationId,
           target_circle_id: teamId,
         }),
+        scheduleConversationAssetsSync(conversationId),
       );
     }),
   ),
@@ -111,6 +114,7 @@ export const aiShareServerMutators = {
           conversation_id: conversationId,
           target_member_id: memberId,
         }),
+        scheduleConversationAssetsSync(conversationId),
       );
     }),
   ),
@@ -134,6 +138,7 @@ export const aiShareServerMutators = {
           conversation_id: conversationId,
           target_circle_id: teamId,
         }),
+        scheduleConversationAssetsSync(conversationId),
       );
     }),
   ),
@@ -162,6 +167,7 @@ export const aiShareServerMutators = {
         session.capture("agent_conversation_left", {
           conversation_id: conversationId,
         }),
+        scheduleConversationAssetsSync(conversationId),
       );
     }),
   ),

@@ -43,6 +43,7 @@ import { Api } from "#api";
 import { BetterAuthError, DbError } from "#errors/index";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
+import { meilisearchTokenKey } from "#meilisearchTokens";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 import { MemberRPC } from "#rpc";
 import { selectUsableSubscription, TokenHashSchema } from "#schema/index";
@@ -683,7 +684,7 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const redis = yield* RedisClientService;
     const now = yield* Clock.currentTimeMillis;
 
-    const tokenCached = yield* redis.get(`reintersect::{meilisearchTokens}::${member.id}`).pipe(
+    const tokenCached = yield* redis.get(meilisearchTokenKey(member.id)).pipe(
       Effect.map(Option.fromNullable),
       Effect.mapError(() => new DbError({ message: "Failed to get meilisearch token" })),
     );
@@ -715,10 +716,16 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const circleIdsFilter = JSON.stringify(circlesIds);
 
     const searchRules = {
+      assets: {
+        filter: `orgId = "${org.id}" AND (teamId IN ${circleIdsFilter} OR ownerMemberId = "${member.id}" OR sharedWithMembers = "${member.id}" OR sharedWithCircles IN ${circleIdsFilter})`,
+      },
       circles: {
         filter: `orgId = "${org.id}" AND id IN ${circleIdsFilter}`,
       },
       comments: {
+        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
+      },
+      decisions: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
       members: {
@@ -763,7 +770,7 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     });
 
     yield* redis
-      .set(`reintersect::{meilisearchTokens}::${member.id}`, token, {
+      .set(meilisearchTokenKey(member.id), token, {
         expire: MEILISEARCH_TOKEN_CACHE_EXPIRATION,
       })
       .pipe(Effect.mapError(() => new DbError({ message: "Failed to set meilisearch token" })));

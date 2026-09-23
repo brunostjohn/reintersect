@@ -2,9 +2,11 @@ import type { UploadLocation } from "@reintersect/database/zero";
 import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
+import { defer } from "@reintersect/effect/utils";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
 import { Array, Effect, HashSet, Match, pipe } from "effect";
+import { scheduleAssetSync } from "#meilisearchSync";
 
 const extractUploadIds = (content: JSONContent) =>
   getMatchingNodes(content, ["file", "image"])
@@ -68,6 +70,10 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
     Array.map((id) => tx.mutate.fileUpload.update({ id, uploadLocation: location, locationId })),
     Effect.all,
   );
+
+  yield* defer(...Array.map(uniqueUploadIds, scheduleAssetSync)).pipe(
+    Effect.when(() => location === "Post" || location === "Comment"),
+  );
 });
 
 const queryUploadedFiles = Effect.fn("utils.queryUploadedFiles")(function* (
@@ -100,6 +106,7 @@ const markFilesForDeletion = Effect.fn("utils.markFilesForDeletion")(function* (
     Effect.all,
   );
   yield* Effect.annotateCurrentSpan({ markedForDeletion: files.length });
+  yield* defer(...Array.map(files, ({ id }) => scheduleAssetSync(id)));
 });
 
 export const associateUploads = Effect.fn("utils.associateUploads")(function* (
@@ -202,6 +209,8 @@ const transferReferencedDraftUploadsToPost = Effect.fn(
     ),
     Effect.all,
   );
+
+  yield* defer(...Array.map(referencedIds, scheduleAssetSync));
 });
 
 export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function* (

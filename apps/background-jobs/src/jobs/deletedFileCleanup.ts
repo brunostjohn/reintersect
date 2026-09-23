@@ -2,6 +2,7 @@ import type { DeleteMarkedFileOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 
@@ -35,6 +36,21 @@ const deleteMarkedFile = Effect.fn("DeletedFileCleanupJob.deleteFile")(function*
     );
 });
 
+export const deleteAssetDerivative = Effect.fn("DeletedFileCleanupJob.deleteAssetDerivative")(
+  function* (fileUploadId: string) {
+    const db = yield* PrismaService;
+    const { deleteFile } = yield* S3Service;
+
+    const derivative = yield* db.fileUploadDerivative.findUnique({
+      where: { fileUploadId },
+      select: { thumbnailKey: true },
+    });
+
+    if (derivative?.thumbnailKey) yield* deleteFile(derivative.thumbnailKey, "aphrodite");
+    yield* db.fileUploadDerivative.deleteMany({ where: { fileUploadId } });
+  },
+);
+
 const reportDeletedFileFailure = Effect.fn("DeletedFileCleanupJob.reportFailure")(function* (
   fileId: string,
   failure: "database" | "object-storage",
@@ -50,6 +66,12 @@ const reportDeletedFileFailure = Effect.fn("DeletedFileCleanupJob.reportFailure"
 const deleteMarkedFileSafely = Effect.fn("DeletedFileCleanupJob.deleteFileSafely")(function* (
   options: DeleteMarkedFileOptions,
 ) {
+  yield* deleteAssetDerivative(options.file.id).pipe(
+    logAndIgnoreFailure({
+      label: "Failed to delete a marked file derivative",
+      context: { fileId: options.file.id, operation: "deleted-file-cleanup" },
+    }),
+  );
   yield* deleteMarkedFile(options).pipe(
     Effect.catchTags({
       GenericError: () => reportDeletedFileFailure(options.file.id, "database"),

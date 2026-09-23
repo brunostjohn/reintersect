@@ -19,7 +19,8 @@ export type ChainPartName =
   | "tool-TodoWrite"
   | "tool-SearchConnectorTools"
   | "tool-ExecuteConnectorTools"
-  | "tool-ConnectorWorkbench";
+  | "tool-ConnectorWorkbench"
+  | "tool-ViewAsset";
 
 export type ChainPart = Extract<AllParts, { type: ChainPartName | `tool-${CodingToolName}` }>;
 

@@ -1,5 +1,6 @@
 import type { FrecencyData, FrecencyOptions, SaveParams, SortParams } from "./types";
-import { isSubQuery, localStorageEnabled } from "./utils";
+import { calculateFrecencyScore, subQueriesFor } from "./score";
+import { localStorageEnabled } from "./utils";
 
 class Frecency {
   // Used to create key that will be used to save frecency data in localStorage.
@@ -233,12 +234,16 @@ class Frecency {
   sort<Result>({ items, limit, searchQuery }: SortParams<Result>): Result[] {
     if (!this._localStorageEnabled) return limit === undefined ? items : items.slice(0, limit);
     const now = Date.now();
-    const subQueries = Object.keys(this._frecency.queries).filter((query) =>
-      isSubQuery(searchQuery, query),
-    );
+    const subQueries = subQueriesFor(this._frecency, searchQuery);
     const scoredResults = items.map((result) => ({
       result,
-      score: this._calculateFrecencyScore(result, searchQuery, subQueries, now),
+      score: calculateFrecencyScore({
+        data: this._frecency,
+        id: this._getId(result),
+        searchQuery,
+        subQueries,
+        now,
+      }),
     }));
 
     // For recent selections, sort by frecency. Otherwise, fall back to
@@ -262,66 +267,10 @@ class Frecency {
     }
     return result[this._idAttribute];
   }
-
-  private _calculateFrecencyScore(
-    result: any,
-    searchQuery: string | undefined,
-    subQueries: string[],
-    now: number,
-  ): number {
-    const resultId = this._getId(result);
-
-    const frecencyForQuery = searchQuery ? this._frecency.queries[searchQuery] : undefined;
-    const exactSelection = frecencyForQuery?.find((selection) => selection.id === resultId);
-    if (exactSelection) {
-      return this._calculateScore(exactSelection.selectedAt, exactSelection.timesSelected, now);
-    }
-
-    for (const subQuery of subQueries) {
-      const selection = this._frecency.queries[subQuery].find(
-        (selection) => selection.id === resultId,
-      );
-      if (selection) {
-        return 0.7 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
-      }
-    }
-
-    const selection = this._frecency.selections[resultId];
-    if (selection) {
-      return 0.5 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
-    }
-
-    return 0;
-  }
-
-  /**
-   * Calculates a frecency score based on the timestamps a resources was selected,
-   * the total number of times selected, and the current time.
-   * @param timestamps - Timestamps of recent selections.
-   * @param timesSelected - Total number of times selected.
-   * @param now - Current time in milliseconds.
-   * @return The calculated frecency score.
-   */
-  private _calculateScore(timestamps: number[], timesSelected: number, now: number): number {
-    if (timestamps.length === 0) return 0;
-
-    const hour = 1000 * 60 * 60;
-    const day = 24 * hour;
-
-    const totalScore = timestamps.reduce((score, timestamp) => {
-      if (timestamp >= now - 3 * hour) return score + 100;
-      if (timestamp >= now - day) return score + 80;
-      if (timestamp >= now - 3 * day) return score + 60;
-      if (timestamp >= now - 7 * day) return score + 30;
-      if (timestamp >= now - 14 * day) return score + 10;
-      return score;
-    }, 0);
-
-    return timesSelected * (totalScore / timestamps.length);
-  }
 }
 
 // biome-ignore lint/style/noDefaultExport: api compatible with og frecency, idk what to tell u
 export default Frecency;
+export * from "./score";
 export * from "./types";
 export * from "./utils";

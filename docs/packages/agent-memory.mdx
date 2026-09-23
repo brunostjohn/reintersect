@@ -307,7 +307,7 @@ Retrieval is five steps:
 3. `buildRetrievalQuery` produces one `multiSearch` query filtered to the organization, the caller's
    allowed `scopeKey` set, `status = "current"`, and an unexpired `validUntil`, over-fetching
    `MEMORY_RETRIEVAL_LIMIT * MEMORY_RETRIEVAL_OVER_FETCH` hits. Hybrid search runs at
-   `semanticRatio: 0.7` against the `memories-openai` embedder with a ranking score threshold of
+   `semanticRatio: 0.7` against the `memories-text` Voyage fragment embedder with a ranking score threshold of
    `0.2`. When entities confirm, `buildEntityRetrievalQuery` adds `memoryEntityFilter` (`entities IN
    [...]`) to that same filter at `MEMORY_ENTITY_QUERY_HIT_LIMIT` (`16`) and both run as two
    concurrent `multiSearch` calls, so wall time is the slower of the two. The entity leg carries its
@@ -418,7 +418,7 @@ Every tunable lives in `search/constants.ts` so the eval corpus can sweep them i
 
 <Warning>
 Local development runs keyword-only. `AgentMemory` computes `keywordOnly = dev && !MEMORY_FORCE_HYBRID`,
-so an ordinary stack never calls the embedder: hybrid search would need `OPENAI_API_KEY` and would
+so an ordinary stack never calls the embedder: hybrid search would need `VOYAGE_API_KEY` and would
 spend embedding credits on every seed row. Retrieval still works, with `matchingStrategy: "frequency"` and
 a `0.1` threshold, but semantic recall is not what production does. Set `MEMORY_FORCE_HYBRID=true` and
 run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` when you need to exercise the

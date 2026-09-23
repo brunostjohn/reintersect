@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { Schema } from "effect";
-import { MEILISEARCH_INDEX_DEFINITIONS } from "./meilisearch";
+import { test } from "vitest";
+import { EMBEDDER_NAME_BY_INDEX, MEILISEARCH_INDEX_DEFINITIONS } from "./meilisearch";
 import { MeilisearchIndexDefinitionsSchema } from "./meilisearchManifest";
 
 const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
@@ -9,7 +9,73 @@ const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 test("the checked-in Meilisearch manifest passes Effect validation", () => {
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ name }) => name),
-    ["members", "circles", "posts", "comments", "decisions", "entities", "memories"],
+    ["members", "circles", "posts", "comments", "decisions", "entities", "memories", "assets"],
+  );
+});
+
+test("text indexes use a Voyage fragment embedder and assets a multimodal one", () => {
+  assert.deepEqual(EMBEDDER_NAME_BY_INDEX, {
+    members: "members-text",
+    circles: "circles-text",
+    posts: "posts-text",
+    comments: "comments-text",
+    decisions: "decisions-text",
+    entities: "entities-text",
+    memories: "memories-text",
+    assets: "assets-multimodal",
+  });
+  assert.deepEqual(
+    MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
+    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
+  );
+
+  for (const { embedder } of MEILISEARCH_INDEX_DEFINITIONS) {
+    assert.ok(Object.hasOwn(embedder.settings.indexingFragments, "text"));
+    assert.ok(Object.hasOwn(embedder.settings.searchFragments, "text"));
+  }
+});
+
+test("the manifest rejects a composite embedder", () => {
+  const invalidDefinitions = structuredClone(MEILISEARCH_INDEX_DEFINITIONS) as Array<unknown>;
+  const [members] = MEILISEARCH_INDEX_DEFINITIONS;
+
+  invalidDefinitions[0] = {
+    ...members,
+    embedder: {
+      ...members.embedder,
+      settings: {
+        indexingEmbedder: members.embedder.settings,
+        searchEmbedder: members.embedder.settings,
+        source: "composite",
+      },
+    },
+  };
+
+  assert.throws(() =>
+    Schema.decodeUnknownSync(
+      MeilisearchIndexDefinitionsSchema,
+      STRICT_PARSE_OPTIONS,
+    )(invalidDefinitions),
+  );
+});
+
+test("the manifest rejects a document template on a fragment embedder", () => {
+  const invalidDefinitions = structuredClone(MEILISEARCH_INDEX_DEFINITIONS) as Array<unknown>;
+  const [members] = MEILISEARCH_INDEX_DEFINITIONS;
+
+  invalidDefinitions[0] = {
+    ...members,
+    embedder: {
+      ...members.embedder,
+      settings: { ...members.embedder.settings, documentTemplate: "{{doc.name}}" },
+    },
+  };
+
+  assert.throws(() =>
+    Schema.decodeUnknownSync(
+      MeilisearchIndexDefinitionsSchema,
+      STRICT_PARSE_OPTIONS,
+    )(invalidDefinitions),
   );
 });
 

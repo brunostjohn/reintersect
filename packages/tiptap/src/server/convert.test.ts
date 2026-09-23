@@ -85,6 +85,52 @@ const decisionContent: JSONContent = {
   ],
 };
 
+const fileNode: JSONContent = {
+  type: "file",
+  attrs: { id: "asset-file-1", title: "Q3 plan.pdf", type: "application/pdf", size: 2_202_010 },
+};
+
+const imageNode: JSONContent = {
+  type: "image",
+  attrs: { id: "asset-image-1", src: "https://cdn.test/a.png", title: null, alt: "Dashboard" },
+};
+
+const inlineAttachmentContent: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See " },
+        fileNode,
+        { type: "text", text: " and " },
+        imageNode,
+      ],
+    },
+  ],
+};
+
+const blockAttachmentContent: JSONContent = {
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Attached below." }] },
+    fileNode,
+    imageNode,
+    { type: "paragraph", content: [{ type: "text", text: "Thanks." }] },
+  ],
+};
+
+const nullAttributeContent: JSONContent = {
+  type: "doc",
+  content: [
+    { type: "file", attrs: { id: null, title: null, type: null, size: null } },
+    { type: "image", attrs: { id: null, src: null, title: null, alt: null } },
+  ],
+};
+
+const FILE_MARKER = '[file "Q3 plan.pdf" (application/pdf, 2.1 MB) asset:asset-file-1]';
+const IMAGE_MARKER = '[image "Dashboard" asset:asset-image-1]';
+
 describe("convertToMarkdown", () => {
   it.effect("renders mentions as plain @-text", () =>
     Effect.gen(function* () {
@@ -126,6 +172,89 @@ describe("convertToPlainText", () => {
       expect(yield* convertToPlainText("decisions", decisionContent)).toBe(
         "We alert on replica lag.\n\nContext\n\nRejected rely on customer reports.",
       );
+    }),
+  );
+});
+
+describe("convertToPlainText asset markers", () => {
+  it.effect("keeps the default output free of markers", () =>
+    Effect.gen(function* () {
+      const expected = "Attached below.\n\nQ3 plan.pdf\n\nThanks.";
+
+      expect(yield* convertToPlainText("posts", blockAttachmentContent)).toBe(expected);
+      expect(
+        yield* convertToPlainText("posts", blockAttachmentContent, { assetMarkers: false }),
+      ).toBe(expected);
+    }),
+  );
+
+  it.effect("marks attachments nested in a paragraph", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText("comments", inlineAttachmentContent, { assetMarkers: true }),
+      ).toBe(`See \n\n${FILE_MARKER} and \n\n${IMAGE_MARKER}`);
+    }),
+  );
+
+  it.effect("marks top-level attachment blocks once each", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText("posts", blockAttachmentContent, { assetMarkers: true }),
+      ).toBe(`Attached below.\n\n${FILE_MARKER}\n\n${IMAGE_MARKER}\n\nThanks.`);
+    }),
+  );
+
+  it.effect("falls back for null attributes and omits a missing asset id", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToPlainText("posts", nullAttributeContent, { assetMarkers: true })).toBe(
+        '[file "File" (unknown)]\n\n[image "image"]',
+      );
+    }),
+  );
+
+  it.effect("replaces double quotes in titles so the marker stays parseable", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [
+          {
+            type: "file",
+            attrs: {
+              id: "file-9",
+              title: 'The "final" plan.pdf',
+              type: "application/pdf",
+              size: 1536,
+            },
+          },
+          { type: "image", attrs: { id: "img-9", title: 'Say "cheese"' } },
+        ],
+      };
+
+      expect(yield* convertToPlainText("posts", content, { assetMarkers: true })).toBe(
+        "[file \"The 'final' plan.pdf\" (application/pdf, 1.5 KB) asset:file-9]\n\n[image \"Say 'cheese'\" asset:img-9]",
+      );
+    }),
+  );
+
+  it.effect("prefers the image title over its alt text", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [{ type: "image", attrs: { id: "img-2", title: "Chart", alt: "Alt" } }],
+      };
+
+      expect(yield* convertToPlainText("posts", content, { assetMarkers: true })).toBe(
+        '[image "Chart" asset:img-2]',
+      );
+    }),
+  );
+
+  it.effect("leaves markdown conversion untouched", () =>
+    Effect.gen(function* () {
+      const markdown = yield* convertToMarkdown("posts", blockAttachmentContent);
+
+      expect(markdown).not.toContain("asset:");
+      expect(markdown).toContain("Attached below.");
     }),
   );
 });

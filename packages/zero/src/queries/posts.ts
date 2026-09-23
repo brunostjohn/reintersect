@@ -11,10 +11,13 @@ import {
   postReactions,
   topCommenters,
 } from "#helpers/index";
+import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
 
 export const MY_ACTION_OWNER_DECISIONS_LIMIT = 20;
 
 const AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT = 2;
+
+const SEARCH_TITLES_DEFAULT_LIMIT = 8;
 
 export const postQueries = {
   recent: defineQuery(
@@ -103,6 +106,17 @@ export const postQueries = {
         .whereExists("team", hasAccess(ctx))
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT),
+  ),
+  searchTitles: defineQuery(
+    Schema.Struct({ search: SearchTermSchema, limit: Schema.optional(SearchLimitSchema) }),
+    ({ args: { search, limit }, ctx }) =>
+      builder.teamMessageBoardPost
+        .whereExists("team", hasAccess(ctx))
+        .where("aiGeneratedTitle", "ILIKE", ilikeContains(search))
+        .related("team")
+        .related("author", (q) => q.related("user").one())
+        .orderBy("createdAt", "desc")
+        .limit(limit ?? SEARCH_TITLES_DEFAULT_LIMIT),
   ),
 };
 

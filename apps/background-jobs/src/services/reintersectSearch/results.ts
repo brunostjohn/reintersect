@@ -1,7 +1,7 @@
 import type { PrismaService } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type {
-  ReintersectSearchCircleContext,
+  ReintersectSearchCircle,
   ReintersectSearchResult,
   ReintersectSearchSubject,
 } from "#services/reintersectSearch/types";
@@ -13,12 +13,17 @@ import {
 } from "@reintersect/effect/schema";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, Option, pipe, Schema, Tuple } from "effect";
+import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
+import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 
 const FormattedHit = Schema.Struct({
+  caption: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
+  extractedText: Schema.optional(Schema.String),
+  ocrText: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
 });
@@ -27,6 +32,7 @@ const IndexedSearchHit = Schema.Struct({
   id: Schema.String,
   authorName: Schema.optional(Schema.String),
   betterTitle: Schema.optional(Schema.String),
+  caption: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
   createdAt: Schema.optional(Schema.Number),
@@ -34,7 +40,6 @@ const IndexedSearchHit = Schema.Struct({
   description: Schema.optional(Schema.NullOr(Schema.String)),
   emoji: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
-  postId: Schema.optional(Schema.String),
   slug: Schema.optional(Schema.String),
   subtitle: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
@@ -54,16 +59,8 @@ export type IndexedSearchHit = Schema.Schema.Type<typeof IndexedSearchHit>;
 
 export const decodeIndexedSearchHits = Schema.decodeUnknown(Schema.Array(IndexedSearchHit));
 
-interface SearchCircle {
-  readonly description: string | null;
-  readonly emoji: string;
-  readonly id: string;
-  readonly name: string;
-  readonly slug: string;
-}
-
-interface HydrateSearchResultsOptions {
-  readonly circles: ReadonlyArray<SearchCircle>;
+export interface HydrateSearchResultsOptions {
+  readonly circles: ReadonlyArray<ReintersectSearchCircle>;
   readonly hits: ReadonlyArray<IndexedSearchHit>;
   readonly subject: ReintersectSearchSubject;
 }
@@ -75,36 +72,15 @@ const idsForIndex = (hits: ReadonlyArray<IndexedSearchHit>, indexUid: string) =>
     Array.map(({ id }) => id),
   );
 
-const byId = <Value extends { readonly id: string }>(values: ReadonlyArray<Value>) =>
-  HashMap.fromIterable(
-    pipe(
-      values,
-      Array.map((value) => Tuple.make(value.id, value)),
-    ),
-  );
+export const makeSearchResultHydrator = (db: PrismaService) => {
+  const hydrateFiles = makeFileResultHydrator(db);
 
-const circleContext = (circle: SearchCircle): ReintersectSearchCircleContext => ({
-  emoji: circle.emoji,
-  id: circle.id,
-  name: circle.name,
-  slug: circle.slug,
-});
-
-const excerpt = (...values: ReadonlyArray<string | null | undefined>) =>
-  pipe(
-    values,
-    Array.findFirst((value): value is string => Boolean(value?.trim())),
-    Option.map((value) => value.trim().slice(0, 600)),
-    Option.getOrElse(() => ""),
-  );
-
-export const makeSearchResultHydrator = (db: PrismaService) =>
-  Effect.fn("ai.reintersectSearch.hydrate")(function* ({
+  return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
     circles,
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
-    const [conversations, decisions, people, replies] = yield* Effect.all([
+    const [conversations, decisions, people, replies, filesById] = yield* Effect.all([
       db.teamMessageBoardPost.findMany({
         where: {
           id: { in: idsForIndex(hits, "posts") },
@@ -169,6 +145,7 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
           repliesToId: true,
         },
       }),
+      hydrateFiles({ circles, hits, subject }),
     ]);
 
     const resolvedReplies = yield* Effect.forEach(replies, (reply) =>
@@ -185,123 +162,135 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
 
     return pipe(
       hits,
-      Array.filterMap((hit): Option.Option<ReintersectSearchResult> => {
-        if (hit._federation.indexUid === "circles")
-          return pipe(
-            HashMap.get(circlesById, hit.id),
-            Option.map((circle) => ({
-              kind: "circle" as const,
-              description: circle.description,
-              emoji: circle.emoji,
-              id: circle.id,
-              name: circle.name,
-              slug: circle.slug,
-              url: getCirclePermalink({ origin: appUrl, teamSlug: circle.slug }),
-            })),
-          );
-
-        if (hit._federation.indexUid === "members")
-          return pipe(
-            HashMap.get(peopleById, hit.id),
-            Option.map((person) => ({
-              kind: "person" as const,
-              id: person.id,
-              name: userDisplayName(person.user),
-              subtitle: person.subtitle,
-              url: getPersonPermalink({ origin: appUrl, personId: person.id }),
-            })),
-          );
-
-        if (hit._federation.indexUid === "posts")
-          return pipe(
-            Option.all({
-              circle: pipe(
-                HashMap.get(conversationsById, hit.id),
-                Option.flatMap((conversation) => HashMap.get(circlesById, conversation.teamId)),
+      Array.filterMap(
+        (hit): Option.Option<ReintersectSearchResult> =>
+          Match.value(hit._federation.indexUid).pipe(
+            Match.when("circles", () =>
+              pipe(
+                HashMap.get(circlesById, hit.id),
+                Option.map((circle) => ({
+                  kind: "circle" as const,
+                  description: circle.description,
+                  emoji: circle.emoji,
+                  id: circle.id,
+                  name: circle.name,
+                  slug: circle.slug,
+                  url: getCirclePermalink({ origin: appUrl, teamSlug: circle.slug }),
+                })),
               ),
-              conversation: HashMap.get(conversationsById, hit.id),
-            }),
-            Option.map(({ circle, conversation }) => ({
-              kind: "conversation" as const,
-              authorName: userDisplayName(conversation.author.user),
-              circle: circleContext(circle),
-              createdAt: conversation.createdAt,
-              excerpt: excerpt(
-                hit._formatted?.summaryWithoutMarkdown,
-                hit._formatted?.contentWithoutMarkdown,
-                hit.summaryWithoutMarkdown,
-                hit.contentWithoutMarkdown,
+            ),
+            Match.when("members", () =>
+              pipe(
+                HashMap.get(peopleById, hit.id),
+                Option.map((person) => ({
+                  kind: "person" as const,
+                  id: person.id,
+                  name: userDisplayName(person.user),
+                  subtitle: person.subtitle,
+                  url: getPersonPermalink({ origin: appUrl, personId: person.id }),
+                })),
               ),
-              id: conversation.id,
-              title: excerpt(hit.betterTitle, hit.titleWithoutMarkdown, "Untitled conversation"),
-              url: getConversationPermalink({
-                origin: appUrl,
-                postId: conversation.id,
-                teamSlug: circle.slug,
-              }),
-            })),
-          );
-
-        if (hit._federation.indexUid === "comments")
-          return pipe(
-            Option.all({
-              circle: pipe(
-                HashMap.get(repliesById, hit.id),
-                Option.flatMap((reply) => HashMap.get(circlesById, reply.post.teamId)),
+            ),
+            Match.when("posts", () =>
+              pipe(
+                Option.all({
+                  circle: pipe(
+                    HashMap.get(conversationsById, hit.id),
+                    Option.flatMap((conversation) => HashMap.get(circlesById, conversation.teamId)),
+                  ),
+                  conversation: HashMap.get(conversationsById, hit.id),
+                }),
+                Option.map(({ circle, conversation }) => ({
+                  kind: "conversation" as const,
+                  authorName: userDisplayName(conversation.author.user),
+                  circle: circleContext(circle),
+                  createdAt: conversation.createdAt,
+                  excerpt: excerpt(
+                    hit._formatted?.summaryWithoutMarkdown,
+                    hit._formatted?.contentWithoutMarkdown,
+                    hit.summaryWithoutMarkdown,
+                    hit.contentWithoutMarkdown,
+                  ),
+                  id: conversation.id,
+                  title: excerpt(
+                    hit.betterTitle,
+                    hit.titleWithoutMarkdown,
+                    "Untitled conversation",
+                  ),
+                  url: getConversationPermalink({
+                    origin: appUrl,
+                    postId: conversation.id,
+                    teamSlug: circle.slug,
+                  }),
+                })),
               ),
-              reply: HashMap.get(repliesById, hit.id),
-            }),
-            Option.map(({ circle, reply }) => ({
-              kind: "reply" as const,
-              authorName: userDisplayName(reply.author.user),
-              circle: circleContext(circle),
-              conversationId: reply.post.id,
-              conversationTitle: reply.conversationTitle,
-              createdAt: reply.createdAt,
-              excerpt: excerpt(hit._formatted?.contentWithoutMarkdown, hit.contentWithoutMarkdown),
-              id: reply.id,
-              url: getReplyPermalink({
-                origin: appUrl,
-                parentReplyId: reply.repliesToId,
-                postId: reply.post.id,
-                replyId: reply.id,
-                teamSlug: circle.slug,
-              }),
-            })),
-          );
-
-        if (hit._federation.indexUid === "decisions")
-          return pipe(
-            Option.all({
-              circle: pipe(
-                HashMap.get(decisionsById, hit.id),
-                Option.flatMap((decision) => HashMap.get(circlesById, decision.post.teamId)),
+            ),
+            Match.when("comments", () =>
+              pipe(
+                Option.all({
+                  circle: pipe(
+                    HashMap.get(repliesById, hit.id),
+                    Option.flatMap((reply) => HashMap.get(circlesById, reply.post.teamId)),
+                  ),
+                  reply: HashMap.get(repliesById, hit.id),
+                }),
+                Option.map(({ circle, reply }) => ({
+                  kind: "reply" as const,
+                  authorName: userDisplayName(reply.author.user),
+                  circle: circleContext(circle),
+                  conversationId: reply.post.id,
+                  conversationTitle: reply.conversationTitle,
+                  createdAt: reply.createdAt,
+                  excerpt: excerpt(
+                    hit._formatted?.contentWithoutMarkdown,
+                    hit.contentWithoutMarkdown,
+                  ),
+                  id: reply.id,
+                  url: getReplyPermalink({
+                    origin: appUrl,
+                    parentReplyId: reply.repliesToId,
+                    postId: reply.post.id,
+                    replyId: reply.id,
+                    teamSlug: circle.slug,
+                  }),
+                })),
               ),
-              decision: HashMap.get(decisionsById, hit.id),
-            }),
-            Option.map(({ circle, decision }) => ({
-              kind: "decision" as const,
-              circle: circleContext(circle),
-              conversationId: decision.postId,
-              decidedAt: decision.createdAt,
-              excerpt: excerpt(
-                hit._formatted?.summary,
-                hit._formatted?.context,
-                decision.summaryText,
-                hit.summary,
-                hit.context,
+            ),
+            Match.when("decisions", () =>
+              pipe(
+                Option.all({
+                  circle: pipe(
+                    HashMap.get(decisionsById, hit.id),
+                    Option.flatMap((decision) => HashMap.get(circlesById, decision.post.teamId)),
+                  ),
+                  decision: HashMap.get(decisionsById, hit.id),
+                }),
+                Option.map(({ circle, decision }) => ({
+                  kind: "decision" as const,
+                  circle: circleContext(circle),
+                  conversationId: decision.postId,
+                  decidedAt: decision.createdAt,
+                  excerpt: excerpt(
+                    hit._formatted?.summary,
+                    hit._formatted?.context,
+                    decision.summaryText,
+                    hit.summary,
+                    hit.context,
+                  ),
+                  id: decision.id,
+                  title: decision.titleText,
+                  url: getConversationPermalink({
+                    origin: appUrl,
+                    postId: decision.postId,
+                    teamSlug: circle.slug,
+                  }),
+                })),
               ),
-              id: decision.id,
-              title: decision.titleText,
-              url: getConversationPermalink({
-                origin: appUrl,
-                postId: decision.postId,
-                teamSlug: circle.slug,
-              }),
-            })),
-          );
-
-        return Option.none();
-      }),
+            ),
+            Match.when("assets", () => HashMap.get(filesById, hit.id)),
+            Match.orElse(() => Option.none()),
+          ),
+      ),
     );
   });
+};

@@ -1,12 +1,13 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Effect, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { environmentFailure } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
+import { SearchSyncScheduler } from "#services/searchSync";
 
 const PUBLISHED_MIME_TYPES: Record<string, string> = {
   csv: "text/csv",
@@ -54,7 +55,7 @@ const publishedFileNames = (paths: readonly string[]) =>
     return `${fileName.slice(0, 180 - suffix.length - extension.length)}${suffix}${extension}`;
   });
 
-const MAX_PUBLISHED_FILE_BYTES = 250 * 1024 * 1024;
+export const MAX_PUBLISHED_FILE_BYTES = 250 * 1024 * 1024;
 const PUBLISHED_DOCUMENT_MIME_TYPES = ["application/json", "application/pdf"];
 
 const publishedMediaCategory = (mimeType: string) => {
@@ -76,6 +77,7 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
   const analytics = yield* AnalyticsService;
   const currentUser = yield* CurrentUser;
   const context = yield* CodingConversationContext;
+  const searchSync = yield* Effect.serviceOption(SearchSyncScheduler);
 
   if (context.assistantMessageId === undefined) {
     return yield* new CodingEnvironmentUnavailableError({
@@ -195,6 +197,21 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
         }),
       ),
     );
+
+  yield* Option.match(searchSync, {
+    onNone: () => Effect.void,
+    onSome: (scheduler) =>
+      Effect.forEach(uploaded, ({ id }) => scheduler.scheduleAssetSync(id), {
+        discard: true,
+      }).pipe(
+        Effect.catchAll((cause) =>
+          Effect.logWarning("Could not schedule the published file search sync", {
+            cause,
+            assistantMessageId,
+          }),
+        ),
+      ),
+  });
 
   const categories = prepared.map((file) => publishedMediaCategory(file.mimeType));
   yield* analytics

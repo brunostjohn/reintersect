@@ -9,6 +9,7 @@ import type {
   RecordAny,
 } from "meilisearch";
 import type {
+  AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
@@ -49,6 +50,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getDecisions: Effect.Effect<MeilisearchTestIndexDocuments<DecisionsIndexDocument>>;
     getMemories: Effect.Effect<MeilisearchTestIndexDocuments<MemoriesIndexDocument>>;
     getEntities: Effect.Effect<MeilisearchTestIndexDocuments<EntitiesIndexDocument>>;
+    getAssets: Effect.Effect<MeilisearchTestIndexDocuments<AssetsIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -92,6 +94,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const decisions = createMeilisearchTestIndexDocuments<DecisionsIndexDocument>();
     const memories = createMeilisearchTestIndexDocuments<MemoriesIndexDocument>();
     const entities = createMeilisearchTestIndexDocuments<EntitiesIndexDocument>();
+    const assets = createMeilisearchTestIndexDocuments<AssetsIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -103,6 +106,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("decisions"),
         emptyDocumentIdsEntry("memories"),
         emptyDocumentIdsEntry("entities"),
+        emptyDocumentIdsEntry("assets"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
@@ -150,6 +154,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getDecisions: Effect.succeed(decisions),
       getMemories: Effect.succeed(memories),
       getEntities: Effect.succeed(entities),
+      getAssets: Effect.succeed(assets),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -284,6 +289,11 @@ const MeilisearchTestService = Layer.effect(
       entities: createMeilisearchTestIndexEffects({
         getDocs: meili.getEntities,
         indexName: "entities",
+        state,
+      }),
+      assets: createMeilisearchTestIndexEffects({
+        getDocs: meili.getAssets,
+        indexName: "assets",
         state,
       }),
     };

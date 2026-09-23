@@ -207,6 +207,7 @@ const testLayer = Layer.mergeAll(
   } as never),
   MemorySchedulingNoop,
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
@@ -406,6 +407,7 @@ describe("runMemoryExtraction", () => {
       const exit = yield* runExtraction({ advanceCursor: Ref.set(advanced, true) }).pipe(
         Effect.provide(
           Layer.succeed(SearchSyncScheduler, {
+            scheduleAssetSync: () => Effect.void,
             schedulePostSync: () => Effect.void,
             schedulePostDecisionSync: () => Effect.void,
             scheduleMemorySync: () =>

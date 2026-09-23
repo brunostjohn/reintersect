@@ -13,6 +13,7 @@ import {
   settledCopiedAssistantMessage,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, Ref } from "effect";
+import { scheduleConversationAssetsSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const MAX_COPY_ATTACHMENTS = 200;
@@ -334,6 +335,7 @@ export const aiCopyServerMutators = {
           conversation_id: newConversationId,
           source_conversation_id: sourceConversationId,
         }),
+        scheduleConversationAssetsSync(newConversationId),
       );
     }),
   ),

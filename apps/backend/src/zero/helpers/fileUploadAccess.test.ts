@@ -7,6 +7,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
+import { assertFileLocationAccess, hasAccessToFile } from "@reintersect/effect/services";
 import { Cause, Effect, Exit, Option } from "effect";
 import {
   createAllDbsLayer,
@@ -14,7 +15,6 @@ import {
   testPostId,
   validParagraphContent,
 } from "#__test__/index";
-import { assertFileLocationAccess, hasAccessToFile } from "#utils/fileUploadAccess";
 
 const failureOf = (exit: Exit.Exit<unknown, Error>) =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.failureOption(exit.cause)) : undefined;

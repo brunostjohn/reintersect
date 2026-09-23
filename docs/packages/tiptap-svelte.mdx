@@ -216,7 +216,7 @@ Reusable extensions live in `src/svelte/editor/editorExtensions` and are re-expo
 | `ignoreCmdEnter` | Used by the `posts` and `title` presets: suppresses `Cmd+Enter` and `Ctrl+Enter` so the composer's form layer can own the submit shortcut. Both spellings are bound because StarterKit's hard break claims Tiptap's `Mod-Enter`, which resolves to `Ctrl-Enter` off macOS. |
 | `sendBehavior` | Owns the send keys on sendable surfaces (`messages` and `comments` presets install it last, so its keymap runs first). Configured with `{ contexts, surface, onSend }`; inert without `onSend`. Reads `SendBehaviorContext` from the captured Svelte contexts under `SEND_BEHAVIOR_CONTEXT_KEY` per keypress, so the preference flips live without rebuilding the editor; a missing context means `Mod+Enter` sends. Whichever of `Enter`/`Mod+Enter` is not the send key performs Enter's normal editing chain (`splitListItem` → `newlineInCode` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`), returning the chain result so an all-fail falls through to stock handling. While a suggestion menu is open, `Enter` is left to the menu and `Mod+Enter` is consumed without sending. `Ctrl-Enter` is bound alongside `Mod-Enter` so macOS `Ctrl+Enter` cannot fall through to the hard break. |
 | `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
-| `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-K`. If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
+| `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-Shift-K` (`Mod-K` belongs to the dashboard search palette). If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
 | `PasteMentionLinks` | Installed by the `posts`, `comments`, `messages`, and `agentPrompt` presets. It gives a standalone HTTP or HTTPS paste to the adapter's optional `resolveLink`, preserves an ordinary linked URL while resolution is pending or unsuccessful, and replaces only an unchanged pending range with the returned mention node. |
 
 `linkWithKeyboardShortcut` must replace the StarterKit's built-in `link` (`StarterKit.configure({ link: false })`) so the bindings are not duplicated.
@@ -409,7 +409,7 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 
 | Shortcut | Action |
 | --- | --- |
-| `Mod-K` | Create or edit a link on the current selection. |
+| `Mod-Shift-K` | Create or edit a link on the current selection. |
 | `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
 | `Backspace` | When immediately after a mention, selects the mention first; a second press deletes it without restoring `@`. |
 | `Enter` / `Mod-Enter` | On sendable surfaces `sendBehavior` decides: the preferred key sends, the other performs the normal Enter editing chain. On `posts`/`title`, `ignoreEnter`/`ignoreCmdEnter` hand the keys to the composer's form layer. |

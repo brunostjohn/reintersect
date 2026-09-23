@@ -2,7 +2,8 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashSet, pipe } from "effect";
 
-const meilisearchTokenKey = (memberId: string) => `reintersect::{meilisearchTokens}::${memberId}`;
+export const meilisearchTokenKey = (memberId: string) =>
+  `reintersect::{meilisearchTokensV2}::${memberId}`;
 
 export const invalidateMeilisearchTokens = Effect.fn("meilisearch.invalidateTokens")(function* (
   memberIds: ReadonlyArray<string>,

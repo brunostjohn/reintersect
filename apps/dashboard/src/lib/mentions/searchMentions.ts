@@ -6,12 +6,19 @@ import type {
 } from "@reintersect/backend/meilisearch";
 import type {
   Mentionable,
+  MentionImageResolver,
   MentionSearchFn,
   MentionSuggestionItem,
 } from "@reintersect/tiptap-svelte";
-import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
-import { Meilisearch } from "meilisearch";
-import { localRuntime, MEILISEARCH_URL } from "$lib/constants";
+import type { Hit } from "meilisearch";
+import type { FrecencyAdapter } from "$lib/search/frecency.svelte";
+import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
+import { Array, Option } from "effect";
+import { createMatchIndex } from "$lib/search/fuzzyMatch";
+import { getMeilisearchClient } from "$lib/search/meiliClient";
+import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
+import { resultKey } from "$lib/search/types";
+import { getDefaultMentionItems } from "./defaultMentionItems";
 
 interface MentionAuthContext {
   memberId: string;
@@ -19,29 +26,15 @@ interface MentionAuthContext {
   userId: string | undefined;
 }
 
-const INDEX_FOR_TYPE: Record<Mentionable, MeiliIndexName> = {
-  person: "members",
-  circle: "circles",
-  post: "posts",
-};
+export interface MentionSearchOptions {
+  auth: MentionAuthContext;
+  people: () => readonly PersonRow[];
+  circles: () => readonly CircleMembershipRow[];
+  frecency: Pick<FrecencyAdapter, "scoreFor">;
+  imageResolver: MentionImageResolver;
+}
 
 const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
-const ACTIVE_MEMBERS_FILTER = "deactivated = false";
-const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
-const MENTION_SEMANTIC_RATIO = 0.2;
-const PERSON_FEDERATION_WEIGHT = 2;
-
-const EMBEDDER_FOR_TYPE: Record<Mentionable, string> = {
-  person: "members-openai",
-  circle: "circles-openai",
-  post: "posts-openai",
-};
-
-const SEARCHABLE_ATTRIBUTES_FOR_TYPE: Record<Mentionable, string[]> = {
-  person: ["name", "firstName", "lastName", "subtitle"],
-  circle: ["name", "slug"],
-  post: ["titleWithoutMarkdown", "authorName", "betterTitle", "summaryWithoutMarkdown"],
-};
 
 const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
   typeof hit.author === "object" &&
@@ -49,38 +42,38 @@ const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
   typeof hit.circle === "object" &&
   hit.circle !== null;
 
-const toMentionItem = (hit: Hit): MentionSuggestionItem | null => {
+const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
   const index = hit._federation?.indexUid as MeiliIndexName | undefined;
 
   if (index === "members") {
     const member = hit as Hit<MembersIndexDocument>;
-    return {
+    return Option.some({
       id: member.id,
       type: "person",
       text: member.name,
       imageUrl: member.avatar ?? null,
       subtitle: member.subtitle ?? null,
-    };
+    });
   }
 
   if (index === "circles") {
     const circle = hit as Hit<CirclesIndexDocument>;
-    return {
+    return Option.some({
       id: circle.id,
       type: "circle",
       text: circle.name,
       imageUrl: circle.image ?? null,
       emoji: circle.emoji ?? null,
-    };
+    });
   }
 
   if (index === "posts") {
-    if (!hasHydratedPostRelations(hit)) return null;
+    if (!hasHydratedPostRelations(hit)) return Option.none();
 
     const post = hit;
     const author = post.author.name.trim();
     const subtitle = [author && `by ${author}`, post.circle.name].filter(Boolean).join(" · ");
-    return {
+    return Option.some({
       id: post.id,
       type: "post",
       text: post.titleWithoutMarkdown || "Untitled post",
@@ -88,10 +81,10 @@ const toMentionItem = (hit: Hit): MentionSuggestionItem | null => {
       emoji: post.circle.emoji,
       contextLabel: post.circle.name,
       subtitle: subtitle || null,
-    };
+    });
   }
 
-  return null;
+  return Option.none();
 };
 
 const matchPriority = (item: MentionSuggestionItem, query: string) => {
@@ -103,55 +96,116 @@ const matchPriority = (item: MentionSuggestionItem, query: string) => {
   return 2;
 };
 
-const prioritizeLiteralMatches = (items: MentionSuggestionItem[], query: string) =>
-  [0, 1, 2].flatMap((priority) => items.filter((item) => matchPriority(item, query) === priority));
+const frecencyKeyOf = (item: MentionSuggestionItem) =>
+  resultKey(item.type === "person" ? "member" : item.type, item.id);
 
-/**
- * Builds the `searchMentions` callback that the Tiptap mention popup consumes.
- * Reads the Meilisearch tenant token from the (reactive) auth context at call
- * time, so token refreshes are picked up automatically. Returns a flat,
- * result list across people / circles / posts, optionally narrowed by `options.types`
- * (used by the popup's Tab type-filter).
- */
-export const createMentionSearch =
-  (auth: MentionAuthContext): MentionSearchFn =>
-  async (query, options) => {
+interface RankMentionsOptions {
+  items: MentionSuggestionItem[];
+  query: string;
+  frecency: Pick<FrecencyAdapter, "scoreFor">;
+}
+
+const rankMentions = ({ items, query, frecency }: RankMentionsOptions) =>
+  items
+    .map((item) => ({
+      item,
+      priority: matchPriority(item, query),
+      score: frecency.scoreFor(frecencyKeyOf(item), query),
+    }))
+    .toSorted((a, b) => a.priority - b.priority || b.score - a.score)
+    .map(({ item }) => item);
+
+interface SearchIndexesOptions {
+  query: string;
+  signal: AbortSignal | undefined;
+  token: string;
+  types: Mentionable[];
+  userId: string;
+}
+
+const searchIndexes = async ({ query, signal, token, types, userId }: SearchIndexesOptions) => {
+  const { hits } = await getMeilisearchClient(token).multiSearch(
+    {
+      federation: { limit: MENTION_FEDERATION_LIMIT },
+      queries: buildMentionQueries({ query, types }),
+    },
+    { headers: { "X-MS-USER-ID": userId }, signal },
+  );
+
+  return hits;
+};
+
+interface LocalMentionsOptions {
+  query: string;
+  types: readonly Mentionable[];
+  options: MentionSearchOptions;
+}
+
+const localMentions = ({ query, types, options }: LocalMentionsOptions) => {
+  const candidates = getDefaultMentionItems({
+    people: types.includes("person") ? options.people() : [],
+    circles: types.includes("circle") ? options.circles() : [],
+    imageResolver: options.imageResolver,
+  }).filter((item) => !(item.type === "person" && item.id === options.auth.memberId));
+
+  return createMatchIndex(candidates, (item) => ({
+    title: item.text,
+    aliases: item.contextLabel ? [item.contextLabel] : [],
+  }))
+    .search(query)
+    .map(({ item }) => item);
+};
+
+export const createMentionInstant =
+  (options: MentionSearchOptions) =>
+  (query: string, instantOptions?: { types?: Mentionable[] }): MentionSuggestionItem[] => {
     const trimmed = query.trim();
+
+    if (trimmed.length === 0) return [];
+
+    const types = instantOptions?.types?.length ? instantOptions.types : ALL_TYPES;
+
+    return rankMentions({
+      items: localMentions({ query: trimmed, types, options }),
+      query: trimmed,
+      frecency: options.frecency,
+    });
+  };
+
+export const createMentionSearch =
+  (options: MentionSearchOptions): MentionSearchFn =>
+  async (query, searchOptions) => {
+    const trimmed = query.trim();
+    const { auth, frecency } = options;
+
+    if (trimmed.length === 0) return [];
+
+    const types = searchOptions?.types?.length ? searchOptions.types : ALL_TYPES;
+    const local = localMentions({ query: trimmed, types, options });
     const { meilisearchToken: token, userId } = auth;
-
-    if (!(token && userId) || trimmed.length === 0) {
-      return [];
-    }
-
-    const meili = new Meilisearch({ host: MEILISEARCH_URL, apiKey: token });
-    const types = options?.types?.length ? options.types : ALL_TYPES;
-    const queries = types.map((type) => ({
-      indexUid: INDEX_FOR_TYPE[type],
-      q: trimmed,
-      attributesToSearchOn: SEARCHABLE_ATTRIBUTES_FOR_TYPE[type],
-      rankingScoreThreshold: MENTION_RANKING_SCORE_THRESHOLD,
-      ...(type === "person" && {
-        federationOptions: { weight: PERSON_FEDERATION_WEIGHT },
-        filter: ACTIVE_MEMBERS_FILTER,
-      }),
-      ...(!localRuntime && {
-        hybrid: {
-          embedder: EMBEDDER_FOR_TYPE[type],
-          semanticRatio: MENTION_SEMANTIC_RATIO,
-        },
-      }),
-    })) satisfies MultiSearchQueryWithFederation[];
-
-    const { hits } = await meili.multiSearch(
-      { federation: { limit: 20 }, queries },
-      { headers: { "X-MS-USER-ID": userId }, signal: options?.signal },
+    const hits =
+      token && userId
+        ? await searchIndexes({
+            query: trimmed,
+            signal: searchOptions?.signal,
+            token,
+            types,
+            userId,
+          })
+        : [];
+    const remote = Array.filterMap(hits, toMentionItem).filter(
+      (item) => !(item.type === "person" && item.id === auth.memberId),
     );
+    const remoteByKey = new Map(remote.map((item) => [frecencyKeyOf(item), item]));
+    const localKeys = new Set(local.map(frecencyKeyOf));
+    const items = [
+      ...local.map((item) => {
+        const hit = remoteByKey.get(frecencyKeyOf(item));
 
-    return prioritizeLiteralMatches(
-      hits
-        .map(toMentionItem)
-        .filter((item): item is MentionSuggestionItem => item !== null)
-        .filter((item) => !(item.type === "person" && item.id === auth.memberId)),
-      trimmed,
-    );
+        return hit && item.imageUrl === null ? { ...item, imageUrl: hit.imageUrl } : item;
+      }),
+      ...remote.filter((item) => !localKeys.has(frecencyKeyOf(item))),
+    ];
+
+    return rankMentions({ items, query: trimmed, frecency });
   };

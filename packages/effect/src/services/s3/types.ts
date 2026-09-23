@@ -8,6 +8,11 @@ export interface UploadFileOptions {
   readonly key: string;
 }
 
+export interface ReadFileOptions {
+  readonly bucket: "apollo" | "aphrodite";
+  readonly key: string;
+}
+
 export interface AgentAttachmentObjectOptions {
   readonly key: string;
 }

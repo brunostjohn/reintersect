@@ -1,14 +1,19 @@
 import { PrismaService } from "@reintersect/database";
-import { S3Service } from "@reintersect/effect/services";
+import { MeilisearchService, S3Service } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Effect, Schema } from "effect";
+import { filterEquals } from "#jobs/meilisearch/filters";
 import { createJob } from "#lib/jobs/index";
 import { teardownCodingSandbox } from "#services/codingSandboxTeardown";
+import { deleteAssetDerivative } from "./deletedFileCleanup";
 
 const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachments")(function* (
   conversationId: string,
 ) {
   const db = yield* PrismaService;
+  const meilisearch = yield* MeilisearchService;
   const s3 = yield* S3Service;
+
   const attachments = yield* db.memberAgentConversationAttachment.findMany({
     where: {
       OR: [{ userMessage: { conversationId } }, { assistantMessage: { conversationId } }],
@@ -24,12 +29,28 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     concurrency: 5,
     discard: true,
   });
-  if (files.length === 0) return;
+  yield* db.fileUpload
+    .updateMany({
+      where: { id: { in: files.map(({ id }) => id) } },
+      data: { status: "Deleted" },
+    })
+    .pipe(Effect.when(() => files.length > 0));
+  yield* Effect.forEach(
+    files,
+    ({ id }) =>
+      deleteAssetDerivative(id).pipe(
+        logAndIgnoreFailure({
+          label: "Failed to delete a conversation attachment derivative",
+          context: { conversationId, fileId: id },
+        }),
+      ),
+    { concurrency: 5, discard: true },
+  );
 
-  yield* db.fileUpload.updateMany({
-    where: { id: { in: files.map(({ id }) => id) } },
-    data: { status: "Deleted" },
+  const assetsTask = yield* meilisearch.assets.deleteDocuments({
+    filter: filterEquals("conversationId", conversationId),
   });
+  yield* meilisearch.waitForTask(assetsTask.taskUid);
 });
 
 export const TeardownCodingSandbox = createJob({

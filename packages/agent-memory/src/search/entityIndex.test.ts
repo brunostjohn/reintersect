@@ -59,7 +59,7 @@ describe("searchEntityIndex", () => {
       const requests = yield* meilisearch.getEntitySearchRequests;
 
       expect(requests[0]?.hybrid).toStrictEqual({
-        embedder: "entities-openai",
+        embedder: "entities-text",
         semanticRatio: 0.5,
       });
     }).pipe(Effect.provide(MeilisearchTestLayer)),

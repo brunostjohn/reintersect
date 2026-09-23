@@ -1,0 +1,50 @@
+import type { AssetsIndexDocument } from "@reintersect/effect/types";
+import { MeilisearchService } from "@reintersect/effect/services";
+import { Effect, Option, Schema, Struct } from "effect";
+import { createJob } from "#lib/jobs/index";
+import { isVectorEmbeddingError, loadAssetDocument } from "./assetDocuments";
+
+const indexAssetDocument = Effect.fn("meilisearch.indexAssetDocument")(function* (
+  document: AssetsIndexDocument,
+) {
+  const meilisearch = yield* MeilisearchService;
+
+  const task = yield* meilisearch.assets.addDocument(document);
+  yield* meilisearch.waitForTask(task.taskUid);
+});
+
+const indexAssetDocumentWithFallback = (document: AssetsIndexDocument) =>
+  indexAssetDocument(document).pipe(
+    Effect.catchIf(
+      (error) => document.thumbnailUrl !== undefined && isVectorEmbeddingError(error),
+      () =>
+        Effect.logWarning("Indexing the asset without its thumbnail after an embedding failure", {
+          fileUploadId: document.id,
+        }).pipe(Effect.zipRight(indexAssetDocument(Struct.omit(document, "thumbnailUrl")))),
+    ),
+  );
+
+export const syncAssetToMeilisearch = Effect.fn("SyncAssetToMeilisearchJob.run")(function* ({
+  fileUploadId,
+}: {
+  fileUploadId: string;
+}) {
+  const meilisearch = yield* MeilisearchService;
+
+  const assetDocument = yield* loadAssetDocument(fileUploadId);
+
+  yield* Option.match(assetDocument, {
+    onNone: () =>
+      meilisearch.assets
+        .deleteDocument(fileUploadId)
+        .pipe(Effect.flatMap(({ taskUid }) => meilisearch.waitForTask(taskUid))),
+    onSome: indexAssetDocumentWithFallback,
+  });
+});
+
+export const SyncAssetToMeilisearch = createJob({
+  id: "sync-asset-to-meilisearch",
+  payload: Schema.Struct({ fileUploadId: Schema.String }),
+  run: syncAssetToMeilisearch,
+  concurrency: 2,
+});

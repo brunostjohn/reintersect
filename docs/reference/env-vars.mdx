@@ -63,9 +63,12 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `INTERCOM_HMAC_KEY` | Intercom HMAC key. |
 | `FEATUREBASE_USER_HASH_KEY` | Featurebase user hash key. |
 | `FEATUREBASE_JWT_SECRET` | Featurebase JWT secret. |
+| `ASSET_THUMBNAIL_SIGNING_SECRET` | Required on the backend and on the production worker (it signs `thumbnailUrl` for asset search documents there). HMAC secret that signs and verifies `/asset/thumb/:fileUploadId/:token` capability URLs. Rotating it invalidates every issued thumbnail URL. |
 | `AI_PROVIDER` | AI provider selector. |
 | `AI_KEY` | AI provider key. |
 | `AI_SUMMARY_MODEL` | AI summary model name. |
+| `AI_ASSET_CAPTION_MODEL` | Worker. OpenRouter model that captions and transcribes image attachments for the `assets` search index. Defaults to `google/gemini-3.5-flash-lite`. |
+| `ASSET_CAPTIONING_ENABLED` | Worker boolean kill switch for asset captioning. When `false`, images still get thumbnails but store an empty caption and OCR text. Captioning is also skipped under `IN_PLAYWRIGHT`. Defaults to `true`. |
 | `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a decision generation. |
 | `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a memory generation. |
 | `AI_MEMORY_EXTRACTION_MODEL` | OpenRouter model for agent memory extraction. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
@@ -99,7 +102,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `SENTRY_ORG` | Sentry organization metadata for PostHog/Sentry integration. |
 | `SENTRY_PROJECT_ID` | Sentry project id metadata for PostHog/Sentry integration. |
 | `MEILISEARCH_URL` | Meilisearch endpoint. |
-| `OPENAI_API_KEY` | Meilisearch embedder setup key. |
+| `VOYAGE_API_KEY` | Meilisearch embedder setup key. `meiliCreateEmbedders.ts` writes it into every Voyage `rest` embedder and refuses to run without it. |
 | `IN_PLAYWRIGHT` | Test runtime flag that selects the Loops test layer, turns agent memory off through `memoryEnabled`, and changes instrumentation and ports. |
 | `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. Tests isolate Loops through `LoopsTestLayer`. |
 | `VAPID_PUBLIC_KEY` | Public VAPID key used by server-side Web Push delivery. |

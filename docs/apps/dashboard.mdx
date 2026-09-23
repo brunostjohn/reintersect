@@ -236,7 +236,8 @@ only the Portless dashboard origin.
 - `/circles/[slug]` circle feed.
 - `/circles/[slug]/conversation/[id]` post conversation.
 - `/people/[id]` member/person view.
-- `/search` search UI.
+- Cmd+K palette (`?search=<category>` on any route). Search has no route of its own; see
+  [Search palette](#search-palette).
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
 - `/settings/workspace/integrations` workspace integrations (GitHub App install, Linear app
   authorization), admin/owner-gated via `AdminOnlyWorkspaceSettings` and deliberately outside the
@@ -407,6 +408,74 @@ only the Portless dashboard origin.
   subscription checks. The card captures `domain_join_offer_shown`, then
   `domain_join_offer_accepted` or `domain_join_offer_dismissed`, both carrying `workspace_id`, and
   calls `DomainJoinRPC` for the write. See [Auth and authorization](/architecture/auth).
+
+## Search palette
+
+`CommandPalette` (`$lib/components/palette`) is mounted once in the `(app)` layout next to the
+composer and armed the same way: it renders after the first idle callback, or immediately when
+something opens it. `paletteState` is a module singleton, so it opens from anywhere without Zero:
+`Mod+K` (registered with `ignoreInputs: false`, so it also opens from any composer or agent chat editor; the tiptap link shortcut moved to `Mod+Shift+K`), the sidebar
+search buttons, and the PWA **Search** shortcut, which launches `/?search=` and is consumed by
+`AppShortcutLaunchHandler`. `?search=<category>` (for example `?search=people`) opens the palette
+on that category and the handler strips the parameter with `replaceState`. Every open resets the
+query and category; nothing is persisted between opens.
+
+Phones get a full-height `Drawer` with a Cancel button; everything else gets a `Dialog` near the
+top of the viewport sized for about eight 56 px rows. Both use the compact menu surface
+(`bg-primary-foreground`, `border-card-foreground/15`, `rounded-xl`, `shadow-lg`) so the palette
+reads like the dropdown and context menus, and the highlighted row uses the menu item highlight
+(`bg-muted/50`) for pointer and keyboard alike. There is no shortcut footer. The result list is one
+ranked list with no sections. Content rows are two lines (title and context) with a kind icon,
+avatar, emoji, or 32 px image thumbnail on the left; icon tiles keep the same framed tile whether or
+not the row is highlighted. Action rows are one line: each action has a `path` rendered as a
+breadcrumb (`Settings > Workspace > Integrations`, or just `Home`) and the same icon the sidebar or
+settings navigation uses for that destination. Category chips never take focus (`tabindex="-1"`,
+pointer presses keep focus in the input) and cycle with Tab and Shift+Tab.
+
+The engine lives in `$lib/search` (`createPaletteEngine`) and moves through four phases:
+
+| Phase | What is on screen |
+| --- | --- |
+| `idle` | Empty query: recent picks from the `searches` query (surface `palette`), top actions, and the Ask row. |
+| `instant` | Zero rows (title matches for conversations, decisions, and agent chats; people and circles from already-synced lists) plus matching actions. People and circles match on every keystroke; the three title queries use the same 80 ms debounce as the keyword pass, a 5 s `ttl` so abandoned prefixes do not stay synced, and only run for 2 to 100 characters (`SEARCH_TERM_MAX_LENGTH`, the Zero schema cap), so a pasted question still reaches Meilisearch and the Ask row. |
+| `keyword` | Meilisearch keyword hits overlaid on the Zero rows. Everything and Conversations also federate the `comments` index (weight 0.9), so a reply that matches shows as a reply row (excerpt, author, circle, and post title) that opens the conversation at that reply through the reply permalink hash. |
+| `hybrid` | Hybrid hits replace keyword scores. Local stacks stop at `keyword`. |
+
+Each phase improves the same list in place and nothing blanks: while a new keyword or hybrid pass is
+pending, the last settled Meilisearch rows for the same category stay underneath the fresh Zero rows,
+and they drop out once a pass for the current query lands or the pending pass fails. Ranking is tiered: a question-shaped
+query promotes the Ask row to the top, then content results by score (Meilisearch score, or a fixed
+Zero score with a prefix bonus, plus a capped frecency boost from past picks), then actions, then
+the Ask row. Actions rank by match quality with the same capped frecency boost, so recent picks
+float up within the action tier. Actions, people, and circles match in memory through
+`createMatchIndex` (`search/fuzzyMatch.ts`), built once per candidate list: exact, then prefix, then
+word prefix, then a Fuse.js typo match for queries of four or more characters, and a title or path
+hit beats an alias hit of the same quality. Meilisearch keeps its own typo tolerance. Once the reader moves the highlight with the arrows or the pointer, the current order
+is pinned for that query and category, and later arrivals append below it.
+
+Keys: Enter opens the highlighted row, Tab and Shift+Tab cycle categories, `Mod+Enter` hands the
+query to the agent, `Mod+K` and Escape close. Selecting a row records it with
+`searches.create({ surface: "palette" })`, closes the palette, then navigates; a second Enter while a
+pick is in flight is ignored, and an Ask that cannot load the model list shows a toast. That record
+feeds recents and frecency. Decisions record `type: "decision"` with their conversation id (and the
+decision id when known), so posts-index and decisions-index picks share one `decision:<post id>` key.
+A file records the conversation it lives in, and a recent file row links to that conversation through
+the recorded post's circle, or to the agent chat for an attachment; a file with neither is left out of
+recents. The `searches` query only hydrates a recorded post in an accessible circle and a recorded file
+that is the member's own non-agent upload or an attachment in an accessible agent chat. Mentions read
+the relation-free `searchHistory` query for frecency.
+
+File rows show the caption, the cropped extracted-text excerpt, or the file type as their second line,
+followed by the circle name or "Agent chat", and use the index's `thumbnailUrl` for the 32 px
+thumbnail when the hit carries one. A hit whose post circle is not hydrated resolves the circle from
+its `teamId` through the member's synced circles.
+
+The mention menu shares the palette's in-memory matcher: `TipTapContextProvider` gives the mention
+adapter an `instant` function (`createMentionInstant`) that returns synced people and circles
+synchronously on every tab, while `createMentionSearch` still merges posts from Meilisearch and
+replaces the list when it resolves. Changing the tab type filter clears rows of the previous type. When Meilisearch fails the palette keeps its Zero rows and shows a notice row. When the
+`agents` flag is off there is no Ask row and no agent-chat category; when no model is connected the
+Ask row is disabled with a hint pointing at agent settings.
 
 ## Sidebar setup checklist
 
@@ -801,7 +870,9 @@ Current event groups:
 | --- | --- | --- |
 | Composer | `composer_opened`, `composer_abandoned`, `post_create_failed` | User opens or abandons the post composer, or post creation errors. |
 | Reactions | `post_reaction_selected`, `comment_reaction_selected` | Reaction added or removed from a chip or picker. |
-| Search | `search_performed`, `empty_state_shown` (`kind: "search_results"`) | Search runs; empty-state event fires when the query returns no hits. |
+| Search | `search_performed` (`filter`, `query_length`, `result_count`, `search_mode`), `empty_state_shown` (`kind: "search_results"`) | A palette query settles in its final mode (`hybrid`, or `keyword` when hybrid is unavailable) for a second; the empty-state event follows when it has no content results. Each workspace, filter, and query is counted once per app session. |
+| Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
+| Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |

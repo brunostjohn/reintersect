@@ -1,0 +1,40 @@
+<script lang="ts">
+  import type { SearchResult } from "$lib/search/types";
+  import ActionRow from "./ActionRow.svelte";
+  import AgentChatRow from "./AgentChatRow.svelte";
+  import AskAgentRow from "./AskAgentRow.svelte";
+  import CircleRow from "./CircleRow.svelte";
+  import DecisionRow from "./DecisionRow.svelte";
+  import FileRow from "./FileRow.svelte";
+  import MemberRow from "./MemberRow.svelte";
+  import PostRow from "./PostRow.svelte";
+  import ReplyRow from "./ReplyRow.svelte";
+
+  interface Props {
+    result: SearchResult;
+    onSelect: (result: SearchResult) => void;
+    askDisabled?: boolean;
+  }
+
+  const { result, onSelect, askDisabled = false }: Props = $props();
+</script>
+
+{#if result.kind === "post"}
+  <PostRow {result} {onSelect} />
+{:else if result.kind === "reply"}
+  <ReplyRow {result} {onSelect} />
+{:else if result.kind === "member"}
+  <MemberRow {result} {onSelect} />
+{:else if result.kind === "circle"}
+  <CircleRow {result} {onSelect} />
+{:else if result.kind === "decision"}
+  <DecisionRow {result} {onSelect} />
+{:else if result.kind === "file"}
+  <FileRow {result} {onSelect} />
+{:else if result.kind === "agentConversation"}
+  <AgentChatRow {result} {onSelect} />
+{:else if result.kind === "action"}
+  <ActionRow {result} {onSelect} />
+{:else}
+  <AskAgentRow {result} {onSelect} disabled={askDisabled} />
+{/if}

@@ -4,6 +4,7 @@ import type {
   CreateAgentAttachmentUploadOptions,
   CreatePutObjectCommandOptions,
   GetFileOptions,
+  ReadFileOptions,
   UploadAgentAttachmentOptions,
   UploadFileOptions,
 } from "./types";
@@ -14,6 +15,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Config, Effect, Option, Redacted } from "effect";
@@ -22,6 +24,7 @@ import {
   CommandCreateCause,
   GenericS3ErrorCause,
   GetFileCause,
+  MissingObjectCause,
   S3DeleteCause,
   S3Error,
   S3UploadCause,
@@ -107,6 +110,55 @@ const directDownloadUrl = (resolvedKey: string, cdnUrl: string, cdn: string) => 
   if (cdn === "apollo") return Option.some(`${cdnUrl}${resolvedKey}`);
   return Option.none<string>();
 };
+
+const isMissingObject = (error: unknown) =>
+  error instanceof S3ServiceException &&
+  (error.name === "NoSuchKey" || error.$metadata.httpStatusCode === 404);
+
+interface ReadObjectOptions {
+  readonly bucket: string;
+  readonly client: S3Client;
+  readonly key: string;
+  readonly method: string;
+}
+
+const readObject = Effect.fn("s3.readObject")(function* ({
+  bucket,
+  client,
+  key,
+  method,
+}: ReadObjectOptions) {
+  const response = yield* Effect.tryPromise({
+    try: () => client.send(new GetObjectCommand({ Bucket: bucket, Key: key })),
+    catch: (error) =>
+      new S3Error({
+        cause: isMissingObject(error)
+          ? new MissingObjectCause({ message: "The object does not exist" })
+          : new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to read an object",
+              method,
+            }),
+      }),
+  });
+  const body = yield* Option.fromNullable(response.Body).pipe(
+    Effect.catchTag("NoSuchElementException", () =>
+      Effect.fail(new S3Error({ cause: new GetFileCause({ message: "Object body is missing" }) })),
+    ),
+  );
+
+  return yield* Effect.tryPromise({
+    try: () => body.transformToByteArray(),
+    catch: (error) =>
+      new S3Error({
+        cause: new GenericS3ErrorCause({
+          originalError: Option.some(error),
+          message: "Failed to buffer an object",
+          method,
+        }),
+      }),
+  });
+});
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
   scoped: Effect.gen(function* () {
@@ -312,6 +364,17 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       });
     });
 
+    const readFile = Effect.fn("s3.readFile")(function* ({ key, bucket }: ReadFileOptions) {
+      yield* Effect.annotateCurrentSpan({ "s3.bucket": bucket, "s3.key": key });
+
+      return yield* readObject({
+        bucket: bucket === "aphrodite" ? aphroditeBucket : apolloBucket,
+        client: s3Client,
+        key,
+        method: "readFile",
+      });
+    });
+
     const createAgentAttachmentUpload = Effect.fn("s3.createAgentAttachmentUpload")(function* ({
       key,
       contentLength,
@@ -432,36 +495,11 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     });
 
     const readAgentAttachment = Effect.fn("s3.readAgentAttachment")(function* (key: string) {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          agentAttachmentsClient.send(
-            new GetObjectCommand({ Bucket: agentAttachmentsBucket, Key: key }),
-          ),
-        catch: (error) =>
-          new S3Error({
-            cause: new GenericS3ErrorCause({
-              originalError: Option.some(error),
-              message: "Failed to read an agent attachment",
-              method: "readAgentAttachment",
-            }),
-          }),
-      });
-      if (response.Body === undefined) {
-        return yield* new S3Error({
-          cause: new GetFileCause({ message: "Attachment body is missing" }),
-        });
-      }
-      const body = response.Body;
-      return yield* Effect.tryPromise({
-        try: () => body.transformToByteArray(),
-        catch: (error) =>
-          new S3Error({
-            cause: new GenericS3ErrorCause({
-              originalError: Option.some(error),
-              message: "Failed to buffer an agent attachment",
-              method: "readAgentAttachment",
-            }),
-          }),
+      return yield* readObject({
+        bucket: agentAttachmentsBucket,
+        client: agentAttachmentsClient,
+        key,
+        method: "readAgentAttachment",
       });
     });
 
@@ -470,6 +508,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       getFile,
       getFileIfKey,
       deleteFile,
+      readFile,
       agentAttachmentsBucket,
       createAgentAttachmentUpload,
       uploadAgentAttachment,

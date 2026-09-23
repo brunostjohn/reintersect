@@ -1,3 +1,4 @@
+import type { MeilisearchError } from "@reintersect/effect/errors";
 import type { MeilisearchIndexEffects } from "@reintersect/effect/services";
 import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/effect/types";
 import type { ReindexDocumentsPage, UnbuildableDocument } from "./reindexPage";
@@ -16,6 +17,11 @@ type LoadDocumentsPage<TDocument extends MeiliIndexDocument, Error, Requirements
   cursor: Option.Option<string>,
 ) => Effect.Effect<ReindexDocumentsPage<TDocument>, Error, Requirements>;
 
+interface PageWriteFallback<TDocument extends MeiliIndexDocument> {
+  readonly degrade: (document: TDocument) => TDocument;
+  readonly when: (error: MeilisearchError) => boolean;
+}
+
 interface RebuildMeilisearchIndexOptions<
   TDocument extends MeiliIndexDocument,
   PageError,
@@ -26,6 +32,7 @@ interface RebuildMeilisearchIndexOptions<
   readonly indexName: MeiliIndexName;
   readonly loadLiveDocumentIds: LoadLiveDocumentIds<LiveIdsError, LiveIdsRequirements>;
   readonly loadPage: LoadDocumentsPage<TDocument, PageError, PageRequirements>;
+  readonly pageWriteFallback?: PageWriteFallback<TDocument>;
   readonly selectIndex: (
     meilisearch: Context.Tag.Service<typeof MeilisearchService>,
   ) => MeilisearchIndexEffects<TDocument>;
@@ -136,6 +143,7 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
   indexName,
   loadLiveDocumentIds,
   loadPage,
+  pageWriteFallback,
   selectIndex,
 }: RebuildMeilisearchIndexOptions<
   TDocument,
@@ -147,7 +155,29 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
   const meilisearch = yield* MeilisearchService;
   const index = selectIndex(meilisearch);
 
+  const writeDocuments = (documents: ReadonlyArray<TDocument>) =>
+    index
+      .addDocuments(Array.fromIterable(documents))
+      .pipe(
+        Effect.flatMap(({ taskUid }) =>
+          meilisearch.waitForTask(taskUid, REINDEX_TASK_WAIT_TIMEOUT),
+        ),
+      );
+  const writePage = (documents: ReadonlyArray<TDocument>) => {
+    if (pageWriteFallback === undefined) return writeDocuments(documents);
+
+    return writeDocuments(documents).pipe(
+      Effect.catchIf(pageWriteFallback.when, () =>
+        Effect.logWarning("Retrying a Meilisearch reindex page with degraded documents", {
+          count: documents.length,
+          index: indexName,
+        }).pipe(Effect.zipRight(writeDocuments(Array.map(documents, pageWriteFallback.degrade)))),
+      ),
+    );
+  };
+
   const startedAt = yield* Clock.currentTimeMillis;
+
   const indexed = yield* Effect.iterate(INITIAL_INDEXING_STATE, {
     while: ({ done }) => !done,
     body: (state) =>
@@ -159,12 +189,7 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
           (skipped) => reportUnbuildableDocument({ ...skipped, indexName }),
           { discard: true },
         );
-        yield* index.addDocuments(Array.fromIterable(page.documents)).pipe(
-          Effect.flatMap(({ taskUid }) =>
-            meilisearch.waitForTask(taskUid, REINDEX_TASK_WAIT_TIMEOUT),
-          ),
-          Effect.when(() => page.documents.length > 0),
-        );
+        yield* writePage(page.documents).pipe(Effect.when(() => page.documents.length > 0));
 
         return {
           cursor: page.nextCursor,

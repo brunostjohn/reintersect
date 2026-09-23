@@ -9,6 +9,7 @@ export * from "./composio";
 export * from "./currentUser";
 export * from "./drizzle";
 export * from "./expo";
+export * from "./fileAccess";
 export * from "./foreignTurnAnalytics";
 export * from "./generationTrace";
 export * from "./githubReferences";

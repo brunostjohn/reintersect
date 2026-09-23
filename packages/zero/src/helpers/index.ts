@@ -53,6 +53,7 @@ export {
   postReactions,
   topCommenters,
 } from "./post";
+export { SEARCH_TERM_MAX_LENGTH, SearchResultTypeSchema, SearchSurfaceSchema } from "./search";
 export { hasSharePermission, sharePermissionsAtLeast } from "./sharePermission";
 export {
   bySlug,

@@ -2,6 +2,7 @@ export type { Schema, SessionContext } from "#index";
 export * from "./agentConversationSeeds";
 export * from "./db";
 export * from "./dbSetupHelpers";
+export * from "./decisionSeeds";
 export * from "./pgliteZero";
 export * from "./runMutator";
 export * from "./runTransaction";

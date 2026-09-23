@@ -1,0 +1,311 @@
+import type {
+  ActionSearchResult,
+  DecisionSearchResult,
+  FileSearchResult,
+  PostSearchResult,
+  SearchResult,
+} from "$lib/search/types";
+import FileText from "@lucide/svelte/icons/file-text";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { askRow } from "$lib/search/state.svelte";
+import { resultKey } from "$lib/search/types";
+import { destinationOf, selectionRecordOf, useSelectResult } from "./paletteSelection.svelte";
+
+const mocks = vi.hoisted(() => ({
+  close: vi.fn(),
+  settle: vi.fn(),
+  goto: vi.fn(() => Promise.resolve()),
+  mutate: vi.fn(() => Promise.resolve()),
+  start: vi.fn(() => Promise.resolve("started")),
+  toastError: vi.fn(),
+}));
+
+vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
+
+vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => `/base${path}` }));
+vi.mock("@reintersect/zero", () => ({ mutators: { searches: { create: "searches.create" } } }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroMutation: () => ({ mutate: mocks.mutate }),
+}));
+vi.mock("$lib/components/agents/hooks/useStartAgentConversation.svelte", () => ({
+  useStartAgentConversation: () => ({
+    enabled: true,
+    hasModel: true,
+    ready: true,
+    start: mocks.start,
+  }),
+}));
+vi.mock("./paletteState.svelte", () => ({ paletteState: { close: mocks.close } }));
+vi.mock("$lib/components/dialogHandoff.svelte", () => ({
+  dialogHandoff: { settle: mocks.settle },
+}));
+
+const post: PostSearchResult = {
+  key: resultKey("post", "post-1"),
+  kind: "post",
+  id: "post-1",
+  title: "Launch plan",
+  context: "Product",
+  circleSlug: "product",
+  circleEmoji: "🌱",
+  circleName: "Product",
+  authorName: "Ada Lovelace",
+  authorAvatar: null,
+};
+
+const decision: DecisionSearchResult = {
+  key: resultKey("decision", "post-2"),
+  kind: "decision",
+  id: "post-2",
+  title: "Ship on Friday",
+  context: "Product",
+  postId: "post-2",
+  circleSlug: "product",
+  circleName: "Product",
+};
+
+const file: FileSearchResult = {
+  key: resultKey("file", "upload-1"),
+  kind: "file",
+  id: "upload-1",
+  title: "roadmap.png",
+  context: "File",
+  mimeType: "image/png",
+  assetKind: "image",
+  caption: null,
+};
+
+const action = (run: () => void): ActionSearchResult => ({
+  key: resultKey("action", "drafts"),
+  kind: "action",
+  id: "drafts",
+  title: "Drafts",
+  context: "Page",
+  path: ["Drafts"],
+  icon: FileText,
+  aliases: [],
+  run,
+});
+
+const mountSelection = () => {
+  const created: { selection?: ReturnType<typeof useSelectResult> } = {};
+  const dispose = $effect.root(() => {
+    created.selection = useSelectResult();
+  });
+
+  if (!created.selection) throw new Error("Expected the selection hook to mount");
+
+  return { selection: created.selection, dispose };
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("destinationOf", () => {
+  it.each<[string, SearchResult, string | undefined]>([
+    ["post", post, "/base/circles/product/conversation/post-1"],
+    ["decision", decision, "/base/circles/product/conversation/post-2"],
+    [
+      "file on a conversation",
+      { ...file, postId: "post-3", circleSlug: "design" },
+      "/base/circles/design/conversation/post-3",
+    ],
+    [
+      "file on a reply",
+      { ...file, postId: "post-3", circleSlug: "design", commentId: "reply-1" },
+      "/base/circles/design/conversation/post-3#reply-reply-1",
+    ],
+    [
+      "file on a sub-reply",
+      {
+        ...file,
+        postId: "post-3",
+        circleSlug: "design",
+        commentId: "reply-2",
+        commentParentId: "reply-1",
+      },
+      "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
+    ],
+    [
+      "reply",
+      {
+        key: resultKey("reply", "reply-1"),
+        kind: "reply" as const,
+        id: "reply-1",
+        title: "Sounds good",
+        context: "Design",
+        postId: "post-3",
+        postTitle: "Roadmap",
+        circleSlug: "design",
+        circleEmoji: null,
+        circleName: "Design",
+        authorName: "Ada",
+        authorAvatar: null,
+      },
+      "/base/circles/design/conversation/post-3#reply-reply-1",
+    ],
+    [
+      "sub-reply",
+      {
+        key: resultKey("reply", "reply-2"),
+        kind: "reply" as const,
+        id: "reply-2",
+        title: "Agreed",
+        context: "Design",
+        postId: "post-3",
+        parentReplyId: "reply-1",
+        postTitle: "Roadmap",
+        circleSlug: "design",
+        circleEmoji: null,
+        circleName: "Design",
+        authorName: "Ada",
+        authorAvatar: null,
+      },
+      "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
+    ],
+    ["file in an agent chat", { ...file, conversationId: "chat-1" }, "/base/agents/chat-1"],
+    ["file without a destination", file, undefined],
+    ["post without a circle", { ...post, circleSlug: "" }, undefined],
+  ])("routes a %s", (_name, result, expected) => {
+    expect(destinationOf(result)).toBe(expected);
+  });
+});
+
+describe("selectionRecordOf", () => {
+  it("records a decision with its post so both sources share a frecency key", () => {
+    expect(selectionRecordOf({ ...decision, decisionId: "decision-1" })).toEqual({
+      type: "decision",
+      postId: "post-2",
+      decisionId: "decision-1",
+    });
+    expect(selectionRecordOf(decision)).toEqual({ type: "decision", postId: "post-2" });
+  });
+
+  it("records the conversation a file lives in when it is known", () => {
+    expect(selectionRecordOf({ ...file, postId: "post-3" })).toEqual({
+      type: "file",
+      fileUploadId: "upload-1",
+      postId: "post-3",
+    });
+    expect(selectionRecordOf(file)).toEqual({ type: "file", fileUploadId: "upload-1" });
+  });
+
+  it("never records the ask row", () => {
+    expect(selectionRecordOf(askRow("why"))).toBeNull();
+  });
+});
+
+describe("useSelectResult", () => {
+  it("records the pick before navigating, then closes", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(post, { query: " launch ", phase: "keyword" });
+
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: "post",
+        postId: "post-1",
+        query: "launch",
+        surface: "palette",
+      }),
+    );
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/circles/product/conversation/post-1");
+    expect(mocks.mutate.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.close.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(mocks.close.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.goto.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(mocks.close).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it("ignores a second pick while the first is still in flight", async () => {
+    const { selection, dispose } = mountSelection();
+
+    const first = selection.select(post, { query: "launch", phase: "keyword" });
+    const second = selection.select(post, { query: "launch", phase: "keyword" });
+
+    await Promise.all([first, second]);
+
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mocks.goto).toHaveBeenCalledOnce();
+
+    await selection.select(askRow("why?"), { query: "why?", phase: "hybrid" });
+    await Promise.all([
+      selection.select(askRow("why?"), { query: "why?", phase: "hybrid" }),
+      selection.select(askRow("why?"), { query: "why?", phase: "hybrid" }),
+    ]);
+
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it("closes before starting the agent and reports a failed start", async () => {
+    mocks.start.mockImplementationOnce(() => {
+      expect(mocks.close).toHaveBeenCalledOnce();
+
+      return Promise.resolve("failed");
+    });
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(askRow("why?"), { query: "why?", phase: "hybrid" });
+
+    expect(mocks.toastError).toHaveBeenCalledOnce();
+    expect(mocks.goto).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("closes the palette before running an action", async () => {
+    const run = vi.fn(() => {
+      expect(mocks.close).toHaveBeenCalledOnce();
+    });
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(action(run), { query: "dra", phase: "instant" });
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(mocks.goto).not.toHaveBeenCalled();
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "action", actionId: "drafts" }),
+    );
+    dispose();
+  });
+
+  it("hands the question to the agent with the settled search mode", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(askRow("why did we pick zero?"), {
+      query: "why did we pick zero?",
+      phase: "hybrid",
+    });
+
+    expect(mocks.start).toHaveBeenCalledExactlyOnceWith("why did we pick zero?", "hybrid");
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it("sends a model-less ask to the agent settings", async () => {
+    mocks.start.mockResolvedValueOnce("no_model");
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(askRow("hi"), { query: "hi", phase: "idle" });
+
+    expect(mocks.start).toHaveBeenCalledWith("hi", "instant");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/settings/agents");
+    dispose();
+  });
+
+  it("opens a new agent chat when the query is empty", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(askRow(""), { query: "", phase: "idle" });
+
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/agents");
+    dispose();
+  });
+});

@@ -18,7 +18,7 @@
   const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
     $props();
 
-  const { getDefaultItems, search } = useMentionAdapter();
+  const { getDefaultItems, instant, onSelect, search } = useMentionAdapter();
   const suggestionState = useSuggestionState();
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
@@ -38,10 +38,29 @@
     return () => suggestionState.detachSuggestion(suggestionId);
   });
 
-  $effect(() => state.runSearch(query, search, getDefaultItems));
+  $effect(() => state.runSearch(query, search, getDefaultItems, instant));
+
+  const choose = (item: MentionSuggestionItem) => {
+    const selectedQuery = query;
+
+    command({
+      id: item.id,
+      text: item.text,
+      itemType: item.type,
+      emoji: item.emoji,
+      contextLabel: item.contextLabel,
+    });
+    onSelect?.(item, selectedQuery);
+  };
+
+  const selectActive = () => {
+    const item = state.items[state.activeIndex];
+
+    if (item) choose(item);
+  };
 
   export const onKeyDown = ({ event }: SuggestionKeyDownProps): boolean =>
-    state.handleKeyDown(event, TYPE_CYCLE, command);
+    state.handleKeyDown(event, TYPE_CYCLE, selectActive);
 </script>
 
 <div
@@ -79,9 +98,10 @@
     <Command.List
       bind:ref={state.listElement}
       data-testid="mention-suggestion-list"
+      aria-busy={state.loading}
       class="max-h-72 overflow-y-auto p-0.5 pt-1"
     >
-      {#if state.loading && state.items.length === 0}
+      {#if state.items.length === 0 && state.loading}
         <div class="space-y-1 p-1.5" aria-label="Searching" {@attach syncShimmerPhase}>
           {#each Array(3) as _, index (index)}
             <div class="flex items-center gap-2.5 rounded-lg px-2 py-2">
@@ -116,14 +136,7 @@
             value={`${item.type}:${item.id}`}
             data-mention-id={item.id}
             data-mention-type={item.type}
-            onSelect={() =>
-              command({
-                id: item.id,
-                text: item.text,
-                itemType: item.type,
-                emoji: item.emoji,
-                contextLabel: item.contextLabel,
-              })}
+            onSelect={() => choose(item)}
             onpointerdown={(event) => event.preventDefault()}
             onpointermove={() => state.setActiveItem(item)}
             class="group flex min-h-12 items-center gap-2.5 rounded-lg px-2 py-2 text-primary transition-colors aria-selected:bg-muted/50"

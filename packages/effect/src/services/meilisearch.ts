@@ -1,5 +1,6 @@
 import type { FederatedMultiSearchParams, MultiSearchParams, RecordAny } from "meilisearch";
 import type {
+  AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
@@ -49,6 +50,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const decisionsIndex = meilisearch.index<DecisionsIndexDocument>("decisions");
       const memoriesIndex = meilisearch.index<MemoriesIndexDocument>("memories");
       const entitiesIndex = meilisearch.index<EntitiesIndexDocument>("entities");
+      const assetsIndex = meilisearch.index<AssetsIndexDocument>("assets");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -77,6 +79,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const entitiesIndexEffects = createMeilisearchIndexEffects<EntitiesIndexDocument>(
         entitiesIndex,
         "entities",
+      );
+      const assetsIndexEffects = createMeilisearchIndexEffects<AssetsIndexDocument>(
+        assetsIndex,
+        "assets",
       );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
@@ -174,6 +180,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         decisions: decisionsIndexEffects,
         memories: memoriesIndexEffects,
         entities: entitiesIndexEffects,
+        assets: assetsIndexEffects,
       };
     }),
   },

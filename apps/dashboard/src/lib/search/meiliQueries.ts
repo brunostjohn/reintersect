@@ -1,0 +1,142 @@
+import type { AssetsIndexDocument } from "@reintersect/effect/types";
+import type { Mentionable } from "@reintersect/tiptap-svelte";
+import type { MultiSearchQueryWithFederation } from "meilisearch";
+import type { PaletteIndex, SearchCategory, SearchMode } from "./types";
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
+import { Record } from "effect";
+import { CATEGORIES } from "./categories";
+
+export type MeiliSearchMode = Exclude<SearchMode, "instant">;
+
+export interface BuildPaletteQueriesOptions {
+  query: string;
+  category: SearchCategory;
+  mode: MeiliSearchMode;
+  localRuntime: boolean;
+}
+
+export interface BuildMentionQueriesOptions {
+  query: string;
+  types: readonly Mentionable[];
+}
+
+type PaletteIndexOptions = Omit<MultiSearchQueryWithFederation, "indexUid" | "q">;
+
+type HiddenAssetField = "ocrText" | "extractedText" | "embeddingText";
+
+export const KEYWORD_DEBOUNCE_MS = 80;
+export const HYBRID_DEBOUNCE_MS = 350;
+export const PALETTE_RANKING_SCORE_THRESHOLD = 0.1;
+export const PALETTE_FEDERATION_LIMIT = 40;
+export const MENTION_FEDERATION_LIMIT = 20;
+export const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
+
+const ACTIVE_MEMBERS_FILTER = "deactivated = false";
+const MEMBER_FEDERATION_WEIGHT = 1.2;
+const REPLY_FEDERATION_WEIGHT = 0.9;
+const PERSON_MENTION_FEDERATION_WEIGHT = 2;
+const HYBRID_SEMANTIC_RATIO = 0.5;
+const SNIPPET_CROP_LENGTH = 40;
+const ALL_MENTION_TYPES: readonly Mentionable[] = ["person", "circle", "post"];
+
+const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof AssetsIndexDocument, HiddenAssetField>,
+  true
+> = {
+  id: true,
+  orgId: true,
+  kind: true,
+  fileName: true,
+  mimeType: true,
+  fileSize: true,
+  caption: true,
+  source: true,
+  teamId: true,
+  postId: true,
+  commentId: true,
+  commentParentId: true,
+  conversationId: true,
+  ownerMemberId: true,
+  sharedWithMembers: true,
+  sharedWithCircles: true,
+  authorMemberId: true,
+  createdAt: true,
+  thumbnailUrl: true,
+};
+
+const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
+  posts: { showMatchesPosition: true },
+  comments: {
+    attributesToCrop: ["contentWithoutMarkdown"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+    federationOptions: { weight: REPLY_FEDERATION_WEIGHT },
+  },
+  members: {
+    filter: ACTIVE_MEMBERS_FILTER,
+    federationOptions: { weight: MEMBER_FEDERATION_WEIGHT },
+  },
+  circles: {},
+  decisions: {
+    attributesToCrop: ["summary", "context"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
+  assets: {
+    attributesToRetrieve: Record.keys(RETRIEVED_ASSET_FIELDS),
+    attributesToCrop: ["caption", "extractedText"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
+};
+
+const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<Mentionable, PaletteIndex> = {
+  person: "members",
+  circle: "circles",
+  post: "posts",
+};
+
+const MENTION_SEARCHABLE_ATTRIBUTES: Record.ReadonlyRecord<Mentionable, string[]> = {
+  person: ["name", "firstName", "lastName", "subtitle"],
+  circle: ["name", "slug"],
+  post: ["titleWithoutMarkdown", "authorName", "betterTitle", "summaryWithoutMarkdown"],
+};
+
+export const buildPaletteQueries = ({
+  query,
+  category,
+  mode,
+  localRuntime,
+}: BuildPaletteQueriesOptions) => {
+  const indexes = CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? [];
+
+  return indexes.map(
+    (index): MultiSearchQueryWithFederation => ({
+      indexUid: index,
+      q: query,
+      showRankingScore: true,
+      rankingScoreThreshold: PALETTE_RANKING_SCORE_THRESHOLD,
+      ...PALETTE_INDEX_OPTIONS[index],
+      ...(!localRuntime && {
+        hybrid: {
+          embedder: EMBEDDER_NAME_BY_INDEX[index],
+          semanticRatio: mode === "keyword" ? 0 : HYBRID_SEMANTIC_RATIO,
+        },
+      }),
+    }),
+  );
+};
+
+export const buildMentionQueries = ({ query, types }: BuildMentionQueriesOptions) =>
+  (types.length > 0 ? types : ALL_MENTION_TYPES).map(
+    (type): MultiSearchQueryWithFederation => ({
+      indexUid: MENTION_INDEX_FOR_TYPE[type],
+      q: query,
+      attributesToSearchOn: MENTION_SEARCHABLE_ATTRIBUTES[type],
+      rankingScoreThreshold: MENTION_RANKING_SCORE_THRESHOLD,
+      ...(type === "person" && {
+        federationOptions: { weight: PERSON_MENTION_FEDERATION_WEIGHT },
+        filter: ACTIVE_MEMBERS_FILTER,
+      }),
+    }),
+  );

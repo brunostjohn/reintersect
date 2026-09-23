@@ -867,7 +867,8 @@ describe("[zero.server] ai.startGeneration", () => {
         expect(s3State.copied).toHaveLength(1);
         expect(s3State.deleted).toHaveLength(1);
 
-        const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
+        const { unlockId } = (jobs.find((job) => job.jobId === "run-generation")?.payload ??
+          {}) as { unlockId: string };
 
         yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
       },
@@ -993,8 +994,14 @@ describe("[zero.server] ai.startGeneration", () => {
 
         expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
         expect(jobs.filter((job) => job.jobId === "run-generation")).toHaveLength(1);
+        expect(
+          jobs
+            .filter((job) => job.jobId === "sync-asset-to-meilisearch")
+            .map(({ payload }) => payload),
+        ).toStrictEqual(attachmentIds.map((fileUploadId) => ({ fileUploadId })));
 
-        const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
+        const { unlockId } = (jobs.find((job) => job.jobId === "run-generation")?.payload ??
+          {}) as { unlockId: string };
         yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
       },
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -1475,7 +1482,8 @@ describe("[zero.server] ai.steerGeneration attachments", () => {
         expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
         expect(jobs.filter((job) => job.jobId === "run-generation")).toHaveLength(1);
 
-        const { unlockId } = (jobs[0]?.payload ?? {}) as { unlockId: string };
+        const { unlockId } = (jobs.find((job) => job.jobId === "run-generation")?.payload ??
+          {}) as { unlockId: string };
         yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
       },
       Effect.provide(createServerTestLayer({ seed: true })),

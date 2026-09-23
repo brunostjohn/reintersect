@@ -146,6 +146,6 @@
 <ReasoningEffortSelector
   efforts={reasoningEffortsForSelectedModel}
   selectedEffort={modelReasoningEffort}
-  disabled={availableModelQuery.isLoading}
+  disabled={availableModelQuery.isLoading || (chatId !== undefined && convo.current === undefined)}
   onChange={(effort) => void handleReasoningEffortChange(effort)}
 />

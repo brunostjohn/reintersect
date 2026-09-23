@@ -70,5 +70,7 @@ export interface PostComposerSessionOptions extends ComposerEditors {
   selectedCircle: () => ComposerCircle | undefined;
   similarSearchOutcome: () => SimilarSearchOutcome;
   focusCircleSelector: () => void;
-  finalizeClose: () => void;
+  finalizeClose: (reason: ComposerCloseReason) => void;
 }
+
+export type ComposerCloseReason = "dismissed" | "navigated" | "posted";

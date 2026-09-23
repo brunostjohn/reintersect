@@ -254,6 +254,24 @@ export const getWorkbenchActivity = (part: PartByType<"tool-ConnectorWorkbench">
   return { icon, label: settledLabel(`Used workbench to ${lowerFirst(thought)}`) };
 };
 
+export const getViewAssetActivity = (part: PartByType<"tool-ViewAsset">): PartActivity => {
+  const icon = { type: "file" } as const;
+
+  if (part.state === "output-error") {
+    return { icon: ALERT_ICON, label: "Couldn't view the attachment." };
+  }
+  if (part.state === "output-denied") {
+    return { icon: BAN_ICON, label: "You declined to view the attachment." };
+  }
+  if (part.state !== "output-available") {
+    return { icon, label: ongoingLabel("Viewing an attachment") };
+  }
+
+  const fileName = part.output.fileName.trim();
+
+  return { icon, label: settledLabel(fileName ? `Viewed ${fileName}` : "Viewed an attachment") };
+};
+
 export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): PartActivity => {
   const questionCount = part.input?.questions?.length ?? 0;
   const questionNoun = questionCount === 1 ? "question" : "questions";

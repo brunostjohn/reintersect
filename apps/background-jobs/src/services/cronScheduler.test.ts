@@ -274,6 +274,7 @@ describe("crons", () => {
       "15 22 * * *",
       "20 22 * * *",
       "30 22 * * *",
+      "40 22 * * *",
       "45 22 * * *",
     ]);
     expect(nightlyCrons.every(({ opts }) => opts.attempts === 6)).toBe(true);

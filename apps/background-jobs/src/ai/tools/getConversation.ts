@@ -1,13 +1,14 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
-import { PrismaService } from "@reintersect/database";
+import { type Prisma, PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, Option, pipe, Schema } from "effect";
+import { AttachmentSummary, attachmentSummaries } from "#ai/tools/attachmentSummaries";
 import {
   EntityId,
   formatDisplayName,
@@ -41,7 +42,18 @@ const Reply = Schema.Struct({
   authorName: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
   url: Schema.String,
+  attachments: Schema.Array(AttachmentSummary),
 });
+
+const REPLY_SELECT = {
+  id: true,
+  repliesToId: true,
+  content: true,
+  createdAt: true,
+  author: { select: { user: { select: { firstName: true, lastName: true, name: true } } } },
+} as const;
+
+type ReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{ select: typeof REPLY_SELECT }>;
 
 const REPLY_CURSOR_DESCRIPTION =
   "A reply id from SearchReintersect, or the nextReplyCursor returned by the previous page of this conversation.";
@@ -102,6 +114,7 @@ export const GetConversation = Tool.make("GetConversation", {
     createdAt: Schema.Date,
     replyCount: Schema.Number,
     url: Schema.String,
+    attachments: Schema.Array(AttachmentSummary),
     decision: Schema.NullOr(
       Schema.Struct({
         id: Schema.String,
@@ -141,53 +154,6 @@ export const GetConversation = Tool.make("GetConversation", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
-
-interface ReplyAuthorUser {
-  readonly firstName: string | null;
-  readonly lastName: string | null;
-  readonly name: string | null;
-}
-
-interface ReplyAuthor {
-  readonly user: ReplyAuthorUser;
-}
-
-interface ReplyRow {
-  readonly author: ReplyAuthor;
-  readonly content: unknown;
-  readonly createdAt: Date;
-  readonly id: string;
-  readonly repliesToId: string | null;
-}
-
-interface ResolveReplyOptions {
-  readonly postId: string;
-  readonly reply: ReplyRow;
-  readonly teamSlug: string;
-}
-
-const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
-  postId,
-  reply,
-  teamSlug,
-}: ResolveReplyOptions) {
-  const content = yield* convertToPlainText("comments", reply.content as JSONContent);
-
-  return {
-    id: reply.id,
-    parentReplyId: reply.repliesToId,
-    content,
-    authorName: formatDisplayName(reply.author.user),
-    createdAt: reply.createdAt,
-    url: getReplyPermalink({
-      origin: appUrl,
-      parentReplyId: reply.repliesToId,
-      postId,
-      replyId: reply.id,
-      teamSlug,
-    }),
-  };
-});
 
 export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function* ({
   conversationId,
@@ -258,8 +224,8 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
 
   const [title, content] = yield* withSafeToolFailure(
     Effect.all([
-      convertToPlainText("title", conversation.title as JSONContent),
-      convertToPlainText("posts", conversation.content as JSONContent),
+      convertToPlainText("title", conversation.title as JSONContent, { assetMarkers: true }),
+      convertToPlainText("posts", conversation.content as JSONContent, { assetMarkers: true }),
     ]),
   );
   const conversationUrl = getConversationPermalink({
@@ -301,7 +267,44 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     decision,
   };
 
-  if (includeReplies === false) return result;
+  const hydrate = (rows: ReadonlyArray<ReplyRow>) =>
+    Effect.gen(function* () {
+      const [attachments = [], ...replyAttachments] = yield* attachmentSummaries([
+        { key: conversation.id, location: "Post", content: conversation.content as JSONContent },
+        ...Array.map(rows, (reply) => ({
+          key: reply.id,
+          location: "Comment" as const,
+          content: reply.content as JSONContent,
+        })),
+      ]);
+      const replies = yield* Effect.forEach(rows, (reply, index) =>
+        convertToPlainText("comments", reply.content as JSONContent, { assetMarkers: true }).pipe(
+          Effect.map((replyContent) => ({
+            id: reply.id,
+            parentReplyId: reply.repliesToId,
+            content: replyContent,
+            authorName: formatDisplayName(reply.author.user),
+            createdAt: reply.createdAt,
+            url: getReplyPermalink({
+              origin: appUrl,
+              parentReplyId: reply.repliesToId,
+              postId: conversation.id,
+              replyId: reply.id,
+              teamSlug: conversation.team.slug,
+            }),
+            attachments: replyAttachments[index] ?? [],
+          })),
+        ),
+      );
+
+      return { attachments, replies };
+    }).pipe(Effect.withSpan("ai.GetConversation.hydrateAttachments"), withSafeToolFailure);
+
+  if (includeReplies === false) {
+    const { attachments } = yield* hydrate([]);
+
+    return { ...result, attachments };
+  }
 
   yield* pipe(
     replyCursor,
@@ -343,34 +346,18 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         postId: conversationId,
         post: { team: activeCircleWhere(currentUser) },
       },
-      select: {
-        id: true,
-        repliesToId: true,
-        content: true,
-        createdAt: true,
-        author: {
-          select: {
-            user: {
-              select: { firstName: true, lastName: true, name: true },
-            },
-          },
-        },
-      },
+      select: REPLY_SELECT,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: pageSize + 1,
       cursor: replyCursor ? { id: replyCursor } : undefined,
     }),
   );
-  const page = replyRows.slice(0, pageSize);
-  const replies = yield* withSafeToolFailure(
-    Effect.forEach(page, (reply) =>
-      resolveReply({ postId: conversation.id, reply, teamSlug: conversation.team.slug }),
-    ),
-  );
+  const { attachments, replies } = yield* hydrate(replyRows.slice(0, pageSize));
   const hasMoreReplies = replyRows.length > pageSize;
 
   return {
     ...result,
+    attachments,
     replies,
     hasMoreReplies,
     ...(hasMoreReplies && { nextReplyCursor: replyRows.at(pageSize)?.id }),

@@ -4,7 +4,7 @@
   import { IsPhone, IsTabletOrBelow, KeyboardInset, Sidebar } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -12,10 +12,14 @@
   import PendingSendProvider from "$lib/components/agents/PendingSendProvider.svelte";
   import { Composer, composerState } from "$lib/components/composer";
   import DesktopHistoryNavigation from "$lib/components/DesktopHistoryNavigation.svelte";
+  import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
   import NotificationNavigationMessageListener from "$lib/components/notifications/NotificationNavigationMessageListener.svelte";
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
+  import CommandPalette from "$lib/components/palette/CommandPalette.svelte";
+  import { paletteState } from "$lib/components/palette/paletteState.svelte";
+  import SearchTopbarButton from "$lib/components/palette/SearchTopbarButton.svelte";
   import TipTapContextProvider from "$lib/components/TipTapContextProvider.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
   import { CircleAddMembersDialog } from "$lib/components/teams";
@@ -55,11 +59,28 @@
   });
 
   const isDesktop = useIsDesktop();
-  const composerIdle = useIdleArmed();
-  const composerMounted = $derived(composerIdle.current || composerState.open);
+  const idleArmed = useIdleArmed();
+  const composerMounted = $derived(idleArmed.current || composerState.open);
+  const paletteMounted = $derived(idleArmed.current || paletteState.open);
 
   createHotkey("Mod+,", () => {
     void goto(resolve("/settings"));
+  });
+
+  createHotkey(
+    "Mod+K",
+    () => {
+      if (dialogHandoff.openPaletteFromComposer()) return;
+
+      paletteState.openFrom({ entrypoint: "keyboard_shortcut" });
+    },
+    { ignoreInputs: false },
+  );
+
+  $effect(() => {
+    if (paletteState.open !== composerState.open) return;
+
+    untrack(() => dialogHandoff.resume());
   });
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
@@ -133,6 +154,9 @@
               {#if composerMounted}
                 <Composer />
               {/if}
+              {#if paletteMounted}
+                <CommandPalette />
+              {/if}
               <CircleAddMembersDialog />
               {#if isSettingsRoute && !isTabletOrBelow.current}
                 <SettingsSidebar />
@@ -161,7 +185,8 @@
                           {@render appShell.mobileTopbar()}
                         </div>
                       {:else if !isSettingsRoute}
-                        <div class="ml-auto">
+                        <div class="ml-auto flex items-center gap-1">
+                          <SearchTopbarButton />
                           <NewPostTopbarButton />
                         </div>
                       {/if}

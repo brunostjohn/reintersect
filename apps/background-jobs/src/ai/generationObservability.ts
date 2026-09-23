@@ -1,4 +1,4 @@
-import type { Response } from "@effect/ai";
+import type { Prompt, Response } from "@effect/ai";
 import type {
   AiEventProperties,
   AiModelParameters,
@@ -65,7 +65,7 @@ interface CaptureGenerationExitOptions {
   readonly model: string;
   readonly modelParameters: AiModelParameters;
   readonly observability: GenerationObservability;
-  readonly prompt: string;
+  readonly prompt: Prompt.RawInput;
   readonly startedAt: number;
 }
 

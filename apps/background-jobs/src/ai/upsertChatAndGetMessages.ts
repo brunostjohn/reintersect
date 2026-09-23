@@ -24,6 +24,7 @@ import { getUserContent } from "#exports/ai/index";
 import {
   claimSteersIncludedInContext,
   commitQueuedMessageAttachments,
+  scheduleCommittedAttachmentSearchSync,
 } from "#exports/services/messageQueue";
 import { resolveCommitInitiator } from "./commitInitiator";
 
@@ -176,7 +177,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
 
-        yield* db.$transaction(
+        const attachmentIds = yield* db.$transaction(
           Effect.gen(function* () {
             yield* db.memberAgentConversationUserMessage.upsert({
               where: { id: userMessageId, conversationId: chat.id },
@@ -189,7 +190,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
               update: { content },
             });
 
-            yield* commitQueuedMessageAttachments({
+            const committedAttachmentIds = yield* commitQueuedMessageAttachments({
               queuedMessageId: userMessageId,
               conversationId: chat.id,
               memberId,
@@ -232,8 +233,15 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
               },
               update: {},
             });
+
+            return committedAttachmentIds;
           }),
         );
+
+        yield* scheduleCommittedAttachmentSearchSync({
+          attachmentIds,
+          queuedMessageId: userMessageId,
+        });
       }),
   );
 

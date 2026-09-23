@@ -1,4 +1,5 @@
 import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { Array, Option, pipe } from "effect";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
@@ -8,6 +9,7 @@ interface BuildSearchQueriesOptions {
   readonly circleIds: ReadonlyArray<string>;
   readonly keywordOnly: boolean;
   readonly kinds: ReadonlyArray<ReintersectSearchKind>;
+  readonly memberId: string;
   readonly orgId: string;
   readonly query: string;
 }
@@ -28,12 +30,32 @@ const contentFilter = (orgId: string, circleIds: ReadonlyArray<string>) =>
 const circleFilter = (orgId: string, circleIds: ReadonlyArray<string>) =>
   `orgId = ${JSON.stringify(orgId)} AND id IN ${JSON.stringify(circleIds)}`;
 
+interface FileFilterOptions {
+  readonly circleIds: ReadonlyArray<string>;
+  readonly memberId: string;
+  readonly orgId: string;
+}
+
+const fileFilter = ({ circleIds, memberId, orgId }: FileFilterOptions) => {
+  const member = JSON.stringify(memberId);
+  const memberArms = [`ownerMemberId = ${member}`, `sharedWithMembers = ${member}`];
+  const circleArms = Array.isNonEmptyReadonlyArray(circleIds)
+    ? [
+        `teamId IN ${JSON.stringify(circleIds)}`,
+        `sharedWithCircles IN ${JSON.stringify(circleIds)}`,
+      ]
+    : [];
+
+  return `orgId = ${JSON.stringify(orgId)} AND (${[...circleArms, ...memberArms].join(" OR ")})`;
+};
+
 const peopleFilter = (orgId: string) => `orgId = ${JSON.stringify(orgId)} AND deactivated = false`;
 
 export const buildSearchQueries = ({
   circleIds,
   keywordOnly,
   kinds,
+  memberId,
   orgId,
   query,
 }: BuildSearchQueriesOptions) =>
@@ -47,9 +69,33 @@ export const buildSearchQueries = ({
           filter: peopleFilter(orgId),
           rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
           attributesToRetrieve: ["id", "name", "subtitle"],
-          ...hybrid("members-openai", keywordOnly),
+          ...hybrid(EMBEDDER_NAME_BY_INDEX.members, keywordOnly),
         });
       }
+
+      if (kind === "file")
+        return Option.some({
+          indexUid: "assets",
+          q: query,
+          filter: fileFilter({ circleIds, memberId, orgId }),
+          rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+          attributesToCrop: ["caption", "ocrText", "extractedText"],
+          cropLength: 80,
+          attributesToRetrieve: [
+            "caption",
+            "commentId",
+            "conversationId",
+            "createdAt",
+            "fileName",
+            "id",
+            "kind",
+            "mimeType",
+            "postId",
+            "source",
+            "teamId",
+          ],
+          ...hybrid(EMBEDDER_NAME_BY_INDEX.assets, keywordOnly),
+        });
 
       if (circleIds.length === 0) return Option.none();
 
@@ -60,7 +106,7 @@ export const buildSearchQueries = ({
           filter: circleFilter(orgId, circleIds),
           rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
           attributesToRetrieve: ["description", "emoji", "id", "name", "slug"],
-          ...hybrid("circles-openai", keywordOnly),
+          ...hybrid(EMBEDDER_NAME_BY_INDEX.circles, keywordOnly),
         });
 
       if (kind === "conversation")
@@ -81,7 +127,7 @@ export const buildSearchQueries = ({
             "teamId",
             "titleWithoutMarkdown",
           ],
-          ...hybrid("posts-openai", keywordOnly),
+          ...hybrid(EMBEDDER_NAME_BY_INDEX.posts, keywordOnly),
         });
 
       if (kind === "reply")
@@ -100,7 +146,7 @@ export const buildSearchQueries = ({
             "postId",
             "teamId",
           ],
-          ...hybrid("comments-openai", keywordOnly),
+          ...hybrid(EMBEDDER_NAME_BY_INDEX.comments, keywordOnly),
         });
 
       return Option.some({
@@ -119,7 +165,7 @@ export const buildSearchQueries = ({
           "teamId",
           "title",
         ],
-        ...hybrid("decisions-openai", keywordOnly),
+        ...hybrid(EMBEDDER_NAME_BY_INDEX.decisions, keywordOnly),
       });
     }),
   );

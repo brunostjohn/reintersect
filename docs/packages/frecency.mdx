@@ -3,38 +3,65 @@ title: "Frecency package"
 description: "Reference notes for frecency scoring utilities in the @reintersect/frecency package."
 ---
 
-`packages/frecency` contains scoring utilities for ranking by frequency and recency. The `Frecency` class stores data in `localStorage` under `frecency_${key}`.
+`packages/frecency` ranks results by frequency and recency. The default export, `Frecency`, stores selection history in `localStorage` under `frecency_${key}`. The scoring itself lives in pure functions exported from `src/score.ts`, so code that keeps its own history can reuse the same weights without the class.
 
-Scoring favors exact query matches, then subquery matches at `0.7x`, then id-only matches at `0.5x`.
+## Scoring
 
-## Use cases
+Each stored selection keeps its recent timestamps (up to `timestampsLimit`) and a total selection count. `calculateScore` gives every timestamp bucket points by age, averages them, and multiplies by the selection count:
 
-- Ranking recently and frequently used entities.
-- Sorting suggestions or picker results.
-- Keeping ranking logic shared across apps or backend services.
+| Age | Points |
+| --- | --- |
+| 3 hours or less | 100 |
+| 1 day or less | 80 |
+| 3 days or less | 60 |
+| 7 days or less | 30 |
+| 14 days or less | 10 |
+| Older | 0 |
+
+`calculateFrecencyScore` picks the first history that knows the result:
+
+1. A selection made under the exact search query scores at full weight.
+2. A selection made under a saved sub-query (a by-word prefix match, see `isSubQuery`) scores at `SUB_QUERY_WEIGHT` (`0.7`).
+3. A selection recorded only by id scores at `ID_ONLY_WEIGHT` (`0.5`).
+4. Anything else scores `0`.
+
+```ts
+import { calculateFrecencyScore, subQueriesFor, type FrecencyData } from "@reintersect/frecency";
+
+const score = calculateFrecencyScore({
+  data,
+  id: "post:abc",
+  searchQuery: query,
+  subQueries: subQueriesFor(data, query),
+  now: Date.now(),
+});
+```
+
+### Dashboard normalization
+
+Raw scores are unbounded. The dashboard command palette (`apps/dashboard/src/lib/search/score.ts`) divides them by `FRECENCY_CAP = 300` and clamps at `1`, then adds up to `BOOST_MAX = 0.15` to a result's relevance score. Three selections within three hours (`3 × 100`) saturate the boost, so frecency reorders close matches without overriding relevance.
 
 ## Sorting results
 
-`Frecency.sort` is pure and Svelte-derived safe: it returns a new array and does not mutate the items you pass in, so you can call it directly inside `$derived` without triggering reactive loops.
+`Frecency.sort` returns a new array and does not mutate the items you pass in, so you can call it directly inside `$derived` without triggering reactive loops. Results with a positive score come first, highest score first; results scoring `0` keep their incoming order after them.
 
 ### Parameters
 
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `items` | `Result[]` | The list of items to rank. The original array is not modified. |
-| `searchQuery` | `string \| undefined` | Optional query string used to look up exact and subquery matches. |
-| `limit` | `number \| undefined` | Optional maximum number of items to return. Applied after sorting. When `localStorage` is unavailable, the limit is still respected. |
+| `searchQuery` | `string \| undefined` | Optional query string used to look up exact and sub-query matches. |
+| `limit` | `number \| undefined` | Optional maximum number of items to return. Every item is scored and sorted first, then the list is sliced. When `localStorage` is unavailable, items are returned unscored and the limit is still respected. |
 
-`sort` is generic over `Result`, so the returned array preserves the item type you passed in.
+The class itself is not generic. `sort` is generic over `Result`, so the returned array preserves the item type you passed in.
 
 ### Example
 
 ```ts
-import { Frecency } from "@reintersect/frecency";
+import Frecency from "@reintersect/frecency";
 
-const emojiFrecency = new Frecency<Emoji>({ key: "emoji-picker" });
+const emojiFrecency = new Frecency({ key: "emoji-picker" });
 
-// Inside a Svelte $derived, no .slice() needed — pass `limit` instead.
 const sortedItems = $derived(
   emojiFrecency.sort({ items, limit: maxResults, searchQuery: query }),
 );
@@ -48,7 +75,6 @@ const ranked = emojiFrecency.sort({ items: searchResults, searchQuery });
 
 ## Guidelines
 
-- Keep scoring formulas documented next to code and in this page when they affect product behavior.
-- Add tests when changing scoring weights or decay behavior.
-- Avoid duplicating scoring logic in app code.
-- Prefer `sort`'s built-in `limit` over a trailing `.slice()` so the scoring loop can short-circuit and reactive frameworks see a single derived value.
+- Change scoring weights in `src/score.ts` and update this page and `src/score.test.ts` with them.
+- Reuse the pure score exports instead of duplicating scoring logic in app code.
+- `limit` saves a trailing `.slice()` and hands reactive frameworks a single derived value; it does not reduce scoring work.

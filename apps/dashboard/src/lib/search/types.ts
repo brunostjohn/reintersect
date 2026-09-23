@@ -1,0 +1,140 @@
+import type { AssetKind, MeiliIndexName } from "@reintersect/effect/types";
+import type { Component } from "svelte";
+
+export type SearchKind =
+  | "post"
+  | "reply"
+  | "member"
+  | "circle"
+  | "decision"
+  | "file"
+  | "agentConversation"
+  | "action"
+  | "askAgent";
+
+export type SearchCategory =
+  | "everything"
+  | "conversations"
+  | "people"
+  | "circles"
+  | "decisions"
+  | "files"
+  | "agentChats";
+
+export type SearchMode = "instant" | "keyword" | "hybrid";
+
+export type ResultKey = `${SearchKind}:${string}`;
+
+export type ResultTier = -1 | 0 | 1 | 2;
+
+export interface SnippetToken {
+  text: string;
+  highlighted: boolean;
+}
+
+export interface SearchResultBase<Kind extends SearchKind> {
+  key: ResultKey;
+  kind: Kind;
+  id: string;
+  title: string;
+  context: string;
+  meiliScore?: number;
+  snippet?: SnippetToken[];
+}
+
+export interface PostSearchResult extends SearchResultBase<"post"> {
+  circleSlug: string;
+  circleEmoji: string | null;
+  circleName: string;
+  authorName: string | null;
+  authorAvatar: string | null;
+  decidedAt?: number;
+}
+
+export interface ReplySearchResult extends SearchResultBase<"reply"> {
+  postId: string;
+  parentReplyId?: string;
+  postTitle: string;
+  circleSlug: string;
+  circleEmoji: string | null;
+  circleName: string;
+  authorName: string | null;
+  authorAvatar: string | null;
+}
+
+export interface MemberSearchResult extends SearchResultBase<"member"> {
+  subtitle: string | null;
+}
+
+export interface CircleSearchResult extends SearchResultBase<"circle"> {
+  slug: string;
+  emoji: string | null;
+}
+
+export interface DecisionSearchResult extends SearchResultBase<"decision"> {
+  postId: string;
+  decisionId?: string;
+  circleSlug: string;
+  circleName: string;
+}
+
+export interface FileSearchResult extends SearchResultBase<"file"> {
+  mimeType: string;
+  assetKind: AssetKind;
+  caption: string | null;
+  postId?: string;
+  commentId?: string;
+  commentParentId?: string;
+  conversationId?: string;
+  circleSlug?: string;
+  circleName?: string;
+  thumbnailUrl?: string;
+}
+
+export interface AgentConversationSearchResult extends SearchResultBase<"agentConversation"> {
+  lastMessageAt: number | null;
+}
+
+export interface ActionSearchResult extends SearchResultBase<"action"> {
+  path: string[];
+  icon: Component;
+  emoji?: string;
+  avatarId?: string;
+  aliases: string[];
+  shortcut?: string;
+  run: () => void;
+}
+
+export type AskAgentSearchResult = SearchResultBase<"askAgent">;
+
+export type SearchResult =
+  | PostSearchResult
+  | ReplySearchResult
+  | MemberSearchResult
+  | CircleSearchResult
+  | DecisionSearchResult
+  | FileSearchResult
+  | AgentConversationSearchResult
+  | ActionSearchResult
+  | AskAgentSearchResult;
+
+export type PaletteIndex = Extract<
+  MeiliIndexName,
+  "posts" | "comments" | "members" | "circles" | "decisions" | "assets"
+>;
+
+export interface RankedResult {
+  result: SearchResult;
+  tier: ResultTier;
+  score: number;
+  order: number;
+}
+
+export interface SearchCategoryDefinition {
+  id: SearchCategory;
+  label: string;
+  kinds: SearchKind[];
+  meiliIndexes: PaletteIndex[];
+}
+
+export const resultKey = (kind: SearchKind, id: string): ResultKey => `${kind}:${id}`;

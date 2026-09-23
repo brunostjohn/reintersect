@@ -92,6 +92,7 @@ import {
   PrivateConversationToolkit,
   PrivateConversationToolkitLive,
 } from "#ai/tools/reintersectToolkit";
+import { AssetViewContext } from "#ai/tools/viewAsset";
 import {
   parkAgentTaskContinuations,
   promoteForegroundCommandTasks,
@@ -124,6 +125,7 @@ import { claimSteeredInjection, type SteeredInjection } from "./steeredMessages"
 import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
 import { streamErrorMessage } from "./toolErrorText";
 import { turnResultOf } from "./turnResult";
+import { viewAssetModelOutput } from "./viewAssetModelOutput";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
@@ -358,11 +360,32 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           todoSemaphore,
           memory: memoryToolContext,
         }),
+        Effect.provideService(AssetViewContext, {
+          codingEnabled,
+          inputModalities: modelDetails.inputModalities ?? [],
+        }),
         withToolTrace(toolCallId),
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
-  const turnTools = memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES);
+  const turnTools = {
+    ...(memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES)),
+    ViewAsset: {
+      ...tools.ViewAsset,
+      toModelOutput: ({
+        input,
+        output,
+      }: Parameters<NonNullable<typeof tools.ViewAsset.toModelOutput>>[0]) =>
+        viewAssetModelOutput({
+          codingEnabled,
+          input,
+          output,
+        }).pipe(
+          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+          Runtime.runPromise(turnRuntime),
+        ),
+    },
+  };
 
   const executeTools = yield* Effect.if(purpose === "execute", {
     onTrue: () =>

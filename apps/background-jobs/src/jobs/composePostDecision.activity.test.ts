@@ -84,6 +84,7 @@ const conversation = {
 const fixtureLayers = Layer.mergeAll(
   Layer.succeed(Notifications, (() => Effect.void) as never),
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,

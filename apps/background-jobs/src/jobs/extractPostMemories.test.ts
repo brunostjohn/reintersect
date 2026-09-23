@@ -94,6 +94,7 @@ const rescheduledPosts: string[] = [];
 
 const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: (memoryId: string) =>

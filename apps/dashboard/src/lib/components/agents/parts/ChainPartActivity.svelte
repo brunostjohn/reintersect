@@ -7,6 +7,7 @@
     getSearchToolsActivity,
     getTodoActivity,
     getUpdateTodoStatusActivity,
+    getViewAssetActivity,
     getWorkbenchActivity,
   } from "$lib/components/agents/parts/activity";
   import CreateConnectionActivity from "$lib/components/agents/parts/CreateConnectionActivity.svelte";
@@ -36,6 +37,8 @@
         return getSearchToolsActivity(part);
       case "tool-ConnectorWorkbench":
         return getWorkbenchActivity(part);
+      case "tool-ViewAsset":
+        return getViewAssetActivity(part);
       default:
         return;
     }

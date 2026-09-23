@@ -1,0 +1,237 @@
+import type { SearchCategory } from "./types";
+import type { CircleMembershipRow, PersonRow } from "./zeroInstant.svelte";
+import { flushSync } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KEYWORD_DEBOUNCE_MS } from "./meiliQueries";
+import { createZeroInstantSource, ZERO_TITLE_QUERY_OPTIONS } from "./zeroInstant.svelte";
+
+interface FakeQuery {
+  name: string;
+  args: { search: string; limit: number };
+}
+
+const live = $state({
+  rows: {} as Record<string, unknown[]>,
+  loading: [] as string[],
+});
+
+const requested: { queries: FakeQuery[]; options: unknown[] } = { queries: [], options: [] };
+
+vi.mock("@reintersect/zero", () => ({
+  queries: {
+    posts: { searchTitles: (args: FakeQuery["args"]) => ({ name: "posts", args }) },
+    decisions: { searchTitles: (args: FakeQuery["args"]) => ({ name: "decisions", args }) },
+    ai: { searchConversations: (args: FakeQuery["args"]) => ({ name: "agents", args }) },
+  },
+}));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (query: () => FakeQuery | undefined, options: unknown) => {
+    requested.options.push(options);
+
+    return {
+      get current() {
+        const active = query();
+
+        if (active) requested.queries.push(active);
+
+        return active ? (live.rows[active.name] ?? []) : [];
+      },
+      get loading() {
+        const active = query();
+
+        return active !== undefined && live.loading.includes(active.name);
+      },
+    };
+  },
+}));
+
+const team = { id: "c1", name: "Design", slug: "design", emoji: "🎨", description: null };
+
+const people = [
+  { id: "m1", subtitle: "Designer", user: { name: "Ada Lovelace" } },
+  { id: "m2", subtitle: null, user: { name: "Grace Hopper" } },
+] as unknown as PersonRow[];
+
+const circles = [
+  { role: "member", team },
+  { role: "member", team: { ...team, id: "c2", name: "Engineering", slug: "eng" } },
+] as unknown as CircleMembershipRow[];
+
+const mount = () => {
+  const state = $state({ query: "", category: "everything" as SearchCategory, agents: true });
+  const created: { source?: ReturnType<typeof createZeroInstantSource> } = {};
+  const dispose = $effect.root(() => {
+    created.source = createZeroInstantSource({
+      query: () => state.query,
+      category: () => state.category,
+      agentsEnabled: () => state.agents,
+      people: () => people,
+      circles: () => circles,
+    });
+  });
+
+  flushSync();
+
+  if (!created.source) throw new Error("source was not created");
+
+  return { source: created.source, state, dispose };
+};
+
+const keys = (source: ReturnType<typeof createZeroInstantSource>) =>
+  source.results.map(({ key }) => key);
+
+const type = (state: { query: string }, query: string) => {
+  state.query = query;
+  flushSync();
+  vi.advanceTimersByTime(KEYWORD_DEBOUNCE_MS);
+  flushSync();
+};
+
+describe("createZeroInstantSource", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    requested.queries = [];
+    requested.options = [];
+    live.loading = [];
+    live.rows = {
+      posts: [
+        {
+          id: "p1",
+          aiGeneratedTitle: "Design review",
+          team,
+          author: { user: { name: "Ada", image: null } },
+        },
+      ],
+      decisions: [
+        {
+          id: "d1",
+          postId: "p2",
+          titleText: "Ship the design",
+          summaryText: "",
+          currentForPost: { team },
+        },
+      ],
+      agents: [{ id: "a1", title: "Design notes", lastMessageAt: 5 }],
+    };
+  });
+
+  it("stays empty below two characters", () => {
+    const { source, state, dispose } = mount();
+
+    state.query = "d";
+    flushSync();
+
+    expect(source.results).toEqual([]);
+    expect(source.loading).toBe(false);
+
+    dispose();
+  });
+
+  it("merges title queries with in-memory people and circles", () => {
+    const { source, state, dispose } = mount();
+
+    type(state, " de ");
+
+    expect(keys(source)).toEqual([
+      "post:p1",
+      "decision:p2",
+      "agentConversation:a1",
+      "member:m1",
+      "circle:c1",
+    ]);
+    expect(source.results.find(({ key }) => key === "post:p1")).toMatchObject({
+      circleSlug: "design",
+      authorName: "Ada",
+    });
+    expect(source.results.find(({ key }) => key === "decision:p2")).toMatchObject({
+      circleSlug: "design",
+      decisionId: "d1",
+    });
+
+    dispose();
+  });
+
+  it("narrows to the category and hides agent chats when agents are off", () => {
+    const { source, state, dispose } = mount();
+
+    state.query = "de";
+    state.agents = false;
+    flushSync();
+
+    expect(keys(source)).not.toContain("agentConversation:a1");
+
+    state.category = "people";
+    flushSync();
+
+    expect(keys(source)).toEqual(["member:m1"]);
+
+    state.category = "circles";
+    state.query = "eng";
+    flushSync();
+
+    expect(keys(source)).toEqual(["circle:c2"]);
+
+    dispose();
+  });
+
+  it("reports loading while an enabled query has no rows yet", () => {
+    live.loading = ["posts"];
+
+    const { source, state, dispose } = mount();
+
+    expect(source.loading).toBe(false);
+
+    type(state, "design");
+
+    expect(source.loading).toBe(true);
+
+    state.category = "people";
+    flushSync();
+
+    expect(source.loading).toBe(false);
+
+    dispose();
+  });
+
+  it("matches people instantly and debounces the synced title queries with a short ttl", () => {
+    const { source, state, dispose } = mount();
+
+    state.query = "ada";
+    flushSync();
+
+    expect(keys(source)).toEqual(["member:m1"]);
+    expect(requested.queries).toEqual([]);
+
+    vi.advanceTimersByTime(KEYWORD_DEBOUNCE_MS);
+    flushSync();
+
+    expect(keys(source)).toEqual(["post:p1", "decision:p2", "agentConversation:a1", "member:m1"]);
+    expect(requested.queries.map(({ args }) => args.search)).toContain("ada");
+    expect(requested.options).toEqual([
+      ZERO_TITLE_QUERY_OPTIONS,
+      ZERO_TITLE_QUERY_OPTIONS,
+      ZERO_TITLE_QUERY_OPTIONS,
+    ]);
+
+    dispose();
+  });
+
+  it("never sends a term longer than the Zero search limit", () => {
+    const { source, state, dispose } = mount();
+    const question = `design ${"x".repeat(94)}`;
+
+    expect(question).toHaveLength(101);
+
+    type(state, question);
+
+    expect(keys(source)).toEqual(["member:m1", "circle:c1"]);
+    expect(requested.queries).toEqual([]);
+    expect(source.loading).toBe(false);
+
+    dispose();
+  });
+});

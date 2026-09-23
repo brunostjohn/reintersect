@@ -2,6 +2,7 @@ export * from "../errors";
 export * from "./appUrl";
 export * from "./arrayIf";
 export * from "./assert";
+export * from "./assetThumbnailToken";
 export * from "./axiomEffectLogger";
 export * from "./defer";
 export * from "./dev";

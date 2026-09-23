@@ -5,6 +5,7 @@ import { defer } from "@reintersect/effect/utils";
 import { aiClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { invalidateAvailableModels } from "#availableModelsCache";
+import { scheduleConversationAssetsSync } from "#meilisearchSync";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -45,6 +46,7 @@ export const aiConversationServerMutators = {
           attempts: 5,
           backoff: { type: "exponential", delay: 2000 },
         }),
+        scheduleConversationAssetsSync(args.id),
       );
     }),
   ),

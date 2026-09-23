@@ -32,6 +32,13 @@ export const SearchSyncSchedulerLive = Layer.effect(
           deduplication: searchSyncDeduplication(`memory:${memoryId}`),
         });
       }),
+      scheduleAssetSync: Effect.fn("search.scheduleAssetSync")(function* (fileUploadId: string) {
+        yield* schedule("sync-asset-to-meilisearch", {
+          payload: { fileUploadId },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`asset:${fileUploadId}`),
+        });
+      }),
     };
   }),
 );

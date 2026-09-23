@@ -18,6 +18,7 @@ import { SetTodos, SetTodosLive } from "./setTodos";
 import { TaskComplete, TaskCompleteLive } from "./taskComplete";
 import { TaskFailed, TaskFailedLive } from "./taskFailed";
 import { UpdateTodoStatus, UpdateTodoStatusLive } from "./updateTodoStatus";
+import { ViewAsset, ViewAssetLive } from "./viewAsset";
 
 export const ReintersectToolkit = Toolkit.make(
   SearchReintersect,
@@ -34,6 +35,7 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   MarkTodoDone,
   UpdateTodoStatus,
   GetComponentDetails,
+  ViewAsset,
   SearchMemories,
   ExploreRelations,
   Remember,
@@ -75,6 +77,7 @@ export const AgentOnlyReintersectToolkitLive = {
   MarkTodoDone: MarkTodoDoneLive,
   UpdateTodoStatus: UpdateTodoStatusLive,
   GetComponentDetails: GetComponentDetailsLive,
+  ViewAsset: ViewAssetLive,
   ...MemoryToolkitLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 

@@ -20,7 +20,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "4e7c85f8c905e33806eb50876493c198655cb77064afb33af3e2697471e73456";
+  "3beed7bcdef55eb75ed2ba8415abdb090e077da3ff973fe5b1e198f40e14de72";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",

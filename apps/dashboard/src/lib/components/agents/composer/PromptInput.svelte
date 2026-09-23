@@ -2,6 +2,7 @@
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ComposerSend } from "$lib/components/agents/hooks";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
+  import { watch } from "runed";
   import { onMount } from "svelte";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -164,12 +165,28 @@
     });
   };
 
+  let submitOnceReady = $state(false);
+
   const handleSubmit = async () => {
+    if (!conversationReady) {
+      submitOnceReady = true;
+      return;
+    }
     if (disablePromptSubmit) return;
     if (!core.composerSend.canSend) return;
 
     await submitWith(core.composerSend.send);
   };
+
+  watch(
+    () => conversationReady,
+    (ready) => {
+      if (!(ready && submitOnceReady)) return;
+
+      submitOnceReady = false;
+      void handleSubmit();
+    },
+  );
 
   const handleSteerSubmit = async () => {
     if (disablePromptSubmit) return;

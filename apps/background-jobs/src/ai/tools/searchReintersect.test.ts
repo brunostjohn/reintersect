@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer, Schema } from "effect";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
-import { SearchReintersectLive } from "./searchReintersect";
+import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 
 const SUBJECT = {
   memberId: "member-1",
@@ -82,5 +82,60 @@ describe("SearchReintersect", () => {
         },
       });
     }).pipe(Effect.provide(layer));
+  });
+
+  it("describes file results and how to open them", () => {
+    expect(SearchReintersect.description).toContain("files");
+    expect(SearchReintersect.description).toContain("caption, OCR, or extracted text");
+    expect(SearchReintersect.description).toContain("ViewAsset");
+  });
+
+  it("accepts every kind at once, including files", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
+    const kinds = ["circle", "conversation", "decision", "file", "person", "reply"];
+
+    expect(decode({ query: "sketch", kinds })._tag).toBe("Right");
+    expect(decode({ query: "sketch", kinds: [...kinds, "file"] })._tag).toBe("Left");
+  });
+
+  it("returns file results with their media category and source", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.successSchema);
+
+    const page = decode({
+      hasMore: false,
+      results: [
+        {
+          kind: "file",
+          caption: "Whiteboard sketch",
+          conversationId: "agent-conversation-1",
+          conversationTitle: null,
+          excerpt: "Whiteboard sketch",
+          fileName: "sketch.png",
+          id: "file-1",
+          mediaCategory: "image",
+          source: "agent_conversation",
+          url: "https://app.reintersect.com/agents/agent-conversation-1",
+        },
+      ],
+    });
+
+    expect(page._tag).toBe("Right");
+    expect(
+      decode({
+        hasMore: false,
+        results: [
+          {
+            kind: "file",
+            caption: null,
+            excerpt: "",
+            fileName: "archive.zip",
+            id: "file-2",
+            mediaCategory: "archive",
+            source: "post",
+            url: "https://app.reintersect.com/circles/launch/conversation/post-1",
+          },
+        ],
+      })._tag,
+    ).toBe("Left");
   });
 });

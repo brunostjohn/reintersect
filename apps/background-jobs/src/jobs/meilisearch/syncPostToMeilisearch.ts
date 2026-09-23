@@ -25,6 +25,10 @@ export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(f
           filter: `postId = "${postId}"`,
         });
         yield* meilisearch.waitForTask(decisionsTask.taskUid);
+        const assetsTask = yield* meilisearch.assets.deleteDocuments({
+          filter: `postId = "${postId}"`,
+        });
+        yield* meilisearch.waitForTask(assetsTask.taskUid);
       }),
     onSome: (document) =>
       Effect.gen(function* () {

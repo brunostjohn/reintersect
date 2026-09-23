@@ -185,6 +185,9 @@ the task: continue from the summarized state, make reasonable assumptions about 
 summary lacks, and treat work spanning compactions as one chain of events. Do not restart, redo
 completed work, repeat updates you already delivered, or mention the compaction.`;
 
+export const ATTACHMENT_MARKER_SENTENCE =
+  "To see an image or read a file behind a marker, call ViewAsset with its asset id.";
+
 export const ATTACHMENTS_SECTION = `## Files and attachments
 
 People can attach files to a message. Images and PDFs arrive as native parts of that message when
@@ -195,6 +198,12 @@ and say plainly when a file is unreadable, truncated, or missing rather than gue
 a file to be sent again when it is already attached. Other file types, and any file the model cannot
 read natively, are reachable only inside a coding sandbox, where the message's system metadata
 lists each file's mounted path.
+
+Conversations and replies you open show their attachments inline as [image "name" asset:ID] or
+[file "name" (type, size) asset:ID] markers, and GetConversation also lists them under attachments.
+${ATTACHMENT_MARKER_SENTENCE} When a file needs deeper work, such as running code against it or
+converting it, DownloadAsset copies it into the coding sandbox. Never describe or quote an
+attachment you have not opened; say it is attached and open it before answering from it.
 
 File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull

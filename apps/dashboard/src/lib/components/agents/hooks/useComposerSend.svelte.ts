@@ -17,10 +17,10 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { plainTextDoc } from "$lib/components/agents/composer/plainTextDoc";
-import { markSendReveal } from "$lib/components/agents/model";
 import { useZeroMutation } from "$lib/components/zero";
 import { pushOptimisticTurn, removeOptimisticTurn } from "./optimisticTurn";
 import { usePendingSendContext } from "./pendingSendContext.svelte";
+import { buildStartGenerationArgs } from "./startGenerationArgs";
 
 export interface AttachmentSendOptions {
   readonly userMessageId: string;
@@ -172,39 +172,19 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     if (!(modelId && modelVendor)) return "rejected";
 
     const conversationId = chatId ?? chat.id;
-    const messageId = attachments?.userMessageId ?? createId();
-    const assistantMessageId = createId();
-    const streamId = createId();
-    const participantId = createId();
-    const queueRowId = createId();
-    const now = Date.now();
-    const eventId = createUlid(now);
-    const assistantEventId = createUlid(now + 1);
-    const startedAt = markSendReveal({ userMessageId: messageId, assistantMessageId });
-    const posthogSessionId = currentAnalyticsSessionId();
-    const position = nextQueuePosition(lastQueuedPosition);
     const attachmentIds = [...(attachments?.attachmentIds ?? [])];
-    const generationArgs = {
+    const { start, receipt: startReceipt } = buildStartGenerationArgs({
       conversationId,
-      streamId,
-      eventId,
-      assistantMessageId,
-      assistantEventId,
-      participantId,
-      startedAt,
-      modelProvider: modelVendor,
-      modelId,
-      reasoningEffort: modelReasoningEffort,
-      posthogSessionId,
-      userMessage: { id: messageId, content },
-    };
-    const message: AgentUIMessage = {
-      id: messageId,
-      role: "user",
-      parts: [{ type: "data-userContent", data: content }],
-    };
-
-    const mutation =
+      content,
+      model: { modelId, provider: modelVendor, reasoningEffort: modelReasoningEffort },
+      attachmentIds,
+      now: Date.now(),
+      posthogSessionId: currentAnalyticsSessionId(),
+      messageId: attachments?.userMessageId,
+    });
+    const messageId = startReceipt.id;
+    const position = nextQueuePosition(lastQueuedPosition);
+    const mutation: PendingSend["mutation"] =
       kind === "queue"
         ? {
             kind,
@@ -213,19 +193,12 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
               id: messageId,
               content,
               position,
-              participantId,
+              participantId: start.participantId,
               attachmentIds,
             },
           }
-        : { kind, args: { ...generationArgs, queueRowId, attachmentIds } };
-    const receipt: PendingSend = {
-      id: messageId,
-      conversationId,
-      message,
-      mutation,
-      status: "sending",
-      startedAt,
-    };
+        : { kind, args: start };
+    const receipt: PendingSend = { ...startReceipt, mutation };
     pending.set(messageId, receipt);
     if (chatId === undefined) {
       pushState(resolve(`/agents/${conversationId}`), {

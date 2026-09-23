@@ -37,6 +37,7 @@ import { CodingEnvironmentUnavailableError, type CodingToolFailure } from "./err
 import {
   CreateFileLive,
   DeleteFileLive,
+  DownloadAssetLive,
   EditFileLive,
   ListFilesLive,
   ReadFileLive,
@@ -70,6 +71,7 @@ export {
 export {
   CreateFileLive,
   DeleteFileLive,
+  DownloadAssetLive,
   EditFileLive,
   ListFilesLive,
   ReadFileLive,
@@ -290,6 +292,7 @@ export const CodingToolkitLive = CodingToolkit.toLayer(
     GetWorkStatus: (input) => normalizeCodingToolFailure(GetWorkStatusLive(input)),
     ListFiles: (input) => normalizeCodingToolFailure(ListFilesLive(input)),
     ReadFile: (input) => normalizeCodingToolFailure(ReadFileLive(input)),
+    DownloadAsset: (input) => normalizeCodingToolFailure(DownloadAssetLive(input)),
     PublishFiles: (input) => normalizeCodingToolFailure(PublishFilesLive(input)),
     SearchFiles: (input) => normalizeCodingToolFailure(SearchFilesLive(input)),
     EditFile: (input) => normalizeCodingToolFailure(EditFileLive(input)),

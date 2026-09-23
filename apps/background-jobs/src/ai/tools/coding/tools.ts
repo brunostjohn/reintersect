@@ -49,6 +49,7 @@ import {
 } from "./gitTools";
 import { ListPreviews, StartPreview, StopPreview } from "./previewTools";
 import {
+  DownloadAsset,
   GetWorkStatus,
   ListFiles,
   ListRepositories,
@@ -109,6 +110,7 @@ export {
 } from "./gitTools";
 export { ListPreviews, StartPreview, StopPreview } from "./previewTools";
 export {
+  DownloadAsset,
   GetWorkStatus,
   ListFiles,
   ListRepositories,
@@ -128,6 +130,7 @@ export const CodingToolkit = Toolkit.make(
   GetWorkStatus,
   ListFiles,
   ReadFile,
+  DownloadAsset,
   PublishFiles,
   SearchFiles,
   EditFile,

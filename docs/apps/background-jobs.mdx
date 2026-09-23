@@ -19,6 +19,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/notificationsList.ts` | Registered notification handlers. |
 | `src/lib/jobs/createJob.ts` | Job definition helper. |
 | `src/lib/notifications` | Notification creation helpers. |
+| `src/assets` | Asset derivation for the `assets` search index: thumbnails, PDF text, captions, and OCR. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPC implementations. |
 | `src/exports/index.ts` | Package export surface. |
@@ -53,51 +54,84 @@ iterations with the production span processor, alongside tests for trace links a
 
 ## Registered jobs
 
+`src/jobsList.ts` is the source of truth; this list mirrors its `jobs` array.
+
 - `AddWaitlistContactToAttioAndLoops`
+- `BackfillAgentMemory`
+- `CompactConversation`
 - `ComposePostDecision`
+- `ConsolidateAgentMemory`
 - `CreateAISummaryAndNotify`
 - `CreateCommentNotifications`
-- `DeleteExpiredNotifications`
 - `DeletedFileCleanup`
+- `DeleteExpiredMessageBoardActivity`
+- `DeleteExpiredNotifications`
+- `DrainQueuedMessages`
+- `ExtractCodingSessionMemories`
+- `ExtractConversationMemories`
 - `ExtractPostDecision`
+- `ExtractPostMemories`
+- `ForceReleaseStuckGenerations`
 - `GatherPostDecision`
+- `KillCodingTerminalSession`
+- `MirrorDecisionMemory`
 - `OnboardUserInMarketing`
 - `PendingFileCleanup`
 - `QueuePushNotificationDismissals`
-- `ReindexCirclesInMeilisearch`
-- `ReindexCommentsInMeilisearch`
-- `ReindexDecisionsInMeilisearch`
-- `ReindexMembersInMeilisearch`
-- `ReindexPostsInMeilisearch`
 - `RecomputeTopCommenters`
+- `ReconcileDeactivatedMemberOwnership`
 - `RecordTrialStatusInMarketing`
 - `RecordUserAcceptedInviteInMarketing`
 - `RecordUserActivationInMarketing`
 - `RecordUserConvertedInMarketing`
 - `RecordUserCreatedWorkspaceInMarketing`
 - `RecordUserSignupInMarketing`
+- `ReExtractEditedMessage`
+- `RefreshIntegrationTokens`
+- `RefreshMemoryProfile`
+- `ReindexAssetsInMeilisearch`
+- `ReindexCirclesInMeilisearch`
+- `ReindexCommentsInMeilisearch`
+- `ReindexDecisionsInMeilisearch`
+- `ReindexEntitiesInMeilisearch`
+- `ReindexMembersInMeilisearch`
+- `ReindexMemoriesInMeilisearch`
+- `ReindexPostsInMeilisearch`
+- `ReinforceMemories`
+- `RemoveCircleMemberNotifications`
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
+- `RemovePostDecisionNotifications`
+- `RemoveWorkspaceMemberNotifications`
+- `RetractMemories`
+- `RevokePersonalCommandEnvironments`
 - `RunGeneration`
 - `RunRepositorySetup`
 - `SaveCodingCaches`
-- `StopCodingSandbox`
-- `WakeCodingSandbox`
-- `KillCodingTerminalSession`
-- `SweepPendingTaskContinuations`
-- `WatchCodingCommand`
-- `WatchConnection`
-- `SendVerificationOTP`
-- `SendOrgInviteEmail`
-- `SendWaitlistEmail`
 - `SendMagicLinkEmail`
-- `SyncOrganizationSubscriptionSeats`
-- `SyncOrgMarketingProperties`
+- `SendOrgInviteEmail`
+- `SendVerificationOTP`
+- `SendWaitlistEmail`
+- `StopCodingSandbox`
+- `SweepExpiredCodingSandboxes`
+- `SweepPendingTaskContinuations`
+- `SweepRepositoryMemoryAvailability`
+- `SweepStaleGenerations`
+- `SweepStaleQueuedMessages`
+- `SyncAssetToMeilisearch`
 - `SyncCircleToMeilisearch`
 - `SyncCommentToMeilisearch`
+- `SyncConversationAssetsToMeilisearch`
+- `SyncMemoryToMeilisearch`
+- `SyncOrganizationSubscriptionSeats`
+- `SyncOrgMarketingProperties`
 - `SyncPostDecisionToMeilisearch`
 - `SyncPostToMeilisearch`
 - `SyncUserMembersToMeilisearch`
+- `TeardownCodingSandbox`
+- `WakeCodingSandbox`
+- `WatchCodingCommand`
+- `WatchConnection`
 
 `cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
 `frequentCrons` from `nightlyCrons`. `RefreshIntegrationTokens` exists because
@@ -508,6 +542,15 @@ needs a toolchain still being provisioned runs anyway and comes back with a warn
 running setup task, which is the signal to await it rather than to trust the output.
 `StartPreview` takes a `ports` array instead of one port.
 
+`DownloadAsset { assetId, path? }` copies one workspace attachment into the sandbox by the id an
+`asset:ID` marker or an `attachments` list gave the model. It shares `loadAccessibleAsset` with the
+agent's `ViewAsset` tool, so access is the same `hasAccessToFile` check and a miss is
+`ASSET_NOT_FOUND`. Like the other file tools it provisions the sandbox on first use. Without `path`
+the file lands at `/reintersect/sandbox/assets/<id>-<name>`, where the name keeps letters, digits,
+`.`, `_`, and `-` and replaces every other run with `_`. Files over the 250 MiB publish limit fail with `OUTPUT_LIMIT_EXCEEDED`.
+The result is `{ path, bytes, mediaCategory }`, and the path is what `ReadFile` and `RunCommand`
+take next.
+
 #### Browser tools
 
 Twenty-five tools drive one stateful headless Chromium per sandbox session, shaped after the
@@ -829,11 +872,58 @@ External-service jobs should wrap outbound calls with `withExternalServiceResili
 
 Every BullMQ delivery starts an independent worker trace. Producers do not copy Sentry parent context into job data, every single and bulk enqueue sets `telemetry.omitContext`, and autorun worker loops start under OpenTelemetry's root context. This prevents consumers from retaining producer, scheduler, worker-acquisition, or layer context. A bounded acquisition span ends after worker construction; no span wraps the worker layer's lifetime. This applies to registered jobs, notifications, cron occurrences, and retries. Use the job and mutation identifiers for cross-boundary correlation; do not turn an asynchronous queue lifecycle into one long parent trace.
 
+## Assets pipeline
+
+Attachments on posts, replies, and agent conversations become documents in the `assets` search
+index. `SyncAssetToMeilisearch` (`sync-asset-to-meilisearch`, payload `fileUploadId`) loads the
+upload, resolves where it lives, and deletes the document when the file is no longer live: not
+`Uploaded`, not attached to a post or reply, or attached only to a deleted conversation. A live file
+is derived, then upserted. `SyncConversationAssetsToMeilisearch`
+(`sync-conversation-assets-to-meilisearch`, payload `conversationId`) schedules an asset sync for
+every live attachment in one agent conversation and deletes that conversation's other asset
+documents, which is how sharing changes reach the `sharedWithMembers` and `sharedWithCircles`
+attributes. `ReindexAssetsInMeilisearch` rebuilds the index nightly from stored derivatives only
+and schedules an asset sync for every live file whose derivative is missing or older than
+`DERIVATION_REVISION`, so the reindex itself never calls a model.
+The backend's `scheduleAssetSync` and `scheduleConversationAssetsSync` helpers and the worker's
+`SearchSyncScheduler` enqueue both sync jobs with the shared search-sync debounce.
+
+Derivation lives in `src/assets` and writes one `FileUploadDerivative` row per upload, keyed by
+`fileUploadId`. `deriveAsset` reuses a row whose `derivationRevision` matches
+`DERIVATION_REVISION` and recomputes otherwise, so bumping the constant re-derives every asset on
+its next sync. The bytes come from `S3Service.readFile`. By kind:
+
+- Images get a JPEG thumbnail at most 1024 pixels on the long edge, made with sharp and stored in
+  the `aphrodite` bucket at `<orgId>/thumbs/<fileUploadId>.jpg`, then a caption and verbatim OCR
+  text from one structured OpenRouter call to `AI_ASSET_CAPTION_MODEL` (default
+  `google/gemini-3.5-flash-lite`). JPEG, PNG, and WebP originals are captioned directly; other
+  image types are captioned from the thumbnail.
+- PDFs get their text extracted with unpdf.
+- Text files up to 256 KB are decoded as UTF-8, with the stored text capped at 50 KB.
+- Anything else keeps only its file name.
+
+`ASSET_CAPTIONING_ENABLED=false` skips the caption call everywhere, and `IN_PLAYWRIGHT` skips it
+under end-to-end tests. A failed thumbnail, PDF extraction, or object read logs a warning and stores
+empty text rather than failing the job. `embeddingText` joins the file name, caption, the first 1024
+characters of OCR text, and the first 2560 characters of extracted text, capped at 4096 characters.
+
+The document carries `thumbnailUrl` only when `APP_STAGE` is `production` and the upload has a
+thumbnail. The URL is the stage-resolved `backendUrl` plus the signed `/asset/thumb/:fileUploadId/:token`
+path. Leave the field out entirely when there is no thumbnail: the `assets-multimodal` embedder
+renders its image fragment for any present value, and an empty or null URL fails the embedding.
+Meilisearch fetches the thumbnail while it embeds the batch, so an unreachable URL fails the whole
+batch with `vector_embedding_error`. The single-asset sync retries once without `thumbnailUrl` when
+that happens.
+
+At startup the worker logs `asset runtime` with whether sharp and unpdf loaded, which is the quickest
+check that a deployed image staged sharp correctly.
+
 ## Scheduled cron jobs
 
 `src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours`, or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone.
 
-The nightly registry runs the four Meilisearch reindexes at 15-minute intervals from `21:00` through `21:45`, all in `America/Los_Angeles`.
+`nightlyCrons` in `src/cronsList.ts` lists the nightly entries and their times, all in
+`America/Los_Angeles`. Each scheduler ID is the job ID with a `-nightly` suffix.
 
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
@@ -845,9 +935,9 @@ At startup, `CronSchedulerLive` inspects the schedulers already stored on every 
 
 Nightly reindexes get six total attempts with one-minute exponential backoff and jitter. The five retry delays span roughly 31 minutes, so a short dependency outage does not consume the entire retry budget in a few seconds.
 
-Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued OpenAI embedding work substantially longer than the one-minute incremental-write default.
+Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with the intentionally empty `localDevelopmentCrons` registry, so a local worker never registers production cron jobs. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`), so a local worker never registers the reindex or cleanup crons. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 BullMQ owns schedule timing. It materializes the next delayed job in Redis, so a pending run survives worker deploys and downtime and executes after a worker returns. Scheduling is at least once and does not backfill every missed interval.
 
@@ -891,7 +981,7 @@ entrypoints the dashboard imports at runtime:
 
 ## Deployment
 
-`build.ts` compiles Bun binaries for `linux-amd64` and `linux-arm64` into `app-dist/linux-${arch}/background-jobs`. The Docker image is distroless. Push workflow uploads Sentry sourcemaps to `background-tasks`, pushes `ghcr.io/reintersect/worker`, and redeploys Railway.
+`build.ts` compiles ESM Bun binaries for `linux-amd64` and `linux-arm64` into `app-dist/linux-${arch}/background-jobs`. sharp cannot be embedded in a compiled binary, so the build installs the exact pinned `sharp` version for each architecture into `app-dist/runtime/linux-${arch}` and rewrites its internal requires to relative paths; the Dockerfile copies that `node_modules` beside the binary, where `loadSharp` falls back to it. The build fails when `sharp` is not pinned to an exact version or when a rewrite target no longer matches. The Docker image is distroless. Push workflow uploads Sentry sourcemaps to `background-tasks`, pushes `ghcr.io/reintersect/worker`, and redeploys Railway.
 
 ## Gotchas
 

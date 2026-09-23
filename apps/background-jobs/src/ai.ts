@@ -1,4 +1,4 @@
-import { LanguageModel } from "@effect/ai";
+import { LanguageModel, type Prompt } from "@effect/ai";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { Clock, Config, Effect, Layer, Schema } from "effect";
@@ -22,7 +22,7 @@ export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(
 
 interface GenerateTextOptions {
   model: string;
-  prompt: string;
+  prompt: Prompt.RawInput;
   reasoningEffort?: ReasoningEffort;
   observability: GenerationObservability;
 }
@@ -72,7 +72,7 @@ export const REASONING_EFFORTS = [
 
 interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   model: string;
-  prompt: string;
+  prompt: Prompt.RawInput;
   schema: Schema.Schema<A, I, R>;
   reasoningEffort?: ReasoningEffort;
   temperature?: number;

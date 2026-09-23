@@ -216,6 +216,13 @@ export const nightlyCrons = [
     schedulerId: "sweep-repository-memory-availability-nightly",
   },
   {
+    jobId: "reindex-assets-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 40, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-assets-in-meilisearch-nightly",
+  },
+  {
     jobId: "consolidate-agent-memory",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},

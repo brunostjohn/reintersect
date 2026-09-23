@@ -11,7 +11,7 @@ import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
 import { integrationQueries } from "#queries/integrations";
 import { memoryQueries } from "#queries/memories";
-import { mySearches } from "#queries/mySearches";
+import { mySearches, mySearchHistory } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
 import { panelTabQueries } from "#queries/panelTabs";
@@ -33,6 +33,7 @@ export const queries = defineQueries({
   postDrafts: postDraftQueries,
   posts: postQueries,
   searches: mySearches,
+  searchHistory: mySearchHistory,
   notifications: notificationQueries,
   replies: repliesQueries,
   events: eventQueries,

@@ -1,0 +1,235 @@
+import type { Prisma } from "@reintersect/database";
+import type { MeilisearchError } from "@reintersect/effect/errors";
+import type { AssetLocation } from "#assets/assetDocument";
+import { PrismaService } from "@reintersect/database";
+import {
+  AssetThumbnailSigningSecret,
+  assetThumbnailPath,
+  assetThumbnailToken,
+  backendUrl,
+} from "@reintersect/effect/utils";
+import { Array, Config, Effect, HashMap, Match, Option, pipe } from "effect";
+import { assetSourceOf, buildAssetDocument } from "#assets/assetDocument";
+import { deriveAsset, needsDerivation } from "#assets/deriveAsset";
+import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
+
+const VECTOR_EMBEDDING_ERROR_CODE = "vector_embedding_error";
+
+export const isVectorEmbeddingError = ({ cause }: MeilisearchError) =>
+  cause._tag === "MeilisearchWaitForTaskCause" &&
+  Option.contains(cause.errorCode, VECTOR_EMBEDDING_ERROR_CODE);
+
+const CONVERSATION_SELECT = {
+  select: {
+    deletedAt: true,
+    id: true,
+    memberId: true,
+    organizationId: true,
+    sharedWithCircles: { select: { teamId: true } },
+    sharedWithMembers: { select: { memberId: true } },
+  },
+} as const;
+
+const ASSET_SEARCH_INCLUDE = {
+  agentConversationAttachment: {
+    select: {
+      assistantMessage: { select: { conversation: CONVERSATION_SELECT } },
+      userMessage: { select: { conversation: CONVERSATION_SELECT } },
+    },
+  },
+  derivative: true,
+  member: { select: { organizationId: true } },
+} as const;
+
+type SearchAsset = Prisma.FileUploadGetPayload<{ include: typeof ASSET_SEARCH_INCLUDE }>;
+
+const appStage = Config.string("APP_STAGE").pipe(Config.withDefault("development"));
+
+const makeThumbnailUrl = Effect.fn("meilisearch.makeAssetThumbnailUrl")(function* () {
+  if ((yield* appStage) !== "production") {
+    return (_fileUploadId: string, _thumbnailKey: string | null) => undefined;
+  }
+
+  const secret = yield* AssetThumbnailSigningSecret;
+  const base = backendUrl.replace(/\/+$/u, "");
+
+  return (fileUploadId: string, thumbnailKey: string | null) =>
+    thumbnailKey === null
+      ? undefined
+      : `${base}${assetThumbnailPath(fileUploadId, assetThumbnailToken({ fileUploadId, secret }))}`;
+}, Effect.orDie);
+
+const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(function* (
+  assets: ReadonlyArray<Pick<SearchAsset, "locationId" | "uploadLocation">>,
+) {
+  const db = yield* PrismaService;
+
+  const locationIds = (location: "Comment" | "Post") =>
+    Array.filterMap(assets, ({ locationId, uploadLocation }) =>
+      uploadLocation === location ? Option.fromNullable(locationId) : Option.none(),
+    );
+  const posts = yield* db.teamMessageBoardPost.findMany({
+    select: { id: true, team: { select: { orgId: true } }, teamId: true },
+    where: { id: { in: locationIds("Post") } },
+  });
+  const comments = yield* db.teamMessageBoardPostComment.findMany({
+    select: {
+      id: true,
+      repliesToId: true,
+      post: { select: { team: { select: { orgId: true } }, teamId: true } },
+      postId: true,
+    },
+    where: { id: { in: locationIds("Comment") } },
+  });
+
+  return {
+    comments: HashMap.fromIterable(Array.map(comments, (comment) => [comment.id, comment])),
+    posts: HashMap.fromIterable(Array.map(posts, (post) => [post.id, post])),
+  };
+});
+
+type LocationParents = Effect.Effect.Success<ReturnType<typeof loadLocationParents>>;
+
+const conversationLocation = (asset: SearchAsset) =>
+  pipe(
+    Option.fromNullable(asset.agentConversationAttachment),
+    Option.flatMap(({ assistantMessage, userMessage }) =>
+      Option.fromNullable(userMessage?.conversation ?? assistantMessage?.conversation),
+    ),
+    Option.filter(({ deletedAt }) => deletedAt === null),
+    Option.map(
+      (conversation): AssetLocation => ({
+        conversationId: conversation.id,
+        orgId: conversation.organizationId,
+        ownerMemberId: conversation.memberId,
+        sharedWithCircles: Array.map(conversation.sharedWithCircles, ({ teamId }) => teamId),
+        sharedWithMembers: Array.map(conversation.sharedWithMembers, ({ memberId }) => memberId),
+        source: "agent_conversation",
+      }),
+    ),
+  );
+
+const resolveAssetLocation = (asset: SearchAsset, parents: LocationParents) => {
+  if (asset.status !== "Uploaded") return Option.none<AssetLocation>();
+
+  const locationId = Option.fromNullable(asset.locationId);
+
+  return Match.value(assetSourceOf(asset)).pipe(
+    Match.when("post", () =>
+      Option.flatMap(locationId, (id) => HashMap.get(parents.posts, id)).pipe(
+        Option.map(
+          ({ id, team, teamId }): AssetLocation => ({
+            orgId: team.orgId,
+            postId: id,
+            source: "post",
+            teamId,
+          }),
+        ),
+      ),
+    ),
+    Match.when("reply", () =>
+      Option.flatMap(locationId, (id) => HashMap.get(parents.comments, id)).pipe(
+        Option.map(
+          ({ id, repliesToId, post: parent, postId }): AssetLocation => ({
+            commentId: id,
+            commentParentId: repliesToId,
+            orgId: parent.team.orgId,
+            postId,
+            source: "reply",
+            teamId: parent.teamId,
+          }),
+        ),
+      ),
+    ),
+    Match.when("agent_conversation", () => conversationLocation(asset)),
+    Match.orElse(() => Option.none<AssetLocation>()),
+  );
+};
+
+const loadLiveAssets = Effect.fn("meilisearch.loadLiveAssets")(function* (
+  assets: ReadonlyArray<SearchAsset>,
+) {
+  const parents = yield* loadLocationParents(assets);
+
+  return Array.filterMap(assets, (asset) =>
+    Option.map(resolveAssetLocation(asset, parents), (location) => ({ asset, location })),
+  );
+});
+
+const loadLiveAsset = Effect.fn("meilisearch.loadLiveAsset")(function* (fileUploadId: string) {
+  const db = yield* PrismaService;
+
+  const asset = yield* db.fileUpload.findUnique({
+    include: ASSET_SEARCH_INCLUDE,
+    where: { id: fileUploadId },
+  });
+
+  return Array.head(yield* loadLiveAssets(Array.fromNullable(asset)));
+});
+
+export const loadAssetDocument = Effect.fn("meilisearch.loadAssetDocument")(function* (
+  fileUploadId: string,
+) {
+  const derivable = yield* loadLiveAsset(fileUploadId);
+  if (Option.isNone(derivable)) return Option.none();
+
+  const derivative = yield* deriveAsset(derivable.value.asset);
+  const current = yield* loadLiveAsset(fileUploadId);
+  const thumbnailUrl = yield* makeThumbnailUrl();
+
+  return Option.map(current, ({ asset, location }) =>
+    buildAssetDocument({
+      location,
+      text: derivative,
+      thumbnailUrl: thumbnailUrl(fileUploadId, derivative.thumbnailKey),
+      upload: asset,
+    }),
+  );
+});
+
+export const loadAssetDocumentsPage = Effect.fn("meilisearch.loadAssetDocumentsPage")(function* (
+  cursor: Option.Option<string>,
+) {
+  const db = yield* PrismaService;
+
+  const assets = yield* db.fileUpload.findMany({
+    include: ASSET_SEARCH_INCLUDE,
+    orderBy: { id: "asc" },
+    take: REINDEX_PAGE_SIZE,
+    where: { ...getReindexWhere(cursor), status: "Uploaded" },
+  });
+  const live = yield* loadLiveAssets(assets);
+  const thumbnailUrl = yield* makeThumbnailUrl();
+
+  return {
+    documents: Array.map(live, ({ asset, location }) =>
+      buildAssetDocument({
+        location,
+        text: asset.derivative,
+        thumbnailUrl: thumbnailUrl(asset.id, asset.derivative?.thumbnailKey ?? null),
+        upload: asset,
+      }),
+    ),
+    nextCursor: getNextReindexCursor(assets),
+    skipped: [],
+    underived: pipe(
+      live,
+      Array.filter(({ asset }) => needsDerivation(asset.derivative)),
+      Array.map(({ asset }) => asset.id),
+    ),
+  };
+});
+
+export const loadLiveAssetDocumentIds = Effect.fn("meilisearch.loadLiveAssetDocumentIds")(
+  function* (documentIds: ReadonlyArray<string>) {
+    const db = yield* PrismaService;
+
+    const assets = yield* db.fileUpload.findMany({
+      include: ASSET_SEARCH_INCLUDE,
+      where: { id: { in: Array.fromIterable(documentIds) }, status: "Uploaded" },
+    });
+    const live = yield* loadLiveAssets(assets);
+
+    return Array.map(live, ({ asset }) => asset.id);
+  },
+);

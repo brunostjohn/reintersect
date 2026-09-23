@@ -1,0 +1,341 @@
+import type {
+  ActionSearchResult,
+  AgentConversationSearchResult,
+  CircleSearchResult,
+  DecisionSearchResult,
+  FileSearchResult,
+  MemberSearchResult,
+  PostSearchResult,
+  ReplySearchResult,
+} from "$lib/search/types";
+import Bell from "@lucide/svelte/icons/bell";
+import House from "@lucide/svelte/icons/house";
+import Plus from "@lucide/svelte/icons/plus";
+import Settings from "@lucide/svelte/icons/settings";
+import { askRow } from "$lib/search/state.svelte";
+import { resultKey } from "$lib/search/types";
+
+const HOUR_MS = 60 * 60 * 1000;
+const STORY_NOW = Date.UTC(2026, 8, 23, 12);
+
+const PRODUCT_CIRCLE = {
+  id: "circle-product",
+  name: "Product",
+  slug: "product",
+  emoji: "🌱",
+  description: "Roadmap, launches, and the decisions behind them.",
+};
+
+export const STORY_POST: PostSearchResult = {
+  key: resultKey("post", "post-launch"),
+  kind: "post",
+  id: "post-launch",
+  title: "Launch plan for the search palette",
+  context: PRODUCT_CIRCLE.name,
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleEmoji: PRODUCT_CIRCLE.emoji,
+  circleName: PRODUCT_CIRCLE.name,
+  authorName: "Ada Lovelace",
+  authorAvatar: null,
+  snippet: [
+    { text: "…we ship the ", highlighted: false },
+    { text: "palette", highlighted: true },
+    { text: " behind the flag first", highlighted: false },
+  ],
+};
+
+export const STORY_REPLY: ReplySearchResult = {
+  key: resultKey("reply", "reply-launch"),
+  kind: "reply",
+  id: "reply-launch",
+  title: "Agreed, but the palette needs the frecency boost before we announce it.",
+  context: PRODUCT_CIRCLE.name,
+  postId: "post-launch",
+  postTitle: "Launch plan for the search palette",
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleEmoji: PRODUCT_CIRCLE.emoji,
+  circleName: PRODUCT_CIRCLE.name,
+  authorName: "Grace Hopper",
+  authorAvatar: null,
+  snippet: [
+    { text: "…needs the ", highlighted: false },
+    { text: "frecency", highlighted: true },
+    { text: " boost before we announce it", highlighted: false },
+  ],
+};
+
+export const STORY_DECIDED_POST: PostSearchResult = {
+  ...STORY_POST,
+  key: resultKey("post", "post-pricing"),
+  id: "post-pricing",
+  title: "Pricing for the team plan",
+  decidedAt: STORY_NOW - 3 * HOUR_MS,
+  snippet: undefined,
+};
+
+export const STORY_MEMBER: MemberSearchResult = {
+  key: resultKey("member", "member-grace"),
+  kind: "member",
+  id: "member-grace",
+  title: "Grace Hopper",
+  context: "Design engineer",
+  subtitle: "Design engineer",
+};
+
+export const STORY_CIRCLE: CircleSearchResult = {
+  key: resultKey("circle", PRODUCT_CIRCLE.id),
+  kind: "circle",
+  id: PRODUCT_CIRCLE.id,
+  title: PRODUCT_CIRCLE.name,
+  context: PRODUCT_CIRCLE.description,
+  slug: PRODUCT_CIRCLE.slug,
+  emoji: PRODUCT_CIRCLE.emoji,
+};
+
+export const STORY_DECISION: DecisionSearchResult = {
+  key: resultKey("decision", "post-sync"),
+  kind: "decision",
+  id: "post-sync",
+  title: "Use Zero for dashboard reads",
+  context: PRODUCT_CIRCLE.name,
+  postId: "post-sync",
+  decisionId: "decision-sync",
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleName: PRODUCT_CIRCLE.name,
+};
+
+export const STORY_IMAGE_FILE: FileSearchResult = {
+  key: resultKey("file", "upload-missing-image"),
+  kind: "file",
+  id: "upload-missing-image",
+  title: "palette-mock.png",
+  context: PRODUCT_CIRCLE.name,
+  mimeType: "image/png",
+  assetKind: "image",
+  caption: "Palette mock with the ask row promoted",
+  postId: STORY_POST.id,
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleName: PRODUCT_CIRCLE.name,
+};
+
+const STORY_THUMBNAIL_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
+  '<rect width="32" height="32" fill="#d9f99d"/>',
+  '<circle cx="16" cy="13" r="6" fill="#65a30d"/>',
+  '<rect x="6" y="22" width="20" height="4" rx="2" fill="#65a30d"/>',
+  "</svg>",
+].join("");
+
+export const STORY_THUMBNAIL_FILE: FileSearchResult = {
+  ...STORY_IMAGE_FILE,
+  key: resultKey("file", "upload-goose"),
+  id: "upload-goose",
+  title: "gooseProfile.png",
+  caption: "A goose in profile against a green wall",
+  thumbnailUrl: `data:image/svg+xml,${encodeURIComponent(STORY_THUMBNAIL_SVG)}`,
+};
+
+export const STORY_PDF_FILE: FileSearchResult = {
+  ...STORY_IMAGE_FILE,
+  key: resultKey("file", "upload-brief"),
+  id: "upload-brief",
+  title: "search-brief.pdf",
+  context: "Agent chat",
+  mimeType: "application/pdf",
+  assetKind: "pdf",
+  caption: null,
+  postId: undefined,
+  circleSlug: undefined,
+  circleName: undefined,
+  conversationId: "chat-ranking",
+};
+
+export const STORY_EXCERPT_FILE: FileSearchResult = {
+  ...STORY_PDF_FILE,
+  key: resultKey("file", "upload-rollout"),
+  id: "upload-rollout",
+  title: "rollout-notes.pdf",
+  snippet: [{ text: "…ship the palette behind the flag first, then…", highlighted: false }],
+};
+
+export const STORY_AGENT_CHAT: AgentConversationSearchResult = {
+  key: resultKey("agentConversation", "chat-ranking"),
+  kind: "agentConversation",
+  id: "chat-ranking",
+  title: "Ranking rules for mixed results",
+  context: "Agent chat",
+  lastMessageAt: STORY_NOW - HOUR_MS,
+};
+
+export const STORY_ACTION: ActionSearchResult = {
+  key: resultKey("action", "new-conversation"),
+  kind: "action",
+  id: "new-conversation",
+  title: "New conversation",
+  context: "Create",
+  path: ["New conversation"],
+  icon: Plus,
+  aliases: ["post"],
+  shortcut: "Shift+N",
+  run: () => undefined,
+};
+
+export const STORY_PAGE_ACTION: ActionSearchResult = {
+  key: resultKey("action", "home"),
+  kind: "action",
+  id: "home",
+  title: "Home",
+  context: "Page",
+  path: ["Home"],
+  icon: House,
+  aliases: ["notifications", "inbox"],
+  run: () => undefined,
+};
+
+export const STORY_SETTINGS_ACTION: ActionSearchResult = {
+  key: resultKey("action", "settings-personal-notifications"),
+  kind: "action",
+  id: "settings-personal-notifications",
+  title: "Settings → General → Notifications",
+  context: "Page",
+  path: ["Settings", "General", "Notifications"],
+  icon: Bell,
+  aliases: [],
+  run: () => undefined,
+};
+
+export const STORY_CIRCLE_SETTINGS_ACTION: ActionSearchResult = {
+  key: resultKey("action", "circle-settings-product"),
+  kind: "action",
+  id: "circle-settings-product",
+  title: "Settings → Circle settings → Product",
+  context: "Page",
+  path: ["Settings", "Circle settings", PRODUCT_CIRCLE.name],
+  icon: Settings,
+  emoji: PRODUCT_CIRCLE.emoji,
+  aliases: [],
+  run: () => undefined,
+};
+
+export const STORY_ASK = askRow("why did we pick zero for reads?");
+
+export const STORY_EMPTY_ASK = askRow("");
+
+const federation = (indexUid: string, score: number) => ({
+  _federation: { indexUid, queriesPosition: 0, weightedRankingScore: score },
+});
+
+export const STORY_HITS = [
+  {
+    id: STORY_POST.id,
+    titleWithoutMarkdown: STORY_POST.title,
+    contentWithoutMarkdown: "Once the palette is stable we ship it behind the flag first.",
+    author: { name: "Ada Lovelace" },
+    circle: PRODUCT_CIRCLE,
+    _matchesPosition: { contentWithoutMarkdown: [{ start: 9, length: 7 }] },
+    ...federation("posts", 0.92),
+  },
+  {
+    id: "post-pricing",
+    titleWithoutMarkdown: STORY_DECIDED_POST.title,
+    decidedAt: STORY_DECIDED_POST.decidedAt,
+    author: { name: "Ada Lovelace" },
+    circle: PRODUCT_CIRCLE,
+    ...federation("posts", 0.81),
+  },
+  {
+    id: "decision-sync",
+    postId: STORY_DECISION.postId,
+    title: STORY_DECISION.title,
+    circle: PRODUCT_CIRCLE,
+    ...federation("decisions", 0.78),
+  },
+  {
+    id: STORY_MEMBER.id,
+    name: STORY_MEMBER.title,
+    subtitle: "Design engineer",
+    ...federation("members", 0.74),
+  },
+  { ...PRODUCT_CIRCLE, ...federation("circles", 0.7) },
+  {
+    id: STORY_IMAGE_FILE.id,
+    kind: "image",
+    fileName: STORY_IMAGE_FILE.title,
+    mimeType: "image/png",
+    caption: STORY_IMAGE_FILE.caption,
+    source: "post",
+    teamId: PRODUCT_CIRCLE.id,
+    postId: { id: STORY_POST.id, circle: PRODUCT_CIRCLE.id },
+    ...federation("assets", 0.66),
+  },
+  {
+    id: STORY_PDF_FILE.id,
+    kind: "pdf",
+    fileName: STORY_PDF_FILE.title,
+    mimeType: "application/pdf",
+    source: "agent_conversation",
+    conversationId: STORY_AGENT_CHAT.id,
+    ...federation("assets", 0.6),
+  },
+];
+
+export const STORY_ZERO_POSTS = [
+  {
+    id: STORY_POST.id,
+    aiGeneratedTitle: STORY_POST.title,
+    team: PRODUCT_CIRCLE,
+    author: { user: { name: "Ada Lovelace", image: null } },
+  },
+];
+
+export const STORY_ZERO_AGENT_CHATS = [
+  {
+    id: STORY_AGENT_CHAT.id,
+    title: STORY_AGENT_CHAT.title,
+    lastMessageAt: STORY_AGENT_CHAT.lastMessageAt,
+  },
+];
+
+export const STORY_PEOPLE = [
+  {
+    id: STORY_MEMBER.id,
+    subtitle: "Design engineer",
+    user: { name: STORY_MEMBER.title, image: null },
+  },
+];
+
+export const STORY_CIRCLES = [{ role: "member", team: PRODUCT_CIRCLE }];
+
+export const STORY_RECENT_SEARCHES = [
+  {
+    id: "search-recent-post",
+    query: "launch",
+    type: "post",
+    createdAt: STORY_NOW - HOUR_MS,
+    selectedPostId: STORY_POST.id,
+    selectedPost: STORY_ZERO_POSTS[0],
+  },
+  {
+    id: "search-recent-member",
+    query: "grace",
+    type: "member",
+    createdAt: STORY_NOW - 2 * HOUR_MS,
+    selectedMemberId: STORY_MEMBER.id,
+    selectedMember: STORY_PEOPLE[0],
+  },
+  {
+    id: "search-recent-file",
+    query: "mock",
+    type: "file",
+    createdAt: STORY_NOW - 3 * HOUR_MS,
+    selectedFileUploadId: STORY_IMAGE_FILE.id,
+    selectedFileUpload: {
+      id: STORY_IMAGE_FILE.id,
+      fileName: STORY_IMAGE_FILE.title,
+      mimeType: STORY_IMAGE_FILE.mimeType,
+      agentConversationId: null,
+    },
+    selectedPostId: STORY_POST.id,
+    selectedPost: STORY_ZERO_POSTS[0],
+  },
+];

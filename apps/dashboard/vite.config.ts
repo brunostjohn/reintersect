@@ -229,7 +229,7 @@ export default defineConfig({
                 name: "Search",
                 short_name: "Search",
                 description: "Search Reintersect",
-                url: "/search",
+                url: "/?search=",
                 icons: [
                   {
                     src: "shortcut-search-192x192.png",

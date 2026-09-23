@@ -119,6 +119,66 @@ describe("MentionSuggestionState", () => {
     expect(state.loading).toBe(true);
   });
 
+  it("keeps previous typed results while the next search is pending", async () => {
+    vi.useFakeTimers();
+    const state = new MentionSuggestionState();
+    const search = vi.fn(async () => [person]);
+
+    state.runSearch("fa", search);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(state.items).toEqual([person]);
+
+    state.runSearch("fab", search);
+
+    expect(state.items).toEqual([person]);
+    expect(state.loading).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("renders instant items while the async search is pending, then replaces them", async () => {
+    vi.useFakeTimers();
+    const state = new MentionSuggestionState();
+    const post = { id: "post-1", type: "post" as const, text: "Fab launch" };
+    const search = vi.fn(async () => [post, person]);
+    const instant = vi.fn(() => [person]);
+
+    state.runSearch("fab", search, undefined, instant);
+
+    expect(instant).toHaveBeenCalledWith("fab", { types: undefined });
+    expect(state.items).toEqual([person]);
+    expect(state.loading).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(state.items).toEqual([post, person]);
+    expect(state.loading).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("drops kept items of the old type when the type filter changes", async () => {
+    vi.useFakeTimers();
+    const state = new MentionSuggestionState();
+    const circle = { id: "circle-1", type: "circle" as const, text: "Fab circle" };
+    const search = vi.fn(async () => [person, circle]);
+
+    state.runSearch("fab", search);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(state.items).toEqual([person, circle]);
+
+    state.typeFilter = "circle";
+    state.runSearch("fab", search);
+
+    expect(state.items).toEqual([]);
+    expect(state.loading).toBe(true);
+
+    state.runSearch("fab", search, undefined, () => [circle]);
+
+    expect(state.items).toEqual([circle]);
+    vi.useRealTimers();
+  });
+
   it("does not retrigger an effect when empty-query defaults replace results", () => {
     const state = new MentionSuggestionState();
     const search = vi.fn(async () => []);

@@ -14,7 +14,10 @@ const meili = new Meilisearch({
 });
 
 if (process.env.APP_STAGE === "local-dev") {
-  await meili.updateExperimentalFeatures({ foreignKeys: true });
+  await meili.updateExperimentalFeatures({
+    foreignKeys: true,
+    multimodal: true,
+  });
 }
 
 const existingIndexNames = new Set(

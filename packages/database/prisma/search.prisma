@@ -1,19 +1,28 @@
 model SearchQuery {
-  id               String                @id @default(cuid())
-  memberId         String
-  member           Member                @relation("searches", fields: [memberId], references: [id], onDelete: Cascade)
-  query            String
-  type             String
-  selectedPostId   String?
-  selectedPost     TeamMessageBoardPost? @relation(fields: [selectedPostId], references: [id], onDelete: Cascade)
-  selectedCircleId String?
-  selectedCircle   Team?                 @relation(fields: [selectedCircleId], references: [id], onDelete: Cascade)
-  selectedMemberId String?
-  selectedMember   Member?               @relation(fields: [selectedMemberId], references: [id], onDelete: Cascade)
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
+  id                          String                        @id @default(cuid())
+  memberId                    String
+  member                      Member                        @relation("searches", fields: [memberId], references: [id], onDelete: Cascade)
+  query                       String
+  type                        String
+  selectedPostId              String?
+  selectedPost                TeamMessageBoardPost?         @relation(fields: [selectedPostId], references: [id], onDelete: Cascade)
+  selectedCircleId            String?
+  selectedCircle              Team?                         @relation(fields: [selectedCircleId], references: [id], onDelete: Cascade)
+  selectedMemberId            String?
+  selectedMember              Member?                       @relation(fields: [selectedMemberId], references: [id], onDelete: Cascade)
+  selectedDecisionId          String?
+  selectedDecision            TeamMessageBoardPostDecision? @relation("searchesDecision", fields: [selectedDecisionId], references: [id], onDelete: Cascade)
+  selectedFileUploadId        String?
+  selectedFileUpload          FileUpload?                   @relation("searchesFile", fields: [selectedFileUploadId], references: [id], onDelete: Cascade)
+  selectedAgentConversationId String?
+  selectedAgentConversation   MemberAgentConversation?      @relation("searchesAgentConversation", fields: [selectedAgentConversationId], references: [id], onDelete: Cascade)
+  selectedActionId            String?
+  surface                     String                        @default("palette")
+  createdAt                   DateTime                      @default(now())
+  updatedAt                   DateTime                      @updatedAt
 
   @@index([memberId, createdAt(sort: Desc)])
+  @@index([memberId, surface, createdAt(sort: Desc)])
   @@index([query])
   @@index([createdAt])
   @@index([updatedAt])

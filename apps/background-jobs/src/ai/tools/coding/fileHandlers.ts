@@ -1,10 +1,14 @@
 import type { Tool } from "@effect/ai";
-import type { CreateFile, DeleteFile, EditFile, ListFiles, ReadFile } from "./tools";
+import type { CreateFile, DeleteFile, DownloadAsset, EditFile, ListFiles, ReadFile } from "./tools";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Either } from "effect";
+import { loadAccessibleAsset } from "#assets/accessibleAsset";
+import { assetKind } from "#assets/assetDocument";
+import { readUploadBytes } from "#assets/readUploadBytes";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { environmentFailure, hash } from "#services/codingWorkspaceHelpers";
+import { environmentFailure, hash, shellQuote } from "#services/codingWorkspaceHelpers";
 import { regularFileSize, suggestSimilarDisplayPaths } from "#services/codingWorkspacePaths";
+import { MAX_PUBLISHED_FILE_BYTES } from "#services/codingWorkspacePublish";
 import { isAttachmentMountPath } from "./common";
 import { type EditPlanFailure, planEdits } from "./editPlan";
 import { CodingActionableError } from "./errors";
@@ -257,6 +261,58 @@ export const ReadFileLive = Effect.fn("ai.ReadFileLive")(function* (
     startLine: input.startLine,
     endLine: input.endLine,
   });
+});
+
+const ASSET_DOWNLOAD_DIRECTORY = "/reintersect/sandbox/assets";
+
+const safeAssetFileName = (fileName: string) =>
+  fileName
+    .replace(/[^A-Za-z0-9._-]+/g, "_")
+    .replace(/^[._]+/, "")
+    .slice(0, 120) || "file";
+
+export const DownloadAssetLive = Effect.fn("ai.DownloadAssetLive")(function* (
+  input: Tool.Parameters<typeof DownloadAsset>,
+) {
+  const workspace = yield* CodingWorkspace;
+
+  const asset = yield* loadAccessibleAsset(input.assetId).pipe(
+    Effect.catchTag("AssetNotFoundError", () =>
+      Effect.fail(
+        new CodingActionableError({
+          code: "ASSET_NOT_FOUND",
+          message: "No accessible attachment has that asset ID.",
+          suggestedRecovery:
+            "Use an asset ID from an asset:ID marker in a message or from an attachments list.",
+        }),
+      ),
+    ),
+  );
+  if (asset.fileSize > MAX_PUBLISHED_FILE_BYTES) {
+    return yield* new CodingActionableError({
+      code: "OUTPUT_LIMIT_EXCEEDED",
+      message: "This attachment is too large to copy into the sandbox.",
+      suggestedRecovery: "Ask the user for a smaller file or the part that matters.",
+    });
+  }
+
+  const bytes = yield* readUploadBytes(asset);
+  const located = yield* workspace.filePath({
+    path:
+      input.path ?? `${ASSET_DOWNLOAD_DIRECTORY}/${asset.id}-${safeAssetFileName(asset.fileName)}`,
+  });
+  const parent = located.absolute.slice(0, located.absolute.lastIndexOf("/"));
+
+  yield* Effect.all([
+    located.sandbox.executeCommand({ command: `mkdir -p -- ${shellQuote(parent)}` }),
+    located.sandbox.writeFiles([{ path: located.absolute, content: bytes }]),
+  ]).pipe(environmentFailure("copy an attachment into the sandbox"));
+
+  const mediaCategory = assetKind(asset.mimeType);
+
+  yield* Effect.annotateCurrentSpan({ "asset.media_category": mediaCategory });
+
+  return { path: located.display, bytes: bytes.byteLength, mediaCategory };
 });
 
 const editPlanFailure = (

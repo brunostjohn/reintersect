@@ -1,11 +1,11 @@
 import { RateLimiter } from "@effect/experimental";
 import { type FileUpload, PrismaService } from "@reintersect/database";
 import { NotFoundError, RateLimitError } from "@reintersect/effect/errors";
+import { assertFileLocationAccess } from "@reintersect/effect/services";
 import { Duration, Effect, Option } from "effect";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
 import { DbError } from "#errors/index";
 import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
-import { assertFileLocationAccess } from "#utils/fileUploadAccess";
 
 export { FILE_BANDWIDTH_LIMIT as FILE_DOWNLOAD_RATE_LIMIT } from "#utils/fileBandwidth";
 

@@ -238,6 +238,20 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe, Vercel
 Sandbox, WaitTokens, and Web Push.
 
+### File access and object reads
+
+`src/services/fileAccess.ts` is the one file authorization check shared by the backend file routes and
+the worker's `ViewAsset` and `DownloadAsset` tools. `hasAccessToFile({ fileId, memberId })` loads an
+`Uploaded` file and delegates to `assertFileLocationAccess({ file, policy })`, which checks the
+`Message`, `Post`, `PostDraft`, or `Comment` the file is attached to. An unassociated file is readable
+by its uploader, or by a member who can open an agent conversation that carries it as an attachment
+(`agentConversationAccessibleBy`). The `live` policy skips the member checks and only requires the
+location to exist.
+
+`S3Service.readFile({ bucket, key })` reads a whole object from the `apollo` or `aphrodite` bucket as
+a `Uint8Array` and fails with `S3Error`. The worker uses it to derive assets and to serve `ViewAsset`
+and `DownloadAsset`; the backend thumbnail route uses it to stream a thumbnail.
+
 ### Coding repositories cache
 
 `src/services/codingRepositoriesCache.ts` holds the Redis-backed list of repositories a workspace's
@@ -337,9 +351,13 @@ carry tokens, URLs, commands or terminal output.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the five stored-document contracts, hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated registry so foreign keys, index settings, and embedder templates have one source of truth.
+`src/types/meilisearch.ts` owns the eight stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, and `AssetsIndexDocument`), the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
-Each index capability supports individual and batch document writes and deletes. `listDocumentIdsPage` loads one bounded page of stored IDs without document bodies; full-reindex jobs scan those pages backward while removing orphaned search documents.
+`src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the seven text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
+
+`AssetsIndexDocument.thumbnailUrl` is optional, and a builder must leave the key out when there is no thumbnail. The multimodal embedder renders the image fragment for any present value, so a null or empty string fails the embedding, and an unreachable URL fails the whole Meilisearch batch.
+
+`MeilisearchService` exposes one capability per index, `assets` included. Each index capability supports individual and batch document writes and deletes. `listDocumentIdsPage` loads one bounded page of stored IDs without document bodies; full-reindex jobs scan those pages backward while removing orphaned search documents.
 
 `MeilisearchService.waitForTask` uses a one-minute default timeout for ordinary incremental writes and accepts a caller-owned timeout for larger bounded workflows.
 
@@ -1106,6 +1124,9 @@ looks secret, so `DOCKER_HOST=unix:///var/run/docker.sock` survives while `GH_TO
 One exemption: a matched value that is a shell reference (`$VAR`, `"$VAR"`, or `'$VAR'`) is kept
 verbatim, because the reference is the useful part and it carries no secret. Both helpers are
 exported from `@reintersect/effect/utils`.
+
+`src/utils/assetThumbnailToken.ts` exports `assetThumbnailToken`, `verifyAssetThumbnailToken`, and
+`assetThumbnailPath` for signed thumbnail URLs; see [Files and assets](/architecture/files#thumbnails).
 
 `src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
 

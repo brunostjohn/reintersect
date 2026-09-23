@@ -8,6 +8,7 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
+import { ATTACHMENT_MARKER_SENTENCE } from "#ai/prompts/sections";
 import { CODING_AGENT_PROMPT } from "./codingPrompt";
 import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
 import {
@@ -192,6 +193,10 @@ export const compileAgentPrompt = Effect.fn("ai.compileAgentPrompt")(function* (
   yield* Effect.logWarning(
     "Agent prompt predates the memory metadata paragraph; republish it in PostHog",
   ).pipe(Effect.unless(() => compiledPrompt.includes(MEMORY_METADATA_SENTENCE)));
+
+  yield* Effect.logWarning(
+    "Agent prompt predates the attachment marker paragraph; republish it in PostHog",
+  ).pipe(Effect.unless(() => compiledPrompt.includes(ATTACHMENT_MARKER_SENTENCE)));
 
   return {
     codingEnabled,

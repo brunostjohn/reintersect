@@ -15,6 +15,11 @@ export type MentionSearchFn = (
   options?: MentionSearchOptions,
 ) => Promise<MentionSuggestionItem[]>;
 
+export type MentionInstantFn = (
+  query: string,
+  options?: Pick<MentionSearchOptions, "types">,
+) => MentionSuggestionItem[];
+
 export type MentionImageResolver = (image?: string | null) => string | undefined;
 
 export type MentionLinkNode = ReturnType<typeof makeMentionNode>;
@@ -30,7 +35,9 @@ export interface MentionAdapter {
   getDefaultItems?: () => MentionDefaultItems;
   resolveLink?: MentionLinkResolver;
   search: MentionSearchFn;
+  instant?: MentionInstantFn;
   imageResolver: MentionImageResolver;
+  onSelect?: (item: MentionSuggestionItem, query: string) => void;
 }
 
 const MENTION_ADAPTER_KEY: unique symbol = Symbol.for("@reintersect/tiptap/mention-adapter");

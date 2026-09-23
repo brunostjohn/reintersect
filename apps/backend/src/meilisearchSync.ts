@@ -5,80 +5,85 @@ import {
 } from "@reintersect/background-jobs";
 import { Effect } from "effect";
 
+const searchSyncOptions = (dedupeKey: string) => ({
+  ...SEARCH_SYNC_JOB_OPTIONS,
+  deduplication: searchSyncDeduplication(dedupeKey),
+});
+
+type SearchSyncJob = BackgroundJobs["scheduleJob"] extends (
+  ...args: infer Args extends ReadonlyArray<unknown>
+) => unknown
+  ? Args
+  : never;
+
+const scheduleSearchSync = (label: string, job: SearchSyncJob) =>
+  BackgroundJobs.pipe(
+    Effect.flatMap((schedule) => schedule(...job)),
+    Effect.catchAll((cause) =>
+      Effect.logError(`Failed to schedule ${label} search sync`, { cause, ...job[1].payload }),
+    ),
+  );
+
 export const scheduleUserMembersSync = Effect.fn("search.scheduleUserMembersSync")(function* (
   userId: string,
 ) {
-  const schedule = yield* BackgroundJobs;
-
-  yield* schedule("sync-user-members-to-meilisearch", {
-    payload: { userId },
-    ...SEARCH_SYNC_JOB_OPTIONS,
-    deduplication: searchSyncDeduplication(`user-members:${userId}`),
-  }).pipe(
-    Effect.catchAll((error) =>
-      Effect.logError("Failed to schedule user member search sync", { cause: error, userId }),
-    ),
-  );
+  yield* scheduleSearchSync("user member", [
+    "sync-user-members-to-meilisearch",
+    { payload: { userId }, ...searchSyncOptions(`user-members:${userId}`) },
+  ]);
 });
 
 export const schedulePostSync = Effect.fn("search.schedulePostSync")(function* (postId: string) {
-  const schedule = yield* BackgroundJobs;
-
-  yield* schedule("sync-post-to-meilisearch", {
-    payload: { postId },
-    ...SEARCH_SYNC_JOB_OPTIONS,
-    deduplication: searchSyncDeduplication(`post:${postId}`),
-  }).pipe(
-    Effect.catchAll((error) =>
-      Effect.logError("Failed to schedule post search sync", { cause: error, postId }),
-    ),
-  );
+  yield* scheduleSearchSync("post", [
+    "sync-post-to-meilisearch",
+    { payload: { postId }, ...searchSyncOptions(`post:${postId}`) },
+  ]);
 });
 
 export const schedulePostDecisionSync = Effect.fn("search.schedulePostDecisionSync")(function* (
   postId: string,
 ) {
-  const schedule = yield* BackgroundJobs;
-
-  yield* schedule("sync-post-decision-to-meilisearch", {
-    payload: { postId },
-    ...SEARCH_SYNC_JOB_OPTIONS,
-    deduplication: searchSyncDeduplication(`post-decision:${postId}`),
-  }).pipe(
-    Effect.catchAll((error) =>
-      Effect.logError("Failed to schedule post decision search sync", { cause: error, postId }),
-    ),
-  );
+  yield* scheduleSearchSync("post decision", [
+    "sync-post-decision-to-meilisearch",
+    { payload: { postId }, ...searchSyncOptions(`post-decision:${postId}`) },
+  ]);
 });
 
 export const scheduleCommentSync = Effect.fn("search.scheduleCommentSync")(function* (
   commentId: string,
 ) {
-  const schedule = yield* BackgroundJobs;
-
-  yield* schedule("sync-comment-to-meilisearch", {
-    payload: { commentId },
-    ...SEARCH_SYNC_JOB_OPTIONS,
-    deduplication: searchSyncDeduplication(`comment:${commentId}`),
-  }).pipe(
-    Effect.catchAll((error) =>
-      Effect.logError("Failed to schedule comment search sync", { cause: error, commentId }),
-    ),
-  );
+  yield* scheduleSearchSync("comment", [
+    "sync-comment-to-meilisearch",
+    { payload: { commentId }, ...searchSyncOptions(`comment:${commentId}`) },
+  ]);
 });
 
 export const scheduleCircleSync = Effect.fn("search.scheduleCircleSync")(function* (
   teamId: string,
 ) {
-  const schedule = yield* BackgroundJobs;
-
-  yield* schedule("sync-circle-to-meilisearch", {
-    payload: { teamId },
-    ...SEARCH_SYNC_JOB_OPTIONS,
-    deduplication: searchSyncDeduplication(`circle:${teamId}`),
-  }).pipe(
-    Effect.catchAll((error) =>
-      Effect.logError("Failed to schedule circle search sync", { cause: error, teamId }),
-    ),
-  );
+  yield* scheduleSearchSync("circle", [
+    "sync-circle-to-meilisearch",
+    { payload: { teamId }, ...searchSyncOptions(`circle:${teamId}`) },
+  ]);
 });
+
+export const scheduleAssetSync = Effect.fn("search.scheduleAssetSync")(function* (
+  fileUploadId: string,
+) {
+  yield* scheduleSearchSync("asset", [
+    "sync-asset-to-meilisearch",
+    { payload: { fileUploadId }, ...searchSyncOptions(`asset:${fileUploadId}`) },
+  ]);
+});
+
+export const scheduleConversationAssetsSync = Effect.fn("search.scheduleConversationAssetsSync")(
+  function* (conversationId: string) {
+    yield* scheduleSearchSync("conversation asset", [
+      "sync-conversation-assets-to-meilisearch",
+      {
+        payload: { conversationId },
+        ...searchSyncOptions(`conversation-assets:${conversationId}`),
+      },
+    ]);
+  },
+);

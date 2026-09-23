@@ -99,7 +99,9 @@ describe("commitQueuedMessageAttachments", () => {
           attachmentCount: 2,
         });
 
-        yield* commitQueuedMessageAttachments(delivery(conversationId, queuedMessageId));
+        const committed = yield* commitQueuedMessageAttachments(
+          delivery(conversationId, queuedMessageId),
+        );
 
         const relations = yield* db.memberAgentConversationAttachment.findMany({
           where: { userMessageId: queuedMessageId },
@@ -107,6 +109,7 @@ describe("commitQueuedMessageAttachments", () => {
         });
 
         expect(relations.map(({ fileUploadId }) => fileUploadId)).toStrictEqual(attachmentIds);
+        expect(committed).toStrictEqual(attachmentIds);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -148,7 +151,9 @@ describe("commitQueuedMessageAttachments", () => {
           attachmentCount: 0,
         });
 
-        yield* commitQueuedMessageAttachments(delivery(conversationId, queuedMessageId));
+        expect(
+          yield* commitQueuedMessageAttachments(delivery(conversationId, queuedMessageId)),
+        ).toStrictEqual([]);
 
         expect(
           yield* db.memberAgentConversationAttachment.findMany({

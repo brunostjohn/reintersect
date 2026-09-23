@@ -1,10 +1,12 @@
 <script lang="ts">
+  import type { ComposerCloseReason } from "./types";
   import { Dialog, Drawer, IsPhone, KeyboardInset } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { tick, untrack } from "svelte";
   import { composerState } from "$lib/components/composer/composerState.svelte";
   import PostComposerSession from "$lib/components/composer/PostComposerSession.svelte";
+  import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
 
@@ -23,7 +25,8 @@
     composerState.source.type === "working" ? "working" : `draft:${composerState.source.draftId}`,
   );
 
-  const finalizeClose = () => {
+  const finalizeClose = (reason: ComposerCloseReason = "dismissed") => {
+    if (reason !== "dismissed") dialogHandoff.settle();
     finalizing = true;
     open = false;
     if (composerState.open) composerState.open = false;

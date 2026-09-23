@@ -3,10 +3,13 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { hasAccess, inAccessibleTeamBySession } from "#helpers/index";
+import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
 
 const RESOLVED_BY_ME_DECISIONS_DEFAULT_LIMIT = 1;
 
 const ANY_VISIBLE_DECISIONS_DEFAULT_LIMIT = 1;
+
+const SEARCH_TITLES_DEFAULT_LIMIT = 6;
 
 export const decisionQueries = {
   byId: defineQuery(
@@ -58,6 +61,21 @@ export const decisionQueries = {
         .whereExists("post", (post) => post.whereExists("team", hasAccess(ctx)))
         .orderBy("createdAt", "desc")
         .limit(limit ?? ANY_VISIBLE_DECISIONS_DEFAULT_LIMIT),
+  ),
+  searchTitles: defineQuery(
+    Schema.Struct({ search: SearchTermSchema, limit: Schema.optional(SearchLimitSchema) }),
+    ({ args: { search, limit }, ctx }) => {
+      const pattern = ilikeContains(search);
+
+      return builder.teamMessageBoardPostDecision
+        .whereExists("currentForPost", (post) => post.whereExists("team", hasAccess(ctx)))
+        .where(({ cmp, or }) =>
+          or(cmp("titleText", "ILIKE", pattern), cmp("summaryText", "ILIKE", pattern)),
+        )
+        .related("currentForPost", (post) => post.related("team").one())
+        .orderBy("createdAt", "desc")
+        .limit(limit ?? SEARCH_TITLES_DEFAULT_LIMIT);
+    },
   ),
 };
 

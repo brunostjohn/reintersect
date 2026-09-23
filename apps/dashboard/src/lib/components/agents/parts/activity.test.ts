@@ -13,6 +13,7 @@ import {
   getTodoActivity,
   getToolUsage,
   getUpdateTodoStatusActivity,
+  getViewAssetActivity,
   getWebSearchActivity,
   getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
@@ -40,6 +41,25 @@ const multiExecutePart = (state: string, tools: { tool_slug: string }[]) =>
     toolCallId: "multi-1",
     input: { tools },
   }) as unknown as Parameters<typeof getMultiExecuteToolSlugs>[0];
+
+const viewAssetPart = (state: string, fileName = "deck.pdf") =>
+  ({
+    type: "tool-ViewAsset",
+    state,
+    toolCallId: "view-1",
+    input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n" },
+    output:
+      state === "output-available"
+        ? {
+            assetId: "tz9wq3k1m7x5c0bd82jvhr4n",
+            fileName,
+            mediaCategory: "pdf",
+            fileSize: 2048,
+            delivery: "native",
+            url: "https://app.reintersect.com/files/tz9wq3k1m7x5c0bd82jvhr4n",
+          }
+        : undefined,
+  }) as unknown as Parameters<typeof getViewAssetActivity>[0];
 
 const multiChoicePart = (state: string, questions = [{ question: "Which inbox?" }]) =>
   ({
@@ -166,6 +186,37 @@ describe("getSearchToolsActivity", () => {
     expect(
       getSearchToolsActivity(searchPart("input-available", [{ use_case: "find issues." }])).label,
     ).toBe("Searching for a tool that can find issues…");
+  });
+});
+
+describe("getViewAssetActivity", () => {
+  it("stays open-ended while the attachment is being viewed", () => {
+    expect(getViewAssetActivity(viewAssetPart("input-streaming"))).toEqual({
+      icon: { type: "file" },
+      label: "Viewing an attachment…",
+    });
+    expect(getViewAssetActivity(viewAssetPart("input-available")).label).toBe(
+      "Viewing an attachment…",
+    );
+  });
+
+  it("names the viewed file once settled", () => {
+    expect(getViewAssetActivity(viewAssetPart("output-available"))).toEqual({
+      icon: { type: "file" },
+      label: "Viewed deck.pdf.",
+    });
+  });
+
+  it("falls back to the generic noun when the file name is blank", () => {
+    expect(getViewAssetActivity(viewAssetPart("output-available", " ")).label).toBe(
+      "Viewed an attachment.",
+    );
+  });
+
+  it("reports a failed view", () => {
+    expect(getViewAssetActivity(viewAssetPart("output-error")).label).toBe(
+      "Couldn't view the attachment.",
+    );
   });
 });
 
@@ -519,6 +570,7 @@ const EVERY_STEP_LABEL = [
       name: `workbench.noThought.${state}`,
       activity: getWorkbenchActivity(workbenchPart(state, undefined)),
     },
+    { name: `viewAsset.${state}`, activity: getViewAssetActivity(viewAssetPart(state)) },
     { name: `todos.${state}`, activity: getTodoActivity(todoPart(state, TODOS)) },
     {
       name: `updateTodoStatus.${state}`,

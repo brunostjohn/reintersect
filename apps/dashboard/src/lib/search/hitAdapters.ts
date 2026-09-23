@@ -1,0 +1,283 @@
+import type { Hit } from "meilisearch";
+import type {
+  CircleSearchResult,
+  DecisionSearchResult,
+  FileSearchResult,
+  MemberSearchResult,
+  PostSearchResult,
+  ReplySearchResult,
+  SearchResult,
+  SnippetToken,
+} from "./types";
+import { Array, Match, Option, Schema } from "effect";
+import { matchTokens, pickMatchedField } from "./snippet";
+import { resultKey } from "./types";
+
+export interface CircleRef {
+  slug: string;
+  name: string;
+}
+
+export type CirclesById = ReadonlyMap<string, CircleRef>;
+
+export interface HitsToResultsOptions {
+  hits: readonly Hit[];
+  circles?: CirclesById;
+}
+
+const MeiliCircle = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  slug: Schema.String,
+  emoji: Schema.optional(Schema.NullOr(Schema.String)),
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const MeiliMember = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  subtitle: Schema.optional(Schema.String),
+  avatar: Schema.optional(Schema.String),
+});
+
+const MeiliPost = Schema.Struct({
+  id: Schema.String,
+  titleWithoutMarkdown: Schema.String,
+  betterTitle: Schema.optional(Schema.String),
+  decidedAt: Schema.optional(Schema.Number),
+  author: Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
+  circle: MeiliCircle,
+});
+
+const MeiliComment = Schema.Struct({
+  id: Schema.String,
+  postId: Schema.String,
+  parentId: Schema.optional(Schema.String),
+  contentWithoutMarkdown: Schema.String,
+  author: Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
+  circle: MeiliCircle,
+  post: Schema.Struct({
+    id: Schema.String,
+    titleWithoutMarkdown: Schema.String,
+    betterTitle: Schema.optional(Schema.String),
+  }),
+});
+
+const MeiliDecision = Schema.Struct({
+  id: Schema.String,
+  postId: Schema.String,
+  title: Schema.String,
+  circle: MeiliCircle,
+});
+
+const MeiliAssetPost = Schema.Union(
+  Schema.String,
+  Schema.Struct({ id: Schema.String, circle: Schema.optional(Schema.Unknown) }),
+);
+
+const MeiliAsset = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literal("image", "pdf", "text", "other"),
+  fileName: Schema.String,
+  mimeType: Schema.String,
+  caption: Schema.optional(Schema.String),
+  source: Schema.Literal("post", "reply", "agent_conversation"),
+  teamId: Schema.optional(Schema.String),
+  postId: Schema.optional(MeiliAssetPost),
+  commentId: Schema.optional(Schema.String),
+  commentParentId: Schema.optional(Schema.String),
+  conversationId: Schema.optional(Schema.String),
+  thumbnailUrl: Schema.optional(Schema.String),
+  _formatted: Schema.optional(Schema.Struct({ extractedText: Schema.optional(Schema.String) })),
+});
+
+type MeiliAssetHit = typeof MeiliAsset.Type;
+
+type MeiliPostHit = typeof MeiliPost.Type;
+
+const POST_SNIPPET_FIELDS = [
+  "decisionTitle",
+  "decisionDocumentText",
+  "contentWithoutMarkdown",
+  "summaryWithoutMarkdown",
+] as const;
+
+const ASSET_SNIPPET_FIELDS = ["caption"] as const;
+const REPLY_SNIPPET_FIELDS = ["contentWithoutMarkdown"] as const;
+const REPLY_EXCERPT_MAX_CHARS = 140;
+const DECISION_SNIPPET_FIELDS = ["summary", "context"] as const;
+
+export const AGENT_CHAT_CONTEXT = "Agent chat";
+
+const snippetOf = (hit: Hit, fields: readonly string[]) => {
+  const matched = pickMatchedField(hit, fields);
+
+  return matched ? matchTokens(matched.text, matched.matches) : undefined;
+};
+
+const meiliScoreOf = (hit: Hit) => hit._federation?.weightedRankingScore ?? hit._rankingScore;
+
+const meiliFields = (hit: Hit, snippet: SnippetToken[] | undefined) => ({
+  meiliScore: meiliScoreOf(hit),
+  snippet: snippet?.length ? snippet : undefined,
+});
+
+const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => ({
+  key: resultKey("post", post.id),
+  kind: "post",
+  id: post.id,
+  title: post.titleWithoutMarkdown || post.betterTitle || "Untitled post",
+  context: post.circle.name,
+  circleSlug: post.circle.slug,
+  circleEmoji: post.circle.emoji ?? null,
+  circleName: post.circle.name,
+  authorName: post.author.name.trim() || null,
+  authorAvatar: post.author.avatar ?? null,
+  decidedAt: post.decidedAt,
+  ...meiliFields(hit, snippetOf(hit, POST_SNIPPET_FIELDS)),
+});
+
+const replyExcerpt = (content: string) => {
+  const trimmed = content.replace(/\s+/gu, " ").trim();
+
+  return trimmed.length > REPLY_EXCERPT_MAX_CHARS
+    ? `${trimmed.slice(0, REPLY_EXCERPT_MAX_CHARS - 1)}…`
+    : trimmed;
+};
+
+const toReply = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliComment)(hit).pipe(
+    Option.map(
+      (reply): ReplySearchResult => ({
+        key: resultKey("reply", reply.id),
+        kind: "reply",
+        id: reply.id,
+        title: replyExcerpt(reply.contentWithoutMarkdown) || "Reply",
+        context: reply.circle.name,
+        postId: reply.postId,
+        parentReplyId: reply.parentId,
+        postTitle: reply.post.titleWithoutMarkdown || reply.post.betterTitle || "Untitled post",
+        circleSlug: reply.circle.slug,
+        circleEmoji: reply.circle.emoji ?? null,
+        circleName: reply.circle.name,
+        authorName: reply.author.name.trim() || null,
+        authorAvatar: reply.author.avatar ?? null,
+        ...meiliFields(hit, snippetOf(hit, REPLY_SNIPPET_FIELDS)),
+      }),
+    ),
+  );
+
+const toPost = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliPost)(hit).pipe(Option.map((post) => postResult(hit, post)));
+
+const toDecision = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliDecision)(hit).pipe(
+    Option.map(
+      (decision): DecisionSearchResult => ({
+        key: resultKey("decision", decision.postId),
+        kind: "decision",
+        id: decision.postId,
+        title: decision.title,
+        context: decision.circle.name,
+        postId: decision.postId,
+        decisionId: decision.id,
+        circleSlug: decision.circle.slug,
+        circleName: decision.circle.name,
+        ...meiliFields(hit, snippetOf(hit, DECISION_SNIPPET_FIELDS)),
+      }),
+    ),
+  );
+
+const toMember = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliMember)(hit).pipe(
+    Option.map(
+      (member): MemberSearchResult => ({
+        key: resultKey("member", member.id),
+        kind: "member",
+        id: member.id,
+        title: member.name,
+        context: member.subtitle ?? "",
+        subtitle: member.subtitle ?? null,
+        ...meiliFields(hit, undefined),
+      }),
+    ),
+  );
+
+const toCircle = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliCircle)(hit).pipe(
+    Option.map(
+      (circle): CircleSearchResult => ({
+        key: resultKey("circle", circle.id),
+        kind: "circle",
+        id: circle.id,
+        title: circle.name,
+        context: circle.description ?? "",
+        slug: circle.slug,
+        emoji: circle.emoji ?? null,
+        ...meiliFields(hit, undefined),
+      }),
+    ),
+  );
+
+const assetCircleOf = (asset: MeiliAssetHit, circles: CirclesById | undefined) =>
+  (typeof asset.postId === "object"
+    ? Schema.decodeUnknownOption(MeiliCircle)(asset.postId.circle)
+    : Option.none<CircleRef>()
+  ).pipe(
+    Option.orElse(() => Option.fromNullable(asset.teamId ? circles?.get(asset.teamId) : undefined)),
+    Option.getOrUndefined,
+  );
+
+const assetSnippetOf = (hit: Hit, asset: MeiliAssetHit) => {
+  const caption = snippetOf(hit, ASSET_SNIPPET_FIELDS);
+
+  if (caption?.length) return caption;
+
+  const excerpt = asset._formatted?.extractedText?.trim();
+
+  return excerpt && hit._matchesPosition?.extractedText
+    ? [{ text: excerpt, highlighted: false }]
+    : undefined;
+};
+
+const toAsset = (hit: Hit, circles: CirclesById | undefined) =>
+  Schema.decodeUnknownOption(MeiliAsset)(hit).pipe(
+    Option.map((asset): FileSearchResult => {
+      const postId = typeof asset.postId === "object" ? asset.postId.id : asset.postId;
+      const circle = assetCircleOf(asset, circles);
+      const agentChat = asset.source === "agent_conversation";
+
+      return {
+        key: resultKey("file", asset.id),
+        kind: "file",
+        id: asset.id,
+        title: asset.fileName,
+        context: agentChat ? AGENT_CHAT_CONTEXT : (circle?.name ?? ""),
+        mimeType: asset.mimeType,
+        assetKind: asset.kind,
+        caption: asset.caption || null,
+        postId,
+        commentId: asset.commentId,
+        commentParentId: asset.commentParentId,
+        conversationId: asset.conversationId,
+        circleSlug: circle?.slug,
+        circleName: circle?.name,
+        thumbnailUrl: asset.thumbnailUrl,
+        ...meiliFields(hit, assetSnippetOf(hit, asset)),
+      };
+    }),
+  );
+
+const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
+  Match.value(hit._federation?.indexUid ?? "").pipe(
+    Match.when("posts", () => toPost(hit)),
+    Match.when("comments", () => toReply(hit)),
+    Match.when("decisions", () => toDecision(hit)),
+    Match.when("members", () => toMember(hit)),
+    Match.when("circles", () => toCircle(hit)),
+    Match.when("assets", () => toAsset(hit, circles)),
+    Match.orElse(() => Option.none<SearchResult>()),
+  );
+
+export const hitsToResults = ({ hits, circles }: HitsToResultsOptions) =>
+  Array.filterMap(hits, (hit) => resultOf(hit, circles));

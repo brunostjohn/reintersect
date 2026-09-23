@@ -1,6 +1,7 @@
 import type { Hit } from "meilisearch";
+import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMentionSearch } from "./searchMentions";
+import { createMentionInstant, createMentionSearch } from "./searchMentions";
 
 const { multiSearch } = vi.hoisted(() => ({
   multiSearch: vi.fn((): Promise<{ hits: Hit[] }> => Promise.resolve({ hits: [] })),
@@ -17,80 +18,160 @@ vi.mock("$lib/constants", () => ({
   MEILISEARCH_URL: "https://search.example.com",
 }));
 
+const auth = {
+  memberId: "member-self",
+  meilisearchToken: "tenant-token",
+  userId: "user-1",
+};
+
+const noFrecency = { scoreFor: () => 0 };
+
+const person = (id: string, name: string) =>
+  ({ id, subtitle: null, user: { name, image: null } }) as unknown as PersonRow;
+
+const circle = (id: string, name: string) =>
+  ({ team: { id, name, emoji: "💬", image: null } }) as unknown as CircleMembershipRow;
+
+interface SearchFixture {
+  people?: PersonRow[];
+  circles?: CircleMembershipRow[];
+  scores?: Record<string, number>;
+  userId?: string;
+}
+
+const searchWith = ({ people = [], circles = [], scores = {}, userId }: SearchFixture = {}) =>
+  createMentionSearch({
+    auth: { ...auth, ...(userId === undefined ? {} : { userId }) },
+    people: () => people,
+    circles: () => circles,
+    frecency: { scoreFor: (key) => scores[key] ?? 0 },
+    imageResolver: (image) => image ?? undefined,
+  });
+
+const postHit = (id: string, title: string): Hit => ({
+  _federation: { indexUid: "posts", queriesPosition: 0, weightedRankingScore: 1 },
+  author: { avatar: null, name: "Ada Author" },
+  circle: { emoji: "💬", name: "General" },
+  id,
+  titleWithoutMarkdown: title,
+});
+
+const MEMBERS_QUERY = {
+  attributesToSearchOn: ["name", "firstName", "lastName", "subtitle"],
+  federationOptions: { weight: 2 },
+  indexUid: "members",
+  q: "Ada",
+  filter: "deactivated = false",
+  rankingScoreThreshold: 0.2,
+};
+
+const CIRCLES_QUERY = {
+  attributesToSearchOn: ["name", "slug"],
+  indexUid: "circles",
+  q: "Ada",
+  rankingScoreThreshold: 0.2,
+};
+
+const POSTS_QUERY = {
+  attributesToSearchOn: [
+    "titleWithoutMarkdown",
+    "authorName",
+    "betterTitle",
+    "summaryWithoutMarkdown",
+  ],
+  indexUid: "posts",
+  q: "Ada",
+  rankingScoreThreshold: 0.2,
+};
+
+const ALL_QUERIES = {
+  federation: { limit: 20 },
+  queries: [MEMBERS_QUERY, CIRCLES_QUERY, POSTS_QUERY],
+};
+
 beforeEach(() => {
   multiSearch.mockClear();
 });
 
 describe("createMentionSearch", () => {
-  it("configures authenticated low-semantic search for every mention type", async () => {
-    const search = createMentionSearch({
-      memberId: "member-1",
-      meilisearchToken: "tenant-token",
-      userId: "user-1",
+  it("queries every index with keyword search while Zero lists are empty", async () => {
+    await searchWith()("Ada");
+
+    expect(multiSearch).toHaveBeenCalledWith(ALL_QUERIES, {
+      headers: { "X-MS-USER-ID": "user-1" },
+      signal: undefined,
     });
-
-    await search("Ada");
-
-    expect(multiSearch).toHaveBeenCalledWith(
-      {
-        federation: { limit: 20 },
-        queries: [
-          {
-            attributesToSearchOn: ["name", "firstName", "lastName", "subtitle"],
-            federationOptions: { weight: 2 },
-            indexUid: "members",
-            q: "Ada",
-            filter: "deactivated = false",
-            hybrid: {
-              embedder: "members-openai",
-              semanticRatio: 0.2,
-            },
-            rankingScoreThreshold: 0.2,
-          },
-          {
-            attributesToSearchOn: ["name", "slug"],
-            hybrid: {
-              embedder: "circles-openai",
-              semanticRatio: 0.2,
-            },
-            indexUid: "circles",
-            q: "Ada",
-            rankingScoreThreshold: 0.2,
-          },
-          {
-            attributesToSearchOn: [
-              "titleWithoutMarkdown",
-              "authorName",
-              "betterTitle",
-              "summaryWithoutMarkdown",
-            ],
-            hybrid: {
-              embedder: "posts-openai",
-              semanticRatio: 0.2,
-            },
-            indexUid: "posts",
-            q: "Ada",
-            rankingScoreThreshold: 0.2,
-          },
-        ],
-      },
-      {
-        headers: { "X-MS-USER-ID": "user-1" },
-        signal: undefined,
-      },
-    );
   });
 
-  it("preserves Meilisearch federation order within each literal-match tier", async () => {
+  it("keeps querying every index once people and circles are in memory", async () => {
+    await searchWith({
+      people: [person("member-1", "Ada Lovelace")],
+      circles: [circle("circle-1", "Ada fans")],
+    })("Ada");
+
+    expect(multiSearch).toHaveBeenCalledWith(ALL_QUERIES, {
+      headers: { "X-MS-USER-ID": "user-1" },
+      signal: undefined,
+    });
+  });
+
+  it("fills a missing avatar from the index hit for an in-memory person", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [
         {
-          _federation: { indexUid: "posts", queriesPosition: 2, weightedRankingScore: 1 },
-          author: { avatar: null, name: "Ada Author" },
-          circle: { emoji: "💬", name: "General" },
-          id: "post-prefix",
-          titleWithoutMarkdown: "Ada planning",
+          _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 1 },
+          id: "member-1",
+          name: "Ada Lovelace",
+          avatar: "https://cdn.example/ada.png",
         },
+      ],
+    });
+
+    const results = await searchWith({ people: [person("member-1", "Ada Lovelace")] })("Ada");
+
+    expect(results).toEqual([
+      {
+        id: "member-1",
+        type: "person",
+        text: "Ada Lovelace",
+        imageUrl: "https://cdn.example/ada.png",
+        subtitle: null,
+      },
+    ]);
+  });
+
+  it("merges in-memory matches over index hits and excludes the caller", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [
+        postHit("post-1", "Ada planning"),
+        {
+          _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 1 },
+          id: "member-1",
+          name: "Stale Ada",
+        },
+      ],
+    });
+
+    const results = await searchWith({
+      people: [
+        person("member-self", "Ada Self"),
+        person("member-1", "Ada Lovelace"),
+        person("member-2", "Grace Hopper"),
+      ],
+      circles: [circle("circle-1", "Ada fans"), circle("circle-2", "Design")],
+    })("Ada");
+
+    expect(results.map(({ type, id, text }) => `${type}:${id}:${text}`)).toEqual([
+      "person:member-1:Ada Lovelace",
+      "circle:circle-1:Ada fans",
+      "post:post-1:Ada planning",
+    ]);
+  });
+
+  it("preserves federation order within each literal-match tier without frecency", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [
+        postHit("post-prefix", "Ada planning"),
         {
           _federation: { indexUid: "circles", queriesPosition: 1, weightedRankingScore: 0.8 },
           id: "circle-prefix",
@@ -108,13 +189,14 @@ describe("createMentionSearch", () => {
         },
       ],
     });
-    const search = createMentionSearch({
-      memberId: "member-1",
-      meilisearchToken: "tenant-token",
-      userId: "user-1",
-    });
 
-    const results = await search("Ada");
+    const results = await createMentionSearch({
+      auth,
+      people: () => [],
+      circles: () => [],
+      frecency: noFrecency,
+      imageResolver: () => undefined,
+    })("Ada");
 
     expect(results.map(({ id }) => id)).toEqual([
       "post-prefix",
@@ -124,14 +206,76 @@ describe("createMentionSearch", () => {
     ]);
   });
 
-  it("does not search without an authenticated user ID", async () => {
-    const search = createMentionSearch({
-      memberId: "member-1",
-      meilisearchToken: "tenant-token",
-      userId: undefined,
+  it("hoists frecent items within their literal-match tier", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [
+        postHit("post-a", "Ada alpha"),
+        postHit("post-b", "Ada beta"),
+        postHit("post-exact", "Ada"),
+        postHit("post-c", "Ada gamma"),
+      ],
     });
 
-    await expect(search("Ada")).resolves.toEqual([]);
+    const results = await searchWith({
+      people: [person("member-1", "Ada Lovelace")],
+      circles: [circle("circle-1", "Design")],
+      scores: { "post:post-c": 2, "member:member-1": 1, "post:post-exact": 5 },
+    })("Ada");
+
+    expect(results.map(({ id }) => id)).toEqual([
+      "post-exact",
+      "post-c",
+      "member-1",
+      "post-a",
+      "post-b",
+    ]);
+  });
+
+  it("returns in-memory matches without an authenticated user ID", async () => {
+    const results = await searchWith({
+      people: [person("member-1", "Ada Lovelace")],
+      userId: "",
+    })("Ada");
+
+    expect(results.map(({ id }) => id)).toEqual(["member-1"]);
     expect(multiSearch).not.toHaveBeenCalled();
+  });
+});
+
+describe("createMentionInstant", () => {
+  const instantWith = ({ people = [], circles = [], scores = {} }: SearchFixture = {}) =>
+    createMentionInstant({
+      auth,
+      people: () => people,
+      circles: () => circles,
+      frecency: { scoreFor: (key) => scores[key] ?? 0 },
+      imageResolver: (image) => image ?? undefined,
+    });
+
+  it("matches in-memory people and circles synchronously on every tab without Meilisearch", () => {
+    const instant = instantWith({
+      people: [person("member-self", "Ada Self"), person("member-1", "Ada Lovelace")],
+      circles: [circle("circle-1", "Adaptive"), circle("circle-2", "Launch")],
+    });
+
+    expect(instant("ada").map(({ type, id }) => `${type}:${id}`)).toEqual([
+      "person:member-1",
+      "circle:circle-1",
+    ]);
+    expect(instant("ada", { types: ["circle"] }).map(({ id }) => id)).toEqual(["circle-1"]);
+    expect(instant("ada", { types: ["post"] })).toEqual([]);
+    expect(instant("  ")).toEqual([]);
+    expect(multiSearch).not.toHaveBeenCalled();
+  });
+
+  it("tolerates a typo in a person or circle name", () => {
+    const instant = instantWith({
+      people: [person("member-1", "Austin Powers"), person("member-2", "Grace Hopper")],
+      circles: [circle("circle-1", "Marketing"), circle("circle-2", "Launch")],
+    });
+
+    expect(instant("austn").map(({ id }) => id)).toEqual(["member-1"]);
+    expect(instant("marketng").map(({ id }) => id)).toEqual(["circle-1"]);
+    expect(instant("xyzzy")).toEqual([]);
   });
 });

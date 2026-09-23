@@ -1,9 +1,11 @@
+import type { AssetKind, AssetSource } from "@reintersect/effect/types";
 import { Schema } from "effect";
 
 export const ReintersectSearchKind = Schema.Literal(
   "circle",
   "conversation",
   "decision",
+  "file",
   "person",
   "reply",
 );
@@ -38,6 +40,10 @@ export interface ReintersectSearchCircleContext {
   readonly slug: string;
 }
 
+export interface ReintersectSearchCircle extends ReintersectSearchCircleContext {
+  readonly description: string | null;
+}
+
 export interface ReintersectCircleSearchResult {
   readonly kind: "circle";
   readonly description: string | null;
@@ -70,6 +76,20 @@ export interface ReintersectDecisionSearchResult {
   readonly url: string;
 }
 
+export interface ReintersectFileSearchResult {
+  readonly kind: "file";
+  readonly caption: string | null;
+  readonly circle?: ReintersectSearchCircleContext;
+  readonly conversationId?: string;
+  readonly conversationTitle?: string | null;
+  readonly excerpt: string;
+  readonly fileName: string;
+  readonly id: string;
+  readonly mediaCategory: AssetKind;
+  readonly source: AssetSource;
+  readonly url: string;
+}
+
 export interface ReintersectPersonSearchResult {
   readonly kind: "person";
   readonly id: string;
@@ -94,6 +114,7 @@ export type ReintersectSearchResult =
   | ReintersectCircleSearchResult
   | ReintersectConversationSearchResult
   | ReintersectDecisionSearchResult
+  | ReintersectFileSearchResult
   | ReintersectPersonSearchResult
   | ReintersectReplySearchResult;
 

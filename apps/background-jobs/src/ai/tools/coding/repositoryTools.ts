@@ -1,6 +1,9 @@
 import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
+import { EntityId } from "#ai/tools/lib";
+import { ASSET_ID_DESCRIPTION } from "#assets/accessibleAsset";
+import { AssetKind } from "#assets/assetDocument";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
   OpenedRepository,
@@ -210,6 +213,35 @@ export const ReadFile = Tool.make("ReadFile", {
   .annotate(Tool.Title, "Read file")
   .annotate(InvocationStatus, { invoking: "Reading a file", invoked: "Read a file" })
   .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const DownloadAsset = Tool.make("DownloadAsset", {
+  dependencies: CodingToolDependencies,
+  parameters: {
+    assetId: Schema.propertySignature(EntityId).annotations({ description: ASSET_ID_DESCRIPTION }),
+    path: Schema.optional(SandboxPath).annotations({
+      description: `${SANDBOX_PATH_DESCRIPTION} Omit to save under /reintersect/sandbox/assets/ with the asset ID and file name.`,
+    }),
+  },
+  description:
+    'Copy one workspace attachment into the sandbox by asset ID so commands can work with it: resize or crop an image, inspect a PDF\'s layout or figures, unpack an archive, or read a text file too large for ViewAsset. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list. Prefer ViewAsset when you only need to look at the file. Returns the sandbox path to pass to ReadFile or RunCommand.',
+  success: Schema.Struct({
+    path: Schema.String.pipe(
+      Schema.annotations({ description: "Absolute sandbox path of the downloaded file." }),
+    ),
+    bytes: Schema.NonNegativeInt,
+    mediaCategory: AssetKind,
+  }),
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Download attachment")
+  .annotate(InvocationStatus, {
+    invoking: "Downloading an attachment",
+    invoked: "Downloaded an attachment",
+  })
+  .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);

@@ -1,9 +1,10 @@
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { Duration } from "effect";
 import { MEMORY_RECENCY_HALF_LIFE_DAYS } from "#schema/kind";
 
 export const MEMORIES_INDEX_UID = "memories";
 
-export const MEMORY_EMBEDDER = "memories-openai";
+export const MEMORY_EMBEDDER = EMBEDDER_NAME_BY_INDEX.memories;
 
 export const MEMORY_RETRIEVAL_LIMIT = 8;
 
@@ -85,7 +86,7 @@ export const MEMORY_CROSS_SCOPE_JACCARD = 0.8;
 
 export const ENTITIES_INDEX_UID = "entities";
 
-export const ENTITY_EMBEDDER = "entities-openai";
+export const ENTITY_EMBEDDER = EMBEDDER_NAME_BY_INDEX.entities;
 
 export const MEMORY_ENTITY_INDEX_LOOKUPS = 6;
 

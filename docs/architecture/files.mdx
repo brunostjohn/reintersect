@@ -33,9 +33,19 @@ Links are shareable across the workspace: `POST /files/link/:shareId/resolve` au
 | `apollo` | Public/CDN-style object URLs. |
 | `aphrodite` | Private signed S3-compatible URLs. |
 
-`hasAccessToFile` in `apps/backend/src/utils/fileUploadAccess.ts` supports files attached to `Message`, `Post`, `PostDraft`, and `Comment`. A member can also access their own unassociated uploads before attachment. `PostDraft` files are owner-only and are never exposed through the customer API.
+`hasAccessToFile` in `packages/effect/src/services/fileAccess.ts` supports files attached to `Message`, `Post`, `PostDraft`, and `Comment`. A member can also access their own unassociated uploads before attachment, and an agent chat attachment through any conversation they can open. The worker's `ViewAsset` and `DownloadAsset` agent tools use the same check. `PostDraft` files are owner-only and are never exposed through the customer API.
 
 Draft attachments follow the draft's lifecycle: authoritative draft saves associate newly referenced uploads with `PostDraft/<draftId>` (`associateAddedUploads`) and never release a file on autosave, so Undo can reinsert it. Publishing with a `draftId` calls `publishDraftUploads`, which moves referenced files to `Post/<postId>` when they are unassociated or owned by that exact draft and marks the draft's leftovers for deletion in the same authoritative transaction. Explicit draft deletion also marks the draft's files for deletion; physical removal stays with the existing file-cleanup worker.
+
+## Derivatives
+
+`FileUploadDerivative` holds what the worker derives from an upload for search: `caption`, `ocrText`, `extractedText`, `embeddingText`, `thumbnailKey`, and the `derivationRevision` and `derivedAt` that decide when to recompute. It has one row per upload, keyed by `fileUploadId`, and is deleted with the upload. The table is listed in the Zero generator's `excludeTables` in `schema.prisma`, so derived text never syncs to a client.
+
+The asset sync job derives on demand (`apps/background-jobs/src/assets`). It reads the object with `S3Service.readFile`. An image gets a JPEG thumbnail at most 1024 pixels on the long edge, stored in `aphrodite` at `<orgId>/thumbs/<fileUploadId>.jpg`, plus a caption and OCR text from an OpenRouter model. A PDF gets its text extracted, and a small text file its decoded text. The derived text and thumbnail feed the `assets` search index; see [Background jobs](/apps/background-jobs#assets-pipeline).
+
+## Thumbnails
+
+`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`.
 
 ## Environment variables
 
@@ -46,6 +56,7 @@ Draft attachments follow the draft's lifecycle: authoritative draft saves associ
 | `R2_ENDPOINT` | S3-compatible endpoint. |
 | `APOLLO_BUCKET_NAME` | Public/CDN bucket name. |
 | `APHRODITE_BUCKET_NAME` | Private file bucket name. |
+| `ASSET_THUMBNAIL_SIGNING_SECRET` | HMAC secret for thumbnail capability URLs. |
 
 ## Rules
 

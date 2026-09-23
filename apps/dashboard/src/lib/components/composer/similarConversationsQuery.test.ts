@@ -125,7 +125,7 @@ describe("buildSimilarConversationQueries", () => {
     const [local] = buildSimilarConversationQueries({ ...baseOptions, localRuntime: true });
 
     expect(deployed.hybrid).toEqual({
-      embedder: "posts-openai",
+      embedder: "posts-text",
       semanticRatio: SIMILAR_SEMANTIC_RATIO,
     });
     expect(local.hybrid).toBeUndefined();

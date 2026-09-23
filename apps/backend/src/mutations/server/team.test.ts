@@ -259,8 +259,8 @@ describe("[zero.server] team membership token invalidation", () => {
     Effect.fn(
       function* () {
         const redis = yield* RedisClientService;
-        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
-        const austinTokenKey = `reintersect::{meilisearchTokens}::${AUSTIN_MEMBER_ID}`;
+        const fabiaTokenKey = `reintersect::{meilisearchTokensV2}::${FABIA_MEMBER_ID}`;
+        const austinTokenKey = `reintersect::{meilisearchTokensV2}::${AUSTIN_MEMBER_ID}`;
 
         yield* redis.set(fabiaTokenKey, "cached-token");
         yield* redis.set(austinTokenKey, "cached-token");
@@ -295,8 +295,8 @@ describe("[zero.server] team membership token invalidation", () => {
     Effect.fn(
       function* () {
         const redis = yield* RedisClientService;
-        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
-        const austinTokenKey = `reintersect::{meilisearchTokens}::${AUSTIN_MEMBER_ID}`;
+        const fabiaTokenKey = `reintersect::{meilisearchTokensV2}::${FABIA_MEMBER_ID}`;
+        const austinTokenKey = `reintersect::{meilisearchTokensV2}::${AUSTIN_MEMBER_ID}`;
 
         yield* redis.set(fabiaTokenKey, "cached-token");
         yield* redis.set(austinTokenKey, "cached-token");
@@ -324,7 +324,7 @@ describe("[zero.server] team membership token invalidation", () => {
       function* () {
         const redis = yield* RedisClientService;
         const teamId = createId();
-        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+        const fabiaTokenKey = `reintersect::{meilisearchTokensV2}::${FABIA_MEMBER_ID}`;
 
         yield* runMutator(teamServerMutators.create, {
           args: {
@@ -421,7 +421,7 @@ describe("[zero.server] team membership token invalidation", () => {
     Effect.fn(
       function* () {
         const redis = yield* RedisClientService;
-        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+        const fabiaTokenKey = `reintersect::{meilisearchTokensV2}::${FABIA_MEMBER_ID}`;
 
         yield* runMutator(teamServerMutators.create, {
           args: {

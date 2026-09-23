@@ -120,6 +120,7 @@ model TeamMessageBoardPostDecision {
   participants          TeamMessageBoardPostDecisionParticipant[]
   event                 TeamMessageBoardPostEvent?
   agentMemoryProvenance AgentMemoryProvenance[]
+  searches              SearchQuery[]                             @relation("searchesDecision")
   createdAt             DateTime                                  @default(now())
   updatedAt             DateTime                                  @default(now()) @updatedAt
 

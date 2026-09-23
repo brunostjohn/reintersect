@@ -24,6 +24,7 @@ import { Clock, Duration, Effect, Exit, Layer, Option } from "effect";
 import { upsertChatAndGetMessages } from "#ai/upsertChatAndGetMessages";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
+import { SearchSyncScheduler } from "#services/searchSync";
 import { QueuedMessageSchedulerLive } from "./queuedMessageScheduler";
 
 const CONVERSATION_ID = "conversation-1";
@@ -524,7 +525,12 @@ type RunGenerationJob = Extract<ScheduledJob, { readonly jobId: "run-generation"
 
 const integrationLayer = QueuedMessageSchedulerLive.pipe(
   Layer.provideMerge(
-    Layer.mergeAll(createAllDbsLayer({ seed: true }), ServicesTestLayer, WorkerTestLayer),
+    Layer.mergeAll(
+      createAllDbsLayer({ seed: true }),
+      ServicesTestLayer,
+      WorkerTestLayer,
+      Layer.succeed(SearchSyncScheduler, { scheduleAssetSync: () => Effect.void } as never),
+    ),
   ),
 );
 

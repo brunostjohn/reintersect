@@ -1,0 +1,161 @@
+import type { PalettePhase } from "$lib/search/state.svelte";
+import type { FileSearchResult, SearchResult } from "$lib/search/types";
+import { createId } from "@paralleldrive/cuid2";
+import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { mutators } from "@reintersect/zero";
+import { Match } from "effect";
+import { toast } from "svelte-sonner";
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
+import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
+import { useZeroMutation } from "$lib/components/zero";
+import { paletteState } from "./paletteState.svelte";
+
+export interface SelectResultOptions {
+  query: string;
+  phase: PalettePhase;
+}
+
+const conversationPath = (circleSlug: string, postId: string) =>
+  resolve(`/circles/${circleSlug}/conversation/${postId}`);
+
+const fileDestination = ({
+  postId,
+  circleSlug,
+  commentId,
+  commentParentId,
+  conversationId,
+}: FileSearchResult) => {
+  if (postId && circleSlug) {
+    const path = conversationPath(circleSlug, postId);
+
+    return commentId
+      ? `${path}${formatReplyPermalinkHash({ replyId: commentId, parentReplyId: commentParentId })}`
+      : path;
+  }
+  if (conversationId) return resolve(`/agents/${conversationId}`);
+
+  return undefined;
+};
+
+export const destinationOf = (result: SearchResult) =>
+  Match.value(result).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ id, circleSlug }) => (circleSlug ? conversationPath(circleSlug, id) : undefined),
+      reply: ({ id, postId, parentReplyId, circleSlug }) =>
+        circleSlug
+          ? `${conversationPath(circleSlug, postId)}${formatReplyPermalinkHash({ replyId: id, parentReplyId })}`
+          : undefined,
+      decision: ({ postId, circleSlug }) =>
+        circleSlug ? conversationPath(circleSlug, postId) : undefined,
+      member: ({ id }) => resolve(`/people/${id}`),
+      circle: ({ slug }) => resolve(`/circles/${slug}`),
+      file: fileDestination,
+      agentConversation: ({ id }) => resolve(`/agents/${id}`),
+      action: () => undefined,
+      askAgent: () => undefined,
+    }),
+  );
+
+export const selectionRecordOf = (result: SearchResult) =>
+  Match.value(result).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ id }) => ({ type: "post" as const, postId: id }),
+      reply: ({ postId }) => ({ type: "post" as const, postId }),
+      decision: ({ decisionId, postId }) => ({
+        type: "decision" as const,
+        postId,
+        ...(decisionId ? { decisionId } : {}),
+      }),
+      member: ({ id }) => ({ type: "member" as const, memberId: id }),
+      circle: ({ id }) => ({ type: "circle" as const, circleId: id }),
+      file: ({ id, postId }) => ({
+        type: "file" as const,
+        fileUploadId: id,
+        ...(postId ? { postId } : {}),
+      }),
+      agentConversation: ({ id }) => ({
+        type: "agent_conversation" as const,
+        agentConversationId: id,
+      }),
+      action: ({ id }) => ({ type: "action" as const, actionId: id }),
+      askAgent: () => null,
+    }),
+  );
+
+export const useSelectResult = () => {
+  const agent = useStartAgentConversation({ enabled: () => paletteState.everOpened });
+  const recordSearch = useZeroMutation(() => ({ mutator: mutators.searches.create }));
+
+  const record = async (result: SearchResult, query: string) => {
+    const selection = selectionRecordOf(result);
+
+    if (selection === null) return;
+
+    await recordSearch.mutate({
+      ...selection,
+      id: createId(),
+      query: query.trim(),
+      surface: "palette",
+      createdAt: Date.now(),
+    });
+  };
+
+  const askAgent = async ({ query, phase }: SelectResultOptions) => {
+    if (query.trim().length === 0) {
+      await goto(resolve("/agents"));
+      return;
+    }
+
+    const outcome = await agent.start(query, phase === "idle" ? "instant" : phase);
+
+    if (outcome === "no_model") await goto(resolve("/settings/agents"));
+    if (outcome === "failed") toast.error("Couldn't start the agent chat. Try again.");
+  };
+
+  const run = async (result: SearchResult, options: SelectResultOptions) => {
+    dialogHandoff.settle();
+
+    if (result.kind === "action") {
+      paletteState.close();
+      result.run();
+      await record(result, options.query);
+      return;
+    }
+
+    if (result.kind === "askAgent") {
+      paletteState.close();
+      await askAgent(options);
+      return;
+    }
+
+    const destination = destinationOf(result);
+
+    await record(result, options.query);
+    paletteState.close();
+
+    if (destination !== undefined) await goto(destination);
+  };
+
+  let pending = $state(false);
+
+  const select = async (result: SearchResult, options: SelectResultOptions) => {
+    if (pending) return;
+
+    pending = true;
+
+    try {
+      await run(result, options);
+    } finally {
+      pending = false;
+    }
+  };
+
+  return {
+    get agent() {
+      return agent;
+    },
+    select,
+  };
+};

@@ -76,6 +76,7 @@ export interface CommentsIndexDocument {
   orgId: string;
   teamId: string;
   postId: string;
+  parentId?: string;
   author: string;
   circle: string;
   post: string;
@@ -123,6 +124,35 @@ export interface EntitiesIndexDocument {
   updatedAt: number;
 }
 
+export type AssetKind = "image" | "pdf" | "text" | "other";
+
+export type AssetSource = "post" | "reply" | "agent_conversation";
+
+export interface AssetsIndexDocument {
+  id: string;
+  orgId: string;
+  kind: AssetKind;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  caption: string;
+  ocrText: string;
+  extractedText: string;
+  embeddingText: string;
+  source: AssetSource;
+  teamId?: string;
+  postId?: string;
+  commentId?: string;
+  commentParentId?: string;
+  conversationId?: string;
+  ownerMemberId?: string;
+  sharedWithMembers: ReadonlyArray<string>;
+  sharedWithCircles: ReadonlyArray<string>;
+  authorMemberId: string;
+  createdAt: number;
+  thumbnailUrl?: string;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author: MembersIndexDocument;
@@ -143,7 +173,8 @@ export type MeiliIndexDocument =
   | CommentsIndexDocument
   | DecisionsIndexDocument
   | MemoriesIndexDocument
-  | EntitiesIndexDocument;
+  | EntitiesIndexDocument
+  | AssetsIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -159,9 +190,30 @@ export type MeiliIndexByName = {
   decisions: DecisionsIndexDocument;
   memories: MemoriesIndexDocument;
   entities: EntitiesIndexDocument;
+  assets: AssetsIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
   MeilisearchIndexDefinitionsSchema,
   STRICT_PARSE_OPTIONS,
 )(indexDefinitions);
+
+type MeiliIndexDefinition = (typeof MEILISEARCH_INDEX_DEFINITIONS)[number];
+
+type MeiliEmbedderNameByIndex = {
+  readonly [Definition in MeiliIndexDefinition as Definition["name"]]: Definition["embedder"]["name"];
+};
+
+const [members, circles, posts, comments, decisions, entities, memories, assets] =
+  MEILISEARCH_INDEX_DEFINITIONS;
+
+export const EMBEDDER_NAME_BY_INDEX = {
+  members: members.embedder.name,
+  circles: circles.embedder.name,
+  posts: posts.embedder.name,
+  comments: comments.embedder.name,
+  decisions: decisions.embedder.name,
+  entities: entities.embedder.name,
+  memories: memories.embedder.name,
+  assets: assets.embedder.name,
+} satisfies MeiliEmbedderNameByIndex;

@@ -18,6 +18,7 @@ const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "conversation",
   "reply",
   "decision",
+  "file",
   "circle",
   "person",
 ];
@@ -110,6 +111,7 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             circleIds,
             keywordOnly: dev,
             kinds,
+            memberId: subject.memberId,
             orgId: subject.orgId,
             query: input.query,
           });

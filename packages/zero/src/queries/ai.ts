@@ -17,12 +17,15 @@ import {
   withConversationRelated,
   withEventMessageRelated,
 } from "#helpers/index";
+import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
 
 export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
 
 const EXECUTED_BY_ME_DEFAULT_LIMIT = 1;
 
 const ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT = 1;
+
+const SEARCH_CONVERSATIONS_DEFAULT_LIMIT = 8;
 
 export const aiQueries = {
   modelProviderByType: defineQuery(
@@ -114,6 +117,16 @@ export const aiQueries = {
           orderBy: "lastMessageAt",
         },
       ),
+  ),
+  searchConversations: defineQuery(
+    Schema.Struct({ search: SearchTermSchema, limit: Schema.optional(SearchLimitSchema) }),
+    ({ args: { search, limit }, ctx }) =>
+      accessibleAgentConversation(ctx)(builder.memberAgentConversation)
+        .where("parentId", "IS", null)
+        .where("title", "ILIKE", ilikeContains(search))
+        .related("member", (member) => member.related("user"))
+        .orderBy("lastMessageAt", "desc")
+        .limit(limit ?? SEARCH_CONVERSATIONS_DEFAULT_LIMIT),
   ),
   sidebarConversations: defineQuery(
     Schema.Struct({}).pipe(WithPagination({ optional: true })),

@@ -5,8 +5,7 @@ import { normalizeCodingToolFailure } from "#ai/tools/coding/codingToolFailure";
 import { CodingActionableError, CodingToolFailure } from "#ai/tools/coding/errors";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { regularFileSize } from "#services/codingWorkspacePaths";
-
-const MAX_NATIVE_TOOL_FILE_BYTES = 20 * 1024 * 1024;
+import { MAX_NATIVE_TOOL_FILE_BYTES, nativeFileContent, nativeModality } from "./nativeFileOutput";
 
 const tooLarge = (message: string, suggestedRecovery: string) =>
   new CodingActionableError({ code: "OUTPUT_LIMIT_EXCEEDED", message, suggestedRecovery });
@@ -19,14 +18,6 @@ export interface SandboxFileModelOutputOptions {
   readonly inputModalities: ReadonlyArray<string>;
   readonly bytes?: number;
 }
-
-const nativeModality = (mediaType: string | undefined) => {
-  if (mediaType === undefined) return undefined;
-  if (mediaType === "application/pdf") return "pdf";
-  if (mediaType.startsWith("image/")) return "image";
-
-  return undefined;
-};
 
 export const sandboxFileModelOutput = Effect.fn("ai.sandboxFileModelOutput")(function* ({
   path,
@@ -68,18 +59,7 @@ export const sandboxFileModelOutput = Effect.fn("ai.sandboxFileModelOutput")(fun
       );
     }
 
-    return {
-      type: "content" as const,
-      value: [
-        { type: "text" as const, text: JSON.stringify(json) },
-        {
-          type: "file" as const,
-          mediaType,
-          filename,
-          data: { type: "data" as const, data },
-        },
-      ],
-    } satisfies ToolResultOutput;
+    return nativeFileContent({ json, mediaType, filename, data });
   }).pipe(
     normalizeCodingToolFailure,
     Effect.catchAll((error) =>

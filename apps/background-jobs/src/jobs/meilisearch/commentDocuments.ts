@@ -23,6 +23,7 @@ const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(funct
     orgId: comment.post.team.orgId,
     teamId: comment.post.team.id,
     postId: comment.postId,
+    ...(comment.repliesToId === null ? {} : { parentId: comment.repliesToId }),
     author: comment.authorId,
     circle: comment.post.team.id,
     post: comment.postId,

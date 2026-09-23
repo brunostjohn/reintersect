@@ -7,6 +7,7 @@ import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Logger, LogLevel } from "effect";
+import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
@@ -105,7 +106,16 @@ const RuntimeConfigurationLive = Layer.effectDiscard(
   Effect.logInfo("Configured worker runtime", {
     agentMemoryProcessingEnabled: env.AGENT_MEMORY_PROCESSING_ENABLED,
     decisionProcessingEnabled: env.DECISION_PROCESSING_ENABLED,
-  }),
+  }).pipe(
+    Effect.zipRight(
+      Effect.flatMap(assetRuntimeStatus, (status) =>
+        Effect.if(status.sharp && status.unpdf, {
+          onTrue: () => Effect.logInfo("asset runtime", status),
+          onFalse: () => Effect.logWarning("asset runtime is missing a module", status),
+        }),
+      ),
+    ),
+  ),
 );
 
 const AllLive = Layer.mergeAll(

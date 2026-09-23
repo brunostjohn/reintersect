@@ -71,7 +71,9 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
   if (name === "SearchFiles") return { type: "folderSearch" };
   if (name === "EditFile") return { type: "pencil" };
   if (name === "PublishFiles" || name === "CaptureScreenshot") return { type: "upload" };
-  if (name === "CreateFile" || name === "DeleteFile") return { type: "file" };
+  if (name === "CreateFile" || name === "DeleteFile" || name === "DownloadAsset") {
+    return { type: "file" };
+  }
   if (
     name === "GetWorkStatus" ||
     name === "CommitChanges" ||
@@ -90,6 +92,7 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   ...RETIRED_TOOL_ACTIONS,
   ListFiles: "list the files",
   ReadFile: "read the file",
+  DownloadAsset: "download the attachment",
   SearchFiles: "search the files",
   GitStatus: "check Git status",
   GitDiff: "review the changes",
@@ -360,6 +363,9 @@ const CODING_ACTIVITY_LABELS: Record<
   OpenRepository: openRepositoryLabel,
   ListFiles: listFilesLabel,
   ReadFile: readLabel,
+  DownloadAsset: ({ settled }) => [
+    textSegment(settled ? "Downloaded an attachment." : ongoingLabel("Downloading an attachment")),
+  ],
   SearchFiles: searchLabel,
   GitStatus: ({ settled }) => [
     textSegment(settled ? "Checked Git status." : ongoingLabel("Checking Git status")),

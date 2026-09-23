@@ -1,12 +1,11 @@
 import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
-import { S3Service } from "@reintersect/effect/services";
+import { hasAccessToFile, S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { DbError, MemberHasNoAccessToAssetError } from "#errors/index";
 import { CurrentOrgAndMember, OrgMiddlewareLive } from "#middleware/index";
-import { hasAccessToFile } from "#utils/fileUploadAccess";
 
 const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
 const ASSET_CACHE_MAX_AGE = Duration.subtract(ASSET_SIGNED_URL_EXPIRY, Duration.hours(1));

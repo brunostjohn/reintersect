@@ -1,0 +1,34 @@
+<script lang="ts">
+  import type { AgentConversationSearchResult, SearchResult } from "$lib/search/types";
+  import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
+  import { useAgentNoun } from "$lib/preferences";
+  import PaletteRow from "./PaletteRow.svelte";
+
+  interface Props {
+    result: AgentConversationSearchResult;
+    onSelect: (result: SearchResult) => void;
+  }
+
+  const { result, onSelect }: Props = $props();
+
+  const agentNoun = useAgentNoun();
+</script>
+
+<PaletteRow {result} {onSelect} framed={false}>
+  {#snippet leading()}
+    <AgentAvatar
+      conversationId={result.id}
+      isGenerating={false}
+      class="size-8 [&_svg]:!size-full"
+    />
+  {/snippet}
+
+  {#snippet title()}
+    {result.title}
+  {/snippet}
+
+  {#snippet context()}
+    {agentNoun.title}
+    chat
+  {/snippet}
+</PaletteRow>

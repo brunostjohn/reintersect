@@ -190,6 +190,8 @@
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "ioredis": "catalog:",
-    "smol-toml": "catalog:"
+    "sharp": "0.35.4",
+    "smol-toml": "catalog:",
+    "unpdf": "1.8.1"
   }
 }

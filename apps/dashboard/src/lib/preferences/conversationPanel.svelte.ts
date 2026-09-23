@@ -19,7 +19,7 @@ export const conversationPanelStorageKey = (userId: string) =>
   `${CONVERSATION_PANEL_STORAGE_PREFIX}::${userId}`;
 
 const DEFAULT_PREFERENCES: ConversationPanelPreferences = {
-  open: false,
+  open: true,
   size: PANEL_DEFAULT_PERCENT,
   activeTabs: {},
 };

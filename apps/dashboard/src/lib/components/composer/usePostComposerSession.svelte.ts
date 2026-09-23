@@ -18,7 +18,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     similarSearchOutcome: options.similarSearchOutcome,
     onClientAccepted: () => {
       exitState.suppressAbandonment = true;
-      options.finalizeClose();
+      options.finalizeClose("posted");
     },
   });
 
@@ -80,7 +80,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
       }
 
       exitState.suppressAbandonment = true;
-      options.finalizeClose();
+      options.finalizeClose(destination ? "navigated" : "dismissed");
       if (destination) navigate(destination);
       void mutation.server.then((settled) => {
         if (settled) return;
@@ -124,7 +124,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
 
     exitState.suppressAbandonment = true;
     promptOpen = false;
-    options.finalizeClose();
+    options.finalizeClose("dismissed");
     void mutation.server.then((saved) => {
       if (saved) return;
 
@@ -141,7 +141,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     exitState.suppressAbandonment = true;
     saveAsDraft.discard();
     promptOpen = false;
-    options.finalizeClose();
+    options.finalizeClose("dismissed");
   };
 
   const keepEditing = (): void => {
@@ -167,7 +167,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     const decision = options.persistence.requestClose("passive");
     if (decision.type === "close") {
       exitState.suppressAbandonment = true;
-      options.finalizeClose();
+      options.finalizeClose("navigated");
       navigate(event.currentTarget.href);
       return;
     }

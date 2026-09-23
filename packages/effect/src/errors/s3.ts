@@ -42,6 +42,11 @@ export class GetFileCause extends Schema.TaggedError<GetFileCause>()("GetFileCau
   message: Schema.String,
 }) {}
 
+export class MissingObjectCause extends Schema.TaggedError<MissingObjectCause>()(
+  "MissingObjectCause",
+  { message: Schema.String },
+) {}
+
 export class S3DeleteCause extends Schema.TaggedError<S3DeleteCause>()("S3DeleteCause", {
   originalError: Schema.Option(Schema.Any),
 }) {}
@@ -54,6 +59,7 @@ export const S3ErrorCause = Schema.Union(
   Base64DecodeCause,
   SignedUrlCause,
   GetFileCause,
+  MissingObjectCause,
   S3DeleteCause,
 );
 

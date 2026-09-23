@@ -1,0 +1,280 @@
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { S3Service } from "@reintersect/effect/services";
+import { AiObservabilityTestLayer } from "@reintersect/effect/test";
+import { assetThumbnailToken, backendUrl } from "@reintersect/effect/utils";
+import { ConfigProvider, Effect, Layer, Option, Redacted } from "effect";
+import { vi } from "vitest";
+import {
+  loadAssetDocument,
+  loadAssetDocumentsPage,
+  loadLiveAssetDocumentIds,
+} from "./assetDocuments";
+
+const mocks = vi.hoisted(() => ({ deriveAsset: vi.fn() }));
+
+vi.mock("#assets/deriveAsset", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#assets/deriveAsset")>()),
+  deriveAsset: mocks.deriveAsset,
+}));
+
+const CREATED_AT = new Date("2026-09-20T10:00:00.000Z");
+const THUMBNAIL_SECRET = "thumbnail-secret";
+
+const derivative = (fileUploadId: string, thumbnailKey: string | null) => ({
+  caption: "A bar chart of weekly signups.",
+  createdAt: CREATED_AT,
+  derivationRevision: 1,
+  derivedAt: CREATED_AT,
+  embeddingText: "chart.png. A bar chart of weekly signups.",
+  extractedText: "",
+  fileUploadId,
+  ocrText: "Signups",
+  thumbnailKey,
+  updatedAt: CREATED_AT,
+});
+
+const conversation = (
+  deletedAt: Date | null,
+  sharedWithMembers: ReadonlyArray<{ readonly memberId: string }> = [{ memberId: "member-shared" }],
+) => ({
+  deletedAt,
+  id: "conversation-1",
+  memberId: "member-owner",
+  organizationId: "org-1",
+  sharedWithCircles: [{ teamId: "team-shared" }],
+  sharedWithMembers,
+});
+
+const upload = (overrides: { readonly id: string } & Record<string, unknown>) => ({
+  agentConversationAttachment: null,
+  bucket: "aphrodite",
+  createdAt: CREATED_AT,
+  derivative: null,
+  fileName: "chart.png",
+  fileSize: 2048,
+  locationId: null,
+  member: { organizationId: "org-1" },
+  memberId: "member-author",
+  mimeType: "image/png",
+  objectUrl: "org-1/chart.png",
+  status: "Uploaded",
+  uploadLocation: null,
+  ...overrides,
+});
+
+const POST_UPLOAD = upload({
+  derivative: derivative("file-post", "org-1/thumbs/file-post.jpg"),
+  id: "file-post",
+  locationId: "post-1",
+  uploadLocation: "Post",
+});
+const REPLY_UPLOAD = upload({
+  fileName: "brief.pdf",
+  id: "file-reply",
+  locationId: "comment-1",
+  mimeType: "application/pdf",
+  uploadLocation: "Comment",
+});
+const AGENT_UPLOAD = upload({
+  agentConversationAttachment: {
+    assistantMessage: null,
+    userMessage: { conversation: conversation(null) },
+  },
+  fileName: "notes.md",
+  id: "file-agent",
+  mimeType: "text/markdown",
+  uploadLocation: "Message",
+});
+const DELETED_CONVERSATION_UPLOAD = upload({
+  agentConversationAttachment: {
+    assistantMessage: { conversation: conversation(CREATED_AT) },
+    userMessage: null,
+  },
+  id: "file-deleted-conversation",
+  uploadLocation: "Message",
+});
+const ORPHANED_POST_UPLOAD = upload({
+  id: "file-orphan",
+  locationId: "post-missing",
+  uploadLocation: "Post",
+});
+
+const UPLOADS = [
+  POST_UPLOAD,
+  REPLY_UPLOAD,
+  AGENT_UPLOAD,
+  DELETED_CONVERSATION_UPLOAD,
+  ORPHANED_POST_UPLOAD,
+];
+
+const PrismaLayer = Layer.succeed(PrismaService, {
+  fileUpload: { findMany: vi.fn(() => Effect.succeed(UPLOADS)) },
+  teamMessageBoardPost: {
+    findMany: vi.fn(() =>
+      Effect.succeed([{ id: "post-1", team: { orgId: "org-1" }, teamId: "team-1" }]),
+    ),
+  },
+  teamMessageBoardPostComment: {
+    findMany: vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "comment-1",
+          post: { team: { orgId: "org-1" }, teamId: "team-2" },
+          postId: "post-2",
+        },
+      ]),
+    ),
+  },
+} as never);
+
+const withoutThumbnailBase = Effect.withConfigProvider(ConfigProvider.fromMap(new Map()));
+
+const withThumbnailBase = Effect.withConfigProvider(
+  ConfigProvider.fromMap(
+    new Map([
+      ["APP_STAGE", "production"],
+      ["ASSET_THUMBNAIL_SIGNING_SECRET", THUMBNAIL_SECRET],
+    ]),
+  ),
+);
+
+describe("loadAssetDocumentsPage", () => {
+  it.effect("maps live post, reply, and agent conversation uploads", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+      const [post, reply, agent] = page.documents;
+
+      expect(page.documents).toHaveLength(3);
+      expect(post).toEqual({
+        authorMemberId: "member-author",
+        caption: "A bar chart of weekly signups.",
+        createdAt: Math.floor(CREATED_AT.getTime() / 1000),
+        embeddingText: "chart.png. A bar chart of weekly signups.",
+        extractedText: "",
+        fileName: "chart.png",
+        fileSize: 2048,
+        id: "file-post",
+        kind: "image",
+        mimeType: "image/png",
+        ocrText: "Signups",
+        orgId: "org-1",
+        postId: "post-1",
+        sharedWithCircles: [],
+        sharedWithMembers: [],
+        source: "post",
+        teamId: "team-1",
+      });
+      expect(reply).toMatchObject({
+        caption: "",
+        commentId: "comment-1",
+        embeddingText: "",
+        kind: "pdf",
+        postId: "post-2",
+        sharedWithCircles: [],
+        sharedWithMembers: [],
+        source: "reply",
+        teamId: "team-2",
+      });
+      expect(reply).not.toHaveProperty("ownerMemberId");
+      expect(agent).toMatchObject({
+        conversationId: "conversation-1",
+        kind: "text",
+        orgId: "org-1",
+        ownerMemberId: "member-owner",
+        sharedWithCircles: ["team-shared"],
+        sharedWithMembers: ["member-shared"],
+        source: "agent_conversation",
+      });
+      expect(agent).not.toHaveProperty("teamId");
+      expect(page.underived).toEqual(["file-reply", "file-agent"]);
+      expect(page.skipped).toEqual([]);
+      expect(Option.isNone(page.nextCursor)).toBe(true);
+    }).pipe(Effect.provide(PrismaLayer), withoutThumbnailBase),
+  );
+
+  it.effect("signs a thumbnail URL only when a public base URL is configured", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+      const token = assetThumbnailToken({
+        fileUploadId: "file-post",
+        secret: Redacted.make(THUMBNAIL_SECRET),
+      });
+
+      expect(page.documents[0]?.thumbnailUrl).toBe(`${backendUrl}/asset/thumb/file-post/${token}`);
+      expect(page.documents[1]).not.toHaveProperty("thumbnailUrl");
+    }).pipe(Effect.provide(PrismaLayer), withThumbnailBase),
+  );
+});
+
+describe("loadLiveAssetDocumentIds", () => {
+  it.effect("keeps uploads whose post, reply, or conversation still exists", () =>
+    Effect.gen(function* () {
+      const ids = yield* loadLiveAssetDocumentIds(UPLOADS.map(({ id }) => id));
+
+      expect(ids).toEqual(["file-post", "file-reply", "file-agent"]);
+    }).pipe(Effect.provide(PrismaLayer)),
+  );
+});
+
+const makeDerivationLayer = (findUnique: unknown) =>
+  Layer.mergeAll(
+    AiObservabilityTestLayer,
+    Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+    Layer.succeed(S3Service, {} as never),
+    Layer.succeed(PrismaService, {
+      fileUpload: { findUnique },
+      teamMessageBoardPost: { findMany: vi.fn(() => Effect.succeed([])) },
+      teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
+    } as never),
+  );
+
+describe("loadAssetDocument", () => {
+  it.effect(
+    "reads the upload's sharing after derivation so a revoked share is never indexed",
+    () => {
+      const revoked = {
+        ...AGENT_UPLOAD,
+        agentConversationAttachment: {
+          assistantMessage: null,
+          userMessage: { conversation: conversation(null, []) },
+        },
+      };
+      const findUnique = vi
+        .fn()
+        .mockReturnValueOnce(Effect.succeed(AGENT_UPLOAD))
+        .mockReturnValueOnce(Effect.succeed(revoked));
+
+      mocks.deriveAsset.mockReturnValueOnce(Effect.succeed(derivative("file-agent", null)));
+
+      return Effect.gen(function* () {
+        const document = yield* loadAssetDocument("file-agent");
+
+        expect(mocks.deriveAsset).toHaveBeenCalledWith(AGENT_UPLOAD);
+        expect(findUnique.mock.invocationCallOrder[1]).toBeGreaterThan(
+          mocks.deriveAsset.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+        );
+        expect(Option.getOrThrow(document)).toMatchObject({
+          caption: "A bar chart of weekly signups.",
+          conversationId: "conversation-1",
+          sharedWithCircles: ["team-shared"],
+          sharedWithMembers: [],
+        });
+      }).pipe(Effect.provide(makeDerivationLayer(findUnique)), withoutThumbnailBase);
+    },
+  );
+
+  it.effect("skips indexing when the upload stops being live during derivation", () => {
+    const findUnique = vi
+      .fn()
+      .mockReturnValueOnce(Effect.succeed(AGENT_UPLOAD))
+      .mockReturnValueOnce(Effect.succeed(DELETED_CONVERSATION_UPLOAD));
+
+    mocks.deriveAsset.mockReturnValueOnce(Effect.succeed(derivative("file-agent", null)));
+
+    return Effect.gen(function* () {
+      expect(Option.isNone(yield* loadAssetDocument("file-agent"))).toBe(true);
+    }).pipe(Effect.provide(makeDerivationLayer(findUnique)), withoutThumbnailBase);
+  });
+});

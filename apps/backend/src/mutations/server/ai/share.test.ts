@@ -173,4 +173,61 @@ describe("[zero.server] ai share mutators", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "schedules a conversation asset search sync for every share change",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+        const conversationId = yield* seedConversation();
+
+        yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiShareServerMutators.removeMemberShare, {
+          args: { conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiShareServerMutators.addCircleShare, {
+          args: { id: createId(), conversationId, teamId: FRENS_TEAM_ID },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiShareServerMutators.removeCircleShare, {
+          args: { conversationId, teamId: FRENS_TEAM_ID },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiShareServerMutators.leaveSharedConversation, {
+          args: { conversationId },
+          ctx: fabiaContext,
+        });
+
+        const jobs = yield* backgroundJobs.getScheduledJobs;
+        const assetSyncJobs = jobs.filter(
+          ({ jobId }) => jobId === "sync-conversation-assets-to-meilisearch",
+        );
+
+        expect(assetSyncJobs).toHaveLength(6);
+
+        for (const job of assetSyncJobs) {
+          expect(job).toStrictEqual(
+            expect.objectContaining({
+              payload: { conversationId },
+              options: expect.objectContaining({
+                deduplication: expect.objectContaining({
+                  id: `conversation-assets:${conversationId}`,
+                }),
+              }),
+            }),
+          );
+        }
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });

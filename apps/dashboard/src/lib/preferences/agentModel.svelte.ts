@@ -56,6 +56,12 @@ export class LastAgentModelStore {
     return resolveAgentModelSelection(models, this.#stored.current);
   }
 
+  get remembered() {
+    return Option.getOrUndefined(
+      Schema.decodeUnknownOption(AgentModelSelectionSchema)(this.#stored.current),
+    );
+  }
+
   set(selection: AgentModelSelection) {
     this.#stored.current = selection;
   }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   dropDanglingChainSegment,
   getAssistantMessageSegments,
+  isChainPart,
 } from "$lib/components/agents/messages/messageSegments";
 
 const parts = (...values: unknown[]) => values as AllParts[];
@@ -45,6 +46,24 @@ describe("getAssistantMessageSegments", () => {
       },
     ]);
     expect(dropDanglingChainSegment(getAssistantMessageSegments(messageParts))).toEqual([]);
+  });
+
+  it("keeps an attachment view in the chain", () => {
+    const view = { type: "tool-ViewAsset", state: "input-available", toolCallId: "view-1" };
+    const messageParts = parts({ type: "step-start", startedAt: 1000 }, view);
+
+    expect(isChainPart(view as AllParts)).toBe(true);
+    expect(getAssistantMessageSegments(messageParts)).toEqual([
+      {
+        key: "chain-0",
+        type: "chain",
+        complete: false,
+        parts: [{ part: view, partIndex: 1 }],
+        startedAt: 1000,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+      },
+    ]);
   });
 
   it("groups contiguous activity and preserves the opening index as its key", () => {

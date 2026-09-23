@@ -1,8 +1,11 @@
+import type { BackgroundJobs } from "@reintersect/background-jobs";
+import type { TransactionService } from "@reintersect/effect/clientServices";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
@@ -11,258 +14,355 @@ import {
   runTransaction,
   validParagraphContent,
 } from "#__test__/index";
-import { associateUploads, deleteAssociatedUploads } from "#zero/helpers/files";
+import {
+  associateUploads,
+  deleteAssociatedUploads,
+  publishDraftUploads,
+} from "#zero/helpers/files";
+
+const testLayer = Layer.merge(createAllDbsLayer({ seed: true }), BackgroundJobsTestLayer);
+
+const runWithJobs = <A, E>(effect: Effect.Effect<A, E, TransactionService | BackgroundJobs>) =>
+  Effect.flatMap(Effect.context<BackgroundJobs>(), (context) =>
+    runTransaction(Effect.provide(effect, context)),
+  );
+
+const assetSyncJob = (fileUploadId: string) =>
+  expect.objectContaining({
+    jobId: "sync-asset-to-meilisearch",
+    payload: { fileUploadId },
+    options: expect.objectContaining({
+      deduplication: expect.objectContaining({ id: `asset:${fileUploadId}` }),
+    }),
+  });
+
+const scheduledAssetSyncIds = Effect.gen(function* () {
+  const backgroundJobs = yield* BackgroundJobsTest;
+  const jobs = yield* backgroundJobs.getScheduledJobs;
+
+  return jobs
+    .filter(({ jobId }) => jobId === "sync-asset-to-meilisearch")
+    .map(({ payload }) => (payload as { fileUploadId: string }).fileUploadId);
+});
 
 describe("associateUploads", () => {
   it.effect(
     "should do nothing when content has no file or image nodes",
-    Effect.fn(
-      function* () {
-        const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validParagraphContent),
-        ).pipe(Effect.exit);
+    Effect.fn(function* () {
+      const result = yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validParagraphContent),
+      ).pipe(Effect.exit);
 
-        expect(Exit.isSuccess(result)).toBe(true);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(Exit.isSuccess(result)).toBe(true);
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should associate a single file upload to a Post",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const file = yield* createFileUpload();
-        const postId = `test-post-${createId()}`;
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const file = yield* createFileUpload();
+      const postId = `test-post-${createId()}`;
 
-        yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", postId, createContentWithFile(file.id)),
-        );
+      yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", postId, createContentWithFile(file.id)),
+      );
 
-        const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
-        expect(updated?.uploadLocation).toBe("Post");
-        expect(updated?.locationId).toBe(postId);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
+      expect(updated?.uploadLocation).toBe("Post");
+      expect(updated?.locationId).toBe(postId);
+    }, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "should schedule an asset search sync for uploads associated to a Post or Comment",
+    Effect.fn(function* () {
+      const backgroundJobs = yield* BackgroundJobsTest;
+      const postFile = yield* createFileUpload();
+      const commentFile = yield* createFileUpload();
+
+      yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", createId(), createContentWithFile(postFile.id)),
+      );
+      yield* runWithJobs(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Comment",
+          createId(),
+          createContentWithFile(commentFile.id),
+        ),
+      );
+
+      const jobs = yield* backgroundJobs.getScheduledJobs;
+      expect(jobs).toContainEqual(assetSyncJob(postFile.id));
+      expect(jobs).toContainEqual(assetSyncJob(commentFile.id));
+    }, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "should not schedule an asset search sync for draft or message uploads",
+    Effect.fn(function* () {
+      const draftFile = yield* createFileUpload();
+      const messageFile = yield* createFileUpload();
+
+      yield* runWithJobs(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "PostDraft",
+          createId(),
+          createContentWithFile(draftFile.id),
+        ),
+      );
+      yield* runWithJobs(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Message",
+          createId(),
+          createContentWithFile(messageFile.id),
+        ),
+      );
+
+      expect(yield* scheduledAssetSyncIds).toStrictEqual([]);
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should associate multiple uploads from content",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const file = yield* createFileUpload();
-        const image = yield* createFileUpload({ mimeType: "image/png", fileName: "photo.png" });
-        const postId = `test-post-${createId()}`;
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const file = yield* createFileUpload();
+      const image = yield* createFileUpload({ mimeType: "image/png", fileName: "photo.png" });
+      const postId = `test-post-${createId()}`;
 
-        yield* runTransaction(
-          associateUploads(
-            BRUNO_MEMBER_ID,
-            "Post",
-            postId,
-            createContentWithFileAndImage(file.id, image.id),
-          ),
-        );
+      yield* runWithJobs(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Post",
+          postId,
+          createContentWithFileAndImage(file.id, image.id),
+        ),
+      );
 
-        const updatedFile = yield* db.fileUpload.findUnique({ where: { id: file.id } });
-        const updatedImage = yield* db.fileUpload.findUnique({ where: { id: image.id } });
-        expect(updatedFile?.uploadLocation).toBe("Post");
-        expect(updatedFile?.locationId).toBe(postId);
-        expect(updatedImage?.uploadLocation).toBe("Post");
-        expect(updatedImage?.locationId).toBe(postId);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updatedFile = yield* db.fileUpload.findUnique({ where: { id: file.id } });
+      const updatedImage = yield* db.fileUpload.findUnique({ where: { id: image.id } });
+      expect(updatedFile?.uploadLocation).toBe("Post");
+      expect(updatedFile?.locationId).toBe(postId);
+      expect(updatedImage?.uploadLocation).toBe("Post");
+      expect(updatedImage?.locationId).toBe(postId);
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should associate an upload referenced more than once",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const file = yield* createFileUpload();
-        const postId = `test-post-${createId()}`;
-        const content = createContentWithFile(file.id).content ?? [];
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const file = yield* createFileUpload();
+      const postId = `test-post-${createId()}`;
+      const content = createContentWithFile(file.id).content ?? [];
 
-        yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
-            type: "doc",
-            content: [...content, ...content],
-          }),
-        );
+      yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
+          type: "doc",
+          content: [...content, ...content],
+        }),
+      );
 
-        const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
-        expect(updated?.uploadLocation).toBe("Post");
-        expect(updated?.locationId).toBe(postId);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
+      expect(updated?.uploadLocation).toBe("Post");
+      expect(updated?.locationId).toBe(postId);
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should fail with BadRequestError when content references nonexistent file IDs",
-    Effect.fn(
-      function* () {
-        const result = yield* runTransaction(
-          associateUploads(
-            BRUNO_MEMBER_ID,
-            "Post",
-            "post-123",
-            createContentWithFile("nonexistent-id"),
-          ),
-        ).pipe(Effect.exit);
+    Effect.fn(function* () {
+      const result = yield* runWithJobs(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Post",
+          "post-123",
+          createContentWithFile("nonexistent-id"),
+        ),
+      ).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(
-          Exit.fail(new BadRequestError({ message: "File uploads not found" })),
-        );
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(result).toStrictEqual(
+        Exit.fail(new BadRequestError({ message: "File uploads not found" })),
+      );
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should fail with NotAllowedError when upload belongs to a different member",
-    Effect.fn(
-      function* () {
-        const file = yield* createFileUpload({ memberId: FABIA_MEMBER_ID });
+    Effect.fn(function* () {
+      const file = yield* createFileUpload({ memberId: FABIA_MEMBER_ID });
 
-        const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
-        ).pipe(Effect.exit);
+      const result = yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
+      ).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(
-          Exit.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
-        );
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(result).toStrictEqual(
+        Exit.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
+      );
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should fail with NotAllowedError when upload is already associated",
-    Effect.fn(
-      function* () {
-        const file = yield* createFileUpload({
-          uploadLocation: "Post",
-          locationId: "existing-post",
-        });
+    Effect.fn(function* () {
+      const file = yield* createFileUpload({
+        uploadLocation: "Post",
+        locationId: "existing-post",
+      });
 
-        const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "new-post", createContentWithFile(file.id)),
-        ).pipe(Effect.exit);
+      const result = yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", "new-post", createContentWithFile(file.id)),
+      ).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(
-          Exit.fail(
-            new NotAllowedError({ message: "Upload is already associated with another location" }),
-          ),
-        );
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(result).toStrictEqual(
+        Exit.fail(
+          new NotAllowedError({ message: "Upload is already associated with another location" }),
+        ),
+      );
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should fail with BadRequestError when upload status is not Uploaded",
-    Effect.fn(
-      function* () {
-        const file = yield* createFileUpload({ status: "Pending" });
+    Effect.fn(function* () {
+      const file = yield* createFileUpload({ status: "Pending" });
 
-        const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
-        ).pipe(Effect.exit);
+      const result = yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
+      ).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(
-          Exit.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
-        );
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(result).toStrictEqual(
+        Exit.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
+      );
+    }, Effect.provide(testLayer)),
   );
 });
 
 describe("deleteAssociatedUploads", () => {
   it.effect(
     "should mark associated Uploaded files as MarkedForDeletion",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const postId = `test-post-${createId()}`;
-        const file1 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
-        const file2 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const postId = `test-post-${createId()}`;
+      const file1 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
+      const file2 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
 
-        yield* runTransaction(deleteAssociatedUploads("Post", postId));
+      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
 
-        const updated1 = yield* db.fileUpload.findUnique({ where: { id: file1.id } });
-        const updated2 = yield* db.fileUpload.findUnique({ where: { id: file2.id } });
-        expect(updated1?.status).toBe("MarkedForDeletion");
-        expect(updated2?.status).toBe("MarkedForDeletion");
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updated1 = yield* db.fileUpload.findUnique({ where: { id: file1.id } });
+      const updated2 = yield* db.fileUpload.findUnique({ where: { id: file2.id } });
+      expect(updated1?.status).toBe("MarkedForDeletion");
+      expect(updated2?.status).toBe("MarkedForDeletion");
+    }, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "should schedule an asset search sync for each file marked for deletion",
+    Effect.fn(function* () {
+      const postId = `test-post-${createId()}`;
+      const file1 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
+      const file2 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
+
+      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
+
+      const backgroundJobs = yield* BackgroundJobsTest;
+      const jobs = yield* backgroundJobs.getScheduledJobs;
+      expect(jobs).toContainEqual(assetSyncJob(file1.id));
+      expect(jobs).toContainEqual(assetSyncJob(file2.id));
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should not affect uploads for different locations",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const postA = `test-post-a-${createId()}`;
-        const postB = `test-post-b-${createId()}`;
-        const fileA = yield* createFileUpload({ uploadLocation: "Post", locationId: postA });
-        const fileB = yield* createFileUpload({ uploadLocation: "Post", locationId: postB });
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const postA = `test-post-a-${createId()}`;
+      const postB = `test-post-b-${createId()}`;
+      const fileA = yield* createFileUpload({ uploadLocation: "Post", locationId: postA });
+      const fileB = yield* createFileUpload({ uploadLocation: "Post", locationId: postB });
 
-        yield* runTransaction(deleteAssociatedUploads("Post", postA));
+      yield* runWithJobs(deleteAssociatedUploads("Post", postA));
 
-        const updatedA = yield* db.fileUpload.findUnique({ where: { id: fileA.id } });
-        const updatedB = yield* db.fileUpload.findUnique({ where: { id: fileB.id } });
-        expect(updatedA?.status).toBe("MarkedForDeletion");
-        expect(updatedB?.status).toBe("Uploaded");
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updatedA = yield* db.fileUpload.findUnique({ where: { id: fileA.id } });
+      const updatedB = yield* db.fileUpload.findUnique({ where: { id: fileB.id } });
+      expect(updatedA?.status).toBe("MarkedForDeletion");
+      expect(updatedB?.status).toBe("Uploaded");
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should not re-mark already Deleted or Pruned files",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const postId = `test-post-${createId()}`;
-        const deletedFile = yield* createFileUpload({
-          uploadLocation: "Post",
-          locationId: postId,
-          status: "Deleted",
-        });
-        const prunedFile = yield* createFileUpload({
-          uploadLocation: "Post",
-          locationId: postId,
-          status: "Pruned",
-        });
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const postId = `test-post-${createId()}`;
+      const deletedFile = yield* createFileUpload({
+        uploadLocation: "Post",
+        locationId: postId,
+        status: "Deleted",
+      });
+      const prunedFile = yield* createFileUpload({
+        uploadLocation: "Post",
+        locationId: postId,
+        status: "Pruned",
+      });
 
-        yield* runTransaction(deleteAssociatedUploads("Post", postId));
+      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
 
-        const updatedDeleted = yield* db.fileUpload.findUnique({ where: { id: deletedFile.id } });
-        const updatedPruned = yield* db.fileUpload.findUnique({ where: { id: prunedFile.id } });
-        expect(updatedDeleted?.status).toBe("Deleted");
-        expect(updatedPruned?.status).toBe("Pruned");
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      const updatedDeleted = yield* db.fileUpload.findUnique({ where: { id: deletedFile.id } });
+      const updatedPruned = yield* db.fileUpload.findUnique({ where: { id: prunedFile.id } });
+      expect(updatedDeleted?.status).toBe("Deleted");
+      expect(updatedPruned?.status).toBe("Pruned");
+    }, Effect.provide(testLayer)),
   );
 
   it.effect(
     "should succeed with no matching files",
-    Effect.fn(
-      function* () {
-        const result = yield* runTransaction(
-          deleteAssociatedUploads("Post", "nonexistent-post"),
-        ).pipe(Effect.exit);
+    Effect.fn(function* () {
+      const result = yield* runWithJobs(deleteAssociatedUploads("Post", "nonexistent-post")).pipe(
+        Effect.exit,
+      );
 
-        expect(Exit.isSuccess(result)).toBe(true);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
+      expect(Exit.isSuccess(result)).toBe(true);
+    }, Effect.provide(testLayer)),
+  );
+});
+
+describe("publishDraftUploads", () => {
+  it.effect(
+    "should schedule an asset search sync for transferred and discarded draft uploads",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const draftId = `test-draft-${createId()}`;
+      const postId = `test-post-${createId()}`;
+      const kept = yield* createFileUpload({ uploadLocation: "PostDraft", locationId: draftId });
+      const dropped = yield* createFileUpload({
+        uploadLocation: "PostDraft",
+        locationId: draftId,
+      });
+
+      yield* runWithJobs(
+        publishDraftUploads({
+          memberId: BRUNO_MEMBER_ID,
+          draftId,
+          postId,
+          content: createContentWithFile(kept.id),
+        }),
+      );
+
+      const updatedKept = yield* db.fileUpload.findUnique({ where: { id: kept.id } });
+      const updatedDropped = yield* db.fileUpload.findUnique({ where: { id: dropped.id } });
+      expect(updatedKept?.uploadLocation).toBe("Post");
+      expect(updatedKept?.locationId).toBe(postId);
+      expect(updatedDropped?.status).toBe("MarkedForDeletion");
+
+      const backgroundJobs = yield* BackgroundJobsTest;
+      const jobs = yield* backgroundJobs.getScheduledJobs;
+      expect(jobs).toContainEqual(assetSyncJob(kept.id));
+      expect(jobs).toContainEqual(assetSyncJob(dropped.id));
+    }, Effect.provide(testLayer)),
   );
 });

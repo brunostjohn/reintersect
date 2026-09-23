@@ -43,6 +43,6 @@
   </Tooltip.Trigger>
   <Tooltip.Content sideOffset={8} class="flex flex-row items-center gap-2">
     <p>Create link</p>
-    <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⌘K</span>
+    <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⇧⌘K</span>
   </Tooltip.Content>
 </Tooltip.Root>

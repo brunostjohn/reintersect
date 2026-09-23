@@ -3,8 +3,9 @@ import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { PosthogService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Logger } from "effect";
 import { vi } from "vitest";
+import { ATTACHMENT_MARKER_SENTENCE } from "#ai/prompts/sections";
 import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
 import {
   compileAgentPrompt,
@@ -188,6 +189,30 @@ describe("compileAgentPrompt", () => {
         }),
       ),
     ),
+  );
+
+  it.effect.each(["chat", "execute"] as const)(
+    "warns when the %s prompt predates the attachment marker paragraph",
+    (purpose) => {
+      const messages: Array<string> = [];
+      const captureLogger = Logger.make(({ message }) => {
+        messages.push(String(message));
+      });
+
+      return compileFor(purpose).pipe(
+        Effect.provide(Logger.replace(Logger.defaultLogger, captureLogger)),
+        Effect.tap(({ compiledPrompt }) =>
+          Effect.sync(() => {
+            const warned = messages.some((message) =>
+              message.includes("attachment marker paragraph"),
+            );
+
+            expect(compiledPrompt.includes(ATTACHMENT_MARKER_SENTENCE)).toBe(dev);
+            expect(warned).toBe(!dev);
+          }),
+        ),
+      );
+    },
   );
 
   it.effect("keeps the chat prompt free of execute instructions", () =>

@@ -8,6 +8,7 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "decisions",
   "entities",
   "memories",
+  "assets",
 );
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
@@ -32,16 +33,58 @@ const MeilisearchIndexSettingsSchema = Schema.Struct({
   stopWords: Schema.optional(StringArraySchema),
 });
 
-const OpenAiEmbedderSettingsSchema = Schema.Struct({
-  documentTemplate: Schema.String,
-  documentTemplateMaxBytes: Schema.Number,
-  model: Schema.Literal("text-embedding-3-small", "text-embedding-3-large"),
-  source: Schema.Literal("openAi"),
+const VoyageTextRequestSchema = Schema.Struct({
+  input: Schema.mutable(Schema.Tuple(Schema.Literal("{{fragment}}"), Schema.Literal("{{..}}"))),
+  model: Schema.Literal("voyage-4-large"),
+  output_dimension: Schema.Number,
+});
+
+const VoyageMultimodalRequestSchema = Schema.Struct({
+  inputs: Schema.mutable(Schema.Tuple(Schema.Literal("{{fragment}}"), Schema.Literal("{{..}}"))),
+  model: Schema.Literal("voyage-multimodal-3.5"),
+  output_dimension: Schema.Number,
+});
+
+const VoyageEmbeddingResponseSchema = Schema.Struct({
+  data: Schema.mutable(
+    Schema.Tuple(
+      Schema.Struct({ embedding: Schema.Literal("{{embedding}}") }),
+      Schema.Literal("{{..}}"),
+    ),
+  ),
+});
+
+const EmbedderFragmentContentSchema = Schema.Union(
+  Schema.Struct({ text: Schema.String, type: Schema.Literal("text") }),
+  Schema.Struct({ image_url: Schema.String, type: Schema.Literal("image_url") }),
+  Schema.Struct({ image_base64: Schema.String, type: Schema.Literal("image_base64") }),
+);
+
+const EmbedderFragmentsSchema = Schema.Record({
+  key: Schema.String,
+  value: Schema.Struct({
+    value: Schema.Union(
+      Schema.String,
+      Schema.Struct({
+        content: Schema.mutable(Schema.Array(EmbedderFragmentContentSchema)),
+      }),
+    ),
+  }),
+});
+
+const EmbedderSettingsSchema = Schema.Struct({
+  dimensions: Schema.Number,
+  indexingFragments: EmbedderFragmentsSchema,
+  request: Schema.Union(VoyageTextRequestSchema, VoyageMultimodalRequestSchema),
+  response: VoyageEmbeddingResponseSchema,
+  searchFragments: EmbedderFragmentsSchema,
+  source: Schema.Literal("rest"),
+  url: Schema.String,
 });
 
 const makeMeilisearchIndexDefinitionSchema = <
   const Name extends Schema.Schema.Type<typeof MeiliIndexNameSchema>,
-  const EmbedderName extends `${Name}-openai`,
+  const EmbedderName extends `${Name}-${string}`,
 >(
   name: Name,
   embedderName: EmbedderName,
@@ -49,7 +92,7 @@ const makeMeilisearchIndexDefinitionSchema = <
   Schema.Struct({
     embedder: Schema.Struct({
       name: Schema.Literal(embedderName),
-      settings: OpenAiEmbedderSettingsSchema,
+      settings: EmbedderSettingsSchema,
     }),
     name: Schema.Literal(name),
     settings: MeilisearchIndexSettingsSchema,
@@ -57,12 +100,13 @@ const makeMeilisearchIndexDefinitionSchema = <
 
 export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
   Schema.Tuple(
-    makeMeilisearchIndexDefinitionSchema("members", "members-openai"),
-    makeMeilisearchIndexDefinitionSchema("circles", "circles-openai"),
-    makeMeilisearchIndexDefinitionSchema("posts", "posts-openai"),
-    makeMeilisearchIndexDefinitionSchema("comments", "comments-openai"),
-    makeMeilisearchIndexDefinitionSchema("decisions", "decisions-openai"),
-    makeMeilisearchIndexDefinitionSchema("entities", "entities-openai"),
-    makeMeilisearchIndexDefinitionSchema("memories", "memories-openai"),
+    makeMeilisearchIndexDefinitionSchema("members", "members-text"),
+    makeMeilisearchIndexDefinitionSchema("circles", "circles-text"),
+    makeMeilisearchIndexDefinitionSchema("posts", "posts-text"),
+    makeMeilisearchIndexDefinitionSchema("comments", "comments-text"),
+    makeMeilisearchIndexDefinitionSchema("decisions", "decisions-text"),
+    makeMeilisearchIndexDefinitionSchema("entities", "entities-text"),
+    makeMeilisearchIndexDefinitionSchema("memories", "memories-text"),
+    makeMeilisearchIndexDefinitionSchema("assets", "assets-multimodal"),
   ),
 );

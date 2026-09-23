@@ -52,6 +52,7 @@ import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
 } from "#public/request";
+import { AssetThumbnailRoute } from "#routes/assetThumbnail";
 import {
   AgentAttachmentRoutes,
   AgentEnvironmentVariablesRPCLive,
@@ -185,6 +186,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   PosthogProxy,
   SentryProxy,
   ToolkitLogoProxy,
+  AssetThumbnailRoute,
 ]);
 
 const InternalRoutes = Layer.mergeAll(

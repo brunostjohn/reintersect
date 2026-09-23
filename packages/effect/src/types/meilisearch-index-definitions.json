@@ -19,12 +19,34 @@
       ]
     },
     "embedder": {
-      "name": "members-openai",
+      "name": "members-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle | truncatewords: 100}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -37,12 +59,34 @@
       "displayedAttributes": ["description", "emoji", "id", "image", "name", "orgId", "slug"]
     },
     "embedder": {
-      "name": "circles-openai",
+      "name": "circles-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description | truncatewords: 150}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -92,12 +136,34 @@
       ]
     },
     "embedder": {
-      "name": "posts-openai",
+      "name": "posts-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %}{% if doc.decisionTitle %} Decision: {{doc.decisionTitle}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown | truncatewords: 150}}.{% endif %}{% if doc.decisionTitle %} Decision: {{doc.decisionTitle}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -130,18 +196,41 @@
         "createdAt",
         "id",
         "orgId",
+        "parentId",
         "post",
         "postId",
         "teamId"
       ]
     },
     "embedder": {
-      "name": "comments-openai",
+      "name": "comments-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -180,12 +269,34 @@
       ]
     },
     "embedder": {
-      "name": "decisions-openai",
+      "name": "decisions-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A decision titled {{doc.title}}. {{doc.summary}}{% if doc.context != \"\" %} Context: {{doc.context}}{% endif %}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A decision titled {{doc.title}}. {{doc.summary | truncatewords: 250}}{% if doc.context != \"\" %} Context: {{doc.context | truncatewords: 300}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -221,12 +332,34 @@
       ]
     },
     "embedder": {
-      "name": "entities-openai",
+      "name": "entities-text",
       "settings": {
-        "model": "text-embedding-3-small",
-        "source": "openAi",
-        "documentTemplate": "{{doc.name}}, a {{doc.type}}: {{doc.gloss}}",
-        "documentTemplateMaxBytes": 1000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: {{doc.name}}, a {{doc.type}}: {{doc.gloss | truncatewords: 120}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
       }
     }
   },
@@ -388,12 +521,154 @@
       ]
     },
     "embedder": {
-      "name": "memories-openai",
+      "name": "memories-text",
       "settings": {
-        "model": "text-embedding-3-large",
-        "source": "openAi",
-        "documentTemplate": "A remembered {{doc.kindLabel}}: {{doc.text}}",
-        "documentTemplateMaxBytes": 4000
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A remembered {{doc.kindLabel}}: {{doc.text | truncatewords: 500}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "assets",
+    "settings": {
+      "foreignKeys": [
+        {
+          "fieldName": "postId",
+          "foreignIndexUid": "posts"
+        },
+        {
+          "fieldName": "authorMemberId",
+          "foreignIndexUid": "members"
+        }
+      ],
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "kind",
+        "source",
+        "teamId",
+        "postId",
+        "commentId",
+        "conversationId",
+        "ownerMemberId",
+        "sharedWithMembers",
+        "sharedWithCircles",
+        "createdAt"
+      ],
+      "searchableAttributes": ["fileName", "caption", "ocrText", "extractedText"],
+      "sortableAttributes": ["createdAt"],
+      "displayedAttributes": [
+        "authorMemberId",
+        "caption",
+        "commentId",
+        "commentParentId",
+        "conversationId",
+        "createdAt",
+        "embeddingText",
+        "extractedText",
+        "fileName",
+        "fileSize",
+        "id",
+        "kind",
+        "mimeType",
+        "ocrText",
+        "orgId",
+        "ownerMemberId",
+        "postId",
+        "sharedWithCircles",
+        "sharedWithMembers",
+        "source",
+        "teamId",
+        "thumbnailUrl"
+      ]
+    },
+    "embedder": {
+      "name": "assets-multimodal",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/multimodalembeddings",
+        "request": {
+          "inputs": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-multimodal-3.5",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{% if doc.embeddingText != \"\" %}{{doc.embeddingText}}{% else %}{{doc.fileName}}{% endif %}"
+                }
+              ]
+            }
+          },
+          "image": {
+            "value": {
+              "content": [
+                {
+                  "type": "image_url",
+                  "image_url": "{{doc.thumbnailUrl}}"
+                }
+              ]
+            }
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{{q}}"
+                }
+              ]
+            }
+          },
+          "image": {
+            "value": {
+              "content": [
+                {
+                  "type": "image_base64",
+                  "image_base64": "data:{{media.image.mime}};base64,{{media.image.data}}"
+                }
+              ]
+            }
+          }
+        }
       }
     }
   }
