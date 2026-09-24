@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
-import { computePosition, flip, offset, shift, type VirtualElement } from "@floating-ui/dom";
+import { computePosition, flip, offset, shift, size, type VirtualElement } from "@floating-ui/dom";
 
 /**
  * Where to append floating suggestion menus (slash, emoji, mention).
@@ -36,9 +36,35 @@ export const updateFloatingPosition = (reference: VirtualElement, floatingElemen
   const mainContent = contextElement?.closest('[role="dialog"]')
     ? null
     : contextElement?.closest("#main-content");
-  const collisionOptions = mainContent ? { boundary: mainContent, padding: 8 } : { padding: 8 };
+  floatingElement.style.scrollPadding =
+    "env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)";
+  const safeArea = getComputedStyle(floatingElement);
+  const padding = {
+    top: 8 + (Number.parseFloat(safeArea.scrollPaddingTop) || 0),
+    right: 8 + (Number.parseFloat(safeArea.scrollPaddingRight) || 0),
+    bottom: 8 + (Number.parseFloat(safeArea.scrollPaddingBottom) || 0),
+    left: 8 + (Number.parseFloat(safeArea.scrollPaddingLeft) || 0),
+  };
+  const collisionOptions = mainContent ? { boundary: mainContent, padding } : { padding };
   const _ = computePosition(reference, floatingElement, {
-    middleware: [offset(8), flip(collisionOptions), shift(collisionOptions)],
+    middleware: [
+      offset(8),
+      flip(collisionOptions),
+      shift(collisionOptions),
+      size({
+        ...collisionOptions,
+        apply: ({ availableHeight, availableWidth }) => {
+          floatingElement.style.setProperty(
+            "--suggestion-available-height",
+            `${Math.max(0, availableHeight)}px`,
+          );
+          floatingElement.style.setProperty(
+            "--suggestion-available-width",
+            `${Math.max(0, availableWidth)}px`,
+          );
+        },
+      }),
+    ],
     placement: "bottom-start",
     strategy: "fixed",
   }).then(({ strategy, x, y }) => {

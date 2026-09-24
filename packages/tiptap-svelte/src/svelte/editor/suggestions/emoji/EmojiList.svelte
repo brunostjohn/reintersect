@@ -3,6 +3,8 @@
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
+  import { tick } from "svelte";
+  import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import { emojiFrecency } from "./suggestion";
 
   interface Props {
@@ -15,6 +17,7 @@
   const { items, command, query, maxResults = 10 }: Props = $props();
 
   let activeIndex = $state(0);
+  let listElement = $state<HTMLElement | null>(null);
   const sortedItems = $derived(
     emojiFrecency.sort({ items, limit: maxResults, searchQuery: query }),
   );
@@ -71,32 +74,46 @@
   export const onKeyDown = (props: SuggestionKeyDownProps) => {
     hotkeyHandled = false;
     suggestionHotkeys(props.event);
+    if (hotkeyHandled && (props.event.key === "ArrowDown" || props.event.key === "ArrowUp")) {
+      void tick().then(() => {
+        listElement
+          ?.querySelector<HTMLElement>('[aria-selected="true"]')
+          ?.scrollIntoView({ block: "nearest" });
+      });
+    }
     return hotkeyHandled;
   };
 </script>
 
 <Command.Root
+  data-vaul-no-drag
   shouldFilter={false}
-  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")}
+  disablePointerSelection
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group h-auto w-56 min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] max-h-[var(--suggestion-available-height,24rem)]")}
   value={selectedValue}
   role="listbox"
   aria-label="Emoji suggestions"
 >
-  <Command.List class="h-fit max-h-none max-w-96 overflow-visible">
-    <Command.Empty class="p-2 text-xs text-muted-foreground">No emoji found.</Command.Empty>
+  <SuggestionScrollArea>
+    <Command.List bind:ref={listElement} class="max-h-none overflow-visible">
+      <Command.Empty class="p-2 text-xs text-muted-foreground">No emoji found.</Command.Empty>
 
-    {#each sortedItems as item (item.shortcodes[0])}
-      <Command.Item
-        value={item.shortcodes[0]}
-        class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs outline-none transition-colors aria-selected:bg-muted/50"
-        onSelect={() => selectItem(item)}
-        onpointerdown={(event) => event.preventDefault()}
-      >
-        <span class="flex size-5 shrink-0 items-center justify-center">{item.emoji}</span>
-        <p class="min-w-0 flex-1 truncate font-normal leading-5 text-primary">
-          :{item.shortcodes[0]}:
-        </p>
-      </Command.Item>
-    {/each}
-  </Command.List>
+      {#each sortedItems as item, index (item.shortcodes[0])}
+        <Command.Item
+          value={item.shortcodes[0]}
+          class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs outline-none transition-colors aria-selected:bg-muted/50"
+          onSelect={() => selectItem(item)}
+          onmousedown={(event) => event.preventDefault()}
+          onpointermove={(event) => {
+          if (event.pointerType === "mouse") activeIndex = index;
+        }}
+        >
+          <span class="flex size-5 shrink-0 items-center justify-center">{item.emoji}</span>
+          <p class="min-w-0 flex-1 truncate font-normal leading-5 text-primary">
+            :{item.shortcodes[0]}:
+          </p>
+        </Command.Item>
+      {/each}
+    </Command.List>
+  </SuggestionScrollArea>
 </Command.Root>
