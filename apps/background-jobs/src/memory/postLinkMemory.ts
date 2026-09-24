@@ -75,13 +75,16 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
       organizationId,
       memory: { ...AGENT_MEMORY_CURRENT_WHERE, provenance: { some: { postId } } },
     },
-    select: { normalizedName: true },
+    select: { name: true, normalizedName: true },
     distinct: ["normalizedName"],
     orderBy: { normalizedName: "asc" },
     take: POST_ENTITY_LIMIT,
   });
 
   const sourceNames = source.map(({ normalizedName }) => normalizedName);
+  const displayNames = Record.fromEntries(
+    Array.map(source, ({ name, normalizedName }) => [normalizedName, name] as const),
+  );
 
   if (sourceNames.length < SHARED_ENTITY_MIN) {
     return { overlaps: Array.empty<EntityOverlapCandidate>(), sourceEntityCount: 0 };
@@ -167,7 +170,10 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
     overlaps: Array.map(Record.toEntries(shared), ([candidateId, sharedEntities]) => ({
       entityCount: Math.min(candidateEntityCounts[candidateId] ?? 0, POST_ENTITY_LIMIT),
       postId: candidateId,
-      sharedEntities,
+      sharedEntities: Array.map(
+        sharedEntities,
+        (normalizedName) => displayNames[normalizedName] ?? normalizedName,
+      ),
     })),
     sourceEntityCount: Record.size(distinctive),
   };

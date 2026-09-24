@@ -433,7 +433,7 @@ describe("BindPostLinks derived links", () => {
           kind: "memory",
           toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
         });
-        expect(links[0]?.reason).toContain("Shares entities:");
+        expect(links[0]?.reason).toBe("Also mentions dunning, invoices and proration");
         expect(links[0]?.score ?? 0).toBeGreaterThan(0);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },

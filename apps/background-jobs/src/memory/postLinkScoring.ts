@@ -65,8 +65,13 @@ const byScore = Order.mapInput(
 const sharedMemoryReason = (count: number) =>
   `Shares ${count} ${count === 1 ? "memory" : "memories"}`;
 
+const namesList = (names: ReadonlyArray<string>) =>
+  names.length <= 1
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 const sharedEntityReason = (entities: ReadonlyArray<string>) =>
-  `Shares entities: ${Array.take(entities, REASON_ENTITY_LIMIT).join(", ")}`;
+  `Also mentions ${namesList(Array.take(entities, REASON_ENTITY_LIMIT))}`;
 
 export const scoreMemoryLinks = ({
   entityOverlaps,

@@ -65,7 +65,7 @@ describe("scoreMemoryLinks", () => {
 
     expect(link).toMatchObject({
       postId: "post-focused",
-      reason: "Shares entities: klipy, billing, invoices",
+      reason: "Also mentions klipy, billing and invoices",
     });
     expect(link?.score).toBeCloseTo((3 / 19) * 0.5);
   });
