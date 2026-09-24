@@ -66,6 +66,12 @@ import { DownloadQuerySchema } from "#utils/imageDownload";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
+    HttpApiEndpoint.get("resolveGif", "/asset/gif")
+      .setUrlParams(Schema.Struct({ url: Schema.String.pipe(Schema.maxLength(2048)) }))
+      .addSuccess(Schema.Struct({ src: Schema.NullOr(Schema.String) }))
+      .middleware(OrgMiddleware),
+  )
+  .add(
     HttpApiEndpoint.get("getBanner", "/asset/banner/*")
       .addError(MemberHasNoAccessToAssetError)
       .addError(DbError)

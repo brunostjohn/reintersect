@@ -6,6 +6,11 @@ export default defineConfig({
     environment: "node",
     maxWorkers: 2,
     testTimeout: 15_000,
-    include: ["src/previews/**/*.test.ts", "src/sandboxLeases/**/*.test.ts", "src/cors.test.ts"],
+    include: [
+      "src/previews/**/*.test.ts",
+      "src/sandboxLeases/**/*.test.ts",
+      "src/cors.test.ts",
+      "src/routes/gifImage.test.ts",
+    ],
   },
 });

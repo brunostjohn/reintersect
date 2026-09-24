@@ -6,6 +6,7 @@ import { Duration, Effect, Layer, Match, Option } from "effect";
 import { Api } from "#api";
 import { DbError, MemberHasNoAccessToAssetError } from "#errors/index";
 import { CurrentOrgAndMember, OrgMiddlewareLive } from "#middleware/index";
+import { resolveGifImage } from "#routes/gifImage";
 import {
   requestedVariantSelector,
   resolveAttachmentVariant,
@@ -107,6 +108,9 @@ const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
 
 export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
   handlers
+    .handle("resolveGif", ({ urlParams }) =>
+      resolveGifImage(urlParams.url).pipe(Effect.map((src) => ({ src }))),
+    )
     .handle(
       "getBanner",
       Effect.fn("asset.getBanner")(function* () {
