@@ -7,7 +7,7 @@ import { ExternalReference } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectorRecordOf } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
 import Harness from "./GranolaSearchHarness.test.svelte";
 import { granolaSearchQuery } from "./searchQueries";
@@ -19,6 +19,7 @@ vi.mock("@reintersect/ui", async () => {
 
   return {
     COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    buttonVariants: () => "button",
     FacehashAvatar,
     cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
   };
@@ -81,11 +82,23 @@ const seedFrecency = (scope: string, queries: FrecencyData["queries"]) =>
 const storedFrecency = (scope: string): FrecencyData | null =>
   JSON.parse(localStorage.getItem(frecencyKey(scope)) ?? "null");
 
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 
@@ -252,14 +265,14 @@ it("skips rows that carry no addressable note", () => {
 it("says so when nothing matches", () => {
   setup({ rows: [] });
 
-  expect(document.body.textContent).toContain("no notes match");
+  expect(document.body.textContent).toContain("No matching notes");
   expect(items()).toHaveLength(0);
 });
 
 it("offers admins the workspace settings when no notes exist at all", () => {
   setup({ initialQuery: "", rows: [], settingsHref: "/settings/workspace/integrations" });
 
-  expect(document.body.textContent).toContain("no notes yet");
+  expect(document.body.textContent).toContain("No Granola notes yet");
   expect(document.querySelector('a[href="/settings/workspace/integrations"]')).not.toBeNull();
 });
 
@@ -364,4 +377,22 @@ it("keeps the search order when localStorage refuses to read", () => {
   });
 
   expect(noteIds()).toEqual([weekly.identifier, roadmap.identifier, standup.identifier]);
+});
+
+it("keeps result touch gestures native inside the bounded suggestion scroller", async () => {
+  const { editor, dismiss } = setup();
+  await vi.waitFor(() => expect(document.body.textContent).toContain(weekly.title));
+  const row = document.querySelector<HTMLButtonElement>('button[role="menuitem"]');
+  expect(row).not.toBeNull();
+  expect(row?.closest("[data-vaul-no-drag]")).not.toBeNull();
+  expect(row?.closest("[data-scroll-area-viewport]")).not.toBeNull();
+  const before = editor.getText();
+  const touch = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperty(touch, "pointerType", { value: "touch" });
+  expect(row?.dispatchEvent(touch)).toBe(true);
+  expect(editor.getText()).toBe(before);
+  expect(dismiss).not.toHaveBeenCalled();
+  row?.click();
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(editor.getJSON().content?.[0]?.content?.[0]?.type).toBe("externalReference");
 });

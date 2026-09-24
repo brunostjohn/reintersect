@@ -7,6 +7,7 @@
   import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
   import { buttonVariants, COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { untrack } from "svelte";
+  import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import { githubReferenceProvider } from "#svelte/nodes/externalReference/providers/github.ts";
   import GithubSearchResults from "./GithubSearchResults.svelte";
   import { githubReferenceId, recordReferencePick } from "./referenceFrecency";
@@ -119,13 +120,14 @@
 </script>
 
 <div
-  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-[min(24rem,calc(100vw-1rem))]")}
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group flex max-h-[var(--suggestion-available-height,24rem)] w-[min(24rem,calc(100vw-1rem))] min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] flex-col overflow-hidden")}
+  data-vaul-no-drag
   role="menu"
   id={menuId}
   aria-label="GitHub results"
 >
   <div
-    class="flex items-center gap-1 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="flex shrink-0 items-center gap-1 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {#each filters as item (item.value)}
       <button
@@ -142,110 +144,112 @@
       </button>
     {/each}
   </div>
-  {#if !validQuery}
-    <div class="px-4 py-7 text-center" role="status">
-      <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
-      <p class="text-sm font-medium">Search GitHub</p>
-      <p class="mt-1 text-xs text-muted-foreground">
-        Type at least two characters after /github. Tab switches the filter, or start with repos,
-        issues, prs or code.
-      </p>
-    </div>
-  {:else if waiting}
-    <SearchShimmer label="Searching GitHub…" />
-  {:else if failure}
-    <div class="px-4 py-6 text-center" role="status">
-      {#if cooldown.message}
-        <p class="text-sm font-medium">{githubReferenceProvider.settingsCopy.rateLimited}</p>
-        <p class="mt-1 text-xs text-muted-foreground" aria-live="off">{cooldown.message}</p>
-      {:else}
-        <p class="text-sm font-medium">Search is unavailable</p>
+  <SuggestionScrollArea class="max-h-72">
+    {#if !validQuery}
+      <div class="px-4 py-7 text-center" role="status">
+        <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
+        <p class="text-sm font-medium">Search GitHub</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          {#if disconnected}
-            {#if hasRecovery}
-              Connect or reconnect GitHub in workspace settings to search.
-            {:else}
-              Ask a workspace admin to connect or reconnect GitHub.
-            {/if}
-          {:else if errorTag === "ExternalReferenceWorkspaceMismatch"}
-            This search belongs to a different GitHub installation.
-          {:else}
-            Keep typing or try again in a moment.
-          {/if}
+          Type at least two characters after /github. Tab switches the filter, or start with repos,
+          issues, prs or code.
         </p>
-      {/if}
-      <div class="mt-4 flex items-center justify-center gap-2">
-        {#if hasRecovery}
+      </div>
+    {:else if waiting}
+      <SearchShimmer label="Searching GitHub…" />
+    {:else if failure}
+      <div class="px-4 py-6 text-center" role="status">
+        {#if cooldown.message}
+          <p class="text-sm font-medium">{githubReferenceProvider.settingsCopy.rateLimited}</p>
+          <p class="mt-1 text-xs text-muted-foreground" aria-live="off">{cooldown.message}</p>
+        {:else}
+          <p class="text-sm font-medium">Search is unavailable</p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {#if disconnected}
+              {#if hasRecovery}
+                Connect or reconnect GitHub in workspace settings to search.
+              {:else}
+                Ask a workspace admin to connect or reconnect GitHub.
+              {/if}
+            {:else if errorTag === "ExternalReferenceWorkspaceMismatch"}
+              This search belongs to a different GitHub installation.
+            {:else}
+              Keep typing or try again in a moment.
+            {/if}
+          </p>
+        {/if}
+        <div class="mt-4 flex items-center justify-center gap-2">
+          {#if hasRecovery}
+            <a
+              href={recoveryHref}
+              id={`${menuId}-recover`}
+              tabindex="-1"
+              role="menuitem"
+              target="_blank"
+              rel="noopener noreferrer"
+              class={cn(buttonVariants({ variant: "secondary", size: "sm" }), "text-xs", selectedId === `${menuId}-recover` && "bg-secondary/80")}
+              onmousedown={(event) => event.preventDefault()}
+              onmouseenter={() => selectAction(`${menuId}-recover`)}
+              >Connect GitHub<span class="sr-only"> (opens in a new tab)</span></a
+            >
+          {/if}
+          <button
+            type="button"
+            role="menuitem"
+            id={`${menuId}-retry`}
+            tabindex="-1"
+            disabled={cooldown.active || search.isFetching}
+            class={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-xs text-muted-foreground", selectedId === `${menuId}-retry` && "bg-muted/50 text-primary")}
+            onpointerdown={(event) => { if (event.pointerType !== "touch") event.preventDefault(); }}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={retrySearch}
+            onmouseenter={() => selectAction(`${menuId}-retry`)}
+          >
+            {denied ? "Check again" : "Try again"}
+          </button>
+        </div>
+      </div>
+    {:else if rows.length === 0}
+      <div class="px-4 py-7 text-center" role="status">
+        <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
+        <p class="text-sm font-medium">
+          {codeUnavailable && filter === "code" ? "Code search needs your GitHub account" : "Nothing matched in the linked repositories"}
+        </p>
+        {#if connectable}
           <a
-            href={recoveryHref}
-            id={`${menuId}-recover`}
+            href={accountHref}
+            id={`${menuId}-connect`}
             tabindex="-1"
             role="menuitem"
             target="_blank"
             rel="noopener noreferrer"
-            class={cn(buttonVariants({ variant: "secondary", size: "sm" }), "text-xs", selectedId === `${menuId}-recover` && "bg-secondary/80")}
+            class={cn("mt-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs text-muted-foreground underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring", selectedId === `${menuId}-connect` && "bg-muted/50")}
             onmousedown={(event) => event.preventDefault()}
-            onmouseenter={() => selectAction(`${menuId}-recover`)}
-            >Connect GitHub<span class="sr-only"> (opens in a new tab)</span></a
+            onmouseenter={() => selectAction(`${menuId}-connect`)}
+            >Connect your GitHub account to search code<span class="sr-only">
+              (opens in a new tab)</span
+            ></a
           >
         {/if}
-        <button
-          type="button"
-          role="menuitem"
-          id={`${menuId}-retry`}
-          tabindex="-1"
-          disabled={cooldown.active || search.isFetching}
-          class={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-xs text-muted-foreground", selectedId === `${menuId}-retry` && "bg-muted/50 text-primary")}
-          onpointerdown={(event) => { if (event.pointerType !== "touch") event.preventDefault(); }}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={retrySearch}
-          onmouseenter={() => selectAction(`${menuId}-retry`)}
-        >
-          {denied ? "Check again" : "Try again"}
-        </button>
       </div>
-    </div>
-  {:else if rows.length === 0}
-    <div class="px-4 py-7 text-center" role="status">
-      <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
-      <p class="text-sm font-medium">
-        {codeUnavailable && filter === "code" ? "Code search needs your GitHub account" : "Nothing matched in the linked repositories"}
-      </p>
-      {#if connectable}
-        <a
-          href={accountHref}
-          id={`${menuId}-connect`}
-          tabindex="-1"
-          role="menuitem"
-          target="_blank"
-          rel="noopener noreferrer"
-          class={cn("mt-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs text-muted-foreground underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring", selectedId === `${menuId}-connect` && "bg-muted/50")}
-          onmousedown={(event) => event.preventDefault()}
-          onmouseenter={() => selectAction(`${menuId}-connect`)}
-          >Connect your GitHub account to search code<span class="sr-only">
-            (opens in a new tab)</span
-          ></a
-        >
-      {/if}
-    </div>
-  {:else}
-    <GithubSearchResults
-      {rows}
-      {term}
-      {menuId}
-      {selectedId}
-      {truncated}
-      {codeUnavailable}
-      accountHref={connectable ? accountHref : undefined}
-      {refreshError}
-      refreshing={search.isRefetching}
-      retryDisabled={cooldown.active || search.isFetching}
-      cooldownMessage={cooldown.message}
-      onSelect={selectRow}
-      onHover={selectAction}
-      onRetry={retrySearch}
-    />
-  {/if}
+    {:else}
+      <GithubSearchResults
+        {rows}
+        {term}
+        {menuId}
+        {selectedId}
+        {truncated}
+        {codeUnavailable}
+        accountHref={connectable ? accountHref : undefined}
+        {refreshError}
+        refreshing={search.isRefetching}
+        retryDisabled={cooldown.active || search.isFetching}
+        cooldownMessage={cooldown.message}
+        onSelect={selectRow}
+        onHover={selectAction}
+        onRetry={retrySearch}
+      />
+    {/if}
+  </SuggestionScrollArea>
   <span class="sr-only" role="status"
     >{#if cooldown.message}
       {cooldown.active ? "GitHub request limit reached. Retry is temporarily unavailable." : "Retry is available."}

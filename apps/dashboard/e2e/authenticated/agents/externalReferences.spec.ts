@@ -412,16 +412,60 @@ test.describe("Linear references on touch screens", () => {
       await mockLinearRequests(page, ({ tag, payload }) =>
         tag === "ResolveExternalReference"
           ? { value: ISSUE }
-          : { value: { issues: payload.filter === "active" ? [ISSUE] : [], nextCursor: null } },
+          : {
+              value: {
+                issues:
+                  payload.filter === "active"
+                    ? [ISSUE]
+                    : Array.from({ length: 20 }, (_, index) => ({
+                        ...ISSUE,
+                        identifier: `DEMO-${index + 200}`,
+                        url: `https://linear.app/example/issue/DEMO-${index + 200}`,
+                        title: `Fixture issue ${index + 1}`,
+                      })),
+                nextCursor: null,
+              },
+            },
       );
       const input = await openAgentComposer(page);
       await input.tap();
       await input.pressSequentially("/linear fixture");
       const menu = searchMenu(page);
+      const scrollbar = menu.locator("[data-scroll-area-scrollbar]");
+      await expect(scrollbar).toBeVisible();
+      await expect
+        .poll(() =>
+          menu.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            return (
+              bounds.top >= (viewport?.offsetTop ?? 0) &&
+              bounds.bottom <= (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight)
+            );
+          }),
+        )
+        .toBe(true);
       await menu.getByRole("menuitemradio", { name: "Recently active", exact: true }).tap();
       await expect(
         menu.getByRole("menuitemradio", { name: "Recently active", exact: true }),
       ).toBeChecked();
+      await expect(
+        menu.getByRole("menuitem", { name: /Fixture issue for recovery/ }),
+      ).toBeAttached();
+      await expect
+        .poll(() =>
+          menu.evaluate((element) => {
+            const viewport = element.querySelector("[data-scroll-area-viewport]");
+            const scrollbarElement = element.querySelector("[data-scroll-area-scrollbar]");
+            if (!(viewport instanceof HTMLElement)) return false;
+            const overflows = viewport.scrollHeight > viewport.clientHeight;
+            const visible =
+              scrollbarElement instanceof HTMLElement &&
+              scrollbarElement.getBoundingClientRect().height > 0;
+            return overflows === visible;
+          }),
+        )
+        .toBe(true);
       await menu.getByRole("menuitem", { name: /Fixture issue for recovery/ }).tap();
 
       const chip = input.getByRole("button", {

@@ -11,7 +11,7 @@ import { ExternalReference } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Harness from "./LinearSearchHarness.test.svelte";
 import { linearReferenceId } from "./referenceFrecency";
 import SlashSuggestionHarness from "./SlashSuggestionHarness.test.svelte";
@@ -92,6 +92,17 @@ const issueIds = () =>
     (button) => button.id.slice(button.id.indexOf("-issue-") + "-issue-".length),
   );
 
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   for (const editor of editors.splice(0)) editor.destroy();
@@ -99,6 +110,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const setup = (
@@ -774,4 +786,46 @@ it("keeps the API order when localStorage refuses to read", async () => {
   setup("find", found, workspace);
 
   await vi.waitFor(() => expect(issueIds()).toEqual(["REI-201", "REI-202", "REI-203"]));
+});
+
+it("keeps touch scrolling from moving the active Linear result or dragging the composer", async () => {
+  const secondIssue = {
+    ...issue,
+    identifier: "REI-456",
+    url: "https://linear.app/example/issue/REI-456",
+    title: "Another issue",
+  };
+  const { editor, dismiss } = setup("REI", async () => ({
+    issues: [issue, secondIssue],
+    nextCursor: null,
+  }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain(secondIssue.title));
+  const button = document.querySelector<HTMLButtonElement>('button[id$="-issue-REI-456"]');
+  expect(button).not.toBeNull();
+  expect(button?.closest("[data-vaul-no-drag]")).not.toBeNull();
+  const selected = editor.view.dom.getAttribute("aria-activedescendant");
+  const touch = new MouseEvent("pointermove", { bubbles: true, cancelable: true });
+  Object.defineProperty(touch, "pointerType", { value: "touch" });
+  expect(button?.dispatchEvent(touch)).toBe(true);
+  flushSync();
+  expect(editor.view.dom.getAttribute("aria-activedescendant")).toBe(selected);
+  expect(editor.getText()).toBe("/linear REI");
+  expect(dismiss).not.toHaveBeenCalled();
+  button?.click();
+  expect(editor.getJSON().content?.[0]?.content?.[0]).toMatchObject({
+    type: "externalReference",
+    attrs: { identifier: "REI-456" },
+  });
+});
+
+it("scrolls keyboard-selected Linear actions into view", async () => {
+  const { component, editor } = setup();
+  await vi.waitFor(() => expect(document.body.textContent).toContain(issue.title));
+  const filter = document.querySelector<HTMLButtonElement>('button[id$="-filter-all"]');
+  expect(filter).not.toBeNull();
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(filter, "scrollIntoView", { value: scrollIntoView, configurable: true });
+  expect(component.key("Home")).toBe(true);
+  await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+  expect(editor.view.dom.getAttribute("aria-activedescendant")).toBe(filter?.id);
 });

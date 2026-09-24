@@ -33,9 +33,7 @@
   }: Props = $props();
 </script>
 
-<div
-  class="max-h-72 overflow-y-auto overscroll-contain p-0.5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
->
+<div class="p-0.5 pt-1">
   {#each issues as issue (issue.identifier)}
     {@const id = `${menuId}-issue-${issue.identifier}`}
     <button
@@ -47,7 +45,7 @@
       class={cn("group flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", id === selectedId && "bg-muted/50")}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => onSelect(issue)}
-      onmouseenter={() => onHover(id)}
+      onpointermove={(event) => { if (event.pointerType === "mouse") onHover(id); }}
     >
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm font-medium leading-tight">
@@ -92,7 +90,7 @@
       disabled={retryDisabled}
       class={cn("min-h-11 w-full rounded-md px-2 text-left text-xs underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60", selectedId === `${menuId}-retry` && "bg-muted/50")}
       onmousedown={(event) => event.preventDefault()}
-      onmouseenter={() => onHover(`${menuId}-retry`)}
+      onpointermove={(event) => { if (event.pointerType === "mouse") onHover(`${menuId}-retry`); }}
       onclick={onRetry}
     >
       Refresh results

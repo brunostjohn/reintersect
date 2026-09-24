@@ -59,9 +59,7 @@
   ];
 </script>
 
-<div
-  class="max-h-72 overflow-y-auto overscroll-contain p-0.5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
->
+<div class="p-0.5 pt-1">
   {#each rows as row (row.id)}
     {@const id = `${menuId}-${row.id}`}
     <button

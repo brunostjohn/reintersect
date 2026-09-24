@@ -4,10 +4,12 @@
   import type { GranolaNoteResult } from "./useGranolaNoteSearch.svelte.ts";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import Folder from "@lucide/svelte/icons/folder";
+  import SearchX from "@lucide/svelte/icons/search-x";
   import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
-  import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
+  import { buttonVariants, COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { Array, Option } from "effect";
   import { untrack } from "svelte";
+  import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import GranolaAvatarStack from "#svelte/nodes/externalReference/GranolaAvatarStack.svelte";
   import { useGranolaMembers } from "#svelte/nodes/externalReference/granolaMembers.svelte.ts";
   import { REFERENCE_CARD_CHIP_CLASS } from "#svelte/nodes/externalReference/visual.ts";
@@ -87,93 +89,100 @@
 </script>
 
 <div
-  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-[min(22rem,calc(100vw-1rem))]")}
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group flex max-h-[var(--suggestion-available-height,24rem)] w-[min(22rem,calc(100vw-1rem))] min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] flex-col overflow-hidden")}
+  data-vaul-no-drag
   role="menu"
   id={menuId}
   aria-label="Granola notes"
 >
-  {#if notes.length > 0}
-    <div
-      class="max-h-72 overflow-y-auto overscroll-contain p-0.5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {#each notes as note (note.attrs.identifier)}
-        {@const id = noteId(note)}
-        <button
-          type="button"
-          role="menuitem"
-          {id}
-          tabindex="-1"
-          {@attach (element) => { if (id === selection.selectedId) element.scrollIntoView?.({ block: "nearest" }); }}
-          class={cn("group flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", id === selection.selectedId && "bg-muted/50")}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => selectNote(note)}
-          onmouseenter={() => selection.select(id)}
-        >
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-medium leading-tight">
-              {#each highlightSubsequence(note.title, normalizedQuery) as part, index (index)}
-                <span class:text-foreground={part.matched} class:font-bold={part.matched}
-                  >{part.character}</span
-                >
-              {/each}
-            </span>
-            {#if note.meta.date || note.meta.folders.length > 0 || note.meta.people.length > 0}
-              <span
-                class="mt-1 flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground"
-              >
-                {#if note.meta.date}
-                  <span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                    <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />{note.meta.date}
-                  </span>
-                {/if}
-                {#each note.meta.folders as folder (folder)}
-                  <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1" title={folder}>
-                    <Folder class="size-3 shrink-0" aria-hidden="true" />
-                    <span class="truncate">{folder}</span>
-                  </span>
+  <SuggestionScrollArea class="max-h-72">
+    {#if notes.length > 0}
+      <div class="p-0.5 pt-1">
+        {#each notes as note (note.attrs.identifier)}
+          {@const id = noteId(note)}
+          <button
+            type="button"
+            role="menuitem"
+            {id}
+            tabindex="-1"
+            {@attach (element) => { if (id === selection.selectedId) element.scrollIntoView?.({ block: "nearest" }); }}
+            class={cn("group flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", id === selection.selectedId && "bg-muted/50")}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => selectNote(note)}
+            onmouseenter={() => selection.select(id)}
+          >
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium leading-tight">
+                {#each highlightSubsequence(note.title, normalizedQuery) as part, index (index)}
+                  <span class:text-foreground={part.matched} class:font-bold={part.matched}
+                    >{part.character}</span
+                  >
                 {/each}
-                {#if note.meta.folderExtra > 0}
-                  <span class="shrink-0 tabular-nums">+{note.meta.folderExtra}</span>
-                {/if}
-                {#if note.meta.people.length > 0}
-                  <GranolaAvatarStack
-                    people={note.meta.people}
-                    {directory}
-                    max={3}
-                    size="size-4 text-[9px]"
-                  />
-                {/if}
               </span>
-            {/if}
-          </span>
-        </button>
-      {/each}
-    </div>
-  {:else if waiting}
-    <p class="px-2 py-3 text-xs text-muted-foreground" role="status">
-      Searching your Granola notes
-    </p>
-  {:else}
-    <div class="px-2 py-3">
-      <p class="text-xs text-muted-foreground" role="status">
-        {normalizedQuery ? "no notes match" : "no notes yet"}
+              {#if note.meta.date || note.meta.folders.length > 0 || note.meta.people.length > 0}
+                <span
+                  class="mt-1 flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground"
+                >
+                  {#if note.meta.date}
+                    <span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                      <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />{note.meta.date}
+                    </span>
+                  {/if}
+                  {#each note.meta.folders as folder (folder)}
+                    <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1" title={folder}>
+                      <Folder class="size-3 shrink-0" aria-hidden="true" />
+                      <span class="truncate">{folder}</span>
+                    </span>
+                  {/each}
+                  {#if note.meta.folderExtra > 0}
+                    <span class="shrink-0 tabular-nums">+{note.meta.folderExtra}</span>
+                  {/if}
+                  {#if note.meta.people.length > 0}
+                    <GranolaAvatarStack
+                      people={note.meta.people}
+                      {directory}
+                      max={3}
+                      size="size-4 text-[9px]"
+                    />
+                  {/if}
+                </span>
+              {/if}
+            </span>
+          </button>
+        {/each}
+      </div>
+    {:else if waiting}
+      <p class="px-2 py-3 text-xs text-muted-foreground" role="status">
+        Searching your Granola notes
       </p>
-      {#if showSettings}
-        <a
-          id={`${menuId}-connect`}
-          href={settingsHref}
-          tabindex="-1"
-          role="menuitem"
-          target="_blank"
-          rel="noopener noreferrer"
-          class={cn("mt-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring", selection.selectedId === `${menuId}-connect` && "bg-muted/50")}
-          onmousedown={(event) => event.preventDefault()}
-          onmouseenter={() => selection.select(`${menuId}-connect`)}
-          >Check Granola in workspace settings<span class="sr-only"> (opens in a new tab)</span></a
-        >
-      {/if}
-    </div>
-  {/if}
+    {:else}
+      <div class="px-4 py-7 text-center" role="status">
+        <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
+        <p class="text-sm font-medium">
+          {normalizedQuery ? "No matching notes" : "No Granola notes yet"}
+        </p>
+        <p class="mt-1 text-xs text-muted-foreground">
+          {normalizedQuery
+            ? "Try a different search."
+            : "Notes will appear here after Granola is connected and synced."}
+        </p>
+        {#if showSettings}
+          <a
+            id={`${menuId}-connect`}
+            href={settingsHref}
+            tabindex="-1"
+            role="menuitem"
+            target="_blank"
+            rel="noopener noreferrer"
+            class={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-4 text-xs", selection.selectedId === `${menuId}-connect` && "bg-secondary/80")}
+            onmousedown={(event) => event.preventDefault()}
+            onmouseenter={() => selection.select(`${menuId}-connect`)}
+            >Workspace settings<span class="sr-only"> (opens in a new tab)</span></a
+          >
+        {/if}
+      </div>
+    {/if}
+  </SuggestionScrollArea>
   <span class="sr-only" role="status"
     >{waiting ? "Searching Granola notes" : `${notes.length} notes loaded`}</span
   >
