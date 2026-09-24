@@ -17,6 +17,52 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look.
 
+## Pasted image links
+
+The comments preset supports remote images even with `allowUploads: false`; that option
+disables new file uploads only. The separate `resolutionNote` preset supports text, formatting,
+mentions, links, and external references, but no media or uploads. Resolution, update, and
+execution note dialogs use this preset. Image URLs remain ordinary links in these notes.
+
+Posts, replies, and messages insert a `mediaPlaceholder` for a standalone recognized image
+or GIF URL. A compact spinner and “Loading media…” label appear while the browser validates
+the image. Submission waits until every pending block resolves to an `image` or the original URL. Pasted attachments and media links reveal the caret after layout; image sizing and provider
+resolution repeat that reveal only while the original paste is still untouched. Typing, scrolling,
+pointer/touch input, changing the selection, or leaving the editor permanently cancels further
+reveals for that paste, including callbacks already queued for the next frame. The composer uses its normal caret
+scrolling boundary rather than forcing the whole page to the bottom. A load
+failure or an eight-second timeout restores the original clickable link. GIF animation uses
+the original remote image. Uploaded blocks still store a file-upload ID in `src`; remote blocks
+store the HTTP(S) URL. Remote images are not copied into workspace storage.
+
+Giphy share links resolve directly to their GIF media URL. Tenor and Klipy page links show a
+compact spinner and “Loading media…” label while the dashboard's `setImageLinkAdapter` calls the authenticated
+`Assets.resolveGif` endpoint. It reads image metadata only from recognized provider pages, with
+one same-provider redirect, a three-second timeout, and a bounded response body. Only provider
+media URLs ending in GIF or WebP are accepted, preferring GIF when both are advertised.
+Unavailable pages and failed image loads restore the clickable link with a four-second inline
+“Preview unavailable” hint. The hint is editor-only, is not saved or copied, and does not move
+the cursor or add an undo step. The pending block stores its original URL in the draft and resumes validation when reopened. Completion leaves
+the caret after the GIF when it was at the end of the pasted link, and preserves a cursor moved
+elsewhere. Klipy requires a compatible social-preview user agent; requests
+identify Reintersect and declare Discordbot compatibility. Numbered Klipy media hosts are
+supported. Direct Klipy media URLs use the normal image path.
+
+Inline code, code blocks, clipboard files, rich copied images, sentences containing links, and
+paste-as-plain-text retain their normal paste behavior. Pending blocks follow edits; deleted or
+undone blocks are not replaced by late results. Resolution stays outside undo history: one undo
+removes the paste, and redo restores its settled image or fallback URL. Redoing an unresolved
+block resumes validation. Subsequent typing has its own undo step. The dashboard owns
+`image_link_paste_completed`, containing only `source` and `result`; it measures draft insertion
+or fallback, not publication. The draft-only `mediaPlaceholder` stores `url`; no database migration is needed.
+
+Clipboard image and file uploads insert their placeholders at the current cursor or replace the
+selected range. Multiple files follow clipboard order, with the cursor left after the inserted
+blocks. Drag-and-drop uses the explicit drop position. Upload completion replaces the placeholder
+in place, so it does not move the attachment to the end of the document.
+Image preparation and natural-size metadata updates are also excluded from undo history;
+automatic upload work must not reappear as an undoable placeholder transition.
+
 ## Editor controller
 
 Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes: content and undo history persist while detached.
@@ -712,19 +758,3 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 - Dashboard editor UI imports from `@reintersect/tiptap-svelte`; backend and worker code must never import this package.
 - Shared schemas, validators, and content helpers belong in `@reintersect/tiptap`, not here.
 - When enabling `linkWithKeyboardShortcut`, disable StarterKit's built-in link (`link: false`) to avoid duplicate registrations.
-
-## Resolution notes
-
-The `resolutionNote` preset supports text, formatting, mentions, links, and external references,
-but no images, files, or uploads. Resolution, update, and execution note dialogs use this preset.
-Image URLs remain ordinary links in these notes.
-
-## Attachment pasting
-
-Clipboard image and file uploads insert their placeholders at the current cursor or replace the
-selected range. Multiple files follow clipboard order, with the cursor left after the inserted
-blocks. Drag-and-drop uses the explicit drop position. Upload completion replaces the placeholder
-in place, so it does not move the attachment to the end of the document.
-Image preparation and natural-size metadata updates are also excluded from undo history;
-automatic upload work must not reappear as an undoable placeholder transition.
-

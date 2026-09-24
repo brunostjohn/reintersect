@@ -2,13 +2,38 @@
 
 import { getSchema } from "@tiptap/core";
 import { DOMParser } from "@tiptap/pm/model";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getDocStatus } from "#svelte/editor/docStatus.ts";
-import { getResolutionNotePreset } from "./comments";
+import { getCommentsPreset, getResolutionNotePreset } from "./comments";
 
 vi.mock("@reintersect/ui", () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
 }));
+
+describe("comments without uploads", () => {
+  it("supports remote images and pending media without enabling file uploads", () => {
+    const extensions = getCommentsPreset({ allowUploads: false, contexts: new Map() });
+    const schema = getSchema(extensions);
+    const pending = schema.nodes.doc.create(
+      null,
+      schema.nodes.mediaPlaceholder.create({
+        url: "https://example.com/image.gif",
+      }),
+    );
+    const resolved = schema.nodes.doc.create(
+      null,
+      schema.nodes.image.create({
+        src: "https://example.com/image.gif",
+      }),
+    );
+
+    expect(getDocStatus(pending).ready).toBe(false);
+    expect(getDocStatus(resolved).ready).toBe(true);
+    expect(schema.nodes.imagePlaceholder).toBeUndefined();
+    expect(schema.nodes.filePlaceholder).toBeUndefined();
+    expect(extensions.some((extension) => extension.name === "fileHandler")).toBe(false);
+  });
+});
 
 it("keeps note media URLs as text without registering media or upload nodes", () => {
   const schema = getSchema(getResolutionNotePreset({ contexts: new Map() }));

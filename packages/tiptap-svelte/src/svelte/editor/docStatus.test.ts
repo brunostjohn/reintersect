@@ -9,11 +9,12 @@ import { getDocStatus } from "./docStatus";
 
 const FilePlaceholder = Node.create({ name: "filePlaceholder", group: "block", atom: true });
 const ImagePlaceholder = Node.create({ name: "imagePlaceholder", group: "block", atom: true });
+const MediaPlaceholder = Node.create({ name: "mediaPlaceholder", group: "block", atom: true });
 
 // element: null keeps the editor headless so the placeholder stubs never need DOM renderers.
 const editor = new Editor({
   element: null,
-  extensions: [StarterKit, FilePlaceholder, ImagePlaceholder],
+  extensions: [StarterKit, FilePlaceholder, ImagePlaceholder, MediaPlaceholder],
 });
 
 afterAll(() => {
@@ -50,6 +51,7 @@ const cases: Array<[string, JSONContent | null]> = [
   ["empty heading", { type: "doc", content: [{ type: "heading", attrs: { level: 2 } }] }],
   ["empty blockquote", { type: "doc", content: [{ type: "blockquote", content: [paragraph()] }] }],
   ["file placeholder", { type: "doc", content: [{ type: "filePlaceholder" }] }],
+  ["pending media", { type: "doc", content: [{ type: "mediaPlaceholder" }] }],
   [
     "image placeholder after text",
     { type: "doc", content: [paragraph(text("uploading")), { type: "imagePlaceholder" }] },

@@ -14,6 +14,7 @@ import {
   PasteMentionLinks,
 } from "#svelte/editor/editorExtensions/index.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
+import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
@@ -29,6 +30,7 @@ import {
   HandleFilePaste,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
+import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
@@ -61,6 +63,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     }),
     richTextStarterKit(),
     PasteMarkdown,
+    PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     richTextLink(),
     createCodeBlock(contexts),
     typography(),

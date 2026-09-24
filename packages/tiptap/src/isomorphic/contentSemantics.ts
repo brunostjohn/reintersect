@@ -1,5 +1,5 @@
 const EMPTY_CONTENT_NODE_TYPES = new Set(["paragraph", "text", "hardBreak"]);
-const PLACEHOLDER_NODE_TYPES = new Set(["filePlaceholder", "imagePlaceholder"]);
+const PLACEHOLDER_NODE_TYPES = new Set(["filePlaceholder", "imagePlaceholder", "mediaPlaceholder"]);
 
 export const isPotentiallyEmptyContentNode = (type: string | undefined): boolean =>
   type !== undefined && EMPTY_CONTENT_NODE_TYPES.has(type);

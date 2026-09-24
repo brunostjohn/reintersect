@@ -5,7 +5,7 @@ import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
 import { ExternalReference } from "./externalReference";
 import { Mention } from "./mention";
-import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
+import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Provenance } from "./provenance";
 
 export interface BaseExtensionOptions {
@@ -88,7 +88,14 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
   ];
   if (options.type === "resolutionNote") return textExtensions;
 
-  const richTextExtensions = [...textExtensions, File, FilePlaceholder, ImagePlaceholder, Image];
+  const richTextExtensions = [
+    ...textExtensions,
+    File,
+    FilePlaceholder,
+    ImagePlaceholder,
+    MediaPlaceholder,
+    Image,
+  ];
 
   return options.type === "decisions"
     ? [...richTextExtensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]

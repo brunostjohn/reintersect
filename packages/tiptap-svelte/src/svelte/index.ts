@@ -23,6 +23,7 @@ export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 export * from "#svelte/nodes/externalReference/index.ts";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
+export { setImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 export {
   ATTACHMENT_THUMB_WIDTH,
   type AttachmentImageOptions,

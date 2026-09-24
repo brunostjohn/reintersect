@@ -31,6 +31,7 @@
   import { useAgentNoun } from "$lib/preferences";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
+  import { useImageLinkPaste } from "$lib/useImageLinkPaste";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -45,6 +46,7 @@
   const { children }: Props = $props();
 
   useExternalReferences();
+  useImageLinkPaste();
 
   setImageGalleryAnalytics((outcome) => {
     switch (outcome.event) {

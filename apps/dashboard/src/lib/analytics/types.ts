@@ -137,6 +137,10 @@ export interface ConversationNudgeEventProperties {
 }
 
 export interface FrontendAnalyticsEventProperties {
+  image_link_paste_completed: {
+    source: "direct" | "giphy" | "tenor" | "klipy";
+    result: "inserted" | "fallback";
+  };
   external_reference_inserted: {
     provider: "linear" | "github" | "granola";
     source: "paste_url" | "paste_identifier" | "search" | "resource_ledger";

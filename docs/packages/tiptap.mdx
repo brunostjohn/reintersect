@@ -134,7 +134,16 @@ Server conversion helpers render every mention as `@Label` in Markdown and plain
 
 `@reintersect/tiptap-svelte` exports `InteractiveMention` for hosts that render a mention chip outside an editor document, such as the agent MDX renderer. It resolves the entity through Zero, paints the hover card, and handles navigation, so it requires a `setMentionAdapter` ancestor and shows the unavailable chip for ids the caller cannot read.
 
+The exported `MediaPlaceholder` node stores a pending remote media `url`. Shared content
+semantics classify it as a placeholder, so both JSON and editor readiness remain false until
+validation replaces it. Drafts retain the URL and the Svelte paste extension resumes validation
+on restore. Settled replacements stay outside undo history.
+
 ## Image sizing helpers
+
+Image and file placeholder replacement after upload is excluded from editor undo history.
+Undo removes the user's insertion; redo restores the completed attachment rather than an upload
+placeholder whose file or preview may already have been released.
 
 `@reintersect/tiptap/isomorphic` includes shared image sizing constants and helpers used by the Svelte image node view:
 
@@ -174,8 +183,3 @@ The post-id slug path is deliberately separate and frozen: the Svelte `contentTo
 The `resolutionNote` content type accepts rich text, mentions, links, and external references.
 It excludes images, files, and pending media/upload nodes. Decision and execution note mutations
 validate against this schema; they reject unsupported media rather than silently stripping it.
-
-Image and file placeholder replacement after upload is excluded from editor undo history.
-Undo removes the user's insertion; redo restores the completed attachment rather than an upload
-placeholder whose file or preview may already have been released.
-
