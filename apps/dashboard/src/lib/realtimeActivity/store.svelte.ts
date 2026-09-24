@@ -16,7 +16,7 @@ const TYPING_REFRESH = Duration.seconds(2);
 const TYPING_IDLE = Duration.seconds(5);
 const IDLE_CLOSE = Duration.seconds(10);
 const MIN_TYPING_DISPLAY = Duration.seconds(1);
-const USER_IDLE_TIMEOUT = Duration.minutes(1);
+const USER_IDLE_TIMEOUT_MS = 60_000;
 
 /**
  * The single typing scope this client is currently typing in. A user can only
@@ -67,7 +67,7 @@ export class RealtimeActivityStore {
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
   #focusBlurTimer: ReturnType<typeof setTimeout> | null = null;
   #focused = document.visibilityState === "visible" && document.hasFocus();
-  #idle = useIsIdle(Duration.toMillis(USER_IDLE_TIMEOUT));
+  #idle = useIsIdle(USER_IDLE_TIMEOUT_MS);
   #stopIdleTracking: () => void;
   #connection = new RealtimeActivityConnection({
     getDesiredState: () => this.#desiredState,

@@ -33,20 +33,17 @@ const openTerminalFrom = async (page: Page, scope: Locator) => {
 };
 
 test.describe("conversation panel", () => {
-  test("opens a terminal tab, closes it, and keeps the panel open across reloads", async ({
+  test("starts closed, keeps its state across reloads, and remembers it per conversation", async ({
     adminPage: page,
   }) => {
     test.slow();
-    const title = await openTitledConversation(page, "Echo the panel prompt");
+    const first = await openTitledConversation(page, "Echo the panel prompt");
 
     const topbar = conversationTopbar(page);
     const toggle = page.getByRole("button", { name: "Toggle panel" });
     const panel = conversationPanel(page);
 
-    await expect(topbar.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-    await toggle.click();
+    await expect(topbar.getByRole("heading", { level: 1, name: first })).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(panel).toBeHidden();
 
@@ -78,9 +75,26 @@ test.describe("conversation panel", () => {
     await expect(panel).toBeHidden();
 
     await page.reload({ waitUntil: "load" });
-    await expect(topbar.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(topbar.getByRole("heading", { level: 1, name: first })).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(panel).toBeHidden();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(panel).toBeVisible();
+
+    const second = await openTitledConversation(page, "Echo the second panel prompt");
+
+    await expect(topbar.getByRole("heading", { level: 1, name: second })).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(panel).toBeHidden();
+
+    await page.getByRole("link", { name: first }).click();
+    await expect(topbar.getByRole("heading", { level: 1, name: first })).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(panel).toBeVisible();
+    expect(await page.locator("[data-pane-animating]").count()).toBe(0);
+    await awaitServerMutations(page);
   });
 
   test("moves a tab left from its context menu and keeps the order after a reload", async ({
@@ -90,6 +104,9 @@ test.describe("conversation panel", () => {
     await openTitledConversation(page, "Echo the tab order prompt");
 
     const panel = conversationPanel(page);
+
+    await page.getByRole("button", { name: "Toggle panel" }).click();
+    await expect(panel).toBeVisible();
 
     await openTerminalFrom(page, panel);
     await expect(panelTabs(page)).toHaveText(["Terminal"]);

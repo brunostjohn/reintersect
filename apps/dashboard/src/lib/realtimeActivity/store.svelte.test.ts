@@ -50,7 +50,11 @@ vi.mock("$lib/realtimeActivity/connection", () => ({
 
 vi.mock("$lib/stores/idle.svelte", async (importOriginal) => {
   const actual = await importOriginal<typeof import("$lib/stores/idle.svelte")>();
-  return { ...actual, useIsIdle: (timeout: number) => new actual.IdleStore().track(timeout) };
+  return {
+    ...actual,
+    useIsIdle: (timeout: Parameters<typeof actual.useIsIdle>[0]) =>
+      new actual.IdleStore().track(timeout),
+  };
 });
 
 const postScope = { kind: "post", postId: "post-1" } as const;

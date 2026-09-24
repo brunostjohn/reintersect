@@ -18,6 +18,16 @@ export class PaneMotion {
   direction = $state<PaneMotionDirection>();
   contentWidth = $state<number>();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #scopeKey: string | undefined;
+
+  rescope = (key: string | undefined) => {
+    if (key === this.#scopeKey) return false;
+
+    this.#scopeKey = key;
+    this.finish();
+
+    return true;
+  };
 
   start = (direction: PaneMotionDirection, contentWidth: number) => {
     if (prefersReducedMotion.current) return;

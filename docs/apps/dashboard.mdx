@@ -675,10 +675,17 @@ tablets, with "Add people or circles" for owners. The desktop pill's popover and
 
 `ConversationPanelState` (`panel/panelState.svelte.ts`) is the single controller. Its `open` and
 `size` come from `src/lib/preferences/conversationPanel.svelte.ts`, stored per user and per
-browser in `localStorage` under `reintersect::preferences::conversation-panel::<userId>` (open
-flag, pane size as a percentage clamped to 24 to 60, default 38, and the last active tab for up to
-50 conversations). On phones `open` is a plain in-memory flag instead, so the drawer starts closed
-on every visit.
+browser in `localStorage` under `reintersect::preferences::conversation-panel::<userId>`: the ids
+of the conversations whose panel is open (closed by default, the 50 most recently opened kept),
+the pane size as a percentage clamped to 24 to 60 (default 38, shared by every conversation), and
+the last active tab for up to 50 conversations. Switching conversations snaps the pane to that
+conversation's stored state without motion; only a toggle, the hotkey, or a new tab animates. The
+side pane's `defaultSize` is recomputed when the pane mounts or the conversation changes and reads
+the stored flag untracked, so a pane that mounts later (new chat, phone to desktop) lays out at
+the stored state and paneforge's initial collapse callback cannot overwrite it, while a toggle
+leaves `defaultSize` alone (paneforge re-lays out whenever it changes, which would skip the
+motion). On phones `open` is a plain in-memory flag instead, so the drawer starts closed on every
+visit.
 
 Tabs are server state. `ConversationPanelState` reads `queries.panelTabs.forConversation({ conversationId })`
 (the caller's own rows, ordered by `position`, then `id`) and writes through the `panelTab`
@@ -1125,10 +1132,16 @@ The server Push-suppression lease uses the shared one-minute idle threshold.
 `src/lib/stores/idle.svelte.ts` shares Runed
 `IsIdle` instances by timeout for presence, read, and badge heuristics. Explicit pointer, keyboard, wheel,
 touch, click, and focus events cover nested scroll containers without treating programmatic scrolling
-as user input. Returning visibility resets idleness. Each threshold's effect root belongs to the
-layout provider, so unmounting the first consumer does not disconnect other consumers' listeners.
-Cleanup is registered during initialization with `$effect.pre`, so a provider unmounted before its
-first effect flush still disposes those roots.
+as user input. Returning visibility resets idleness. The store creates every threshold (`1000`,
+`5000`, and `60000` ms, typed as `IdleTimeoutMs`) when the `(app)` layout initializes it, so each
+`IsIdle` is an ordinary effect owned by that layout: unmounting the first consumer does not
+disconnect other consumers' listeners, and the layout's own teardown removes them. Do not move the
+thresholds back to lazily created `$effect.root` scopes disposed from an earlier sibling effect.
+Svelte's `destroy_effect_children` walks a component's effects by their `next` pointers, and a
+teardown that destroys a later sibling root nulls that root's `next`, so the walk stops there and
+every effect created after it (hotkey registrations, `onDestroy` hooks, child components) survives
+the unmount. That was how a sign-in round trip through `/auth` left a second `(app)` layout's
+`Shift+N`, `Mod+,` and `Mod+K` handlers registered.
 
 Post-view automatic reads require a visible, focused window and input within the last minute. `usePostUnreadActivity` owns both the
 post activity boundary and its inbox read key, and defers them until focus returns. The post's shared

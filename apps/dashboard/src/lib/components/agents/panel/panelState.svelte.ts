@@ -77,7 +77,7 @@ export class ConversationPanelState {
   }
 
   get open() {
-    return this.#isPhone ? this.#drawerOpen : this.#prefs.open;
+    return this.#isPhone ? this.#drawerOpen : this.sidePanelOpen;
   }
 
   set open(open: boolean) {
@@ -85,7 +85,9 @@ export class ConversationPanelState {
   }
 
   get sidePanelOpen() {
-    return this.#prefs.open;
+    const conversationId = this.#options.conversationId();
+
+    return conversationId !== undefined && this.#prefs.isOpen(conversationId);
   }
 
   get size() {
@@ -135,7 +137,9 @@ export class ConversationPanelState {
       return;
     }
 
-    this.#prefs.setOpen(open);
+    const conversationId = this.#options.conversationId();
+
+    if (conversationId !== undefined) this.#prefs.setOpen(conversationId, open);
   };
 
   rememberLayout = (layout: number[]) => {

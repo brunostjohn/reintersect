@@ -13,13 +13,13 @@ export const PANEL_MIN_PERCENT = 24;
 
 export const PANEL_MAX_PERCENT = 60;
 
-export const PANEL_ACTIVE_TAB_MEMORY = 50;
+export const PANEL_CONVERSATION_MEMORY = 50;
 
 export const conversationPanelStorageKey = (userId: string) =>
   `${CONVERSATION_PANEL_STORAGE_PREFIX}::${userId}`;
 
 const DEFAULT_PREFERENCES: ConversationPanelPreferences = {
-  open: true,
+  openConversationIds: [],
   size: PANEL_DEFAULT_PERCENT,
   activeTabs: {},
 };
@@ -57,20 +57,30 @@ class ConversationPanelStore {
     this.#stored.current = { ...this.#read(), ...next };
   }
 
-  get open() {
-    return this.#read().open;
-  }
-
   get size() {
     return clampSize(this.#read().size);
+  }
+
+  isOpen(conversationId: string) {
+    return this.#read().openConversationIds.includes(conversationId);
   }
 
   activeTabFor(conversationId: string) {
     return this.#read().activeTabs[conversationId];
   }
 
-  setOpen(open: boolean) {
-    if (this.open !== open) this.#write({ open });
+  setOpen(conversationId: string, open: boolean) {
+    const { openConversationIds } = this.#read();
+
+    if (openConversationIds.includes(conversationId) === open) return;
+
+    const others = openConversationIds.filter((id) => id !== conversationId);
+
+    this.#write({
+      openConversationIds: open
+        ? [...others.slice(-(PANEL_CONVERSATION_MEMORY - 1)), conversationId]
+        : others,
+    });
   }
 
   setSize(size: number) {
@@ -86,7 +96,7 @@ class ConversationPanelStore {
 
     const recent = Object.entries(activeTabs)
       .filter(([key]) => key !== conversationId)
-      .slice(-(PANEL_ACTIVE_TAB_MEMORY - 1));
+      .slice(-(PANEL_CONVERSATION_MEMORY - 1));
 
     this.#write({ activeTabs: Object.fromEntries([...recent, [conversationId, tabId]]) });
   }

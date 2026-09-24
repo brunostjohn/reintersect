@@ -12,39 +12,25 @@ const ACTIVITY_EVENTS = [
   "focus",
 ] as const;
 
+export type IdleTimeoutMs = 1000 | 5000 | 60_000;
+
+const createThreshold = (timeout: IdleTimeoutMs) =>
+  new IsIdle({
+    timeout,
+    events: [...ACTIVITY_EVENTS],
+    detectVisibilityChanges: true,
+    trackLastActive: false,
+  });
+
 export class IdleStore {
-  #thresholds = new Map<number, IsIdle>();
-  #disposers = new Set<() => void>();
+  readonly #thresholds: Record<IdleTimeoutMs, IsIdle> = {
+    1000: createThreshold(1000),
+    5000: createThreshold(5000),
+    60000: createThreshold(60_000),
+  };
 
-  constructor() {
-    $effect.pre(() => () => {
-      for (const dispose of this.#disposers) dispose();
-      this.#disposers.clear();
-      this.#thresholds.clear();
-    });
-  }
-
-  track(timeout: number) {
-    const existing = this.#thresholds.get(timeout);
-    if (existing) return existing;
-
-    const dispose = $effect.root(() => {
-      this.#thresholds.set(
-        timeout,
-        new IsIdle({
-          timeout,
-          events: [...ACTIVITY_EVENTS],
-          detectVisibilityChanges: true,
-          trackLastActive: false,
-        }),
-      );
-    });
-    this.#disposers.add(dispose);
-
-    const created = this.#thresholds.get(timeout);
-    if (!created) throw new Error("Idle threshold was not initialized");
-
-    return created;
+  track(timeout: IdleTimeoutMs) {
+    return this.#thresholds[timeout];
   }
 }
 
@@ -52,4 +38,4 @@ const [useIdleStore, setIdleStoreContext] = createContext<IdleStore>();
 
 export const setIdleContext = () => setIdleStoreContext(new IdleStore());
 
-export const useIsIdle = (timeout: number) => useIdleStore().track(timeout);
+export const useIsIdle = (timeout: IdleTimeoutMs) => useIdleStore().track(timeout);

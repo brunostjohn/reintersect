@@ -35,7 +35,7 @@ export const SidebarSectionsSchema = Schema.partial(
 export type SidebarSectionsState = typeof SidebarSectionsSchema.Type;
 
 export const ConversationPanelPreferencesSchema = Schema.Struct({
-  open: Schema.Boolean,
+  openConversationIds: Schema.Array(Schema.String),
   size: Schema.Number,
   activeTabs: Schema.Record({ key: Schema.String, value: Schema.String }),
 });

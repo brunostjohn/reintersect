@@ -33,6 +33,8 @@
     conversationId: () => core.conversationId,
     canWrite: () => core.canWrite,
   });
+  panel.setOpen(true);
+
   const dnd = new PanelTabDnd({
     conversationId: () => core.conversationId,
     tabs: () => panel.tabs,

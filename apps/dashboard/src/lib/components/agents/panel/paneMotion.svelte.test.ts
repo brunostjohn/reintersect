@@ -79,6 +79,32 @@ describe("PaneMotion", () => {
     expect(motion.direction).toBeUndefined();
   });
 
+  it("keeps an in-flight toggle when rescoped to the same key", () => {
+    const motion = new PaneMotion();
+
+    expect(motion.rescope("conversation_a")).toBe(true);
+
+    motion.start("open", 480);
+
+    expect(motion.rescope("conversation_a")).toBe(false);
+    expect(motion.direction).toBe("open");
+    expect(motion.contentWidth).toBe(480);
+  });
+
+  it("finishes an in-flight toggle when rescoped to another key", () => {
+    const motion = new PaneMotion();
+
+    motion.rescope("conversation_a");
+    motion.start("close", 360);
+
+    expect(motion.rescope("conversation_b")).toBe(true);
+    expect(motion.direction).toBeUndefined();
+    expect(motion.contentWidth).toBeUndefined();
+
+    vi.advanceTimersByTime(PANE_CLOSE_MS + PANE_MOTION_SLACK_MS);
+    expect(motion.direction).toBeUndefined();
+  });
+
   it("stays instant under reduced motion", () => {
     reducedMotion.current = true;
     const motion = new PaneMotion();

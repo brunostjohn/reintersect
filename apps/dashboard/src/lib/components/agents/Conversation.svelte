@@ -70,7 +70,6 @@
     canWrite: () => core.canWrite,
     isPhone: () => isPhone.current,
   });
-  const panelDefaultSize = untrack(() => (panel.sidePanelOpen ? panel.size : 0));
   const paneMotion = new PaneMotion();
 
   let awayFromBottom = $state(false);
@@ -82,6 +81,12 @@
   const showSidePanel = $derived(!isPhone.current && core.conversationId !== undefined);
   const showDrawer = $derived(isPhone.current && core.conversationId !== undefined);
   const panelPaneLaidOut = $derived(panelPane !== null && panelPane.getSize() !== undefined);
+  const panelDefaultSize = $derived.by(() => {
+    const { conversationId, conversationMissing } = core;
+    const mounted = showSidePanel && !conversationMissing && conversationId !== undefined;
+
+    return untrack(() => (mounted && panel.sidePanelOpen ? panel.size : 0));
+  });
 
   createHotkey("Control+`", panel.toggle, () => ({
     enabled: core.conversationId !== undefined,
@@ -100,22 +105,37 @@
 
   $effect(() => {
     const { open } = panel;
+    const { conversationId } = core;
     const pane = panelPane;
     const element = panelPaneElement;
 
     if (pane === null || element === null || !panelPaneLaidOut) return;
 
     untrack(() => {
+      const switched = paneMotion.rescope(conversationId);
+
       if (open && pane.isCollapsed()) {
         const { size } = panel;
 
         pane.expand();
         pane.resize(size);
-        paneMotion.start("open", (paneGroupContentWidth(element) * (pane.getSize() ?? size)) / 100);
+
+        if (!switched) {
+          paneMotion.start(
+            "open",
+            (paneGroupContentWidth(element) * (pane.getSize() ?? size)) / 100,
+          );
+        }
       }
 
       if (!(open || pane.isCollapsed())) {
-        paneMotion.start("close", paneMotion.contentWidth ?? element.getBoundingClientRect().width);
+        if (!switched) {
+          paneMotion.start(
+            "close",
+            paneMotion.contentWidth ?? element.getBoundingClientRect().width,
+          );
+        }
+
         pane.collapse();
       }
     });

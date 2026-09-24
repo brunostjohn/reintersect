@@ -73,7 +73,7 @@
       <div
         bind:this={containerRef}
         role="log"
-        class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-4"
+        class="relative flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-4 lg:pt-8"
       >
         <AgentMessageList
           bind:controller={listController}
