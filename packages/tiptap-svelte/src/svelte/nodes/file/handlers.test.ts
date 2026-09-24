@@ -7,11 +7,13 @@ import {
   ImagePlaceholder,
 } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { updateImageMetadata } from "#svelte/nodes/image/utils.ts";
 import { FileHandler } from "./fileHandler";
-import { HandleFilePaste } from "./handlers";
+import { HandleFileInsertion, HandleFilePaste } from "./handlers";
 
 const editors: Editor[] = [];
 
@@ -50,6 +52,147 @@ afterAll(() => {
 });
 
 describe("file paste selection", () => {
+  it.each(["wheel", "beforeinput", "pointerdown"])(
+    "reveals paste sizing only until %s interrupts it",
+    (event) => {
+      const frames: FrameRequestCallback[] = [];
+      const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      const editor = createEditor();
+      const scroll = vi.fn(() => true);
+      editor.setOptions({ editorProps: { handleScrollToSelection: scroll } });
+      document.body.append(editor.view.dom);
+      editor.view.dom.focus();
+      expect(editor.isFocused).toBe(true);
+      HandleFilePaste(editor, [new File(["image"], "image.png", { type: "image/png" })]);
+      expect(scroll).not.toHaveBeenCalled();
+      frames.splice(0).forEach((callback) => {
+        callback(0);
+      });
+      expect(scroll).toHaveBeenCalledTimes(1);
+      const position = editor.state.doc.content.content[0].nodeSize;
+      updateImageMetadata({
+        editor,
+        getPos: () => position,
+        attributes: { width: 800, height: 600 },
+      });
+      frames.splice(0).forEach((callback) => {
+        callback(0);
+      });
+      expect(scroll).toHaveBeenCalledTimes(2);
+      document.dispatchEvent(new Event(event));
+      updateImageMetadata({
+        editor,
+        getPos: () => position,
+        attributes: { width: 900, height: 700 },
+      });
+      frames.splice(0).forEach((callback) => {
+        callback(0);
+      });
+      expect(scroll).toHaveBeenCalledTimes(2);
+      frame.mockRestore();
+      editor.view.dom.remove();
+    },
+  );
+
+  it.each([
+    ["image/png", "imagePlaceholder"],
+    ["application/pdf", "filePlaceholder"],
+  ])("pastes %s at the cursor in the middle of a post", (type, placeholderType) => {
+    const editor = createEditor();
+    editor.commands.setContent("<p>BeforeAfter</p><p>Last paragraph</p>");
+    editor.commands.setTextSelection(7);
+
+    HandleFilePaste(editor, [new File(["bytes"], "attachment", { type })]);
+
+    expect(editor.getJSON().content).toMatchObject([
+      { type: "paragraph", content: [{ text: "Before" }] },
+      { type: placeholderType },
+      { type: "paragraph", content: [{ text: "After" }] },
+      { type: "paragraph", content: [{ text: "Last paragraph" }] },
+    ]);
+    editor.commands.insertContent("typed ");
+    expect(editor.getText()).toContain("typed After");
+  });
+
+  it("replaces selected text and preserves multiple-image order", () => {
+    const editor = createEditor();
+    editor.commands.setContent("<p>BeforeREPLACEAfter</p><p>Last paragraph</p>");
+    editor.commands.setTextSelection({ from: 7, to: 14 });
+
+    HandleFilePaste(editor, [
+      new File(["first"], "first.gif", { type: "image/gif" }),
+      new File(["second"], "second.png", { type: "image/png" }),
+    ]);
+
+    expect(editor.getJSON().content).toMatchObject([
+      { type: "paragraph", content: [{ text: "Before" }] },
+      { type: "imagePlaceholder", attrs: { title: "first.gif" } },
+      { type: "imagePlaceholder", attrs: { title: "second.png" } },
+      { type: "paragraph", content: [{ text: "After" }] },
+      { type: "paragraph", content: [{ text: "Last paragraph" }] },
+    ]);
+  });
+
+  it("keeps explicit drop positions independent of the cursor", () => {
+    const editor = createEditor();
+    editor.commands.setContent("<p>BeforeAfter</p><p>Last paragraph</p>");
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+
+    HandleFileInsertion(editor, [new File(["image"], "image.png", { type: "image/png" })], 7);
+
+    expect(editor.getJSON().content).toMatchObject([
+      { type: "paragraph", content: [{ text: "Before" }] },
+      { type: "imagePlaceholder" },
+      { type: "paragraph", content: [{ text: "After" }] },
+      { type: "paragraph", content: [{ text: "Last paragraph" }] },
+    ]);
+  });
+
+  it.each(["image", "file"])(
+    "undo removes a completed %s upload and redo restores the final node",
+    (kind) => {
+      const editor = createEditor();
+      const original = editor.getJSON();
+      const type = kind === "image" ? "image/png" : "application/pdf";
+      HandleFilePaste(editor, [new File(["bytes"], "attachment", { type })]);
+      const placeholder = getBlock(editor, `${kind}Placeholder`);
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      if (kind === "image") {
+        const position = editor.state.doc.content.content[0].nodeSize;
+        updateImageMetadata({
+          editor,
+          getPos: () => position,
+          attributes: { width: 800, height: 600 },
+        });
+        editor.view.dispatch(closeHistory(editor.state.tr));
+      }
+
+      if (kind === "image") {
+        editor.commands.replaceImagePlaceholder(placeholder?.attrs?.id, {
+          id: "uploaded",
+          title: "attachment",
+          src: "uploaded",
+        });
+      } else {
+        editor.commands.replaceFilePlaceholder(placeholder?.attrs?.id, {
+          id: "uploaded",
+          title: "attachment",
+          type,
+          size: 5,
+        });
+      }
+      expect(getBlock(editor, kind)).toBeDefined();
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(original);
+      editor.commands.redo();
+      expect(getBlock(editor, kind)?.attrs?.id).toBe("uploaded");
+      expect(getBlock(editor, `${kind}Placeholder`)).toBeUndefined();
+    },
+  );
+
   it("inserts an image placeholder synchronously and keeps the cursor after it through upload", () => {
     const editor = createEditor();
 

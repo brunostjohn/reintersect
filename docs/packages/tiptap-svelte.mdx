@@ -718,3 +718,13 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 The `resolutionNote` preset supports text, formatting, mentions, links, and external references,
 but no images, files, or uploads. Resolution, update, and execution note dialogs use this preset.
 Image URLs remain ordinary links in these notes.
+
+## Attachment pasting
+
+Clipboard image and file uploads insert their placeholders at the current cursor or replace the
+selected range. Multiple files follow clipboard order, with the cursor left after the inserted
+blocks. Drag-and-drop uses the explicit drop position. Upload completion replaces the placeholder
+in place, so it does not move the attachment to the end of the document.
+Image preparation and natural-size metadata updates are also excluded from undo history;
+automatic upload work must not reappear as an undoable placeholder transition.
+

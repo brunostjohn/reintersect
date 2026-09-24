@@ -1,5 +1,7 @@
+import type { NodeViewProps } from "@tiptap/core";
 import { encode } from "blurhash";
 import { DEV } from "esm-env";
+import { continuePasteScroll } from "#svelte/editor/scrollCaretIntoView.ts";
 
 export type UploadReturnType =
   | string
@@ -280,3 +282,41 @@ export const filterFiles = <T extends FileInput>(
 
   return [validFiles, errors];
 };
+
+interface UpdateImageMetadataOptions extends Pick<NodeViewProps, "editor" | "getPos"> {
+  attributes: Record<string, unknown>;
+}
+
+export const scrollAfterImageLoad = ({
+  editor,
+  getPos,
+}: Pick<NodeViewProps, "editor" | "getPos">) => {
+  const position = getPos();
+  if (position === undefined || editor.isDestroyed) return;
+
+  const node = editor.state.doc.nodeAt(position);
+  const { selection } = editor.state;
+  if (
+    node &&
+    selection.empty &&
+    selection.$from.depth > 0 &&
+    selection.$from.before() === position + node.nodeSize
+  )
+    continuePasteScroll(editor);
+};
+
+export const updateImageMetadata = ({ editor, getPos, attributes }: UpdateImageMetadataOptions) =>
+  editor.commands.command(({ tr }) => {
+    const position = getPos();
+    if (position === undefined) return false;
+
+    const node = tr.doc.nodeAt(position);
+    if (!node) return false;
+
+    tr.setNodeMarkup(position, undefined, { ...node.attrs, ...attributes }).setMeta(
+      "addToHistory",
+      false,
+    );
+    scrollAfterImageLoad({ editor, getPos });
+    return true;
+  });

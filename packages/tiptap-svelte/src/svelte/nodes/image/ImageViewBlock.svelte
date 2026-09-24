@@ -22,8 +22,9 @@
     buildAttachmentPictureSources,
     isFileUploadSrc,
   } from "./pictureSources.ts";
+  import { scrollAfterImageLoad, updateImageMetadata } from "./utils";
 
-  const { node, selected, updateAttributes, deleteNode, editor }: NodeViewProps = $props();
+  const { node, selected, getPos, deleteNode, editor }: NodeViewProps = $props();
 
   const gallery = useImageGallery();
 
@@ -108,20 +109,27 @@
 
     imageStatus = "loaded";
 
-    if (picture) return;
+    if (picture) {
+      scrollAfterImageLoad({ editor, getPos });
+      return;
+    }
 
     paintedOriginalFor = fileUploadId;
     naturalHeight = loadedNaturalHeight;
     naturalWidth = loadedNaturalWidth;
 
     if (!hasStoredDimensions) {
-      updateAttributes({
-        width: loadedNaturalWidth,
-        height: loadedNaturalHeight,
-        alt: img.alt,
-        title: img.title,
+      updateImageMetadata({
+        editor,
+        getPos,
+        attributes: {
+          width: loadedNaturalWidth,
+          height: loadedNaturalHeight,
+          alt: img.alt,
+          title: img.title,
+        },
       });
-    }
+    } else scrollAfterImageLoad({ editor, getPos });
   };
 
   const galleryAttachment = gallery?.attach(() => node.attrs, { openOnClick: false });

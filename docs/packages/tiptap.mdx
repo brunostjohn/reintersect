@@ -174,3 +174,8 @@ The post-id slug path is deliberately separate and frozen: the Svelte `contentTo
 The `resolutionNote` content type accepts rich text, mentions, links, and external references.
 It excludes images, files, and pending media/upload nodes. Decision and execution note mutations
 validate against this schema; they reject unsupported media rather than silently stripping it.
+
+Image and file placeholder replacement after upload is excluded from editor undo history.
+Undo removes the user's insertion; redo restores the completed attachment rather than an upload
+placeholder whose file or preview may already have been released.
+

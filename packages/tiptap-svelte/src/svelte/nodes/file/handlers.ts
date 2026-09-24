@@ -1,8 +1,10 @@
-import type { Editor, JSONContent } from "@tiptap/core";
+import type { Editor, JSONContent, Range } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
-import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
+import { scrollSelectionAfterLayout } from "#svelte/editor/scrollCaretIntoView.ts";
+import { selectAfterBlock } from "#svelte/editor/selectAfterBlock.ts";
 import { invariant } from "#svelte/utils.ts";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
@@ -26,7 +28,7 @@ const extractMimeGroup = (file: File): string => {
 
 interface InsertPlaceholderOptions {
   editor: Editor;
-  insertPosition: number;
+  insertPosition: number | Range;
   placeholder: JSONContent;
 }
 
@@ -40,31 +42,23 @@ const insertPlaceholder = ({ editor, insertPosition, placeholder }: InsertPlaceh
         return true;
       }
 
-      const selectionAfter = Selection.findFrom(selection.$to, 1, true);
-      if (selectionAfter) {
-        tr.setSelection(selectionAfter);
-        return true;
-      }
-
-      const positionAfter = selection.to;
-      const $positionAfter = tr.doc.resolve(positionAfter);
-      const { defaultType } = $positionAfter.parent.contentMatchAt($positionAfter.index());
-      const textBlock = defaultType?.isTextblock ? defaultType.createAndFill() : null;
-      if (!textBlock) return true;
-
-      tr.insert(positionAfter, textBlock);
-      tr.setSelection(TextSelection.create(tr.doc, positionAfter + 1));
+      selectAfterBlock(tr, selection.to);
       return true;
     })
     .run();
+  scrollSelectionAfterLayout(editor);
 };
 
 const processFile = async (editor: Editor, file: File, pos?: number) => {
   try {
-    const insertPosition = pos ?? editor.state.doc.content.size;
+    const insertPosition = pos ?? editor.state.selection;
+    const { from, to } =
+      typeof insertPosition === "number"
+        ? { from: insertPosition, to: insertPosition }
+        : insertPosition;
 
     invariant(
-      insertPosition >= 0 && insertPosition <= editor.state.doc.content.size,
+      from >= 0 && to <= editor.state.doc.content.size,
       "Insert position must be within the document bounds.",
     );
 
@@ -92,7 +86,7 @@ const processFile = async (editor: Editor, file: File, pos?: number) => {
   }
 };
 
-const handleImageFile = (editor: Editor, file: File, insertPosition: number) => {
+const handleImageFile = (editor: Editor, file: File, insertPosition: number | Range) => {
   const placeholderId = createId();
   const previewUrl = URL.createObjectURL(file);
 
@@ -116,7 +110,7 @@ const handleImageFile = (editor: Editor, file: File, insertPosition: number) => 
   });
 };
 
-const handleGenericFile = (editor: Editor, file: File, insertPosition: number) => {
+const handleGenericFile = (editor: Editor, file: File, insertPosition: number | Range) => {
   const placeholderId = createId();
   editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
 
@@ -137,7 +131,7 @@ const handleGenericFile = (editor: Editor, file: File, insertPosition: number) =
 
 const handlers: Record<
   string,
-  (editor: Editor, file: File, insertPosition: number) => Promise<void> | void
+  (editor: Editor, file: File, insertPosition: number | Range) => Promise<void> | void
 > = {
   "image/*": handleImageFile,
 } as const;

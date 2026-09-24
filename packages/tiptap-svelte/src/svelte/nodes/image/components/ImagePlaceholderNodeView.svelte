@@ -12,7 +12,7 @@
     type UploadProviderContext,
     type UploadVariables,
   } from "#svelte/nodes/file/uploadProviderContext.ts";
-  import { blurhashImageFile } from "#svelte/nodes/image/utils.ts";
+  import { blurhashImageFile, updateImageMetadata } from "#svelte/nodes/image/utils.ts";
   import { invariant } from "#svelte/utils.ts";
   import {
     getPreferredImageDimensions,
@@ -33,7 +33,7 @@
     height: number | null;
   }
 
-  const { node, selected, editor, updateAttributes }: NodeViewProps = $props();
+  const { node, selected, editor, getPos }: NodeViewProps = $props();
 
   const {
     id: placeholderId,
@@ -68,10 +68,14 @@
           ? { hash: blurhash, width, height }
           : await blurhashImageFile(variables.file);
       uploadController.signal.throwIfAborted();
-      updateAttributes({
-        blurhash: blur?.hash ?? null,
-        width: blur?.width ?? null,
-        height: blur?.height ?? null,
+      updateImageMetadata({
+        editor,
+        getPos,
+        attributes: {
+          blurhash: blur?.hash ?? null,
+          width: blur?.width ?? null,
+          height: blur?.height ?? null,
+        },
       });
       isPreparing = false;
 

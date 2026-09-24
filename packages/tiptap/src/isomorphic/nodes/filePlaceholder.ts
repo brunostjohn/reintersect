@@ -96,7 +96,7 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
             size: fileAttrs.size,
             type: fileAttrs.type,
           });
-          const tr = state.tr.replaceWith(from, to, fileNode);
+          const tr = state.tr.replaceWith(from, to, fileNode).setMeta("addToHistory", false);
           if (dispatch) dispatch(tr);
           return true;
         },

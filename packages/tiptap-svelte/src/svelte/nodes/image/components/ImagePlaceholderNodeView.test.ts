@@ -112,6 +112,7 @@ describe("ImagePlaceholderNodeView upload lifecycle", () => {
 
     upload.resolve({ id: "uploaded-image" });
     await vi.waitFor(() => expect(editor.getJSON().content?.[0]?.type).toBe("image"));
+    expect(editor.can().undo()).toBe(false);
 
     expect(editor.getJSON().content?.[0]).toMatchObject({
       type: "image",

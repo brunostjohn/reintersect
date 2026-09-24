@@ -1,5 +1,49 @@
+import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
 import { NodeSelection } from "@tiptap/pm/state";
+
+const pasteScrollIntents = new WeakMap<Editor, { reveal: () => void; cancel: () => void }>();
+const PASTE_SCROLL_CANCEL_EVENTS = ["keydown", "beforeinput", "pointerdown", "touchstart", "wheel"];
+
+export const continuePasteScroll = (editor: Editor) => pasteScrollIntents.get(editor)?.reveal();
+
+export const scrollSelectionAfterLayout = (editor: Editor) => {
+  pasteScrollIntents.get(editor)?.cancel();
+  if (editor.isDestroyed || !editor.isFocused) return;
+
+  const { selection } = editor.state;
+  const document = editor.view.dom.ownerDocument;
+  const cancel = () => {
+    if (pasteScrollIntents.get(editor) === intent) pasteScrollIntents.delete(editor);
+    PASTE_SCROLL_CANCEL_EVENTS.forEach((event) => {
+      document.removeEventListener(event, cancel, true);
+    });
+    editor.off("selectionUpdate", cancel);
+    editor.off("blur", cancel);
+    editor.off("unmount", cancel);
+    editor.off("destroy", cancel);
+  };
+  const reveal = () => {
+    document.defaultView?.requestAnimationFrame(() => {
+      if (pasteScrollIntents.get(editor) !== intent) return;
+      if (editor.isDestroyed || !editor.isFocused || !editor.state.selection.eq(selection)) {
+        cancel();
+        return;
+      }
+      editor.commands.scrollIntoView();
+    });
+  };
+  const intent = { cancel, reveal };
+  pasteScrollIntents.set(editor, intent);
+  PASTE_SCROLL_CANCEL_EVENTS.forEach((event) => {
+    document.addEventListener(event, cancel, { capture: true, passive: true });
+  });
+  editor.on("selectionUpdate", cancel);
+  editor.on("blur", cancel);
+  editor.on("unmount", cancel);
+  editor.on("destroy", cancel);
+  reveal();
+};
 
 interface ClearanceRule {
   threshold: number;

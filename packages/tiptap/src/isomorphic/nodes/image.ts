@@ -358,7 +358,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
             width: attrs.width ?? null,
             height: attrs.height ?? null,
           });
-          const tr = state.tr.replaceWith(from, to, imageNode);
+          const tr = state.tr.replaceWith(from, to, imageNode).setMeta("addToHistory", false);
           if (dispatch) dispatch(tr);
           return true;
         },
