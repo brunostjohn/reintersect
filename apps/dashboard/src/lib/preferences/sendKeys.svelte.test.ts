@@ -96,6 +96,7 @@ describe("SendKeyPreferencesStore", () => {
     expect(sendKeys.messages).toBe("enter");
     expect(sendKeys.messagesSendOnEnter).toBe(false);
     expect(sendKeys.repliesSendOnEnter).toBe(false);
+    expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(false);
   });
 
   it("reports Enter-to-send off a phone only for the surface set to Enter", () => {
@@ -121,16 +122,22 @@ describe("SendKeyPreferencesStore", () => {
     expect(sendKeys.sendsOnEnter("comments")).toBe(false);
   });
 
-  it("always sends the agent composer on Enter, whatever is stored", () => {
+  it("sends the agent composer on Enter on desktop, whatever is stored", () => {
     const sendKeys = new SendKeyPreferencesStore(USER_ID);
 
     sendKeys.set("messages", "mod-enter");
     sendKeys.set("replies", "mod-enter");
 
     expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(true);
+  });
 
+  it("inserts a newline in the agent composer on a phone, whatever is stored", () => {
     setPhoneViewport(true);
+    const sendKeys = new SendKeyPreferencesStore(USER_ID);
 
-    expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(true);
+    sendKeys.set("messages", "mod-enter");
+    sendKeys.set("replies", "mod-enter");
+
+    expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(false);
   });
 });
