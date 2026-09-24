@@ -28,6 +28,7 @@ vi.mock("svelte-sonner", () => ({ toast: { error: vi.fn() } }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 test("opens the palette from the sidebar search button", async () => {
@@ -46,4 +47,19 @@ test("opens the palette from the sidebar search button", async () => {
   await fireEvent.click(searchButton);
 
   expect(mocks.openFrom).toHaveBeenCalledExactlyOnceWith({ entrypoint: "sidebar" });
+});
+
+test("keeps search in the mobile header instead of duplicating it in the sidebar", async () => {
+  const mediaQuery = window.matchMedia("");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...mediaQuery,
+    media: query,
+    matches: query.includes("max-width: 1023px"),
+  }));
+
+  const view = render(OrgPickerHeaderPlayground);
+  await tick();
+
+  expect(view.queryByRole("button", { name: "Search" })).toBeNull();
+  expect(view.getByRole("button", { name: "Switch workspace" })).toBeTruthy();
 });

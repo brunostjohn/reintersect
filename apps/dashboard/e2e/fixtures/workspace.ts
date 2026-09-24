@@ -72,4 +72,4 @@ export const switchWorkspace = async (page: Page, workspaceName: string) => {
  * Returns the name of the currently active workspace shown in the sidebar header.
  */
 export const getCurrentWorkspaceName = (page: Page) =>
-  page.getByRole("button", { name: "Switch workspace" }).locator("p.font-medium");
+  page.getByRole("button", { name: "Switch workspace" }).getByRole("paragraph");

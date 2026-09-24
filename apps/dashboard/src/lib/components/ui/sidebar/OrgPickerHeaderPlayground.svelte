@@ -7,6 +7,7 @@
   import OrgPickerHeader from "./OrgPickerHeader.svelte";
 
   interface Props {
+    workspaceName?: string;
     state?: "populated" | "loading" | "error" | "empty";
     logos?: boolean;
   }
@@ -19,7 +20,7 @@
 
   const organization = $derived({
     id: SESSION.orgId,
-    name: "Acme workspace",
+    name: props.workspaceName ?? "Acme workspace",
     logo: logos ? "storybook/logos/acme.png" : null,
     imageTransformedAt: logos ? 1_756_000_000_000 : null,
   });
