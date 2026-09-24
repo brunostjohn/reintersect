@@ -1,0 +1,128 @@
+import type { FileUpload } from "@reintersect/database";
+import type { GenericError, S3Error } from "@reintersect/effect/errors";
+import type { PlannedVariant } from "@reintersect/effect/imageVariants";
+import type {
+  DeleteFilesOptions,
+  ImageTransformService,
+  UploadFileOptions,
+} from "@reintersect/effect/services";
+import type { Effect } from "effect";
+import { createHash } from "node:crypto";
+import { Match, Option, Schema } from "effect";
+
+const DEDUPLICATION_KEY_HASH_LENGTH = 16;
+
+const EntityTargetFields = {
+  id: Schema.String,
+  previousImageKey: Schema.optional(Schema.String),
+};
+
+export const TransformTargetSchema = Schema.Union(
+  Schema.TaggedStruct("user", EntityTargetFields),
+  Schema.TaggedStruct("org", EntityTargetFields),
+  Schema.TaggedStruct("team", EntityTargetFields),
+  Schema.TaggedStruct("file", { fileUploadId: Schema.String }),
+);
+
+export type TransformTarget = Schema.Schema.Type<typeof TransformTargetSchema>;
+
+export type TransformFileTarget = Extract<TransformTarget, { readonly _tag: "file" }>;
+
+export type TransformEntityTarget = Exclude<TransformTarget, TransformFileTarget>;
+
+export const transformTargetId = (target: TransformTarget) =>
+  Match.value(target).pipe(
+    Match.tag("file", ({ fileUploadId }) => fileUploadId),
+    Match.tag("org", "team", "user", ({ id }) => id),
+    Match.exhaustive,
+  );
+
+const entityImageKeyPrefix = (target: TransformEntityTarget) =>
+  Match.value(target).pipe(
+    Match.tag("user", ({ id }) => `userProfiles/${id}/`),
+    Match.tag("org", ({ id }) => `orgProfiles/${id}/`),
+    Match.tag("team", ({ id }) => `${id}/banner/`),
+    Match.exhaustive,
+  );
+
+export const isOwnEntityImageKey = (target: TransformEntityTarget, key: string) =>
+  key.startsWith(entityImageKeyPrefix(target));
+
+export const transformDeduplicationId = (target: TransformTarget, imageKey?: string) => {
+  const base = `transform-image:${transformTargetId(target)}`;
+
+  return Option.match(Option.fromNullable(imageKey), {
+    onNone: () => base,
+    onSome: (key) =>
+      `${base}:${createHash("sha256").update(key).digest("hex").slice(0, DEDUPLICATION_KEY_HASH_LENGTH)}`,
+  });
+};
+
+export type UploadObjectRef = Pick<FileUpload, "bucket" | "objectUrl">;
+
+export type FileTransformRecord = Pick<
+  FileUpload,
+  "bucket" | "fileSize" | "id" | "mimeType" | "objectUrl" | "status" | "width"
+> & {
+  readonly member: { readonly organizationId: string };
+};
+
+export interface CompleteFileTransformOptions {
+  readonly fileId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly blurhash: string;
+  readonly imageAnimated: boolean;
+  readonly transformedAt: Date;
+}
+
+export interface StampEntityImageOptions {
+  readonly expectedImage: string;
+  readonly target: TransformEntityTarget;
+  readonly transformedAt: Date;
+}
+
+export interface TransformImageDatabase {
+  readonly loadFileUpload: (
+    fileUploadId: string,
+  ) => Effect.Effect<Option.Option<FileTransformRecord>, GenericError>;
+  readonly skipFileTransform: (fileUploadId: string) => Effect.Effect<number, GenericError>;
+  readonly completeFileTransform: (
+    options: CompleteFileTransformOptions,
+  ) => Effect.Effect<number, GenericError>;
+  readonly loadEntityImage: (
+    target: TransformEntityTarget,
+  ) => Effect.Effect<Option.Option<string>, GenericError>;
+  readonly stampEntityImage: (
+    options: StampEntityImageOptions,
+  ) => Effect.Effect<number, GenericError>;
+}
+
+export interface TransformImageCapabilities {
+  readonly cdnPrefixes: ReadonlyArray<string>;
+  readonly database: TransformImageDatabase;
+  readonly read: (object: UploadObjectRef) => Effect.Effect<Uint8Array, S3Error>;
+  readonly upload: (options: UploadFileOptions) => Effect.Effect<unknown, S3Error>;
+  readonly deleteKeys: (options: DeleteFilesOptions) => Effect.Effect<void, S3Error>;
+  readonly probe: ImageTransformService["probe"];
+  readonly render: ImageTransformService["renderVariant"];
+  readonly encodeBlurhash: ImageTransformService["encodeBlurhash"];
+}
+
+export interface RunTransformImageOptions extends TransformImageCapabilities {
+  readonly target: TransformTarget;
+}
+
+export type VariantBucket = "apollo" | "aphrodite";
+
+export interface KeyedVariant {
+  readonly planned: PlannedVariant;
+  readonly key: string;
+}
+
+export interface RenderVariantLadderOptions {
+  readonly bucket: VariantBucket;
+  readonly capabilities: TransformImageCapabilities;
+  readonly source: Uint8Array;
+  readonly variants: ReadonlyArray<KeyedVariant>;
+}

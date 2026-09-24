@@ -2,10 +2,12 @@
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
   import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
+  import type { ImageColumn } from "#svelte/nodes/image/pictureSources.ts";
   import { hasInteractiveNode } from "@reintersect/tiptap/isomorphic";
   import "./tiptap.css";
   import { provideImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
+  import { setImageColumn } from "#svelte/nodes/image/imageColumn.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
@@ -22,6 +24,7 @@
     config: PresetConfig;
     memoKey: string;
     devMode?: boolean;
+    imageColumn?: ImageColumn;
   }
 
   const {
@@ -30,6 +33,7 @@
     config,
     memoKey,
     devMode = false,
+    imageColumn,
     class: className,
     ...rest
   }: Props = $props();
@@ -38,6 +42,7 @@
 
   const interactive = useRichContentInteractive();
   const gallery = provideImageGallery();
+  setImageColumn(() => imageColumn);
   const observeReadOnlySelection = $derived(
     interactive.current
       ? (container: HTMLElement) => registerReadOnlyMentionSelection(container)

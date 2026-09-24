@@ -26,17 +26,45 @@ const createImage = (url: string): Promise<HTMLImageElement> =>
 
 const getRadianAngle = (degreeValue: number) => (degreeValue * Math.PI) / 180;
 
+interface CapOutputDimensionsOptions {
+  width: number;
+  height: number;
+  maxOutputSize?: number;
+}
+
+export const capOutputDimensions = ({
+  width,
+  height,
+  maxOutputSize,
+}: CapOutputDimensionsOptions) => {
+  const largestSide = Math.max(width, height);
+
+  if (!maxOutputSize || largestSide <= maxOutputSize) return { width, height };
+
+  const scale = maxOutputSize / largestSide;
+
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+};
+
+interface GetCroppedImgOptions {
+  rotation?: number;
+  maxOutputSize?: number;
+}
+
 /** Gets the cropped image from the src using the cropped area
  *
  * @param imageSrc
  * @param pixelCrop
- * @param rotation
+ * @param options
  * @returns
  */
 export const getCroppedImg = async (
   imageSrc: string,
   pixelCrop: CropArea,
-  rotation = 0,
+  options: GetCroppedImgOptions = {},
 ): Promise<Blob> => {
   const image = await createImage(imageSrc);
   const canvas = document.createElement("canvas");
@@ -56,14 +84,14 @@ export const getCroppedImg = async (
 
   // translate canvas context to a central location on image to allow rotating around the center.
   ctx.translate(safeArea / 2, safeArea / 2);
-  ctx.rotate(getRadianAngle(rotation));
+  ctx.rotate(getRadianAngle(options.rotation ?? 0));
   ctx.translate(-safeArea / 2, -safeArea / 2);
 
   // draw rotated image and store data.
   ctx.drawImage(image, safeArea / 2 - image.width * 0.5, safeArea / 2 - image.height * 0.5);
   const data = ctx.getImageData(0, 0, safeArea, safeArea);
 
-  // set canvas width to final desired crop size - this will clear existing context
+  // set canvas width to the crop size - this will clear existing context
   canvas.width = pixelCrop.width;
   canvas.height = pixelCrop.height;
 
@@ -74,8 +102,26 @@ export const getCroppedImg = async (
     Math.round(0 - safeArea / 2 + image.height * 0.5 - pixelCrop.y),
   );
 
+  const output = capOutputDimensions({
+    width: pixelCrop.width,
+    height: pixelCrop.height,
+    maxOutputSize: options.maxOutputSize,
+  });
+
+  const outputCanvas = document.createElement("canvas");
+  const outputCtx = outputCanvas.getContext("2d");
+
+  if (!outputCtx) {
+    throw new Error("Error getting 2d rendering context");
+  }
+
+  outputCanvas.width = output.width;
+  outputCanvas.height = output.height;
+  outputCtx.imageSmoothingQuality = "high";
+  outputCtx.drawImage(canvas, 0, 0, output.width, output.height);
+
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
+    outputCanvas.toBlob((blob) => {
       if (!blob) {
         reject(new Error("Failed to encode the cropped image."));
         return;

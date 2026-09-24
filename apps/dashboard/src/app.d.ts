@@ -65,7 +65,13 @@ declare global {
       email?: string;
       inviteId?: string;
       continueTo?: string;
-      domainWorkspace?: { id: string; name: string; logo: string | null; memberCount: number };
+      domainWorkspace?: {
+        id: string;
+        name: string;
+        logo: string | null;
+        imageTransformedAt: number | null;
+        memberCount: number;
+      };
       focusReply?: boolean;
       acceptedInvite?: { organizationId: string };
       settingsReturnMeToUrl?: string;

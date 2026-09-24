@@ -2,6 +2,7 @@ import type { ModelDetails } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { GetFileCause, S3Error } from "@reintersect/effect/errors";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import {
   AiObservabilityTestLayer,
@@ -13,6 +14,8 @@ import { vi } from "vitest";
 import { claimSteeredInjection } from "./steeredMessages";
 
 const PNG_BYTES = new Uint8Array([137, 80, 78, 71]);
+
+const JPEG_RUNG_BYTES = new Uint8Array([255, 216, 255]);
 
 const MODEL: ModelDetails = {
   provider: "AnthropicClaudeCode",
@@ -35,10 +38,22 @@ const doc = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-const image = (id: string) => ({
+interface ImageTransformState {
+  readonly width: number | null;
+  readonly transformStatus: "Completed" | null;
+  readonly transformRevision: number;
+}
+
+const image = (
+  id: string,
+  transform: ImageTransformState = { width: null, transformStatus: null, transformRevision: 0 },
+) => ({
   id,
   position: 0,
   fileUpload: {
+    ...transform,
+    id: `file-${id}`,
+    bucket: "agent-attachments",
     fileName: `${id}.png`,
     fileSize: 1024,
     mimeType: "image/png",
@@ -73,7 +88,17 @@ const makeLayer = (
       updateMany,
     },
   } as never);
-  const s3 = Layer.succeed(S3Service, { readAgentAttachment } as never);
+  const rungReads: Array<string> = [];
+  const s3 = Layer.succeed(S3Service, {
+    agentAttachmentsBucket: "agent-attachments",
+    readAgentAttachment,
+    readFile: ({ key }: { readonly key: string }) =>
+      Effect.sync(() => {
+        rungReads.push(key);
+
+        return JPEG_RUNG_BYTES;
+      }),
+  } as never);
   const analytics = Layer.succeed(AnalyticsService, {
     sessionFromCtx: () => ({
       capture: (name: string, properties: Record<string, unknown>) =>
@@ -85,6 +110,7 @@ const makeLayer = (
     layer: Layer.mergeAll(prisma, s3, analytics, AiObservabilityTestLayer),
     updateMany,
     captures,
+    rungReads,
   };
 };
 
@@ -173,6 +199,28 @@ describe("claimSteeredInjection", () => {
           }),
         },
       ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("sends the jpeg model rung of a transformed steer image", () => {
+    const { layer, rungReads } = makeLayer([
+      row("steer-1", "alice", "and this one?", [
+        image("shot", {
+          width: 3000,
+          transformStatus: "Completed",
+          transformRevision: LADDER_REVISION,
+        }),
+      ]),
+    ]);
+
+    return Effect.gen(function* () {
+      const injection = yield* claimSteeredInjection(OPTIONS);
+
+      expect(injection.messages[0]?.content).toStrictEqual([
+        { type: "text", text: expect.stringContaining("and this one?") },
+        { type: "image", image: JPEG_RUNG_BYTES, mediaType: "image/jpeg" },
+      ]);
+      expect(rungReads).toStrictEqual(["org-1/variants/file-shot/w1536.jpeg"]);
     }).pipe(Effect.provide(layer));
   });
 

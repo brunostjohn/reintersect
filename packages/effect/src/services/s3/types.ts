@@ -2,6 +2,7 @@ import type { Readable } from "node:stream";
 
 export interface UploadFileOptions {
   readonly bucket?: "apollo" | "aphrodite";
+  readonly cacheControl?: string;
   readonly contentLength?: number;
   readonly contentType?: string;
   readonly file: string | Uint8Array | Buffer | Readable | ReadableStream<Uint8Array> | ArrayBuffer;
@@ -11,6 +12,16 @@ export interface UploadFileOptions {
 export interface ReadFileOptions {
   readonly bucket: "apollo" | "aphrodite";
   readonly key: string;
+}
+
+export interface DeleteFilesOptions {
+  readonly bucket?: "apollo" | "aphrodite";
+  readonly keys: ReadonlyArray<string>;
+}
+
+export interface ListKeysOptions {
+  readonly bucket: "apollo" | "aphrodite";
+  readonly prefix: string;
 }
 
 export interface AgentAttachmentObjectOptions {
@@ -39,6 +50,7 @@ export interface AgentAttachmentObjectMetadata {
 
 export interface CreatePutObjectCommandOptions {
   readonly bucket: string;
+  readonly cacheControl?: string;
   readonly contentLength?: number;
   readonly contentType?: string;
   readonly file: UploadFileOptions["file"];

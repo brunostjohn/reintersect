@@ -39,7 +39,12 @@
       class="flex h-9 items-center gap-2.5 rounded-lg px-2 hover:bg-muted/50"
       {...testIdProps("shareAccessRow")}
     >
-      <RowAvatar memberId={owner.id} user={owner.user ?? null} class="size-6 shrink-0" />
+      <RowAvatar
+        sizes="24px"
+        memberId={owner.id}
+        user={owner.user ?? null}
+        class="size-6 shrink-0"
+      />
       <span class="min-w-0 flex-1 truncate text-sm">{owner.user?.name}</span>
       <span class="shrink-0 text-xs text-muted-foreground">Owner</span>
     </div>
@@ -69,6 +74,7 @@
       {...testIdProps("shareAccessRow")}
     >
       <RowAvatar
+        sizes="24px"
         memberId={grant.memberId}
         user={grant.member?.user ?? null}
         class="size-6 shrink-0"

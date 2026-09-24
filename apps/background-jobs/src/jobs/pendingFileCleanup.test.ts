@@ -5,6 +5,8 @@ import type {
 } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { GenericError, S3DeleteCause, S3Error } from "@reintersect/effect/errors";
+import { S3Service } from "@reintersect/effect/services";
+import { S3Test, S3TestLayer } from "@reintersect/effect/test";
 import { Array, Effect, HashMap, HashSet, Option, Order, pipe, Ref } from "effect";
 import {
   isPendingFileCleanupCandidate,
@@ -16,6 +18,11 @@ const STALE = new Date("2026-07-10T00:00:00.000Z");
 const FRESH = new Date("2026-07-12T00:00:00.000Z");
 
 const AGENT_ATTACHMENTS_BUCKET = "reintersect-agent-uploads-dev";
+const ORG_ID = "org-1";
+const RASTER_VARIANT_KEYS = [
+  `${ORG_ID}/variants/raster/w320.webp`,
+  `${ORG_ID}/variants/raster/w768.avif`,
+];
 
 interface MakeFileOptions {
   readonly id: string;
@@ -23,6 +30,7 @@ interface MakeFileOptions {
   readonly agentConversationAttachment?: FileCleanupRecord["agentConversationAttachment"];
   readonly bucket?: string;
   readonly locationId?: string | null;
+  readonly mimeType?: string;
   readonly status?: FileCleanupRecord["status"];
   readonly updatedAt?: Date;
   readonly uploadLocation?: FileCleanupRecord["uploadLocation"];
@@ -34,6 +42,7 @@ const makeFile = ({
   agentConversationAttachment = null,
   bucket = "apollo",
   locationId = null,
+  mimeType = "text/plain",
   status = "Pending",
   updatedAt = STALE,
   uploadLocation = null,
@@ -41,14 +50,10 @@ const makeFile = ({
   bucket,
   agentAttachmentSource,
   agentConversationAttachment,
-  agentConversationId: null,
-  createdAt: STALE,
-  fileName: `${id}.txt`,
-  fileSize: 10,
   id,
   locationId,
-  memberId: "member-1",
-  mimeType: "text/plain",
+  member: { organizationId: ORG_ID },
+  mimeType,
   objectUrl: `files/${id}`,
   status,
   updatedAt,
@@ -213,7 +218,7 @@ describe("pending file cleanup", () => {
       expect(HashMap.get(statuses, "uploaded")).toEqual(Option.some("Pruned"));
       expect(HashMap.get(statuses, "fresh")).toEqual(Option.some("Pending"));
       expect(deleted).toEqual(["files/pending", "files/uploaded"]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -242,7 +247,7 @@ describe("pending file cleanup", () => {
         Option.some("Uploaded"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -265,7 +270,7 @@ describe("pending file cleanup", () => {
         Option.some("Pending"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -303,7 +308,69 @@ describe("pending file cleanup", () => {
       expect(HashMap.get(statuses, "complete-failure")).toEqual(Option.some("MarkedForDeletion"));
       expect(HashMap.get(statuses, "success")).toEqual(Option.some("Pruned"));
       expect(deleted).toEqual(["files/complete-failure", "files/success"]);
-    }),
+    }, Effect.provide(S3TestLayer)),
+  );
+
+  it.effect(
+    "deletes the variant ladder of a pruned raster file",
+    Effect.fn("PendingFileCleanupJob.test.deletesRasterVariants")(function* () {
+      const s3 = yield* S3Service;
+      const s3Test = yield* S3Test;
+
+      const harness = yield* makeHarness({
+        files: [makeFile({ id: "raster", mimeType: "image/png" })],
+      });
+
+      yield* Effect.forEach(
+        RASTER_VARIANT_KEYS,
+        (key) => s3.uploadFile({ bucket: "aphrodite", file: "", key }),
+        { discard: true },
+      );
+      yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        cutoff: CUTOFF,
+        database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
+        deleteFile: harness.deleteFile,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "raster")).toEqual(
+        Option.some("Pruned"),
+      );
+      expect(yield* s3Test.getDeletedFiles).toEqual(
+        Array.map(RASTER_VARIANT_KEYS, (key) => ({ bucket: "aphrodite", key })),
+      );
+    }, Effect.provide(S3TestLayer)),
+  );
+
+  it.effect(
+    "never touches the variant prefix of a non-raster file",
+    Effect.fn("PendingFileCleanupJob.test.skipsNonRasterVariants")(function* () {
+      const s3 = yield* S3Service;
+      const s3Test = yield* S3Test;
+
+      const harness = yield* makeHarness({
+        files: [makeFile({ id: "document", mimeType: "application/pdf" })],
+      });
+
+      yield* s3.uploadFile({
+        bucket: "aphrodite",
+        file: "",
+        key: `${ORG_ID}/variants/document/w320.webp`,
+      });
+      yield* runPendingFileCleanupBatch({
+        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        cutoff: CUTOFF,
+        database: harness.database,
+        deleteAgentAttachment: harness.deleteAgentAttachment,
+        deleteFile: harness.deleteFile,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "document")).toEqual(
+        Option.some("Pruned"),
+      );
+      expect(yield* s3Test.getDeletedFiles).toEqual([]);
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -319,7 +386,7 @@ describe("pending file cleanup", () => {
       }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ _tag: "GenericError", message: "load failed" });
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 });
 
@@ -353,7 +420,7 @@ describe("agent attachment cleanup", () => {
       expect(yield* harness.deleted).toEqual([
         { bucket: AGENT_ATTACHMENTS_BUCKET, key: "files/orphan" },
       ]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -375,7 +442,7 @@ describe("agent attachment cleanup", () => {
         Option.some("Uploaded"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 
   it.effect(
@@ -392,6 +459,6 @@ describe("agent attachment cleanup", () => {
       });
 
       expect(yield* harness.deleted).toEqual([{ bucket: "apollo", key: "files/cdn" }]);
-    }),
+    }, Effect.provide(S3TestLayer)),
   );
 });

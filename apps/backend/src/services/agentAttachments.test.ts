@@ -1,7 +1,13 @@
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle, RedisClientService, S3Service } from "@reintersect/effect/services";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
+import {
+  AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
+  Drizzle,
+  RedisClientService,
+  S3Service,
+} from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer } from "effect";
 import { vi } from "vitest";
@@ -45,6 +51,18 @@ interface FileRow {
   agentAttachmentSource: string | null;
   agentConversationId: string | null;
   attached: boolean;
+  member: { organizationId: string };
+  width: number | null;
+  imageAnimated: boolean | null;
+  transformStatus: string | null;
+  transformRevision: number;
+}
+
+interface PresignedFile {
+  key: string;
+  cdn: string;
+  fileName: string;
+  expireIn: number;
 }
 
 interface ConversationRow {
@@ -81,6 +99,7 @@ interface World {
   queuedMessages: QueuedMessageRow[];
   copies: string[];
   signed: string[];
+  presigned: PresignedFile[];
 }
 
 const actorFor = (memberId: string) =>
@@ -110,6 +129,11 @@ const imageFile = (overrides: Partial<FileRow> = {}): FileRow => ({
   agentAttachmentSource: "Picker",
   agentConversationId: CONVERSATION_ID,
   attached: false,
+  member: { organizationId: ORG_ID },
+  width: null,
+  imageAnimated: null,
+  transformStatus: null,
+  transformRevision: 0,
   ...overrides,
 });
 
@@ -125,6 +149,7 @@ const makeWorld = (overrides: Partial<World> = {}): World => ({
   queuedMessages: [],
   copies: [],
   signed: [],
+  presigned: [],
   ...overrides,
 });
 
@@ -279,6 +304,12 @@ const s3Stub = (world: World) =>
         world.signed.push(key);
 
         return `https://signed.test/${key}?expires=${options?.expiresIn ?? "default"}`;
+      }),
+    getFile: (options: PresignedFile) =>
+      Effect.sync(() => {
+        world.presigned.push(options);
+
+        return `https://${options.cdn}.test/${options.key}`;
       }),
   } as unknown as Context.Tag.Service<typeof S3Service>);
 
@@ -716,6 +747,122 @@ describe("agent attachment content", () => {
         const error = yield* Effect.flip(service.content("file_1", actorFor("member_stranger")));
 
         expect(error._tag).toBe("NotFoundError");
+      }),
+    );
+  });
+});
+
+describe("agent attachment download", () => {
+  const sentFile = (overrides: Partial<FileRow> = {}) =>
+    makeWorld({
+      files: [
+        imageFile({
+          objectUrl: `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-photo.png`,
+          attached: true,
+          width: 3000,
+          imageAnimated: false,
+          transformStatus: "Completed",
+          transformRevision: LADDER_REVISION,
+          ...overrides,
+        }),
+      ],
+      attachments: [
+        { fileUploadId: "file_1", userMessageId: USER_MESSAGE_ID, conversationId: CONVERSATION_ID },
+      ],
+    });
+
+  it.effect("presigns the largest jpeg rung from aphrodite for a transformed image", () => {
+    const world = sentFile();
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const response = yield* service.download({
+          id: "file_1",
+          actor: actorFor("member_reader"),
+          variant: "jpeg",
+        });
+
+        expect(response).toEqual({
+          url: `https://aphrodite.test/${ORG_ID}/variants/file_1/w2560.jpeg`,
+          fileName: "photo.jpg",
+          mimeType: "image/jpeg",
+        });
+        expect(world.presigned).toEqual([
+          {
+            key: `${ORG_ID}/variants/file_1/w2560.jpeg`,
+            cdn: "aphrodite",
+            fileName: "photo.jpg",
+            expireIn: AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
+          },
+        ]);
+        expect(world.signed).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("signs the original from the agent bucket for a pdf", () => {
+    const world = sentFile({
+      fileName: "report.pdf",
+      mimeType: "application/pdf",
+      objectUrl: `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-report.pdf`,
+      width: null,
+      transformStatus: null,
+      transformRevision: 0,
+    });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const response = yield* service.download({
+          id: "file_1",
+          actor: actorFor("member_reader"),
+          variant: "jpeg",
+        });
+
+        expect(response).toEqual({
+          url: `https://signed.test/${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-report.pdf?expires=default`,
+          fileName: "report.pdf",
+          mimeType: "application/pdf",
+        });
+        expect(world.presigned).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("signs the original while the image transform is pending", () => {
+    const world = sentFile({ transformStatus: "Pending", transformRevision: 0 });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const response = yield* service.download({
+          id: "file_1",
+          actor: actorFor("member_reader"),
+          variant: "jpeg",
+        });
+
+        expect(response.fileName).toBe("photo.png");
+        expect(response.mimeType).toBe("image/png");
+        expect(world.signed).toEqual([
+          `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-photo.png`,
+        ]);
+        expect(world.presigned).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("signs the original when no variant is requested", () => {
+    const world = sentFile();
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const response = yield* service.download({
+          id: "file_1",
+          actor: actorFor("member_reader"),
+          variant: undefined,
+        });
+
+        expect(response.mimeType).toBe("image/png");
+        expect(world.presigned).toEqual([]);
+        expect(world.signed).toHaveLength(1);
       }),
     );
   });

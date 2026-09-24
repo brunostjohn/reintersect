@@ -11,7 +11,7 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 ## Export surface
 
-`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, provenance context providers, and editor/node option types.
+`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, provenance context providers, and editor/node option types.
 
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
@@ -614,9 +614,67 @@ export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
 };
 ```
 
+## Image variants
+
+`src/svelte/nodes/image/pictureSources.ts` turns an uploaded image's file upload id into variant URLs
+on `/asset/image/{id}/{title}?w=&f=` (see [Files and assets](/architecture/files#image-variants)).
+The backend clamps any width to a rendered rung, so these helpers emit the deterministic ladder and
+never need to know what was rendered.
+
+| Export | Use |
+| --- | --- |
+| `isFileUploadSrc(src)` | Type guard for a stored `src` that is a file upload id: alphanumeric, not a `blob:` or other URL. Only these get variants. |
+| `attachmentVariantUrl({ fileUploadId, title, width, format })` | One rung URL. |
+| `buildAttachmentPictureSources({ fileUploadId, title, width, animated, sizes })` | `avif` and `webp` `<source>` srcsets over `attachmentWidths(width)`, a `webp` fallback `src` at the largest width, and the caller's `sizes`. `animated: true` omits the `avif` source. |
+| `attachmentImageSizes({ column, slotWidth })` | The `sizes` string for one image: `calc(100vw - inset)` for each viewport band where the column is narrower than the image, then the image's own width. |
+| `attachmentThumbUrl`, `attachmentViewerUrl` | The 320 px (`ATTACHMENT_THUMB_WIDTH`) and 2560 px `webp` rungs for thumbnails and full-screen views. |
+
+`StaticImage`, `InteractiveImage`, and `ImageViewBlock` render a `<picture class="contents">` for
+file upload sources, passing the node's stored `width` to trim the ladder; a measured `naturalWidth`
+is never fed back into it. If a rung fails to load the renderer drops the picture and retries the
+original asset URL, and only an original failure shows the error state. Static and interactive
+renderers load `lazy` with `decoding="async"`. In the editor, `ImageViewBlock` renders the bare
+original until the node has stored dimensions, so `handleImageLoad` records the original's natural
+size; once the original has painted it stays for that mount instead of swapping to a rung. It never writes a rung's natural size into the node attributes.
+
+### Responsive `sizes`
+
+A rich-text image renders at `min(preferredWidth, column)`. `preferredWidth` comes from
+`getPreferredImageDimensions`: 600 px for landscape images, `400 × aspect ratio` for anything
+taller than 3:2, so a square image is 400 px wide and a 3:4 portrait 300 px. The column is described
+by an `ImageColumn`, a list of `{ maxViewport, inset }` bands in which the text column is
+`100vw - inset` and narrower than the 600 px cap. `attachmentImageSizes` walks the bands and stops
+at the viewport where the column reaches the image, so a 300 px portrait in the default column gets
+`(max-width: 331px) calc(100vw - 32px), 300px`. Renderers use the stored node dimensions for this and
+fall back to 600 px when they are missing, so a later natural-size measurement never changes `sizes`
+and triggers a second download. Hosts pass their column through `MaybeStaticContent`'s `imageColumn`
+prop, which sets a context the image renderers read; without one they use `PHONE_IMAGE_COLUMN`
+(`{ maxViewport: 767, inset: 32 }`, 16 px gutters on phones). The editor's `ImageViewBlock` also uses
+that default column.
+
+The dashboard's columns live in `apps/dashboard/src/lib/attachments/imageSources.ts`. They are
+measured from the layout classes: below 1024 px the sidebar is a sheet, so the main area is
+`100vw`; from 1024 px the 18rem sidebar and `lg:p-8` gutters leave every column at 600 px or wider.
+
+- **Circle feed cards** (`FEED_CARD_IMAGE_COLUMN`): `TeamWrapper` `p-4`/`sm:p-6`, the card's 1 px
+  border, and its `px-4`/`sm:px-6` padding give insets of 66 px below 640 px and 98 px up to
+  1023 px. At 1280 px the `xl` members sidebar squeezes the column to 574 px, rising to 600 px by
+  1306 px; that 26 px band never changes the chosen rung, so it is not encoded.
+- **Conversation post body** (`POST_IMAGE_COLUMN`): `PostView`'s `p-4`/`sm:p-6` wrapper gives
+  insets of 32 px and 48 px.
+- **Replies** (`REPLY_IMAGE_COLUMN`): the row's `px-2`/`sm:px-6`, the thread card's border, and the
+  reply's `px-3`/`sm:px-4` give 42 px and 82 px. Thread replies (`SUBREPLY_IMAGE_COLUMN`) add the
+  `pl-8` indent for 74 px and 114 px.
+- **DMs**: a message that starts a group sits beside the 40 px avatar with `px-4`, `gap-2`, and
+  `pr-2` (`DM_IMAGE_COLUMN`, 88 px below 1024 px); a continuation row uses `pl-12`
+  (`DM_CONTINUATION_IMAGE_COLUMN`, 80 px).
+- **Agent chat**: MDX `<Image>` renders `StaticImage` in the message list's `px-4` scroller, which is
+  `max-w-3xl` with `md:px-6`, so the default phone column is exact and the column is at least 688 px
+  from 768 px up. An open conversation panel narrows the pane on desktop; that is not encoded.
+
 ## Image galleries
 
-Read-only documents and editable Tiptap controllers each own an isolated gallery registration context. The registration store and viewer are provided by `@reintersect/ui/image-gallery`; Tiptap adapts node attributes into resolved images and supplies upload-provider download actions. A post body, reply, subreply, or composer never includes images from a neighboring document. Image nodes register at their stable node boundary, outside the static/interactive gate, and unregister when their block is removed. Each mounted occurrence has a distinct key even if multiple nodes share an upload ID. Slides follow document order. Call `gallery.attach(() => node.attrs)` and use the returned Svelte attachment on the existing image block. Registration owns URL and upload-ID resolution and tracks the mounted thumbnail’s natural dimensions; callers do not merge measured dimensions into the node attributes for the gallery.
+Read-only documents and editable Tiptap controllers each own an isolated gallery registration context. The registration store and viewer are provided by `@reintersect/ui/image-gallery`; Tiptap adapts node attributes into resolved images and supplies upload-provider download actions. A post body, reply, subreply, or composer never includes images from a neighboring document. Image nodes register at their stable node boundary, outside the static/interactive gate, and unregister when their block is removed. Each mounted occurrence has a distinct key even if multiple nodes share an upload ID. Slides follow document order. Call `gallery.attach(() => node.attrs)` and use the returned Svelte attachment on the existing image block. Registration owns URL and upload-ID resolution and tracks the mounted thumbnail’s natural dimensions; callers do not merge measured dimensions into the node attributes for the gallery. Uploaded images resolve to the 2560 px rung for the slide and the 320 px rung as `thumbnailSrc` for the strip; PhotoSwipe gets no `srcset`, because it re-evaluates candidates on zoom and would download the image twice.
 
 Read-only images open the viewer directly. Editable images select on the first click and open the viewer when clicked while already selected. Dragging retains normal editor behavior. A separate View image action remains available for keyboard access. The controller creates its gallery before the node-view context map is copied; `Tiptap.svelte` renders the corresponding host. Never mutate the caller's `getAllContexts()` map, since a composer can create multiple editor controllers in the same component.
 

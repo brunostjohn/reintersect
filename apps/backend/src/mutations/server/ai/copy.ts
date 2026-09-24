@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { createUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -13,6 +14,7 @@ import {
   settledCopiedAssistantMessage,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, Ref } from "effect";
+import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
 import { scheduleConversationAssetsSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -154,9 +156,18 @@ export const aiCopyServerMutators = {
                       objectUrl: destinationKey,
                       status: "Uploaded",
                       agentAttachmentSource: fileUpload.agentAttachmentSource,
+                      width: fileUpload.width,
+                      height: fileUpload.height,
+                      blurhash: fileUpload.blurhash,
+                      imageAnimated: fileUpload.imageAnimated,
+                      ...pendingTransformStatus(fileUpload.mimeType),
+                      transformRevision: 0,
                       createdAt: now,
                       updatedAt: now,
                     });
+                    yield* defer(scheduleImageTransform({ _tag: "file", fileUploadId })).pipe(
+                      Effect.when(() => isRasterImageMimeType(fileUpload.mimeType)),
+                    );
                     yield* tx.mutate.memberAgentConversationAttachment.insert({
                       id: createId(),
                       fileUploadId,
@@ -221,9 +232,18 @@ export const aiCopyServerMutators = {
                       objectUrl: destinationKey,
                       status: "Uploaded",
                       agentAttachmentSource: fileUpload.agentAttachmentSource,
+                      width: fileUpload.width,
+                      height: fileUpload.height,
+                      blurhash: fileUpload.blurhash,
+                      imageAnimated: fileUpload.imageAnimated,
+                      ...pendingTransformStatus(fileUpload.mimeType),
+                      transformRevision: 0,
                       createdAt: now,
                       updatedAt: now,
                     });
+                    yield* defer(scheduleImageTransform({ _tag: "file", fileUploadId })).pipe(
+                      Effect.when(() => isRasterImageMimeType(fileUpload.mimeType)),
+                    );
                     yield* tx.mutate.memberAgentConversationAttachment.insert({
                       id: createId(),
                       fileUploadId,

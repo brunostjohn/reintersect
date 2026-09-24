@@ -24,6 +24,7 @@
     subtitle?: string | null;
     timeZone?: string | null;
     imageUrl?: string;
+    imageSrcset?: string;
     isSelf: boolean;
     sharedCircles?: readonly SharedCircle[];
     href?: string;
@@ -39,6 +40,7 @@
     subtitle,
     timeZone,
     imageUrl,
+    imageSrcset,
     isSelf,
     sharedCircles = [],
     href,
@@ -67,7 +69,14 @@
 </script>
 
 {#snippet identity()}
-  <FacehashAvatar {id} {name} {imageUrl} class="size-9 shrink-0" />
+  <FacehashAvatar
+    {id}
+    {name}
+    {imageUrl}
+    srcset={imageSrcset}
+    sizes="36px"
+    class="size-9 shrink-0"
+  />
   <div class="min-w-0">
     <div class="flex min-w-0 items-center gap-1.5">
       <p class="min-w-0 truncate text-sm font-medium text-foreground">{name}</p>

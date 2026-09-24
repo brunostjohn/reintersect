@@ -15,8 +15,13 @@
     MIN_IMAGE_HEIGHT,
     MIN_IMAGE_WIDTH,
   } from "./extension";
+  import { useImageColumn } from "./imageColumn.ts";
   import { attachImageGesture } from "./imageGesture.ts";
-  import { isUrl } from "./utils";
+  import {
+    attachmentImageSizes,
+    buildAttachmentPictureSources,
+    isFileUploadSrc,
+  } from "./pictureSources.ts";
 
   const { node, selected, updateAttributes, deleteNode, editor }: NodeViewProps = $props();
 
@@ -30,16 +35,44 @@
     blurhash,
   } = $derived(node.attrs);
 
-  const imageSrc = $derived.by(() => {
-    if (!initialSrc) return undefined;
-    if (initialSrc.startsWith("blob:")) return initialSrc;
-    if (isUrl(initialSrc)) return initialSrc;
-    return getAssetUrl("image", `${initialSrc}/${title}`);
-  });
+  const fileUploadId = $derived(isFileUploadSrc(initialSrc) ? initialSrc : undefined);
+  const originalSrc = $derived(
+    fileUploadId === undefined
+      ? initialSrc || undefined
+      : getAssetUrl("image", `${fileUploadId}/${title}`),
+  );
+  const hasStoredDimensions = $derived(Boolean(initialWidth && initialHeight));
+  const imageColumn = useImageColumn();
+
+  let failedVariantsFor = $state<string>();
+  const variantsFailed = $derived(fileUploadId !== undefined && failedVariantsFor === fileUploadId);
+  let paintedOriginalFor = $state<string>();
+  const originalPainted = $derived(
+    fileUploadId !== undefined && paintedOriginalFor === fileUploadId,
+  );
+  const picture = $derived(
+    fileUploadId !== undefined && hasStoredDimensions && !variantsFailed && !originalPainted
+      ? buildAttachmentPictureSources({
+          fileUploadId,
+          title,
+          width: Math.round(initialWidth ?? 0) || undefined,
+          sizes: attachmentImageSizes({
+            column: imageColumn.current,
+            slotWidth: getPreferredImageDimensions({ width: initialWidth, height: initialHeight })
+              .preferredWidth,
+          }),
+        })
+      : undefined,
+  );
+  const imageSrc = $derived(picture?.src ?? originalSrc);
 
   let imageStatus = $state<"loading" | "loaded" | "error">("loading");
 
   const onImageError = () => {
+    if (picture) {
+      failedVariantsFor = fileUploadId;
+      return;
+    }
     imageStatus = "error";
   };
 
@@ -73,11 +106,15 @@
     const loadedNaturalWidth = img.naturalWidth || img.width;
     const loadedNaturalHeight = img.naturalHeight || img.height;
 
-    naturalHeight = loadedNaturalHeight;
-    naturalWidth = loadedNaturalWidth;
     imageStatus = "loaded";
 
-    if (!(initialWidth && initialHeight)) {
+    if (picture) return;
+
+    paintedOriginalFor = fileUploadId;
+    naturalHeight = loadedNaturalHeight;
+    naturalWidth = loadedNaturalWidth;
+
+    if (!hasStoredDimensions) {
       updateAttributes({
         width: loadedNaturalWidth,
         height: loadedNaturalHeight,
@@ -133,23 +170,30 @@
             </div>
           {/if}
 
-          <img
-            {@attach attachGalleryGesture}
-            tabindex="-1"
-            class={cn("size-full rounded object-contain transition-shadow", {
-              "opacity-0": imageStatus !== "loaded",
-              "cursor-zoom-in": selected && imageStatus === "loaded",
-            })}
-            style={`min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px;`}
-            width={imageWidth}
-            height={imageHeight}
-            src={imageSrc}
-            onerror={onImageError}
-            onload={handleImageLoad}
-            alt={node.attrs.alt || ""}
-            title={node.attrs.title || ""}
-            id={node.attrs.id}
-          >
+          <picture class="contents">
+            {#each picture?.sources ?? [] as source (source.type)}
+              <source type={source.type} srcset={source.srcset} sizes={picture?.sizes}>
+            {/each}
+            <img
+              {@attach attachGalleryGesture}
+              tabindex="-1"
+              class={cn("size-full rounded object-contain transition-shadow", {
+                "opacity-0": imageStatus !== "loaded",
+                "cursor-zoom-in": selected && imageStatus === "loaded",
+              })}
+              style={`min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px;`}
+              width={imageWidth}
+              height={imageHeight}
+              src={imageSrc}
+              srcset={picture?.srcset}
+              sizes={picture?.sizes}
+              onerror={onImageError}
+              onload={handleImageLoad}
+              alt={node.attrs.alt || ""}
+              title={node.attrs.title || ""}
+              id={node.attrs.id}
+            >
+          </picture>
 
           {#if imageStatus === "error"}
             <ActionWrapper>

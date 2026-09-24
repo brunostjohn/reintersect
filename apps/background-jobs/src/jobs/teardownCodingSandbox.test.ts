@@ -11,7 +11,7 @@ vi.mock("#services/codingSandboxTeardown", () => ({
 }));
 
 describe("TeardownCodingSandbox", () => {
-  it.effect("marks attachments deleted before removing their derivatives", () => {
+  it.effect("marks attachments deleted before removing their derivatives and variants", () => {
     const calls: Array<string> = [];
     const record = <A>(call: string, value: A) =>
       Effect.sync(() => {
@@ -26,7 +26,15 @@ describe("TeardownCodingSandbox", () => {
         memberAgentConversationAttachment: {
           findMany: () =>
             Effect.succeed([
-              { fileUpload: { id: "file-1", objectUrl: "org-1/a/file-1", status: "Uploaded" } },
+              {
+                fileUpload: {
+                  id: "file-1",
+                  member: { organizationId: "org-1" },
+                  mimeType: "image/png",
+                  objectUrl: "org-1/a/file-1",
+                  status: "Uploaded",
+                },
+              },
             ]),
         },
         fileUpload: { updateMany: () => record("fileUpload.updateMany", { count: 1 }) },
@@ -38,6 +46,8 @@ describe("TeardownCodingSandbox", () => {
       Layer.succeed(S3Service, {
         deleteAgentAttachment: () => record("s3.deleteAgentAttachment", undefined),
         deleteFile: () => record("s3.deleteFile", undefined),
+        deleteFiles: () => record("s3.deleteFiles", undefined),
+        listKeys: () => record("s3.listKeys", ["org-1/variants/file-1/w320.webp"]),
       } as never),
       Layer.succeed(MeilisearchService, {
         assets: { deleteDocuments: () => Effect.succeed({ taskUid: 1 }) },
@@ -54,6 +64,8 @@ describe("TeardownCodingSandbox", () => {
         "derivative.findUnique",
         "s3.deleteFile",
         "derivative.deleteMany",
+        "s3.listKeys",
+        "s3.deleteFiles",
       ]);
     }).pipe(Effect.provide(layer));
   });

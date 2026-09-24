@@ -3,6 +3,7 @@ import {
   APOLLO_IMAGE_ORIGIN,
   isApolloImageRequest,
   isBackendAssetImageRequest,
+  isCacheablePresign,
   isCacheableRuntimeImageResponse,
   isToolkitLogoRequest,
   resolveServiceWorkerApiOrigin,
@@ -46,12 +47,21 @@ describe("runtime image cache routing", () => {
       }),
     ).toBe(false);
   });
+
+  it("matches an Apollo variant key", () => {
+    expect(
+      isApolloImageRequest({
+        request: imageRequest,
+        url: new URL(`${APOLLO_IMAGE_ORIGIN}/userProfiles/u1/x.png__v/w128.webp`),
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("backend asset routing", () => {
   const apiOrigin = "http://localhost:3007";
 
-  it("matches only image requests for /asset/ paths on the API origin", () => {
+  it("matches only image requests for /asset/image/ and /asset/banner/ paths on the API origin", () => {
     expect(
       isBackendAssetImageRequest({
         request: imageRequest,
@@ -89,10 +99,58 @@ describe("backend asset routing", () => {
     ).toBe(false);
   });
 
+  it.each([
+    "/asset/thumb/upload-1/token",
+    "/asset/file/upload-1/name.pdf",
+    "/asset/imagery/upload-1",
+  ])("leaves %s to the browser", (path) => {
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}${path}`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+  });
+
+  it("matches variant requests on the image and banner routes", () => {
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/asset/image/upload-1?w=320&f=webp`),
+        apiOrigin,
+      }),
+    ).toBe(true);
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/asset/banner/team-1/banner/key?w=1024&f=avif`),
+        apiOrigin,
+      }),
+    ).toBe(true);
+  });
+
   it("asks the backend for the presigned URL as JSON", () => {
     expect(toAssetPresignUrl(`${apiOrigin}/asset/banner/team-1/banner/key`)).toBe(
       `${apiOrigin}/asset/banner/team-1/banner/key?redirect=false`,
     );
+  });
+
+  it("keeps the variant width and format on the presign request", () => {
+    const presign = new URL(toAssetPresignUrl(`${apiOrigin}/asset/image/upload-1?w=320&f=webp`));
+
+    expect(presign.pathname).toBe("/asset/image/upload-1");
+    expect(presign.searchParams.get("w")).toBe("320");
+    expect(presign.searchParams.get("f")).toBe("webp");
+    expect(presign.searchParams.get("redirect")).toBe("false");
+  });
+
+  it.each([
+    [{ pending: true }, false],
+    [{ pending: false }, true],
+    [{}, true],
+  ] as const)("treats presign %o as cacheable: %s", (presign, expected) => {
+    expect(isCacheablePresign(presign)).toBe(expected);
   });
 });
 

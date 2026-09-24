@@ -1,11 +1,11 @@
 import type { MessageAttachment } from "$lib/components/agents/model";
+import { attachmentThumbUrl } from "@reintersect/tiptap-svelte";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "$lib/components/agents/mdx/AgentMdxHarness.test.svelte";
 
 vi.mock("$lib/effect", () => ({
   AgentAttachmentClient: {},
-  agentAttachmentContentUrl: (id: string) => `https://api.test/agent-attachments/${id}/content`,
   eq: { mutationOptions: (options: unknown) => options },
 }));
 
@@ -75,7 +75,9 @@ describe("MdxFileDownload", () => {
 
     const image = await screen.findByAltText("chart.png");
 
-    expect(image.getAttribute("src")).toBe("https://api.test/agent-attachments/file_1/content");
+    expect(image.getAttribute("src")).toBe(
+      attachmentThumbUrl({ fileUploadId: "file_1", title: "chart.png" }),
+    );
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 

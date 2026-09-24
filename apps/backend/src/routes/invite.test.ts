@@ -1,12 +1,13 @@
-import { Headers, KeyValueStore } from "@effect/platform";
+import { Headers, HttpApi, HttpLayerRouter, HttpServer, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService, S3Service } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Schema, TestClock } from "effect";
 import { vi } from "vitest";
-import { InviteRPCLive } from "#routes/invite";
+import { InviteApi } from "#api";
+import { InviteApiLive, InviteRPCLive } from "#routes/invite";
 import { InviteRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
 
@@ -136,5 +137,59 @@ describe("invitation acceptance analytics", () => {
       expect((yield* accept).invitation.id).toBe("persisted-invitation");
       expect(yield* posthog.getCaptureAttempts).toHaveLength(2);
     }).pipe(Effect.provide(InviteRPCLive.pipe(Layer.provideMerge(fixture())))),
+  );
+});
+
+const TRANSFORMED_AT = new Date("2026-09-02T00:00:00Z");
+
+const InviteTestApi = HttpApi.make("Api").add(InviteApi);
+
+const inviteInfoFixture = Layer.mergeAll(
+  HttpServer.layerContext,
+  Layer.succeed(S3Service, {
+    getFile: ({ key }: { readonly key: string }) => Effect.succeed(`https://cdn.test/${key}`),
+  } as unknown as Context.Tag.Service<typeof S3Service>),
+  Layer.succeed(PrismaService, {
+    invitation: {
+      findUnique: () =>
+        Effect.succeed({
+          status: "pending",
+          expiresAt: new Date("2026-10-01T00:00:00Z"),
+          organization: {
+            id: "org-1",
+            name: "Acme",
+            logo: "orgProfiles/org-1/logo.png",
+            imageTransformedAt: TRANSFORMED_AT,
+          },
+          user: { name: "Inviter", email: "inviter@example.com", image: null },
+        }),
+    },
+  } as unknown as Context.Tag.Service<typeof PrismaService>),
+);
+
+describe("invitation info", () => {
+  it.scoped("carries the organization transform stamp next to its logo", () =>
+    Effect.gen(function* () {
+      const { handler, dispose } = HttpLayerRouter.toWebHandler(
+        HttpLayerRouter.addHttpApi(InviteTestApi).pipe(
+          Layer.provide(InviteApiLive),
+          Layer.provide(inviteInfoFixture),
+        ),
+        { disableLogger: true },
+      );
+
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+      const response = yield* Effect.promise(() =>
+        handler(new Request("http://localhost/invite/invitation-1")),
+      );
+      const body = yield* Effect.promise(() => response.json());
+
+      expect(response.status).toBe(200);
+      expect(body).toMatchObject({
+        orgLogo: "https://cdn.test/orgProfiles/org-1/logo.png",
+        orgImageTransformedAt: TRANSFORMED_AT.getTime(),
+      });
+    }),
   );
 });

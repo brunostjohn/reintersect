@@ -6,6 +6,7 @@
   import Sticker from "@lucide/svelte/icons/sticker";
   import { queries } from "@reintersect/zero";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
+  import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import MobileCircleDescription from "$lib/components/teams/MobileCircleDescription.svelte";
   import TeamNotificationSettings from "$lib/components/teams/TeamNotificationSettings.svelte";
@@ -14,7 +15,6 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
   import { registerActiveCircle } from "$lib/stores/activeCircle.svelte";
-  import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -34,12 +34,6 @@
     member: teamMemberQuery.current,
     teamSlug: slug,
   }));
-
-  const bannerUrl = $derived(
-    thisCircleQuery.current?.image
-      ? getRedirectUrl("banner", thisCircleQuery.current?.image)
-      : `https://avatar.vercel.sh/${slug}`,
-  );
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   let descriptionExpanded = $state(false);
@@ -83,13 +77,7 @@
     <div
       class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-t-lg [mask-image:linear-gradient(to_bottom,black_45%,transparent_95%)] sm:aspect-[44_/_9]"
     >
-      <img
-        src={bannerUrl}
-        alt="{slug}'s banner"
-        class="h-full w-full select-none object-cover"
-        draggable="false"
-        loading="eager"
-      >
+      <CircleBanner image={thisCircleQuery.current.image} {slug} />
     </div>
 
     <div class="relative z-10 -mt-[1.6667%] pt-0.5 sm:-mt-[1.0227%]">

@@ -46,6 +46,7 @@ const injectSteer = Effect.fn("ai.injectSteer")(function* ({
     codingEnabled,
   });
   const { selected, parts } = yield* nativeAttachmentParts({
+    orgId: user.orgId,
     candidates: attachments,
     modelDetails,
   }).pipe(

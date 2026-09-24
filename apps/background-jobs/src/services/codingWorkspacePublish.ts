@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -7,6 +8,7 @@ import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/to
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { environmentFailure } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
+import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const PUBLISHED_MIME_TYPES: Record<string, string> = {
@@ -78,6 +80,7 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
   const currentUser = yield* CurrentUser;
   const context = yield* CodingConversationContext;
   const searchSync = yield* Effect.serviceOption(SearchSyncScheduler);
+  const imageTransforms = yield* Effect.serviceOption(ImageTransformScheduler);
 
   if (context.assistantMessageId === undefined) {
     return yield* new CodingEnvironmentUnavailableError({
@@ -177,6 +180,7 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
                 objectUrl: file.key,
                 status: "Uploaded",
                 agentAttachmentSource: "Agent",
+                transformStatus: isRasterImageMimeType(file.mimeType) ? "Pending" : null,
               },
             });
             yield* db.memberAgentConversationAttachment.create({
@@ -206,6 +210,23 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
       }).pipe(
         Effect.catchAll((cause) =>
           Effect.logWarning("Could not schedule the published file search sync", {
+            cause,
+            assistantMessageId,
+          }),
+        ),
+      ),
+  });
+
+  yield* Option.match(imageTransforms, {
+    onNone: () => Effect.void,
+    onSome: (scheduler) =>
+      Effect.forEach(
+        uploaded.filter(({ mimeType }) => isRasterImageMimeType(mimeType)),
+        ({ id }) => scheduler.scheduleTransform({ _tag: "file", fileUploadId: id }),
+        { discard: true },
+      ).pipe(
+        Effect.catchAll((cause) =>
+          Effect.logWarning("Could not schedule the published image transforms", {
             cause,
             assistantMessageId,
           }),

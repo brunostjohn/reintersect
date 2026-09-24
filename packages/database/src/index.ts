@@ -10,6 +10,7 @@ export {
   AgentTaskContinuationState,
   AgentTaskKind,
   AgentTaskState,
+  FileTransformStatus,
   ModelProvider,
   PostNotificationPreference,
   TeamNotificationMode,

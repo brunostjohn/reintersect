@@ -11,6 +11,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   // import { Google, Microsoft } from "$lib/components/icons";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
@@ -149,6 +150,11 @@
           <div class="flex items-center gap-2 pb-4 pt-2">
             <OrgAvatarWrapper
               src={wrapApollo(getInviteQuery.data.orgLogo)}
+              srcset={buildAvatarSrcset({
+                image: getInviteQuery.data.orgLogo,
+                imageTransformedAt: getInviteQuery.data.orgImageTransformedAt,
+              })}
+              sizes="32px"
               name={getInviteQuery.data.orgName}
               orgId={getInviteQuery.data.orgId}
               class="size-8"

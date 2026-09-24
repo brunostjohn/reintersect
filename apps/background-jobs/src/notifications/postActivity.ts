@@ -86,6 +86,7 @@ export const PostActivityNotification = createNotificationEpisode({
         firstName: replyAuthorFirstName,
         id: reply.author.id,
         image: reply.author.user.image,
+        imageTransformedAt: reply.author.user.imageTransformedAt,
       },
     ]);
 

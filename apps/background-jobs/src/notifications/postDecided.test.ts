@@ -44,6 +44,7 @@ describe("PostDecidedNotification", () => {
               user: {
                 firstName: "Austin",
                 image: "avatars/austin.png",
+                imageTransformedAt: null,
               },
             },
             post: {
@@ -99,6 +100,7 @@ describe("PostDecidedNotification", () => {
               user: {
                 firstName: "Austin",
                 image: "avatars/austin.png",
+                imageTransformedAt: new Date("2026-09-24T12:00:00.000Z"),
               },
             },
             post: {
@@ -128,6 +130,7 @@ describe("PostDecidedNotification", () => {
           expect.objectContaining({
             subject: "Austin updated the decision in 🤵🏽‍♀️Customer Support.",
             body: "Prioritize customer impact over request volume",
+            avatar: "https://apollo.cdn.reintersect.com/avatars/austin.png__v/w128.webp",
           }),
         ],
       });

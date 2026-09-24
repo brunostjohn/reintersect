@@ -10,6 +10,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { eq, McpRPCClient } from "$lib/effect";
@@ -144,6 +145,11 @@
           >
             <OrgAvatarWrapper
               src={wrapApollo(org.logo)}
+              srcset={buildAvatarSrcset({
+                image: org.logo,
+                imageTransformedAt: org.imageTransformedAt,
+              })}
+              sizes="32px"
               name={org.name}
               orgId={org.id}
               class="size-8"

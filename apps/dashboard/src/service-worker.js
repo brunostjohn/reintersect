@@ -26,6 +26,7 @@ import {
   BACKEND_ASSET_CACHE_NAME,
   isApolloImageRequest,
   isBackendAssetImageRequest,
+  isCacheablePresign,
   isToolkitLogoRequest,
   resolveServiceWorkerApiOrigin,
   runtimeImageResponsePlugin,
@@ -231,7 +232,7 @@ if (!import.meta.env.DEV) {
         runtimeImageResponsePlugin,
         cacheableImageResponsePlugin,
         new ExpirationPlugin({
-          maxEntries: 200,
+          maxEntries: 400,
           maxAgeSeconds: 30 * 24 * 60 * 60,
           purgeOnQuotaError: true,
         }),
@@ -253,9 +254,11 @@ if (!import.meta.env.DEV) {
       const presign = await fetch(toAssetPresignUrl(request.url), { credentials: "include" });
       if (!presign.ok) return fetch(request);
 
-      const { url } = await presign.json();
+      const { url, pending } = await presign.json();
       const upstream = await fetch(url, { mode: "cors" });
-      if (upstream.ok) await handler.cachePut(request, upstream.clone());
+      if (upstream.ok && isCacheablePresign({ pending })) {
+        await handler.cachePut(request, upstream.clone());
+      }
       return upstream;
     }
   }
@@ -267,7 +270,7 @@ if (!import.meta.env.DEV) {
       plugins: [
         cacheableImageResponsePlugin,
         new ExpirationPlugin({
-          maxEntries: 100,
+          maxEntries: 300,
           maxAgeSeconds: 3 * 24 * 60 * 60,
           purgeOnQuotaError: true,
         }),

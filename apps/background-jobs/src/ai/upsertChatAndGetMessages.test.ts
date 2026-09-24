@@ -106,6 +106,7 @@ const makeS3Layer = (contents?: Record<string, string>) => {
   return {
     reads,
     layer: Layer.succeed(S3Service, {
+      agentAttachmentsBucket: "agent-attachments",
       readAgentAttachment: (key: string) =>
         Effect.sync(() => {
           reads.push(key);
@@ -809,6 +810,10 @@ describe("upsertChatAndGetMessages native attachments", () => {
     position: 0,
     fileUpload: {
       id: `file-${id}`,
+      bucket: "agent-attachments",
+      width: null,
+      transformStatus: null,
+      transformRevision: 0,
       fileName: `${id}.png`,
       fileSize,
       mimeType: "image/png",
@@ -821,6 +826,10 @@ describe("upsertChatAndGetMessages native attachments", () => {
     position: 0,
     fileUpload: {
       id: `file-${id}`,
+      bucket: "agent-attachments",
+      width: null,
+      transformStatus: null,
+      transformRevision: 0,
       fileName: `${id}.txt`,
       fileSize,
       mimeType,

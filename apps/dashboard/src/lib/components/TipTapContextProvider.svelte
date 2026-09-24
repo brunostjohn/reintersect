@@ -18,6 +18,7 @@
   import { Effect, Fiber, Match, Runtime } from "effect";
   import { setContext } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -84,7 +85,15 @@
     mutationKey: ["downloadFile"],
     mutationFn: Effect.fnUntraced(function* (key: string) {
       const client = yield* APIClient;
-      return yield* client.Files.download({ path: { id: key } });
+      return yield* client.Files.download({ path: { id: key }, urlParams: {} });
+    }),
+  });
+
+  const downloadImageMutationOptions = eq.mutationOptions({
+    mutationKey: ["downloadImage"],
+    mutationFn: Effect.fnUntraced(function* (key: string) {
+      const client = yield* APIClient;
+      return yield* client.Files.download({ path: { id: key }, urlParams: { variant: "jpeg" } });
     }),
   });
 
@@ -106,6 +115,7 @@
   setContext<UploadProviderContext>(UPLOAD_PROVIDER_CONTEXT_KEY, {
     uploadMutationOptions,
     downloadMutationOptions,
+    downloadImageMutationOptions,
     copyLinkMutationOptions,
   });
 
@@ -259,6 +269,7 @@
     search: createMentionSearch(mentionSearchOptions),
     instant: createMentionInstant(mentionSearchOptions),
     imageResolver: wrapApollo,
+    imageSrcsetResolver: buildAvatarSrcset,
     onSelect: (item, query) => {
       z.tryMutate(
         mutators.searches.create({

@@ -18,7 +18,12 @@
 
 <div class="flex min-w-0 flex-1 items-center gap-2">
   {#if personQuery.current}
-    <AvatarWrapper {memberId} user={personQuery.current.user ?? null} class="size-7 shrink-0" />
+    <AvatarWrapper
+      sizes="28px"
+      {memberId}
+      user={personQuery.current.user ?? null}
+      class="size-7 shrink-0"
+    />
     <p class="min-w-0 truncate text-sm font-medium">
       {userDisplayName(personQuery.current.user)}
     </p>

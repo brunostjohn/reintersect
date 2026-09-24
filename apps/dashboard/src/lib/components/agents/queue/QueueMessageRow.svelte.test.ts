@@ -1,4 +1,5 @@
 import type { QueuedMessageItem } from "$lib/components/agents/hooks";
+import { attachmentThumbUrl } from "@reintersect/tiptap-svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import QueueMessageRow from "./QueueMessageRow.svelte";
@@ -50,11 +51,6 @@ vi.mock("$lib/components/zero", () => ({
       return query() === undefined ? undefined : synchronized.rows;
     },
   }),
-}));
-
-vi.mock("$lib/effect", () => ({
-  agentAttachmentContentUrl: (fileUploadId: string) =>
-    `https://api.test/agent-attachments/${fileUploadId}/content`,
 }));
 
 class ObserverStub {
@@ -242,14 +238,14 @@ describe("QueueMessageRow", () => {
     expect(screen.getByRole("img", { name: "shot.png" }).getAttribute("src")).toBe("blob:shot");
   });
 
-  it("thumbnails a synchronized image from the attachment content endpoint", () => {
+  it("thumbnails a synchronized image from its thumbnail rung", () => {
     renderRow({
       attachmentIds: ["file-3"],
       attachmentRows: [{ id: "file-3", fileName: "diagram.png", mimeType: "image/png" }],
     });
 
     expect(screen.getByRole("img", { name: "diagram.png" }).getAttribute("src")).toBe(
-      "https://api.test/agent-attachments/file-3/content",
+      attachmentThumbUrl({ fileUploadId: "file-3", title: "diagram.png" }),
     );
   });
 

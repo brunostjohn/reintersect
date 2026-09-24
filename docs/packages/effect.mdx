@@ -12,6 +12,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/clientServices`
 - `@reintersect/effect/clientUtils`
 - `@reintersect/effect/errors`
+- `@reintersect/effect/imageVariants`
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/types`
@@ -32,6 +33,36 @@ authorized control response are server-only and must never enter browser or anal
 Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
 utilities and should stay out of browser module graphs.
+
+## Image variants
+
+`@reintersect/effect/imageVariants` is the shared vocabulary for background image transcoding. The
+backend asset routes, the worker's `transform-image` job, the tiptap renderers, and the dashboard all
+derive ladders, keys, and rung choices from it, so it stays pure and browser-safe: no services, no
+`@reintersect/database` import. See [Files and assets](/architecture/files#image-variants) for the
+pipeline end to end.
+
+| Export | Use |
+| --- | --- |
+| `LADDER_REVISION` | The ladder version rows are settled against; bump it to re-render every image through the nightly reconcile. |
+| `IMAGE_VARIANT_FORMATS`, `ImageVariantFormat` | `avif`, `webp`, `jpeg`. |
+| `ATTACHMENT_IMAGE_WIDTHS`, `ATTACHMENT_MAX_WIDTH` | Attachment rungs 320, 768, 1536, 2560 and the 2560 cap. |
+| `MODEL_INPUT_MAX_WIDTH` | 1536, the width cap of the model-input `jpeg` rung. |
+| `AVATAR_IMAGE_WIDTHS`, `AVATAR_JPEG_WIDTH` | Avatar and logo rungs 64, 128, 256 and the single 128 `jpeg`. |
+| `BANNER_IMAGE_WIDTHS` | Banner rungs 512, 1024, 2048. |
+| `VARIANT_CACHE_CONTROL` | `public, max-age=31536000, immutable`, set on every uploaded rung. |
+| `RASTER_IMAGE_MIME_TYPES`, `isRasterImageMimeType` | The types that enter the pipeline; the check ignores case. |
+| `attachmentWidths(sourceWidth?)` | The attachment widths for a source: the full ladder when the width is unknown, else the rungs below it plus `min(width, 2560)`. |
+| `modelInputWidth(sourceWidth)` | `min(1536, sourceWidth)`, the width of the `jpeg` model rung. |
+| `downloadWidth(sourceWidth)` | `min(sourceWidth, 2560)`, the width of the `jpeg` download rung used by Save image. |
+| `planVariants({ context, source })` | The rungs a source gets: `attachment` needs the probed `source` and plans a `jpeg` model rung at `min(1536, width)` plus, when the source is wider than 1536, a `jpeg` download rung at `min(width, 2560)`; `avatar` and `banner` ignore the source because they upscale. |
+| `selectVariant({ plan, width, format })` | Clamps a request to a planned rung: the widest of that format no wider than `width`, else the narrowest; an animated plan answers with animated `webp` whatever the format. |
+| `attachmentVariantPrefix`, `attachmentVariantKey` | `{orgId}/variants/{fileUploadId}/` and `…w{width}.{format}` in `aphrodite`. |
+| `entityVariantKey`, `allEntityVariantKeys` | `${originalKey}__v/w{width}.{format}` beside an avatar, logo, or banner, and the whole ladder for deletion. |
+| `cdnPrefixesForStage`, `stripKnownCdnPrefixes` | Recover the object key from a stored apollo CDN URL, returning `None` for an external URL. |
+
+Because the plan is a pure function of the probed width and animation flag, nothing persists a list
+of rendered rungs: the asset route rebuilds the plan from the `FileUpload` row and clamps against it.
 
 ## Coding publication analytics
 
@@ -624,8 +655,8 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Drizzle, Expo,
-Granola, logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe,
-Vercel Sandbox, WaitTokens, and Web Push.
+Granola, image transform, logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV,
+Resend, S3, Stripe, Vercel Sandbox, WaitTokens, and Web Push.
 
 ### File access and object reads
 
@@ -640,6 +671,27 @@ location to exist.
 `S3Service.readFile({ bucket, key })` reads a whole object from the `apollo` or `aphrodite` bucket as
 a `Uint8Array` and fails with `S3Error`. The worker uses it to derive assets and to serve `ViewAsset`
 and `DownloadAsset`; the backend thumbnail route uses it to stream a thumbnail.
+
+Three more operations serve the image pipeline and stay general-purpose. `uploadFile` accepts
+`cacheControl`, which variant rungs set to `VARIANT_CACHE_CONTROL`. `deleteFiles({ bucket, keys })`
+removes many keys through `DeleteObjects`, chunked at S3's 1000-key limit, and fails with
+`S3DeleteCause` when a batch reports per-key `Errors`. `listKeys({ bucket, prefix })` pages through
+`ListObjectsV2` with continuation tokens and fails with `S3ListCause`; the cleanup jobs list a
+variant prefix and pass the result to `deleteFiles`.
+
+### Image transform
+
+`ImageTransform` (`src/services/imageTransform`) is the encoder boundary the transform job runs on:
+`probe` reads orientation-corrected dimensions, format, page count, and animation; `renderVariant`
+resizes and encodes one rung; `encodeBlurhash` encodes a placeholder. All three fail with
+`ImageTransformError` over a closed cause union (`ImageProbeCause`, `ImageEncodeCause`,
+`UnsupportedImageCause`, `ImageRuntimeUnavailableCause`), so a caller can tell an undecodable source
+from a missing sharp runtime.
+
+It is a `Context.Tag` rather than an `Effect.Service` because this package must not own the
+implementation. The only live encoder is sharp, a native addon the worker stages beside its compiled
+binary, so `SharpImageTransformLive` lives in `apps/background-jobs/src/services/imageTransform.ts` and
+nothing here gains a sharp dependency. Tests supply their own layer against the same tag.
 
 ### Coding repositories cache
 
@@ -1699,6 +1751,10 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 ## Test layer
 
 `src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Recent activity, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
+
+The S3 test layer records `cacheControl` on every upload, records one deletion per key from
+`deleteFiles`, and answers `listKeys` from the recorded uploads in that bucket and prefix minus the
+recorded deletions, so cleanup tests can upload a ladder, delete it, and assert the prefix is empty.
 
 `LoopsTestServiceLayer` provides the complete Loops service with no network access and is used by the backend and worker during Playwright runs. `LoopsTestLayer` adds the `LoopsTest` fixture, which records contact updates and events for unit-test assertions.
 

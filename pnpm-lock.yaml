@@ -1874,6 +1874,9 @@ importers:
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../../packages/tiptap
+      blurhash:
+        specifier: ^2.0.5
+        version: 2.0.5
       ioredis:
         specifier: 'catalog:'
         version: 5.8.2(supports-color@10.2.2)

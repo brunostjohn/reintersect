@@ -51,6 +51,10 @@ export class S3DeleteCause extends Schema.TaggedError<S3DeleteCause>()("S3Delete
   originalError: Schema.Option(Schema.Any),
 }) {}
 
+export class S3ListCause extends Schema.TaggedError<S3ListCause>()("S3ListCause", {
+  originalError: Schema.Option(Schema.Any),
+}) {}
+
 export const S3ErrorCause = Schema.Union(
   GenericS3ErrorCause,
   BufferConvertCause,
@@ -61,6 +65,7 @@ export const S3ErrorCause = Schema.Union(
   GetFileCause,
   MissingObjectCause,
   S3DeleteCause,
+  S3ListCause,
 );
 
 export type S3ErrorCause = Schema.Schema.Type<typeof S3ErrorCause>;

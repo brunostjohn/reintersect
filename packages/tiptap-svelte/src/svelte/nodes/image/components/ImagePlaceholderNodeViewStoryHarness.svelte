@@ -45,6 +45,13 @@
         mimeType: "image/png",
       }),
     },
+    downloadImageMutationOptions: {
+      mutationFn: async () => ({
+        url: "https://example.com/image.jpg",
+        fileName: "image.jpg",
+        mimeType: "image/jpeg",
+      }),
+    },
     copyLinkMutationOptions: {
       mutationFn: async () => ({
         shareUrl: "https://example.com/image",

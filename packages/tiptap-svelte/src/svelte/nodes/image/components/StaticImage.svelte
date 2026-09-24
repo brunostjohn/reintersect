@@ -6,11 +6,18 @@
   import {
     getPreferredImageDimensions,
     MAX_IMAGE_HEIGHT,
+    MAX_IMAGE_WIDTH,
     MIN_IMAGE_HEIGHT,
     MIN_IMAGE_WIDTH,
   } from "#svelte/nodes/image/extension.ts";
+  import { useImageColumn } from "#svelte/nodes/image/imageColumn.ts";
   import { isImageSrcLoaded, markImageSrcLoaded } from "#svelte/nodes/image/loadedImageSrcs.ts";
-  import { isUrl } from "#svelte/nodes/image/utils.ts";
+  import {
+    attachmentImageSizes,
+    buildAttachmentPictureSources,
+    isFileUploadSrc,
+  } from "#svelte/nodes/image/pictureSources.ts";
+  import { useSaveImageAction } from "#svelte/nodes/image/saveImageAction.svelte.ts";
   import { getAssetUrl } from "#svelte/nodes/utils.ts";
 
   interface Props {
@@ -47,12 +54,33 @@
     getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
   );
 
-  const imageSrc = $derived.by(() => {
-    if (!src) return undefined;
-    if (src.startsWith("blob:")) return src;
-    if (isUrl(src)) return src;
-    return getAssetUrl("image", `${src}/${title}`);
-  });
+  const fileUploadId = $derived(isFileUploadSrc(src) ? src : undefined);
+  const originalSrc = $derived(
+    fileUploadId === undefined
+      ? src || undefined
+      : getAssetUrl("image", `${fileUploadId}/${title}`),
+  );
+
+  const imageColumn = useImageColumn();
+  const slotWidth = $derived(width && height ? imageLayout.preferredWidth : MAX_IMAGE_WIDTH);
+
+  let failedVariantsFor = $state<string>();
+  const variantsFailed = $derived(fileUploadId !== undefined && failedVariantsFor === fileUploadId);
+  const picture = $derived(
+    fileUploadId !== undefined && !variantsFailed
+      ? buildAttachmentPictureSources({
+          fileUploadId,
+          title,
+          width: Math.round(width ?? 0) || undefined,
+          sizes: attachmentImageSizes({
+            column: imageColumn.current,
+            slotWidth,
+          }),
+        })
+      : undefined,
+  );
+  const imageSrc = $derived(picture?.src ?? originalSrc);
+  const saveImageAction = useSaveImageAction(() => fileUploadId);
 
   let imageStatus = $state<"loading" | "loaded" | "error">(
     isImageSrcLoaded(untrack(() => imageSrc)) ? "loaded" : "loading",
@@ -64,9 +92,17 @@
     markImageSrcLoaded(imageSrc);
     imageStatus = "loaded";
   };
+
+  const onImageError = () => {
+    if (picture) {
+      failedVariantsFor = fileUploadId;
+      return;
+    }
+    imageStatus = "error";
+  };
 </script>
 
-<div class="flex justify-center" {@attach attachment}>
+<div class="flex justify-center" {@attach attachment} {@attach saveImageAction}>
   <div
     class="tiptap-image relative object-contain"
     contenteditable="false"
@@ -90,17 +126,26 @@
       />
     {/if}
     <div class="size-full">
-      <img
-        src={imageSrc}
-        alt={alt || ""}
-        {title}
-        {id}
-        width={imageWidth}
-        height={imageHeight}
-        class={cn("size-full object-contain", { "opacity-0": imageStatus !== "loaded" })}
-        onload={onImageLoad}
-        onerror={() => (imageStatus = "error")}
-      >
+      <picture class="contents">
+        {#each picture?.sources ?? [] as source (source.type)}
+          <source type={source.type} srcset={source.srcset} sizes={picture?.sizes}>
+        {/each}
+        <img
+          src={imageSrc}
+          srcset={picture?.srcset}
+          sizes={picture?.sizes}
+          alt={alt || ""}
+          {title}
+          {id}
+          width={imageWidth}
+          height={imageHeight}
+          loading="lazy"
+          decoding="async"
+          class={cn("size-full object-contain", { "opacity-0": imageStatus !== "loaded" })}
+          onload={onImageLoad}
+          onerror={onImageError}
+        >
+      </picture>
     </div>
   </div>
 </div>

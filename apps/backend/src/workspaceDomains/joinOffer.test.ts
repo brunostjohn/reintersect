@@ -133,7 +133,44 @@ describe("findDomainJoinOffer", () => {
         const offer = yield* findDomainJoinOffer({ email, userId });
 
         expect(offer).toStrictEqual(
-          Option.some({ organizationId, name: "Acme", logo: null, memberCount: 1 }),
+          Option.some({
+            organizationId,
+            name: "Acme",
+            logo: null,
+            imageTransformedAt: null,
+            memberCount: 1,
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: false })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "carries the transform stamp next to the workspace logo",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { email, organizationId, userId } = yield* seedOpenWorkspace();
+        const transformedAt = new Date("2026-09-01T12:00:00.000Z");
+
+        yield* db.organization.update({
+          where: { id: organizationId },
+          data: { logo: "orgProfiles/acme/logo.png", imageTransformedAt: transformedAt },
+        });
+
+        const offer = yield* findDomainJoinOffer({ email, userId });
+
+        expect(offer).toStrictEqual(
+          Option.some({
+            organizationId,
+            name: "Acme",
+            logo: "orgProfiles/acme/logo.png",
+            imageTransformedAt: transformedAt.getTime(),
+            memberCount: 1,
+          }),
         );
       },
       Effect.provide(createServerTestLayer({ seed: false })),
@@ -193,7 +230,13 @@ describe("findDismissedDomainJoinOffer", () => {
         const offer = yield* findDomainJoinOffer({ email, userId });
 
         expect(dismissed).toStrictEqual(
-          Option.some({ organizationId, name: "Acme", logo: null, memberCount: 1 }),
+          Option.some({
+            organizationId,
+            name: "Acme",
+            logo: null,
+            imageTransformedAt: null,
+            memberCount: 1,
+          }),
         );
         expect(offer).toStrictEqual(Option.none());
       },
@@ -216,7 +259,13 @@ describe("findDismissedDomainJoinOffer", () => {
 
         expect(dismissed).toStrictEqual(Option.none());
         expect(offer).toStrictEqual(
-          Option.some({ organizationId, name: "Acme", logo: null, memberCount: 1 }),
+          Option.some({
+            organizationId,
+            name: "Acme",
+            logo: null,
+            imageTransformedAt: null,
+            memberCount: 1,
+          }),
         );
       },
       Effect.provide(createServerTestLayer({ seed: false })),
@@ -278,7 +327,13 @@ describe("restoreDomainJoinOffer", () => {
         const offer = yield* findDomainJoinOffer({ email, userId });
 
         expect(offer).toStrictEqual(
-          Option.some({ organizationId, name: "Acme", logo: null, memberCount: 1 }),
+          Option.some({
+            organizationId,
+            name: "Acme",
+            logo: null,
+            imageTransformedAt: null,
+            memberCount: 1,
+          }),
         );
       },
       Effect.provide(createServerTestLayer({ seed: false })),

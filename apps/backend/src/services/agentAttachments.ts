@@ -4,9 +4,15 @@ import type { Paid } from "#middleware/paid/definition";
 import { createId } from "@paralleldrive/cuid2";
 import { agentConversationAccessibleBy, PrismaService } from "@reintersect/database";
 import { GenericError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
-import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import {
+  AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
+  AnalyticsService,
+  S3Service,
+} from "@reintersect/effect/services";
 import { Array, Duration, Effect, Option } from "effect";
 import { DbError } from "#errors/index";
+import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
 import { makeOrgAndMemberCache, OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { makePaidCache, PaidMiddlewareImpl } from "#middleware/paid/implementation";
@@ -27,8 +33,15 @@ import {
   unfinishedAttachmentKey,
 } from "#services/agentAttachmentTypes";
 import { BetterAuth } from "#services/betterAuth";
+import { type DownloadVariant, jpegDownloadRung } from "#utils/imageDownload";
 
 export const AGENT_ATTACHMENT_CONTENT_EXPIRY = Duration.hours(1);
+
+interface DownloadOptions {
+  readonly id: string;
+  readonly actor: Paid;
+  readonly variant: DownloadVariant | undefined;
+}
 
 export class AgentAttachments extends Effect.Service<AgentAttachments>()(
   "@reintersect/backend/services/AgentAttachments",
@@ -127,6 +140,7 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
               agentAttachmentSource: { not: null },
               agentConversationAttachment: { is: null },
             },
+            include: { member: { select: { organizationId: true } } },
           })
           .pipe(
             Effect.map(Option.fromNullable),
@@ -224,8 +238,14 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         }
 
         const completed = yield* db.fileUpload
-          .update({ where: { id: file.id }, data: { status: "Uploaded" } })
+          .update({
+            where: { id: file.id },
+            data: { status: "Uploaded", ...pendingTransformStatus(file.mimeType) },
+          })
           .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
+        yield* scheduleImageTransform({ _tag: "file", fileUploadId: file.id }).pipe(
+          Effect.when(() => isRasterImageMimeType(file.mimeType)),
+        );
         yield* capture(actor, "agent_attachment_upload_completed", {
           attachment_id: file.id,
           conversation_id: attachmentKeyConversationId(file.objectUrl),
@@ -418,7 +438,7 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
           .findUnique({
             where: { fileUploadId: id },
             include: {
-              fileUpload: true,
+              fileUpload: { include: { member: { select: { organizationId: true } } } },
               userMessage: { select: { conversationId: true } },
               assistantMessage: { select: { conversationId: true } },
             },
@@ -450,10 +470,32 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         };
       });
 
-      const download = Effect.fn("agentAttachments.download")(function* (id: string, actor: Paid) {
+      const download = Effect.fn("agentAttachments.download")(function* ({
+        id,
+        actor,
+        variant,
+      }: DownloadOptions) {
         const { conversationId, file, messageRole } = yield* readableAttachment(id, actor);
 
-        const url = yield* s3.getAgentAttachment(file.objectUrl, { fileName: file.fileName });
+        const rung = jpegDownloadRung({ file, orgId: file.member.organizationId, variant });
+
+        const response = yield* Option.match(rung, {
+          onNone: () =>
+            s3
+              .getAgentAttachment(file.objectUrl, { fileName: file.fileName })
+              .pipe(
+                Effect.map((url) => ({ url, fileName: file.fileName, mimeType: file.mimeType })),
+              ),
+          onSome: ({ key, fileName, mimeType }) =>
+            s3
+              .getFile({
+                key,
+                cdn: "aphrodite",
+                fileName,
+                expireIn: AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
+              })
+              .pipe(Effect.map((url) => ({ url, fileName, mimeType }))),
+        });
 
         yield* capture(actor, "agent_attachment_downloaded", {
           conversation_id: conversationId,
@@ -462,7 +504,7 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
           media_category: mediaCategory(file.mimeType),
         });
 
-        return { url, fileName: file.fileName, mimeType: file.mimeType };
+        return response;
       });
 
       const content = Effect.fn("agentAttachments.content")(function* (id: string, actor: Paid) {

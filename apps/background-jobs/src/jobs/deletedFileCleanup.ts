@@ -1,6 +1,7 @@
-import type { DeleteMarkedFileOptions } from "./types";
+import type { DeleteAssetVariantsOptions, DeleteMarkedFileOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
+import { attachmentVariantPrefix, isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
@@ -51,6 +52,28 @@ export const deleteAssetDerivative = Effect.fn("DeletedFileCleanupJob.deleteAsse
   },
 );
 
+export const deleteAssetVariants = Effect.fn("DeletedFileCleanupJob.deleteAssetVariants")(
+  function* ({ fileUploadId, mimeType, orgId }: DeleteAssetVariantsOptions) {
+    const { deleteFiles, listKeys } = yield* S3Service;
+
+    if (!isRasterImageMimeType(mimeType)) return;
+
+    const keys = yield* listKeys({
+      bucket: "aphrodite",
+      prefix: attachmentVariantPrefix({ orgId, fileUploadId }),
+    });
+    yield* Effect.annotateCurrentSpan({ fileUploadId, variantCount: keys.length });
+    yield* deleteFiles({ bucket: "aphrodite", keys }).pipe(Effect.when(() => keys.length > 0));
+  },
+  (effect, { fileUploadId }) =>
+    effect.pipe(
+      logAndIgnoreFailure({
+        label: "Failed to delete an attachment variant ladder",
+        context: { fileId: fileUploadId },
+      }),
+    ),
+);
+
 const reportDeletedFileFailure = Effect.fn("DeletedFileCleanupJob.reportFailure")(function* (
   fileId: string,
   failure: "database" | "object-storage",
@@ -72,6 +95,11 @@ const deleteMarkedFileSafely = Effect.fn("DeletedFileCleanupJob.deleteFileSafely
       context: { fileId: options.file.id, operation: "deleted-file-cleanup" },
     }),
   );
+  yield* deleteAssetVariants({
+    fileUploadId: options.file.id,
+    mimeType: options.file.mimeType,
+    orgId: options.file.member.organizationId,
+  });
   yield* deleteMarkedFile(options).pipe(
     Effect.catchTags({
       GenericError: () => reportDeletedFileFailure(options.file.id, "database"),
@@ -93,6 +121,13 @@ export const DeletedFileCleanup = createJob({
       .findMany({
         where: { status: "MarkedForDeletion", updatedAt: { lte: cutoff } },
         orderBy: { id: "asc" },
+        select: {
+          bucket: true,
+          id: true,
+          member: { select: { organizationId: true } },
+          mimeType: true,
+          objectUrl: true,
+        },
         take: FILE_CLEANUP_BATCH_SIZE,
       })
       .pipe(

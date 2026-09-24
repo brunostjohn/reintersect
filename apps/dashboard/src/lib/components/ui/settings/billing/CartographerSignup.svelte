@@ -9,6 +9,7 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
@@ -26,6 +27,7 @@
   interface OrganizationSummary {
     id: string;
     logo?: string | null;
+    imageTransformedAt?: Date | null;
     name: string;
   }
 
@@ -136,6 +138,11 @@
         <div class="flex items-center gap-2 pb-4 pt-2">
           <OrgAvatarWrapper
             src={wrapApollo(activeOrg.logo)}
+            srcset={buildAvatarSrcset({
+              image: activeOrg.logo,
+              imageTransformedAt: activeOrg.imageTransformedAt,
+            })}
+            sizes="32px"
             name={activeOrg.name}
             orgId={activeOrg.id}
             class="size-8"

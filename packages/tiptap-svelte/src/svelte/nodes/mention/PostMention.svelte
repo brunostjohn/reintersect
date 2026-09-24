@@ -28,7 +28,7 @@
 
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
 
-  const { imageResolver } = useMentionAdapter();
+  const { imageResolver, imageSrcsetResolver } = useMentionAdapter();
   const postQuery = useZeroQuery(() => queries.posts.reference({ postId: id }));
   const post = $derived(postQuery.current);
   let detailsActive = $state(false);
@@ -48,6 +48,9 @@
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
   const authorName = $derived(userDisplayName(post?.author?.user, "Unknown author"));
+  const authorImageSrcset = $derived(
+    post?.author?.user ? imageSrcsetResolver?.(post.author.user) : undefined,
+  );
   const status = $derived.by<MentionStatus>(() => {
     if (postQuery.error) return "error";
     if (postQuery.notFound) return "unavailable";
@@ -98,6 +101,7 @@
         authorId={post.author?.id}
         {authorName}
         authorImageUrl={imageResolver(post.author?.user?.image)}
+        {authorImageSrcset}
         circleName={circleLabel}
         circleEmoji={post.team.emoji}
         createdAt={post.createdAt}

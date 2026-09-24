@@ -3,17 +3,15 @@ import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { neutralizeSystemMetadataSentinel } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
 import { assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
+import { type ModelInputFile, readModelInputImage } from "#assets/modelInputImage";
 
 const MAX_NATIVE_ATTACHMENT_COUNT = 20;
 const MAX_NATIVE_ATTACHMENT_BYTES = 32 * 1024 * 1024;
 
 const attachmentTextDecoder = new TextDecoder("utf-8", { fatal: false });
 
-export interface NativeAttachmentFile {
+export interface NativeAttachmentFile extends ModelInputFile {
   readonly fileName: string;
-  readonly fileSize: number;
-  readonly mimeType: string;
-  readonly objectUrl: string;
 }
 
 export interface NativeAttachmentCandidate {
@@ -25,7 +23,7 @@ export interface NativeAttachmentCandidate {
 export const isNativeTextAttachment = ({ fileSize, mimeType }: NativeAttachmentFile) =>
   fileSize <= TEXT_ASSET_MAX_BYTES && assetKind(mimeType) === "text";
 
-const nativeAttachmentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Array) => {
+const nativeDocumentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Array) => {
   const { fileName, mimeType } = fileUpload;
 
   if (isNativeTextAttachment(fileUpload)) {
@@ -35,17 +33,17 @@ const nativeAttachmentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Arra
     };
   }
 
-  return mimeType === "application/pdf"
-    ? { type: "file" as const, data: bytes, mediaType: mimeType, filename: fileName }
-    : { type: "image" as const, image: bytes, mediaType: mimeType };
+  return { type: "file" as const, data: bytes, mediaType: mimeType, filename: fileName };
 };
 
 interface NativeAttachmentPartsOptions {
+  readonly orgId: string;
   readonly candidates: ReadonlyArray<NativeAttachmentCandidate>;
   readonly modelDetails: ModelDetails | undefined;
 }
 
 export const nativeAttachmentParts = Effect.fn("ai.nativeAttachmentParts")(function* ({
+  orgId,
   candidates,
   modelDetails,
 }: NativeAttachmentPartsOptions) {
@@ -71,9 +69,20 @@ export const nativeAttachmentParts = Effect.fn("ai.nativeAttachmentParts")(funct
   );
 
   const parts = yield* Effect.forEach(selected, ({ fileUpload }) =>
-    s3
-      .readAgentAttachment(fileUpload.objectUrl)
-      .pipe(Effect.map((bytes) => nativeAttachmentPart(fileUpload, bytes))),
+    Effect.if(fileUpload.mimeType.startsWith("image/"), {
+      onTrue: () =>
+        readModelInputImage({ orgId, file: fileUpload }).pipe(
+          Effect.map(({ bytes, mediaType }) => ({
+            type: "image" as const,
+            image: bytes,
+            mediaType,
+          })),
+        ),
+      onFalse: () =>
+        s3
+          .readAgentAttachment(fileUpload.objectUrl)
+          .pipe(Effect.map((bytes) => nativeDocumentPart(fileUpload, bytes))),
+    }),
   );
   const [mediaParts, textParts] = Array.partition(parts, ({ type }) => type === "text");
 

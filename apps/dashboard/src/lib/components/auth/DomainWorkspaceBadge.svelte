@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { OrgAvatarWrapper } from "$lib/components";
   import { wrapApollo } from "$lib/utils";
 
@@ -7,6 +8,7 @@
       id: string;
       name: string;
       logo: string | null;
+      imageTransformedAt: number | null;
       memberCount: number;
     };
   }
@@ -25,6 +27,11 @@
 >
   <OrgAvatarWrapper
     src={wrapApollo(workspace.logo)}
+    srcset={buildAvatarSrcset({
+      image: workspace.logo,
+      imageTransformedAt: workspace.imageTransformedAt,
+    })}
+    sizes="32px"
     name={workspace.name}
     orgId={workspace.id}
     class="size-8 shrink-0"

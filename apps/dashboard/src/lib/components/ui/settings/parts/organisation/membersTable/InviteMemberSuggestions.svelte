@@ -17,7 +17,7 @@
       {#each suggestions as suggestion (`${suggestion.kind}-${suggestion.id}`)}
         <Command.Item value={`${suggestion.kind}-${suggestion.id}`} disabled class="opacity-70">
           {#if suggestion.kind === "member"}
-            <AvatarWrapper memberId={suggestion.id} class="size-6" />
+            <AvatarWrapper sizes="24px" memberId={suggestion.id} class="size-6" />
           {:else}
             <div
               class="size-6 overflow-hidden rounded-full ring-1 ring-black/10 dark:ring-white/15"

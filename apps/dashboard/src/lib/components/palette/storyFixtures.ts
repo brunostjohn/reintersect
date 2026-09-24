@@ -118,23 +118,6 @@ export const STORY_IMAGE_FILE: FileSearchResult = {
   circleName: PRODUCT_CIRCLE.name,
 };
 
-const STORY_THUMBNAIL_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
-  '<rect width="32" height="32" fill="#d9f99d"/>',
-  '<circle cx="16" cy="13" r="6" fill="#65a30d"/>',
-  '<rect x="6" y="22" width="20" height="4" rx="2" fill="#65a30d"/>',
-  "</svg>",
-].join("");
-
-export const STORY_THUMBNAIL_FILE: FileSearchResult = {
-  ...STORY_IMAGE_FILE,
-  key: resultKey("file", "upload-goose"),
-  id: "upload-goose",
-  title: "gooseProfile.png",
-  caption: "A goose in profile against a green wall",
-  thumbnailUrl: `data:image/svg+xml,${encodeURIComponent(STORY_THUMBNAIL_SVG)}`,
-};
-
 export const STORY_PDF_FILE: FileSearchResult = {
   ...STORY_IMAGE_FILE,
   key: resultKey("file", "upload-brief"),

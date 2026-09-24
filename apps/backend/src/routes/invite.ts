@@ -100,6 +100,7 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
           orgName: invitation.organization.name,
           orgId: invitation.organization.id,
           orgLogo,
+          orgImageTransformedAt: invitation.organization.imageTransformedAt?.getTime() ?? null,
           inviterName,
           inviterImage,
           expiresAt: new Date(invitation.expiresAt).getTime(),

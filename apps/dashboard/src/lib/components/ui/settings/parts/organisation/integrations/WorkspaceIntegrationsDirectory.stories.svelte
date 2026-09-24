@@ -54,6 +54,7 @@
     slug: "engineering",
     description: null,
     image: null,
+    imageTransformedAt: null,
     visibility: "public",
     postCount: 12,
     eventCount: 3,

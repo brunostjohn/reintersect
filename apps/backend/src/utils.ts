@@ -5,10 +5,12 @@ import { type Headers as EffectHeaders, FileSystem, HttpServerRequest } from "@e
 import { createId } from "@paralleldrive/cuid2";
 import { type PrismaConnectionError, PrismaService } from "@reintersect/database";
 import {
+  BadRequestError,
   GenericError,
   MeilisearchError,
   MeilisearchGenericCause,
 } from "@reintersect/effect/errors";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Config, Effect, Option, Redacted } from "effect";
@@ -66,21 +68,31 @@ export const genOrgSlug = (
     return attempts > 0 ? slugAttempts : slugMaybe;
   });
 
+export const requireRasterImageType = (contentType: string) =>
+  Effect.liftPredicate(
+    contentType.toLowerCase(),
+    isRasterImageMimeType,
+    () =>
+      new BadRequestError({ message: "Only JPEG, PNG, WebP, GIF and AVIF images are supported" }),
+  );
+
 export const uploadUserImage = Effect.fn("utils.uploadUserImage")(function* (
-  { path, contentType }: PersistedFile,
+  { path, contentType }: Pick<PersistedFile, "contentType" | "path">,
   userId: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const { uploadFile } = yield* S3Service;
 
+  const imageType = yield* requireRasterImageType(contentType);
   const file = yield* fs
     .readFile(path)
     .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
-  const key = `userProfiles/${userId}/${createId()}.${contentType.split("/")[1]}`;
+  const key = `userProfiles/${userId}/${createId()}.${imageType.split("/")[1]}`;
 
   yield* uploadFile({
     key,
     file,
+    contentType: imageType,
   });
 
   return key;
@@ -99,11 +111,13 @@ export const uploadOrgImageBytes = Effect.fn("utils.uploadOrgImageBytes")(functi
 }: UploadOrgImageBytesOptions) {
   const { uploadFile } = yield* S3Service;
 
-  const key = `orgProfiles/${orgId}/${createId()}.${contentType.split("/")[1]}`;
+  const imageType = yield* requireRasterImageType(contentType);
+  const key = `orgProfiles/${orgId}/${createId()}.${imageType.split("/")[1]}`;
 
   yield* uploadFile({
     key,
     file: bytes,
+    contentType: imageType,
   });
 
   return key;

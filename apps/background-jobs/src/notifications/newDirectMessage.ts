@@ -6,6 +6,7 @@ import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
 const isRecipientViewingConversation = Effect.fn(
@@ -88,6 +89,7 @@ export const NewDirectMessageNotification = createNotification({
               select: {
                 firstName: true,
                 image: true,
+                imageTransformedAt: true,
               },
             },
           },
@@ -107,7 +109,7 @@ export const NewDirectMessageNotification = createNotification({
       readKeys: [NotificationKeys.conversation(message.fromMember.id)],
       subject: `${message.fromMember.user.firstName} sent you a direct message.`,
       body,
-      avatar: yield* getFileIfKey({ key: message.fromMember.user.image }),
+      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(message.fromMember.user) }),
       data: {
         messageId,
         workflow: "new-direct-message",

@@ -112,6 +112,7 @@
       authorId: comment.authorId,
       authorName: userDisplayName(comment.author?.user),
       authorImage: comment.author?.user?.image ?? null,
+      authorImageTransformedAt: comment.author?.user?.imageTransformedAt ?? null,
     };
   });
   const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>

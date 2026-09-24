@@ -14,6 +14,8 @@
     id: string;
     name: string;
     imageUrl?: string | null;
+    srcset?: string;
+    sizes?: string;
     /** While true, the fallback shows a skeleton instead of the Facehash. */
     loading?: boolean;
     imageClass?: string;
@@ -24,6 +26,8 @@
     id,
     name,
     imageUrl,
+    srcset,
+    sizes,
     loading = false,
     imageClass,
     placeholderClass,
@@ -52,6 +56,32 @@
   );
   const showRing = $derived(knownLoaded || imageLoadingStatus === "loaded" || showFacehash);
 
+  let droppedSrcsetUrl = $state<string | null>(null);
+  let loadedSrcset = $state<{ url: string; value: string | undefined } | null>(null);
+  const srcsetDropped = $derived(imageUrl != null && droppedSrcsetUrl === imageUrl);
+  const appliedSrcset = $derived.by(() => {
+    if (imageUrl == null || srcsetDropped) return undefined;
+    if (loadedSrcset && loadedSrcset.url === imageUrl) return loadedSrcset.value;
+    return srcset;
+  });
+
+  const firstSrcsetCandidate = (value: string) =>
+    value.trim().split(/\s+/)[0]?.replace(/,+$/, "") || undefined;
+  const probeSrc = $derived.by(() => {
+    if (imageUrl == null) return undefined;
+    if (appliedSrcset == null) return imageUrl;
+    return firstSrcsetCandidate(appliedSrcset) ?? imageUrl;
+  });
+
+  const freezeSrcset = () => {
+    if (imageUrl == null) return;
+    loadedSrcset = { url: imageUrl, value: appliedSrcset };
+  };
+
+  const dropSrcset = () => {
+    droppedSrcsetUrl = imageUrl ?? null;
+  };
+
   let tickPassed = $state(false);
   $effect(() => {
     const timeout = setTimeout(() => {
@@ -66,7 +96,13 @@
   class={cn(className, showRing && "ring-1 ring-black/10 dark:ring-white/15")}
   onLoadingStatusChange={(status) => {
     imageLoadingStatus = status;
+    if (status === "loaded") freezeSrcset();
     if (status === "loaded" && imageUrl) loadedImageUrls.add(imageUrl);
+    if (status === "error" && appliedSrcset != null) {
+      dropSrcset();
+      return;
+    }
+
     if (status === "error" && imageUrl) failedImageUrls.add(imageUrl);
   }}
   {...rest}
@@ -74,16 +110,38 @@
   {#if imageUrl && knownLoaded}
     <img
       src={imageUrl}
+      srcset={appliedSrcset}
+      {sizes}
       alt={name}
       class={cn("aspect-square size-full object-cover", imageClass)}
+      onload={freezeSrcset}
       onerror={() => {
+        if (appliedSrcset != null) {
+          dropSrcset();
+          return;
+        }
         if (imageUrl) loadedImageUrls.delete(imageUrl);
         directImageFailed = true;
       }}
     >
   {:else}
     {#if imageUrl && !knownFailed}
-      <Avatar.Image src={imageUrl} alt={name} class={cn("object-cover", imageClass)} />
+      <Avatar.Image
+        src={probeSrc}
+        srcset={appliedSrcset}
+        {sizes}
+        alt={name}
+        class={cn("object-cover", imageClass)}
+        onerror={() => {
+          if (appliedSrcset != null) {
+            dropSrcset();
+            return;
+          }
+          if (!srcsetDropped) return;
+          if (imageUrl) failedImageUrls.add(imageUrl);
+          imageLoadingStatus = "error";
+        }}
+      />
     {/if}
     <Avatar.Fallback class={cn("bg-transparent", placeholderClass)}>
       {#if fallbackVisible}

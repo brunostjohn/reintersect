@@ -13,6 +13,7 @@
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { wrapApollo } from "$lib/utils";
@@ -25,6 +26,7 @@
     authorId: string;
     authorName: string;
     authorImage: string | null;
+    authorImageTransformedAt: number | null;
   }
 
   interface Props {
@@ -157,6 +159,10 @@
       authorId={sourceComment.authorId}
       authorName={sourceComment.authorName}
       authorImageUrl={wrapApollo(sourceComment.authorImage)}
+      authorImageSrcset={buildAvatarSrcset({
+        image: sourceComment.authorImage,
+        imageTransformedAt: sourceComment.authorImageTransformedAt,
+      })}
       {href}
       {circleHref}
       authorHref={personPath({ personId: sourceComment.authorId })}
@@ -166,6 +172,10 @@
       authorId={post.author?.id}
       {authorName}
       authorImageUrl={wrapApollo(post.author?.user?.image)}
+      authorImageSrcset={buildAvatarSrcset({
+        image: post.author?.user?.image,
+        imageTransformedAt: post.author?.user?.imageTransformedAt,
+      })}
       circleName={circleLabel}
       circleEmoji={post.team.emoji}
       createdAt={post.createdAt}

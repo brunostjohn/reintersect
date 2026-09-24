@@ -1,15 +1,40 @@
 import type { MessageAttachmentView } from "$lib/components/agents/model";
+import { attachmentThumbUrl } from "@reintersect/tiptap-svelte";
 import { QueryClient } from "@tanstack/svelte-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MessageAttachmentsHost from "$lib/components/agents/messages/MessageAttachments.test.svelte";
 
-vi.mock("$lib/effect", () => ({
-  AgentAttachmentClient: {},
-  agentAttachmentContentUrl: (id: string, state?: "final") =>
-    `https://api.test/agent-attachments/${id}/content${state === "final" ? "?final=true" : ""}`,
-  eq: { mutationOptions: (options: unknown) => options },
-}));
+const { downloadAttachment } = vi.hoisted(() => ({ downloadAttachment: vi.fn() }));
+
+vi.mock("$lib/effect", async () => {
+  const { Context, Effect: MockEffect } = await import("effect");
+  interface AgentAttachmentClientStub {
+    download: typeof downloadAttachment;
+  }
+  const AgentAttachmentClient =
+    Context.GenericTag<AgentAttachmentClientStub>("AgentAttachmentClient");
+
+  return {
+    AgentAttachmentClient,
+    eq: {
+      mutationOptions: <V>(options: {
+        mutationFn: (variables: V) => Effect.Effect<unknown, unknown, AgentAttachmentClientStub>;
+      }) => ({
+        ...options,
+        mutationFn: (variables: V) =>
+          MockEffect.runPromise(
+            options
+              .mutationFn(variables)
+              .pipe(
+                MockEffect.provideService(AgentAttachmentClient, { download: downloadAttachment }),
+              ),
+          ),
+      }),
+    },
+  };
+});
 
 const imageView = (overrides: Partial<MessageAttachmentView> = {}): MessageAttachmentView => ({
   fileUploadId: "file_1",
@@ -35,6 +60,9 @@ const renderAttachments = (
 ) => render(MessageAttachmentsHost, { views, queryClient: new QueryClient(), onsettled });
 
 beforeEach(() => {
+  downloadAttachment.mockImplementation((id: string) =>
+    Effect.succeed({ url: `https://files.example.com/${id}`, fileName: id, mimeType: "" }),
+  );
   Object.defineProperty(HTMLImageElement.prototype, "decode", {
     configurable: true,
     value: vi.fn(() => Promise.resolve()),
@@ -43,6 +71,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  downloadAttachment.mockReset();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
 });
 
@@ -80,11 +110,11 @@ describe("MessageAttachments", () => {
     expect(document.querySelector("a[download]")).toBeNull();
   });
 
-  it("serves the content route for a persisted image", () => {
+  it("serves the thumbnail rung for a persisted image", () => {
     renderAttachments([imageView()]);
 
     expect(screen.getByAltText("photo.png").getAttribute("src")).toBe(
-      "https://api.test/agent-attachments/file_1/content?final=true",
+      attachmentThumbUrl({ fileUploadId: "file_1", title: "photo.png" }),
     );
   });
 
@@ -101,7 +131,7 @@ describe("MessageAttachments", () => {
     renderAttachments([imageView({ downloadable: false, previewUrl: "blob:local-1" })]);
 
     expect(screen.getByAltText("photo.png").getAttribute("src")).toBe("blob:local-1");
-    expect(screen.queryByRole("button", { name: "Download photo.png" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save image photo.png" })).toBeNull();
   });
 
   it("shimmers inside the same tile box while nothing can be shown yet", () => {
@@ -151,5 +181,25 @@ describe("MessageAttachments", () => {
     await waitFor(() => expect(viewer.textContent).toContain("1 / 2"));
     await rerender({ views: [second, first] });
     await waitFor(() => expect(viewer.textContent).toContain("2 / 2"));
+  });
+
+  it("saves an image tile as the jpeg rendition", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderAttachments([imageView()]);
+    await fireEvent.click(screen.getByRole("button", { name: "Save image photo.png" }));
+
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(downloadAttachment).toHaveBeenCalledWith("file_1", "jpeg");
+  });
+
+  it("downloads a file card as the original", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderAttachments([fileView()]);
+    await fireEvent.click(screen.getByRole("button", { name: "Download report.pdf" }));
+
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(downloadAttachment).toHaveBeenCalledWith("file_2", undefined);
   });
 });

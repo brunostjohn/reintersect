@@ -17,6 +17,7 @@
     queries,
   } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { POST_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -306,6 +307,7 @@
             memoKey={`${post.id}:${post.updatedAt}`}
             config={READ_ONLY_RICH_TEXT_CONFIG}
             type="posts"
+            imageColumn={POST_IMAGE_COLUMN}
             class="post-body-content text-base"
           />
 

@@ -2,13 +2,14 @@ import type { Notification as NotificationType } from "@reintersect/effect/schem
 import { tipc } from "@egoist/tipc/main";
 import { app, Notification, nativeImage } from "electron";
 import { z } from "zod";
+import { desktopAvatarUrl } from "@/notificationAvatar";
 import { windowRef } from "@/windowRef";
 
 const t = tipc.create();
 
 const getAvatarIfExists = async (avatar?: string | null) => {
   if (!avatar) return undefined;
-  const image = await fetch(avatar).then((res) => res.blob());
+  const image = await fetch(desktopAvatarUrl(avatar)).then((res) => res.blob());
   const nativeImg = nativeImage.createFromBuffer(Buffer.from(await image.arrayBuffer()));
   return nativeImg;
 };

@@ -1,4 +1,4 @@
-import { getAssetUrl } from "@reintersect/tiptap-svelte";
+import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
 
 export const stringAttr = (value: unknown) => (typeof value === "string" ? value : undefined);
 
@@ -26,13 +26,28 @@ export const numberAttr = (value: unknown) => {
 export const enumAttr = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
   values.includes(value as T) ? (value as T) : fallback;
 
-export const resolveImageUrl = (attributes: Record<string, unknown>) => {
-  const assetId = stringAttr(attributes.assetId);
-  const title = stringAttr(attributes.title) ?? "";
-
-  if (assetId !== undefined) return getAssetUrl("image", `${assetId}/${title}`);
-
+const externalImageUrl = (attributes: Record<string, unknown>) => {
   const src = stringAttr(attributes.src);
 
   return src?.startsWith("https://") ? src : undefined;
+};
+
+export const resolveImageUrl = (attributes: Record<string, unknown>) => {
+  const assetId = stringAttr(attributes.assetId);
+
+  if (assetId !== undefined) {
+    return attachmentViewerUrl({ fileUploadId: assetId, title: stringAttr(attributes.title) });
+  }
+
+  return externalImageUrl(attributes);
+};
+
+export const resolveImageThumbUrl = (attributes: Record<string, unknown>) => {
+  const assetId = stringAttr(attributes.assetId);
+
+  if (assetId !== undefined) {
+    return attachmentThumbUrl({ fileUploadId: assetId, title: stringAttr(attributes.title) });
+  }
+
+  return externalImageUrl(attributes);
 };

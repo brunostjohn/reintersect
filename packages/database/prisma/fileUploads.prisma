@@ -10,6 +10,13 @@ model FileUpload {
   bucket                      String
   objectUrl                   String
   status                      FileUploadStatus                   @default(Pending)
+  width                       Int?
+  height                      Int?
+  blurhash                    String?
+  imageAnimated               Boolean?
+  transformStatus             FileTransformStatus?
+  transformedAt               DateTime?
+  transformRevision           Int                                @default(0)
   agentAttachmentSource       AgentAttachmentSource?
   agentConversationId         String?
   agentConversation           MemberAgentConversation?           @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
@@ -23,6 +30,7 @@ model FileUpload {
   @@index([status, updatedAt])
   @@index([uploadLocation, locationId, status])
   @@index([agentConversationId])
+  @@index([status, transformRevision, createdAt])
   @@map("fileUploads")
 }
 
@@ -63,5 +71,12 @@ enum FileUploadStatus {
   Deleted
   Uploaded
   Pruned
+  Failed
+}
+
+enum FileTransformStatus {
+  Pending
+  Completed
+  Skipped
   Failed
 }

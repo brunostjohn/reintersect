@@ -5,6 +5,11 @@ import { AnalyticsService, Drizzle, S3Service } from "@reintersect/effect/servic
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
+import {
+  clearImageTransformStamp,
+  previousOrganizationLogo,
+  scheduleImageTransform,
+} from "#imageTransforms";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 import { OrganisationRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
@@ -28,6 +33,9 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
           },
         });
 
+        const previousLogo = yield* previousOrganizationLogo(org.id).pipe(
+          Effect.mapError(() => new DbError({ message: "Failed to load organization logo" })),
+        );
         const resolvedLogo = yield* logo.pipe(
           Option.map(([logo]) => logo),
           Option.andThen((logo) => uploadOrgImage(logo, org.id)),
@@ -47,11 +55,20 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
         yield* db.organization
           .update({
             where: { id: org.id },
-            data: { logo: resolvedLogo, slug: resolvedSlug },
+            data: {
+              logo: resolvedLogo,
+              slug: resolvedSlug,
+              ...clearImageTransformStamp(resolvedLogo),
+            },
           })
           .pipe(Effect.mapError(() => new DbError({ message: "Failed to update organization" })));
 
         if (resolvedLogo !== undefined) {
+          yield* scheduleImageTransform(
+            { _tag: "org", id: org.id, previousImageKey: previousLogo },
+            resolvedLogo,
+          );
+
           yield* session.capture("workspace_image_updated", {
             $set_once: { first_workspace_image_updated_at: new Date() },
           });

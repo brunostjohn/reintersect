@@ -35,6 +35,7 @@ interface AutoJoinWorkspaceSummary {
   readonly name: string;
   readonly slug: string;
   readonly logo: string | null;
+  readonly imageTransformedAt: Date | null;
 }
 
 const toPreview = (domain: string, reason: DomainClaimPreview["reason"]): DomainClaimPreview => ({
@@ -232,7 +233,7 @@ export const findAutoJoinWorkspaceForEmail = Effect.fn(
       db.organization
         .findFirst({
           where: { emailDomain: domain, letUsersJoinByDomain: true },
-          select: { id: true, name: true, slug: true, logo: true },
+          select: { id: true, name: true, slug: true, logo: true, imageTransformedAt: true },
         })
         .pipe(
           Effect.mapError(() => new DbError({ message: LOOKUP_FAILURE_MESSAGE })),

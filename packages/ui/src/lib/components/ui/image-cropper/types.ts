@@ -6,6 +6,7 @@ export type ImageCropperRootProps = HTMLInputAttributes &
   WithChildren<{
     id?: string;
     src?: string;
+    maxOutputSize?: number;
     onCropped?: (blob: Blob) => void;
   }>;
 

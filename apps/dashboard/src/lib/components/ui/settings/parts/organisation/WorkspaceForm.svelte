@@ -83,6 +83,7 @@
       <ImageCropper.Root
         src={wrapApollo(thisOrg?.logo)}
         onCropped={handleCropped}
+        maxOutputSize={512}
         disabled={$delayed}
       >
         <ImageCropper.UploadTrigger>

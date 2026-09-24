@@ -2,6 +2,7 @@ import type { ImageGallerySource } from "./analytics.ts";
 
 export interface GalleryImage {
   src: string;
+  thumbnailSrc?: string;
   alt: string;
   width: number;
   height: number;

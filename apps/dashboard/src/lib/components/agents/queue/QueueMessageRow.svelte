@@ -6,7 +6,7 @@
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
   import SendHorizontalIcon from "@lucide/svelte/icons/send-horizontal";
   import XIcon from "@lucide/svelte/icons/x";
-  import { MaybeStaticContent } from "@reintersect/tiptap-svelte";
+  import { attachmentThumbUrl, MaybeStaticContent } from "@reintersect/tiptap-svelte";
   import { cn, Queue, Shimmer } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { SvelteSet } from "svelte/reactivity";
@@ -18,7 +18,6 @@
   } from "$lib/components/agents/model";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { agentAttachmentContentUrl } from "$lib/effect";
   import { createClampOverflow } from "./clampOverflow.svelte";
 
   interface Props {
@@ -73,7 +72,7 @@
       )}
     >
       {#if showAvatar && author !== undefined}
-        <RowAvatar memberId={author.memberId} user={author} class="size-4 shrink-0" />
+        <RowAvatar sizes="16px" memberId={author.memberId} user={author} class="size-4 shrink-0" />
       {:else}
         <Queue.ItemIndicator inProgress={sending} class="mt-0 shrink-0" />
       {/if}
@@ -126,7 +125,7 @@
             >
           {:else if row?.mimeType.startsWith("image/") && !unavailableThumbnails.has(fileUploadId)}
             <img
-              src={agentAttachmentContentUrl(fileUploadId)}
+              src={attachmentThumbUrl({ fileUploadId, title: row.fileName })}
               alt={row.fileName}
               title={row.fileName}
               class="border-border/60 size-8 shrink-0 rounded-md border object-cover"

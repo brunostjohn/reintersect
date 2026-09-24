@@ -22,6 +22,7 @@
 <PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
   {#snippet leading()}
     <AvatarWrapper
+      sizes="32px"
       memberId={result.authorName ?? result.id}
       user={{ name: result.authorName, image: result.authorAvatar }}
       class="size-8"

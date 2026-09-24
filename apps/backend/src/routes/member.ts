@@ -41,6 +41,11 @@ import {
 import { sign } from "jsonwebtoken";
 import { Api } from "#api";
 import { BetterAuthError, DbError } from "#errors/index";
+import {
+  clearImageTransformStamp,
+  previousUserImage,
+  scheduleImageTransform,
+} from "#imageTransforms";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { meilisearchTokenKey } from "#meilisearchTokens";
@@ -447,6 +452,9 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 
           const session = analytics.sessionFromAuth({ user, member, org });
 
+          const previousImage = yield* previousUserImage(user.id).pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to load user image" })),
+          );
           const resolvedImage = yield* image.pipe(
             Option.map(([image]) => image),
             Option.andThen((image) => uploadUserImage(image, user.id)),
@@ -485,6 +493,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
                   image: resolvedImage,
                   lastName: Option.getOrUndefined(trimmedLastName),
                   name,
+                  ...clearImageTransformStamp(resolvedImage),
                 },
                 where: { id: user.id },
               })
@@ -495,6 +504,11 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             yield* assert(userUpdated.email, "User email is required");
 
             if (resolvedImage !== undefined) {
+              yield* scheduleImageTransform(
+                { _tag: "user", id: user.id, previousImageKey: previousImage },
+                resolvedImage,
+              );
+
               yield* session.capture("workspace_member_image_updated", {
                 $set_once: { first_workspace_member_image_updated_at: new Date() },
               });
@@ -531,17 +545,24 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 
           const session = analytics.sessionFromAuth({ user, member, org });
 
+          const previousImage = yield* previousUserImage(user.id).pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to load user image" })),
+          );
           const resolvedImage = yield* uploadUserImage(image, user.id);
 
           const userUpdated = yield* db.user
             .update({
-              data: { image: resolvedImage },
+              data: { image: resolvedImage, imageTransformedAt: null },
               where: { id: user.id },
             })
             .pipe(Effect.mapError(() => new DbError({ message: "Failed to update user" })));
 
           yield* assert(userUpdated.image, "User image is required");
 
+          yield* scheduleImageTransform(
+            { _tag: "user", id: user.id, previousImageKey: previousImage },
+            resolvedImage,
+          );
           yield* scheduleUserMembersSync(user.id);
 
           yield* session.capture("workspace_member_image_updated", {

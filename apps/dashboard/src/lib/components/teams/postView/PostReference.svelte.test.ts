@@ -4,16 +4,19 @@ import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PostReference from "./PostReference.svelte";
 
-const { readQuery, prefetch, phone } = vi.hoisted(() => ({
+const { readQuery, prefetch, phone, cardProps } = vi.hoisted(() => ({
   readQuery:
     vi.fn<(query: () => unknown) => { current: unknown; notFound: boolean; error: undefined }>(),
   prefetch: vi.fn((_options: () => { queries?: unknown; ttl?: string }) => ({})),
   phone: { current: false },
+  cardProps: [] as Record<string, unknown>[],
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery, usePrefetch: prefetch }));
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: readQuery }));
-vi.mock("$lib/utils", () => ({ wrapApollo: () => undefined }));
+vi.mock("$lib/utils", () => ({
+  wrapApollo: (key: string | null | undefined) => (key ? `https://apollo.test/${key}` : undefined),
+}));
 vi.mock("@reintersect/ui", async () => {
   const { default: Primitive } = await import("./ReferencePrimitive.test.svelte");
 
@@ -26,6 +29,10 @@ vi.mock("@reintersect/ui", async () => {
 });
 vi.mock("@reintersect/tiptap-svelte", async () => {
   const { default: Primitive } = await import("./ReferencePrimitive.test.svelte");
+  const RecordingCard = (...args: Parameters<typeof Primitive>) => {
+    cardProps.push({ ...args[1] });
+    return Primitive(...args);
+  };
 
   return {
     getMentionDisplayLabel: (value: string) => value,
@@ -33,14 +40,15 @@ vi.mock("@reintersect/tiptap-svelte", async () => {
     MentionCardSkeleton: Primitive,
     MentionErrorCard: Primitive,
     MentionUnavailableCard: Primitive,
-    PostMentionCard: Primitive,
-    ReplyMentionCard: Primitive,
+    PostMentionCard: RecordingCard,
+    ReplyMentionCard: RecordingCard,
   };
 });
 
 beforeEach(() => {
   phone.current = false;
   prefetch.mockClear();
+  cardProps.length = 0;
   readQuery.mockReset();
   readQuery.mockReturnValue({ current: undefined, notFound: false, error: undefined });
   readQuery.mockReturnValueOnce({
@@ -49,6 +57,8 @@ beforeEach(() => {
     error: undefined,
   });
 });
+
+const STAMP = 1_756_000_000_000;
 
 const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
 const inactive = [
@@ -120,6 +130,7 @@ describe("PostReference", () => {
           authorId: "member-1",
           authorName: "Author",
           authorImage: null,
+          authorImageTransformedAt: null,
         },
       });
       await tick();
@@ -152,5 +163,36 @@ describe("PostReference", () => {
 
     expect(options()).toEqual(inactive);
     expect(view.container.querySelector("a")?.hasAttribute("href")).toBe(false);
+  });
+
+  it.each([
+    [STAMP, true],
+    [null, false],
+  ])("hands the reply author rung to the card (stamp: %s)", async (stamp, stamped) => {
+    render(PostReference, {
+      postId: "post-1",
+      fallbackTitle: "Source post",
+      sourceComment: {
+        id: "reply-1",
+        repliesToId: null,
+        content: null,
+        createdAt: 1,
+        authorId: "member-1",
+        authorName: "Author",
+        authorImage: "avatars/author.png",
+        authorImageTransformedAt: stamp,
+      },
+    });
+    await tick();
+    const card = cardProps.at(-1);
+
+    expect(card?.authorImageUrl).toBe("https://apollo.test/avatars/author.png");
+    if (stamped) {
+      expect(card?.authorImageSrcset).toContain(
+        "https://apollo.test/avatars/author.png__v/w64.webp 64w",
+      );
+    } else {
+      expect(card?.authorImageSrcset).toBeUndefined();
+    }
   });
 });

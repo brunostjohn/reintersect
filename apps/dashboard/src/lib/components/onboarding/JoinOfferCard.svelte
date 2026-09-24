@@ -11,6 +11,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { DomainJoinRPCClient, eq } from "$lib/effect";
@@ -124,6 +125,11 @@
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinOfferOrg">
         <OrgAvatarWrapper
           src={wrapApollo(offer.logo)}
+          srcset={buildAvatarSrcset({
+            image: offer.logo,
+            imageTransformedAt: offer.imageTransformedAt,
+          })}
+          sizes="48px"
           name={offer.name}
           orgId={offer.organizationId}
           class="size-12"

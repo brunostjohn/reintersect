@@ -1,10 +1,21 @@
+import type { AgentGalleryImage } from "$lib/components/agents/mdx/lightbox/types";
+import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MessageAttachmentImage from "./MessageAttachmentImage.svelte";
 
-vi.mock("$lib/effect", () => ({
-  agentAttachmentContentUrl: (id: string, state?: "final") =>
-    `https://api.test/${id}${state === "final" ? "?final=true" : ""}`,
+const gallery = vi.hoisted(() => ({
+  image: undefined as (() => AgentGalleryImage | undefined) | undefined,
+}));
+
+vi.mock("$lib/components/agents/mdx/lightbox/context", () => ({
+  useImageGallery: () => ({
+    attach: (image: () => AgentGalleryImage | undefined) => {
+      gallery.image = image;
+
+      return () => undefined;
+    },
+  }),
 }));
 
 const view = {
@@ -18,21 +29,79 @@ const view = {
 
 afterEach(() => {
   cleanup();
+  gallery.image = undefined;
   vi.restoreAllMocks();
   Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
 });
 
 describe("MessageAttachmentImage", () => {
-  it("loads a distinct final URL instead of a cached provisional redirect", () => {
+  it("loads the thumbnail rung for a downloadable attachment", () => {
     render(MessageAttachmentImage, {
       view: { ...view, previewUrl: undefined },
       ondownload: vi.fn(),
     });
 
     expect(screen.getByAltText("image.png").getAttribute("src")).toBe(
-      "https://api.test/first?final=true",
+      attachmentThumbUrl({ fileUploadId: "first", title: "image.png" }),
     );
   });
+
+  it("prefers the local preview over the thumbnail rung", () => {
+    render(MessageAttachmentImage, { view, ondownload: vi.fn() });
+
+    expect(screen.getByAltText("image.png").getAttribute("src")).toBe("blob:first");
+  });
+
+  it("probes the thumbnail rung before releasing the local preview", async () => {
+    const sources: string[] = [];
+    HTMLImageElement.prototype.decode = function recordDecode(this: HTMLImageElement) {
+      sources.push(this.src);
+
+      return Promise.resolve();
+    };
+    const onsettled = vi.fn();
+    render(MessageAttachmentImage, { view, ondownload: vi.fn(), onsettled });
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sources).toEqual([attachmentThumbUrl({ fileUploadId: "first", title: "image.png" })]);
+    expect(onsettled).toHaveBeenCalledWith("first");
+  });
+
+  it("hands the lightbox the viewer rung with known dimensions and blurhash", () => {
+    render(MessageAttachmentImage, {
+      view: {
+        ...view,
+        previewUrl: undefined,
+        width: 1600,
+        height: 900,
+        blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+      },
+      ondownload: vi.fn(),
+    });
+
+    expect(gallery.image?.()).toEqual({
+      src: attachmentViewerUrl({ fileUploadId: "first", title: "image.png" }),
+      thumbnailSrc: attachmentThumbUrl({ fileUploadId: "first", title: "image.png" }),
+      alt: "image.png",
+      width: 1600,
+      height: 900,
+      blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+    });
+  });
+
+  it("leaves dimensions for the lightbox to probe when they are unknown", () => {
+    render(MessageAttachmentImage, { view, ondownload: vi.fn() });
+
+    expect(gallery.image?.()).toMatchObject({
+      src: "blob:first",
+      thumbnailSrc: "blob:first",
+      width: 0,
+      height: 0,
+    });
+  });
+
   it("does not revoke a preview from a decode that finishes after unmount", async () => {
     const decoded = Promise.withResolvers<void>();
     HTMLImageElement.prototype.decode = () => decoded.promise;

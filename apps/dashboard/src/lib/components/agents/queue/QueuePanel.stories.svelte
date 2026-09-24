@@ -1,9 +1,12 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { pendingAttachmentPreviews } from "$lib/components/agents/model";
+  import { COMPLETE, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import QueuePanelPlayground from "./QueuePanelPlayground.svelte";
   import {
     longQueueFixtures,
     longTodoFixtures,
+    queuedFixture,
     queueFixtures,
     sendingQueueFixtures,
     todoFixtures,
@@ -17,10 +20,53 @@
   });
 
   const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
+
+  const ATTACHMENT_MESSAGE_ID = "queued-attachments";
+
+  const PREVIEW_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0ea5e9"/><path d="M8 52 26 30l12 14 8-9 10 17z" fill="#e0f2fe"/></svg>`;
+
+  const attachmentQueueFixtures = [
+    {
+      ...queuedFixture({
+        id: ATTACHMENT_MESSAGE_ID,
+        text: "Match the empty state to these screenshots and the attached brief.",
+        position: "a0",
+      }),
+      attachmentIds: ["file-local-shot", "file-synced-shot", "file-brief"],
+    },
+    ...queueFixtures,
+  ];
+
+  const attachmentRows = [
+    { id: "file-synced-shot", fileName: "empty-state.png", mimeType: "image/png" },
+    { id: "file-brief", fileName: "brief.pdf", mimeType: "application/pdf" },
+  ];
+</script>
+
+<script lang="ts">
+  setStoryZero((queryName) =>
+    queryName === "ai.queuedMessageAttachments"
+      ? { current: attachmentRows, details: COMPLETE }
+      : { current: undefined, details: UNKNOWN },
+  );
+
+  pendingAttachmentPreviews.hold(ATTACHMENT_MESSAGE_ID, [
+    {
+      fileUploadId: "file-local-shot",
+      fileName: "mockup.svg",
+      mimeType: "image/svg+xml",
+      fileSize: PREVIEW_SVG.length,
+      previewUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(PREVIEW_SVG)}`,
+    },
+  ]);
 </script>
 
 <Story name="Queue only">
   <QueuePanelPlayground queueItems={queueFixtures} />
+</Story>
+
+<Story name="Queued attachments">
+  <QueuePanelPlayground queueItems={attachmentQueueFixtures} />
 </Story>
 
 <Story name="Todos only">

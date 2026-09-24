@@ -885,6 +885,7 @@ export interface BackendAnalyticsEventProperties {
   };
   file_download_url_issued: {
     file_id: string;
+    format?: "jpeg" | "original";
   };
   invite_accepted_for_inviter: {
     invitation_id: string;

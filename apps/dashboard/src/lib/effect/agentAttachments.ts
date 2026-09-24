@@ -27,9 +27,6 @@ const DownloadSchema = Schema.Struct({
 export type AgentAttachment = typeof AttachmentSchema.Type;
 export type AgentAttachmentSource = Exclude<AgentAttachment["source"], "agent">;
 
-export const agentAttachmentContentUrl = (id: string, state?: "final") =>
-  `${API_URL}/agent-attachments/${id}/content${state === "final" ? "?final=true" : ""}`;
-
 interface ReservePayload {
   readonly conversationId: string;
   readonly userMessageId: string;
@@ -105,9 +102,18 @@ export class AgentAttachmentClient extends Effect.Service<AgentAttachmentClient>
           );
           return yield* requestJson(client, request, Schema.Array(AttachmentSchema));
         }),
-        download: Effect.fn("agentAttachmentClient.download")(function* (id: string) {
+        download: Effect.fn("agentAttachmentClient.download")(function* (
+          id: string,
+          variant?: "jpeg",
+        ) {
           const request = yield* post(`/agent-attachments/${id}/download`);
-          return yield* requestJson(client, request, DownloadSchema);
+          return yield* requestJson(
+            client,
+            variant === undefined
+              ? request
+              : HttpClientRequest.setUrlParam(request, "variant", variant),
+            DownloadSchema,
+          );
         }),
       };
     }),

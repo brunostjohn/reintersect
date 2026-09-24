@@ -8,6 +8,7 @@
     id: string;
     name: string;
     imageUrl?: string;
+    imageSrcset?: string;
   }
 
   interface Props {
@@ -136,6 +137,8 @@
             id={contributor.id}
             name={contributor.name}
             imageUrl={contributor.imageUrl}
+            srcset={contributor.imageSrcset}
+            sizes="16px"
             class="-ml-[5px] size-4 shrink-0 ring-[1.5px] ring-primary-foreground"
           />
         {/each}

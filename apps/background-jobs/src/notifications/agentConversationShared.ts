@@ -4,6 +4,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { readMutedMemberIds } from "#notifications/agentAttention";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
 export const AgentConversationSharedNotification = createNotification({
@@ -56,7 +57,7 @@ export const AgentConversationSharedNotification = createNotification({
       readKeys: [NotificationKeys.agentConversation(conversationId)],
       subject: `${sharedBy.user.firstName} shared an agent conversation with you.`,
       body: conversation.title ?? "Open the conversation to take a look.",
-      avatar: yield* getFileIfKey({ key: sharedBy.user.image }),
+      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(sharedBy.user) }),
       data: {
         conversationId,
         workflow: "agent-conversation-shared",

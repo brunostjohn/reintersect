@@ -15,11 +15,7 @@
 
 <PaletteRow {result} {onSelect}>
   {#snippet leading()}
-    <FileThumb
-      fileUploadId={result.id}
-      assetKind={result.assetKind}
-      thumbnailUrl={result.thumbnailUrl}
-    />
+    <FileThumb fileUploadId={result.id} assetKind={result.assetKind} />
   {/snippet}
 
   {#snippet title()}

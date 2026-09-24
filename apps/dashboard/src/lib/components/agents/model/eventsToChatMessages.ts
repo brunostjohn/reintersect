@@ -1,3 +1,4 @@
+import type { FileTransformStatus } from "@reintersect/database/zero";
 import type { AgentMessageFeedbackRating } from "@reintersect/effect/schema";
 import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
 
@@ -51,6 +52,11 @@ export interface MessageAttachment {
     mimeType: string;
     fileSize: number;
     objectUrl?: string;
+    width?: number | null;
+    height?: number | null;
+    blurhash?: string | null;
+    imageAnimated?: boolean | null;
+    transformStatus?: FileTransformStatus | null;
   } | null;
 }
 

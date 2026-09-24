@@ -17,7 +17,7 @@
 
 <div class="hidden w-full rounded-xl border p-3 transition-all md:block md:p-4">
   <div class="flex gap-2">
-    <UserAvatar class="size-9 sm:size-10" />
+    <UserAvatar sizes="(min-width: 640px) 40px, 36px" class="size-9 sm:size-10" />
     <button
       {...testIdProps("circleComposerButton")}
       type="button"

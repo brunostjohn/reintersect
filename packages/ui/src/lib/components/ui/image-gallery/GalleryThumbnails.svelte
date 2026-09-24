@@ -29,7 +29,7 @@
         {#if placeholder?.startsWith("data:")}
           <img class="image-gallery-thumbnail-placeholder" src={placeholder} alt="">
         {/if}
-        <img src={image.src} alt="" loading="eager" draggable="false">
+        <img src={image.thumbnailSrc ?? image.src} alt="" loading="eager" draggable="false">
       </button>
     {/each}
   </nav>

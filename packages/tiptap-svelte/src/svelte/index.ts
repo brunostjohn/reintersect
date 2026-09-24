@@ -23,6 +23,20 @@ export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 export * from "#svelte/nodes/externalReference/index.ts";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
+export {
+  ATTACHMENT_THUMB_WIDTH,
+  type AttachmentImageOptions,
+  type AttachmentPictureSource,
+  type AttachmentPictureSources,
+  type AttachmentPictureSourcesOptions,
+  type AttachmentVariantUrlOptions,
+  attachmentThumbUrl,
+  attachmentVariantUrl,
+  attachmentViewerUrl,
+  buildAttachmentPictureSources,
+  type ImageColumn,
+  isFileUploadSrc,
+} from "#svelte/nodes/image/pictureSources.ts";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
@@ -61,6 +75,7 @@ export {
   MentionCardSkeleton,
   MentionErrorCard,
   type MentionImageResolver,
+  type MentionImageSrcsetResolver,
   type MentionLinkResolver,
   type MentionSearchFn,
   type MentionSearchOptions,

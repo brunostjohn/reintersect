@@ -3,6 +3,7 @@
 import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { attachmentThumbUrl, attachmentViewerUrl } from "#svelte/nodes/image/pictureSources.ts";
 import { ImageGallery } from "./context.svelte.ts";
 import { resolveGalleryImage } from "./image.ts";
 
@@ -153,5 +154,29 @@ describe("document image galleries", () => {
       "uploadedfile123",
     );
     expect(resolveGalleryImage({ src: "javascript:alert(1)" })).toBeUndefined();
+  });
+
+  it("slides uploaded files at the viewer width and strips them at the thumbnail width", () => {
+    const image = resolveGalleryImage({ src: "uploadedfile123", title: "photo one.png" });
+
+    expect(image).toMatchObject({
+      src: attachmentViewerUrl({ fileUploadId: "uploadedfile123", title: "photo one.png" }),
+      thumbnailSrc: attachmentThumbUrl({ fileUploadId: "uploadedfile123", title: "photo one.png" }),
+      fileId: "uploadedfile123",
+    });
+    expect(new URL(image?.src ?? "").searchParams.get("w")).toBe("2560");
+    expect(new URL(image?.thumbnailSrc ?? "").searchParams.get("w")).toBe("320");
+    expect(new URL(image?.src ?? "").pathname).toMatch(
+      /\/asset\/image\/uploadedfile123\/photo%20one\.png$/,
+    );
+  });
+
+  it("omits the title segment and the thumbnail source where they do not apply", () => {
+    expect(new URL(resolveGalleryImage({ src: "uploadedfile123" })?.src ?? "").pathname).toMatch(
+      /\/asset\/image\/uploadedfile123$/,
+    );
+    expect(
+      resolveGalleryImage({ src: "https://example.com/image.png" })?.thumbnailSrc,
+    ).toBeUndefined();
   });
 });

@@ -22,6 +22,13 @@ export type MentionInstantFn = (
 
 export type MentionImageResolver = (image?: string | null) => string | undefined;
 
+export interface MentionImageSource {
+  readonly image: string | null | undefined;
+  readonly imageTransformedAt: number | Date | null | undefined;
+}
+
+export type MentionImageSrcsetResolver = (source: MentionImageSource) => string | undefined;
+
 export type MentionLinkNode = ReturnType<typeof makeMentionNode>;
 
 export type MentionLinkResolver = (url: URL) => Promise<MentionLinkNode | undefined> | undefined;
@@ -55,6 +62,7 @@ export interface MentionAdapter {
   search: MentionSearchFn;
   instant?: MentionInstantFn;
   imageResolver: MentionImageResolver;
+  imageSrcsetResolver?: MentionImageSrcsetResolver;
   onSelect?: (item: MentionSuggestionItem, query: string) => void;
 }
 

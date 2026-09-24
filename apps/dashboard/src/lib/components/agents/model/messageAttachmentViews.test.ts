@@ -61,6 +61,62 @@ describe("messageAttachmentViews", () => {
     expect(views).toEqual([{ ...first, downloadable: false }]);
   });
 
+  it("carries synchronized image metadata into the view", () => {
+    const [view] = messageAttachmentViews({
+      attachments: [
+        {
+          id: "relation",
+          position: 0,
+          fileUpload: {
+            ...preview("first"),
+            id: "first",
+            objectUrl: "org/conversation/message/first.png",
+            width: 1600,
+            height: 900,
+            blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+            imageAnimated: false,
+            transformStatus: "Completed",
+          },
+        },
+      ],
+      pending: [],
+    });
+
+    expect(view).toMatchObject({
+      width: 1600,
+      height: 900,
+      blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+      animated: false,
+    });
+  });
+
+  it("leaves image metadata undefined until the transform fills it", () => {
+    const [view] = messageAttachmentViews({
+      attachments: [
+        {
+          id: "relation",
+          position: 0,
+          fileUpload: {
+            ...preview("first"),
+            id: "first",
+            objectUrl: "org/conversation/message/first.png",
+            width: null,
+            height: null,
+            blurhash: null,
+            imageAnimated: null,
+            transformStatus: "Pending",
+          },
+        },
+      ],
+      pending: [],
+    });
+
+    expect(view?.width).toBeUndefined();
+    expect(view?.height).toBeUndefined();
+    expect(view?.blurhash).toBeUndefined();
+    expect(view?.animated).toBeUndefined();
+  });
+
   it("honors explicit removal for both synchronized and pending attachments", () => {
     expect(
       messageAttachmentViews({

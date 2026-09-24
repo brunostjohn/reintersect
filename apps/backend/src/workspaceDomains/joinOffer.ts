@@ -23,6 +23,7 @@ export interface DomainJoinOffer {
   readonly organizationId: string;
   readonly name: string;
   readonly logo: string | null;
+  readonly imageTransformedAt: number | null;
   readonly memberCount: number;
 }
 
@@ -35,6 +36,7 @@ interface JoinOfferWorkspace {
   readonly id: string;
   readonly name: string;
   readonly logo: string | null;
+  readonly imageTransformedAt: Date | null;
 }
 
 const buildDomainJoinOffer = Effect.fn("workspaceDomains.buildDomainJoinOffer")(function* (
@@ -50,6 +52,7 @@ const buildDomainJoinOffer = Effect.fn("workspaceDomains.buildDomainJoinOffer")(
     organizationId: workspace.id,
     name: workspace.name,
     logo: workspace.logo,
+    imageTransformedAt: workspace.imageTransformedAt?.getTime() ?? null,
     memberCount,
   };
 });

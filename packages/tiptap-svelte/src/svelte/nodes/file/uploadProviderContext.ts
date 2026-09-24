@@ -17,6 +17,11 @@ export type DownloadMutationOptions = MutationConfiguration<
   string
 >;
 
+export type DownloadImageMutationOptions = MutationConfiguration<
+  { url: string; fileName: string; mimeType: string },
+  string
+>;
+
 export type CopyLinkMutationOptions = MutationConfiguration<
   { shareUrl: string; fileName: string; mimeType: string },
   string
@@ -25,6 +30,7 @@ export type CopyLinkMutationOptions = MutationConfiguration<
 export interface UploadProviderContext {
   uploadMutationOptions: UploadMutationOptions;
   downloadMutationOptions: DownloadMutationOptions;
+  downloadImageMutationOptions: DownloadImageMutationOptions;
   copyLinkMutationOptions: CopyLinkMutationOptions;
 }
 

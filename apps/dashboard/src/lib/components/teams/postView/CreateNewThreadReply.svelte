@@ -38,7 +38,7 @@
   )}
 >
   <div class="flex items-center gap-1">
-    <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
+    <UserAvatar sizes="24px" class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
     <div
       {@attach controller.scrollTarget}
       class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"

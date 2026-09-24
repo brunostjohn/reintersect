@@ -8,6 +8,7 @@
   let {
     id = useId(),
     src = $bindable(""),
+    maxOutputSize,
     onCropped = () => {},
     children,
     ...rest
@@ -19,6 +20,7 @@
       () => src,
       (v) => (src = v),
     ),
+    maxOutputSize: box.with(() => maxOutputSize),
     onCropped: (blob) => onCropped(blob),
   });
 

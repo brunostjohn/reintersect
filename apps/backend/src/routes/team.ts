@@ -6,8 +6,10 @@ import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
+import { scheduleImageTransform } from "#imageTransforms";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { requireRasterImageType } from "#utils";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,
@@ -58,24 +60,31 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
 
         if (Option.isNone(banner)) return;
 
+        const [bannerFile] = banner.value;
+        const contentType = yield* requireRasterImageType(bannerFile.contentType);
         const key = `${team.id}/banner/${createId()}`;
         const file = yield* fs
-          .readFile(banner.value[0].path)
+          .readFile(bannerFile.path)
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
 
         yield* uploadFile({
           key,
           file,
           bucket: "aphrodite",
+          contentType,
         });
 
         const teamUpdated = yield* db.team
           .update({
             where: { id: team.id },
-            data: { image: key },
+            data: { image: key, imageTransformedAt: null },
           })
           .pipe(Effect.mapError(() => new DbError({ message: "Failed to update team" })));
 
+        yield* scheduleImageTransform(
+          { _tag: "team", id: teamUpdated.id, previousImageKey: team.image ?? undefined },
+          key,
+        );
         yield* scheduleCircleSync(teamUpdated.id);
 
         yield* session.capture("circle_banner_updated", {

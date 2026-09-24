@@ -9,6 +9,10 @@ export interface MessageAttachmentView {
   readonly fileSize: number;
   readonly previewUrl?: string;
   readonly downloadable: boolean;
+  readonly width?: number;
+  readonly height?: number;
+  readonly blurhash?: string;
+  readonly animated?: boolean;
 }
 
 interface MessageAttachmentViewsOptions {
@@ -38,6 +42,10 @@ const persistedViews = (
             previewUrl: previewUrlById.get(fileUpload.id),
             downloadable:
               fileUpload.objectUrl !== undefined && !fileUpload.objectUrl.startsWith("unfinished/"),
+            width: fileUpload.width ?? undefined,
+            height: fileUpload.height ?? undefined,
+            blurhash: fileUpload.blurhash ?? undefined,
+            animated: fileUpload.imageAnimated ?? undefined,
           },
         ],
   );

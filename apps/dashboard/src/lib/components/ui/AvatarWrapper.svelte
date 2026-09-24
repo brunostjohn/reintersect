@@ -2,6 +2,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { FacehashAvatar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";
 
@@ -9,16 +10,25 @@
     placeholderClass?: string;
     imageClass?: string;
     class?: string;
+    sizes: string;
     memberId?: string;
     user?: {
       firstName?: string | null;
       lastName?: string | null;
       image?: string | null;
+      imageTransformedAt?: number | null;
       name?: string | null;
     } | null;
   }
 
-  const { placeholderClass, imageClass, class: className, memberId = "", user }: Props = $props();
+  const {
+    placeholderClass,
+    imageClass,
+    class: className,
+    sizes,
+    memberId = "",
+    user,
+  }: Props = $props();
 
   const personQuery = useZeroQuery(() =>
     user === undefined ? queries.people.person({ memberId }) : undefined,
@@ -32,6 +42,11 @@
   id={memberId}
   {name}
   imageUrl={wrapApollo(resolvedUser?.image)}
+  srcset={buildAvatarSrcset({
+    image: resolvedUser?.image,
+    imageTransformedAt: resolvedUser?.imageTransformedAt,
+  })}
+  {sizes}
   {loading}
   class={className}
   {imageClass}

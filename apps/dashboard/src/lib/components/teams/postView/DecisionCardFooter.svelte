@@ -3,6 +3,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
   import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -48,6 +49,11 @@
               id={participant.memberId}
               name={participantName(participant)}
               imageUrl={wrapApollo(participant.member?.user?.image)}
+              srcset={buildAvatarSrcset({
+                image: participant.member?.user?.image,
+                imageTransformedAt: participant.member?.user?.imageTransformedAt,
+              })}
+              sizes="20px"
               class="size-5 ring-2 ring-card"
             />
           </div>

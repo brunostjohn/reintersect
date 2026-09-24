@@ -29,6 +29,7 @@ export type {
   AgentMemoryScopeProfile,
   AnthropicClaudeCodeAuth,
   Apikey,
+  FileTransformStatus,
   FileUpload,
   FileUploadStatus,
   GithubIntegrationAuth,

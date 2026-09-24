@@ -3,8 +3,8 @@
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import ImageOffIcon from "@lucide/svelte/icons/image-off";
+  import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
   import { useImageGallery } from "$lib/components/agents/mdx/lightbox/context";
-  import { agentAttachmentContentUrl } from "$lib/effect";
 
   interface Props {
     view: MessageAttachmentView;
@@ -14,21 +14,26 @@
 
   const { view, ondownload, onsettled }: Props = $props();
 
+  const thumbUrl = $derived(
+    attachmentThumbUrl({ fileUploadId: view.fileUploadId, title: view.fileName }),
+  );
+  const source = $derived(view.previewUrl ?? (view.downloadable ? thumbUrl : undefined));
+
   const gallery = useImageGallery();
   const imageAttachment = gallery?.attach(() => ({
     src:
       view.previewUrl ??
-      agentAttachmentContentUrl(view.fileUploadId, view.downloadable ? "final" : undefined),
+      attachmentViewerUrl({ fileUploadId: view.fileUploadId, title: view.fileName }),
+    thumbnailSrc: view.previewUrl ?? thumbUrl,
     alt: view.fileName,
-    width: 0,
-    height: 0,
+    width: view.width ?? 0,
+    height: view.height ?? 0,
+    blurhash: view.blurhash,
   }));
 
   let loadedSource = $state<string>();
   let failedSource = $state<string>();
 
-  const contentUrl = $derived(agentAttachmentContentUrl(view.fileUploadId, "final"));
-  const source = $derived(view.previewUrl ?? (view.downloadable ? contentUrl : undefined));
   const loaded = $derived(source !== undefined && loadedSource === source);
   const failed = $derived(source !== undefined && failedSource === source);
 
@@ -39,7 +44,7 @@
     const lifetime = new AbortController();
     const { fileUploadId } = view;
 
-    probe.src = contentUrl;
+    probe.src = thumbUrl;
 
     void Promise.resolve()
       .then(() => probe.decode())
@@ -103,7 +108,8 @@
   {#if view.downloadable}
     <button
       type="button"
-      aria-label={`Download ${view.fileName}`}
+      aria-label={`Save image ${view.fileName}`}
+      title="Save image"
       class="bg-primary text-primary-foreground focus-visible:ring-ring absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full opacity-0 shadow-sm transition-opacity group-hover/attachment:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none [@media(hover:none)]:opacity-100"
       onclick={ondownload}
     >

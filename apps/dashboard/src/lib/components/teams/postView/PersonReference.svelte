@@ -12,6 +12,7 @@
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { onDestroy } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
@@ -165,7 +166,7 @@
 
 {#snippet referenceLabel()}
   <!-- biome-ignore format: the avatar and name must stay adjacent with no whitespace text node between them -->
-  <RowAvatar {memberId} {user} class="mr-1.5 inline-block size-4 align-[-3px]" /><span
+  <RowAvatar sizes="16px" {memberId} {user} class="mr-1.5 inline-block size-4 align-[-3px]" /><span
     class="transition-colors duration-150 group-hover/person:text-foreground"
     >{name}</span
   >
@@ -182,6 +183,10 @@
       subtitle={person.subtitle}
       timeZone={memoryExtras.current ? person.timeZone : null}
       imageUrl={wrapApollo(person.user?.image)}
+      imageSrcset={buildAvatarSrcset({
+        image: person.user?.image,
+        imageTransformedAt: person.user?.imageTransformedAt,
+      })}
       {isSelf}
       {sharedCircles}
       {href}

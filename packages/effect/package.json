@@ -16,6 +16,10 @@
       "types": "./src/previewUrls.ts",
       "default": "./src/previewUrls.ts"
     },
+    "./imageVariants": {
+      "types": "./src/imageVariants/index.ts",
+      "default": "./src/imageVariants/index.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"

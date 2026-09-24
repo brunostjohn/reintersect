@@ -4,6 +4,7 @@ import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "#api";
 import { DbError, InviteError } from "#errors/index";
+import { previousOrganizationLogo, scheduleImageTransform } from "#imageTransforms";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import {
   AuthMiddlewareLive,
@@ -66,9 +67,10 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             Effect.tap((url) =>
               db.organization.update({
                 where: { id: org.id },
-                data: { logo: url },
+                data: { logo: url, imageTransformedAt: null },
               }),
             ),
+            Effect.tap((url) => scheduleImageTransform({ _tag: "org", id: org.id }, url)),
             Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
             Effect.mapError(() => new DbError({ message: "Failed to update organization logo" })),
           );
@@ -105,12 +107,15 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             },
           });
 
+          const previousLogo = yield* previousOrganizationLogo(org.id).pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to load organization logo" })),
+          );
           const url = yield* uploadOrgImage(logo, org.id);
 
           yield* db.organization
             .update({
               where: { id: org.id },
-              data: { logo: url },
+              data: { logo: url, imageTransformedAt: null },
             })
             .pipe(
               Effect.mapError(
@@ -120,6 +125,11 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
                   }),
               ),
             );
+
+          yield* scheduleImageTransform(
+            { _tag: "org", id: org.id, previousImageKey: previousLogo },
+            url,
+          );
 
           yield* session.capture("workspace_image_updated", {
             $set_once: { first_workspace_image_updated_at: new Date() },
@@ -157,12 +167,15 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             },
           });
 
+          const previousLogo = yield* previousOrganizationLogo(org.id).pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to load organization logo" })),
+          );
           const url = yield* uploadOrgImage(image, org.id);
 
           yield* db.organization
             .update({
               where: { id: org.id },
-              data: { logo: url },
+              data: { logo: url, imageTransformedAt: null },
             })
             .pipe(
               Effect.mapError(
@@ -172,6 +185,11 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
                   }),
               ),
             );
+
+          yield* scheduleImageTransform(
+            { _tag: "org", id: org.id, previousImageKey: previousLogo },
+            url,
+          );
 
           yield* session.capture("workspace_image_updated", {
             $set_once: { first_workspace_image_updated_at: new Date() },
@@ -278,6 +296,7 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             return {
               inviterProfile: Option.fromNullable(inviteUser.image),
               orgProfile: Option.fromNullable(inviteOrganization.logo),
+              orgImageTransformedAt: inviteOrganization.imageTransformedAt?.getTime() ?? null,
               inviterFirstName,
               inviterLastName: inviteUser.lastName ?? "",
               orgName: inviteOrganization.name,
@@ -341,6 +360,7 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
           return {
             inviterProfile: Option.fromNullable(memberInviter.user?.image),
             orgProfile: Option.fromNullable(orgInviter.logo),
+            orgImageTransformedAt: orgInviter.imageTransformedAt?.getTime() ?? null,
             inviterFirstName,
             inviterLastName: memberInviter.user?.lastName ?? "",
             orgName: orgInviter.name,

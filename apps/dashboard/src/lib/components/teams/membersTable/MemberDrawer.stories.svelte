@@ -26,6 +26,7 @@
       email: "ada@example.com",
       emailVerified: true,
       image: null,
+      imageTransformedAt: null,
       createdAt: 0,
       updatedAt: 0,
       stripeCustomerId: null,

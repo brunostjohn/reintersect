@@ -20,6 +20,7 @@ const domainJoinOffer = {
   organizationId: "org_2",
   name: "Acme",
   logo: null,
+  imageTransformedAt: null,
   memberCount: 12,
 } satisfies NonNullable<AuthGuardData["domainJoinOffer"]>;
 

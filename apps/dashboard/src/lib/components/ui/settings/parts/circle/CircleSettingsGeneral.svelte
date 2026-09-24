@@ -63,7 +63,12 @@
   >
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
       {#key teamMutation.isError}
-        <ImageCropper.Root {onCropped} src={bannerUrl} disabled={teamMutation.isPending}>
+        <ImageCropper.Root
+          {onCropped}
+          src={bannerUrl}
+          maxOutputSize={2560}
+          disabled={teamMutation.isPending}
+        >
           <div class="px-4 py-4 sm:px-5">
             <div class="min-w-0">
               <p class="text-sm font-medium">Banner</p>

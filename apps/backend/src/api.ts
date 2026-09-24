@@ -11,6 +11,7 @@ import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTo
 import { SandboxWakeResponse } from "@reintersect/effect/codingTerminal";
 import {
   AssertionError,
+  BadRequestError,
   GenericError,
   InvalidTiptapContentError,
   MeilisearchError,
@@ -61,6 +62,7 @@ import {
   TokenHashSchema,
   TokenSchema,
 } from "#schema/index";
+import { DownloadQuerySchema } from "#utils/imageDownload";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
@@ -104,6 +106,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
       .addError(PosthogError)
       .addError(S3Error)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(AuthMiddleware),
   )
@@ -126,6 +129,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
       .addError(PosthogError)
       .addError(S3Error)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(PaidMiddleware),
   )
@@ -148,6 +152,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
       .addError(PosthogError)
       .addError(S3Error)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(PaidMiddleware),
   );
@@ -198,6 +203,7 @@ export const MemberApi = HttpApiGroup.make("Members")
       .addError(PosthogError)
       .addError(S3Error)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(DbError)
       .addError(MeilisearchError)
       .addError(AssertionError)
@@ -216,6 +222,7 @@ export const MemberApi = HttpApiGroup.make("Members")
       .addError(PosthogError)
       .addError(S3Error)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(DbError)
       .addError(MeilisearchError)
       .addError(AssertionError)
@@ -241,6 +248,7 @@ export const OnboardingApi = HttpApiGroup.make("Onboarding").add(
     .addError(S3Error)
     .addError(BetterAuthError)
     .addError(GenericError)
+    .addError(BadRequestError)
     .addError(HttpApiError.HttpApiDecodeError),
 );
 
@@ -260,6 +268,7 @@ export const OrganisationApi = HttpApiGroup.make("Organisations")
   .addError(PosthogError)
   .addError(S3Error)
   .addError(GenericError)
+  .addError(BadRequestError)
   .addError(HttpApiError.HttpApiDecodeError)
   .middleware(PaidMiddleware);
 
@@ -281,6 +290,7 @@ export const TeamApi = HttpApiGroup.make("Teams")
       .addError(DbError)
       .addError(NotFoundError)
       .addError(GenericError)
+      .addError(BadRequestError)
       .addError(S3Error)
       .addError(MeilisearchError)
       .addError(PosthogError)
@@ -314,6 +324,7 @@ export const FileApi = HttpApiGroup.make("Files")
   .add(
     HttpApiEndpoint.get("download", "/files/download/:id")
       .setPath(Schema.Struct({ id: Schema.String }))
+      .setUrlParams(DownloadQuerySchema)
       .addSuccess(
         Schema.Struct({
           url: Schema.String,
@@ -399,6 +410,7 @@ const DomainJoinOfferSchema = Schema.NullOr(
     organizationId: Schema.String,
     name: Schema.String,
     logo: Schema.NullOr(Schema.String),
+    imageTransformedAt: Schema.NullOr(Schema.Number),
     memberCount: Schema.Number,
   }),
 );
@@ -454,6 +466,7 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
         orgName: Schema.String,
         orgId: Schema.String,
         orgLogo: Schema.NullOr(Schema.String),
+        orgImageTransformedAt: Schema.NullOr(Schema.Number),
         inviterName: Schema.String,
         inviterImage: Schema.NullOr(Schema.String),
         expiresAt: Schema.Number,

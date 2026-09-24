@@ -30,6 +30,7 @@
     email: `${id}@example.com`,
     emailVerified: true,
     image: null,
+    imageTransformedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
     stripeCustomerId: null,

@@ -19,6 +19,7 @@ export * from "./githubReferences";
 export * from "./granola";
 export * from "./granolaFoldersCache";
 export * from "./granolaReferences";
+export * from "./imageTransform";
 export * from "./integrations";
 export * from "./linearIssues";
 export * from "./log";

@@ -227,6 +227,7 @@
       />
 
       <RowAvatar
+        sizes="16px"
         memberId={run.memberId}
         user={run.member?.user ?? null}
         class="size-4 shrink-0"

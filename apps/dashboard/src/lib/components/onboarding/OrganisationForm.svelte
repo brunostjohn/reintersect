@@ -116,7 +116,7 @@
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key createOrgMutation.isError}
-          <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
+          <ImageCropper.Root onCropped={handleCropped} maxOutputSize={512} disabled={$delayed}>
             <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
               <ImageCropper.Cropper />

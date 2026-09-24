@@ -9,6 +9,10 @@ const image = {
   mimeType: "image/png",
   fileSize: 3,
   memberId: ASSET_CALLER.memberId,
+  width: null,
+  transformStatus: null,
+  transformRevision: 0,
+  member: { organizationId: ASSET_CALLER.orgId },
 };
 
 const output = {

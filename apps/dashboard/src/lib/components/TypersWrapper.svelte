@@ -4,6 +4,7 @@
   import { Separator } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useZeroQuery } from "$lib/components/zero";
   import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
   import { dev, wrapApollo } from "$lib/utils";
@@ -32,14 +33,14 @@
   const loadedMembers: TypingIndicatorMember[] = $derived(
     (membersQuery.current ?? []).flatMap(({ id, user }) => {
       if (!user) return [];
-      const { firstName, image, lastName } = user;
+      const { firstName, image, imageTransformedAt, lastName } = user;
       return [
         {
           fullName: profileName({ firstName, lastName }),
           firstName: firstName ?? "",
           id,
           image: wrapApollo(image),
-          initials: `${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`,
+          imageSrcset: buildAvatarSrcset({ image, imageTransformedAt }),
           lastName: lastName ?? "",
         },
       ];

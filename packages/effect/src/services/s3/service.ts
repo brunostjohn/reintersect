@@ -3,7 +3,9 @@ import type {
   CopyAgentAttachmentOptions,
   CreateAgentAttachmentUploadOptions,
   CreatePutObjectCommandOptions,
+  DeleteFilesOptions,
   GetFileOptions,
+  ListKeysOptions,
   ReadFileOptions,
   UploadAgentAttachmentOptions,
   UploadFileOptions,
@@ -11,14 +13,16 @@ import type {
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Config, Effect, Option, Redacted } from "effect";
+import { Array, Chunk, Config, Effect, Option, Redacted, Stream } from "effect";
 import {
   BufferConvertCause,
   CommandCreateCause,
@@ -27,9 +31,12 @@ import {
   MissingObjectCause,
   S3DeleteCause,
   S3Error,
+  S3ListCause,
   S3UploadCause,
   SignedUrlCause,
 } from "#errors/s3";
+
+const DELETE_OBJECTS_BATCH_SIZE = 1000;
 
 const agentAttachmentsBucketForStage = (appStage: string) => {
   if (appStage === "production") return "reintersect-agent-uploads-production";
@@ -76,6 +83,7 @@ const buildContentDisposition = (fileName: string): string => {
 
 export const createPutObjectCommand = Effect.fn("s3.createPutObjectCommand")(function* ({
   bucket,
+  cacheControl,
   contentLength,
   contentType,
   file,
@@ -94,6 +102,7 @@ export const createPutObjectCommand = Effect.fn("s3.createPutObjectCommand")(fun
       new PutObjectCommand({
         Body: body,
         Bucket: bucket,
+        CacheControl: cacheControl,
         ContentLength: contentLength,
         ContentType: contentType,
         Key: key,
@@ -260,12 +269,14 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       key,
       file,
       bucket = "apollo",
+      cacheControl,
       contentLength,
       contentType,
     }: UploadFileOptions) {
       const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
       const command = yield* createPutObjectCommand({
         bucket: bucketName,
+        cacheControl,
         contentLength,
         contentType,
         file,
@@ -362,6 +373,70 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
         catch: (e) =>
           new S3Error({ cause: new S3DeleteCause({ originalError: Option.fromNullable(e) }) }),
       });
+    });
+
+    const deleteFiles = Effect.fn("s3.deleteFiles")(function* ({
+      keys,
+      bucket = "aphrodite",
+    }: DeleteFilesOptions) {
+      const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+
+      yield* Effect.annotateCurrentSpan({ "s3.bucket": bucket, "s3.keys": keys.length });
+      yield* Effect.forEach(
+        Array.chunksOf(keys, DELETE_OBJECTS_BATCH_SIZE),
+        (batch) =>
+          Effect.tryPromise({
+            try: () =>
+              s3Client.send(
+                new DeleteObjectsCommand({
+                  Bucket: bucketName,
+                  Delete: { Objects: Array.map(batch, (key) => ({ Key: key })), Quiet: true },
+                }),
+              ),
+            catch: (error) =>
+              new S3Error({ cause: new S3DeleteCause({ originalError: Option.some(error) }) }),
+          }).pipe(
+            Effect.filterOrFail(
+              (response) => Array.isEmptyReadonlyArray(response.Errors ?? []),
+              (response) =>
+                new S3Error({
+                  cause: new S3DeleteCause({ originalError: Option.fromNullable(response.Errors) }),
+                }),
+            ),
+          ),
+        { discard: true },
+      );
+    });
+
+    const listKeys = Effect.fn("s3.listKeys")(function* ({ bucket, prefix }: ListKeysOptions) {
+      const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+
+      yield* Effect.annotateCurrentSpan({ "s3.bucket": bucket, "s3.prefix": prefix });
+
+      const keys = yield* Stream.paginateEffect(Option.none<string>(), (continuationToken) =>
+        Effect.tryPromise({
+          try: () =>
+            s3Client.send(
+              new ListObjectsV2Command({
+                Bucket: bucketName,
+                ContinuationToken: Option.getOrUndefined(continuationToken),
+                Prefix: prefix,
+              }),
+            ),
+          catch: (error) =>
+            new S3Error({ cause: new S3ListCause({ originalError: Option.some(error) }) }),
+        }).pipe(
+          Effect.map((response) => [
+            Array.filterMap(response.Contents ?? [], (object) => Option.fromNullable(object.Key)),
+            Option.fromNullable(response.NextContinuationToken).pipe(
+              Option.filter(() => response.IsTruncated === true),
+              Option.map(Option.some),
+            ),
+          ]),
+        ),
+      ).pipe(Stream.flattenIterables, Stream.runCollect);
+
+      return Chunk.toReadonlyArray(keys);
     });
 
     const readFile = Effect.fn("s3.readFile")(function* ({ key, bucket }: ReadFileOptions) {
@@ -508,6 +583,8 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       getFile,
       getFileIfKey,
       deleteFile,
+      deleteFiles,
+      listKeys,
       readFile,
       agentAttachmentsBucket,
       createAgentAttachmentUpload,

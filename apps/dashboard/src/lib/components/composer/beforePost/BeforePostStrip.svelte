@@ -118,7 +118,11 @@
                 class="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 transition-colors duration-150 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onclick={() => trackOpen("owner")}
               >
-                <AvatarWrapper memberId={person.memberId} class="mt-0.5 size-5 shrink-0" />
+                <AvatarWrapper
+                  sizes="20px"
+                  memberId={person.memberId}
+                  class="mt-0.5 size-5 shrink-0"
+                />
                 <span class="min-w-0">
                   <span class="block text-[13px] font-medium leading-snug text-foreground">
                     {person.name}

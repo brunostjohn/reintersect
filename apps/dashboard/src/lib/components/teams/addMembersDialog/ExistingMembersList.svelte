@@ -109,6 +109,7 @@
             <div class="flex items-center justify-between rounded-md py-1.5">
               <div class="flex items-center gap-2">
                 <AvatarWrapper
+                  sizes="32px"
                   memberId={teamMember.member?.id ?? ""}
                   user={teamMember.member?.user ?? null}
                   class="size-8"

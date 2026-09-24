@@ -80,7 +80,7 @@
           variant="ghost"
           class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
         >
-          <UserAvatar class="size-8" placeholderClass="text-xs" />
+          <UserAvatar sizes="32px" class="size-8" placeholderClass="text-xs" />
           <div class="flex flex-col items-start justify-start">
             <p class="text-sm font-medium">
               {userDisplayName(meMemberQuery.current?.user)}
@@ -103,6 +103,7 @@
       <Dropdown.Label class="p-0 max-md:p-0 font-normal">
         <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
           <AvatarWrapper
+            sizes="32px"
             memberId={meMemberQuery.current?.id}
             user={meMemberQuery.current?.user ?? null}
             class="size-8"

@@ -3,6 +3,7 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
 export const AddedToCircleNotification = createNotification({
@@ -48,7 +49,7 @@ export const AddedToCircleNotification = createNotification({
       readKeys: [NotificationKeys.team(teamId)],
       subject: `${addedBy.user.firstName} added you to ${team.emoji}${team.name}.`,
       body: `You've been added to the circle ${team.name}.`,
-      avatar: yield* getFileIfKey({ key: addedBy.user.image }),
+      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(addedBy.user) }),
       data: {
         circleId: teamId,
         circleName: team.name,

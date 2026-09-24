@@ -16,6 +16,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/api.ts` | Effect Platform API definition. |
 | `src/routes` | HTTP route implementations. |
 | `src/auth/better-auth.ts` | Better Auth configuration and plugins. |
+| `src/imageTransforms.ts` | Image transform scheduling helpers for upload and image-writing routes. |
 | `src/middleware` | Auth, org, and paid middleware. |
 | `src/terminal` | Coding terminal WebSocket relay, bridge, and admission registry. |
 | `src/sandboxLeases` | Preview and terminal idle leases on the coding sandbox. |
@@ -561,6 +562,34 @@ never returns the key, so a key rotation needs the force).
 Embedder renames expand and then contract across two runs; see [Search](/architecture/search#indices-and-setup).
 Managed environments skip the experimental-features call, so on Meilisearch Cloud enable `multimodal`
 in the project settings UI before the first setup that creates `assets-multimodal`.
+
+## Asset images
+
+`GET /asset/image/*` and `GET /asset/banner/*` in `src/routes/asset.ts` accept an optional `w`
+(positive integer) and `f` (`avif`, `webp`, `jpeg`) pair. `src/utils/assetVariants.ts` parses it
+(`requestedVariantSelector`; a partial or invalid pair is `NotFoundError`) and resolves the key to
+presign (`resolveAttachmentVariant`, `resolveBannerVariant`): the clamped rung when the transform is
+complete, the original otherwise, flagged `pending` when the attachment row is `Pending`, `Failed`, or
+has no status, or the banner is unstamped. A pending
+response carries `Cache-Control: private, no-store` on the 302 and `pending: true` in the
+`?redirect=false` JSON. `presignAssetObject` matches the key's bucket: `apollo` and `aphrodite` use
+`S3Service.getFile`, the agent attachment bucket uses `getAgentAttachment`, and anything else is
+`NotFoundError`. Only originals carry the upload's download filename. See
+[Files and assets](/architecture/files#image-variants).
+
+`src/imageTransforms.ts` owns enqueueing `transform-image`. `scheduleImageTransform(target, imageKey?)`
+enqueues with `IMAGE_TRANSFORM_JOB_OPTIONS` and a `deduplication` id from `transformDeduplicationId`,
+and logs `AddJobError` or `GetQueueError` instead of failing the request. `pendingTransformStatus`
+spreads `transformStatus: "Pending"` into the `Uploaded` update for raster MIME types, and
+`clearImageTransformStamp` nulls `imageTransformedAt` whenever a write sets a new image.
+`previousUserImage` and `previousOrganizationLogo` read the current key before an upload so the job can
+delete the replaced ladder. `runImageTransformSchedule` is the Promise bridge for Better Auth hooks.
+
+Better Auth declares `imageTransformedAt` as an `input: false` date field on the user and on the
+organization plugin schema. The `user.update.before` database hook and
+`organizationHooks.beforeUpdateOrganization` null it when an update carries `image` or `logo`;
+`user.update.after` and `afterUpdateOrganization` schedule a transform when the saved row has an image
+and a null stamp.
 
 ## Asset thumbnails
 

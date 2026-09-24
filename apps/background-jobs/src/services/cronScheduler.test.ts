@@ -269,6 +269,7 @@ describe("crons", () => {
   it("uses declarative nightly schedules and a retry window longer than three minutes", () => {
     expect(nightlyCrons.map(({ schedule }) => schedule.pattern)).toEqual([
       "30 20 * * *",
+      "35 20 * * *",
       "45 20 * * *",
       "50 20 * * *",
       "0 21 * * *",
@@ -283,6 +284,7 @@ describe("crons", () => {
       "30 22 * * *",
       "40 22 * * *",
       "45 22 * * *",
+      "0 23 * * *",
     ]);
     expect(nightlyCrons.every(({ opts }) => opts.attempts === 6)).toBe(true);
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);
@@ -298,6 +300,34 @@ describe("crons", () => {
       "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
       "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
     ]);
+  });
+
+  it("schedules file cleanup and the image transform reconcile", () => {
+    const schedules = scheduledCrons.map(({ jobId, schedule, schedulerId }) => ({
+      jobId,
+      pattern: schedule.pattern,
+      schedulerId,
+    }));
+
+    expect(schedules).toEqual(
+      expect.arrayContaining([
+        {
+          jobId: "deleted-file-cleanup",
+          pattern: "20 */6 * * *",
+          schedulerId: "deleted-file-cleanup-six-hourly",
+        },
+        {
+          jobId: "pending-file-cleanup",
+          pattern: "35 20 * * *",
+          schedulerId: "pending-file-cleanup-nightly",
+        },
+        {
+          jobId: "reconcile-image-transforms",
+          pattern: "0 23 * * *",
+          schedulerId: "reconcile-image-transforms-nightly",
+        },
+      ]),
+    );
   });
 
   it("keeps the agent recovery sweeps and the resource resolver as local development crons", () => {

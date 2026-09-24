@@ -13,8 +13,8 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a presigned download URL (powers the in-place Download button on file and image blocks). |
 | `FileApi` | `POST /files/link/:id` | Requires `PaidMiddleware`, verifies access with `prepareFileDownload`, mints an opaque share ID in Redis, and returns `{ shareId, fileName, mimeType }` (powers Copy link). |
 | `FileApi` | `POST /files/link/:shareId/resolve` | Requires `AuthMiddleware`, resolves the share ID, checks the file's workspace has a billable subscription, authorizes the requester as an active member of that workspace, charges their bandwidth policy, and returns a fresh five-minute presigned URL. Sensitive failures use the same `NotFoundError`. |
-| `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. With `?redirect=false`, returns the signed URL as `no-store` JSON for the dashboard service worker's image cache. |
-| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. With `?redirect=false`, returns the signed URL as `no-store` JSON for the dashboard service worker's image cache. |
+| `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed URL for the banner or, with `?w=&f=`, its best rendered rung. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. |
+| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed URL for the original or, with `?w=&f=`, its best rendered rung. Presigns against the bucket the upload lives in. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. |
 
 Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days. Asset redirects and their private object responses carry the same browser cache policy, expiring one hour before the signature, so remounting a rendered image can reuse the cached object without revalidation.
 
@@ -32,10 +32,146 @@ Links are shareable across the workspace: `POST /files/link/:shareId/resolve` au
 | --- | --- |
 | `apollo` | Public/CDN-style object URLs. |
 | `aphrodite` | Private signed S3-compatible URLs. |
+| Agent attachments (`reintersect-agent-uploads-{stage}`) | Private agent chat attachments, presigned through `S3Service.getAgentAttachment`. |
 
 `hasAccessToFile` in `packages/effect/src/services/fileAccess.ts` supports files attached to `Message`, `Post`, `PostDraft`, and `Comment`. A member can also access their own unassociated uploads before attachment, and an agent chat attachment through any conversation they can open. The worker's `ViewAsset` and `DownloadAsset` agent tools use the same check. `PostDraft` files are owner-only and are never exposed through the customer API.
 
 Draft attachments follow the draft's lifecycle: authoritative draft saves associate newly referenced uploads with `PostDraft/<draftId>` (`associateAddedUploads`) and never release a file on autosave, so Undo can reinsert it. Publishing with a `draftId` calls `publishDraftUploads`, which moves referenced files to `Post/<postId>` when they are unassociated or owned by that exact draft and marks the draft's leftovers for deletion in the same authoritative transaction. Explicit draft deletion also marks the draft's files for deletion; physical removal stays with the existing file-cleanup worker.
+
+## Image variants
+
+Raster uploads are transcoded in the background into a deterministic ladder of widths and formats, so
+surfaces can request an image sized for where it renders instead of the original bytes. The ladder,
+the key layout, and rung selection live in `@reintersect/effect/imageVariants`, which the backend,
+the worker, and the dashboard all share; the worker's `transform-image` job renders it (see
+[Background jobs](/apps/background-jobs#image-transforms)).
+
+| Context | Formats and widths |
+| --- | --- |
+| Attachment (post, reply, DM, agent chat, API, agent-published) | `avif` and `webp` at the `ATTACHMENT_IMAGE_WIDTHS` rungs (320, 768, 1536, 2560) narrower than the source, plus one rung at `min(source width, 2560)`; a `jpeg` model rung at `min(1536, source width)` for model input and, when the source is wider than 1536, a `jpeg` download rung at `min(source width, 2560)`, used by Save image. A source narrower than 320 gets a single rung at its own width. |
+| Animated attachment | Animated `webp` at the same widths, plus the still `jpeg` model and download rungs as posters. |
+| Avatar and workspace logo | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
+| Circle banner | `avif` and `webp` at 512, 1024, and 2048. Upscaled when the source is smaller. |
+
+Only `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, and `image/apng` enter the
+pipeline (`isRasterImageMimeType`); everything else is served as uploaded.
+
+### Storage keys
+
+Attachment rungs live in the `aphrodite` bucket at
+`{orgId}/variants/{fileUploadId}/w{width}.{format}` (`attachmentVariantKey`), where `orgId` is the
+uploader's `member.organizationId`. That holds for every upload whatever bucket its original lives
+in, agent attachments included, because an agent attachment's key moves at finalize and the upload id
+does not. Avatar and logo rungs sit beside their original in `apollo` at
+`${key}__v/w{width}.{format}` (`entityVariantKey`), which makes them public CDN URLs the dashboard
+addresses directly. Banner rungs use the same suffix beside the banner in `aphrodite`, because the
+banner route's only handle is the key. Every rung is uploaded with its real `Content-Type` and
+`VARIANT_CACHE_CONTROL` (`public, max-age=31536000, immutable`). A new image always gets a new
+original key or upload id, so its ladder has new keys. A `LADDER_REVISION` bump re-renders onto the
+same keys, though, so cached copies of an old rung keep serving until they expire.
+
+### Requesting a rung
+
+`GET /asset/image/*` and `GET /asset/banner/*` accept `w` (any positive integer) and `f` (`avif`,
+`webp`, or `jpeg`) together. Neither present asks for the original; a partial pair, a non-integer
+width, or an unknown format is the same not-found response the routes return for a missing asset.
+Parsing and resolution live in `apps/backend/src/utils/assetVariants.ts`.
+
+The client never learns which rungs exist. The backend rebuilds the plan from the row and clamps:
+`selectVariant` picks the widest rendered rung of the requested format no wider than `w`, or the
+narrowest one when `w` is below every rung. An animated source always resolves to animated `webp`,
+whatever `f` says, so `<source type="image/avif">` can carry WebP bytes for a GIF. For attachments the
+row decides:
+
+- `transformStatus: "Completed"` serves the selected rung.
+- `Skipped`, or a non-raster MIME type, serves the original as usual.
+- `Pending`, `Failed`, or null serves the original with `Cache-Control: private, no-store` on the
+  302 and `{ url, pending: true }` in the `?redirect=false` JSON, so neither the browser nor the
+  service worker keeps an original under a variant URL.
+
+Banners use `Team.imageTransformedAt` the same way: stamped serves the rung, null serves the original
+as pending. Rungs keep the originals' seven-day signature and private cache policy but never carry a
+download filename, so they render inline. Downloads always serve originals: `GET /files/download/:id`
+and the share-link resolve path presign `objectUrl` and never consult the ladder.
+
+Presigning follows the bucket. `apollo` and `aphrodite` keys go through `S3Service.getFile`; a key in
+the agent attachment bucket goes through `getAgentAttachment`, so agent chat images requested through
+`/asset/image/*` get a URL for the bucket they actually live in. Rungs always presign against
+`aphrodite`.
+
+### Transform state
+
+`FileUpload` carries the attachment side:
+
+| Column | Meaning |
+| --- | --- |
+| `width`, `height` | Orientation-corrected dimensions of the probed original (page height for animated sources). |
+| `blurhash` | A 4x3 blurhash of the first page, used as the loading placeholder. |
+| `imageAnimated` | Whether the original has more than one page. |
+| `transformStatus` | `FileTransformStatus`: `Pending`, `Completed`, `Skipped`, or `Failed`. |
+| `transformedAt` | When the ladder completed. |
+| `transformRevision` | The `LADDER_REVISION` the row was last settled against, default `0`. |
+
+The update that flips a raster upload to `Uploaded` also sets `Pending`, so null means the row
+predates the pipeline or is not an image. `Completed` and `Skipped` both write the current
+`LADDER_REVISION`; `Pending`, `Failed`, and null leave it. `transformRevision < LADDER_REVISION` is
+therefore the one predicate for "needs a transform", and bumping the constant re-renders every image
+through the nightly reconcile. Until a row is re-rendered, the asset route and model input treat it as
+pending: only `Completed` at the current `LADDER_REVISION` serves a rung, so older rows fall back to
+the original. `db:backfill:image-transforms` drains the whole backlog in one invocation, walking each
+group by id until a pass schedules nothing.
+
+Avatars, workspace logos, and circle banners have no per-rung record. Their ladders upscale, so every
+rung exists once `user.imageTransformedAt`, `organization.imageTransformedAt`, or
+`Team.imageTransformedAt` is set. Writing a new image nulls that stamp in the same update, and the job
+stamps only when the row still holds the exact image it rendered, so an upload landing mid-render
+leaves the stamp null for its own job.
+
+### Scheduling
+
+`apps/backend/src/imageTransforms.ts` holds the backend helpers: `pendingTransformStatus(mimeType)`
+for the `Uploaded` update, `clearImageTransformStamp(image)` for entity writes, and
+`scheduleImageTransform(target, imageKey?)`, which logs rather than fails when the enqueue fails so a
+missing ladder never fails the upload that produced it. Transforms are scheduled from:
+
+- `POST /files/upload`, the public API upload finalize, and agent attachment `complete`, for raster
+  uploads.
+- The server `copyConversation` mutator, after commit, for each copied raster attachment (a copy is a
+  new upload id with its own ladder).
+- Profile image, onboarding, workspace create and logo, domain logo, and circle banner writes, passing
+  the previous key as `previousImageKey` where the route already has it.
+- Better Auth: the `user.update.before` database hook and `beforeUpdateOrganization` null the stamp
+  whenever an update carries `image` or `logo`, and the matching after-hooks schedule when the row
+  has a stored key or known-CDN image and no stamp. External avatars from OAuth are never scheduled.
+- The worker's agent publish path (`codingWorkspacePublish.ts`) and the nightly
+  `reconcile-image-transforms` cron, through `ImageTransformScheduler`.
+
+### Cleanup
+
+`deleted-file-cleanup` and `pending-file-cleanup` delete an upload's variant prefix beside its
+original and search thumbnail (`deleteAssetVariants`: list `attachmentVariantPrefix` in `aphrodite`,
+then batch delete), as does the agent conversation teardown. Listing the prefix rather than replaying
+the plan catches rungs from an older ladder revision. Replacing an avatar, logo, or banner passes
+`previousImageKey` to the job, which deletes the previous ladder after stamping the new one, and
+only when the previous key sits under the entity's own prefix (`userProfiles/{id}/`,
+`orgProfiles/{id}/`, or `{teamId}/banner/`), since the stored value is user-writable.
+
+### Rendering
+
+There is no client manifest and no Zero query for attachments. Consumers emit the whole ladder and let
+the backend clamp:
+
+- `buildAttachmentPictureSources` in `@reintersect/tiptap-svelte` builds the `avif` and `webp`
+  `<source>` srcsets for a file upload id, trimmed by the node's stored width when known. `StaticImage`,
+  `InteractiveImage`, and `ImageViewBlock` render a `<picture>` from it and fall back to the original
+  URL if a rung fails to load.
+- Galleries use the 320 rung for the thumbnail strip (`GalleryImage.thumbnailSrc`) and the 2560 rung
+  for the slide; agent chat tiles, queue rows, MDX images, and the palette use the 320 rung
+  (`attachmentThumbUrl`).
+- Avatars and logos get a `srcset` straight from the apollo CDN via `buildAvatarSrcset` in
+  `apps/dashboard/src/lib/attachments/imageSources.ts`, only when the row carries `imageTransformedAt`.
+  `CircleBanner` renders a `<picture>` on `/asset/banner/*` and falls back to the plain banner URL on
+  error.
 
 ## Derivatives
 
@@ -45,7 +181,7 @@ The asset sync job derives on demand (`apps/background-jobs/src/assets`). It rea
 
 ## Thumbnails
 
-`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`.
+`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`. This thumbnail is a separate pipeline from the image variants above and exists only for embedding; dashboard surfaces use the variant rungs instead.
 
 ## Environment variables
 

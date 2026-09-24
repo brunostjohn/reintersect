@@ -24,6 +24,7 @@
   } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
+  import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -173,6 +174,7 @@
       >
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
           <RowAvatar
+            sizes="(min-width: 640px) 40px, 36px"
             memberId={post.authorId}
             user={post.author?.user ?? null}
             class="size-9 sm:size-10"
@@ -255,6 +257,7 @@
               memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
               type="posts"
               config={READ_ONLY_RICH_TEXT_CONFIG}
+              imageColumn={FEED_CARD_IMAGE_COLUMN}
               class="pointer-events-none relative overflow-hidden px-4 text-base sm:px-6"
             />
           {/if}

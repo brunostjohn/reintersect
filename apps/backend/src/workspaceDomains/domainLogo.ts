@@ -1,6 +1,8 @@
 import { Headers as EffectHeaders, HttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Duration, Effect, Option, String } from "effect";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { Duration, Effect, Option } from "effect";
+import { scheduleImageTransform } from "#imageTransforms";
 import { uploadOrgImageBytes } from "#utils";
 
 export const DOMAIN_LOGO_TIMEOUT = Duration.seconds(3);
@@ -9,7 +11,6 @@ export const MIN_DOMAIN_LOGO_BYTES = 1024;
 const DOMAIN_LOGO_ORIGIN = "https://www.google.com/s2/favicons";
 const DOMAIN_LOGO_SIZE = 128;
 const DOMAIN_LOGO_MAX_REDIRECTS = 3;
-const DOMAIN_LOGO_CONTENT_TYPE_PREFIX = "image/";
 
 interface DomainLogo {
   readonly bytes: Uint8Array;
@@ -39,8 +40,8 @@ export const fetchDomainLogo = Effect.fn("workspaceDomains.fetchDomainLogo")(
       Option.getOrElse(() => ""),
     );
 
-    if (!String.startsWith(DOMAIN_LOGO_CONTENT_TYPE_PREFIX)(contentType)) {
-      return yield* skipDomainLogo(domain, "upstream did not answer with an image");
+    if (!isRasterImageMimeType(contentType)) {
+      return yield* skipDomainLogo(domain, "upstream did not answer with a raster image");
     }
 
     const bytes = new Uint8Array(yield* response.arrayBuffer);
@@ -83,9 +84,13 @@ export const applyDomainLogo = Effect.fn(
       onNone: () => Effect.void,
       onSome: ({ bytes, contentType }) =>
         uploadOrgImageBytes({ bytes, contentType, orgId: organizationId }).pipe(
-          Effect.flatMap((key) =>
-            db.organization.update({ where: { id: organizationId }, data: { logo: key } }),
+          Effect.tap((key) =>
+            db.organization.update({
+              where: { id: organizationId },
+              data: { logo: key, imageTransformedAt: null },
+            }),
           ),
+          Effect.flatMap((key) => scheduleImageTransform({ _tag: "org", id: organizationId }, key)),
         ),
     });
   },

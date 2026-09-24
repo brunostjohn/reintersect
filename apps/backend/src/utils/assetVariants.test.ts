@@ -1,0 +1,169 @@
+import type { FileUpload } from "@reintersect/database";
+import { describe, expect, it } from "@effect/vitest";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
+import { Effect, Option } from "effect";
+import {
+  requestedVariantSelector,
+  resolveAttachmentVariant,
+  resolveBannerVariant,
+  type VariantSelector,
+} from "#utils/assetVariants";
+
+const ORG_ID = "org-one";
+const FILE_UPLOAD_ID = "file-one";
+const OBJECT_KEY = "uploads/org-one/photo.png";
+const BANNER_KEY = "banners/team-one/cover.png";
+const VARIANT_PREFIX = `${ORG_ID}/variants/${FILE_UPLOAD_ID}`;
+
+type AttachmentRow = Parameters<typeof resolveAttachmentVariant>[0]["fileUpload"];
+
+const completedRow: AttachmentRow = {
+  id: FILE_UPLOAD_ID,
+  bucket: "apollo",
+  objectUrl: OBJECT_KEY,
+  mimeType: "image/png",
+  width: 2000,
+  imageAnimated: false,
+  transformStatus: "Completed",
+  transformRevision: LADDER_REVISION,
+};
+
+const selectorOf = (width: number, format: VariantSelector["format"]) =>
+  Option.some({ width, format });
+
+const resolveCompleted = (
+  selector: Option.Option<VariantSelector>,
+  overrides: Partial<
+    Pick<FileUpload, "imageAnimated" | "mimeType" | "transformRevision" | "transformStatus">
+  > = {},
+) =>
+  resolveAttachmentVariant({
+    fileUpload: { ...completedRow, ...overrides },
+    orgId: ORG_ID,
+    selector,
+  });
+
+describe("requestedVariantSelector", () => {
+  it.effect("reads no variant request when neither w nor f is present", () =>
+    Effect.gen(function* () {
+      expect(yield* requestedVariantSelector(undefined)).toStrictEqual(Option.none());
+      expect(yield* requestedVariantSelector("redirect=false")).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("decodes any positive integer width alongside other params", () =>
+    Effect.gen(function* () {
+      expect(yield* requestedVariantSelector("w=640&f=webp&redirect=false")).toStrictEqual(
+        Option.some({ width: 640, format: "webp" }),
+      );
+      expect(yield* requestedVariantSelector("w=99999&f=avif")).toStrictEqual(
+        Option.some({ width: 99_999, format: "avif" }),
+      );
+    }),
+  );
+
+  it.effect("rejects partial, non-integer, non-positive and unknown selectors as not found", () =>
+    Effect.gen(function* () {
+      const rejected = yield* Effect.forEach(
+        ["w=768", "f=webp", "w=12.5&f=webp", "w=0&f=webp", "w=-320&f=webp", "w=abc&f=webp"],
+        (query) => requestedVariantSelector(query).pipe(Effect.flip),
+      );
+      const unknownFormat = yield* requestedVariantSelector("w=768&f=gif").pipe(Effect.flip);
+
+      expect(rejected.map(({ _tag }) => _tag)).toEqual(Array(6).fill("NotFoundError"));
+      expect(unknownFormat._tag).toBe("NotFoundError");
+    }),
+  );
+});
+
+describe("resolveAttachmentVariant", () => {
+  it("clamps a completed row to the best rendered rung in aphrodite", () => {
+    expect(resolveCompleted(selectorOf(640, "webp"))).toStrictEqual({
+      key: `${VARIANT_PREFIX}/w320.webp`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+    expect(resolveCompleted(selectorOf(99_999, "avif")).key).toBe(`${VARIANT_PREFIX}/w2000.avif`);
+    expect(resolveCompleted(selectorOf(640, "jpeg")).key).toBe(`${VARIANT_PREFIX}/w1536.jpeg`);
+  });
+
+  it("serves animated webp for an animated row whatever format was asked", () => {
+    expect(resolveCompleted(selectorOf(1024, "avif"), { imageAnimated: true }).key).toBe(
+      `${VARIANT_PREFIX}/w768.webp`,
+    );
+  });
+
+  it("serves the original without a selector", () => {
+    expect(resolveCompleted(Option.none())).toStrictEqual({
+      key: OBJECT_KEY,
+      bucket: "apollo",
+      original: true,
+      pending: false,
+    });
+  });
+
+  it("marks the original pending while the transform has not completed", () => {
+    const pending = resolveCompleted(selectorOf(768, "webp"), { transformStatus: "Pending" });
+    const failed = resolveCompleted(selectorOf(768, "webp"), { transformStatus: "Failed" });
+    const untouched = resolveCompleted(selectorOf(768, "webp"), { transformStatus: null });
+
+    expect(pending).toStrictEqual({
+      key: OBJECT_KEY,
+      bucket: "apollo",
+      original: true,
+      pending: true,
+    });
+    expect(failed.pending).toBe(true);
+    expect(untouched.pending).toBe(true);
+  });
+
+  it("treats a row completed under an older ladder revision as pending", () => {
+    expect(resolveCompleted(selectorOf(768, "webp"), { transformRevision: 0 })).toStrictEqual({
+      key: OBJECT_KEY,
+      bucket: "apollo",
+      original: true,
+      pending: true,
+    });
+  });
+
+  it("serves a settled original for skipped rows and non-raster files", () => {
+    const skipped = resolveCompleted(selectorOf(768, "webp"), { transformStatus: "Skipped" });
+    const svg = resolveCompleted(selectorOf(768, "webp"), { mimeType: "image/svg+xml" });
+
+    expect(skipped).toStrictEqual({
+      key: OBJECT_KEY,
+      bucket: "apollo",
+      original: true,
+      pending: false,
+    });
+    expect(svg).toStrictEqual(skipped);
+  });
+});
+
+describe("resolveBannerVariant", () => {
+  it("clamps a stamped banner to its ladder beside the original", () => {
+    expect(
+      resolveBannerVariant({
+        imageKey: BANNER_KEY,
+        imageTransformedAt: new Date("2026-09-24T00:00:00.000Z"),
+        selector: selectorOf(1600, "avif"),
+      }),
+    ).toStrictEqual({
+      key: `${BANNER_KEY}__v/w1024.avif`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+  });
+
+  it("serves the pending original while the banner is unstamped", () => {
+    expect(
+      resolveBannerVariant({
+        imageKey: BANNER_KEY,
+        imageTransformedAt: null,
+        selector: selectorOf(1024, "webp"),
+      }),
+    ).toStrictEqual({ key: BANNER_KEY, bucket: "aphrodite", original: true, pending: true });
+  });
+});

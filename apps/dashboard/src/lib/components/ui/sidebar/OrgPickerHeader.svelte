@@ -20,6 +20,7 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { composerState } from "$lib/components/composer";
   import { paletteState } from "$lib/components/palette/paletteState.svelte";
@@ -112,6 +113,11 @@
                 <div class="relative">
                   <OrgAvatarWrapper
                     src={wrapApollo(thisOrg.current?.logo)}
+                    srcset={buildAvatarSrcset({
+                      image: thisOrg.current?.logo,
+                      imageTransformedAt: thisOrg.current?.imageTransformedAt,
+                    })}
+                    sizes="24px"
                     name={thisOrg.current?.name}
                     orgId={thisOrg.current?.id ?? ""}
                     class="size-6"
@@ -155,6 +161,11 @@
             <Dropdown.Item class="gap-2" onSelect={() => onPick(org.id)}>
               <OrgAvatarWrapper
                 src={wrapApollo(org.logo)}
+                srcset={buildAvatarSrcset({
+                  image: org.logo,
+                  imageTransformedAt: org.imageTransformedAt,
+                })}
+                sizes="24px"
                 name={org.name}
                 orgId={org.id}
                 class="size-6"

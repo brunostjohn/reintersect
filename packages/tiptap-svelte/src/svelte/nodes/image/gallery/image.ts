@@ -1,20 +1,30 @@
-import type { ImageAttributes } from "./types.ts";
-import { getAssetUrl } from "#svelte/nodes/utils.ts";
+import type { GalleryImage, ImageAttributes } from "./types.ts";
+import {
+  attachmentThumbUrl,
+  attachmentViewerUrl,
+  isFileUploadSrc,
+} from "#svelte/nodes/image/pictureSources.ts";
 
-export const resolveGalleryImage = (attrs: ImageAttributes) => {
-  const { src } = attrs;
+export const resolveGalleryImage = (attrs: ImageAttributes): GalleryImage | undefined => {
+  const { src, title } = attrs;
   if (!src) return undefined;
 
-  const uploaded = /^[a-z0-9]+$/i.test(src);
-  const url = uploaded ? getAssetUrl("image", `${src}/${attrs.title ?? ""}`) : src;
-  if (!(url && /^(https?:\/\/|blob:)/i.test(url))) return undefined;
+  const uploaded = isFileUploadSrc(src) && /^[a-z0-9]+$/i.test(src);
+  if (!(uploaded || /^(https?:\/\/|blob:)/i.test(src))) return undefined;
 
-  return {
+  const image = {
     blurhash: attrs.blurhash,
-    src: url,
     alt: attrs.alt ?? "",
     width: Math.max(0, attrs.width ?? 0),
     height: Math.max(0, attrs.height ?? 0),
-    fileId: uploaded ? src : undefined,
   };
+
+  return uploaded
+    ? {
+        ...image,
+        src: attachmentViewerUrl({ fileUploadId: src, title }),
+        thumbnailSrc: attachmentThumbUrl({ fileUploadId: src, title }),
+        fileId: src,
+      }
+    : { ...image, src };
 };

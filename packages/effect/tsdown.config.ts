@@ -13,6 +13,7 @@ export default defineConfig([
       "src/utils/index.ts",
       "src/testFixtures/index.ts",
       "src/ai/index.ts",
+      "src/imageVariants/index.ts",
     ],
     clean: false,
     unbundle: true,

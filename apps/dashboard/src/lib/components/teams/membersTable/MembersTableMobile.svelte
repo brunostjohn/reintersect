@@ -23,7 +23,12 @@
         onclick={() => onSelect(member)}
         aria-label={`Manage ${userDisplayName(user)}`}
       >
-        <AvatarWrapper memberId={circleMember.id} user={user ?? null} class="size-9 shrink-0" />
+        <AvatarWrapper
+          sizes="36px"
+          memberId={circleMember.id}
+          user={user ?? null}
+          class="size-9 shrink-0"
+        />
         <span class="min-w-0 flex-1">
           <span class="block truncate text-sm font-medium">{userDisplayName(user)}</span>
           <span class="block truncate text-xs text-muted-foreground">{user.email}</span>

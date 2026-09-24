@@ -17,6 +17,7 @@ import { captureException, withScope } from "@sentry/sveltekit";
 import {
   emailOTPClient,
   inferAdditionalFields,
+  inferOrgAdditionalFields,
   oidcClient,
   organizationClient,
 } from "better-auth/client/plugins";
@@ -30,6 +31,13 @@ export const auth = createAuthClient({
     apiKeyClient(),
     organizationClient({
       ac,
+      schema: inferOrgAdditionalFields({
+        organization: {
+          additionalFields: {
+            imageTransformedAt: { type: "date", required: false, input: false },
+          },
+        },
+      }),
       roles: {
         admin: adminRole,
         member: memberRole,

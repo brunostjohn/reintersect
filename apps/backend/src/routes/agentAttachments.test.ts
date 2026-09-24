@@ -1,5 +1,6 @@
 import { HttpLayerRouter } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { Context, Effect } from "effect";
 import { vi } from "vitest";
 import { AgentAttachmentRoutes } from "#routes/agentAttachments";
@@ -25,7 +26,7 @@ const requestContent = (location: string, authenticated = true) =>
             authenticate: () =>
               authenticated ? Effect.succeed({}) : Effect.fail({ _tag: "UnauthorizedError" }),
             content: () => Effect.succeed(location),
-          } as never),
+          } as never).pipe(Context.add(BackgroundJobs, {} as never)),
         ),
       ),
     ({ dispose }) => Effect.promise(dispose),
@@ -52,6 +53,58 @@ describe("attachment content redirect caching", () => {
 
       expect(response.status).toBe(403);
       expect(response.headers.has("location")).toBe(false);
+    }),
+  );
+});
+
+const requestDownload = (query: string) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() =>
+      HttpLayerRouter.toWebHandler(HttpLayerRouter.addAll(AgentAttachmentRoutes), {
+        disableLogger: true,
+      }),
+    ),
+    ({ handler }) =>
+      Effect.promise(() =>
+        handler(
+          new Request(`https://api.test/agent-attachments/file-one/download${query}`, {
+            method: "POST",
+          }),
+          Context.make(AgentAttachments, {
+            authenticate: () => Effect.succeed({}),
+            download: (options: { id: string; variant: string | undefined }) =>
+              Effect.succeed({ id: options.id, variant: options.variant ?? null }),
+          } as never).pipe(Context.add(BackgroundJobs, {} as never)),
+        ),
+      ),
+    ({ dispose }) => Effect.promise(dispose),
+  );
+
+describe("attachment download variant", () => {
+  it.effect("forwards the jpeg variant to the service", () =>
+    Effect.gen(function* () {
+      const response = yield* requestDownload("?variant=jpeg");
+      const body = yield* Effect.promise(() => response.json());
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ id: "file-one", variant: "jpeg" });
+    }),
+  );
+
+  it.effect("requests the original without a variant", () =>
+    Effect.gen(function* () {
+      const response = yield* requestDownload("");
+      const body = yield* Effect.promise(() => response.json());
+
+      expect(body).toEqual({ id: "file-one", variant: null });
+    }),
+  );
+
+  it.effect("rejects an unknown variant", () =>
+    Effect.gen(function* () {
+      const response = yield* requestDownload("?variant=png");
+
+      expect(response.status).toBe(400);
     }),
   );
 });

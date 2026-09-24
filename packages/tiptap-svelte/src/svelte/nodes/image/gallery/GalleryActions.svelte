@@ -13,6 +13,10 @@
   import { getContext } from "svelte";
   import { toast } from "svelte-sonner";
   import { UPLOAD_PROVIDER_CONTEXT_KEY } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import {
+    downloadSavedImage,
+    SAVE_IMAGE_LABEL,
+  } from "#svelte/nodes/image/saveImageAction.svelte.ts";
 
   interface Props {
     image: GalleryItem | undefined;
@@ -23,16 +27,11 @@
 
   const provider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   const analytics = getImageGalleryAnalytics();
-  const download = createMutation(() => ({
-    ...provider?.downloadMutationOptions,
-    onSuccess: (data: { url: string; fileName: string }) => {
-      const anchor = document.createElement("a");
-      anchor.href = data.url;
-      anchor.download = data.fileName;
-      anchor.click();
-    },
+  const save = createMutation(() => ({
+    ...provider?.downloadImageMutationOptions,
+    onSuccess: downloadSavedImage,
     onError: () => {
-      toast.error("Could not download image. Try again.");
+      toast.error("Could not save image. Try again.");
       reportImageGalleryOutcome(analytics, {
         event: "image_gallery_failed",
         properties: { source, reason: "download" },
@@ -46,10 +45,10 @@
     variant="ghost"
     size="icon"
     class="size-11 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-    aria-label={download.isPending ? "Downloading image" : "Download"}
-    title={download.isPending ? "Downloading…" : "Download"}
-    disabled={download.isPending}
-    onclick={() => image?.fileId && download.mutate(image.fileId)}
+    aria-label={save.isPending ? "Saving image" : SAVE_IMAGE_LABEL}
+    title={save.isPending ? "Saving image…" : SAVE_IMAGE_LABEL}
+    disabled={save.isPending}
+    onclick={() => image?.fileId && save.mutate(image.fileId)}
   >
     <Download aria-hidden="true" />
   </Button>

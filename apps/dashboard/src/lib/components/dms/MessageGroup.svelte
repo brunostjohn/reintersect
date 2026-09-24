@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { ImageColumn } from "@reintersect/tiptap-svelte";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
@@ -10,6 +11,7 @@
     READ_ONLY_COMPACT_CONFIG,
   } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { DM_CONTINUATION_IMAGE_COLUMN, DM_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMessageDialog from "$lib/components/dms/DeleteMessageDialog.svelte";
   import EditMessageEditor from "$lib/components/dms/EditMessageEditor.svelte";
@@ -106,7 +108,7 @@
   };
 </script>
 
-{#snippet messageContent()}
+{#snippet messageContent(imageColumn: ImageColumn)}
   {#if isEditing}
     <EditMessageEditor messageId={message?.id} {editKey} />
   {:else}
@@ -115,6 +117,7 @@
       memoKey={`${message?.id}:${message?.updatedAt}`}
       type="messages"
       config={READ_ONLY_COMPACT_CONFIG}
+      {imageColumn}
     />
   {/if}
   {#if message?.reactions?.length > 0}
@@ -162,7 +165,11 @@
       />
     </div>
     {#if isFullMessage}
-      <AvatarWrapper memberId={message?.fromMemberId} user={message.fromMember?.user ?? null} />
+      <AvatarWrapper
+        sizes="40px"
+        memberId={message?.fromMemberId}
+        user={message.fromMember?.user ?? null}
+      />
       <div class="min-w-0 flex-1 overflow-x-clip">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">
@@ -175,12 +182,14 @@
             {/if}
           </div>
         </div>
-        <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
+        <div class="overflow-wrap-anywhere pr-2 break-words">
+          {@render messageContent(DM_IMAGE_COLUMN)}
+        </div>
       </div>
     {:else}
       <div class="max-w-full min-w-0 flex-1 overflow-x-clip pl-12">
         <div class="overflow-wrap-anywhere max-w-none break-words">
-          {@render messageContent()}
+          {@render messageContent(DM_CONTINUATION_IMAGE_COLUMN)}
         </div>
       </div>
     {/if}

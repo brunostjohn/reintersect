@@ -6,6 +6,7 @@ import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Array as EffectArray } from "effect";
 import { PersonMentionedInCommentPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
@@ -105,7 +106,7 @@ export const PersonMentionedInCommentNotification = createNotification({
       readKeys: [NotificationKeys.post(post.id)],
       subject: `${actor.user.firstName} mentioned you in a reply to “${postTitle}”`,
       body,
-      avatar: yield* getFileIfKey({ key: actor.user.image }),
+      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(actor.user) }),
       data: {
         circleId: post.team.id,
         postId: post.id,

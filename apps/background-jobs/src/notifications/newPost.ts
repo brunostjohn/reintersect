@@ -4,6 +4,7 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
 import { Effect, Array as EffectArray, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import { resolveNewPostRecipients } from "#notifications/postNotificationRecipients";
 import {
   NotificationRelevanceScheduling,
@@ -45,7 +46,7 @@ export const NewPostNotification = createNotification({
       readKeys: [NotificationKeys.post(postId)],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
-      avatar: yield* getFileIfKey({ key: post.author.user.image }),
+      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(post.author.user) }),
       data: {
         circleId: post.team.id,
         circleName: post.team.name,

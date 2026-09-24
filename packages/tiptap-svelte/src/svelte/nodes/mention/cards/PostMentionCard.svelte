@@ -12,6 +12,7 @@
     authorId?: string | null;
     authorName: string;
     authorImageUrl?: string;
+    authorImageSrcset?: string;
     href?: string;
     circleHref?: string;
     authorHref?: string;
@@ -27,6 +28,7 @@
     authorId,
     authorName,
     authorImageUrl,
+    authorImageSrcset,
     href,
     circleHref,
     authorHref,
@@ -69,6 +71,8 @@
           id={authorId}
           name={authorName}
           imageUrl={authorImageUrl}
+          srcset={authorImageSrcset}
+          sizes="16px"
           class="size-4 shrink-0"
         />
       {/if}

@@ -141,6 +141,7 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
               firstName: reply.author.user.firstName ?? "",
               id: reply.author.id,
               image: reply.author.user.image,
+              imageTransformedAt: reply.author.user.imageTransformedAt,
             },
             content: yield* convertToPlainText("comments", reply.content as JSONContent),
           };

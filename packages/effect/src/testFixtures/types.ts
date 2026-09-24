@@ -3,6 +3,7 @@ import type { GetFileOptions, UploadFileOptions } from "#services/s3/index";
 
 export interface StoredS3File {
   readonly bucket: "apollo" | "aphrodite";
+  readonly cacheControl?: string;
   readonly contentLength?: number;
   readonly contentType?: string;
   readonly file: UploadFileOptions["file"];

@@ -23,21 +23,26 @@
     onsettled?: (fileUploadId: string) => void;
   }
 
+  interface DownloadRequest {
+    id: string;
+    variant?: "jpeg";
+  }
+
   const { views, align = "end", class: className, onsettled }: Props = $props();
 
   const downloadMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["downloadAgentAttachment"],
-      mutationFn: Effect.fnUntraced(function* (id: string) {
+      mutationFn: Effect.fnUntraced(function* ({ id, variant }: DownloadRequest) {
         const client = yield* AgentAttachmentClient;
 
-        return yield* client.download(id);
+        return yield* client.download(id, variant);
       }),
     }),
   );
 
-  const download = async (id: string) => {
-    const file = await downloadMutation.mutateAsync(id).catch(() => undefined);
+  const download = async (request: DownloadRequest) => {
+    const file = await downloadMutation.mutateAsync(request).catch(() => undefined);
 
     if (file === undefined) {
       toast.error(ATTACHMENT_DOWNLOAD_FAILED);
@@ -57,7 +62,7 @@
   const requestDownload = (view: MessageAttachmentView) => {
     if (!view.downloadable) return;
 
-    void download(view.fileUploadId);
+    void download({ id: view.fileUploadId });
   };
 </script>
 
@@ -74,7 +79,7 @@
         <MessageAttachmentImage
           {view}
           {onsettled}
-          ondownload={() => void download(view.fileUploadId)}
+          ondownload={() => void download({ id: view.fileUploadId, variant: "jpeg" })}
         />
       {:else}
         <button

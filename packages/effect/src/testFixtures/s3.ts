@@ -1,7 +1,12 @@
 import type { PutObjectCommandOutput } from "@aws-sdk/client-s3";
-import type { GetFileOptions, UploadFileOptions } from "#services/s3/index";
+import type {
+  DeleteFilesOptions,
+  GetFileOptions,
+  ListKeysOptions,
+  UploadFileOptions,
+} from "#services/s3/index";
 import type { DeletedS3File, S3TestService, SignedS3File, StoredS3File } from "./types";
-import { Array, Context, Effect, Layer, Option, Ref } from "effect";
+import { Array, Context, Effect, Layer, Option, pipe, Ref } from "effect";
 import { GetFileCause, S3Error } from "#errors/s3";
 import { S3Service } from "#services/index";
 
@@ -83,6 +88,28 @@ const S3ServiceTestLayer = Layer.effect(
       ) {
         yield* test.recordDeletedFile({ bucket, key });
       }),
+      deleteFiles: Effect.fn("s3.deleteFiles.test")(function* ({
+        keys,
+        bucket = "aphrodite",
+      }: DeleteFilesOptions) {
+        yield* Effect.forEach(keys, (key) => test.recordDeletedFile({ bucket, key }), {
+          discard: true,
+        });
+      }),
+      listKeys: Effect.fn("s3.listKeys.test")(function* ({ bucket, prefix }: ListKeysOptions) {
+        const uploaded = yield* test.getUploadedFiles;
+        const deleted = yield* test.getDeletedFiles;
+        const isDeleted = (key: string) =>
+          Array.some(deleted, (file) => file.bucket === bucket && file.key === key);
+
+        return pipe(
+          uploaded,
+          Array.filter((file) => file.bucket === bucket && file.key.startsWith(prefix)),
+          Array.map((file) => file.key),
+          Array.filter((key) => !isDeleted(key)),
+          Array.dedupe,
+        );
+      }),
       getFile: (options) => getTestFile(test, options),
       getFileIfKey: (options) =>
         Effect.if(options.key === undefined || options.key === null, {
@@ -93,11 +120,13 @@ const S3ServiceTestLayer = Layer.effect(
         key,
         file,
         bucket = "apollo",
+        cacheControl,
         contentLength,
         contentType,
       }: UploadFileOptions) {
         yield* test.recordUploadedFile({
           bucket,
+          cacheControl,
           contentLength,
           contentType,
           file,

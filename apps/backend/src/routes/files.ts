@@ -3,10 +3,12 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, RateLimitError } from "@reintersect/effect/errors";
+import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
-import { Duration, Effect, Layer } from "effect";
+import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
+import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
 import {
   AuthMiddlewareLive,
   CurrentOrgAndMember,
@@ -23,6 +25,7 @@ import {
 } from "#utils/downloadLinks";
 import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
 import { prepareFileDownload } from "#utils/fileDownload";
+import { jpegDownloadRung } from "#utils/imageDownload";
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers
@@ -90,6 +93,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           key,
           file: fileBuffer,
           bucket: "aphrodite",
+          ...(isRasterImageMimeType(file.contentType) && { contentType: file.contentType }),
         }).pipe(
           Effect.tapError(() =>
             db.fileUpload
@@ -103,10 +107,14 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
             db.fileUpload
               .update({
                 where: { id: fileId },
-                data: { status: "Uploaded" },
+                data: { status: "Uploaded", ...pendingTransformStatus(file.contentType) },
               })
               .pipe(Effect.mapError((error) => new DbError({ message: error.message }))),
           ),
+        );
+
+        yield* scheduleImageTransform({ _tag: "file", fileUploadId: fileId }).pipe(
+          Effect.when(() => isRasterImageMimeType(file.contentType)),
         );
 
         yield* analytics.sessionFromAuth({ user, member, org }).capture("file_uploaded", {
@@ -120,24 +128,34 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
     )
     .handle(
       "download",
-      Effect.fn("files.download")(function* ({ path: { id } }) {
+      Effect.fn("files.download")(function* ({ path: { id }, urlParams: { variant } }) {
         const { member, org, user } = yield* CurrentOrgAndMember;
         const { getFile } = yield* S3Service;
         const analytics = yield* AnalyticsService;
 
         const file = yield* prepareFileDownload({ fileId: id, memberId: member.id });
 
-        const url = yield* getFile({
-          key: file.objectUrl,
-          cdn: file.bucket,
-          fileName: file.fileName,
-        });
+        const target = Option.match(
+          jpegDownloadRung({ file, orgId: file.member.organizationId, variant }),
+          {
+            onNone: () => ({
+              key: file.objectUrl,
+              cdn: file.bucket,
+              fileName: file.fileName,
+              mimeType: file.mimeType,
+              format: "original" as const,
+            }),
+            onSome: (rung) => ({ ...rung, cdn: "aphrodite", format: "jpeg" as const }),
+          },
+        );
+
+        const url = yield* getFile({ key: target.key, cdn: target.cdn, fileName: target.fileName });
 
         yield* analytics
           .sessionFromAuth({ user, member, org })
-          .capture("file_download_url_issued", { file_id: file.id });
+          .capture("file_download_url_issued", { file_id: file.id, format: target.format });
 
-        return yield* Effect.succeed({ url, fileName: file.fileName, mimeType: file.mimeType });
+        return { url, fileName: target.fileName, mimeType: target.mimeType };
       }),
     )
     .handle(

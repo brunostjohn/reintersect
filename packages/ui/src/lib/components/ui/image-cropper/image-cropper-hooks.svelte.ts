@@ -8,6 +8,7 @@ export type ImageCropperRootProps = WritableBoxedValues<{
 }> &
   ReadableBoxedValues<{
     id: string;
+    maxOutputSize: number | undefined;
   }> & {
     onCropped: (blob: Blob) => void;
   };
@@ -44,7 +45,9 @@ class ImageCropperRootState {
   async onCrop() {
     if (!(this.pixelCrop && this.tempUrl)) return;
 
-    const blob = await getCroppedImg(this.tempUrl, this.pixelCrop);
+    const blob = await getCroppedImg(this.tempUrl, this.pixelCrop, {
+      maxOutputSize: this.opts.maxOutputSize.current,
+    });
 
     this.#revokeCroppedUrl();
     this.#croppedUrl = URL.createObjectURL(blob);

@@ -326,7 +326,13 @@ describe("findAutoJoinWorkspaceForEmail", () => {
         const found = yield* findAutoJoinWorkspaceForEmail("Owner@Acme.com");
 
         expect(found).toStrictEqual(
-          Option.some({ id: workspace.id, name: "Acme", slug: "acme", logo: null }),
+          Option.some({
+            id: workspace.id,
+            name: "Acme",
+            slug: "acme",
+            logo: null,
+            imageTransformedAt: null,
+          }),
         );
       }),
     ),

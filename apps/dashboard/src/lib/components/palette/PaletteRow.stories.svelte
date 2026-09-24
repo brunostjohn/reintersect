@@ -20,7 +20,6 @@
     STORY_POST,
     STORY_REPLY,
     STORY_SETTINGS_ACTION,
-    STORY_THUMBNAIL_FILE,
   } from "./storyFixtures";
 
   const { Story } = defineMeta({
@@ -68,15 +67,9 @@
   </PaletteRowStoryFrame>
 </Story>
 
-<Story asChild name="Image file with a broken thumbnail">
+<Story asChild name="Image file, asset route thumb unreachable without a backend">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_IMAGE_FILE} {onSelect} />
-  </PaletteRowStoryFrame>
-</Story>
-
-<Story asChild name="Image file with a thumbnail">
-  <PaletteRowStoryFrame>
-    <PaletteResultRow result={STORY_THUMBNAIL_FILE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

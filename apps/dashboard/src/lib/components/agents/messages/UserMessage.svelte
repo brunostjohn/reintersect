@@ -135,7 +135,12 @@
           </div>
 
           <div class="flex max-h-12 items-center self-stretch">
-            <RowAvatar memberId={author.memberId} user={author} class="size-6 shrink-0" />
+            <RowAvatar
+              sizes="24px"
+              memberId={author.memberId}
+              user={author}
+              class="size-6 shrink-0"
+            />
           </div>
         </div>
 

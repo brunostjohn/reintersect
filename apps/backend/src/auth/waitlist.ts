@@ -27,6 +27,7 @@ export interface AutoJoinWorkspace {
   name: string;
   slug: string;
   logo: string | null;
+  imageTransformedAt: number | null;
   memberCount: number;
 }
 
@@ -46,6 +47,7 @@ export const findAutoJoinWorkspaceForEmail = async (
       name: Organization.name,
       slug: Organization.slug,
       logo: Organization.logo,
+      imageTransformedAt: Organization.imageTransformedAt,
     })
     .from(Organization)
     .innerJoin(Subscription, eq(Subscription.referenceId, Organization.id))
@@ -62,8 +64,12 @@ export const findAutoJoinWorkspaceForEmail = async (
     .limit(1);
 
   const workspace = Option.fromNullable(claimed).pipe(
-    Option.flatMap(({ slug, ...rest }) =>
-      Option.map(Option.fromNullable(slug), (claimedSlug) => ({ ...rest, slug: claimedSlug })),
+    Option.flatMap(({ slug, imageTransformedAt, ...rest }) =>
+      Option.map(Option.fromNullable(slug), (claimedSlug) => ({
+        ...rest,
+        slug: claimedSlug,
+        imageTransformedAt: imageTransformedAt?.getTime() ?? null,
+      })),
     ),
     Option.getOrNull,
   );

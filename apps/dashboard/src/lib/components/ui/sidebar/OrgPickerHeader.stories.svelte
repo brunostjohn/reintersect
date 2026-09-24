@@ -12,3 +12,4 @@
 <Story name="Loading" args={{ state: "loading" }} />
 <Story name="Error" args={{ state: "error" }} />
 <Story name="Empty" args={{ state: "empty" }} />
+<Story name="With logos" args={{ logos: true }} />

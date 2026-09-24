@@ -14,6 +14,7 @@
   <div class="flex items-center -space-x-2">
     {#each post.topCommenters as commenter (commenter.memberId)}
       <RowAvatar
+        sizes="16px"
         memberId={commenter.memberId}
         user={commenter.member?.user ?? null}
         class="size-4"

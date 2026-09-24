@@ -9,6 +9,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding";
@@ -35,6 +36,14 @@
 
         return yield* rpc.WorkspaceGetInvite({ id });
       }),
+    }),
+  );
+
+  const orgLogo = $derived(inviteQuery.data ? Option.getOrNull(inviteQuery.data.orgProfile) : null);
+  const orgLogoSrcset = $derived(
+    buildAvatarSrcset({
+      image: orgLogo,
+      imageTransformedAt: inviteQuery.data?.orgImageTransformedAt,
     }),
   );
 
@@ -114,9 +123,6 @@
 
     joinWorkspaceMutation.mutate(inviteId);
   };
-
-  const optionalImage = (value: Option.Option<string> | undefined) =>
-    value ? Option.getOrNull(value) : null;
 </script>
 
 <div class="align-center flex min-h-full w-full flex-row justify-center gap-4">
@@ -126,7 +132,9 @@
 
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinWorkspaceOrg">
         <OrgAvatarWrapper
-          src={wrapApollo(optionalImage(inviteQuery.data?.orgProfile))}
+          src={wrapApollo(orgLogo)}
+          srcset={orgLogoSrcset}
+          sizes="32px"
           name={inviteQuery.data?.orgName}
           orgId={inviteQuery.data?.orgId ?? ""}
           class="size-8"

@@ -48,6 +48,7 @@ export const waitlistClient = () =>
                     name: string;
                     slug: string;
                     logo: string | null;
+                    imageTransformedAt: number | null;
                     memberCount: number;
                   } | null;
                 },

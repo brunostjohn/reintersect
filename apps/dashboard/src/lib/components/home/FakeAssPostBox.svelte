@@ -13,7 +13,7 @@
   class="flex h-fit w-full items-center justify-start gap-2 rounded-lg p-4"
   onclick={openComposer}
 >
-  <UserAvatar />
+  <UserAvatar sizes="40px" />
   <p class="text-muted-foreground">What do you want to talk about?</p>
   <Button class="pointer-events-none ml-auto">Post</Button>
 </Button>

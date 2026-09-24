@@ -48,6 +48,7 @@ export interface DomainJoinOffer {
   organizationId: string;
   name: string;
   logo: string | null;
+  imageTransformedAt: number | null;
   memberCount: number;
 }
 

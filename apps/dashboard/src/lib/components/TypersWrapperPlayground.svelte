@@ -7,6 +7,8 @@
     id: string;
     firstName: string;
     lastName: string;
+    image?: string | null;
+    imageTransformedAt?: number | null;
   }
 
   interface Props {
@@ -31,9 +33,9 @@
       get current() {
         return profiles
           .filter(({ id }) => args.typers.includes(id))
-          .map(({ id, firstName, lastName }) => ({
+          .map(({ id, firstName, lastName, image = null, imageTransformedAt = null }) => ({
             id,
-            user: { firstName, lastName, image: null },
+            user: { firstName, lastName, image, imageTransformedAt },
           }));
       },
       get details() {

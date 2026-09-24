@@ -4,6 +4,7 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
 export const PostDecidedNotification = createNotification({
@@ -69,7 +70,11 @@ export const PostDecidedNotification = createNotification({
         ? `${resolverName} updated the decision in ${team.emoji}${team.name}.`
         : `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
       body: decision.titleText,
-      avatar: yield* getFileIfKey({ key: decision.resolvedBy?.user.image }),
+      avatar: yield* getFileIfKey({
+        key: decision.resolvedBy
+          ? yield* notificationAvatarKey(decision.resolvedBy.user)
+          : undefined,
+      }),
       data: {
         circleId: team.id,
         circleName: team.name,

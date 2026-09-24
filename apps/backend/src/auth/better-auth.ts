@@ -24,6 +24,7 @@ import {
   TeamMember,
   Waitlist,
 } from "@reintersect/database/drizzle";
+import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
 import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/utils";
@@ -32,7 +33,7 @@ import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
-import { Cause, Duration, Effect } from "effect";
+import { Cause, Duration, Effect, Option } from "effect";
 import { parse, stringify } from "superjson";
 import {
   captureApiKeyLifecycle,
@@ -53,6 +54,7 @@ import { bunRedis, drizzle, prisma } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
 import { getFile } from "#fs/index";
+import { runImageTransformSchedule } from "#imageTransforms";
 import { log } from "#log";
 import {
   scheduleSignupMarketing,
@@ -64,6 +66,9 @@ import { AUTO_TRIAL_DAYS } from "#schema/index";
 import { stripe } from "#stripe";
 
 const MCP_REFRESH_TOKEN_LIFETIME_SECONDS = Duration.toSeconds(Duration.days(90));
+
+const isStoredImage = (image: string) =>
+  Option.isSome(stripKnownCdnPrefixes(image, cdnPrefixesForStage(env.APP_STAGE)));
 
 const STATIC_CODE_USERS = [
   "a.mitchell.demo@outlook.com",
@@ -196,6 +201,17 @@ export const auth = betterAuth({
         member: memberRole,
         owner: ownerRole,
       },
+      schema: {
+        organization: {
+          additionalFields: {
+            imageTransformedAt: {
+              type: "date",
+              required: false,
+              input: false,
+            },
+          },
+        },
+      },
       organizationHooks: {
         afterCreateOrganization: async ({ organization, member, user }) =>
           startSpan({ op: "auth.hooks.organisation", name: "afterCreate" }, async (span) => {
@@ -288,6 +304,24 @@ export const auth = betterAuth({
 
             await captureWorkspaceDeleted(organization.id);
           }),
+        beforeUpdateOrganization: ({ organization }) =>
+          Promise.resolve(
+            "logo" in organization
+              ? { data: { ...organization, imageTransformedAt: null } }
+              : { data: organization },
+          ),
+        afterUpdateOrganization: async ({ organization }) => {
+          if (
+            organization?.logo &&
+            organization.imageTransformedAt === null &&
+            isStoredImage(organization.logo)
+          ) {
+            await runImageTransformSchedule(
+              { _tag: "org", id: organization.id },
+              organization.logo,
+            );
+          }
+        },
       },
       sendInvitationEmail: async ({ id, email, organization, inviter: { user } }) =>
         Effect.gen(function* () {
@@ -555,6 +589,11 @@ export const auth = betterAuth({
         type: "string",
         required: false,
       },
+      imageTransformedAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
     },
   },
   onAPIError: {
@@ -589,6 +628,17 @@ export const auth = betterAuth({
             });
             await scheduleSignupMarketing(user);
           }),
+      },
+      update: {
+        before: (user) =>
+          Promise.resolve(
+            "image" in user ? { data: { ...user, imageTransformedAt: null } } : { data: user },
+          ),
+        after: async (user) => {
+          if (user.image && user.imageTransformedAt === null && isStoredImage(user.image)) {
+            await runImageTransformSchedule({ _tag: "user", id: user.id }, user.image);
+          }
+        },
       },
     },
     session: {

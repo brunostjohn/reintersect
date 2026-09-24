@@ -16,6 +16,7 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/lib/realtimeActivity` | Dashboard realtime activity connection and desired-state store. |
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
+| `src/lib/attachments/imageSources.ts` | Avatar, logo, and banner variant URLs (`buildAvatarSrcset`, `buildBannerPictureSources`). |
 | `src/service-worker.js` | Workbox precache, offline navigation, Web Push, and notification click handling. |
 | `src/lib/components/UpdatePlease.svelte` | Single service-worker registration owner and the update toast over `$lib/updates`. |
 | `src/lib/updates` | Unified app-update controller: update signals, the skip-waiting handshake, navigation-forced and hidden-tab updates. |
@@ -121,11 +122,16 @@ The service worker precaches only the application shell and static assets. It do
 backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own
 storage semantics. Images are the exception, with three runtime caches that store only real `200`
 responses so an error response can never be pinned. Apollo CDN images are refetched in CORS mode
-under StaleWhileRevalidate. Backend `/asset/*` images (circle banners, document images) are
-CacheFirst with a three-day TTL (asset keys are content-addressed, so a new image always gets a
+under StaleWhileRevalidate, capped at 400 entries. Backend `/asset/image/*` and `/asset/banner/*`
+images (circle banners, document images, and their `?w=&f=` variant rungs) are CacheFirst with a
+three-day TTL and 300 entries (asset keys are content-addressed, so a new image always gets a
 new URL) and, because a credentialed CORS fetch may not follow the authed cross-origin 302, the
 worker asks the backend for the presigned R2 URL as JSON (`?redirect=false`, credentialed) and
-fetches R2 directly. Both caches depend on the apollo and aphrodite R2 buckets (prod, `dev`,
+fetches R2 directly. The presign JSON carries `pending: true` when a variant URL is being answered
+with the original while its transform runs; the worker serves that response but never caches it
+(`isCacheablePresign`), so the variant URL fills in once the rung exists. The route matcher names the
+two presign paths explicitly: byte-serving routes such as `/asset/thumb/*` answer with the image
+itself, not presign JSON, and bypass the worker. Both caches depend on the apollo and aphrodite R2 buckets (prod, `dev`,
 `local-dev`) sending `Access-Control-Allow-Origin: *`, which is configured on each bucket's CORS
 policy in Cloudflare, not in this repository. Removing those policies breaks image loading through
 the worker.
@@ -243,6 +249,39 @@ The production preview uses `/service-worker.js`; the lightweight development mo
 If the dashboard origin still has a broken worker from the earlier configuration, use
 **Application → Storage → Clear site data**, unregister the worker once, and reload. This resets
 only the Portless dashboard origin.
+
+## Avatar, logo, and banner images
+
+Avatars and workspace logos render a `srcset` of the `webp` 64, 128, and 256 rungs straight from the
+apollo CDN. `buildAvatarSrcset({ image, imageTransformedAt })` in
+`src/lib/attachments/imageSources.ts` returns it only when the row carries an `imageTransformedAt`
+stamp and the image is an apollo key or CDN URL; an external URL or an unstamped row renders the
+original alone. `AvatarWrapper`, `RowAvatar`, `OrgAvatarWrapper` (through `OrgPickerHeader`), and
+`DecisionCardFooter` pass it to `FacehashAvatar`. `AvatarWrapper`, `RowAvatar`, and `UserAvatar`
+require a `sizes` prop that matches the rendered CSS size, such as `sizes="24px"` beside `class="size-6"`
+or `(min-width: 640px) 40px, 36px` beside `size-9 sm:size-10`, so the browser picks the 64 rung for
+avatars up to 32 px at 2x and the 128 rung for larger ones. The typing indicator, the mention
+hover cards (`PersonMentionCard` `imageSrcset`, `PostMentionCard` and `ReplyMentionCard`
+`authorImageSrcset`, `DecisionMentionCard` contributor `imageSrcset`), and the Better Auth workspace
+lists (pick-org, MCP consent, Cartographer signup) pass it too; those cards set `sizes` beside their
+own avatar class. The auth client declares `organization.imageTransformedAt` through
+`inferOrgAdditionalFields`, since the hand-written backend `Auth` type does not carry the
+organization plugin. Logos that arrive through invite, domain-join, and waitlist payloads without the
+stamp (sign-in invite, join-workspace, join offer, and domain badges) keep the original.
+Notification avatars arrive as variant URLs from the worker and are rendered as-is.
+
+`CircleBanner` (`src/lib/components/teams/CircleBanner.svelte`) renders the circle header banner as a
+`<picture>` from `buildBannerPictureSources`: `avif` and `webp` 512, 1024, and 2048 rungs on
+`/asset/banner/*`, unconditionally, since the backend serves the original while a banner is
+unstamped. A rung error falls back to the plain banner URL for that image, and a circle without a
+banner uses the generated `avatar.vercel.sh` image. `BANNER_SIZES` follows the `TeamWrapper`
+column: `100vw` minus the `p-4`/`sm:p-6` gutters below 1024 px, minus the 18rem sidebar and `lg:p-8`
+gutters above, and the 1216 px `max-w-screen-xl` content width from 1568 px.
+
+Agent chat tiles (64 px), queue rows, and MDX gallery tiles (160 × 112 px) request the 320 rung
+directly; MDX images and gallery strips use the attachment helpers from `@reintersect/tiptap-svelte`;
+see
+[Files and assets](/architecture/files#image-variants).
 
 ## Main routes
 
@@ -663,8 +702,9 @@ that is the member's own non-agent upload or an attachment in an accessible agen
 the relation-free `searchHistory` query for frecency.
 
 File rows show the caption, the cropped extracted-text excerpt, or the file type as their second line,
-followed by the circle name or "Agent chat", and use the index's `thumbnailUrl` for the 32 px
-thumbnail when the hit carries one. A hit whose post circle is not hydrated resolves the circle from
+followed by the circle name or "Agent chat". An image hit's 32 px thumbnail is the 320 px `webp`
+variant rung (`attachmentThumbUrl`) on the authed asset route; the index's `thumbnailUrl` is only
+for Voyage embedding. A hit whose post circle is not hydrated resolves the circle from
 its `teamId` through the member's synced circles.
 
 The mention menu shares the palette's in-memory matcher: `TipTapContextProvider` gives the mention

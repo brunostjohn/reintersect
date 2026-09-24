@@ -4,15 +4,14 @@
     fullName: string;
     id: string;
     image: string | undefined;
-    initials: string;
+    imageSrcset: string | undefined;
     lastName: string;
   }
 </script>
 
 <script lang="ts">
   import { profileName } from "@reintersect/effect/clientUtils";
-  import { Facehash } from "@reintersect/facehash";
-  import { Avatar, cn, syncShimmerPhase } from "@reintersect/ui";
+  import { cn, FacehashAvatar, syncShimmerPhase } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { cubicInOut, cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
@@ -136,21 +135,15 @@
           {@attach item.kind === "text" ? syncShimmerPhase : undefined}
         >
           {#if item.kind === "avatar"}
-            <Avatar.Root class="size-6 overflow-hidden bg-transparent">
-              <Avatar.Image
-                src={item.member.image}
-                alt={item.member.fullName}
-                class="size-full object-cover"
-              />
-              <Avatar.Fallback class="bg-transparent text-[0.6rem]">
-                <Facehash
-                  id={item.member.id}
-                  initials={item.member.initials}
-                  intensity3d="medium"
-                  size="100%"
-                />
-              </Avatar.Fallback>
-            </Avatar.Root>
+            <FacehashAvatar
+              id={item.member.id}
+              name={item.member.fullName}
+              imageUrl={item.member.image}
+              srcset={item.member.imageSrcset}
+              sizes="24px"
+              class="size-6 overflow-hidden bg-transparent"
+              placeholderClass="text-[0.6rem]"
+            />
           {:else}
             {typingText}
           {/if}

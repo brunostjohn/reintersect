@@ -5,7 +5,7 @@ import { Array, Effect, Schema } from "effect";
 import { filterEquals } from "#jobs/meilisearch/filters";
 import { createJob } from "#lib/jobs/index";
 import { teardownCodingSandbox } from "#services/codingSandboxTeardown";
-import { deleteAssetDerivative } from "./deletedFileCleanup";
+import { deleteAssetDerivative, deleteAssetVariants } from "./deletedFileCleanup";
 
 const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachments")(function* (
   conversationId: string,
@@ -18,7 +18,17 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     where: {
       OR: [{ userMessage: { conversationId } }, { assistantMessage: { conversationId } }],
     },
-    select: { fileUpload: { select: { id: true, objectUrl: true, status: true } } },
+    select: {
+      fileUpload: {
+        select: {
+          id: true,
+          member: { select: { organizationId: true } },
+          mimeType: true,
+          objectUrl: true,
+          status: true,
+        },
+      },
+    },
   });
   const files = Array.filter(
     attachments,
@@ -37,12 +47,15 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     .pipe(Effect.when(() => files.length > 0));
   yield* Effect.forEach(
     files,
-    ({ id }) =>
+    ({ id, member, mimeType }) =>
       deleteAssetDerivative(id).pipe(
         logAndIgnoreFailure({
           label: "Failed to delete a conversation attachment derivative",
           context: { conversationId, fileId: id },
         }),
+        Effect.zipRight(
+          deleteAssetVariants({ fileUploadId: id, mimeType, orgId: member.organizationId }),
+        ),
       ),
     { concurrency: 5, discard: true },
   );

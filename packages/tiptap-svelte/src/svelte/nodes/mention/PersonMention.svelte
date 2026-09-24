@@ -29,7 +29,7 @@
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
 
   const z = useZero();
-  const { imageResolver, memoryFacts } = useMentionAdapter();
+  const { imageResolver, imageSrcsetResolver, memoryFacts } = useMentionAdapter();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
   const person = $derived(personQuery.current);
   let detailsActive = $state(false);
@@ -49,6 +49,7 @@
   );
   const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
   const imageUrl = $derived(imageResolver(person?.user?.image));
+  const imageSrcset = $derived(person?.user ? imageSrcsetResolver?.(person.user) : undefined);
   const isSelf = $derived(id === z.context?.memberId);
   const href = $derived(person ? personPath({ personId: id }) : undefined);
   const status = $derived.by<MentionStatus>(() => {
@@ -87,6 +88,8 @@
         {id}
         name={displayLabel}
         {imageUrl}
+        srcset={imageSrcset}
+        sizes="14px"
         loading={status === "loading"}
         class="relative size-full animate-in fade-in-0 duration-150 motion-reduce:animate-none"
       />
@@ -104,6 +107,7 @@
         subtitle={person.subtitle}
         timeZone={memoryFacts?.enabled === true ? person.timeZone : null}
         {imageUrl}
+        {imageSrcset}
         {isSelf}
         {sharedCircles}
         {href}

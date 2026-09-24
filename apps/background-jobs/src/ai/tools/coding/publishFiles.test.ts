@@ -1,9 +1,12 @@
+import type { TransformTarget } from "#exports/transformImage";
 import { posix } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { S3Error, S3UploadCause } from "@reintersect/effect/errors";
 import { VercelSandboxOperationFailedError } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Ref } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { publishFixture } from "#testFixtures/publish";
 import { normalizeCodingToolFailure, PublishFilesLive } from "./handlers";
 
@@ -173,5 +176,45 @@ describe("PublishFiles", () => {
       expect(test.attachments).toEqual([]);
       expect(test.events).toEqual([]);
     }).pipe(Effect.provide(test.layer));
+  });
+
+  it.scoped("marks published raster images pending and schedules their transforms", () => {
+    const test = fixture();
+    const created: Array<Record<string, unknown>> = [];
+    const scheduled: Array<TransformTarget> = [];
+    const layer = Layer.mergeAll(
+      test.layer,
+      Layer.succeed(PrismaService, {
+        memberAgentConversationAttachment: {
+          findMany: () => Effect.succeed([]),
+          create: () => Effect.void,
+        },
+        fileUpload: {
+          create: ({ data }: { data: Record<string, unknown> }) =>
+            Effect.sync(() => {
+              created.push(data);
+            }),
+        },
+        $transaction: (effect: Effect.Effect<unknown>) => effect,
+      } as unknown as PrismaService),
+      Layer.succeed(ImageTransformScheduler, {
+        scheduleTransform: (target) =>
+          Effect.sync(() => {
+            scheduled.push(target);
+          }),
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* PublishFilesLive({ paths: ["/tmp/shot.png", "/tmp/result.pdf"] });
+      const [image, document] = result.files;
+
+      expect(created).toMatchObject([
+        { mimeType: "image/png", transformStatus: "Pending" },
+        { mimeType: "application/pdf", transformStatus: null },
+      ]);
+      expect(scheduled).toStrictEqual([{ _tag: "file", fileUploadId: image?.attachmentId }]);
+      expect(document?.attachmentId).not.toBe(image?.attachmentId);
+    }).pipe(Effect.provide(layer));
   });
 });

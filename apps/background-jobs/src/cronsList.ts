@@ -162,6 +162,13 @@ const frequentCrons = [
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "resolve-connector-resources-frequent",
   },
+  {
+    jobId: "deleted-file-cleanup",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 6, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "deleted-file-cleanup-six-hourly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
@@ -171,6 +178,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 20, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "delete-expired-message-board-activity-nightly",
+  },
+  {
+    jobId: "pending-file-cleanup",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 20, minute: 35, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "pending-file-cleanup-nightly",
   },
   {
     jobId: "delete-expired-notifications",
@@ -269,6 +283,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 22, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "consolidate-agent-memory-nightly",
+  },
+  {
+    jobId: "reconcile-image-transforms",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { drain: false },
+    schedule: dailyAt({ hour: 23, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reconcile-image-transforms-nightly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

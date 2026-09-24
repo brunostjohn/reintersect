@@ -33,6 +33,7 @@
   {#each visible as entry (entry.kind + entry.id)}
     {#if entry.kind === "member"}
       <RowAvatar
+        sizes="20px"
         memberId={entry.id}
         user={entry.user}
         class="ring-background size-5 rounded-full ring-2 [@media(hover:hover)]:group-hover/row:ring-muted"

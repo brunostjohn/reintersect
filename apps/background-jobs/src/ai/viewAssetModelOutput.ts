@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { nativeTooLargeNote, type ViewAsset } from "#ai/tools/viewAsset";
 import { AssetNotFoundError, loadAccessibleAsset } from "#assets/accessibleAsset";
+import { readModelInputImage } from "#assets/modelInputImage";
 import { readUploadBytes } from "#assets/readUploadBytes";
 import { MAX_NATIVE_TOOL_FILE_BYTES, nativeFileContent } from "./nativeFileOutput";
 
@@ -27,8 +28,16 @@ export const viewAssetModelOutput = Effect.fn("ai.viewAssetModelOutput")(functio
   return yield* Effect.gen(function* () {
     const asset = yield* loadAccessibleAsset(input.assetId);
 
-    const data = yield* withSafeToolFailure(readUploadBytes(asset));
-    if (data.byteLength > MAX_NATIVE_TOOL_FILE_BYTES) {
+    const { bytes, mediaType } = yield* withSafeToolFailure(
+      Effect.if(asset.mimeType.startsWith("image/"), {
+        onTrue: () => readModelInputImage({ orgId: asset.member.organizationId, file: asset }),
+        onFalse: () =>
+          readUploadBytes(asset).pipe(
+            Effect.map((data) => ({ bytes: data, mediaType: asset.mimeType })),
+          ),
+      }),
+    );
+    if (bytes.byteLength > MAX_NATIVE_TOOL_FILE_BYTES) {
       return {
         type: "json" as const,
         value: {
@@ -41,9 +50,9 @@ export const viewAssetModelOutput = Effect.fn("ai.viewAssetModelOutput")(functio
 
     return nativeFileContent({
       json: output,
-      mediaType: asset.mimeType,
+      mediaType,
       filename: asset.fileName,
-      data,
+      data: bytes,
     });
   }).pipe(
     Effect.catchAll((error) =>

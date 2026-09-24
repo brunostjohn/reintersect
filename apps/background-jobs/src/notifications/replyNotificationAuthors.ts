@@ -1,10 +1,12 @@
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Order, pipe, Record } from "effect";
+import { notificationAvatarKey } from "#notifications/avatarKey";
 
 interface ReplyNotificationAuthorSource {
   firstName: string;
   id: string;
   image: string | null;
+  imageTransformedAt: Date | null;
 }
 
 export const resolveReplyNotificationAuthors = Effect.fn("replyNotificationAuthors.resolve")(
@@ -21,7 +23,7 @@ export const resolveReplyNotificationAuthors = Effect.fn("replyNotificationAutho
         Effect.fn(function* (author) {
           return {
             firstName: author.firstName,
-            avatar: yield* getFileIfKey({ key: author.image }),
+            avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(author) }),
             id: author.id,
           };
         }),

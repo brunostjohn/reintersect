@@ -9,6 +9,7 @@
   import { HoverCard, IsPhone, Skeleton, useTimestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { asPublishedDecisionRecord } from "$lib/components/teams/postView/types";
   import { useDecisionRevision } from "$lib/components/teams/postView/useDecisionRevision.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -103,6 +104,10 @@
       id: participant.memberId,
       name: userDisplayName(participant.member?.user),
       imageUrl: wrapApollo(participant.member?.user?.image),
+      imageSrcset: buildAvatarSrcset({
+        image: participant.member?.user?.image,
+        imageTransformedAt: participant.member?.user?.imageTransformedAt,
+      }),
     }))}
     onopen={openFromCard}
   />

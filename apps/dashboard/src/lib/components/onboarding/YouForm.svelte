@@ -164,7 +164,7 @@
     <fieldset class="m-0 flex min-w-0 flex-col border-0 p-0" disabled={logoutMutation.isPending}>
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key youMutation.isError}
-          <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
+          <ImageCropper.Root onCropped={handleCropped} maxOutputSize={512} disabled={$delayed}>
             <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
               <ImageCropper.Cropper />

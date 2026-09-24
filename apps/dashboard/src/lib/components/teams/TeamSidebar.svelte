@@ -28,6 +28,7 @@
     {#if meMemberQuery.current}
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
         <AvatarWrapper
+          sizes="24px"
           memberId={meMemberQuery.current.id}
           user={meMemberQuery.current.user ?? null}
           class="size-6"
@@ -40,6 +41,7 @@
     {#each members ?? [] as member (member.id)}
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
         <AvatarWrapper
+          sizes="24px"
           memberId={member.memberId}
           user={member.member?.user ?? null}
           class="size-6"

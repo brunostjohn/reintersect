@@ -106,3 +106,75 @@ test.each([
     await unmount(component);
   }
 });
+
+test("hands stamped contributors the avatar rung and leaves unstamped ones on the original", async () => {
+  mocks.phone.current = false;
+  mocks.revision.mockReset().mockReturnValue({
+    state: {
+      kind: "ready",
+      currentDecisionId: "decision",
+      supersededAt: null,
+      status: "current",
+      decision: {
+        id: "decision",
+        titleText: "Ship it",
+        document: null,
+        createdAt: 1,
+        post: { title: null, team: { name: "Product", emoji: "#", slug: "product" } },
+        sourceRun: null,
+        participants: [
+          {
+            memberId: "stamped",
+            member: {
+              user: {
+                firstName: "Ada",
+                lastName: "Lovelace",
+                image: "avatars/ada.png",
+                imageTransformedAt: 1_756_000_000_000,
+              },
+            },
+          },
+          {
+            memberId: "legacy",
+            member: {
+              user: {
+                firstName: "Alan",
+                lastName: "Turing",
+                image: "avatars/alan.png",
+                imageTransformedAt: null,
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const target = document.createElement("div");
+  document.body.append(target);
+  const event = {
+    id: createUlid(3000),
+    rootPostId: "post",
+    decisionId: "decision",
+    actorMemberId: null,
+  } as ConversationEvent;
+  const component = mount(ResolvedDecisionEvent, { target, props: { event, teamId: "circle" } });
+  flushSync();
+
+  try {
+    target
+      .querySelector<HTMLButtonElement>("button[aria-label='View decision']")
+      ?.dispatchEvent(new Event("pointerenter"));
+    await vi.waitFor(() => {
+      expect(document.body.querySelectorAll("[aria-label='Decision preview'] img")).toHaveLength(2);
+    });
+    const [ada, alan] = document.body.querySelectorAll("[aria-label='Decision preview'] img");
+
+    expect(ada?.getAttribute("srcset")).toContain("avatars/ada.png__v/w64.webp 64w");
+    expect(ada?.getAttribute("sizes")).toBe("16px");
+    expect(alan?.getAttribute("src")).toContain("avatars/alan.png");
+    expect(alan?.hasAttribute("srcset")).toBe(false);
+  } finally {
+    await unmount(component);
+    target.remove();
+  }
+});

@@ -99,6 +99,7 @@
       <ImageCropper.Root
         src={wrapApollo(query?.user?.image)}
         onCropped={handleCropped}
+        maxOutputSize={512}
         disabled={imageUpdateMutation.isPending && !hasError}
       >
         <ImageCropper.UploadTrigger>

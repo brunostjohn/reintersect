@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { createLogoutMutation } from "$lib/logout";
@@ -65,6 +66,11 @@
           >
             <OrgAvatarWrapper
               src={wrapApollo(org.logo)}
+              srcset={buildAvatarSrcset({
+                image: org.logo,
+                imageTransformedAt: org.imageTransformedAt,
+              })}
+              sizes="32px"
               name={org.name}
               orgId={org.id}
               class="size-8"

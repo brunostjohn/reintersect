@@ -22,6 +22,7 @@ model Team {
   slug                     String
   description              String?
   image                    String?
+  imageTransformedAt       DateTime?
   visibility               TeamVisibility                          @default(private)
   postCount                Int                                     @default(0)
   eventCount               Int                                     @default(0)

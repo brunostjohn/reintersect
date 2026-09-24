@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "ai:devtools": "devtools",
+    "db:backfill:image-transforms": "bun run src/backfills/imageTransformsCli.ts",
     "db:backfill:memory-subjects": "bun run src/backfills/memorySubjectsCli.ts",
     "db:backfill:post-bindings": "bun run src/backfills/postBindingsCli.ts",
     "db:backfill:post-resolutions": "bun run src/backfills/postResolutionEventsCli.ts",
@@ -198,6 +199,7 @@
     "@reintersect/decisions": "workspace:*",
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "blurhash": "^2.0.5",
     "ioredis": "catalog:",
     "sharp": "0.35.4",
     "smol-toml": "catalog:",

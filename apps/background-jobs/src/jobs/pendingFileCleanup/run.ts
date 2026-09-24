@@ -6,6 +6,7 @@ import type {
 } from "#jobs/types";
 import { GenericError } from "@reintersect/effect/errors";
 import { Array, Clock, Duration, Effect, pipe, Schema } from "effect";
+import { deleteAssetVariants } from "#jobs/deletedFileCleanup";
 
 const PRUNING_GRACE_PERIOD = Duration.days(7);
 const FileBucketSchema = Schema.Literal("apollo", "aphrodite");
@@ -53,7 +54,16 @@ const prunePendingFile = Effect.fn("PendingFileCleanupJob.pruneFile")(function* 
   yield* Effect.if(claimed, {
     onFalse: () => Effect.void,
     onTrue: () =>
-      deleteFileObject({ ...deleters, file }).pipe(Effect.zipRight(database.completeFile(file.id))),
+      deleteFileObject({ ...deleters, file }).pipe(
+        Effect.zipRight(
+          deleteAssetVariants({
+            fileUploadId: file.id,
+            mimeType: file.mimeType,
+            orgId: file.member.organizationId,
+          }),
+        ),
+        Effect.zipRight(database.completeFile(file.id)),
+      ),
   });
 });
 

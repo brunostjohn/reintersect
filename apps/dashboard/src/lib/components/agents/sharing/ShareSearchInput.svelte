@@ -105,7 +105,7 @@
         {#each staged as [key, entry] (key)}
           <Badge variant="secondary" class="flex items-center gap-1 py-0.5 pl-1 pr-1.5">
             {#if entry.kind === "member"}
-              <RowAvatar memberId={entry.memberId} user={entry.user} class="size-4" />
+              <RowAvatar sizes="16px" memberId={entry.memberId} user={entry.user} class="size-4" />
             {:else}
               <span
                 class="grid size-4 shrink-0 place-items-center rounded-full bg-muted text-[10px]"
@@ -184,6 +184,7 @@
                   onSelect={() => handleSelect(person)}
                 >
                   <RowAvatar
+                    sizes="24px"
                     memberId={person.memberId}
                     user={person.user}
                     class="size-6 shrink-0"
@@ -201,6 +202,7 @@
                 <Command.Item value={`existing-${stageKey(entry)}`} class="opacity-50" disabled>
                   {#if entry.kind === "member"}
                     <RowAvatar
+                      sizes="24px"
                       memberId={entry.memberId}
                       user={entry.user}
                       class="size-6 shrink-0"

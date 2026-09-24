@@ -33,7 +33,7 @@ interface BackendAssetRouteMatchOptions extends RuntimeImageRouteMatchOptions {
 
 const isApiImageRequest = (
   { request, url, apiOrigin }: BackendAssetRouteMatchOptions,
-  path: "/asset/" | "/toolkit-logo/",
+  path: "/asset/image/" | "/asset/banner/" | "/toolkit-logo/",
 ) => {
   const apiUrl = new URL(apiOrigin);
   const basePath = apiUrl.pathname.replace(/\/$/u, "");
@@ -46,7 +46,7 @@ const isApiImageRequest = (
 };
 
 export const isBackendAssetImageRequest = (options: BackendAssetRouteMatchOptions) =>
-  isApiImageRequest(options, "/asset/");
+  isApiImageRequest(options, "/asset/image/") || isApiImageRequest(options, "/asset/banner/");
 
 export const isToolkitLogoRequest = (options: BackendAssetRouteMatchOptions) =>
   isApiImageRequest(options, "/toolkit-logo/");
@@ -57,6 +57,12 @@ export const toAssetPresignUrl = (url: string) => {
   presign.searchParams.set("redirect", "false");
   return presign.toString();
 };
+
+interface AssetPresign {
+  pending?: boolean;
+}
+
+export const isCacheablePresign = ({ pending }: AssetPresign) => pending !== true;
 
 export const resolveServiceWorkerApiOrigin = ({
   deploymentEnvironment,

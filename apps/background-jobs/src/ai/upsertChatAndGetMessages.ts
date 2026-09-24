@@ -347,6 +347,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     ...postCompactionAttachments.filter(({ id }) => !triggerAttachmentIds.has(id)),
   ];
   const { selected: selectedAttachments, parts: nativeParts } = yield* nativeAttachmentParts({
+    orgId: organizationId,
     candidates: attachmentCandidates,
     modelDetails,
   });

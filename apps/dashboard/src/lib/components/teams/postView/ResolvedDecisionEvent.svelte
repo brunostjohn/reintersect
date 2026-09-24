@@ -5,6 +5,7 @@
   import { circlePath } from "@reintersect/effect/schema";
   import { DecisionMentionCard, getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
   import { HoverCard, Skeleton, useIsPhone, useTimestamp } from "@reintersect/ui";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useZero } from "$lib/components/zero";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { wrapApollo } from "$lib/utils";
@@ -155,6 +156,10 @@
         id: participant.memberId,
         name: userDisplayName(participant.member?.user),
         imageUrl: wrapApollo(participant.member?.user?.image),
+        imageSrcset: buildAvatarSrcset({
+          image: participant.member?.user?.image,
+          imageTransformedAt: participant.member?.user?.imageTransformedAt,
+        }),
       }))}
       currentResolverName={decision.post?.currentDecision?.resolvedBy?.user?.firstName ?? undefined}
       onopen={openDetails}

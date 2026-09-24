@@ -6,6 +6,11 @@ import { profileName } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { Api } from "#api";
 import { UnauthorizedError } from "#errors/index";
+import {
+  clearImageTransformStamp,
+  previousUserImage,
+  scheduleImageTransform,
+} from "#imageTransforms";
 import { scheduleOnboardingMarketing } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { UserSchema } from "#middleware/index";
@@ -41,6 +46,9 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           return yield* new UnauthorizedError({ message: "User has already completed onboarding" });
         }
 
+        const previousImage = yield* previousUserImage(user.id).pipe(
+          Effect.mapError(() => new GenericError({ message: "Failed to load user image" })),
+        );
         const resolvedImage = yield* image.pipe(
           Option.map(([uploadedImage]) => uploadedImage),
           Option.andThen((uploadedImage) => uploadUserImage(uploadedImage, user.id)),
@@ -61,9 +69,17 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
               lastName: trimmedLastName,
               name,
               image: resolvedImage,
+              ...clearImageTransformStamp(resolvedImage),
             },
           })
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
+
+        if (resolvedImage !== undefined) {
+          yield* scheduleImageTransform(
+            { _tag: "user", id: updatedUser.id, previousImageKey: previousImage },
+            resolvedImage,
+          );
+        }
 
         yield* analytics.capture({
           event: "user_onboarded",

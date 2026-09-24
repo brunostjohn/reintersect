@@ -112,6 +112,7 @@
         {#each selectedMembers as [id, member] (id)}
           <Badge variant="secondary" class="flex items-center gap-1 py-0.5 pl-1 pr-1.5">
             <AvatarWrapper
+              sizes="16px"
               memberId={id}
               user={orgMemberUsers.get(id) ?? member.user}
               class="size-4"
@@ -169,7 +170,12 @@
                   inputRef?.focus();
                 }}
               >
-                <AvatarWrapper memberId={member.id} user={member.user ?? null} class="size-6" />
+                <AvatarWrapper
+                  sizes="24px"
+                  memberId={member.id}
+                  user={member.user ?? null}
+                  class="size-6"
+                />
                 <span>
                   {userDisplayName(member.user)}
                 </span>
@@ -181,6 +187,7 @@
                 {#each matchingExistingMembers as teamMember (teamMember.id)}
                   <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
                     <AvatarWrapper
+                      sizes="24px"
                       memberId={teamMember.member?.id ?? ""}
                       user={teamMember.member?.user ?? null}
                       class="size-6"

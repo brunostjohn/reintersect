@@ -4,6 +4,9 @@ import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
 import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
+import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
+import * as mdxImage from "$lib/components/agents/mdx/components/MdxImage.stories.svelte";
+import * as messageAttachments from "$lib/components/agents/messages/MessageAttachments.stories.svelte";
 import * as conversationPanel from "$lib/components/agents/panel/ConversationPanel.stories.svelte";
 import * as conversationPanelDrawer from "$lib/components/agents/panel/ConversationPanelDrawer.stories.svelte";
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
@@ -12,16 +15,21 @@ import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
+import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
 import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
 import * as circleActions from "$lib/components/teams/CircleActions.stories.svelte";
+import * as circleBanner from "$lib/components/teams/CircleBanner.stories.svelte";
 import * as inviteTrigger from "$lib/components/teams/InviteTrigger.stories.svelte";
 import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
 import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
+import * as avatarWrapper from "$lib/components/ui/AvatarWrapper.stories.svelte";
+import * as orgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.stories.svelte";
+import * as rowAvatar from "$lib/components/ui/RowAvatar.stories.svelte";
 import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
 
@@ -62,12 +70,17 @@ const modules = {
   panelTabStrip,
   terminalKeyBar,
   terminalTab,
+  mdxImage,
+  mdxGallery,
+  messageAttachments,
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
   commandPalette,
   paletteRow,
+  fileThumb,
   circleActions,
+  circleBanner,
   inviteTrigger,
   teamSidebar,
   circleDialog,
@@ -77,6 +90,9 @@ const modules = {
   mobileMembers,
   userRow,
   orgPicker,
+  avatarWrapper,
+  orgAvatarWrapper,
+  rowAvatar,
 } as unknown as Record<string, Parameters<typeof composeStories>[0]>;
 
 const composed = Object.fromEntries(

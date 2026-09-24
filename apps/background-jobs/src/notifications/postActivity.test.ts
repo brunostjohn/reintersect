@@ -43,19 +43,22 @@ const replies = [
     id: "reply-1",
     repliesToId: null,
     content: content("First reply"),
-    author: { id: "member-1", user: { firstName: "Ada", image: "ada.png" } },
+    author: {
+      id: "member-1",
+      user: { firstName: "Ada", image: "ada.png", imageTransformedAt: null },
+    },
   },
   {
     id: "reply-2",
     repliesToId: "reply-1",
     content: content("Nested reply"),
-    author: { id: "member-2", user: { firstName: "Grace", image: null } },
+    author: { id: "member-2", user: { firstName: "Grace", image: null, imageTransformedAt: null } },
   },
   {
     id: "reply-3",
     repliesToId: "reply-root-2",
     content: content("Other thread"),
-    author: { id: "member-3", user: { firstName: "Linus", image: null } },
+    author: { id: "member-3", user: { firstName: "Linus", image: null, imageTransformedAt: null } },
   },
 ];
 const activityIds = [

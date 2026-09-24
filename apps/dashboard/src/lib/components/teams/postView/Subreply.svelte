@@ -8,6 +8,7 @@
     setRichContentInteractive,
   } from "@reintersect/tiptap-svelte";
   import { Badge, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { SUBREPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
@@ -74,6 +75,7 @@
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex w-full flex-row items-center gap-2">
               <RowAvatar
+                sizes="24px"
                 memberId={reply.authorId}
                 user={reply.author?.user ?? null}
                 class="size-6"
@@ -123,6 +125,7 @@
                 memoKey={`${reply.id}:${reply.updatedAt}`}
                 config={READ_ONLY_RICH_TEXT_CONFIG}
                 type="comments"
+                imageColumn={SUBREPLY_IMAGE_COLUMN}
                 class="mb-1 mt-1 pl-8 text-base"
               />
             {/if}

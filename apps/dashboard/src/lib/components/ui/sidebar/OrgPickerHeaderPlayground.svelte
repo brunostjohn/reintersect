@@ -8,19 +8,22 @@
 
   interface Props {
     state?: "populated" | "loading" | "error" | "empty";
+    logos?: boolean;
   }
 
   const props: Props = $props();
   const state = $derived(props.state ?? "populated");
+  const logos = $derived(props.logos ?? false);
   const SESSION = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
   const queryClient = new QueryClient();
 
-  const organization = {
+  const organization = $derived({
     id: SESSION.orgId,
     name: "Acme workspace",
-    logo: null,
-  };
-  const organizations = [
+    logo: logos ? "storybook/logos/acme.png" : null,
+    imageTransformedAt: logos ? 1_756_000_000_000 : null,
+  });
+  const organizations = $derived([
     {
       ...organization,
       members: { createdAt: 2, notifications: [] },
@@ -28,10 +31,11 @@
     {
       id: "org-other",
       name: "Other workspace",
-      logo: null,
+      logo: logos ? "storybook/logos/other.png" : null,
+      imageTransformedAt: null,
       members: { createdAt: 1, notifications: [{}] },
     },
-  ];
+  ]);
 
   setActiveCircleContext();
 

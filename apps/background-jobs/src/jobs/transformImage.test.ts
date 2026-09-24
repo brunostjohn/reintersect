@@ -1,0 +1,570 @@
+import type { DeleteFilesOptions, ImageProbe } from "@reintersect/effect/services";
+import type {
+  CompleteFileTransformOptions,
+  FileTransformRecord,
+  StampEntityImageOptions,
+  TransformImageCapabilities,
+  TransformImageDatabase,
+  UploadObjectRef,
+} from "#jobs/transformImage/types";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  ImageProbeCause,
+  ImageTransformError,
+  MissingObjectCause,
+  S3Error,
+} from "@reintersect/effect/errors";
+import {
+  allEntityVariantKeys,
+  cdnPrefixesForStage,
+  LADDER_REVISION,
+  VARIANT_CACHE_CONTROL,
+} from "@reintersect/effect/imageVariants";
+import { ImageTransform } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Array, Cause, Effect, Exit, Layer, Option, Ref } from "effect";
+import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { TransformImage } from "#jobs/transformImage";
+import { runTransformImage } from "#jobs/transformImage/run";
+import { transformDeduplicationId } from "#jobs/transformImage/types";
+import { jobs } from "#jobsList";
+
+const STILL_PROBE: ImageProbe = {
+  animated: false,
+  format: "png",
+  height: 1000,
+  pages: 1,
+  width: 2000,
+};
+
+const SMALL_PROBE: ImageProbe = { ...STILL_PROBE, height: 250, width: 500 };
+
+const ANIMATED_PROBE: ImageProbe = { ...STILL_PROBE, animated: true, format: "gif", pages: 12 };
+
+const ORG_ID = "org-1";
+
+const VARIANT_PREFIX = `${ORG_ID}/variants/file-1/`;
+
+const UPLOADED_FILE: FileTransformRecord = {
+  bucket: "reintersect-agent-uploads-test",
+  fileSize: 1024,
+  id: "file-1",
+  member: { organizationId: ORG_ID },
+  mimeType: "image/png",
+  objectUrl: "agent/file-1.png",
+  status: "Uploaded",
+  width: null,
+};
+
+const FILE_TARGET = { _tag: "file", fileUploadId: "file-1" } as const;
+const USER_TARGET = { _tag: "user", id: "user-1" } as const;
+const ORG_TARGET = { _tag: "org", id: "org-1" } as const;
+const TEAM_TARGET = { _tag: "team", id: "team-1" } as const;
+
+const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+
+interface RecordedUpload {
+  readonly bucket: string | undefined;
+  readonly cacheControl: string | undefined;
+  readonly contentType: string | undefined;
+  readonly key: string;
+}
+
+interface MakeHarnessOptions {
+  readonly completeMatches?: number;
+  readonly entityImage?: string;
+  readonly file?: FileTransformRecord;
+  readonly missingObject?: boolean;
+  readonly probe?: ImageProbe;
+  readonly probeFailure?: boolean;
+  readonly stampMatches?: number;
+}
+
+const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
+  completeMatches = 1,
+  entityImage,
+  file,
+  missingObject = false,
+  probe = STILL_PROBE,
+  probeFailure = false,
+  stampMatches = 1,
+}: MakeHarnessOptions) {
+  const completions = yield* Ref.make<ReadonlyArray<CompleteFileTransformOptions>>([]);
+  const deletions = yield* Ref.make<ReadonlyArray<DeleteFilesOptions>>([]);
+  const reads = yield* Ref.make<ReadonlyArray<UploadObjectRef>>([]);
+  const renders = yield* Ref.make<ReadonlyArray<string>>([]);
+  const skips = yield* Ref.make<ReadonlyArray<string>>([]);
+  const stamps = yield* Ref.make<ReadonlyArray<StampEntityImageOptions>>([]);
+  const uploads = yield* Ref.make<ReadonlyArray<RecordedUpload>>([]);
+
+  const database = {
+    loadFileUpload: () => Effect.succeed(Option.fromNullable(file)),
+    skipFileTransform: (fileUploadId) =>
+      Ref.update(skips, Array.append(fileUploadId)).pipe(Effect.as(1)),
+    completeFileTransform: (options) =>
+      Ref.update(completions, Array.append(options)).pipe(Effect.as(completeMatches)),
+    loadEntityImage: () => Effect.succeed(Option.fromNullable(entityImage)),
+    stampEntityImage: (options) =>
+      Ref.update(stamps, Array.append(options)).pipe(Effect.as(stampMatches)),
+  } satisfies TransformImageDatabase;
+
+  const capabilities = {
+    cdnPrefixes: cdnPrefixesForStage("production"),
+    database,
+    read: (object) =>
+      Ref.update(reads, Array.append({ bucket: object.bucket, objectUrl: object.objectUrl })).pipe(
+        Effect.zipRight(
+          missingObject
+            ? Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "missing" }) }))
+            : Effect.succeed(new Uint8Array([1, 2, 3])),
+        ),
+      ),
+    upload: ({ bucket, cacheControl, contentType, key }) =>
+      Ref.update(uploads, Array.append({ bucket, cacheControl, contentType, key })),
+    deleteKeys: (options) => Ref.update(deletions, Array.append(options)),
+    probe: () =>
+      probeFailure
+        ? Effect.fail(
+            new ImageTransformError({
+              cause: new ImageProbeCause({ originalError: Option.none() }),
+            }),
+          )
+        : Effect.succeed(probe),
+    render: ({ animated, format, width }) =>
+      Ref.update(renders, Array.append(`${format}:${width}${animated ? ":animated" : ""}`)).pipe(
+        Effect.as({
+          animated,
+          byteLength: 1,
+          contentType: `image/${format}`,
+          data: new Uint8Array([width % 256]),
+          format,
+          height: Math.round(width / 2),
+          width,
+        }),
+      ),
+    encodeBlurhash: () => Effect.succeed(BLURHASH),
+  } satisfies TransformImageCapabilities;
+
+  return {
+    capabilities,
+    completions: Ref.get(completions),
+    deletions: Ref.get(deletions),
+    reads: Ref.get(reads),
+    renders: Ref.get(renders),
+    skips: Ref.get(skips),
+    stamps: Ref.get(stamps),
+    uploads: Ref.get(uploads),
+  };
+});
+
+const uploadKeys = (uploads: ReadonlyArray<RecordedUpload>) => Array.map(uploads, ({ key }) => key);
+
+describe("transform image file targets", () => {
+  it.effect("renders the still attachment ladder into org-prefixed aphrodite keys", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      const uploads = yield* harness.uploads;
+
+      expect(yield* harness.reads).toEqual([
+        { bucket: "reintersect-agent-uploads-test", objectUrl: "agent/file-1.png" },
+      ]);
+      expect(yield* harness.renders).toEqual([
+        "avif:320",
+        "webp:320",
+        "avif:768",
+        "webp:768",
+        "avif:1536",
+        "webp:1536",
+        "avif:2000",
+        "webp:2000",
+        "jpeg:1536",
+        "jpeg:2000",
+      ]);
+      expect(uploadKeys(uploads)).toEqual([
+        `${VARIANT_PREFIX}w320.avif`,
+        `${VARIANT_PREFIX}w320.webp`,
+        `${VARIANT_PREFIX}w768.avif`,
+        `${VARIANT_PREFIX}w768.webp`,
+        `${VARIANT_PREFIX}w1536.avif`,
+        `${VARIANT_PREFIX}w1536.webp`,
+        `${VARIANT_PREFIX}w2000.avif`,
+        `${VARIANT_PREFIX}w2000.webp`,
+        `${VARIANT_PREFIX}w1536.jpeg`,
+        `${VARIANT_PREFIX}w2000.jpeg`,
+      ]);
+      expect(Array.dedupe(Array.map(uploads, ({ bucket }) => bucket))).toEqual(["aphrodite"]);
+      expect(Array.dedupe(Array.map(uploads, ({ cacheControl }) => cacheControl))).toEqual([
+        VARIANT_CACHE_CONTROL,
+      ]);
+      expect(uploads[0]?.contentType).toBe("image/avif");
+      expect(yield* harness.completions).toEqual([
+        {
+          fileId: "file-1",
+          width: 2000,
+          height: 1000,
+          blurhash: BLURHASH,
+          imageAnimated: false,
+          transformedAt: new Date(0),
+        },
+      ]);
+      expect(yield* harness.skips).toEqual([]);
+    }),
+  );
+
+  it.effect("renders animated webp rungs and a still jpeg poster for animated sources", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE, probe: ANIMATED_PROBE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.renders).toEqual([
+        "webp:320:animated",
+        "webp:768:animated",
+        "webp:1536:animated",
+        "webp:2000:animated",
+        "jpeg:1536",
+        "jpeg:2000",
+      ]);
+      expect(Array.map(yield* harness.completions, ({ imageAnimated }) => imageAnimated)).toEqual([
+        true,
+      ]);
+    }),
+  );
+
+  it.effect("renders only the source-width rungs for a small source", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE, probe: SMALL_PROBE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.renders).toEqual([
+        "avif:320",
+        "webp:320",
+        "avif:500",
+        "webp:500",
+        "jpeg:500",
+      ]);
+    }),
+  );
+
+  it.effect("skips a source over the size cap without reading it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        file: { ...UPLOADED_FILE, fileSize: DERIVATION_MAX_BYTES + 1 },
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.reads).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+    }),
+  );
+
+  it.effect("skips a non-raster upload without reading it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        file: { ...UPLOADED_FILE, mimeType: "application/pdf" },
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.reads).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
+    }),
+  );
+
+  it.effect("skips an undecodable upload after reading it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE, probeFailure: true });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.reads).toHaveLength(1);
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
+    }),
+  );
+
+  it.effect("fails without writing when the object is missing so the job retries", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE, missingObject: true });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: FILE_TARGET }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new S3Error({ cause: new MissingObjectCause({ message: "missing" }) })),
+      );
+      expect(yield* harness.skips).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
+    }),
+  );
+
+  it.effect("succeeds when the guarded completion matches no row", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE, completeMatches: 0 });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: FILE_TARGET }),
+      );
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(yield* harness.completions).toHaveLength(1);
+    }),
+  );
+
+  it.effect("leaves missing and not-yet-uploaded rows untouched", () =>
+    Effect.gen(function* () {
+      const missing = yield* makeHarness({});
+      const pending = yield* makeHarness({ file: { ...UPLOADED_FILE, status: "Pending" } });
+
+      yield* runTransformImage({ ...missing.capabilities, target: FILE_TARGET });
+      yield* runTransformImage({ ...pending.capabilities, target: FILE_TARGET });
+
+      expect([...(yield* missing.skips), ...(yield* pending.skips)]).toEqual([]);
+      expect([...(yield* missing.reads), ...(yield* pending.reads)]).toEqual([]);
+    }),
+  );
+});
+
+describe("transform image entity targets", () => {
+  it.effect("renders a user avatar from apollo and stamps the exact stored value", () =>
+    Effect.gen(function* () {
+      const stored = "https://apollo.cdn.reintersect.com/avatars/user-1.png";
+      const harness = yield* makeHarness({ entityImage: stored });
+
+      yield* runTransformImage({ ...harness.capabilities, target: USER_TARGET });
+
+      const uploads = yield* harness.uploads;
+
+      expect(yield* harness.reads).toEqual([{ bucket: "apollo", objectUrl: "avatars/user-1.png" }]);
+      expect(uploadKeys(uploads)).toEqual(allEntityVariantKeys("avatars/user-1.png", "avatar"));
+      expect(Array.dedupe(Array.map(uploads, ({ bucket }) => bucket))).toEqual(["apollo"]);
+      expect(Array.dedupe(Array.map(uploads, ({ cacheControl }) => cacheControl))).toEqual([
+        VARIANT_CACHE_CONTROL,
+      ]);
+      expect(yield* harness.stamps).toEqual([
+        { expectedImage: stored, target: USER_TARGET, transformedAt: new Date(0) },
+      ]);
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
+  it.effect("reads a workspace logo from apollo", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "logos/org-1.png" });
+
+      yield* runTransformImage({ ...harness.capabilities, target: ORG_TARGET });
+
+      expect(yield* harness.reads).toEqual([{ bucket: "apollo", objectUrl: "logos/org-1.png" }]);
+    }),
+  );
+
+  it.effect("renders a circle banner into aphrodite", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "banners/team-1.png" });
+
+      yield* runTransformImage({ ...harness.capabilities, target: TEAM_TARGET });
+
+      const uploads = yield* harness.uploads;
+
+      expect(yield* harness.reads).toEqual([
+        { bucket: "aphrodite", objectUrl: "banners/team-1.png" },
+      ]);
+      expect(uploadKeys(uploads)).toEqual(allEntityVariantKeys("banners/team-1.png", "banner"));
+      expect(Array.dedupe(Array.map(uploads, ({ bucket }) => bucket))).toEqual(["aphrodite"]);
+    }),
+  );
+
+  it.effect("deletes the previous ladder when the image key changed", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "team-1/banner/new" });
+
+      yield* runTransformImage({
+        ...harness.capabilities,
+        target: { ...TEAM_TARGET, previousImageKey: "team-1/banner/old" },
+      });
+
+      expect(yield* harness.deletions).toEqual([
+        { bucket: "aphrodite", keys: allEntityVariantKeys("team-1/banner/old", "banner") },
+      ]);
+    }),
+  );
+
+  it.effect("deletes a previous avatar ladder under the entity's own prefix", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "userProfiles/user-1/new.png" });
+
+      yield* runTransformImage({
+        ...harness.capabilities,
+        target: {
+          ...USER_TARGET,
+          previousImageKey: "https://apollo.cdn.reintersect.com/userProfiles/user-1/old.png",
+        },
+      });
+
+      expect(yield* harness.deletions).toEqual([
+        { bucket: "apollo", keys: allEntityVariantKeys("userProfiles/user-1/old.png", "avatar") },
+      ]);
+    }),
+  );
+
+  it.effect("never deletes a previous key outside the entity's own prefix", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "userProfiles/user-1/new.png" });
+
+      yield* Effect.forEach(
+        [
+          "userProfiles/user-2/theirs.png",
+          "orgProfiles/user-1/theirs.png",
+          "https://apollo.cdn.reintersect.com/orgProfiles/org-9/logo.png",
+        ],
+        (previousImageKey) =>
+          runTransformImage({
+            ...harness.capabilities,
+            target: { ...USER_TARGET, previousImageKey },
+          }),
+      );
+
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps the ladder when the previous key is the current key", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "avatars/user-1.png" });
+
+      yield* runTransformImage({
+        ...harness.capabilities,
+        target: { ...USER_TARGET, previousImageKey: "avatars/user-1.png" },
+      });
+
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
+  it.effect("skips an externally hosted entity image", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        entityImage: "https://lh3.googleusercontent.com/a/xyz",
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: USER_TARGET });
+
+      expect(yield* harness.reads).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.stamps).toEqual([]);
+    }),
+  );
+
+  it.effect("skips an undecodable entity image without stamping it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        entityImage: "avatars/user-1.png",
+        probeFailure: true,
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: USER_TARGET });
+
+      expect(yield* harness.reads).toHaveLength(1);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.stamps).toEqual([]);
+    }),
+  );
+
+  it.effect("tolerates a stale stamp that matches no row", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "avatars/user-1.png", stampMatches: 0 });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: USER_TARGET }),
+      );
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(yield* harness.stamps).toHaveLength(1);
+    }),
+  );
+});
+
+describe("transform image final failure", () => {
+  it.effect("marks a pending upload failed and leaves a completed ladder alone", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const seedFile = (transformStatus: "Completed" | "Pending", transformRevision: number) =>
+        db.fileUpload
+          .create({
+            data: {
+              bucket: "aphrodite",
+              fileName: "upload.png",
+              fileSize: 10,
+              memberId: BRUNO_MEMBER_ID,
+              mimeType: "image/png",
+              objectUrl: `uploads/${createId()}`,
+              status: "Uploaded",
+              transformRevision,
+              transformStatus,
+            },
+            select: { id: true },
+          })
+          .pipe(Effect.map(({ id }) => id));
+      const readStatus = (id: string) =>
+        db.fileUpload
+          .findUniqueOrThrow({ where: { id }, select: { transformStatus: true } })
+          .pipe(Effect.map(({ transformStatus }) => transformStatus));
+
+      const pending = yield* seedFile("Pending", 0);
+      const completed = yield* seedFile("Completed", LADDER_REVISION);
+
+      yield* Effect.forEach(
+        [pending, completed],
+        (fileUploadId) =>
+          TransformImage.onFinalFailure?.(
+            { target: { _tag: "file", fileUploadId } },
+            Cause.die("boom"),
+          ) ?? Effect.void,
+      );
+
+      expect(yield* readStatus(pending)).toBe("Failed");
+      expect(yield* readStatus(completed)).toBe("Completed");
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          createAllDbsLayer({ seed: true }),
+          S3TestLayer,
+          Layer.succeed(ImageTransform, {} as never),
+        ),
+      ),
+    ),
+  );
+});
+
+describe("transform image registration", () => {
+  it("derives stable, key-sensitive deduplication ids", () => {
+    expect(transformDeduplicationId(FILE_TARGET)).toBe("transform-image:file-1");
+    expect(transformDeduplicationId(USER_TARGET, "avatars/a.png")).toBe(
+      transformDeduplicationId(USER_TARGET, "avatars/a.png"),
+    );
+    expect(transformDeduplicationId(USER_TARGET, "avatars/a.png")).toMatch(
+      /^transform-image:user-1:[0-9a-f]{16}$/,
+    );
+    expect(transformDeduplicationId(USER_TARGET, "avatars/a.png")).not.toBe(
+      transformDeduplicationId(USER_TARGET, "avatars/b.png"),
+    );
+  });
+
+  it("registers the transform-image job", () => {
+    expect(Array.map(jobs, ({ id }) => id)).toContain("transform-image");
+  });
+});

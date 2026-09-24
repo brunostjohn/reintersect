@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
 import TypersWrapperPlayground from "./TypersWrapperPlayground.svelte";
 
-vi.mock("$lib/utils", () => ({ dev: true, wrapApollo: () => undefined }));
+vi.mock("$lib/utils", () => ({
+  dev: true,
+  wrapApollo: (key: string | null | undefined) => (key ? `https://apollo.test/${key}` : undefined),
+}));
 vi.mock("svelte/motion", () => ({ prefersReducedMotion: { current: true } }));
 
 const ALEX = { id: "alex", firstName: "Alex", lastName: "Morgan" };
 const JORDAN = { id: "jordan", firstName: "Jordan", lastName: "Lee" };
+const STAMP = 1_756_000_000_000;
 
 beforeEach(() => {
   typingIndicatorDevTools.setWorkspace("workspace");
@@ -89,5 +93,23 @@ describe("typing member continuity", () => {
     await view.rerender({ state: "complete" });
     expect(view.container.textContent).not.toContain("Alex");
     expect(view.container.textContent).toContain("Jordan");
+  });
+
+  it("renders the avatar rung for stamped typers and the bare original otherwise", () => {
+    const view = render(TypersWrapperPlayground, {
+      typers: ["alex", "jordan"],
+      profiles: [
+        { ...ALEX, image: "avatars/alex.png", imageTransformedAt: STAMP },
+        { ...JORDAN, image: "avatars/jordan.png", imageTransformedAt: null },
+      ],
+    });
+    const [alex, jordan] = view.container.querySelectorAll("img");
+
+    expect(alex?.getAttribute("srcset")).toContain(
+      "https://apollo.test/avatars/alex.png__v/w64.webp 64w",
+    );
+    expect(alex?.getAttribute("sizes")).toBe("24px");
+    expect(jordan?.getAttribute("src")).toBe("https://apollo.test/avatars/jordan.png");
+    expect(jordan?.hasAttribute("srcset")).toBe(false);
   });
 });

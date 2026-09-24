@@ -8,9 +8,10 @@
     placeholderClass?: string;
     imageClass?: string;
     class?: string;
+    sizes: string;
   }
 
-  const { class: className, placeholderClass, imageClass }: Props = $props();
+  const { class: className, sizes, placeholderClass, imageClass }: Props = $props();
 
   const auth = useAuthContext();
   const memberQuery = useZeroQuery(() => queries.people.meMember());
@@ -20,6 +21,7 @@
   memberId={auth.memberId}
   user={memberQuery.current?.user ?? null}
   class={className}
+  {sizes}
   {placeholderClass}
   {imageClass}
 />

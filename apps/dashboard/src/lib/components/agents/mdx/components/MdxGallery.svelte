@@ -6,7 +6,12 @@
   import { Button } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
-  import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
+  import {
+    intAttr,
+    resolveImageThumbUrl,
+    resolveImageUrl,
+    stringAttr,
+  } from "$lib/components/agents/mdx/attrs";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   const EDGE_THRESHOLD_PX = 2;
@@ -42,9 +47,11 @@
           : [
               {
                 src: url,
+                thumbnailSrc: resolveImageThumbUrl(attributes),
                 alt,
                 width: intAttr(attributes.width) ?? 0,
                 height: intAttr(attributes.height) ?? 0,
+                blurhash: stringAttr(attributes.blurhash),
                 external: stringAttr(attributes.assetId) === undefined,
               },
             ];
@@ -121,7 +128,7 @@
                 {@attach imageAttachment}
               >
                 <img
-                  src={image.src}
+                  src={image.thumbnailSrc ?? image.src}
                   alt={image.alt}
                   loading="lazy"
                   draggable="false"

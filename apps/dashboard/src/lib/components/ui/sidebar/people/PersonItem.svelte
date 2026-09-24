@@ -87,7 +87,7 @@
             data-sveltekit-preload-code="viewport"
             onclick={closeMobileSidebar}
           >
-            <AvatarWrapper memberId={id} {user} class="size-4" />
+            <AvatarWrapper sizes="16px" memberId={id} {user} class="size-4" />
             <p class:text-muted-foreground={muteState.isMuted}>{userDisplayName(user)}</p>
           </a>
         {/snippet}

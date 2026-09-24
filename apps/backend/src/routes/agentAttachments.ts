@@ -1,7 +1,8 @@
-import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
+import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { Effect, Schema } from "effect";
 import { AgentAttachments } from "#services/agentAttachments";
 import { AGENT_ATTACHMENT_SOURCES } from "#services/agentAttachmentTypes";
+import { DownloadQuerySchema } from "#utils/imageDownload";
 
 const AttachmentSourceSchema = Schema.Literal(...AGENT_ATTACHMENT_SOURCES);
 const ReserveSchema = Schema.Struct({
@@ -134,7 +135,8 @@ const download = HttpLayerRouter.route(
         const service = yield* AgentAttachments;
         const actor = yield* service.authenticate(request.headers);
         const { id } = yield* HttpLayerRouter.schemaPathParams(AttachmentIdSchema);
-        return yield* service.download(id, actor);
+        const { variant } = yield* HttpServerRequest.schemaSearchParams(DownloadQuerySchema);
+        return yield* service.download({ id, actor, variant });
       }),
     ),
   ),

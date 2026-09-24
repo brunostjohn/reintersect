@@ -55,6 +55,31 @@ one conversation/repository. The additive migration defaults existing rows to `f
 before the direct-storage worker rollout. Reopening can update the setting, and background saves
 read it from the database.
 
+## Image transform columns
+
+`fileUploads.prisma` adds the `FileTransformStatus` enum (`Pending`, `Completed`, `Skipped`,
+`Failed`) and seven `FileUpload` columns the worker's `transform-image` job owns: `width`, `height`,
+`blurhash`, `imageAnimated`, `transformStatus`, `transformedAt`, and `transformRevision`
+(`Int @default(0)`), plus an index on `(status, transformRevision, createdAt)` for the nightly
+reconcile scan. `user`, `organization`, and `Team` each gain a nullable `imageTransformedAt` stamp
+that says the avatar, logo, or banner ladder exists for the current image.
+
+`Completed` and `Skipped` write the current `LADDER_REVISION` from `@reintersect/effect/imageVariants`
+into `transformRevision`; `Pending`, `Failed`, and null leave it. `transformRevision < LADDER_REVISION`
+on an `Uploaded` raster row is the single "needs a transform" predicate. Writers that change an
+entity image null its stamp in the same update. See
+[Files and assets](/architecture/files#image-variants) for the full contract.
+
+All four tables are synced by Zero, so the new scalar columns reach the client through the generated
+schema with no new queries. `FileTransformStatus` is exported from both `src/index.ts` and
+`src/browser.ts`.
+
+The migration `20260924120000_image_transforms` is hand-written. `User` and `Organization` map to
+`"user"` and `"organization"`, `Team` is unmapped, and `FileUpload` maps to `"fileUploads"`, so check
+those names before editing it. It was verified with `db:migrate:check` on a synced worktree stack,
+which diffs the migrated database against `./prisma` and exits non-zero on any drift. The change is additive; the
+`NOT NULL DEFAULT 0` column is a metadata-only change on PostgreSQL 11 and later.
+
 ## Agent conversation tasks
 
 `MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
@@ -106,7 +131,7 @@ Important domains:
 - `push.prisma`: per-device Web Push subscriptions.
 - `search.prisma`: searches.
 - `oauth.prisma`: OAuth and MCP auth data.
-- `fileUploads.prisma`: file uploads.
+- `fileUploads.prisma`: file uploads and their image transform state.
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
 - `waitlist.prisma`: waitlist entries.
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.

@@ -24,6 +24,7 @@ const TEAM = {
   emoji: "🌱",
   description: null,
   image: null,
+  imageTransformedAt: null,
   visibility: "public",
   postCount: 1,
   eventCount: 1,

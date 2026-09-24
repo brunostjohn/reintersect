@@ -1,6 +1,11 @@
 <script lang="ts">
   import { StaticImage } from "@reintersect/tiptap-svelte";
-  import { intAttr, resolveImageUrl, stringAttr } from "$lib/components/agents/mdx/attrs";
+  import {
+    intAttr,
+    resolveImageThumbUrl,
+    resolveImageUrl,
+    stringAttr,
+  } from "$lib/components/agents/mdx/attrs";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   interface Props {
@@ -14,6 +19,7 @@
   const alt = $derived(stringAttr(attributes.alt) ?? "");
   const width = $derived(intAttr(attributes.width));
   const height = $derived(intAttr(attributes.height));
+  const blurhash = $derived(stringAttr(attributes.blurhash));
 
   const httpsSrc = $derived.by(() => {
     const src = stringAttr(attributes.src);
@@ -23,6 +29,7 @@
 
   const resolvedSrc = $derived(assetId ?? httpsSrc);
   const viewerUrl = $derived(resolveImageUrl(attributes));
+  const thumbnailUrl = $derived(resolveImageThumbUrl(attributes));
   let naturalWidth = $state<number>();
   let naturalHeight = $state<number>();
 
@@ -31,9 +38,11 @@
       ? undefined
       : {
           src: viewerUrl,
+          thumbnailSrc: thumbnailUrl,
           alt,
           width: width ?? 0,
           height: height ?? 0,
+          blurhash,
           external: assetId === undefined,
         },
   );
@@ -60,6 +69,7 @@
             {alt}
             {width}
             {height}
+            {blurhash}
             {naturalWidth}
             {naturalHeight}
             {onNaturalSize}

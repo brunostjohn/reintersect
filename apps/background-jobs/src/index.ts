@@ -24,12 +24,16 @@ import {
   AcceptFromWaitlist,
   AddToWaitlist,
   BackfillAgentMemoryRpc,
+  EnqueueImageTransformBackfill,
+  GetImageTransformBacklog,
   GetWaitlist,
 } from "#rpcs/index";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
 import { GenerationSchedulerLive } from "#services/generationScheduler";
+import { SharpImageTransformLive } from "#services/imageTransform";
+import { ImageTransformSchedulerLive } from "#services/imageTransformScheduler";
 import { NotificationsOnWorker } from "#services/index";
 import { MarketingSchedulerLive } from "#services/marketingScheduler";
 import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
@@ -83,6 +87,7 @@ const JobSchedulingLive = Layer.mergeAll(
   MemorySchedulerLive,
   InitiationSchedulerLive,
   ConnectorSchedulerLive,
+  ImageTransformSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
@@ -90,6 +95,7 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
       Layer.merge(BackgroundJobs.Default),
       Layer.merge(Notifications.Default),
       Layer.merge(NotificationsOnWorker.Default),
+      Layer.merge(SharpImageTransformLive),
       Layer.merge(JobSchedulingLive),
     ),
   ),
@@ -110,6 +116,8 @@ const RetoolRpcLive = Layer.mergeAll(
   GetWaitlist.layer,
   AcceptFromWaitlist.layer,
   BackfillAgentMemoryRpc.layer,
+  EnqueueImageTransformBackfill.layer,
+  GetImageTransformBacklog.layer,
 );
 
 const STARTUP_SWEEP_TIMEOUT = Duration.seconds(30);

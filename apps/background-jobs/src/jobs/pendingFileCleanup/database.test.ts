@@ -85,7 +85,10 @@ const loadCleanupRecord = Effect.fn("test.loadCleanupRecord")(function* (fileId:
 
   return yield* db.fileUpload.findUniqueOrThrow({
     where: { id: fileId },
-    include: { agentConversationAttachment: { select: { id: true } } },
+    include: {
+      agentConversationAttachment: { select: { id: true } },
+      member: { select: { organizationId: true } },
+    },
   });
 });
 

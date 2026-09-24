@@ -73,6 +73,7 @@ const makePrismaLayer = ({
             user: {
               firstName: "Ada",
               image: "avatar-key",
+              imageTransformedAt: new Date("2026-09-24T12:00:00.000Z"),
             },
           },
         }),
@@ -190,7 +191,7 @@ describe("NewDirectMessageNotification transient delivery", () => {
           memberId: RECIPIENT_ID,
           subject: "Ada sent you a direct message.",
           body: expectedBody,
-          avatar: "https://apollo.cdn.reintersect.com/avatar-key",
+          avatar: "https://apollo.cdn.reintersect.com/avatar-key__v/w128.webp",
           redirectUrl: `${appUrl}/people/${SENDER_ID}`,
           deleteKeys: [],
           readKeys: [NotificationKeys.conversation(SENDER_ID)],

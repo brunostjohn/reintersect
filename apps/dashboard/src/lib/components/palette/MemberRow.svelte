@@ -14,7 +14,7 @@
 
 <PaletteRow {result} {onSelect} framed={false}>
   {#snippet leading()}
-    <AvatarWrapper memberId={result.id} class="size-8" />
+    <AvatarWrapper sizes="32px" memberId={result.id} class="size-8" />
   {/snippet}
 
   {#snippet title()}

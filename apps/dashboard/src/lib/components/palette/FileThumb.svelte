@@ -3,23 +3,19 @@
   import File from "@lucide/svelte/icons/file";
   import FileText from "@lucide/svelte/icons/file-text";
   import ImageIcon from "@lucide/svelte/icons/image";
-  import { getAssetUrl } from "@reintersect/tiptap-svelte";
+  import { attachmentThumbUrl } from "@reintersect/tiptap-svelte";
 
   interface Props {
     fileUploadId: string;
     assetKind: AssetKind;
-    thumbnailUrl?: string;
   }
 
-  const { fileUploadId, assetKind, thumbnailUrl }: Props = $props();
+  const { fileUploadId, assetKind }: Props = $props();
 
   let failedSrc = $state<string | null>(null);
-  const candidate = $derived.by(() => {
-    if (thumbnailUrl) return thumbnailUrl;
-    if (assetKind === "image") return getAssetUrl("image", fileUploadId);
-
-    return undefined;
-  });
+  const candidate = $derived(
+    assetKind === "image" ? attachmentThumbUrl({ fileUploadId }) : undefined,
+  );
   const src = $derived(candidate !== failedSrc ? candidate : undefined);
 </script>
 
