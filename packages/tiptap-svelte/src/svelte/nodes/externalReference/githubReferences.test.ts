@@ -6,6 +6,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectorRecordOf } from "./connectorRecordFixtures";
 import GithubActionJobs from "./GithubActionJobs.svelte";
+import GithubReferenceMeta from "./GithubReferenceMeta.svelte";
 import {
   GITHUB_STORY_FILE,
   GITHUB_STORY_ISSUE,
@@ -115,6 +116,29 @@ const closePreview = async () => {
 const RUNNING_RUN = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null } as const;
 
 describe("GitHub references", () => {
+  it.each([
+    { running: 1, failing: 0, label: "1 check pending" },
+    { running: 2, failing: 0, label: "2 checks pending" },
+    { running: 0, failing: 1, label: "1 failing" },
+  ])("opens all PR checks when $label, even with an Actions run", ({ running, failing, label }) => {
+    mounted.push(
+      mount(GithubReferenceMeta, {
+        target: document.body,
+        props: {
+          details: {
+            ...GITHUB_STORY_PR,
+            checks: { ...GITHUB_STORY_PR.checks, running, failing },
+          },
+        },
+      }),
+    );
+    flushSync();
+
+    const link = document.querySelector('a[aria-label$="View pull request checks"]');
+    expect(link?.getAttribute("href")).toBe(`${GITHUB_STORY_PR.url}/checks`);
+    expect(link?.textContent?.replace(/\s+/g, " ").trim()).toBe(label);
+  });
+
   it("prioritizes active, errored, successful, pending, then skipped jobs without reordering ties", () => {
     const states = [
       ["Skipped", "completed", "skipped"],

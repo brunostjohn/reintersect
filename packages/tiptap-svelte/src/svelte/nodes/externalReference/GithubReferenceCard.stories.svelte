@@ -88,6 +88,14 @@
   args={{ details: { ...GITHUB_STORY_PR, checks: { total: 4, failing: 0, running: 0, runUrl: null } } }}
 />
 <Story
+  name="Pull request with pending external check"
+  args={{ details: { ...GITHUB_STORY_PR, checks: { ...GITHUB_STORY_PR.checks, running: 1 } } }}
+/>
+<Story
+  name="Pull request with failed check"
+  args={{ details: { ...GITHUB_STORY_PR, checks: { ...GITHUB_STORY_PR.checks, failing: 1 } } }}
+/>
+<Story
   name="Repository with matching README title"
   args={{ details: { ...GITHUB_STORY_REPOSITORY, readmeExcerpt: "# Reintersect\n\n## What is this?\n\nThis is the company monorepo." } }}
 />

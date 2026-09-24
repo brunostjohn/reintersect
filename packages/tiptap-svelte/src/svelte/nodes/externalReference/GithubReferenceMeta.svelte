@@ -24,6 +24,12 @@
 
   const { details, now = Date.now() }: Props = $props();
 
+  const completedChecksRunUrl = $derived(
+    details.kind === "pull_request" && details.checks?.failing === 0 && details.checks.running === 0
+      ? details.checks.runUrl
+      : null,
+  );
+
   const pushed = useTimestamp(() => ({
     time: new Date(details.kind === "repository" ? (details.pushedAt ?? 0) : 0),
     live: false,
@@ -107,10 +113,10 @@
     {/if}
     {#if details.checks && details.checks.total > 0}
       <a
-        href={details.checks.runUrl ?? `https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/pull/${details.number}/checks`}
+        href={completedChecksRunUrl ?? `https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/pull/${details.number}/checks`}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${details.checks.total} checks, ${details.checks.failing} failing, ${details.checks.running} running. ${details.checks.runUrl ? "View latest workflow run for these checks" : "View pull request checks"}`}
+        aria-label={`${details.checks.total} checks, ${details.checks.failing} failing, ${details.checks.running} pending. ${completedChecksRunUrl ? "View latest workflow run for these checks" : "View pull request checks"}`}
         class="{ITEM_CLASS} {GITHUB_CARD_LINK_CLASS}"
       >
         {#if details.checks.failing > 0}
@@ -121,8 +127,11 @@
           <LoaderCircle
             class="size-3.5 text-yellow-700 motion-safe:animate-spin dark:text-[#d29922]"
             aria-hidden="true"
-          />{details.checks.running}
-          running
+          /><span
+            >{details.checks.running}
+            {details.checks.running === 1 ? "check" : "checks"}
+            pending</span
+          >
         {:else}
           <CircleCheck class="size-3.5 text-green-700 dark:text-[#3fb950]" aria-hidden="true" />
           {details.checks.total}
