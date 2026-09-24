@@ -102,9 +102,9 @@ answered within the grace window), stays true until a row or a fallback lands or
 recorded, and is false for a static node and for any host with no adapter. A chip whose row is
 already in the replica therefore never spins, even on a cold page load. While it is true the chip swaps its provider glyph for a 14px `LoaderCircle` in the same
 slot, so the title, the width and the pill do not move, and carries `aria-busy`; the card shows the
-known title and identifier, one muted "Fetching from <Provider>" line with the same spinner, and
+known title and identifier, one muted "Fetching from `<Provider>`" line with the same spinner, and
 the Open link. Only a completed miss, which is what a host that cannot resolve always shows, reads
-"We don't have the details for this <kind> yet.", where the kind is the provider's `typeLabel` for
+"We don't have the details for this `<kind>` yet.", where the kind is the provider's `typeLabel` for
 the node, so a Linear cycle and a Linear project name themselves rather than borrowing "issue".
 
 Every chip pill, the Removed one and the provider status one, shares

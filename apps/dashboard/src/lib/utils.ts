@@ -27,8 +27,11 @@ export const createNonPropagatingHandler =
 export type TimeoutId = ReturnType<typeof setTimeout>;
 export type IntervalId = ReturnType<typeof setInterval>;
 
+const ABSOLUTE_URL = /^https?:\/\//i;
+
 export const wrapApollo = (key?: string | null) => {
   if (!key) return undefined;
+  if (ABSOLUTE_URL.test(key)) return key;
   const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;
   if (subdomain === "production") {
     return `https://apollo.cdn.reintersect.com/${key}`;
