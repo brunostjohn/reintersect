@@ -1,0 +1,281 @@
+import type { FoundPerson } from "@reintersect/agent-memory";
+import type { SearchAnswerCitation } from "#schema/index";
+import { describe, expect, it } from "@effect/vitest";
+import { appUrl } from "@reintersect/effect/utils";
+import { HashMap, Option } from "effect";
+import { searchAnswerCitations, searchAnswerSources } from "#searchAnswer/citations";
+
+const CONVERSATION_DATE = 1_780_000_000;
+const MEMORY_DATE = 1_789_776_000;
+const PERSON_FACT_DATE = 1_789_862_400;
+
+const memoryCandidate: SearchAnswerCitation = {
+  kind: "memory",
+  memoryId: "mem_1",
+  memoryKind: "knowledge",
+  text: "Bruno owns billing.",
+  recordedOn: 1_780_000_000_000,
+  sourceLabel: null,
+  permalink: null,
+};
+
+const flagCandidate: SearchAnswerCitation = {
+  kind: "memory",
+  memoryId: "mem_2",
+  memoryKind: "work_state",
+  text: "The rewrite ships behind a flag.",
+  recordedOn: 1_780_000_000_000,
+  sourceLabel: null,
+  permalink: null,
+};
+
+const conversationCandidate: SearchAnswerCitation = {
+  kind: "conversation",
+  conversationId: "post_1",
+  title: "Billing rewrite",
+  snippet: "We agreed to ship in October.",
+  permalink: "https://example.com/circles/eng/post_1",
+  date: CONVERSATION_DATE,
+};
+
+const candidates = HashMap.make(
+  ["m:mem_1", memoryCandidate],
+  ["m:mem_2", flagCandidate],
+  ["c:post_1", conversationCandidate],
+);
+
+const decision = {
+  decisionId: "decision_1",
+  postId: "post_9",
+  teamSlug: "engineering",
+  title: "Billing moves to the platform circle",
+};
+
+const conversation = {
+  authorMemberId: "member_1",
+  conversationId: "conv_1",
+  date: CONVERSATION_DATE,
+  kind: "agent" as const,
+  messageId: "agent_message_1",
+  parentReplyId: null,
+  role: "person" as const,
+  score: 0.5,
+  snippet: "We agreed to ship in October.",
+  title: "Billing rewrite",
+};
+
+const memories = [
+  {
+    createdAt: new Date("2026-09-19T00:00:00.000Z"),
+    id: "mem_1",
+    kind: "knowledge" as const,
+    sources: [
+      { label: "Post", permalink: null },
+      { label: "Conversation: Billing handover", permalink: "https://example.com/chat/conv_1" },
+    ],
+    text: "Bruno owns billing.",
+  },
+];
+
+const scope = { kind: "workspace" as const, organizationId: "org_1" };
+
+const personFact = {
+  aboutMemberId: "member_2",
+  createdAt: new Date("2026-09-20T00:00:00.000Z"),
+  dueAt: null,
+  entities: ["Austin Powers"],
+  hop: 0 as const,
+  id: "mem_person_1",
+  kind: "work_state" as const,
+  salience: "useful" as const,
+  score: 0.4,
+  scope,
+  sources: [{ kind: "post" as const, label: "Decision map", permalink: null }],
+  tag: null,
+  text: "Austin shipped the decision map.",
+  validUntil: null,
+};
+
+const personRelation = (object: string, memoryId: string) => ({
+  memoryId,
+  object,
+  relation: "works_on",
+  scope,
+  subject: "Austin Powers",
+});
+
+const person: FoundPerson = {
+  facts: [personFact],
+  member: true,
+  memberId: "member_2",
+  name: "Austin Powers",
+  relations: [
+    personRelation("Decisions", "mem_rel_1"),
+    personRelation("notifications", "mem_rel_2"),
+    personRelation("Zero", "mem_rel_3"),
+    personRelation("the decision map", "mem_rel_4"),
+  ],
+};
+
+describe("searchAnswerCitations", () => {
+  it("strips the markers and keeps every cited candidate once, in order", () => {
+    const { answer, citations } = searchAnswerCitations({
+      answer:
+        "Bruno owns billing [c:post_1] [c:post_1] and the rewrite ships behind a flag [m:mem_2] [m:mem_missing].",
+      candidates,
+    });
+
+    expect(answer).toBe("Bruno owns billing and the rewrite ships behind a flag.");
+    expect(citations).toStrictEqual([conversationCandidate, flagCandidate]);
+  });
+});
+
+describe("searchAnswerSources", () => {
+  it("pairs every retrieved source with its prompt line and its citation", () => {
+    const sources = searchAnswerSources({
+      conversations: [conversation],
+      decisions: HashMap.empty(),
+      memories,
+      people: [],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.facts).toStrictEqual([
+      { date: MEMORY_DATE, id: "mem_1", text: "Bruno owns billing." },
+    ]);
+    expect(sources.passages).toStrictEqual([
+      {
+        date: CONVERSATION_DATE,
+        id: "conv_1",
+        snippet: "We agreed to ship in October.",
+        title: "Billing rewrite",
+      },
+    ]);
+    expect(HashMap.get(sources.candidates, "m:mem_1")).toStrictEqual(
+      Option.some({
+        kind: "memory",
+        memoryId: "mem_1",
+        memoryKind: "knowledge",
+        text: "Bruno owns billing.",
+        recordedOn: new Date("2026-09-19T00:00:00.000Z").getTime(),
+        sourceLabel: "Conversation: Billing handover",
+        permalink: "https://example.com/chat/conv_1",
+      }),
+    );
+  });
+
+  it("cites the decision a fact carries instead of its other sources", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.make(["mem_1", decision]),
+      memories,
+      people: [],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.facts).toStrictEqual([
+      { date: MEMORY_DATE, id: "mem_1", text: "Bruno owns billing." },
+    ]);
+    expect(HashMap.get(sources.candidates, "m:mem_1")).toStrictEqual(
+      Option.some({
+        kind: "decision",
+        decisionId: "decision_1",
+        postId: "post_9",
+        teamSlug: "engineering",
+        title: "Billing moves to the platform circle",
+        permalink: `${appUrl}/circles/engineering/conversation/post_9`,
+      }),
+    );
+  });
+
+  it("keeps the memory a chip when the decision belongs to another fact", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.make(["mem_other", decision]),
+      memories,
+      people: [],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(Option.getOrThrow(HashMap.get(sources.candidates, "m:mem_1")).kind).toBe("memory");
+  });
+
+  it("leaves out a post whose circle slug could not be resolved", () => {
+    const sources = searchAnswerSources({
+      conversations: [{ ...conversation, conversationId: "post_1", kind: "post" }],
+      decisions: HashMap.empty(),
+      memories: [],
+      people: [],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(HashMap.size(sources.candidates)).toBe(0);
+    expect(sources.passages).toStrictEqual([]);
+  });
+
+  it("links a post through the circle slug the team lookup resolved", () => {
+    const sources = searchAnswerSources({
+      conversations: [{ ...conversation, conversationId: "post_1", kind: "post" }],
+      decisions: HashMap.empty(),
+      memories: [],
+      people: [],
+      teamSlugs: HashMap.make(["post_1", "engineering"]),
+    });
+
+    expect(HashMap.size(sources.candidates)).toBe(1);
+    expect(sources.passages).toHaveLength(1);
+  });
+
+  it("makes a found person's fact a citable fact and keeps their first relations", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.empty(),
+      memories,
+      people: [person],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.facts).toStrictEqual([
+      { date: MEMORY_DATE, id: "mem_1", text: "Bruno owns billing." },
+      { date: PERSON_FACT_DATE, id: "mem_person_1", text: "Austin shipped the decision map." },
+    ]);
+    expect(sources.people).toStrictEqual([
+      {
+        name: "Austin Powers",
+        relations: [
+          { object: "Decisions", relation: "works_on" },
+          { object: "notifications", relation: "works_on" },
+          { object: "Zero", relation: "works_on" },
+        ],
+      },
+    ]);
+    expect(Option.getOrThrow(HashMap.get(sources.candidates, "m:mem_person_1")).kind).toBe(
+      "memory",
+    );
+  });
+
+  it("keeps a person out of the prompt when no relation says what they work on", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.empty(),
+      memories: [],
+      people: [{ ...person, relations: [] }],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.people).toStrictEqual([]);
+    expect(sources.facts).toHaveLength(1);
+  });
+
+  it("never repeats a fact the person retrieval and the memory retrieval both found", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.empty(),
+      memories: [{ ...personFact, sources: [] }],
+      people: [person],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.facts).toHaveLength(1);
+  });
+});

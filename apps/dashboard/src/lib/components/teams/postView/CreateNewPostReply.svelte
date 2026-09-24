@@ -2,13 +2,16 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { Attachment } from "svelte/attachments";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { mutators } from "@reintersect/zero";
+  import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZero } from "$lib/components/zero";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
@@ -27,6 +30,7 @@
   const z = useZero();
   const sendKeys = useSendKeyPreferences();
   const decisions = usePostDecisionState();
+  const replyComposerTarget = useReplyComposerTarget();
 
   let resolveOnSend = $state(false);
   let updateDecisionOpen = $state(false);
@@ -47,6 +51,9 @@
   $effect(() => {
     focused = tiptap.isFocused;
   });
+
+  const registerComposer: Attachment<HTMLElement> = (element) =>
+    replyComposerTarget?.register({ controller: tiptap, element });
 
   const handleUpdateDecisionOpenChange = (open: boolean) => {
     if (!open && resolutionReplyId !== null) {
@@ -130,9 +137,19 @@
     });
   };
 
+  const shareGate = useMentionShareGate({
+    audience: () =>
+      post.team ? { kind: "circle", teamId: post.team.id, name: post.team.name } : undefined,
+    surface: "reply",
+  });
+
   const handleSend = () => {
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
+    shareGate.guard(tiptap.getJSON(), sendAfterGate);
+  };
+
+  const sendAfterGate = () => {
     if (!(decisions.enabled && resolveOnSend)) {
       sendWithoutResolving();
       return;
@@ -159,7 +176,11 @@
   };
 </script>
 
-<div class="mx-auto max-w-screen-xl px-2 pb-0 pt-3 sm:px-6 sm:pb-4 sm:pt-4 lg:px-8" bind:this={ref}>
+<div
+  class="mx-auto max-w-screen-xl px-2 pb-0 pt-3 sm:px-6 sm:pb-4 sm:pt-4 lg:px-8"
+  bind:this={ref}
+  {@attach registerComposer}
+>
   <TypersWrapper
     typers={typing.activeTypers}
     containerClass="-mt-1 mb-1.5 pl-3 sm:-mt-2 sm:mb-2 sm:pl-4"
@@ -181,6 +202,8 @@
     />
   </div>
 </div>
+
+<MentionShareGate gate={shareGate} />
 
 {#if decisions.enabled}
   <UpdateDecisionDialog

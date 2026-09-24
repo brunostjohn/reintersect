@@ -47,12 +47,64 @@ describe("memorySourcePermalink", () => {
     expect(Option.getOrThrow(permalink)).toContain("reply_3");
   });
 
+  it("links a connector source straight to the tool", () => {
+    const permalink = memorySourcePermalink(
+      link({
+        sourceKind: "connector",
+        externalRef: "github:pr:reintersect/reintersect#12",
+        externalUrl: "https://github.com/reintersect/reintersect/pull/12",
+      }),
+    );
+
+    expect(Option.getOrThrow(permalink)).toBe("https://github.com/reintersect/reintersect/pull/12");
+  });
+
   it("has no link for a source that lives outside the dashboard", () => {
     expect(memorySourcePermalink(link({ sourceKind: "codingCommand" }))).toStrictEqual(
       Option.none(),
     );
     expect(memorySourcePermalink(link({ sourceKind: "codingSession" }))).toStrictEqual(
       Option.none(),
+    );
+  });
+});
+
+describe("memorySourcePermalink of a connector record", () => {
+  it("prefers the url of a synchronized record over the recorded one", () => {
+    const permalink = memorySourcePermalink(
+      link({
+        sourceKind: "connector",
+        externalRef: "github:pr:reintersect/reintersect#12",
+        externalUrl: "https://github.com/reintersect/reintersect/pull/12/files",
+        connectorResource: {
+          state: "merged",
+          syncedAt: new Date("2026-09-21T12:00:00.000Z"),
+          title: "Cap the memory window",
+          url: "https://github.com/reintersect/reintersect/pull/12",
+        },
+      }),
+    );
+
+    expect(Option.getOrThrow(permalink)).toBe("https://github.com/reintersect/reintersect/pull/12");
+  });
+
+  it("falls back to the recorded url while the record has never been read", () => {
+    const permalink = memorySourcePermalink(
+      link({
+        sourceKind: "connector",
+        externalRef: "github:pr:reintersect/reintersect#12",
+        externalUrl: "https://github.com/reintersect/reintersect/pull/12/files",
+        connectorResource: {
+          state: null,
+          syncedAt: null,
+          title: "Pull request reintersect/reintersect#12",
+          url: "https://github.com/reintersect/reintersect/pull/12",
+        },
+      }),
+    );
+
+    expect(Option.getOrThrow(permalink)).toBe(
+      "https://github.com/reintersect/reintersect/pull/12/files",
     );
   });
 });
@@ -93,5 +145,59 @@ describe("memorySourceLabel", () => {
         }),
       ),
     ).toBe("Codex session");
+  });
+
+  it("names the pull request, the issue or the meeting a connector fact came from", () => {
+    expect(
+      memorySourceLabel(
+        link({ sourceKind: "connector", externalRef: "github:pr:reintersect/reintersect#12" }),
+      ),
+    ).toBe("Pull request reintersect/reintersect#12");
+    expect(
+      memorySourceLabel(link({ sourceKind: "connector", externalRef: "linear:issue:ABC-123" })),
+    ).toBe("Linear issue ABC-123");
+    expect(
+      memorySourceLabel(
+        link({ sourceKind: "connector", externalRef: "granola:meeting:note_1:2026-09-17" }),
+      ),
+    ).toBe("Meeting on 2026-09-17");
+    expect(
+      memorySourceLabel(link({ sourceKind: "connector", externalRef: "granola:note:note_1" })),
+    ).toBe("Meeting notes");
+    expect(memorySourceLabel(link({ sourceKind: "connector" }))).toBe("Connector");
+  });
+
+  it("reads the title and the state of a synchronized connector record", () => {
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "connector",
+          externalRef: "github:pr:reintersect/reintersect#12",
+          connectorResource: {
+            state: "merged",
+            syncedAt: new Date("2026-09-21T12:00:00.000Z"),
+            title: "Cap the memory window",
+            url: "https://github.com/reintersect/reintersect/pull/12",
+          },
+        }),
+      ),
+    ).toBe("Cap the memory window (merged)");
+  });
+
+  it("keeps the reference while a connector record has never been read", () => {
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "connector",
+          externalRef: "linear:issue:ABC-123",
+          connectorResource: {
+            state: "Todo",
+            syncedAt: null,
+            title: "A placeholder title no reader should see",
+            url: "https://linear.app/reintersect/issue/ABC-123",
+          },
+        }),
+      ),
+    ).toBe("Linear issue ABC-123");
   });
 });

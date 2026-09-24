@@ -76,6 +76,15 @@ vi.mock("#memory/model", async () => {
                 relations: [],
               },
             ],
+            clarifications: [
+              {
+                kind: "role_handover",
+                role: "the search rewrite",
+                newHolder: "m1",
+                candidates: [],
+                question: "Who is handing the search rewrite over?",
+              },
+            ],
           },
         };
       }),
@@ -83,7 +92,7 @@ vi.mock("#memory/model", async () => {
       EffectRuntime.sync(() => {
         modelMocks.calls.push("repair");
 
-        return { ...openRouterCall("repair"), wire: { memories: [] } };
+        return { ...openRouterCall("repair"), wire: { memories: [], clarifications: [] } };
       }),
   };
 });
@@ -91,9 +100,11 @@ vi.mock("#memory/model", async () => {
 const synced: string[] = [];
 const refreshedScopes: string[] = [];
 const rescheduledPosts: string[] = [];
+const clarifications: Array<Record<string, unknown>> = [];
 
 const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
@@ -111,6 +122,10 @@ const StubsLayer = Layer.mergeAll(
     schedulePostExtraction: ({ postId }) =>
       Effect.sync(() => {
         rescheduledPosts.push(postId);
+      }),
+    scheduleMemoryClarification: (options) =>
+      Effect.sync(() => {
+        clarifications.push({ ...options });
       }),
   }),
   AiObservabilityDisabled,
@@ -213,6 +228,7 @@ describe("ExtractPostMemories", () => {
         synced.length = 0;
         refreshedScopes.length = 0;
         rescheduledPosts.length = 0;
+        clarifications.length = 0;
         yield* TestClock.setTime(EXTRACTED_AT);
         yield* seedPost();
 
@@ -245,6 +261,16 @@ describe("ExtractPostMemories", () => {
         expect(synced).toEqual([memories[0]?.id]);
         expect(rescheduledPosts).toEqual([]);
         expect(refreshedScopes).toEqual([`circle:${ALL_HANDS_TEAM_ID}`]);
+        expect(clarifications).toEqual([
+          {
+            candidateMemberIds: [],
+            newHolderMemberId: BRUNO_MEMBER_ID,
+            postId: POST_ID,
+            question: "Who is handing the search rewrite over?",
+            role: "the search rewrite",
+            roleSlug: "the-search-rewrite",
+          },
+        ]);
         expect(extracted?.properties).toMatchObject({
           added: 1,
           post_id: POST_ID,

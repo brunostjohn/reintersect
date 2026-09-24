@@ -33,10 +33,22 @@ const consolidateWorkspace = Effect.fn("jobs.consolidateAgentMemory.organization
     ),
 );
 
-export const consolidateAgentMemory = Effect.fn("ConsolidateAgentMemoryJob.run")(function* () {
-  const db = yield* PrismaService;
+const ConsolidateAgentMemoryPayload = Schema.Struct({
+  organizationId: Schema.optional(Schema.String),
+});
 
+type ConsolidateAgentMemoryPayload = typeof ConsolidateAgentMemoryPayload.Type;
+
+export const consolidateAgentMemory = Effect.fn("ConsolidateAgentMemoryJob.run")(function* ({
+  organizationId: workspaceId,
+}: ConsolidateAgentMemoryPayload) {
   const now = new Date(yield* Clock.currentTimeMillis);
+
+  if (workspaceId !== undefined) {
+    return yield* consolidateWorkspace({ now, organizationId: workspaceId });
+  }
+
+  const db = yield* PrismaService;
   const organizations = yield* scanKeyset({
     cursorOf: ({ organizationId }) => organizationId,
     pageSize: CONSOLIDATION_PAGE_SIZE,
@@ -63,7 +75,7 @@ export const consolidateAgentMemory = Effect.fn("ConsolidateAgentMemoryJob.run")
 
 export const ConsolidateAgentMemory = createJob({
   id: "consolidate-agent-memory",
-  payload: Schema.Struct({}),
+  payload: ConsolidateAgentMemoryPayload,
   run: consolidateAgentMemory,
   concurrency: 1,
 });

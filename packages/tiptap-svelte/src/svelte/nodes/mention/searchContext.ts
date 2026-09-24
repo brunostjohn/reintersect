@@ -31,8 +31,26 @@ export interface MentionDefaultItems {
   loading: boolean;
 }
 
+export interface MentionMemoryFactsShown {
+  entityKind: "member" | "circle";
+  factCount: number;
+}
+
+export interface MentionMemoryFactsAdapter {
+  enabled: boolean;
+  noun: string;
+  onShown?: (outcome: MentionMemoryFactsShown) => void;
+}
+
+export interface MentionConversationMentionsAdapter {
+  enabled: boolean;
+}
+
 export interface MentionAdapter {
+  conversationMentions?: MentionConversationMentionsAdapter;
   getDefaultItems?: () => MentionDefaultItems;
+  onMentionInserted?: (itemType: Mentionable) => void;
+  memoryFacts?: MentionMemoryFactsAdapter;
   resolveLink?: MentionLinkResolver;
   search: MentionSearchFn;
   instant?: MentionInstantFn;
@@ -49,8 +67,11 @@ export const setMentionAdapter = (adapter: MentionAdapter): void => {
 export const getMentionAdapter = (contexts: ReadonlyMap<unknown, unknown>) =>
   contexts.get(MENTION_ADAPTER_KEY) as MentionAdapter | undefined;
 
+export const useOptionalMentionAdapter = (): MentionAdapter | undefined =>
+  getContext<MentionAdapter | undefined>(MENTION_ADAPTER_KEY);
+
 export const useMentionAdapter = (): MentionAdapter => {
-  const adapter = getContext<MentionAdapter | undefined>(MENTION_ADAPTER_KEY);
+  const adapter = useOptionalMentionAdapter();
   if (!adapter) {
     throw new Error("useMentionAdapter must be used beneath setMentionAdapter");
   }

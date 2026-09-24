@@ -4,6 +4,7 @@ import {
   GithubPullRequestReferenceDetails,
   GithubReferenceDetails,
   GithubReferenceTarget,
+  githubFileLanguage,
   parseGithubReferenceUrl,
 } from "./github";
 
@@ -13,6 +14,28 @@ describe("GitHub external reference recognition", () => {
     [
       "https://github.com/acme/widgets/pull/42/files?utm_source=test#diff-abc",
       { kind: "pull_request", identifier: "acme/widgets#42", number: 42 },
+    ],
+    [
+      "https://github.com/acme/widgets/issues/42",
+      { kind: "issue", identifier: "acme/widgets#42", number: 42 },
+    ],
+    [
+      "https://github.com/acme/widgets/blob/main/src/index.ts",
+      {
+        kind: "file",
+        identifier: "acme/widgets:src/index.ts",
+        ref: "main",
+        path: "src/index.ts",
+      },
+    ],
+    [
+      "https://github.com/acme/widgets/blob/a1b2c3d4/packages/effect/src/schema/github.ts",
+      {
+        kind: "file",
+        identifier: "acme/widgets:packages/effect/src/schema/github.ts",
+        ref: "a1b2c3d4",
+        path: "packages/effect/src/schema/github.ts",
+      },
     ],
     [
       "https://github.com/acme/widgets/actions/workflows/ci.yml#L12",
@@ -88,6 +111,39 @@ describe("GitHub external reference recognition", () => {
     },
   );
 
+  it("keeps the hash on an issue link and on a file line range", () => {
+    expect(
+      parseGithubReferenceUrl("https://github.com/acme/widgets/issues/42#issuecomment-1"),
+    ).toEqual({
+      provider: "github",
+      kind: "issue",
+      owner: "acme",
+      repo: "widgets",
+      identifier: "acme/widgets#42",
+      url: "https://github.com/acme/widgets/issues/42#issuecomment-1",
+      number: 42,
+    });
+
+    const file = parseGithubReferenceUrl(
+      "https://github.com/acme/widgets/blob/dev/src/deep/nested/file.svelte?plain=1#L10-L20",
+    );
+
+    expect(file).toMatchObject({
+      kind: "file",
+      ref: "dev",
+      path: "src/deep/nested/file.svelte",
+      identifier: "acme/widgets:src/deep/nested/file.svelte",
+      url: "https://github.com/acme/widgets/blob/dev/src/deep/nested/file.svelte#L10-L20",
+    });
+    expect(Schema.is(GithubReferenceTarget)(file)).toBe(true);
+  });
+
+  it("reads only the first blob segment as the ref, so a slashed branch names another file", () => {
+    expect(
+      parseGithubReferenceUrl("https://github.com/acme/widgets/blob/release/1.2/src/index.ts"),
+    ).toMatchObject({ kind: "file", ref: "release", path: "1.2/src/index.ts" });
+  });
+
   it("treats pull request tabs as the same target while preserving the hash", () => {
     expect(
       parseGithubReferenceUrl("https://github.com/acme/widgets/pull/42/commits#event-1"),
@@ -116,6 +172,13 @@ describe("GitHub external reference recognition", () => {
     "https://github.com/acme/widgets/actions/runs/1/attempts/0",
     "https://github.com/acme/widgets/actions/runs/1/job/0",
     "https://github.com/acme/widgets/pull/1/unknown",
+    "https://github.com/acme/widgets/issues",
+    "https://github.com/acme/widgets/issues/0",
+    "https://github.com/acme/widgets/issues/01",
+    "https://github.com/acme/widgets/issues/1/unknown",
+    "https://github.com/acme/widgets/blob/main",
+    "https://github.com/acme/widgets/blob/main/src/a%20b.ts",
+    "https://github.com/acme/widgets/tree/main/src",
     "https://github.com/acme/widgets/actions/workflows/../ci.yml",
   ])("rejects unsafe or unsupported URL %s", (value) => {
     expect(parseGithubReferenceUrl(value)).toBeUndefined();
@@ -132,6 +195,15 @@ describe("GitHub external reference recognition", () => {
     expect(Schema.is(GithubReferenceTarget)({ ...parsed, identifier: "acme/widgets#43" })).toBe(
       false,
     );
+  });
+
+  it("rejects an issue or file target whose URL and identity disagree", () => {
+    const issue = parseGithubReferenceUrl("https://github.com/acme/widgets/issues/42");
+    const file = parseGithubReferenceUrl("https://github.com/acme/widgets/blob/main/src/index.ts");
+
+    expect(Schema.is(GithubReferenceTarget)({ ...issue, number: 43 })).toBe(false);
+    expect(Schema.is(GithubReferenceTarget)({ ...file, ref: "dev" })).toBe(false);
+    expect(Schema.is(GithubReferenceTarget)({ ...file, path: "src/other.ts" })).toBe(false);
   });
 
   it("decodes discriminated details for each reference kind", () => {
@@ -158,6 +230,44 @@ describe("GitHub external reference recognition", () => {
     expect(
       Schema.is(GithubReferenceDetails)({
         provider: "github",
+        kind: "issue",
+        identifier: "acme/widgets#42",
+        url: "https://github.com/acme/widgets/issues/42",
+        owner: "acme",
+        repo: "widgets",
+        title: "Cap the window",
+        description: null,
+        number: 42,
+        state: "closed",
+        stateReason: "completed",
+        author: "brunostjohn",
+        createdAt: "2026-09-20T00:00:00Z",
+        updatedAt: "2026-09-21T00:00:00Z",
+        closedAt: "2026-09-21T00:00:00Z",
+        commentCount: 3,
+      }),
+    ).toBe(true);
+    expect(
+      Schema.is(GithubReferenceDetails)({
+        provider: "github",
+        kind: "file",
+        identifier: "acme/widgets:src/index.ts",
+        url: "https://github.com/acme/widgets/blob/main/src/index.ts",
+        owner: "acme",
+        repo: "widgets",
+        title: "index.ts",
+        description: null,
+        path: "src/index.ts",
+        ref: "main",
+        sha: "b".repeat(40),
+        size: 1024,
+        language: "TypeScript",
+        htmlUrl: "https://github.com/acme/widgets/blob/main/src/index.ts",
+      }),
+    ).toBe(true);
+    expect(
+      Schema.is(GithubReferenceDetails)({
+        provider: "github",
         kind: "job",
         identifier: "acme/widgets/actions/runs/123/job/456",
         url: "https://github.com/acme/widgets/actions/runs/123/job/456",
@@ -178,6 +288,20 @@ describe("GitHub external reference recognition", () => {
         steps: [],
       }),
     ).toBe(true);
+  });
+});
+
+describe("GitHub file language table", () => {
+  it.each([
+    ["src/index.ts", "TypeScript"],
+    ["packages/ui/Button.svelte", "Svelte"],
+    ["README.md", "Markdown"],
+    ["scripts/run.SH", "Shell"],
+    ["Dockerfile", null],
+    [".gitignore", null],
+    ["src/unknown.qqq", null],
+  ])("names %s", (path, language) => {
+    expect(githubFileLanguage(path)).toBe(language);
   });
 });
 

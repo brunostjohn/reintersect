@@ -1,4 +1,5 @@
 import type { LayersProvidedByMainLive } from "#layers";
+import type { NotificationRelevanceScheduling } from "#notifications/relevance";
 import { Array, Effect, Layer, Option } from "effect";
 import { FailedToFindNotificationForJobError } from "#exports/errors/index";
 import {
@@ -10,9 +11,9 @@ import { notifications } from "./notificationsList";
 
 export const NotificationsLive = Layer.scopedDiscard(
   Effect.gen(function* () {
-    yield* makeNotificationWorker<LayersProvidedByMainLive | NotificationsOnWorker>(
-      processQueuedNotificationJob,
-    ).pipe(Effect.withSpan("notifications.worker.acquire"));
+    yield* makeNotificationWorker<
+      LayersProvidedByMainLive | NotificationRelevanceScheduling | NotificationsOnWorker
+    >(processQueuedNotificationJob).pipe(Effect.withSpan("notifications.worker.acquire"));
     return yield* Effect.never;
   }),
 );

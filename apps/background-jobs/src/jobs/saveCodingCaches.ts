@@ -2,11 +2,12 @@ import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { createJob } from "#lib/jobs/index";
+import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { CodingWorkspace } from "#services/codingWorkspace";
 
 export const SaveCodingCaches = createJob({
   id: "save-coding-caches",
+  ...LONG_RUNNING_JOB_STALL_OPTIONS,
   payload: Schema.Struct({
     conversationId: Schema.String,
     memberId: Schema.String,

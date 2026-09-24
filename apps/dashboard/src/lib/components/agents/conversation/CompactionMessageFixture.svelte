@@ -3,9 +3,10 @@
 
   interface Props {
     message: AgentUIMessage;
+    continuesBelow?: boolean;
   }
 
-  const { message }: Props = $props();
+  const { message, continuesBelow = false }: Props = $props();
 </script>
 
-<p data-testid={message.id}>{message.role}</p>
+<p data-testid={message.id} data-continues-below={continuesBelow}>{message.role}</p>

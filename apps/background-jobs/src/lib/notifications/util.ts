@@ -1,5 +1,5 @@
 import type { ChainableCommander } from "ioredis";
-import type { Notification as NotificationContent } from "./types";
+import type { CreatedNotificationRow, Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
 import {
   type NotificationDeliveryEncoded,
@@ -22,6 +22,38 @@ export const DigestPayloadSchema = Schema.Struct({
 });
 
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
+
+interface NotificationFollowUpOptions<Payload, Context, Dependencies> {
+  readonly afterCreate:
+    | ((
+        rows: ReadonlyArray<CreatedNotificationRow>,
+        payload: Payload,
+        context: Context,
+      ) => Effect.Effect<void, unknown, Dependencies>)
+    | undefined;
+  readonly context: Context;
+  readonly notificationType: string;
+  readonly payload: Payload;
+  readonly rows: ReadonlyArray<CreatedNotificationRow>;
+}
+
+export const runNotificationFollowUp = <Payload, Context, Dependencies>({
+  afterCreate,
+  context,
+  notificationType,
+  payload,
+  rows,
+}: NotificationFollowUpOptions<Payload, Context, Dependencies>) =>
+  afterCreate === undefined
+    ? Effect.void
+    : afterCreate(rows, payload, context).pipe(
+        Effect.catchAllCause((cause) =>
+          Effect.logError("Notification follow-up failed after the rows committed", {
+            cause,
+            notificationType,
+          }),
+        ),
+      );
 
 export const createNotificationDeliveries = Effect.fn("notifications.createNotificationDeliveries")(
   function* (notifications: ReadonlyArray<NotificationEncoded>) {
@@ -185,10 +217,12 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     Array.filter(({ memberId }) => HashSet.has(alertMemberIdSet, memberId)),
   );
 
-  if (alertNotifications.length === 0) return;
+  if (alertNotifications.length === 0) return notifications;
 
   const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
 
   yield* publishNotifications(alertDeliveries, txn);
   yield* sendNewNotificationPushes(alertDeliveries);
+
+  return notifications;
 });

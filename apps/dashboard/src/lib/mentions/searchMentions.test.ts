@@ -37,15 +37,23 @@ interface SearchFixture {
   circles?: CircleMembershipRow[];
   scores?: Record<string, number>;
   userId?: string;
+  agentConversationsEnabled?: boolean;
 }
 
-const searchWith = ({ people = [], circles = [], scores = {}, userId }: SearchFixture = {}) =>
+const searchWith = ({
+  people = [],
+  circles = [],
+  scores = {},
+  userId,
+  agentConversationsEnabled = true,
+}: SearchFixture = {}) =>
   createMentionSearch({
     auth: { ...auth, ...(userId === undefined ? {} : { userId }) },
     people: () => people,
     circles: () => circles,
     frecency: { scoreFor: (key) => scores[key] ?? 0 },
     imageResolver: (image) => image ?? undefined,
+    agentConversationsEnabled: () => agentConversationsEnabled,
   });
 
 const postHit = (id: string, title: string): Hit => ({
@@ -84,9 +92,16 @@ const POSTS_QUERY = {
   rankingScoreThreshold: 0.2,
 };
 
+const AGENT_CONVERSATIONS_QUERY = {
+  attributesToSearchOn: ["title", "summary"],
+  indexUid: "agentConversations",
+  q: "Ada",
+  rankingScoreThreshold: 0.2,
+};
+
 const ALL_QUERIES = {
   federation: { limit: 20 },
-  queries: [MEMBERS_QUERY, CIRCLES_QUERY, POSTS_QUERY],
+  queries: [MEMBERS_QUERY, CIRCLES_QUERY, POSTS_QUERY, AGENT_CONVERSATIONS_QUERY],
 };
 
 beforeEach(() => {
@@ -196,6 +211,7 @@ describe("createMentionSearch", () => {
       circles: () => [],
       frecency: noFrecency,
       imageResolver: () => undefined,
+      agentConversationsEnabled: () => true,
     })("Ada");
 
     expect(results.map(({ id }) => id)).toEqual([
@@ -240,16 +256,67 @@ describe("createMentionSearch", () => {
     expect(results.map(({ id }) => id)).toEqual(["member-1"]);
     expect(multiSearch).not.toHaveBeenCalled();
   });
+
+  it("maps an agent conversation hit to a mentionable item", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [
+        {
+          _federation: {
+            indexUid: "agentConversations",
+            queriesPosition: 3,
+            weightedRankingScore: 1,
+          },
+          id: "conversation-1",
+          title: "Pricing rethink",
+          summary: "Work out the new tiers",
+          messageCount: 1,
+        },
+      ],
+    });
+
+    expect(await searchWith()("pricing")).toEqual([
+      {
+        id: "conversation-1",
+        type: "agentConversation",
+        text: "Pricing rethink",
+        imageUrl: null,
+        contextLabel: "1 message",
+        subtitle: "Work out the new tiers",
+      },
+    ]);
+  });
+
+  it("leaves agent conversations out while the memory extras are off", async () => {
+    await searchWith({ agentConversationsEnabled: false })("Ada");
+
+    expect(multiSearch).toHaveBeenCalledWith(
+      { federation: { limit: 20 }, queries: [MEMBERS_QUERY, CIRCLES_QUERY, POSTS_QUERY] },
+      { headers: { "X-MS-USER-ID": "user-1" }, signal: undefined },
+    );
+  });
+
+  it("returns nothing when the only requested type is gated off", async () => {
+    await expect(
+      searchWith({ agentConversationsEnabled: false })("Ada", { types: ["agentConversation"] }),
+    ).resolves.toEqual([]);
+    expect(multiSearch).not.toHaveBeenCalled();
+  });
 });
 
 describe("createMentionInstant", () => {
-  const instantWith = ({ people = [], circles = [], scores = {} }: SearchFixture = {}) =>
+  const instantWith = ({
+    people = [],
+    circles = [],
+    scores = {},
+    agentConversationsEnabled = true,
+  }: SearchFixture = {}) =>
     createMentionInstant({
       auth,
       people: () => people,
       circles: () => circles,
       frecency: { scoreFor: (key) => scores[key] ?? 0 },
       imageResolver: (image) => image ?? undefined,
+      agentConversationsEnabled: () => agentConversationsEnabled,
     });
 
   it("matches in-memory people and circles synchronously on every tab without Meilisearch", () => {

@@ -5,12 +5,15 @@ import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
+import { inAccessibleTeam } from "@reintersect/zero/helpers";
 import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, HashSet, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
 import { acquireGenerationLock } from "./generationLock.ts";
 import { withScheduleRollback } from "./scheduleGeneration.ts";
+
+const EXECUTE_LEDGER_COUNT_LIMIT = 50;
 
 export const aiExecuteServerMutators = {
   executePost: defineServerEffectMutator(
@@ -86,6 +89,34 @@ export const aiExecuteServerMutators = {
         .run(builder.sharedCircleToMemberAgentConversation.where("id", "=", args.shareId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const [resourceRows, outgoingLinks, incomingLinks] = yield* Effect.all([
+        tx.run(
+          builder.postResource
+            .where("postId", "=", args.postId)
+            .where("dismissedAt", "IS", null)
+            .limit(EXECUTE_LEDGER_COUNT_LIMIT),
+        ),
+        tx.run(
+          builder.postLink
+            .where("fromPostId", "=", args.postId)
+            .where("dismissedAt", "IS", null)
+            .whereExists("toPost", inAccessibleTeam(ctx))
+            .limit(EXECUTE_LEDGER_COUNT_LIMIT),
+        ),
+        tx.run(
+          builder.postLink
+            .where("toPostId", "=", args.postId)
+            .where("dismissedAt", "IS", null)
+            .whereExists("fromPost", inAccessibleTeam(ctx))
+            .limit(EXECUTE_LEDGER_COUNT_LIMIT),
+        ),
+      ]);
+      const linkedPostIds = HashSet.fromIterable([
+        ...Array.map(outgoingLinks, ({ toPostId }) => toPostId),
+        ...Array.map(incomingLinks, ({ fromPostId }) => fromPostId),
+      ]);
+      const resourceCount = Array.countBy(resourceRows, ({ boundBy }) => boundBy !== "dismissed");
+
       const unlockId = yield* acquireGenerationLock(args.conversationId);
 
       const session = analytics.sessionFromCtx(ctx, { circleId: share.teamId });
@@ -113,6 +144,8 @@ export const aiExecuteServerMutators = {
           conversation_id: args.conversationId,
           post_id: args.postId,
           target_circle_id: share.teamId,
+          resource_count: resourceCount,
+          linked_post_count: HashSet.size(linkedPostIds),
         }),
       );
     }),

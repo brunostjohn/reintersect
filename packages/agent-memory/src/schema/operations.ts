@@ -1,6 +1,6 @@
 import type { MemoryEntityType } from "./entity";
 import type { MemoryKind } from "./kind";
-import type { MemoryRecordedRow } from "./memory";
+import type { MemoryRecordedRow, MemoryTag } from "./memory";
 import type { MemoryProvenanceInput } from "./provenance";
 import type { MemorySalience } from "./salience";
 import type { MemoryScope } from "./scope";
@@ -33,6 +33,8 @@ export interface MemoryWrite {
   readonly salience: MemorySalience;
   readonly aboutMemberId: string | null;
   readonly validUntil: Date | null;
+  readonly dueAt: Date | null;
+  readonly tag: MemoryTag | null;
   readonly provenance: ReadonlyArray<MemoryProvenanceInput>;
   readonly entities: ReadonlyArray<MemoryEntityWrite>;
   readonly relations: ReadonlyArray<MemoryRelationWrite>;

@@ -34,6 +34,7 @@ import {
   Schema,
 } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
+import { trackGenerationHeartbeat } from "#ai/generationHeartbeat";
 import {
   agentTurnInput,
   agentTurnTraceInit,
@@ -65,8 +66,9 @@ import {
   settleQueuedMessageAfterFailure,
 } from "#exports/services/messageQueue";
 import { Notifications } from "#exports/services/notifications";
+import { scheduleAgentMessagesSyncForTurn } from "#jobs/meilisearch/syncAgentConversationMessagesToMeilisearch";
 import { continuationHasNewContext, skipContinuation } from "#jobs/runGenerationContinuation";
-import { createJob } from "#lib/jobs/index";
+import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { memoryEnabled } from "#memory/flag";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -86,6 +88,9 @@ export const memoryTurnCounters = (record: AgentTurnMemoryRecord) => ({
   memory_injected_count: record.injectedIds.length,
   memory_searched_count: record.searchedIds.length,
   memory_remembered_count: record.rememberedIds.length,
+  memory_contradiction: record.extras.contradiction,
+  memory_last_time: record.extras.lastTime,
+  memory_people_count: record.extras.peopleCount,
 });
 
 interface ScheduleMemoryReinforcementsOptions {
@@ -130,6 +135,8 @@ export const scheduleMemoryReinforcements = Effect.fn("jobs.runGeneration.reinfo
   },
 );
 
+const LIFECYCLE_RELEASE_TIMEOUT = Duration.seconds(5);
+
 interface ReleaseGenerationRowOptions {
   readonly chatId: string;
   readonly streamId: string;
@@ -149,29 +156,33 @@ const releaseGenerationRow = Effect.fn("jobs.runGeneration.releaseRow")(function
 }: ReleaseGenerationRowOptions) {
   const db = yield* PrismaService;
 
-  yield* db.memberAgentConversation.updateMany({
-    where: { id: chatId, ongoingStreamId: streamId },
-    data: {
-      ongoingStreamId: null,
-      generationRequestedAt: null,
-      queuePausedAt: cancelled || failed ? new Date(at) : null,
-      ...(failed && { hasError: true }),
-      ...(!cancelled &&
-        respondedById !== undefined && {
-          lastRespondedAt: new Date(at),
-          lastRespondedById: respondedById,
-        }),
-    },
-  });
+  yield* db.memberAgentConversation
+    .updateMany({
+      where: { id: chatId, ongoingStreamId: streamId },
+      data: {
+        ongoingStreamId: null,
+        generationRequestedAt: null,
+        queuePausedAt: cancelled || failed ? new Date(at) : null,
+        ...(failed && { hasError: true }),
+        ...(!cancelled &&
+          respondedById !== undefined && {
+            lastRespondedAt: new Date(at),
+            lastRespondedById: respondedById,
+          }),
+      },
+    })
+    .pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
 });
 
 export const RunGeneration = createJob({
   id: "run-generation",
+  ...LONG_RUNNING_JOB_STALL_OPTIONS,
   payload: Schema.Struct({
     memberId: Schema.String,
     newUiMessage: Schema.optional(ValidUIMessage<AgentUIMessage>()),
     continuationTaskIds: Schema.optional(Schema.Array(Schema.String).pipe(Schema.minItems(1))),
     continuationRequestedAt: Schema.optional(Schema.Date),
+    initiationId: Schema.optional(Schema.String),
     queuedMessageId: Schema.optional(Schema.String),
     chatId: Schema.String,
     modelProvider: ModelProviderSchema,
@@ -202,6 +213,7 @@ export const RunGeneration = createJob({
     posthogSessionId,
     continuationTaskIds,
     continuationRequestedAt,
+    initiationId,
     queuedMessageId,
   }) {
     const db = yield* PrismaService;
@@ -219,6 +231,7 @@ export const RunGeneration = createJob({
       clientToolResult,
       queuedMessageId,
       continuationTaskIds,
+      initiationId,
     });
 
     yield* Effect.addFinalizer((exit) =>
@@ -302,6 +315,8 @@ export const RunGeneration = createJob({
       ),
     );
 
+    yield* trackGenerationHeartbeat({ chatId, streamId });
+
     const continuationSkipped =
       continuationTaskIds !== undefined &&
       newUiMessage === undefined &&
@@ -317,6 +332,7 @@ export const RunGeneration = createJob({
         requestedAt: continuationRequestedAt,
         requestedById: memberId,
       });
+      yield* queuedMessageScheduling.scheduleQueueDrain(chatId).pipe(Effect.ignore);
 
       return;
     }
@@ -364,6 +380,7 @@ export const RunGeneration = createJob({
           Effect.ignore,
           Effect.when(() => assistantMessageId !== undefined),
         );
+      yield* queuedMessageScheduling.scheduleQueueDrain(chatId).pipe(Effect.ignore);
 
       return;
     }
@@ -376,10 +393,12 @@ export const RunGeneration = createJob({
 
         const pausedAt = new Date(yield* Clock.currentTimeMillis);
 
-        yield* db.memberAgentConversation.updateMany({
-          where: { id: chatId, ongoingStreamId: null },
-          data: { generationRequestedAt: null, hasError: true, queuePausedAt: pausedAt },
-        });
+        yield* db.memberAgentConversation
+          .updateMany({
+            where: { id: chatId, ongoingStreamId: null },
+            data: { generationRequestedAt: null, hasError: true, queuePausedAt: pausedAt },
+          })
+          .pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Failed to clear the pending generation marker", cause),
@@ -626,6 +645,19 @@ export const RunGeneration = createJob({
           ),
           Effect.when(() => memoryOn && !(failed || responseAlreadyPersisted)),
         );
+        yield* scheduleAgentMessagesSyncForTurn({
+          conversationId: chatId,
+          organizationId: userData.orgId,
+          userId: userData.userId,
+        }).pipe(
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning("Failed to schedule the agent message search sync", {
+              cause,
+              chatId,
+            }),
+          ),
+          Effect.when(() => memoryOn),
+        );
 
         yield* Effect.gen(function* () {
           const taskOutcome = yield* loadTaskOutcome(chatId);
@@ -699,7 +731,10 @@ export const RunGeneration = createJob({
         chatId,
       }).pipe(
         Effect.when(
-          () => purpose === "chat" && (uiMessages.length <= 1 || needsGeneratedTitle(chat.title)),
+          () =>
+            purpose === "chat" &&
+            initiationId === undefined &&
+            (uiMessages.length <= 1 || needsGeneratedTitle(chat.title)),
         ),
         Effect.catchAll((error) =>
           Effect.logError("Failed to generate a conversation title", {
@@ -721,6 +756,7 @@ export const RunGeneration = createJob({
         userId: userData.userId,
         chatId,
         purpose,
+        initiatedFromPostId,
         uiMessages,
         modelMessages,
         compiledPrompt,
@@ -768,6 +804,7 @@ export const RunGeneration = createJob({
           trigger: turnTrigger,
           queuedMessageId,
           continuationTaskIds,
+          initiationId,
         }),
       ),
     );

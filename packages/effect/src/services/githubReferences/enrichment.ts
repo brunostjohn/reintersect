@@ -1,13 +1,19 @@
-import type { ReadRunJobsOptions } from "./types";
+import type { ReadFileLastCommitOptions, ReadRunJobsOptions } from "./types";
 import { HttpClient, HttpClientResponse } from "@effect/platform";
-import { Array, Effect, Either, Encoding, Schema } from "effect";
+import { Array, Effect, Either, Encoding, Option, Schema } from "effect";
 import { readGithubReferenceResponse } from "./http";
 
 const NullableText = Schema.NullOr(Schema.String);
+const OptionalText = Schema.optional(NullableText);
+const GITHUB_COMMIT_MESSAGE_LIMIT = 1000;
+
+export const githubCommitMessage = (commit: { readonly message: string } | null | undefined) =>
+  commit?.message.slice(0, GITHUB_COMMIT_MESSAGE_LIMIT) ?? null;
 
 export const GithubJobResponse = Schema.Struct({
   id: Schema.NonNegativeInt,
   run_id: Schema.NonNegativeInt,
+  run_attempt: Schema.optional(Schema.NullOr(Schema.Int)),
   name: Schema.String,
   status: Schema.String,
   conclusion: NullableText,
@@ -144,6 +150,8 @@ export const readJobWorkflow = Effect.fn("GithubReferences.readJobWorkflow")(fun
 ) {
   const client = yield* HttpClient.HttpClient;
 
+  const unknownWorkflow = { workflowName: null, runNumber: null, headCommitMessage: null };
+
   return yield* client.get(`${repoUrl}/actions/runs/${runId}`).pipe(
     Effect.flatMap(readGithubReferenceResponse),
     Effect.flatMap(
@@ -152,6 +160,7 @@ export const readJobWorkflow = Effect.fn("GithubReferences.readJobWorkflow")(fun
           id: Schema.Int,
           name: NullableText,
           run_number: Schema.Int.pipe(Schema.positive(), Schema.filter(Number.isSafeInteger)),
+          head_commit: Schema.optional(Schema.NullOr(Schema.Struct({ message: Schema.String }))),
           repository: Schema.Struct({ full_name: Schema.String }),
         }),
       ),
@@ -160,11 +169,49 @@ export const readJobWorkflow = Effect.fn("GithubReferences.readJobWorkflow")(fun
       body.id === runId &&
       body.repository.full_name.toLowerCase() ===
         repoUrl.slice("https://api.github.com/repos/".length).toLowerCase()
-        ? { workflowName: body.name, runNumber: body.run_number }
-        : { workflowName: null, runNumber: null },
+        ? {
+            workflowName: body.name,
+            runNumber: body.run_number,
+            headCommitMessage: githubCommitMessage(body.head_commit),
+          }
+        : unknownWorkflow,
     ),
-    Effect.catchTag("ExternalReferenceNotFound", () =>
-      Effect.succeed({ workflowName: null, runNumber: null }),
+    Effect.catchTag("ExternalReferenceNotFound", () => Effect.succeed(unknownWorkflow)),
+  );
+});
+
+export const readFileLastCommit = Effect.fn("GithubReferences.readFileLastCommit")(function* ({
+  path,
+  ref,
+  repoUrl,
+}: ReadFileLastCommitOptions) {
+  const client = yield* HttpClient.HttpClient;
+
+  const query = new URLSearchParams({ path, sha: ref, per_page: "1" });
+
+  return yield* client.get(`${repoUrl}/commits?${query.toString()}`).pipe(
+    Effect.flatMap(readGithubReferenceResponse),
+    Effect.flatMap(
+      HttpClientResponse.schemaBodyJson(
+        Schema.Array(
+          Schema.Struct({
+            commit: Schema.Struct({
+              committer: Schema.optional(Schema.NullOr(Schema.Struct({ date: OptionalText }))),
+              author: Schema.optional(Schema.NullOr(Schema.Struct({ date: OptionalText }))),
+            }),
+          }),
+        ).pipe(Schema.maxItems(1)),
+      ),
     ),
+    Effect.map((body) =>
+      Array.head(body).pipe(
+        Option.flatMapNullable(({ commit }) => commit.committer?.date ?? commit.author?.date),
+        Option.getOrNull,
+      ),
+    ),
+    Effect.catchTags({
+      ExternalReferenceNotFound: () => Effect.succeed(null),
+      ParseError: () => Effect.succeed(null),
+    }),
   );
 });

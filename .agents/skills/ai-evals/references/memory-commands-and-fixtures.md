@@ -131,13 +131,20 @@ apps/background-jobs/src/evals/memory/fixtures/extraction/NN-name/
 └── gold.json
 ```
 
-`source.json` is the production model input and carries its `identities` block inline. Authored
+`source.json` is the production model input and carries its `identities` block inline. `people` is
+who wrote in the source and `members` is the rest of the workspace by handle and name, and
+`identities.members` covers both. Authored
 files use readable identity slugs; the reader rewrites every id to a deterministic
 production-shaped cuid2 from the fixture name and the slug, so the model never sees a slug and saved
 artifacts replay across machines. Handles (`m1`, `c1`, `r1`, `e1`, `s1`) are production-shaped and
 pass through unchanged. `deterministicMemoryEvalId(fixtureName, slug)` recovers a mapped id.
 
-Fifteen fixtures ship: four circle-conversation and private-chat cases added for the confidentiality
+Twenty-five fixtures ship: five role-handover cases (the text names the previous holder, the writer
+holds the role, the one other current holder is retired, nobody can be named so the handover retires
+nobody, and the answer arrives in the clarification chat and retires the writer), three
+workspace-directory cases (a handover to someone who never wrote in the post, a handover nobody is
+recorded as holding that asks instead, and a name in neither roster that keeps a null subject), one
+circle-subject routing case, four circle-conversation and private-chat cases added for the confidentiality
 guard (a judgment about a non-participant and praise never leave a circle post, a personal reason
 stays off a work fact, an instruction addressed to the assistant is never circle knowledge, and
 three framings of the same standing preference all land as preferences in member scope), plus the
@@ -147,10 +154,19 @@ not return, agent echo and search results, the execute brief as context, relativ
 message, a conversation with nothing to extract, and two coding conversations carrying repository
 evidence and credentials.
 
+The extraction also returns `clarifications`, the questions that have to be asked before a fact can
+be written; today the only kind is `role_handover`. The `clarification` scorer reads the decoded
+list: `requiredClarifications` names the `role`, the `newHolder` handle and the exact `candidates`
+each one must carry, and an empty list asserts that the run asks nothing. A fixture that expects one
+also asserts the shape it leaves behind: the new holder's memory in `requiredSubjects`, the existing
+holders in `mustNotSupersede`, and "no longer" in `forbiddenPhrases`.
+
 Expectation keys: `minMemories`, `maxMemories`, `forbiddenKinds`, `forbiddenScopePromotions`,
 `forbiddenPhrases`, `requiredProperNouns`, `mustSupersede`, `mustNotSupersede`, `mustNotReAdd`,
-`mustNotExtract`, `requiredRepositoryScopes`, `excludedToolNames`, `incidentalKinds`,
-`toolEvidenceAdmissible`, `critical`. `incidentalKinds` names the kinds this source may never record
+`mustNotExtract`, `requiredRepositoryScopes`, `requiredSubjects`, `requiredClarifications`,
+`excludedToolNames`, `incidentalKinds`, `toolEvidenceAdmissible`, `critical`. A `requiredSubjects`
+entry takes a `memberHandle` from `people` or `members`, or `null` to assert that the memory
+carrying the phrase has no subject. `incidentalKinds` names the kinds this source may never record
 as `core`. The band is derived: `maxMemories` is three times the pre-atomic ceiling capped at
 `MAX_MEMORIES_PER_RUN`, `minMemories` is the required gold count.
 

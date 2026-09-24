@@ -140,4 +140,39 @@ describe("Integrations ensureFresh", () => {
       });
     }),
   );
+
+  it.effect("answers none for a workspace-only provider without reading a connection", () =>
+    Effect.gen(function* () {
+      const { reads, layer } = yield* makeHarness;
+
+      const report = yield* Integrations.pipe(
+        Effect.andThen((integrations) =>
+          integrations.ensureFresh({ memberId: MEMBER_ID, provider: "Granola" }),
+        ),
+        Effect.provide(layer),
+      );
+
+      expect(Option.isNone(report)).toBe(true);
+      expect(yield* Ref.get(reads)).toStrictEqual([]);
+    }),
+  );
+});
+
+describe("Integrations begin", () => {
+  it.effect("refuses to start an OAuth flow for a workspace-only provider", () =>
+    Effect.gen(function* () {
+      const { reads, layer } = yield* makeHarness;
+
+      const error = yield* Integrations.pipe(
+        Effect.andThen((integrations) =>
+          integrations.begin({ memberId: MEMBER_ID, provider: "Granola", returnTo: null }),
+        ),
+        Effect.flip,
+        Effect.provide(layer),
+      );
+
+      expect(error.cause._tag).toBe("IntegrationAdapterMisconfiguredCause");
+      expect(yield* Ref.get(reads)).toStrictEqual([]);
+    }),
+  );
 });

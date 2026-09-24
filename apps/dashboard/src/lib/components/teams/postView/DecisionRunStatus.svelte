@@ -72,7 +72,7 @@
     aria-atomic="true"
     bind:open
     class={cn(
-      "decision-run-card group/decision-run relative px-3.5 py-3",
+      "decision-run-card group/decision-run relative px-4 py-3",
       !embedded && "border border-brand-500/25 bg-card",
       !embedded && (docked ? "rounded-t-xl rounded-b-none" : "rounded-xl"),
     )}
@@ -169,7 +169,7 @@
     aria-live={insufficient ? "polite" : "assertive"}
     aria-atomic="true"
     class={cn(
-      "px-3.5 py-3",
+      "px-4 py-3",
       !embedded && "border bg-card",
       !embedded && (docked ? "rounded-t-xl rounded-b-none" : "rounded-xl"),
     )}

@@ -1,5 +1,23 @@
 export const EXTERNAL_REFERENCE_CHIP_CLASS =
   "external-reference-chip notiptap inline-flex h-[1lh] max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-muted/80 px-1.5 align-middle -translate-y-[0.1em] font-normal leading-[inherit] text-foreground/85 no-underline decoration-transparent hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
+export const EXTERNAL_REFERENCE_CHIP_PILL_CLASS =
+  "shrink-0 rounded-[0.25rem] bg-muted px-1 text-[0.75em] font-medium uppercase leading-[1.35] tracking-wide text-muted-foreground";
+
 export const GITHUB_CARD_LINK_CLASS =
   "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11";
+
+export const REFERENCE_CARD_SEGMENT_CLASS =
+  "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
+
+export const REFERENCE_CARD_CHIP_CLASS =
+  "inline-flex min-w-0 max-w-[16ch] items-center rounded bg-muted px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
+
+export const REFERENCE_CARD_BADGE_CLASS =
+  "inline-flex shrink-0 items-center gap-1 rounded border border-border/70 px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
+
+export const REFERENCE_CARD_OPEN_CLASS =
+  "-mr-1.5 ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-muted-foreground no-underline transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none";
+
+export const REFERENCE_CARD_PHONE_OPEN_CLASS =
+  "mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2";

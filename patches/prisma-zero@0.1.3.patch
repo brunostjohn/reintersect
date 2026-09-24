@@ -1,0 +1,28 @@
+diff --git a/dist/generator.cjs b/dist/generator.cjs
+index 8f3b26e1b3ddba563572e16a9b5a93f2a4880f87..f109718d8fe9eae48e6d0e26b719944c7d5a8d0d 100644
+--- a/dist/generator.cjs
++++ b/dist/generator.cjs
+@@ -451,7 +451,8 @@ function mapRelationships(model, dmmf, config) {
+       } else {
+         const idField = (_d = model.fields.find((f) => f.isId)) == null ? void 0 : _d.name;
+         const primaryKeyFields = ((_e = model.primaryKey) == null ? void 0 : _e.fields) || (idField ? [idField] : []);
+-        const sourceFields = ensureStringArray(primaryKeyFields);
++        const referencedFields = backReference && backReference.relationToFields && backReference.relationToFields.length ? backReference.relationToFields : primaryKeyFields;
++        const sourceFields = ensureStringArray(referencedFields);
+         const destFields = (backReference == null ? void 0 : backReference.relationFromFields) ? ensureStringArray(backReference.relationFromFields) : [];
+         if (!areFieldsSupported(model, sourceFields) || !areFieldsSupported(targetModel, destFields)) {
+           return;
+diff --git a/dist/generator.js b/dist/generator.js
+index 2e7891962efc1b514c915679f58a0e2794b0272d..e9f4ec20c43a59caac9aa1f91b938050831cdfef 100755
+--- a/dist/generator.js
++++ b/dist/generator.js
+@@ -418,7 +418,8 @@ function mapRelationships(model, dmmf, config) {
+       } else {
+         const idField = (_d = model.fields.find((f) => f.isId)) == null ? void 0 : _d.name;
+         const primaryKeyFields = ((_e = model.primaryKey) == null ? void 0 : _e.fields) || (idField ? [idField] : []);
+-        const sourceFields = ensureStringArray(primaryKeyFields);
++        const referencedFields = backReference && backReference.relationToFields && backReference.relationToFields.length ? backReference.relationToFields : primaryKeyFields;
++        const sourceFields = ensureStringArray(referencedFields);
+         const destFields = (backReference == null ? void 0 : backReference.relationFromFields) ? ensureStringArray(backReference.relationFromFields) : [];
+         if (!areFieldsSupported(model, sourceFields) || !areFieldsSupported(targetModel, destFields)) {
+           return;

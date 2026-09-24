@@ -56,6 +56,7 @@ describe("ComposePostDecision", () => {
       } as never),
       Layer.succeed(Notifications, notify as never),
       Layer.succeed(SearchSyncScheduler, {
+        scheduleAgentConversationMessagesSync: () => Effect.void,
         scheduleAssetSync: () => Effect.void,
         schedulePostSync,
         schedulePostDecisionSync,

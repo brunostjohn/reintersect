@@ -5,6 +5,29 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { ownedAgentConversationById, writableAgentConversationById } from "#helpers/index";
 
+const writableConversationInReplica = Effect.fn("ai.writableConversationInReplica")(
+  function* (options: { id: string; memberId: string }) {
+    const tx = yield* TransactionService;
+
+    const replicated = yield* tx.run(
+      builder.memberAgentConversation.where("id", "=", options.id).one(),
+    );
+
+    if (replicated == null) return false;
+
+    yield* tx
+      .run(
+        writableAgentConversationById(
+          { memberId: options.memberId },
+          options.id,
+        )(builder.memberAgentConversation).one(),
+      )
+      .pipe(Effect.andThen(Option.fromNullable));
+
+    return true;
+  },
+);
+
 export const aiConversationClientMutators = {
   disconnectProvider: defineEffectMutator(
     Schema.Struct({
@@ -73,9 +96,7 @@ export const aiConversationClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      if (!(yield* writableConversationInReplica({ id, memberId }))) return;
 
       yield* tx.mutate.memberAgentConversation.update({ id, modelProvider, modelId });
     }),
@@ -92,9 +113,7 @@ export const aiConversationClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      if (!(yield* writableConversationInReplica({ id, memberId }))) return;
 
       yield* tx.mutate.memberAgentConversation.update({ id, reasoningEffort });
     }),

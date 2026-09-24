@@ -31,7 +31,7 @@ export default defineConfig({
     testTimeout: isCI ? 60_000 : 15_000,
     hookTimeout: 120_000,
 
-    include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
+    include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}", "scripts/**/*.{test,spec}.{js,ts}"],
     exclude: [
       "node_modules",
       "dist",

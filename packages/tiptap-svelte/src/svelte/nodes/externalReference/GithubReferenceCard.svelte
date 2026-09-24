@@ -6,17 +6,24 @@
   import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
   import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
+  import MessageSquare from "@lucide/svelte/icons/message-square";
+  import Milestone from "@lucide/svelte/icons/milestone";
+  import Users from "@lucide/svelte/icons/users";
   import { useTimestamp } from "@reintersect/ui";
+  import { String as EffectString } from "effect";
   import { on } from "svelte/events";
+  import { formatFileSize } from "#svelte/nodes/file/utils.ts";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import GithubActionJobs from "./GithubActionJobs.svelte";
   import GithubIcon from "./GithubIcon.svelte";
   import GithubJobSteps from "./GithubJobSteps.svelte";
   import { githubReferenceState } from "./GithubPresentation";
+  import GithubReferenceAuthor from "./GithubReferenceAuthor.svelte";
   import GithubReferenceMeta from "./GithubReferenceMeta.svelte";
+  import GithubStatusIcon from "./GithubStatusIcon.svelte";
   import { githubReadmeDocument } from "./githubReadme";
   import { linearDescriptionDocument } from "./linearDescription";
-  import { GITHUB_CARD_LINK_CLASS } from "./visual";
+  import { GITHUB_CARD_LINK_CLASS, REFERENCE_CARD_CHIP_CLASS } from "./visual";
 
   interface Props {
     details: GithubReferenceDetails;
@@ -47,10 +54,12 @@
 
   const updatedAt = $derived.by(() => {
     if (details.kind === "job") return details.completedAt ?? details.startedAt;
+    if (details.kind === "issue" && details.state === "closed")
+      return details.closedAt ?? details.updatedAt;
     return "updatedAt" in details ? details.updatedAt : null;
   });
-  const owner = $derived(details.owner.charAt(0).toUpperCase() + details.owner.slice(1));
-  const repo = $derived(details.repo.charAt(0).toUpperCase() + details.repo.slice(1));
+  const owner = $derived(EffectString.capitalize(details.owner));
+  const repo = $derived(EffectString.capitalize(details.repo));
   const timestamp = useTimestamp(() => ({ time: new Date(updatedAt ?? 0), live: false }));
   const description = $derived(
     details.description ? linearDescriptionDocument(details.description) : null,
@@ -67,19 +76,40 @@
 
     return null;
   });
+  const headerText = $derived(`${owner}/${repo}${headerLabel ? ` · ${headerLabel}` : ""}`);
   const referenceNumber = $derived.by(() => {
-    if (details.kind === "pull_request") return details.number;
+    if (details.kind === "pull_request" || details.kind === "issue") return details.number;
     if (details.kind === "run") return details.runNumber;
 
     return null;
   });
   const timeLabel = $derived.by(() => {
+    if (details.kind === "issue")
+      return details.state === "closed" && details.closedAt ? "Closed" : "Updated";
     if (details.kind !== "run" && details.kind !== "job") return "Updated";
     if (details.status !== "completed") return details.kind === "job" ? "Started" : "Updated";
     if (githubReferenceState(details) === "Failed") return "Failed";
 
     return "Finished";
   });
+  const fileName = $derived(
+    details.kind === "file" ? details.path.slice(details.path.lastIndexOf("/") + 1) : null,
+  );
+  const fileFacts = $derived(
+    details.kind === "file"
+      ? [details.language, details.size === null ? null : formatFileSize(details.size)]
+          .filter(Boolean)
+          .join(" · ")
+      : "",
+  );
+  const lastCommit = useTimestamp(() => ({
+    time: new Date((details.kind === "file" ? details.lastCommitAt : null) ?? 0),
+    live: false,
+  }));
+  const labels = $derived(
+    details.kind === "issue" || details.kind === "pull_request" ? (details.labels ?? []) : [],
+  );
+  const assignees = $derived(details.kind === "issue" ? (details.assignees ?? []) : []);
 </script>
 
 <div class="flex min-w-0 flex-col gap-2.5 px-4 pb-3 pt-3.5">
@@ -91,11 +121,7 @@
       class="flex min-w-0 max-w-full items-center gap-1.5 {GITHUB_CARD_LINK_CLASS}"
     >
       <GithubIcon />
-      <span
-        class="min-w-0 truncate"
-        title={`${owner}/${repo}${headerLabel ? ` · ${headerLabel}` : ""}`}
-        >{`${owner}/${repo}${headerLabel ? ` · ${headerLabel}` : ""}`}</span
-      >
+      <span class="min-w-0 truncate" title={headerText}>{headerText}</span>
       {#if referenceNumber}
         <span class="shrink-0">#{referenceNumber}</span>
       {/if}
@@ -130,7 +156,11 @@
       aria-label={`Open ${details.title} in GitHub`}
     >
       <p class="line-clamp-2 break-words text-[15px] font-medium leading-[1.3] text-foreground">
-        {details.kind === "repository" ? repo : details.title}
+        {#if details.kind === "repository"}
+          {repo}
+        {:else}
+          {fileName ?? details.title}
+        {/if}
       </p>
     </a>
     {#if details.kind === "run"}
@@ -170,7 +200,7 @@
         class="mt-2 text-[13px] leading-[1.5] text-muted-foreground"
       />
     {/if}
-    {#if details.kind === "workflow" && details.path}
+    {#if (details.kind === "workflow" || details.kind === "file") && details.path}
       <p class="mt-1.5 break-all font-mono text-xs text-muted-foreground">{details.path}</p>
     {/if}
   </div>
@@ -181,23 +211,84 @@
     <GithubJobSteps {details} />
   {/if}
 
-  <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
-    <GithubReferenceMeta {details} {now} />
-    {#if details.kind === "job"}
-      <a
-        href={`https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/actions/runs/${details.runId}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="ml-auto inline-flex min-w-0 max-w-full items-center gap-1 text-muted-foreground {GITHUB_CARD_LINK_CLASS}"
+  {#if labels.length > 0}
+    <div class="flex flex-wrap items-center gap-1">
+      {#each labels as label (label.name)}
+        <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1.5" title={label.name}>
+          <span
+            class="size-2 shrink-0 rounded-full"
+            style:background-color={label.color === null ? "currentColor" : `#${label.color}`}
+          ></span>
+          <span class="truncate">{label.name}</span>
+        </span>
+      {/each}
+    </div>
+  {/if}
+
+  {#if details.kind === "issue"}
+    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
+      <span class="inline-flex shrink-0 items-center gap-1.5"
+        ><GithubStatusIcon kind="issue" {details} />{githubReferenceState(details)}</span
       >
-        <span class="min-w-0 truncate" title={details.workflowName ?? "Workflow run"}
-          >{details.workflowName ?? "Workflow run"}</span
+      <GithubReferenceAuthor login={details.author} avatarUrl={details.authorAvatarUrl} />
+      {#if assignees.length > 0}
+        <span class="inline-flex min-w-0 items-center gap-1.5"
+          ><Users class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="max-w-[22ch] truncate" title={assignees.join(", ")}
+            >{assignees.join(", ")}</span
+          ></span
         >
-        {#if details.runNumber}
-          <span class="shrink-0">#{details.runNumber}</span>
-        {/if}
-        <ArrowUpRight class="size-3 shrink-0" aria-hidden="true" />
-      </a>
-    {/if}
-  </div>
+      {/if}
+      {#if details.milestone}
+        <span class="inline-flex min-w-0 items-center gap-1.5"
+          ><Milestone class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="max-w-[18ch] truncate" title={details.milestone}
+            >{details.milestone}</span
+          ></span
+        >
+      {/if}
+      {#if details.commentCount !== null && details.commentCount > 0}
+        <span class="inline-flex shrink-0 items-center gap-1.5 tabular-nums"
+          ><MessageSquare class="size-3.5 shrink-0" aria-hidden="true" />
+          {details.commentCount}</span
+        >
+      {/if}
+    </div>
+  {:else if details.kind === "file"}
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+      <span class="inline-flex min-w-0 max-w-full items-center gap-1.5"
+        ><GitBranch class="size-3.5 shrink-0" aria-hidden="true" />
+        <span class="max-w-[22ch] truncate" title={details.ref}>{details.ref}</span></span
+      >
+      {#if fileFacts}
+        <span class="min-w-0 truncate">{fileFacts}</span>
+      {/if}
+      {#if details.lastCommitAt}
+        <span class="inline-flex shrink-0 items-center gap-1.5"
+          ><GitCommitHorizontal class="size-3.5 shrink-0" aria-hidden="true" />Last commit
+          {lastCommit.time}</span
+        >
+      {/if}
+    </div>
+  {:else}
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+      <GithubReferenceMeta {details} {now} />
+      {#if details.kind === "job"}
+        <a
+          href={`https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/actions/runs/${details.runId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ml-auto inline-flex min-w-0 max-w-full items-center gap-1 text-muted-foreground {GITHUB_CARD_LINK_CLASS}"
+        >
+          <span class="min-w-0 truncate" title={details.workflowName ?? "Workflow run"}
+            >{details.workflowName ?? "Workflow run"}</span
+          >
+          {#if details.runNumber}
+            <span class="shrink-0">#{details.runNumber}</span>
+          {/if}
+          <ArrowUpRight class="size-3 shrink-0" aria-hidden="true" />
+        </a>
+      {/if}
+    </div>
+  {/if}
 </div>

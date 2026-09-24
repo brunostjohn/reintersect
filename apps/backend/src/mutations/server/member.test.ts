@@ -3,10 +3,12 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect } from "effect";
+import { PosthogTest } from "@reintersect/effect/test";
+import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { memberServerMutators } from "#mutations/server/member";
 
@@ -118,6 +120,71 @@ describe("[zero.server] member.dismissSetupChecklist", () => {
 
         expect(member?.setupChecklistDismissedAt?.getTime()).toBeGreaterThanOrEqual(beforeMutation);
         expect(member?.setupChecklistDismissedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("[zero.server] member.setAgentInitiationsEnabled", () => {
+  it.effect(
+    "turns the caller's initiations off and captures the change once the write commits",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* runMutator(memberServerMutators.setAgentInitiationsEnabled, {
+          args: { enabled: false },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { agentInitiationsEnabled: true },
+          }),
+        ).toEqual({ agentInitiationsEnabled: false });
+
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(captures.map(({ event }) => event)).toEqual(["agent_initiations_toggled"]);
+        expect(captures[0]?.properties).toMatchObject({ enabled: false });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "leaves another member's row alone",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* runMutator(memberServerMutators.setAgentInitiationsEnabled, {
+          args: { enabled: false },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(
+          yield* db.member.findUnique({
+            where: { id: FABIA_MEMBER_ID },
+            select: { agentInitiationsEnabled: true },
+          }),
+        ).toEqual({ agentInitiationsEnabled: true });
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

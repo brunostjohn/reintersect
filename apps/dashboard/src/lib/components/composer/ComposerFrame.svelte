@@ -112,6 +112,7 @@
           {@render titleField(true)}
         </div>
         {@render contentField(true)}
+        {@render belowEditors?.()}
       </div>
     </div>
   </div>

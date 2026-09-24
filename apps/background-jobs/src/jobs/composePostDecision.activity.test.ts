@@ -88,6 +88,7 @@ const fixtureLayers = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleAgentConversationMessagesSync: () => Effect.void,
   }),
   Layer.succeed(MemoryScheduling, {
     scheduleConversationExtraction: () => Effect.void,
@@ -98,6 +99,8 @@ const fixtureLayers = Layer.mergeAll(
     schedulePostExtraction: () => Effect.void,
     scheduleBackfill: () => Effect.void,
     scheduleMemoryReinforcement: () => Effect.void,
+    scheduleMemoryClarification: () => Effect.void,
+    scheduleDerivedPostLinks: () => Effect.void,
   }),
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
     Layer.provide(FetchHttpClient.layer),

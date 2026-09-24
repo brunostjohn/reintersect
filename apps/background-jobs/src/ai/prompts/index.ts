@@ -1,3 +1,4 @@
+export { answerStyleSection, type MemoryAnswerStyleOptions } from "./answerStyleSection";
 export {
   COMPACTION_PROMPT,
   COMPACTION_REQUEST_KIND,
@@ -10,6 +11,18 @@ export {
   EXECUTE_DECLARATION_NUDGE,
   EXECUTE_RUNS_SECTION,
 } from "./executeSection";
+export {
+  EXECUTION_BRIEF_INSTRUCTION,
+  EXECUTION_RESOURCE_GONE_LABEL,
+  EXECUTION_RESOURCE_KINDS,
+  type ExecutionBriefLinkedPost,
+  type ExecutionBriefOptions,
+  type ExecutionBriefResource,
+  type ExecutionLinkRelationship,
+  type ExecutionResourceKind,
+  type ExecutionResourceRelationship,
+  executionBriefSection,
+} from "./executionBriefSection";
 export { EXTERNAL_REFERENCES_SECTION } from "./externalReferencesSection";
 export { favouritesSection, type MemberFavouriteLabels } from "./favouritesSection";
 export {
@@ -24,7 +37,9 @@ export {
   MEMORY_TURN_NAME_LIMIT,
   MEMORY_TURN_RELATION_LIMIT,
 } from "./memoryBudget";
+export { MEMORY_EXTRAS_SECTION } from "./memoryExtrasSection";
 export {
+  MEMORY_CONVERSATION_SEARCH_LINES,
   MEMORY_REPOSITORY_LINES,
   MEMORY_SECTION,
   type MemoryProfileEntry,
@@ -53,3 +68,4 @@ export {
   TITLE_REQUEST_INSTRUCTION,
   titleRequest,
 } from "./titlePrompt";
+export { type MemoryTodayEntry, type MemoryTodayOptions, todaySection } from "./todaySection";

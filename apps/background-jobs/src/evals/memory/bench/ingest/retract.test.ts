@@ -110,6 +110,8 @@ const memoryWrite = ({
   salience: "useful",
   aboutMemberId: scratch.subject.memberId,
   validUntil: null,
+  dueAt: null,
+  tag: null,
   entities: [
     { name: "Caroline", normalizedName: "caroline", type: "person", memberId: null, aliases: [] },
     { name: "Pixel", normalizedName: "pixel", type: "other", memberId: null, aliases: [] },

@@ -3,6 +3,8 @@ import { Meilisearch } from "meilisearch";
 import { env } from "#env";
 
 export type {
+  AgentConversationsIndexDocument,
+  AgentMessagesIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
   CommentsSearchDocument,

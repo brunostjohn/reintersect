@@ -1,12 +1,12 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
+import type { MemberIntegrationProvider } from "#types/integrations";
 import { Effect } from "effect";
 import { generateOAuthState, pkceFailure } from "#services/integrations/failures";
 import { putSetupSession } from "#services/integrations/setupSession";
 import { generatePkce } from "#utils/pkce";
 
 export interface BeginFlowOptions {
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly memberId: string;
   readonly adapter: IntegrationAdapter;
   readonly redirectUri: string;

@@ -1,12 +1,14 @@
 <script lang="ts">
+  import type { RepositorySetupStep } from "./codingActivity";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Collapsible } from "@reintersect/ui";
+  import { formatElapsed } from "./codingActivity";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
   import TerminalOutput from "./TerminalOutput.svelte";
 
   interface Props {
-    step: { command: string; output: string; state?: "running" | "completed" | "failed" };
+    step: RepositorySetupStep;
   }
 
   const { step }: Props = $props();
@@ -22,6 +24,14 @@
     <code class="text-foreground min-w-0 flex-1 truncate font-mono text-xs" title={step.command}>
       {step.command}
     </code>
+    {#if step.durationMilliseconds !== undefined}
+      <span
+        data-setup-step-duration
+        class="text-muted-foreground shrink-0 font-mono text-[10px] leading-4 tabular-nums"
+      >
+        {formatElapsed(step.durationMilliseconds)}
+      </span>
+    {/if}
     {#if step.state === "running"}
       <span
         data-setup-step-running

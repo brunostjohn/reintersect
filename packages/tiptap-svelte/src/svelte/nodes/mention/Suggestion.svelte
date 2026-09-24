@@ -18,17 +18,21 @@
   const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
     $props();
 
-  const { getDefaultItems, instant, onSelect, search } = useMentionAdapter();
+  const { conversationMentions, getDefaultItems, instant, onMentionInserted, onSelect, search } =
+    useMentionAdapter();
   const suggestionState = useSuggestionState();
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
-  const TABS: { label: string; value: Mentionable | null }[] = [
+  const BASE_TABS: { label: string; value: Mentionable | null }[] = [
     { label: "All", value: null },
     { label: "People", value: "person" },
     { label: "Circles", value: "circle" },
     { label: "Posts", value: "post" },
   ];
-  const TYPE_CYCLE: (Mentionable | null)[] = TABS.map((tab) => tab.value);
+  const AGENT_TAB = { label: "Agents", value: "agentConversation" } as const;
+
+  const TABS = $derived(conversationMentions?.enabled ? [...BASE_TABS, AGENT_TAB] : BASE_TABS);
+  const TYPE_CYCLE: (Mentionable | null)[] = $derived(TABS.map((tab) => tab.value));
   const state = new MentionSuggestionState();
 
   // Flag the popup as open so the composer doesn't submit on Enter while open.
@@ -50,6 +54,7 @@
       emoji: item.emoji,
       contextLabel: item.contextLabel,
     });
+    onMentionInserted?.(item.type);
     onSelect?.(item, selectedQuery);
   };
 
@@ -123,11 +128,13 @@
             {#if query.trim().length < 1}
               <p class="text-sm font-medium">No people or circles to mention yet</p>
               <p class="text-muted-foreground mt-1 text-xs">
-                Type to search people, circles, or posts.
+                Type to search people, circles, posts, or agent conversations.
               </p>
             {:else}
               <p class="text-sm font-medium">No matches for “{query.trim()}”</p>
-              <p class="text-muted-foreground mt-1 text-xs">Try a name, circle, or post title.</p>
+              <p class="text-muted-foreground mt-1 text-xs">
+                Try a name, a circle, or a conversation title.
+              </p>
             {/if}
           </Command.Empty>
         {/if}
@@ -139,7 +146,7 @@
             onSelect={() => choose(item)}
             onpointerdown={(event) => event.preventDefault()}
             onpointermove={() => state.setActiveItem(item)}
-            class="group flex min-h-12 items-center gap-2.5 rounded-lg px-2 py-2 text-primary transition-colors aria-selected:bg-muted/50"
+            class="group/mention flex min-h-12 items-center gap-2.5 rounded-lg px-2 py-2 text-primary transition-colors aria-selected:bg-muted/50"
           >
             <MentionVisual
               id={item.id}

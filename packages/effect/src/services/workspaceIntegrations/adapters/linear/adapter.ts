@@ -28,6 +28,7 @@ import {
   buildLinearAppAuthorizeUrl,
   readLinearOrganization,
 } from "#services/workspaceIntegrations/adapters/linear/app";
+import { provisionLinearEmoji } from "#services/workspaceIntegrations/adapters/linear/provision";
 import { notRefreshed } from "#services/workspaceIntegrations/adapters/utils";
 import {
   readWorkspaceIntegration,
@@ -86,6 +87,14 @@ export const LinearWorkspaceAdapter = {
       installedByMemberId: session.memberId,
       identity,
       specifics: { ...token, revokedAt: null },
+    });
+
+    yield* provisionLinearEmoji({
+      accessToken: token.accessToken,
+      integrationId: integration.id,
+      memberId: session.memberId,
+      orgId: session.orgId,
+      source: "connect",
     });
 
     return { integration, accessToken: token.accessToken };

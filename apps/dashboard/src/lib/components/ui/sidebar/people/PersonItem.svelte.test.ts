@@ -77,8 +77,8 @@ const conversation = (overrides: Partial<PersonConversation> = {}): PersonConver
     ...overrides,
   }) as PersonConversation;
 
-const renderItem = (row: PersonConversation | undefined) =>
-  render(PersonItem, { props: { id: PERSON_ID, user: USER, conversation: row } });
+const renderItem = (row: PersonConversation | undefined, timeZone: string | null = null) =>
+  render(PersonItem, { props: { id: PERSON_ID, user: USER, conversation: row, timeZone } });
 
 const openMenu = async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Actions for Fabia Becaus" }));
@@ -109,6 +109,18 @@ describe("PersonItem", () => {
 
     expect(screen.queryByText("4")).not.toBeNull();
     expect(screen.queryByText("Marked unread")).toBeNull();
+  });
+
+  it("shows the local time of a person in another zone", () => {
+    renderItem(undefined, "Asia/Tokyo");
+
+    expect(screen.getByTitle("Local time").textContent).toMatch(/\d/);
+  });
+
+  it("shows no time for a person without a zone", () => {
+    renderItem(undefined);
+
+    expect(screen.queryByTitle("Local time")).toBeNull();
   });
 
   it("shows a dot when the conversation was marked unread by hand", () => {

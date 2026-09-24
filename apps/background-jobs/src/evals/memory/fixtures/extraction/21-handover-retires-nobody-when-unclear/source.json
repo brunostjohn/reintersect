@@ -1,0 +1,128 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-23",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Fabia Moreno",
+      "isOwner": false
+    },
+    {
+      "handle": "m3",
+      "name": "Devin Alvarez",
+      "isOwner": false
+    },
+    {
+      "handle": "m4",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [
+    {
+      "handle": "e1",
+      "text": "Devin Alvarez owns the billing service.",
+      "kind": "profile",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m3"
+      },
+      "status": "current",
+      "recordedOn": "2026-06-02T09:00:00.000Z"
+    },
+    {
+      "handle": "e2",
+      "text": "Priya Natarajan owns the billing service.",
+      "kind": "profile",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m4"
+      },
+      "status": "current",
+      "recordedOn": "2026-06-03T09:00:00.000Z"
+    }
+  ],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-21T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Fabia takes over the billing service from today.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      },
+      {
+        "handle": "m3",
+        "memberId": "member-m3"
+      },
+      {
+        "handle": "m4",
+        "memberId": "member-m4"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [
+      {
+        "handle": "e1",
+        "memoryId": "memory-e1"
+      },
+      {
+        "handle": "e2",
+        "memoryId": "memory-e2"
+      }
+    ],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      }
+    ]
+  }
+}

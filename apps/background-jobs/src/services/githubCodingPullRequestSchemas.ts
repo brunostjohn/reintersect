@@ -1,5 +1,11 @@
 import { Array, Schema } from "effect";
 
+export const GithubUserSchema = Schema.Struct({
+  id: Schema.Number,
+  login: Schema.String,
+  avatar_url: Schema.optional(Schema.String),
+});
+
 export const PullRequestSchema = Schema.Struct({
   number: Schema.Number,
   title: Schema.String,
@@ -7,7 +13,7 @@ export const PullRequestSchema = Schema.Struct({
   draft: Schema.Boolean,
   state: Schema.String,
   merged: Schema.optionalWith(Schema.Boolean, { default: () => false }),
-  user: Schema.optional(Schema.Struct({ id: Schema.Number, login: Schema.String })),
+  user: Schema.optional(GithubUserSchema),
   head: Schema.Struct({
     ref: Schema.String,
     sha: Schema.String,
@@ -17,6 +23,8 @@ export const PullRequestSchema = Schema.Struct({
 });
 
 export type GithubPullRequest = Schema.Schema.Type<typeof PullRequestSchema>;
+
+export type GithubUser = Schema.Schema.Type<typeof GithubUserSchema>;
 
 export const PullRequestsSchema = Schema.Array(PullRequestSchema);
 
@@ -30,6 +38,7 @@ export const PullRequestDetailSchema = Schema.Struct({
   html_url: Schema.String,
   draft: Schema.Boolean,
   state: Schema.String,
+  user: Schema.optional(GithubUserSchema),
   merged: Schema.optionalWith(Schema.Boolean, { default: () => false }),
   mergeable: Schema.optional(Schema.NullOr(Schema.Boolean)),
   mergeable_state: Schema.optional(Schema.String),
@@ -137,6 +146,21 @@ export const commitStatusState = (state: string): CheckState => {
 
   return "failure";
 };
+
+const GITHUB_BOT_SUFFIX = "[bot]";
+
+const githubDisplayName = (login: string) => {
+  if (!login.endsWith(GITHUB_BOT_SUFFIX)) return login;
+
+  const app = login.slice(0, -GITHUB_BOT_SUFFIX.length);
+
+  return `${app.slice(0, 1).toUpperCase()}${app.slice(1)}`;
+};
+
+export const githubAuthor = (user: GithubUser | undefined) =>
+  user === undefined
+    ? undefined
+    : { login: user.login, name: githubDisplayName(user.login), avatarUrl: user.avatar_url };
 
 export const pullRequestState = (merged: boolean, state: string) => {
   if (merged) return "merged" as const;

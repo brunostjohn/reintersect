@@ -671,5 +671,134 @@
         }
       }
     }
+  },
+  {
+    "name": "agentMessages",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "conversationKind",
+        "conversationId",
+        "memberIds",
+        "circleIds",
+        "authorMemberId",
+        "role",
+        "createdAt"
+      ],
+      "searchableAttributes": ["text", "title"],
+      "sortableAttributes": ["createdAt"],
+      "displayedAttributes": [
+        "authorMemberId",
+        "conversationId",
+        "conversationKind",
+        "createdAt",
+        "id",
+        "orgId",
+        "parentReplyId",
+        "role",
+        "text",
+        "title"
+      ]
+    },
+    "embedder": {
+      "name": "agentMessages-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A message in the conversation {{doc.title}}: {{doc.text | truncatewords: 120}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "agentConversations",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "ownerMemberId",
+        "memberIds",
+        "circleIds",
+        "messageIds",
+        "agentKind",
+        "purpose",
+        "createdAt",
+        "updatedAt"
+      ],
+      "searchableAttributes": ["title", "summary"],
+      "sortableAttributes": ["createdAt", "updatedAt"],
+      "displayedAttributes": [
+        "agentKind",
+        "createdAt",
+        "id",
+        "messageCount",
+        "orgId",
+        "ownerMemberId",
+        "purpose",
+        "summary",
+        "title",
+        "updatedAt"
+      ],
+      "foreignKeys": [
+        {
+          "fieldName": "messageIds",
+          "foreignIndexUid": "agentMessages"
+        }
+      ]
+    },
+    "embedder": {
+      "name": "agentConversations-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: An agent conversation titled {{doc.title}}: {{doc.summary | truncatewords: 120}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
   }
 ]

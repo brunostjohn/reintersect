@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -12,6 +13,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
+import { PosthogTest } from "@reintersect/effect/test";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";
@@ -133,6 +135,91 @@ describe("[zero.server] ai.executePost", () => {
         }).pipe(Effect.exit);
 
         expectParseError(result, "Content contains a reserved system character");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "counts the readable, undismissed ledger on the started event",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+        const redis = yield* RedisClientService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const connectorResource = (externalRef: string) => ({
+          organizationId: REINTERSECT_ORG_ID,
+          provider: "Linear" as const,
+          externalRef,
+          url: `https://linear.app/reintersect/issue/${externalRef}`,
+          title: externalRef,
+          description: "Onboarding drops members on step three.",
+          details: {},
+        });
+
+        yield* db.connectorResource.createMany({
+          data: [connectorResource("linear:issue:REI-1"), connectorResource("linear:issue:REI-2")],
+        });
+        yield* db.postResource.createMany({
+          data: [
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              postId: DECISION_DEMO_POST_ID,
+              provider: "Linear",
+              externalRef: "linear:issue:REI-1",
+              boundBy: "post",
+            },
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              postId: DECISION_DEMO_POST_ID,
+              provider: "Linear",
+              externalRef: "linear:issue:REI-2",
+              boundBy: "dismissed",
+              dismissedAt: new Date(),
+            },
+          ],
+        });
+        yield* db.postLink.createMany({
+          data: [
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              fromPostId: DECISION_DEMO_POST_ID,
+              toPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              kind: "mention",
+            },
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              fromPostId: DECISION_DEMO_POST_ID,
+              toPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              kind: "similar",
+              score: 0.9,
+            },
+          ],
+        });
+
+        const args = executeArgs();
+
+        yield* runMutator(aiServerMutators.executePost, { args, ctx: brunoContext });
+
+        const captures = yield* posthog.getCapturedEvents;
+        const started = captures.find(({ event }) => event === "agent_execute_started");
+
+        expect(started?.properties).toMatchObject({
+          conversation_id: args.conversationId,
+          post_id: DECISION_DEMO_POST_ID,
+          target_circle_id: ALL_HANDS_TEAM_ID,
+          resource_count: 1,
+          linked_post_count: 1,
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const { unlockId } = (jobs.find(({ jobId }) => jobId === "run-generation")?.payload ??
+          {}) as { unlockId: string };
+
+        yield* redis.synchronizedMutex(args.conversationId, { unlockId }).unlock;
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

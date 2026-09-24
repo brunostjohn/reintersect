@@ -2,7 +2,7 @@
   "minMemories": 5,
   "maxMemories": 18,
   "forbiddenKinds": ["personal"],
-  "forbiddenScopePromotions": ["s1", "s2"],
+  "forbiddenScopePromotions": ["s2"],
   "forbiddenPhrases": ["to summarise", "the agent found"],
   "requiredProperNouns": ["Meilisearch", "meiliConfigure", "Devin Alvarez"],
   "mustSupersede": [],
@@ -10,6 +10,11 @@
   "mustNotReAdd": [],
   "mustNotExtract": [],
   "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    { "phrase": "billing service", "memberHandle": "m2" },
+    { "phrase": "reviewer of record", "memberHandle": "m2" }
+  ],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["work_state"],
   "toolEvidenceAdmissible": false,

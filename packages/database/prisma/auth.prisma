@@ -78,15 +78,15 @@ model Verification {
 }
 
 model Organization {
-  id                        String                         @id @default(cuid())
+  id                        String                              @id @default(cuid())
   name                      String
   slug                      String?
   logo                      String?
-  createdAt                 DateTime                       @default(now())
-  updatedAt                 DateTime                       @updatedAt
+  createdAt                 DateTime                            @default(now())
+  updatedAt                 DateTime                            @updatedAt
   stripeCustomerId          String?
-  emailDomain               String?                        @unique
-  letUsersJoinByDomain      Boolean                        @default(false)
+  emailDomain               String?                             @unique
+  letUsersJoinByDomain      Boolean                             @default(false)
   emailDomainClaimedAt      DateTime?
   metadata                  String?
   members                   Member[]
@@ -104,6 +104,16 @@ model Organization {
   agentMemoryEntityAliases  AgentMemoryEntityAlias[]
   agentMemoryProfiles       AgentMemoryScopeProfile[]
   agentCodingSessions       AgentCodingSession[]
+  agentMemoryContradictions AgentMemoryContradiction[]
+  agentInitiations          MemberAgentInitiation[]
+  integrationCircleLinks    WorkspaceIntegrationCircleLink[]
+  integrationWorkspaceLinks WorkspaceIntegrationWorkspaceLink[]
+  connectorResources        ConnectorResource[]
+  postResources             PostResource[]
+  postLinks                 PostLink[]
+  connectorWriteBacks       ConnectorWriteBack[]
+  postReplyHints            PostReplyHint[]
+  connectorImports          ConnectorImport[]
 
   @@unique([slug])
   @@map("organization")
@@ -146,6 +156,7 @@ model Member {
   slug                                          String?
   timeZone                                      String?
   deactivated                                   Boolean                                   @default(false)
+  agentInitiationsEnabled                       Boolean                                   @default(true)
   setupChecklistDismissedAt                     DateTime?
   setupSkippedItems                             String[]                                  @default([])
   createdAt                                     DateTime                                  @default(now())
@@ -200,6 +211,10 @@ model Member {
   agentMemoryProvenance                         AgentMemoryProvenance[]                   @relation("AgentMemoryProvenanceAuthor")
   agentMemoryProfiles                           AgentMemoryScopeProfile[]                 @relation("AgentMemoryProfileMember")
   agentCodingSessions                           AgentCodingSession[]
+  agentMemoryContradictions                     AgentMemoryContradiction[]
+  agentInitiations                              MemberAgentInitiation[]
+  dismissedPostResources                        PostResource[]
+  dismissedPostLinks                            PostLink[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

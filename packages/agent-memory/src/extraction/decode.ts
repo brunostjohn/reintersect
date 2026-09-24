@@ -12,19 +12,24 @@ import type { MemoryResolutionContext } from "./resolve";
 import type { MemoryExtractionWire, MemoryWire } from "./schemas";
 import type { DecodedMemoryExtraction, MemoryExtractionHandleRegistry } from "./types";
 import { Array, Option, pipe } from "effect";
-import { EXPIRING_MEMORY_KINDS } from "#schema/kind";
+import { DUE_MEMORY_KINDS, EXPIRING_MEMORY_KINDS } from "#schema/kind";
 import { memoryContentHash, normalizeMemoryText } from "#store/contentHash";
 import { EXTRACTION_PROMPT_VERSION } from "#versions";
 import { memoryBatchIssues } from "./batch";
+import { decodeMemoryClarifications } from "./clarifications";
 import { resolveMemoryGraph } from "./entities";
 import { scopeHandleKey } from "./handles";
 import {
   attributionIssues,
   dropsMemory,
+  dueOnIssues,
+  endsSubjectRoleStanding,
   isRepairableIssue,
   kindScopeIssues,
+  memoryTagSurvives,
   memoryValidationIssue,
   supersedeIssues,
+  tagIssues,
   textIssues,
   toolEvidenceIssues,
   validUntilIssues,
@@ -71,10 +76,15 @@ interface DecodeMemoryItemOptions {
   readonly alreadyClaimed: boolean;
 }
 
-const expiryOf = (item: MemoryWire) =>
-  item.validUntil === null || !Array.contains(EXPIRING_MEMORY_KINDS, item.kind)
+const expiryOf = (item: MemoryWire, endedStanding: boolean) =>
+  endedStanding || item.validUntil === null || !Array.contains(EXPIRING_MEMORY_KINDS, item.kind)
     ? null
     : new Date(`${item.validUntil}T00:00:00.000Z`);
+
+const dueOf = (item: MemoryWire) =>
+  item.dueOn === null || !Array.contains(DUE_MEMORY_KINDS, item.kind)
+    ? null
+    : new Date(`${item.dueOn}T00:00:00.000Z`);
 
 const decodeMemoryItem = ({
   context,
@@ -86,6 +96,13 @@ const decodeMemoryItem = ({
 }: DecodeMemoryItemOptions): DecodedMemoryItem => {
   const path = ["memories", index];
   const text = normalizeMemoryText(item.text);
+  const currentDate = now.toISOString().slice(0, 10);
+  const endedStanding = endsSubjectRoleStanding({
+    kind: item.kind,
+    text,
+    validUntil: item.validUntil,
+    currentDate,
+  });
   const scope = resolveMemoryScope({ context, wireScope: item.scope, path });
   const about = resolveAboutMember({ context, handle: item.aboutMember, path });
   const evidence = resolveMemoryEvidence({ context, sources: item.sources, path });
@@ -106,6 +123,7 @@ const decodeMemoryItem = ({
           context,
           handle: item.supersedes,
           wireScope: item.scope,
+          aboutMemberHandle: item.aboutMember,
           path,
           alreadyClaimed,
         })
@@ -135,6 +153,8 @@ const decodeMemoryItem = ({
   }
 
   const scopeKind = scope.value.scope.kind;
+  const ownerMemberScope =
+    item.scope.kind === "member" && context.ownerHandles.has(item.scope.memberHandle);
   const issues = [
     ...resolution,
     ...kindScopeIssues({
@@ -153,12 +173,9 @@ const decodeMemoryItem = ({
         Option.fromNullable(message.from),
       ),
     }),
-    ...validUntilIssues({
-      path,
-      kind: item.kind,
-      validUntil: item.validUntil,
-      currentDate: now.toISOString().slice(0, 10),
-    }),
+    ...validUntilIssues({ path, kind: item.kind, text, validUntil: item.validUntil, currentDate }),
+    ...dueOnIssues({ path, kind: item.kind, dueOn: item.dueOn }),
+    ...tagIssues({ path, kind: item.kind, ownerMemberScope, tag: item.tag }),
     ...textIssues(textOptions),
     ...toolEvidenceIssues({
       path,
@@ -179,7 +196,9 @@ const decodeMemoryItem = ({
       scope.value.scope.kind === "member" && item.kind !== "personal"
         ? scope.value.scope.memberId
         : about.value,
-    validUntil: expiryOf(item),
+    validUntil: expiryOf(item, endedStanding),
+    dueAt: dueOf(item),
+    tag: memoryTagSurvives({ kind: item.kind, ownerMemberScope }) ? item.tag : null,
     provenance: evidence.value.provenance,
     entities: graph.entities,
     relations: graph.relations,
@@ -315,16 +334,19 @@ export const decodeMemoryExtraction = ({
       salience: candidate.write.salience,
     })),
   );
+  const clarified = decodeMemoryClarifications({ context, items: wire.clarifications });
   const issues = [
     ...Array.flatMap(decoded, (entry) => entry.issues),
     ...Array.map(batch, (entry) => entry.issue),
     ...core.issues,
+    ...clarified.issues,
   ];
 
   return {
     operations: Array.map(kept, (candidate) =>
       recordOperation({ candidate, demotions: core.demotions }),
     ),
+    clarifications: clarified.clarifications,
     issues,
     dropped: countDrops([
       ...Array.filterMap(decoded, (entry) =>

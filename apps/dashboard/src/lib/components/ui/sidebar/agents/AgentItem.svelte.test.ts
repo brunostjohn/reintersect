@@ -156,6 +156,37 @@ describe("AgentItem", () => {
     expect(screen.queryByLabelText("Last reply failed")).toBeNull();
   });
 
+  it("marks an unread agent started conversation with the accent dot", () => {
+    renderItem({
+      ...AGENT,
+      systemEvents: { kind: "agent_initiation" },
+      lastRespondedAt: 2,
+      lastRespondedById: "member-other",
+    });
+
+    expect(screen.getByText("Your agent started this")).toBeTruthy();
+    expect(screen.queryByText("Unread response from a teammate")).toBeNull();
+  });
+
+  it("keeps the teammate dot on a conversation the agent did not start", () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2, lastRespondedById: "member-other" });
+
+    expect(screen.getByText("Unread response from a teammate")).toBeTruthy();
+    expect(screen.queryByText("Your agent started this")).toBeNull();
+  });
+
+  it("clears the accent dot once the conversation has been opened", () => {
+    renderItem({
+      ...AGENT,
+      systemEvents: { kind: "agent_initiation" },
+      lastRespondedAt: 2,
+      lastRespondedById: "member-other",
+      readStates: { lastReadAt: 3 },
+    });
+
+    expect(screen.queryByText("Your agent started this")).toBeNull();
+  });
+
   it("falls back to New Chat when the conversation has no title yet", () => {
     renderItem({ ...AGENT, title: null });
 

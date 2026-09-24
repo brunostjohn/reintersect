@@ -1,7 +1,7 @@
 import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
-import { EntityId } from "#ai/tools/lib";
+import { EntityId, optionalArgument } from "#ai/tools/lib";
 import { ASSET_ID_DESCRIPTION } from "#assets/accessibleAsset";
 import { AssetKind } from "#assets/assetDocument";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
@@ -97,9 +97,10 @@ export const ListFiles = Tool.make("ListFiles", {
         }),
       ),
     ),
-    path: Schema.optional(SandboxPath).annotations({
-      description: `${SANDBOX_PATH_DESCRIPTION} Omit to list the base directory.`,
-    }),
+    path: optionalArgument(
+      SandboxPath,
+      `${SANDBOX_PATH_DESCRIPTION} Omit to list the base directory.`,
+    ),
     depth: Schema.optional(
       Schema.Int.pipe(
         Schema.between(1, 8),
@@ -295,16 +296,13 @@ export const SearchFiles = Tool.make("SearchFiles", {
       Schema.maxLength(500),
       Schema.annotations({ description: "Ripgrep regular expression." }),
     ),
-    path: Schema.optional(SandboxPath).annotations({
-      description: `${SANDBOX_PATH_DESCRIPTION} Omit to search the base directory.`,
-    }),
-    glob: Schema.optional(
-      Schema.String.pipe(
-        Schema.maxLength(256),
-        Schema.annotations({
-          description: "Ripgrep glob such as *.ts or src/**; ignore rules still apply.",
-        }),
-      ),
+    path: optionalArgument(
+      SandboxPath,
+      `${SANDBOX_PATH_DESCRIPTION} Omit to search the base directory.`,
+    ),
+    glob: optionalArgument(
+      Schema.String.pipe(Schema.maxLength(256)),
+      "Ripgrep glob such as *.ts or src/**; ignore rules still apply.",
     ),
     limit: Schema.optional(
       Schema.Int.pipe(

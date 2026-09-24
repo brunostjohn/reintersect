@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Array, Schema } from "effect";
 import { Actor } from "./actors";
 import { CommentChild } from "./children";
 import { Attachment, Comment, Issue, IssueLabel, Reaction } from "./issues";
@@ -255,4 +255,39 @@ export const NotificationEvent = Schema.Struct({
   ...NotificationEventBase.fields,
   notification: Notification,
   type: Schema.Literal("AppUserNotification"),
+});
+
+export const IGNORED_LINEAR_EVENT = "ignoredLinearEvent";
+
+export const MODELLED_LINEAR_EVENT_TYPES = [
+  "AgentSessionEvent",
+  "AppUserNotification",
+  "Attachment",
+  "AuditEntry",
+  "Comment",
+  "Customer",
+  "CustomerNeed",
+  "Cycle",
+  "Document",
+  "Initiative",
+  "InitiativeUpdate",
+  "Issue",
+  "IssueLabel",
+  "IssueSLA",
+  "OAuthApp",
+  "PermissionChange",
+  "Project",
+  "ProjectUpdate",
+  "Reaction",
+  "User",
+] as const;
+
+const modelledEventTypes: ReadonlyArray<string> = MODELLED_LINEAR_EVENT_TYPES;
+
+export const IgnoredEvent = Schema.Struct({
+  _tag: Schema.optionalWith(Schema.Literal(IGNORED_LINEAR_EVENT), {
+    default: () => IGNORED_LINEAR_EVENT,
+  }),
+  action: Schema.String,
+  type: Schema.String.pipe(Schema.filter((value) => !Array.contains(modelledEventTypes, value))),
 });

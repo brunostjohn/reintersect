@@ -5,6 +5,7 @@
   import CopyIcon from "@lucide/svelte/icons/copy";
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import { Collapsible, cn } from "@reintersect/ui";
+  import CodingAuthorAvatar from "./CodingAuthorAvatar.svelte";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
 
   interface Props {
@@ -57,19 +58,7 @@
   const files = $derived<CommitFile[]>(commit.files ?? []);
   const expandable = $derived(files.length > 0);
   const shortSha = $derived(commit.sha.slice(0, SHORT_SHA_LENGTH));
-  const initials = $derived.by(() => {
-    const name = commit.author?.name?.trim();
-
-    if (!name) return;
-
-    const letters = name
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((word) => word.charAt(0).toUpperCase())
-      .join("");
-
-    return letters === "" ? undefined : letters;
-  });
+  const author = $derived(commit.author?.name?.trim() ? commit.author : undefined);
   const committedAt = $derived.by(() => {
     if (!commit.committedAt) return;
 
@@ -102,13 +91,10 @@
 </script>
 
 {#snippet identity()}
-  {#if initials}
-    <span
-      class="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-medium"
-    >
-      {initials}
-    </span>
+  {#if author}
+    <CodingAuthorAvatar name={author.name} imageUrl={author.avatarUrl} />
   {/if}
+
   <span
     data-commit-message
     class="text-foreground min-w-0 flex-1 truncate text-[13px] font-medium"

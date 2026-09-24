@@ -3,6 +3,7 @@ export * from "./aiObservability";
 export * from "./analytics";
 export * from "./attio";
 export * from "./expo";
+export * from "./httpClient";
 export * from "./loops";
 export * from "./meilisearch";
 export * from "./posthog";

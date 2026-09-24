@@ -8,6 +8,7 @@ import {
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
 import {
@@ -1462,6 +1463,92 @@ describe("ai.queuedMessageAttachments", () => {
 
         expect(rows.map(({ id }) => id)).toStrictEqual([pending]);
         expect(rows.map(({ id }) => id)).not.toContain(cancelled);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("ai.conversationsByIds", () => {
+  const byIds = (ctx: { memberId: string; orgId: string; userId: string }, ids: string[]) =>
+    runZQL(aiQueries.conversationsByIds.fn({ args: { ids }, ctx }));
+
+  it.effect(
+    "returns the conversations the caller owns or has been shared",
+    () =>
+      Effect.gen(function* () {
+        const owned = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(1),
+        });
+        const shared = yield* seedConversation({
+          memberId: AUSTIN_MEMBER_ID,
+          lastMessageAt: at(2),
+        });
+        yield* grantMemberShare({ conversationId: shared, memberId: BRUNO_MEMBER_ID });
+
+        const rows = yield* byIds(brunoContext, [owned, shared]);
+
+        expect(rows.map(({ id }) => id).sort()).toStrictEqual([owned, shared].sort());
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hides a conversation from a member it was never shared with",
+    () =>
+      Effect.gen(function* () {
+        const owned = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(1),
+        });
+
+        expect(yield* byIds(fabiaContext, [owned])).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hides a conversation from a member of another workspace",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const owned = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(1),
+        });
+        const outsider = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID },
+        });
+
+        const rows = yield* byIds(
+          { memberId: outsider.id, orgId: SANDBOX_ORG_ID, userId: outsider.userId },
+          [owned],
+        );
+
+        expect(rows).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hides a circle-shared conversation once the membership is deactivated",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const shared = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(1),
+        });
+        yield* grantCircleShare({ conversationId: shared, teamId: FRENS_TEAM_ID });
+
+        expect((yield* byIds(austinContext, [shared])).map(({ id }) => id)).toStrictEqual([shared]);
+
+        yield* db.teamMember.updateMany({
+          where: { memberId: AUSTIN_MEMBER_ID, teamId: FRENS_TEAM_ID },
+          data: { disabled: true },
+        });
+
+        expect(yield* byIds(austinContext, [shared])).toStrictEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

@@ -27,6 +27,8 @@ const operation = (text: string, eventId: string): MemoryRecordOperation => ({
     salience: "useful",
     aboutMemberId: null,
     validUntil: null,
+    dueAt: null,
+    tag: null,
     entities: [
       { name: "Zero", normalizedName: "zero", type: "system", memberId: null, aliases: [] },
     ],

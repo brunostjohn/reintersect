@@ -2,7 +2,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import type { NotificationEpisodeSchedule } from "./notificationEpisodeDelivery";
 import type { NotificationEpisodeActivity } from "./notificationEpisodeWindow";
 import type { CreateEpisodeDigestContentOptions } from "./runNotificationEpisodeDigest";
-import type { CreateNotificationContext, Notification } from "./types";
+import type { CreateNotificationContext, Notification, NotificationEpisodeFollowUp } from "./types";
 import { captureException } from "@sentry/bun";
 import { Array, Cause, Effect, pipe, Schema } from "effect";
 import { createOrLoadNotificationEpisodes } from "./notificationEpisode";
@@ -14,6 +14,7 @@ import {
 import { recordNotificationEpisodeActivity } from "./notificationEpisodeReceipt";
 import { advanceNotificationEpisodeWindows } from "./notificationEpisodeWindow";
 import { runNotificationEpisodeDigest } from "./runNotificationEpisodeDigest";
+import { runNotificationFollowUp } from "./util";
 
 type NotificationEpisodeEffect<A> = Effect.Effect<A, unknown, LayersProvidedByMainLive>;
 
@@ -43,7 +44,15 @@ const reportInitialEpisodeAlertError = ({
     ),
   );
 
-interface CreateNotificationEpisodeOptions<Id extends string, Fields extends Schema.Struct.Fields> {
+interface CreateNotificationEpisodeOptions<
+  Id extends string,
+  Fields extends Schema.Struct.Fields,
+  AfterCreateDependencies,
+> {
+  afterCreate?: NotificationEpisodeFollowUp<
+    Schema.Schema.Type<Schema.Struct<Fields>>,
+    AfterCreateDependencies
+  >;
   createDigested: (
     options: CreateEpisodeDigestContentOptions<Schema.Schema.Type<Schema.Struct<Fields>>>,
   ) => NotificationEpisodeEffect<Notification | undefined>;
@@ -77,7 +86,12 @@ interface CreateNotificationEpisodeOptions<Id extends string, Fields extends Sch
   payload: Schema.Struct<Fields>;
 }
 
-export const createNotificationEpisode = <Id extends string, Fields extends Schema.Struct.Fields>({
+export const createNotificationEpisode = <
+  Id extends string,
+  Fields extends Schema.Struct.Fields,
+  AfterCreateDependencies = never,
+>({
+  afterCreate,
   createDigested,
   createFirst,
   digest,
@@ -89,7 +103,7 @@ export const createNotificationEpisode = <Id extends string, Fields extends Sche
   membersToCreateAtInsert,
   membersToNotify,
   payload: payloadSchema,
-}: CreateNotificationEpisodeOptions<Id, Fields>) => {
+}: CreateNotificationEpisodeOptions<Id, Fields, AfterCreateDependencies>) => {
   const revalidateMembersToCreate = membersToCreateAtInsert ?? membersToCreate;
   const digestPayloadSchema = Schema.Struct({
     deadlineAt: Schema.Number,
@@ -162,6 +176,17 @@ export const createNotificationEpisode = <Id extends string, Fields extends Sche
           ),
           Effect.when(() => Array.isNonEmptyReadonlyArray(created)),
         );
+        yield* runNotificationFollowUp({
+          afterCreate,
+          context: {
+            firstActivityId: activity.id,
+            groupId,
+            throughActivityId: activity.id,
+          },
+          notificationType: id,
+          payload,
+          rows: created,
+        }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(created)));
 
         const windows = yield* advanceNotificationEpisodeWindows({
           activity,
@@ -208,6 +233,7 @@ export const createNotificationEpisode = <Id extends string, Fields extends Sche
         (digestPayload: Schema.Schema.Type<typeof digestPayloadSchema>) =>
           runNotificationEpisodeDigest({
             ...digestPayload,
+            afterCreate,
             createDigested,
             filterAlertRecipients,
             notificationType: id,

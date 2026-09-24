@@ -27,6 +27,8 @@ const memory = (text: string) => ({
   salience: "detail" as const,
   aboutMemberId: MEMBER_ID,
   validUntil: null,
+  dueAt: null,
+  tag: null,
   entities: [],
   relations: [],
   provenance: [],

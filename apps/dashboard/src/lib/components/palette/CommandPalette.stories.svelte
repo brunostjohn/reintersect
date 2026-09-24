@@ -1,4 +1,6 @@
 <script module lang="ts">
+  import type { SearchAnswer } from "@reintersect/backend/schema";
+  import type { SearchAnswerStore } from "./answer";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, within } from "storybook/test";
   import CommandPalette from "./CommandPalette.svelte";
@@ -12,6 +14,45 @@
 
   const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
   const palette = () => within(document.body);
+
+  const ANSWER_QUERY = "who owns billing and invoicing";
+
+  const ANSWERED = {
+    answer:
+      '**Billing and invoicing** sit with the platform circle, and Nadia signs off on the pricing changes. The handover is written up in <Mention type="conversation" id="post-launch" />.',
+    citations: [
+      {
+        kind: "memory",
+        memoryId: "memory-1",
+        memoryKind: "knowledge",
+        recordedOn: Date.UTC(2026, 2, 10),
+        sourceLabel: "Conversation: Billing handover",
+        text: "The platform circle owns billing, invoicing, and the dunning emails.",
+        permalink: "/circles/platform/conversation/billing-handover",
+      },
+      {
+        kind: "conversation",
+        conversationId: "post-1",
+        title: "Billing handover",
+        snippet:
+          "- **Ownership:** Fabia Becaus owns billing and invoicing, and the dunning emails move with it…",
+        permalink: "/circles/platform/conversation/post-1",
+        date: Date.UTC(2026, 2, 14),
+      },
+    ],
+    modelProvider: "AnthropicClaudeCode",
+    promptVersion: "search-answer-1",
+    latencyMs: 820,
+  } satisfies SearchAnswer;
+
+  const answerStore = (
+    state: SearchAnswerStore["state"],
+    answer: SearchAnswer | null = null,
+  ): Pick<SearchAnswerStore, "answer" | "state" | "retry"> => ({
+    answer,
+    state,
+    retry: () => undefined,
+  });
 </script>
 
 <Story
@@ -115,6 +156,30 @@
 <Story asChild name="No model">
   <PaletteStoryFrame query="why did we pick zero for dashboard reads?" hasModel={false}>
     <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Question with an answer"
+  play={async () => {
+    await expect(await palette().findByRole("region", { name: "Answer" })).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query={ANSWER_QUERY}>
+    <CommandPalette answer={answerStore("populated", ANSWERED)} />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Question, answer failed"
+  play={async () => {
+    await expect(await palette().findByText("Couldn't answer that. Try again.")).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query={ANSWER_QUERY}>
+    <CommandPalette answer={answerStore("error")} />
   </PaletteStoryFrame>
 </Story>
 

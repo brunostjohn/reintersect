@@ -6,7 +6,7 @@ const AGENT_MENTION_TYPE_BY_MENTIONABLE = {
   person: "person",
   circle: "circle",
   post: "conversation",
-} as const satisfies Record<Mentionable, AgentMentionType>;
+} as const satisfies Partial<Record<Mentionable, AgentMentionType>>;
 
 const MENTIONABLE_BY_AGENT_MENTION_TYPE = {
   person: "person",
@@ -14,7 +14,7 @@ const MENTIONABLE_BY_AGENT_MENTION_TYPE = {
   conversation: "post",
 } as const satisfies Record<AgentMentionType, Mentionable>;
 
-const isMentionable = (value: string): value is Mentionable =>
+const isMentionable = (value: string): value is keyof typeof AGENT_MENTION_TYPE_BY_MENTIONABLE =>
   value in AGENT_MENTION_TYPE_BY_MENTIONABLE;
 
 const isAgentMentionType = (value: string): value is AgentMentionType =>

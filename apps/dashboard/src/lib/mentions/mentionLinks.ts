@@ -18,7 +18,5 @@ export const parseMentionLink = (url: URL, allowedOrigins: ReadonlyArray<string>
   const origins = new Set(allowedOrigins.map((origin) => new URL(origin).origin));
   if (!origins.has(url.origin) || url.username || url.password || url.search || url.hash) return;
 
-  const target = parsePermalinkPath(url.pathname);
-  if (target?.kind === "agentConversation") return;
-  return target;
+  return parsePermalinkPath(url.pathname);
 };

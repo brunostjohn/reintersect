@@ -17,7 +17,7 @@ import { useCircleLanding, useOrgPermissions } from "$lib/hooks";
 import { useAgentNoun } from "$lib/preferences";
 import { deriveSetupItems, SETUP_ITEM_IDS } from "./items";
 
-const INTEGRATION_TOOLKIT_SLUGS = new Set([
+const INTEGRATION_TOOLKIT_SLUGS = new Set<string>([
   integrationToolkitSlug("Github"),
   integrationToolkitSlug("Linear"),
 ]);

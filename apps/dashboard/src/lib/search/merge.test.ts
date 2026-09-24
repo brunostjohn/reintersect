@@ -1,4 +1,9 @@
-import type { ActionSearchResult, DecisionSearchResult, ResultKey } from "./types";
+import type {
+  ActionSearchResult,
+  AgentConversationSearchResult,
+  DecisionSearchResult,
+  ResultKey,
+} from "./types";
 import { describe, expect, it } from "vitest";
 import {
   actionResult,
@@ -6,6 +11,7 @@ import {
   memberResult as member,
 } from "$lib/components/palette/resultFixtures";
 import { createActionIndex, emptyStateRows, type MergeResultsOptions, mergeResults } from "./merge";
+import { loadQuestionGate } from "./questionGate.svelte";
 import { MAX_RESULTS } from "./score";
 
 const decision = (
@@ -20,6 +26,19 @@ const decision = (
   postId,
   circleSlug: "general",
   circleName: "General",
+  ...overrides,
+});
+
+const agentChat = (
+  id: string,
+  overrides: Partial<AgentConversationSearchResult> = {},
+): AgentConversationSearchResult => ({
+  key: `agentConversation:${id}`,
+  kind: "agentConversation",
+  id,
+  title: `Chat ${id}`,
+  context: "Agent chat",
+  lastMessageAt: null,
   ...overrides,
 });
 
@@ -185,13 +204,40 @@ describe("mergeResults", () => {
 
   it("puts the ask row last for lookups and first for questions", () => {
     const zero = [member("a")];
+    const askTier = (query: string) =>
+      merge({ query, zero, ask }).find((row) => row.result.kind === "askAgent")?.tier;
 
     expect(keysOf(merge({ query: "member", zero, ask }))).toEqual(["member:a", "askAgent:ask"]);
     expect(keysOf(merge({ query: "who is member a", zero, ask }))).toEqual([
       "askAgent:ask",
       "member:a",
     ]);
-    expect(merge({ query: "who", zero, ask })[0].tier).toBe(-1);
+    expect(askTier("did member a ship?")).toBe(-1);
+    expect(askTier("any idea who owns member a")).toBe(-1);
+    expect(askTier("who is a")).toBe(-1);
+    expect(askTier("who owns member")).toBe(-1);
+    expect(askTier("who")).toBe(2);
+    expect(askTier("member a")).toBe(2);
+    expect(askTier("who owns")).toBe(2);
+    expect(askTier("any idea who")).toBe(2);
+  });
+
+  it("renders an agent chat once when Zero and Meilisearch both carry it", () => {
+    const snippet = [{ text: "ranking rules", highlighted: true }];
+    const rows = merge({
+      query: "ranking",
+      zero: [agentChat("c1", { lastMessageAt: 1_700_000_000_000 })],
+      keyword: [agentChat("c1", { meiliScore: 0.88, snippet, context: "Agent chat" })],
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].result).toMatchObject({
+      key: "agentConversation:c1",
+      title: "Chat c1",
+      lastMessageAt: 1_700_000_000_000,
+      meiliScore: 0.88,
+      snippet,
+    });
   });
 
   it("keeps pinned keys first in their exact order with fresh scores", () => {
@@ -264,5 +310,21 @@ describe("emptyStateRows", () => {
 
   it("is empty when there is nothing to show", () => {
     expect(emptyStateRows({ recent: [], topActions: [], ask: null })).toEqual([]);
+  });
+});
+
+describe("mergeResults once the grammar gate lands", () => {
+  const askTier = (query: string) =>
+    merge({ query, zero: [member("a")], ask }).find((row) => row.result.kind === "askAgent")?.tier;
+
+  it("promotes a question the opener rule misses and demotes a lookup that only opens like one", async () => {
+    await loadQuestionGate();
+
+    expect(askTier("what's the deploy command")).toBe(-1);
+    expect(askTier("was member a shipped")).toBe(-1);
+    expect(askTier("hey who owns member a")).toBe(-1);
+    expect(askTier("what a mess")).toBe(2);
+    expect(askTier("have a look at member a")).toBe(2);
+    expect(askTier("will ping member a tomorrow")).toBe(2);
   });
 });

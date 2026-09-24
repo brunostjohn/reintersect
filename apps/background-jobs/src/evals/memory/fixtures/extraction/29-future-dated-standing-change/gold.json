@@ -1,0 +1,59 @@
+{
+  "memories": [
+    {
+      "id": "priya-covers-release-rota",
+      "text": "Priya Natarajan covers the release rota until 27 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "release-rota-returns",
+      "text": "The release rota returns to Bruno St John after 27 November 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "release-rota-announcement",
+      "text": "The release rota is announced in the Platform circle every Monday.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Platform",
+          "type": "other"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    }
+  ],
+  "relations": []
+}

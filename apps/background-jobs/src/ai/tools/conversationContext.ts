@@ -10,24 +10,35 @@ const MEMORY_REINFORCEMENT_PRECEDENCE = [
   ["injected", "injectedIds"],
   ["searched", "searchedIds"],
   ["remembered", "rememberedIds"],
-] as const satisfies ReadonlyArray<
-  readonly [MemoryReinforcementReason, keyof AgentTurnMemoryRecord]
->;
+] as const satisfies ReadonlyArray<readonly [MemoryReinforcementReason, AgentTurnMemoryIdField]>;
 
-export interface AgentTurnMemoryRecord {
+export interface AgentTurnMemoryIds {
   readonly injectedIds: ReadonlyArray<string>;
   readonly searchedIds: ReadonlyArray<string>;
   readonly rememberedIds: ReadonlyArray<string>;
+}
+
+export type AgentTurnMemoryIdField = keyof AgentTurnMemoryIds;
+
+export interface AgentTurnMemoryExtras {
+  readonly contradiction: boolean;
+  readonly lastTime: boolean;
+  readonly peopleCount: number;
+}
+
+export interface AgentTurnMemoryRecord extends AgentTurnMemoryIds {
+  readonly extras: AgentTurnMemoryExtras;
 }
 
 export const EMPTY_AGENT_TURN_MEMORY_RECORD: AgentTurnMemoryRecord = {
   injectedIds: [],
   searchedIds: [],
   rememberedIds: [],
+  extras: { contradiction: false, lastTime: false, peopleCount: 0 },
 };
 
 export const appendMemoryIds =
-  (field: keyof AgentTurnMemoryRecord, ids: ReadonlyArray<string>) =>
+  (field: AgentTurnMemoryIdField, ids: ReadonlyArray<string>) =>
   (record: AgentTurnMemoryRecord): AgentTurnMemoryRecord => ({
     ...record,
     [field]: pipe([...record[field], ...ids], Array.dedupe, Array.take(MEMORY_RECORDED_ID_LIMIT)),

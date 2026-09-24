@@ -1,5 +1,8 @@
-import type { IntegrationProvider } from "@reintersect/database";
-import type { AnyIntegrationSpecifics, IntegrationAccountIdentity } from "#types/integrations";
+import type {
+  AnyIntegrationSpecifics,
+  IntegrationAccountIdentity,
+  MemberIntegrationProvider,
+} from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Option } from "effect";
 import { integrationToolkitSlug } from "#schema/integrations";
@@ -19,7 +22,7 @@ export const connectionHealthOf = (
 
 export interface RecordRefreshFailureOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly reason: string;
 }
 
@@ -64,7 +67,7 @@ export const recordRefreshFailure = Effect.fn("integrations.recordRefreshFailure
 
 export interface PersistCredentialsOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly specifics: AnyIntegrationSpecifics;
   readonly identity: IntegrationAccountIdentity;
 }
@@ -90,7 +93,7 @@ export const persistCredentials = Effect.fn("integrations.persistCredentials")(f
 
 export interface UpdateSpecificsOptions {
   readonly connectionId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly specifics: AnyIntegrationSpecifics;
 }
 

@@ -1,0 +1,23 @@
+{
+  "memories": [
+    {
+      "id": "fabia-owns-billing",
+      "text": "Fabia Moreno owns the billing service from 21 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Fabia Moreno",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

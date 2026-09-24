@@ -5,10 +5,26 @@ import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test"
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, vi } from "vitest";
 import { PostActivityNotification } from "#notifications/postActivity";
+import {
+  NotificationRelevanceScheduling,
+  type ScheduleNotificationRelevanceOptions,
+} from "#notifications/relevance";
+
+const extras = vi.hoisted(() => ({ enabled: true }));
 
 vi.mock("#lib/notifications/index", () => ({
   createNotificationEpisode: (options: unknown) => options,
 }));
+
+vi.mock("#memory/extrasFlag", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    logMemoryExtrasOff: () => EffectModule.void,
+    memoryExtrasEnabled: () => EffectModule.succeed(extras.enabled),
+    memoryExtrasOn: () => EffectModule.succeed(extras.enabled),
+  };
+});
 
 const content = (text: string) => ({
   type: "doc",
@@ -54,7 +70,10 @@ const events = [
 ];
 
 const PrismaTestLayer = Layer.succeed(PrismaService, {
-  teamMessageBoardPost: { findUniqueOrThrow: () => Effect.succeed(post) },
+  teamMessageBoardPost: {
+    findUnique: () => Effect.succeed({ team: { orgId: "org-1" } }),
+    findUniqueOrThrow: () => Effect.succeed(post),
+  },
   teamMessageBoardPostComment: {
     findFirstOrThrow: () => Effect.succeed({ ...replies[0], post }),
     findMany: ({ select }: { select?: { event?: unknown } }) =>
@@ -67,7 +86,14 @@ const PrismaTestLayer = Layer.succeed(PrismaService, {
           )
         : Effect.succeed([replies[2], replies[0], replies[1]]),
   },
-  teamMessageBoardPostEvent: { findMany: () => Effect.succeed(events) },
+  teamMessageBoardPostEvent: {
+    findMany: ({ where }: { where: { id: { gte?: string; in?: string[]; lte?: string } } }) =>
+      Effect.succeed(
+        where.id.in
+          ? events.filter(({ id }) => where.id.in?.includes(id))
+          : events.filter(({ id }) => id >= (where.id.gte ?? "") && id <= (where.id.lte ?? "")),
+      ),
+  },
   teamMember: { findFirst: () => Effect.succeed({ id: "team-member-1" }) },
   teamMessageBoardPostSubscriber: { findFirst: () => Effect.succeed(null) },
   teamMessageBoardPostCommentThreadSubscriber: { findMany: () => Effect.succeed([]) },
@@ -92,7 +118,26 @@ const basePayload: PostActivityPayloadForTest = {
   teamId: "team-1",
 };
 
+const makeRelevanceScheduling = () => {
+  const scheduled: ScheduleNotificationRelevanceOptions[] = [];
+
+  return {
+    scheduled,
+    layer: Layer.succeed(NotificationRelevanceScheduling, {
+      schedule: (options: ScheduleNotificationRelevanceOptions) =>
+        Effect.sync(() => {
+          scheduled.push(options);
+        }),
+    }),
+  };
+};
+
 interface PostActivityDefinitionForTest {
+  afterCreate: (
+    rows: ReadonlyArray<{ id: string; memberId: string }>,
+    payload: PostActivityPayloadForTest,
+    window: { firstActivityId: string; groupId: string; throughActivityId: string },
+  ) => Effect.Effect<void>;
   createDigested: (options: {
     current: PostActivityEpisodeForTest;
     payload: PostActivityPayloadForTest;
@@ -301,6 +346,50 @@ describe("PostActivityNotification", () => {
       expect(notification.data.postTitle).toBe("Post title");
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("schedules relevance scoring for the replies the episode window covers", () => {
+    extras.enabled = true;
+    const relevance = makeRelevanceScheduling();
+
+    return Effect.gen(function* () {
+      yield* postActivityDefinition.afterCreate(
+        [{ id: "notification-1", memberId: "member-recipient" }],
+        basePayload,
+        {
+          firstActivityId: activityIds[0],
+          groupId: "post-1",
+          throughActivityId: activityIds[1],
+        },
+      );
+
+      expect(relevance.scheduled).toEqual([
+        {
+          notificationIds: ["notification-1"],
+          postId: "post-1",
+          replyIds: ["reply-1", "reply-2"],
+        },
+      ]);
+    }).pipe(Effect.provide(Layer.mergeAll(TestLayer, relevance.layer)));
+  });
+
+  it.effect("schedules no relevance scoring while the memory extras are off", () => {
+    extras.enabled = false;
+    const relevance = makeRelevanceScheduling();
+
+    return Effect.gen(function* () {
+      yield* postActivityDefinition.afterCreate(
+        [{ id: "notification-1", memberId: "member-recipient" }],
+        basePayload,
+        {
+          firstActivityId: activityIds[0],
+          groupId: "post-1",
+          throughActivityId: activityIds[2],
+        },
+      );
+
+      expect(relevance.scheduled).toEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(TestLayer, relevance.layer)));
+  });
 
   it.effect("does not rebuild a digest without eligible activity past its checkpoint", () =>
     Effect.gen(function* () {

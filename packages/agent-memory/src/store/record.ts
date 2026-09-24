@@ -1,9 +1,15 @@
 import type { Prisma } from "@reintersect/database";
-import type { MemoryRecordOperation, MemoryRecordResult, MemorySupersession } from "#schema/index";
+import type {
+  MemoryRecordOperation,
+  MemoryRecordResult,
+  MemoryScope,
+  MemorySupersession,
+} from "#schema/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Array as EffectArray, HashMap, HashSet, Option, pipe } from "effect";
 import { MemoryNotFoundError } from "#errors";
+import { SUBJECT_ROLE_MEMORY_KINDS } from "#extraction/invariants";
 import { containsMemorySecretShape } from "#extraction/secrets";
 import { scopeKey } from "#schema/index";
 import { memoryContentHash, normalizeMemoryText } from "./contentHash";
@@ -95,6 +101,8 @@ const prepareOperation = ({
       contentHash,
       aboutMemberId: memory.aboutMemberId,
       validUntil: memory.validUntil,
+      dueAt: memory.dueAt,
+      tag: memory.tag,
       extractionVersion: memory.extractionVersion ?? extractionVersion,
       createdAt: memory.recordedAt,
     },
@@ -119,7 +127,7 @@ const tipOutcome = (prepared: PreparedOperation, tip: SupersedeChainRow) => {
   if (tip.forgottenAt !== null) return "blockedByForget" as const;
   if (tip.createdAt > prepared.operation.memory.recordedAt) return "skippedStale" as const;
 
-  return tip.contentHash === prepared.contentHash
+  return tip.scopeKey === prepared.scopeKey && tip.contentHash === prepared.contentHash
     ? ("skippedDuplicate" as const)
     : ("recorded" as const);
 };
@@ -128,6 +136,39 @@ const supersedeTarget = (prepared: PreparedOperation) =>
   prepared.operation.operation === "supersede"
     ? Option.some(prepared.operation.supersedesId)
     : Option.none<string>();
+
+const subjectMemberScope = ({ operation }: PreparedOperation): Option.Option<MemoryScope> => {
+  const { aboutMemberId, scope } = operation.memory;
+
+  return (scope.kind === "circle" || scope.kind === "workspace") && aboutMemberId !== null
+    ? Option.some<MemoryScope>({
+        kind: "member",
+        organizationId: scope.organizationId,
+        memberId: aboutMemberId,
+      })
+    : Option.none();
+};
+
+const crossedScope = (entry: PreparedOperation, tip: SupersedeChainRow) =>
+  pipe(
+    subjectMemberScope(entry),
+    Option.filter((scope) => scopeKey(scope) === tip.scopeKey && tip.scopeKey !== entry.scopeKey),
+  );
+
+interface AppliedSupersession {
+  readonly supersession: MemorySupersession;
+  readonly crossed: Option.Option<MemoryScope>;
+}
+
+const supersedeScopeWhere = (entry: PreparedOperation, tip: SupersedeChainRow) =>
+  Option.match(crossedScope(entry, tip), {
+    onNone: () => ({ scopeKey: entry.scopeKey }),
+    onSome: (scope) => ({
+      scopeKey: scopeKey(scope),
+      kind: { in: [...SUBJECT_ROLE_MEMORY_KINDS] },
+      aboutMemberId: entry.operation.memory.aboutMemberId,
+    }),
+  });
 
 export const recordMemories = Effect.fn("agentMemory.record")(function* ({
   extractionVersion,
@@ -282,7 +323,7 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
                 where: {
                   id: tip.id,
                   organizationId,
-                  scopeKey: entry.scopeKey,
+                  ...supersedeScopeWhere(entry, tip),
                   supersededAt: null,
                   forgottenAt: null,
                 },
@@ -307,22 +348,25 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
                             }),
                           ),
                           Effect.as(
-                            Option.some<MemorySupersession>({
-                              previousId: tip.id,
-                              newId: entry.id,
+                            Option.some<AppliedSupersession>({
+                              supersession: { previousId: tip.id, newId: entry.id },
+                              crossed: crossedScope(entry, tip),
                             }),
                           ),
                         ),
-                    onFalse: () => Effect.succeed(Option.none<MemorySupersession>()),
+                    onFalse: () => Effect.succeed(Option.none<AppliedSupersession>()),
                   }),
                 ),
               ),
           { concurrency: 1 },
         );
+        const applied = EffectArray.getSomes(supersessions);
 
         const touchedScopes = pipe(
-          inserted,
-          EffectArray.map(({ entry }) => entry.operation.memory.scope),
+          [
+            ...EffectArray.map(inserted, ({ entry }) => entry.operation.memory.scope),
+            ...EffectArray.filterMap(applied, ({ crossed }) => crossed),
+          ],
           EffectArray.dedupeWith((left, right) => scopeKey(left) === scopeKey(right)),
         );
 
@@ -332,7 +376,7 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
           addedIds: inserted.map(({ entry }) => entry.id),
           outcomes: resolved.map(({ outcome }) => outcome),
           skippedByInsert: recorded.length - inserted.length,
-          superseded: EffectArray.getSomes(supersessions),
+          superseded: EffectArray.map(applied, ({ supersession }) => supersession),
           supersedeRaced: supersessions.filter(Option.isNone).length,
           touchedScopes,
         };

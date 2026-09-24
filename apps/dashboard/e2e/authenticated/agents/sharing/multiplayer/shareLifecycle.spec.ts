@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { sendAgentPrompt } from "$e2e/authenticated/agents/helpers";
+import { sendAgentPrompt, sendMessageButton } from "$e2e/authenticated/agents/helpers";
 import {
   conversationListRow,
   createEchoConversation,
@@ -10,12 +10,14 @@ import {
   shareCommitButton,
   sidebarConversationItem,
   sidebarConversationMenuItem,
+  sidebarConversationOrder,
   stageShareEntry,
   teammateUnreadDot,
   sharedAgentTest as test,
 } from "$e2e/authenticated/agents/sharing/helpers";
 import {
   getAgentNotifications,
+  getConversationParticipation,
   getMemberShareGrants,
   getParticipantMemberIds,
   getReadState,
@@ -40,7 +42,12 @@ test.describe("share lifecycle", () => {
 
     await userPage.goto("/agents/all?filter=sharedWithMe", { waitUntil: "load" });
     await expect(conversationListRow(userPage, conversationId)).toBeVisible({ timeout: 15_000 });
-    await expect(sidebarConversationItem(userPage, conversationId)).toHaveCount(0);
+    await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      teammateUnreadDot(sidebarConversationMenuItem(userPage, conversationId)),
+    ).toBeVisible({ timeout: 15_000 });
 
     await expect
       .poll(
@@ -89,6 +96,14 @@ test.describe("share lifecycle", () => {
     await expect
       .poll(() => getParticipantMemberIds(conversationId), { timeout: 30_000 })
       .toContain(workspaceActors.user.memberId);
+    await expect
+      .poll(
+        async () =>
+          (await getConversationParticipation(conversationId, workspaceActors.user.memberId))
+            ?.sharedReplyAt,
+        { timeout: 30_000 },
+      )
+      .toBeTruthy();
 
     await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
       timeout: 15_000,
@@ -136,6 +151,92 @@ test.describe("share lifecycle", () => {
 
     await userPage.goto("/", { waitUntil: "load" });
     await expect(notificationFeedItem(userPage, title)).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test("a shared conversation climbs the sidebar only once the grantee has replied", async ({
+    adminPage,
+    userPage,
+    workspaceActors,
+  }) => {
+    test.slow();
+
+    const { conversationId: sharedId } = await createSharedEchoConversation({
+      page: adminPage,
+      granteeName: workspaceActors.user.name,
+      title: `Shared wait ${shortId()}`,
+    });
+
+    const granteeParticipation = async () => {
+      const row = await getConversationParticipation(sharedId, workspaceActors.user.memberId);
+
+      if (row === null) throw new Error(`No participation row in ${sharedId}`);
+
+      return row;
+    };
+
+    await expect
+      .poll(async () => (await granteeParticipation()).sharedAt, { timeout: 30_000 })
+      .toBeTruthy();
+
+    const shared = await granteeParticipation();
+    expect(shared.sharedReplyAt).toBeNull();
+
+    const { conversationId: ownId } = await createEchoConversation({
+      page: userPage,
+      title: `Own chat ${shortId()}`,
+    });
+
+    await userPage.goto("/", { waitUntil: "load" });
+    await expect
+      .poll(() => sidebarConversationOrder(userPage, [ownId, sharedId]), { timeout: 15_000 })
+      .toEqual([ownId, sharedId]);
+
+    await adminPage.goto(`/agents/${sharedId}`, { waitUntil: "load" });
+    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
+
+    const followUp = `Owner follow-up ${shortId()}`;
+    await sendAgentPrompt(adminPage, followUp);
+    await expect(adminPage.locator("blockquote").getByText(followUp)).toBeVisible({
+      timeout: 30_000,
+    });
+    await waitForGenerationSettled(sharedId);
+
+    const unread = await granteeParticipation();
+    expect(unread.sharedReplyAt).toBeNull();
+    expect(unread.lastParticipatedAt).toStrictEqual(shared.lastParticipatedAt);
+
+    await userPage.goto("/", { waitUntil: "load" });
+    await expect
+      .poll(() => sidebarConversationOrder(userPage, [ownId, sharedId]), { timeout: 15_000 })
+      .toEqual([ownId, sharedId]);
+
+    await openSharedConversation(userPage, sharedId);
+
+    const reply = `Grantee reply ${shortId()}`;
+    await sendAgentPrompt(userPage, reply);
+    await expect(userPage.locator("blockquote").getByText(reply)).toBeVisible({ timeout: 30_000 });
+    await waitForGenerationSettled(sharedId);
+    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
+
+    const replied = await granteeParticipation();
+    expect(replied.sharedReplyAt).toBeTruthy();
+
+    await userPage.goto("/", { waitUntil: "load" });
+    await expect
+      .poll(() => sidebarConversationOrder(userPage, [ownId, sharedId]), { timeout: 15_000 })
+      .toEqual([sharedId, ownId]);
+
+    const secondFollowUp = `Owner follow-up ${shortId()}`;
+    await sendAgentPrompt(adminPage, secondFollowUp);
+    await expect(adminPage.locator("blockquote").getByText(secondFollowUp)).toBeVisible({
+      timeout: 30_000,
+    });
+    await waitForGenerationSettled(sharedId);
+
+    const bumped = await granteeParticipation();
+    expect(bumped.lastParticipatedAt.getTime()).toBeGreaterThan(
+      replied.lastParticipatedAt.getTime(),
+    );
   });
 
   test("shares from the sidebar item menu dialog", async ({ adminPage, workspaceActors }) => {

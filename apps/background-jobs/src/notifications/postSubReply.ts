@@ -13,6 +13,7 @@ import {
 } from "#notifications/postNotificationRecipients";
 import { generateHeading } from "#notifications/postReply.utils";
 import { summarizeSubReplies } from "#notifications/postSubReply.utils";
+import { scheduleReplyRelevance } from "#notifications/relevance";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -24,6 +25,14 @@ export const PostSubReplyNotification = createNotification({
     repliesToId: Schema.String,
   }),
   digest: Duration.minutes(5),
+  afterCreate: Effect.fn("PostSubReplyNotification.afterCreate")(
+    function* (rows, _payload, eventIds) {
+      yield* scheduleReplyRelevance({
+        notificationIds: Array.map(rows, ({ id }) => id),
+        replyIds: eventIds,
+      });
+    },
+  ),
   membersToNotify: (payload, { actorId }) => resolvePostSubReplyRecipients({ ...payload, actorId }),
   extractId: Effect.fn("PostSubReplyNotification.extractId")(function* ({ replyId }) {
     return yield* Effect.succeed(replyId);

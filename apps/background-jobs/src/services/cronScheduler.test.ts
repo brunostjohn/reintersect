@@ -2,7 +2,13 @@ import type { JobSchedulerJson, JobSchedulerTemplateOptions } from "bullmq";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { type CronJobEntry, crons, localDevelopmentCrons, nightlyCrons } from "#cronsList";
+import {
+  type CronJobEntry,
+  crons,
+  localDevelopmentCrons,
+  nightlyCrons,
+  scheduledCrons,
+} from "#cronsList";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { type JobIds, jobs } from "#jobsList";
 import { CronSchedulerLive, reconcileCronSchedulers } from "./cronScheduler";
@@ -266,13 +272,14 @@ describe("crons", () => {
       "45 20 * * *",
       "50 20 * * *",
       "0 21 * * *",
-      "10 21 * * *",
       "15 21 * * *",
       "30 21 * * *",
       "45 21 * * *",
       "0 22 * * *",
       "15 22 * * *",
       "20 22 * * *",
+      "25 22 * * *",
+      "28 22 * * *",
       "30 22 * * *",
       "40 22 * * *",
       "45 22 * * *",
@@ -281,12 +288,48 @@ describe("crons", () => {
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);
   });
 
-  it("keeps only the agent recovery sweeps as local development crons", () => {
+  it("reaps stuck generations every minute in both registries", () => {
+    const entries = [...scheduledCrons, ...localDevelopmentCrons].filter(
+      ({ jobId }) => jobId === "force-release-stuck-generations",
+    );
+
+    expect(entries).toHaveLength(2);
+    expect(entries.map(({ schedule }) => schedule.pattern)).toEqual([
+      "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
+      "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
+    ]);
+  });
+
+  it("keeps the agent recovery sweeps and the resource resolver as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "sweep-stale-queued-messages",
       "sweep-pending-task-continuations",
       "sweep-stale-generations",
       "force-release-stuck-generations",
+      "resolve-connector-resources",
     ]);
+  });
+
+  it("scans agent initiations every hour and forces every hour on a manual run", () => {
+    const entry: CronJobEntry | undefined = scheduledCrons.find(
+      ({ schedulerId }) => schedulerId === "scan-agent-initiations-hourly",
+    );
+
+    expect(entry?.schedule.pattern).toBe("0 */1 * * *");
+    expect(entry?.payload).toEqual({ forceAllHours: false });
+    expect(entry?.manualRunPayload).toEqual({ forceAllHours: true });
+  });
+
+  it("resolves connector resources every ten minutes in both registries", () => {
+    const entries = [...scheduledCrons, ...localDevelopmentCrons].filter(
+      ({ jobId }) => jobId === "resolve-connector-resources",
+    );
+
+    expect(entries).toHaveLength(2);
+    expect(entries.map(({ schedule }) => schedule.pattern)).toEqual([
+      "0,10,20,30,40,50 * * * *",
+      "0,10,20,30,40,50 * * * *",
+    ]);
+    expect(entries.every(({ payload }) => Object.keys(payload).length === 0)).toBe(true);
   });
 });

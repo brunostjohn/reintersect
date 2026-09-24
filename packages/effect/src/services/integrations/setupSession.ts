@@ -1,5 +1,5 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { SetupSession } from "#schema/integrations";
+import type { MemberIntegrationProvider } from "#types/integrations";
 import { Duration, Effect, Option, Schema } from "effect";
 import { SetupSessionSchema } from "#schema/integrations";
 import { redisFailure, sessionMissing } from "#services/integrations/failures";
@@ -10,7 +10,7 @@ const SETUP_SESSION_TTL = Duration.minutes(10);
 export type { SetupSession } from "#schema/integrations";
 
 export interface SessionKeyOptions {
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly memberId: string;
 }
 

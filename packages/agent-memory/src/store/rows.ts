@@ -9,6 +9,7 @@ import type {
   MemorySalience,
   MemoryScope,
   MemorySource,
+  MemoryTag,
   MemoryWrite,
 } from "#schema/index";
 import { createId } from "@paralleldrive/cuid2";
@@ -26,6 +27,8 @@ export const MEMORY_ROW_SELECT = {
   contentHash: true,
   aboutMemberId: true,
   validUntil: true,
+  dueAt: true,
+  tag: true,
   lastUsedAt: true,
   useCount: true,
   extractionVersion: true,
@@ -54,6 +57,8 @@ export const MEMORY_PROVENANCE_SELECT = {
   postId: true,
   replyId: true,
   decisionId: true,
+  externalRef: true,
+  externalUrl: true,
   quote: true,
   observedAt: true,
   createdAt: true,
@@ -99,6 +104,9 @@ export interface MemorySourceColumns {
   readonly postId: string | null;
   readonly replyId: string | null;
   readonly decisionId: string | null;
+  readonly externalRef: string | null;
+  readonly externalUrl: string | null;
+  readonly connectorResourceId: string | null;
 }
 
 const EMPTY_SOURCE_COLUMNS = {
@@ -111,6 +119,9 @@ const EMPTY_SOURCE_COLUMNS = {
   postId: null,
   replyId: null,
   decisionId: null,
+  externalRef: null,
+  externalUrl: null,
+  connectorResourceId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
 const memorySourceColumns = Match.type<MemorySource>().pipe(
@@ -145,6 +156,13 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
     manual: (source) => ({
       ...EMPTY_SOURCE_COLUMNS,
       conversationId: source.conversationId ?? null,
+    }),
+    connector: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      eventId: source.eventId,
+      externalRef: source.externalRef,
+      externalUrl: source.externalUrl,
+      connectorResourceId: source.connectorResourceId ?? null,
     }),
   }),
 );
@@ -233,6 +251,8 @@ export interface MemoryRowRecord {
   readonly contentHash: string;
   readonly aboutMemberId: string | null;
   readonly validUntil: Date | null;
+  readonly dueAt: Date | null;
+  readonly tag: string | null;
   readonly lastUsedAt: Date | null;
   readonly useCount: number;
   readonly extractionVersion: string | null;
@@ -249,6 +269,10 @@ export interface MemoryRowRecord {
 const RETRACTION_REASON = "source_removed" satisfies MemoryRetractionReason;
 
 const retractionReason = (value: string | null) => (value === RETRACTION_REASON ? value : null);
+
+export const ANSWER_STYLE_TAG = "answer_style" satisfies MemoryTag;
+
+export const memoryTag = (value: string | null) => (value === ANSWER_STYLE_TAG ? value : null);
 
 export interface MemoryScopeRowColumns {
   readonly organizationId: string;
@@ -281,6 +305,8 @@ export const toMemoryRow = (row: MemoryRowRecord) =>
         contentHash: row.contentHash,
         aboutMemberId: row.aboutMemberId,
         validUntil: row.validUntil,
+        dueAt: row.dueAt,
+        tag: memoryTag(row.tag),
         lastUsedAt: row.lastUsedAt,
         useCount: row.useCount,
         extractionVersion: row.extractionVersion,

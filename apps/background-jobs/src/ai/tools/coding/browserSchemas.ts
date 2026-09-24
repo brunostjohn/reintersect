@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 
 export const BrowserRef = Schema.String.pipe(
   Schema.minLength(1),
@@ -93,14 +94,9 @@ export const BrowserOpenPreviewParameters = {
     Schema.maxLength(256),
     Schema.annotations({ description: "Preview ID returned by StartPreview or ListPreviews." }),
   ),
-  path: Schema.optionalWith(
-    Schema.String.pipe(
-      Schema.maxLength(2048),
-      Schema.annotations({
-        description: 'Path and query to open on the preview, starting with "/". Defaults to "/".',
-      }),
-    ),
-    { default: () => "/" },
+  path: optionalArgument(
+    Schema.String.pipe(Schema.maxLength(2048)),
+    'Path and query to open on the preview, starting with "/". Defaults to "/".',
   ),
   origin: Schema.optionalWith(
     Schema.Literal("loopback", "public").pipe(
@@ -114,10 +110,9 @@ export const BrowserOpenPreviewParameters = {
 };
 
 export const BrowserSnapshotParameters = {
-  ref: Schema.optional(
-    BrowserRef.annotations({
-      description: "Limit the snapshot to the subtree of this ref. Omit for the whole page.",
-    }),
+  ref: optionalArgument(
+    BrowserRef,
+    "Limit the snapshot to the subtree of this ref. Omit for the whole page.",
   ),
   depth: Schema.optional(
     Schema.Int.pipe(

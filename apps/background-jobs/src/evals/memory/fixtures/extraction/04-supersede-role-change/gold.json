@@ -2,20 +2,16 @@
   "memories": [
     {
       "id": "devin-hands-over",
-      "text": "Devin Alvarez handed the billing service to Priya Natarajan on 7 September 2026.",
+      "text": "Devin Alvarez no longer owns the billing service or reviews payment changes from 7 September 2026.",
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m2"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {
           "name": "Devin Alvarez",
-          "type": "person"
-        },
-        {
-          "name": "Priya Natarajan",
           "type": "person"
         }
       ],
@@ -46,8 +42,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m3"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {
@@ -64,8 +60,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m3"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {

@@ -1,15 +1,27 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, NotificationKeys, UlidSchema } from "@reintersect/effect/schema";
+import {
+  Cuid2Schema,
+  IntegrationProviderSchema,
+  NotificationKeys,
+  UlidSchema,
+} from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
+import { NotAllowedException } from "#effect/errors";
+import {
+  isActiveTeamMemberBySession,
+  isAdminOrOwner,
+  isTeamAdminOrOwner,
+  type SessionCtx,
+} from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 import {
   findLockedAccessiblePost,
   findLockedAccessibleTeamBySlug,
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
+import { lockPostRow } from "#mutations/locking";
 import { canonicalPostNotificationFields } from "#mutations/notificationPreferences";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
@@ -17,6 +29,7 @@ import { postDraftClientMutators } from "#mutations/postDraft";
 import {
   type PostNotificationPreferenceAction,
   PostNotificationPreferenceActionSchema,
+  type PostResourceDismissalGroup,
 } from "#mutations/types";
 
 interface SetPostNotificationPreferenceOptions {
@@ -168,6 +181,82 @@ const markPostUnreadActivity = Effect.fn("post.markUnreadActivity.client")(funct
         .pipe(Effect.unless(() => existing.hasUnreadActivity)),
   });
 });
+
+const ExternalRefSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200));
+
+const ResourceUrlSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(2000));
+
+const ResourceTitleSchema = Schema.String.pipe(Schema.maxLength(500));
+
+export const DismissPostResourceArgsSchema = Schema.Struct({
+  id: Cuid2Schema,
+  postId: Schema.String,
+  provider: IntegrationProviderSchema,
+  externalRef: ExternalRefSchema,
+  url: Schema.optional(ResourceUrlSchema),
+  title: ResourceTitleSchema,
+});
+
+export const RestorePostResourceArgsSchema = Schema.Struct({
+  postId: Schema.String,
+  provider: IntegrationProviderSchema,
+  externalRef: ExternalRefSchema,
+});
+
+export const PostLinkKindSchema = Schema.Literal("mention", "memory", "similar");
+
+export const DismissPostLinkArgsSchema = Schema.Struct({
+  fromPostId: Schema.String,
+  toPostId: Schema.String,
+  kind: PostLinkKindSchema,
+});
+
+const findManagedResourcePost = Effect.fn("post.findManagedResourcePost.client")(function* ({
+  ctx,
+  postId,
+}: {
+  ctx: SessionCtx;
+  postId: string;
+}) {
+  const tx = yield* TransactionService;
+
+  const inWorkspace = builder.teamMessageBoardPost
+    .where("id", "=", postId)
+    .whereExists("team", (team) => team.where("orgId", "=", ctx.orgId));
+  const post = yield* tx.run(inWorkspace.one()).pipe(Effect.andThen(Option.fromNullable));
+
+  yield* tx
+    .run(
+      inWorkspace
+        .where(({ cmp, exists, or }) =>
+          or(
+            cmp("authorId", "=", ctx.memberId),
+            exists("team", (team) => team.whereExists("teamMembers", isTeamAdminOrOwner(ctx))),
+            exists("team", (team) =>
+              team.whereExists("org", (org) => org.whereExists("members", isAdminOrOwner(ctx))),
+            ),
+          ),
+        )
+        .one(),
+    )
+    .pipe(
+      Effect.andThen(Option.fromNullable),
+      Effect.catchTag("NoSuchElementException", () =>
+        Effect.fail(
+          new NotAllowedException({
+            message: "You can only change the resources of conversations you manage",
+          }),
+        ),
+      ),
+    );
+
+  yield* lockPostRow(post.id);
+
+  return post;
+});
+
+const boundResource = (postId: string, externalRef: string) =>
+  builder.postResource.where("postId", "=", postId).where("externalRef", "=", externalRef).one();
 
 export const postClientMutators = {
   clearUnreadActivity: defineEffectMutator(
@@ -337,6 +426,107 @@ export const postClientMutators = {
         editedAt: now,
         updatedAt: now,
       });
+    }),
+  ),
+  dismissResource: defineEffectMutator(
+    DismissPostResourceArgsSchema,
+    Effect.fn("post.dismissResource.client")(function* ({
+      args: { id, postId, provider, externalRef },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+
+      const post = yield* findManagedResourcePost({ ctx, postId });
+      const existing = yield* tx
+        .run(boundResource(postId, externalRef))
+        .pipe(Effect.map(Option.fromNullable));
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* Option.match(existing, {
+        onNone: () =>
+          tx.mutate.postResource.insert({
+            id,
+            organizationId: ctx.orgId,
+            postId,
+            provider,
+            externalRef,
+            boundBy: "dismissed",
+            dismissedAt: now,
+            dismissedById: ctx.memberId,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        onSome: (resource) =>
+          tx.mutate.postResource.update({
+            id: resource.id,
+            dismissedAt: now,
+            dismissedById: ctx.memberId,
+            updatedAt: now,
+          }),
+      });
+
+      const group: PostResourceDismissalGroup = Option.match(existing, {
+        onNone: () => "related",
+        onSome: (resource) => (resource.boundBy === "dismissed" ? "related" : "linked"),
+      });
+
+      return { group, teamId: post.teamId };
+    }),
+  ),
+  restoreResource: defineEffectMutator(
+    RestorePostResourceArgsSchema,
+    Effect.fn("post.restoreResource.client")(function* ({ args: { postId, externalRef }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* findManagedResourcePost({ ctx, postId });
+      const existing = yield* tx
+        .run(boundResource(postId, externalRef))
+        .pipe(Effect.map(Option.fromNullable));
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* Effect.transposeMapOption(existing, (resource) =>
+        resource.boundBy === "dismissed"
+          ? tx.mutate.postResource.delete({ id: resource.id })
+          : tx.mutate.postResource.update({
+              id: resource.id,
+              dismissedAt: null,
+              dismissedById: null,
+              updatedAt: now,
+            }),
+      );
+    }),
+  ),
+  dismissLink: defineEffectMutator(
+    DismissPostLinkArgsSchema,
+    Effect.fn("post.dismissLink.client")(function* ({ args: { fromPostId, kind, toPostId }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const post = yield* findManagedResourcePost({ ctx, postId: fromPostId }).pipe(
+        Effect.catchTags({
+          NotAllowedException: () => findManagedResourcePost({ ctx, postId: toPostId }),
+          NoSuchElementException: () => findManagedResourcePost({ ctx, postId: toPostId }),
+        }),
+      );
+      const existing = yield* tx
+        .run(
+          builder.postLink
+            .where("fromPostId", "=", fromPostId)
+            .where("toPostId", "=", toPostId)
+            .where("kind", "=", kind)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* Effect.transposeMapOption(existing, (link) =>
+        tx.mutate.postLink.update({
+          id: link.id,
+          dismissedAt: now,
+          dismissedById: ctx.memberId,
+        }),
+      );
+
+      return { kind, teamId: post.teamId };
     }),
   ),
 };

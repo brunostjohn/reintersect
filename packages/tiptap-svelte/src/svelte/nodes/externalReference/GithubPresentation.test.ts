@@ -3,9 +3,10 @@ import {
   githubActionState,
   githubDuration,
   githubElapsedDuration,
+  githubIssueState,
   githubReferenceState,
 } from "./GithubPresentation";
-import { GITHUB_STORY_PR } from "./GithubStoryFixtures";
+import { GITHUB_STORY_FILE, GITHUB_STORY_ISSUE, GITHUB_STORY_PR } from "./GithubStoryFixtures";
 
 describe("GitHub reference presentation", () => {
   it("does not label queued or unknown actions as successful", () => {
@@ -29,6 +30,27 @@ describe("GitHub reference presentation", () => {
     expect(githubReferenceState({ ...GITHUB_STORY_PR, draft: true, state: "merged" })).toBe(
       "Merged",
     );
+  });
+
+  it("names the reason an issue was closed and never borrows a pull request state", () => {
+    expect(githubIssueState({ state: "open", stateReason: null })).toBe("Open");
+    expect(githubIssueState({ state: "open", stateReason: "reopened" })).toBe("Open");
+    expect(githubIssueState({ state: "closed", stateReason: null })).toBe("Closed");
+    expect(githubIssueState({ state: "closed", stateReason: "completed" })).toBe("Closed");
+    expect(githubIssueState({ state: "closed", stateReason: "not_planned" })).toBe("Not planned");
+    expect(githubIssueState({ state: "closed", stateReason: "duplicate" })).toBe("Duplicate");
+  });
+
+  it("reads an issue and a file through the shared reference state", () => {
+    expect(githubReferenceState(GITHUB_STORY_ISSUE)).toBe("Open");
+    expect(
+      githubReferenceState({
+        ...GITHUB_STORY_ISSUE,
+        state: "closed",
+        stateReason: "not_planned",
+      }),
+    ).toBe("Not planned");
+    expect(githubReferenceState(GITHUB_STORY_FILE)).toBe("File");
   });
 
   it("uses the local clock only for running actions with a valid start", () => {

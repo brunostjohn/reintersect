@@ -1,23 +1,34 @@
 <script lang="ts">
   import type { SearchResult } from "$lib/search/types";
+  import type { SearchAnswerStore } from "./answer";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useMemoryExtrasFeature } from "$lib/hooks";
   import { visibleCategories } from "$lib/search/categories";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { createMeiliSearchRunner } from "$lib/search/meiliSearch.svelte";
   import { createPaletteEngine } from "$lib/search/state.svelte";
   import { createZeroInstantSource } from "$lib/search/zeroInstant.svelte";
+  import { useSearchAnswer } from "./answer";
   import PalettePanel from "./PalettePanel.svelte";
   import { usePaletteActions } from "./paletteActions.svelte";
   import { useSelectResult } from "./paletteSelection.svelte";
   import { paletteState } from "./paletteState.svelte";
 
+  interface Props {
+    answer?: Pick<SearchAnswerStore, "answer" | "state" | "retry">;
+  }
+
+  const { answer: answerOverride }: Props = $props();
+
   const auth = useAuthContext();
   const isPhone = new IsPhone();
   const actions = usePaletteActions();
   const selection = useSelectResult();
+  const memoryExtras = useMemoryExtrasFeature();
   const searchesQuery = useZeroQuery(() =>
     paletteState.everOpened
       ? queries.searches({ limit: FRECENCY_RECENT_LIMIT, surface: "palette" })
@@ -47,6 +58,7 @@
     auth: () => auth,
     query: () => paletteState.query,
     category: () => category,
+    memoryExtras: () => memoryExtras.current,
     enabled: () => paletteState.open,
     circles: () => (circlesQuery.current ?? []).flatMap(({ team }) => (team ? [team] : [])),
   });
@@ -60,6 +72,12 @@
     zero,
     meili,
   });
+  const answer =
+    untrack(() => answerOverride) ??
+    useSearchAnswer({
+      enabled: () => memoryExtras.current && engine.final && category === "everything",
+      query: () => paletteState.query,
+    });
 
   const handleSelect = (result: SearchResult) => {
     void selection.select(result, { query: paletteState.query, phase: engine.phase });
@@ -77,6 +95,7 @@
     {category}
     {agentsEnabled}
     {askDisabled}
+    {answer}
     {phone}
     onSelect={handleSelect}
   />

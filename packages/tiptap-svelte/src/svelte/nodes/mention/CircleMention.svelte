@@ -8,6 +8,7 @@
   import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
+  import { useMentionMemoryFacts } from "./memoryFacts.svelte";
 
   interface Props {
     id: string;
@@ -22,6 +23,10 @@
 
   const circleQuery = useZeroQuery(() => queries.circles.byId({ circleId: id }));
   const circle = $derived(circleQuery.current);
+  let detailsActive = $state(false);
+  const memory = useMentionMemoryFacts(() =>
+    detailsActive && circle?.slug ? { kind: "circle", id } : undefined,
+  );
   const displayLabel = $derived(getMentionDisplayLabel(circle?.name, label));
   const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
   const href = $derived(circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined);
@@ -51,6 +56,7 @@
   class={className}
   {href}
   onActivate={activate}
+  onDetailsActiveChange={(active) => (detailsActive = active)}
 >
   {#snippet chip()}
     <span
@@ -69,6 +75,9 @@
         description={circle.description}
         hasAccess={true}
         {href}
+        memoryFacts={memory.facts}
+        memoryFactsNoun={memory.noun}
+        memoryFactsShown={memory.report}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />

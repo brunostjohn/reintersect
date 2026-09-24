@@ -6,6 +6,7 @@ import { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
 import {
   GithubAppSchema,
   GithubBotSchema,
+  githubAuthor,
   PullRequestSchema,
   PullRequestsSchema,
   pullRequestState,
@@ -184,6 +185,7 @@ const submission = (options: SubmissionOptions) => ({
   draft: options.pullRequest.draft,
   state: pullRequestState(options.pullRequest.merged, options.pullRequest.state),
   branch: options.pullRequest.head.ref,
+  author: githubAuthor(options.pullRequest.user),
   status: options.status,
   previousNumber: options.previousNumber,
 });

@@ -12,9 +12,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessage from "$lib/components/agents/messages/AssistantMessage.svelte";
+import AssistantMessageTestHost from "$lib/components/agents/messages/AssistantMessageTestHost.svelte";
 import { referencedAttachmentIds } from "$lib/components/agents/messages/messageAttachmentReferences";
 import { markSendReveal } from "$lib/components/agents/model/sendReveal";
 import { COLLAPSIBLE_CLOSE_MS } from "$lib/components/agents/parts/collapsiblePresence.svelte";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 
 interface FlagResult {
   key: string;
@@ -47,6 +49,7 @@ vi.mock("$lib/components/agents/messages/messageAttachmentReferences", async (im
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("$lib/components/zero", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/components/zero")>()),
+  useZero: () => ({ mutate: vi.fn() }),
   useZeroMutation: () => ({
     isPending: false,
     isPendingFor: () => false,
@@ -940,6 +943,53 @@ describe("AssistantMessage pending compaction", () => {
   });
 });
 
+describe("AssistantMessage halves of a split reply", () => {
+  const renderReply = (continuesBelow: boolean) =>
+    render(AssistantMessageTestHost, {
+      props: {
+        ...messageProps({
+          parts: [textPart("The first phase is complete.")],
+          status: "ready",
+          renderedFrom: "zero",
+          turnSettled: true,
+          isLastAssistantMessage: true,
+          conversationId: "convo-1",
+        }),
+        meta: {
+          eventId: "event-1",
+          createdAt: 1000,
+          sortPath: "a",
+          reactions: [
+            {
+              id: "reaction-1",
+              emoji: "🎉",
+              member: { id: "member-a", user: { id: "user-a", firstName: "Ada", lastName: "L" } },
+            },
+          ],
+        },
+        continuesBelow,
+      },
+      context: new Map([
+        [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-me" }],
+      ]),
+    });
+
+  it("keeps the action row and the reactions on the reply that ends the turn", () => {
+    renderReply(false);
+
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /🎉 reaction/ })).toBeTruthy();
+  });
+
+  it("drops the action row and the reactions on the half before the split", () => {
+    renderReply(true);
+
+    expect(screen.getByText("The first phase is complete.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /🎉 reaction/ })).toBeNull();
+  });
+});
+
 describe("AssistantMessage send reveal", () => {
   const openStep = () => stepStart(Date.now());
 
@@ -1090,5 +1140,71 @@ describe("AssistantMessage silly working lines", () => {
     render(AssistantMessage, messageProps({ parts: [stepStart(), workbenchPart()] }));
 
     expect(screen.getByRole("button", { name: /^Working…/ })).toBeTruthy();
+  });
+});
+
+describe("AssistantMessage resumed stream rebase", () => {
+  const timing = { startedAt: 1000, steps: [] } satisfies AgentMessageTiming;
+
+  const resumeFrame = (parts: AllParts[], withTiming = true) =>
+    messageProps({
+      parts,
+      messageId: "assistant-resume",
+      status: "submitted",
+      ...(withTiming && { timing }),
+    });
+
+  const workingRow = () => screen.getByText(/^Working…/);
+  const closedChain = () => document.querySelector('[class*="group/chain"][data-state="closed"]');
+
+  it("holds one working row while the resumed stream empties and refills the reply", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1500);
+
+    const view = render(AssistantMessage, resumeFrame([stepStart(1000)]));
+    const row = workingRow();
+
+    await view.rerender(resumeFrame([], false));
+
+    expect(workingRow()).toBe(row);
+    expect(closedChain()).toBeNull();
+
+    await view.rerender(resumeFrame([stepStart(4000)]));
+
+    expect(workingRow()).toBe(row);
+    expect(closedChain()).toBeNull();
+
+    await view.rerender(resumeFrame([stepStart(4000), workbenchPart()]));
+
+    expect(screen.getByRole("button", { name: /^Working…/ })).toBeTruthy();
+  });
+
+  it("counts the elapsed label from the turn start across the empty frame", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(6000);
+
+    const view = render(AssistantMessage, resumeFrame([stepStart(1000)]));
+
+    expect(shimmering()[0]).toMatch(/\(5s\)/);
+
+    await view.rerender(resumeFrame([], false));
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(shimmering()[0]).toMatch(/\(7s\)/);
+  });
+
+  it("renders nothing for an empty reply once the turn has settled", () => {
+    render(
+      AssistantMessage,
+      messageProps({
+        parts: [],
+        messageId: "assistant-abandoned",
+        status: "ready",
+        renderedFrom: "zero",
+        turnSettled: true,
+      }),
+    );
+
+    expect(screen.queryByText(/^Working…/)).toBeNull();
   });
 });

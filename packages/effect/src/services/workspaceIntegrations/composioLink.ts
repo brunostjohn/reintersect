@@ -5,6 +5,7 @@ import {
   linkComposioAccountAndRecord,
   pushComposioToken,
 } from "#services/integrations/composioSync";
+import { memberIntegrationProvider } from "#services/integrations/utils";
 import { recordWorkspaceComposioAccount } from "#services/workspaceIntegrations/persist";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
@@ -24,11 +25,15 @@ export const syncWorkspaceComposio = Effect.fn("workspaceIntegrations.composioLi
     composioConnectedAccountId,
     accessToken,
   }: SyncWorkspaceComposioOptions) {
+    const composioProvider = memberIntegrationProvider(provider);
+
+    if (Option.isNone(composioProvider)) return;
+
     yield* Option.match(Option.fromNullable(composioConnectedAccountId), {
       onNone: () =>
         linkComposioAccountAndRecord({
           composioUserId: composioWorkspaceUserId(orgId),
-          provider,
+          provider: composioProvider.value,
           accessToken,
           record: (accountId) =>
             recordWorkspaceComposioAccount({

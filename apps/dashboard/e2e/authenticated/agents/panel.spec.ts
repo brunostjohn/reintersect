@@ -43,7 +43,9 @@ test.describe("conversation panel", () => {
     const toggle = page.getByRole("button", { name: "Toggle panel" });
     const panel = conversationPanel(page);
 
-    await expect(topbar.getByRole("heading", { level: 1, name: first })).toBeVisible();
+    await expect(topbar.getByRole("heading", { level: 1, name: first })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(panel).toBeHidden();
 

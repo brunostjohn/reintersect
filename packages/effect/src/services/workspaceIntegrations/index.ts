@@ -1,6 +1,7 @@
 export * from "./adapters";
 export * from "./composioLink";
 export * from "./context";
+export * from "./emojiAsset";
 export * from "./live";
 export * from "./persist";
 export * from "./refresh";

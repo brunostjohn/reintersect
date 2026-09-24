@@ -57,6 +57,7 @@ model MemberAgentConversation {
   attachmentUploads       FileUpload[]
   agentMemoryCursor       AgentMemoryConversationCursor?
   agentMemoryProvenance   AgentMemoryProvenance[]
+  agentInitiations        MemberAgentInitiation[]
   tasks                   MemberAgentConversationTask[]
   panelTabs               MemberAgentConversationPanelTab[]
   searches                SearchQuery[]                             @relation("searchesAgentConversation")
@@ -371,12 +372,16 @@ model MemberAgentConversationParticipant {
   conversationId     String
   conversation       MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   lastParticipatedAt DateTime
+  sharedAt           DateTime?
+  sharedReplyAt      DateTime?
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
 
   @@unique([memberId, conversationId])
   @@index([memberId, lastParticipatedAt])
   @@index([conversationId])
+  @@index([conversationId, sharedAt])
+  @@index([conversationId, sharedReplyAt])
 }
 
 model MemberAgentConversationMute {

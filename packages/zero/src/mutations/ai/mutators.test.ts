@@ -1250,6 +1250,54 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
+    "keeps the model mutation alive when the conversation has not replicated yet",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        const model = yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id, modelProvider: "AnthropicClaudeCode", modelId: "claude-opus-4" },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+        const effort = yield* runMutator(aiClientMutators.setConversationReasoningEffort, {
+          args: { id, reasoningEffort: "high" },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(model).toStrictEqual(Exit.succeed(undefined));
+        expect(effort).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.memberAgentConversation.findFirst({ where: { id } })).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses the model on a replicated conversation the member cannot write",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id, modelProvider: "AnthropicClaudeCode", modelId: "claude-opus-4" },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.modelId).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "stamps markedUnreadAt and keeps the watermark when the owner marks a conversation unread",
     Effect.fn(
       function* () {
@@ -1555,6 +1603,299 @@ const grantShare = Effect.fn("test.grantShare")(function* (options: {
       grantedById: BRUNO_MEMBER_ID,
     },
   });
+});
+
+const SEEDED_PARTICIPATION_AT = new Date("2026-01-01T00:00:00.000Z");
+
+const seedParticipant = Effect.fn("test.seedParticipant")(function* (options: {
+  conversationId: string;
+  memberId: string;
+  sharedAt?: Date;
+  sharedReplyAt?: Date;
+}) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversationParticipant.create({
+    data: {
+      id: createId(),
+      conversationId: options.conversationId,
+      memberId: options.memberId,
+      lastParticipatedAt: SEEDED_PARTICIPATION_AT,
+      sharedAt: options.sharedAt ?? null,
+      sharedReplyAt: options.sharedReplyAt ?? null,
+    },
+  });
+});
+
+const participantRow = Effect.fn("test.participantRow")(function* (options: {
+  conversationId: string;
+  memberId: string;
+}) {
+  const db = yield* PrismaService;
+
+  return yield* db.memberAgentConversationParticipant
+    .findFirst({ where: options })
+    .pipe(Effect.andThen(Option.fromNullable));
+});
+
+const participationAt = Effect.fn("test.participationAt")(function* (options: {
+  conversationId: string;
+  memberId: string;
+}) {
+  const participant = yield* participantRow(options);
+
+  return participant.lastParticipatedAt.getTime();
+});
+
+describe("[zero.client] shared conversations move up once you have replied", () => {
+  it.effect(
+    "leaves a silent share-created row alone when another person sends",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: FABIA_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId: createId() },
+          ctx: austinContext,
+        });
+
+        expect(yield* participationAt({ conversationId, memberId: BRUNO_MEMBER_ID })).toStrictEqual(
+          SEEDED_PARTICIPATION_AT.getTime(),
+        );
+        expect(yield* participationAt({ conversationId, memberId: FABIA_MEMBER_ID })).toStrictEqual(
+          SEEDED_PARTICIPATION_AT.getTime(),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "stamps the reply on the sender's own share-created row and raises it",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId: createId() },
+          ctx: austinContext,
+        });
+
+        const replier = yield* participantRow({ conversationId, memberId: AUSTIN_MEMBER_ID });
+
+        expect(replier.sharedAt?.getTime()).toStrictEqual(SEEDED_PARTICIPATION_AT.getTime());
+        expect(replier.sharedReplyAt?.getTime()).toBeGreaterThan(SEEDED_PARTICIPATION_AT.getTime());
+        expect(replier.lastParticipatedAt.getTime()).toStrictEqual(
+          replier.sharedReplyAt?.getTime(),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps the reply stamp from the first send on a later one",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const repliedAt = new Date("2026-01-02T00:00:00.000Z");
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+          sharedReplyAt: repliedAt,
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId: createId() },
+          ctx: austinContext,
+        });
+
+        const replier = yield* participantRow({ conversationId, memberId: AUSTIN_MEMBER_ID });
+
+        expect(replier.sharedReplyAt?.getTime()).toStrictEqual(repliedAt.getTime());
+        expect(replier.lastParticipatedAt.getTime()).toBeGreaterThan(repliedAt.getTime());
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "raises an opted-in row when another person sends",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: FABIA_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+          sharedReplyAt: SEEDED_PARTICIPATION_AT,
+        });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId: createId() },
+          ctx: austinContext,
+        });
+
+        expect(
+          yield* participationAt({ conversationId, memberId: FABIA_MEMBER_ID }),
+        ).toBeGreaterThan(SEEDED_PARTICIPATION_AT.getTime());
+        expect(yield* participationAt({ conversationId, memberId: BRUNO_MEMBER_ID })).toStrictEqual(
+          SEEDED_PARTICIPATION_AT.getTime(),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "raises an opted-in row when a person queues a message and leaves a silent one alone",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: FABIA_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+          sharedReplyAt: SEEDED_PARTICIPATION_AT,
+        });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* runMutator(aiClientMutators.enqueueMessage, {
+          args: {
+            conversationId,
+            id: createId(),
+            content: validParagraphContent,
+            position: "a1",
+          },
+          ctx: brunoContext,
+        });
+
+        expect(
+          yield* participationAt({ conversationId, memberId: FABIA_MEMBER_ID }),
+        ).toBeGreaterThan(SEEDED_PARTICIPATION_AT.getTime());
+        expect(
+          yield* participationAt({ conversationId, memberId: AUSTIN_MEMBER_ID }),
+        ).toStrictEqual(SEEDED_PARTICIPATION_AT.getTime());
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "stamps the reply when a shared member queues their first message",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId,
+          memberId: AUSTIN_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* runMutator(aiClientMutators.enqueueMessage, {
+          args: {
+            conversationId,
+            id: createId(),
+            content: validParagraphContent,
+            position: "a1",
+          },
+          ctx: austinContext,
+        });
+
+        const replier = yield* participantRow({ conversationId, memberId: AUSTIN_MEMBER_ID });
+
+        expect(replier.sharedReplyAt?.getTime()).toBeGreaterThan(SEEDED_PARTICIPATION_AT.getTime());
+        expect(replier.lastParticipatedAt.getTime()).toStrictEqual(
+          replier.sharedReplyAt?.getTime(),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves every row alone when only the agent wrote",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedParticipant({ conversationId: turn.conversationId, memberId: BRUNO_MEMBER_ID });
+        yield* grantShare({ conversationId: turn.conversationId, memberId: FABIA_MEMBER_ID });
+        yield* seedParticipant({
+          conversationId: turn.conversationId,
+          memberId: FABIA_MEMBER_ID,
+          sharedAt: SEEDED_PARTICIPATION_AT,
+          sharedReplyAt: SEEDED_PARTICIPATION_AT,
+        });
+
+        yield* db.memberAgentConversation.update({
+          where: { id: turn.conversationId },
+          data: { lastRespondedAt: new Date(), lastRespondedById: BRUNO_MEMBER_ID },
+        });
+
+        expect(
+          yield* participationAt({
+            conversationId: turn.conversationId,
+            memberId: FABIA_MEMBER_ID,
+          }),
+        ).toStrictEqual(SEEDED_PARTICIPATION_AT.getTime());
+        expect(
+          yield* participationAt({
+            conversationId: turn.conversationId,
+            memberId: BRUNO_MEMBER_ID,
+          }),
+        ).toStrictEqual(SEEDED_PARTICIPATION_AT.getTime());
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 describe("[zero.client] ai sharing send path", () => {

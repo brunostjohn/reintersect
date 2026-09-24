@@ -1,4 +1,4 @@
-import type { SearchCategory, SearchCategoryDefinition, SearchKind } from "./types";
+import type { PaletteIndex, SearchCategory, SearchCategoryDefinition, SearchKind } from "./types";
 
 export const CATEGORIES: readonly SearchCategoryDefinition[] = [
   {
@@ -27,7 +27,12 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
   { id: "circles", label: "Circles", kinds: ["circle"], meiliIndexes: ["circles"] },
   { id: "decisions", label: "Decisions", kinds: ["decision"], meiliIndexes: ["decisions"] },
   { id: "files", label: "Files", kinds: ["file"], meiliIndexes: ["assets"] },
-  { id: "agentChats", label: "Agent chats", kinds: ["agentConversation"], meiliIndexes: [] },
+  {
+    id: "agentChats",
+    label: "Agent chats",
+    kinds: ["agentConversation"],
+    meiliIndexes: ["agentConversations"],
+  },
 ];
 
 export const parseCategoryParam = (value: string | null): SearchCategory => {
@@ -56,3 +61,12 @@ export const categoryIncludesKind = (category: SearchCategory, kind: SearchKind)
 
 export const visibleCategories = ({ agentsEnabled }: { agentsEnabled: boolean }) =>
   CATEGORIES.filter((category) => agentsEnabled || category.id !== "agentChats");
+
+export const paletteIndexesFor = (
+  category: SearchCategory,
+  { memoryExtras }: { memoryExtras: boolean },
+): readonly PaletteIndex[] => {
+  const indexes = CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? [];
+
+  return memoryExtras ? indexes : indexes.filter((index) => index !== "agentConversations");
+};

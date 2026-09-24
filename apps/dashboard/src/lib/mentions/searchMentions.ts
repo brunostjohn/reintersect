@@ -1,4 +1,5 @@
 import type {
+  AgentConversationsIndexDocument,
   CirclesIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
@@ -14,6 +15,7 @@ import type { Hit } from "meilisearch";
 import type { FrecencyAdapter } from "$lib/search/frecency.svelte";
 import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
 import { Array, Option } from "effect";
+import { pluralize } from "$lib/components/agents/parts/sentence";
 import { createMatchIndex } from "$lib/search/fuzzyMatch";
 import { getMeilisearchClient } from "$lib/search/meiliClient";
 import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
@@ -32,9 +34,22 @@ export interface MentionSearchOptions {
   circles: () => readonly CircleMembershipRow[];
   frecency: Pick<FrecencyAdapter, "scoreFor">;
   imageResolver: MentionImageResolver;
+  agentConversationsEnabled: () => boolean;
 }
 
 const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
+const ALL_TYPES_WITH_AGENT_CONVERSATIONS: Mentionable[] = [...ALL_TYPES, "agentConversation"];
+
+const allowedTypes = (
+  options: MentionSearchOptions,
+  requested: readonly Mentionable[] | undefined,
+): Mentionable[] => {
+  const allowed = options.agentConversationsEnabled()
+    ? ALL_TYPES_WITH_AGENT_CONVERSATIONS
+    : ALL_TYPES;
+
+  return requested?.length ? requested.filter((type) => allowed.includes(type)) : allowed;
+};
 
 const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
   typeof hit.author === "object" &&
@@ -64,6 +79,18 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
       text: circle.name,
       imageUrl: circle.image ?? null,
       emoji: circle.emoji ?? null,
+    });
+  }
+
+  if (index === "agentConversations") {
+    const conversation = hit as Hit<AgentConversationsIndexDocument>;
+    return Option.some({
+      id: conversation.id,
+      type: "agentConversation",
+      text: conversation.title,
+      imageUrl: null,
+      contextLabel: pluralize(conversation.messageCount, "message"),
+      subtitle: conversation.summary || null,
     });
   }
 
@@ -163,7 +190,9 @@ export const createMentionInstant =
 
     if (trimmed.length === 0) return [];
 
-    const types = instantOptions?.types?.length ? instantOptions.types : ALL_TYPES;
+    const types = allowedTypes(options, instantOptions?.types);
+
+    if (types.length === 0) return [];
 
     return rankMentions({
       items: localMentions({ query: trimmed, types, options }),
@@ -180,7 +209,10 @@ export const createMentionSearch =
 
     if (trimmed.length === 0) return [];
 
-    const types = searchOptions?.types?.length ? searchOptions.types : ALL_TYPES;
+    const types = allowedTypes(options, searchOptions?.types);
+
+    if (types.length === 0) return [];
+
     const local = localMentions({ query: trimmed, types, options });
     const { meilisearchToken: token, userId } = auth;
     const hits =

@@ -50,6 +50,14 @@ describe("firstMessageText", () => {
 });
 
 describe("normalizeGeneratedTitle", () => {
+  it.effect("replaces a typographic dash the model wrote with a hyphen", () =>
+    Effect.gen(function* () {
+      expect(yield* normalizeGeneratedTitle("Billing \u2014 duplicate invoices")).toBe(
+        "Billing - duplicate invoices",
+      );
+    }),
+  );
+
   it.effect("accepts a plain single-line title", () =>
     Effect.gen(function* () {
       expect(yield* normalizeGeneratedTitle("Reasoning effort sorting bug in web app\n")).toBe(
@@ -100,6 +108,10 @@ describe("normalizeGeneratedTitle", () => {
 });
 
 describe("fallbackTitle", () => {
+  it("replaces a typographic dash in the message with a hyphen", () => {
+    expect(fallbackTitle("Standups \u2014 keep or drop?")).toBe("Standups - keep or drop?");
+  });
+
   it("uses the issue key instead of leaking external-reference transport into the title", () => {
     expect(
       fallbackTitle(

@@ -91,6 +91,8 @@ interface ConversationFixture {
   modelId?: string | null;
   reasoningEffort?: string | null;
   messageCount?: number;
+  lastRespondedById?: string | null;
+  systemEvents?: { kind: string } | null;
 }
 
 const CONVERSATION: ConversationFixture = {
@@ -249,6 +251,19 @@ describe("AgentConversationRow", () => {
     renderRow({ ...CONVERSATION, lastRespondedAt: 2000, readStates: { lastReadAt: 3000 } });
 
     expect(screen.queryByText("Unread response")).toBeNull();
+  });
+
+  it("marks an unread agent started conversation with the accent dot", () => {
+    renderRow({
+      ...CONVERSATION,
+      lastRespondedAt: 2000,
+      lastRespondedById: "member-other",
+      readStates: null,
+      systemEvents: { kind: "agent_initiation" },
+    });
+
+    expect(screen.getByText("Your agent started this")).toBeTruthy();
+    expect(screen.queryByText("Unread response from a teammate")).toBeNull();
   });
 
   it("holds the dot back until the running generation finishes", () => {

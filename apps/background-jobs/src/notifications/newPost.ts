@@ -2,9 +2,13 @@ import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
-import { Effect, Schema } from "effect";
+import { Effect, Array as EffectArray, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { resolveNewPostRecipients } from "#notifications/postNotificationRecipients";
+import {
+  NotificationRelevanceScheduling,
+  relevanceScoringEnabledForPost,
+} from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
 
 export const NewPostNotification = createNotification({
@@ -56,5 +60,19 @@ export const NewPostNotification = createNotification({
         teamSlug: post.team.slug,
       }),
     };
+  }),
+
+  afterCreate: Effect.fn("NewPostNotification.afterCreate")(function* (rows, { postId }) {
+    const relevance = yield* NotificationRelevanceScheduling;
+
+    const enabled = yield* relevanceScoringEnabledForPost(postId);
+
+    if (!enabled) return;
+
+    yield* relevance.schedule({
+      notificationIds: EffectArray.map(rows, ({ id }) => id),
+      postId,
+      replyIds: [],
+    });
   }),
 });

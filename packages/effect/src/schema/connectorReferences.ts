@@ -1,0 +1,107 @@
+import type { ConnectorResourceLink } from "./connectorEvents";
+import type { ExternalReferenceTarget } from "./externalReferences";
+import { Match, Option } from "effect";
+import {
+  githubFileRef,
+  githubIssueRef,
+  githubJobRef,
+  githubPullRequestRef,
+  githubRepositoryRef,
+  githubRunRef,
+  githubWorkflowRef,
+  granolaDocumentRef,
+  granolaNoteRef,
+  granolaShareRef,
+  linearCycleRef,
+  linearIssueRef,
+  linearProjectRef,
+  parseGranolaDocumentRef,
+  parseGranolaNoteRef,
+} from "./connectorEvents";
+import { isGranolaNoteIdentifier, parseExternalReferenceUrl } from "./externalReferences";
+
+export type AddressedExternalReferenceTarget = ExternalReferenceTarget & { readonly url: string };
+
+const githubRefOfTarget = Match.type<
+  Extract<ExternalReferenceTarget, { provider: "github" }>
+>().pipe(
+  Match.discriminatorsExhaustive("kind")({
+    repository: ({ owner, repo }) => githubRepositoryRef(`${owner}/${repo}`),
+    pull_request: ({ number, owner, repo }) =>
+      githubPullRequestRef({ repositoryFullName: `${owner}/${repo}`, number }),
+    issue: ({ number, owner, repo }) =>
+      githubIssueRef({ repositoryFullName: `${owner}/${repo}`, number }),
+    file: ({ owner, path, ref, repo }) =>
+      githubFileRef({ repositoryFullName: `${owner}/${repo}`, ref, path }),
+    workflow: ({ owner, repo, workflowId }) =>
+      githubWorkflowRef({ repositoryFullName: `${owner}/${repo}`, workflowId }),
+    run: ({ attempt, owner, repo, runId }) =>
+      githubRunRef({ repositoryFullName: `${owner}/${repo}`, runId, attempt }),
+    job: ({ jobId, owner, repo, runId }) =>
+      githubJobRef({ repositoryFullName: `${owner}/${repo}`, runId, jobId }),
+  }),
+);
+
+const linearRefOfTarget = (target: Extract<ExternalReferenceTarget, { provider: "linear" }>) => {
+  if (target.kind === "project") return linearProjectRef(target.id);
+  if (target.kind === "cycle") return linearCycleRef(target.id);
+
+  return linearIssueRef(target.identifier);
+};
+
+const granolaRefOfTarget = (target: Extract<ExternalReferenceTarget, { provider: "granola" }>) => {
+  if (target.kind === "share") return granolaShareRef(target.identifier);
+
+  return isGranolaNoteIdentifier(target.identifier)
+    ? granolaNoteRef(target.identifier)
+    : granolaDocumentRef(target.identifier);
+};
+
+export const externalRefOfTarget = (target: ExternalReferenceTarget) =>
+  Match.value(target).pipe(
+    Match.discriminatorsExhaustive("provider")({
+      github: githubRefOfTarget,
+      linear: linearRefOfTarget,
+      granola: granolaRefOfTarget,
+    }),
+  );
+
+export const integrationProviderOfTarget = Match.type<ExternalReferenceTarget["provider"]>().pipe(
+  Match.when("github", () => "Github" as const),
+  Match.when("linear", () => "Linear" as const),
+  Match.when("granola", () => "Granola" as const),
+  Match.exhaustive,
+);
+
+export const connectorLinkOfTarget = (
+  target: AddressedExternalReferenceTarget,
+): ConnectorResourceLink => ({
+  provider: integrationProviderOfTarget(target.provider),
+  externalRef: externalRefOfTarget(target),
+  url: target.url,
+});
+
+export const parseConnectorResourceUrl = (url: string) =>
+  Option.map(Option.fromNullable(parseExternalReferenceUrl(url)), connectorLinkOfTarget);
+
+const granolaNoteAlias = (externalRef: string, derived: string) =>
+  Option.match(parseGranolaNoteRef(externalRef), {
+    onNone: () => false,
+    onSome: (noteId) =>
+      Option.isSome(parseGranolaDocumentRef(derived)) ||
+      Option.contains(parseGranolaNoteRef(derived), noteId),
+  });
+
+const matchesStoredRef = (externalRef: string, target: ExternalReferenceTarget) => {
+  const derived = externalRefOfTarget(target);
+
+  return derived === externalRef || granolaNoteAlias(externalRef, derived);
+};
+
+export const targetOfConnectorResource = ({ externalRef, provider, url }: ConnectorResourceLink) =>
+  Option.filter(
+    Option.fromNullable(parseExternalReferenceUrl(url)),
+    (target) =>
+      integrationProviderOfTarget(target.provider) === provider &&
+      matchesStoredRef(externalRef, target),
+  );

@@ -43,11 +43,28 @@ in `@reintersect/decisions`.
 
 Use these helpers instead of repeating raw Tiptap object literals outside the package. Mention
 nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`
-shorthand, which the decisions renderer uses for its person mentions.
+shorthand, which the decisions renderer uses for its person mentions. `MentionAttrsSchema` is a
+closed union of four variants, `person`, `circle`, `post`, and `agentConversation`, and
+`makeMentionNode` nulls the attrs a variant does not carry: `emoji` survives only on `circle` and
+`post`, `contextLabel` only on `post` and `agentConversation`.
 
 `getMentionedPostIds(...contents)` extracts and deduplicates referenced post ids from one or more
 documents. Mutation boundaries use it to record historical mention events without treating later
 mention removal as event deletion.
+
+`getMentionedAgentConversations(...contents)` is its agent-conversation counterpart and returns
+`{ id, title }` per mentioned conversation, deduplicated by id, with the node's `text` as the title
+and the id as the fallback. The dashboard's mention share gate reads it before a submit.
+
+`getLinkHrefs(...contents)` walks the text nodes of one or more documents and returns the deduplicated
+`href` of every `link` mark. The worker's `bind-post-resources` job uses it to find the pull request
+and issue links pasted into a post and its replies.
+
+`getExternalReferenceAttrs(...contents)` is its node counterpart: it decodes every
+`externalReference` node through `ExternalReferenceAttrsSchema`, drops the ones that do not decode,
+and returns the survivors deduplicated by url in first-seen order. The same job unions them with the
+link hrefs, so a reference chip binds exactly as a pasted link does, and keeps each node's `title`
+attribute as the name the conversation saved.
 
 `projectPreviewSegments(document)` produces the compact text, mark, and mention projection used by
 mention and reply preview cards. It preserves lightweight emphasis and structured mention attrs
@@ -76,11 +93,14 @@ preset and its send behavior live in `@reintersect/tiptap-svelte`.
 `ExternalReference`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
 `parseExternalReferenceUrl`, `parseExternalReferenceIdentifier`, `externalReferenceLabel`, and
 `externalReferenceText` are exported from `isomorphic`. The inline atom stores `provider`,
-`identifier`, canonical `url`, and nullable snapshot `title`. Supported providers are Linear issues
-and GitHub repositories, pull requests, Actions workflows, runs, and jobs. URL and identifier
-recognition share the browser-safe Effect schema helpers. GitHub references are recognized by URL
-only; the full resolution target (kind, repository, resource IDs) is derived from the canonical URL
-and is never persisted in the document node.
+`identifier`, canonical `url`, and nullable snapshot `title`. Supported providers are Linear issues,
+projects and cycles, GitHub repositories, pull requests, Actions workflows, runs and jobs, and
+Granola notes. A Granola share token is not a node: it is a paste-time target that resolves to a
+note first, so `parseExternalReferenceUrl` and the attrs schema both refuse it.
+`externalReferenceLabel` drops the identifier prefix for Granola, where the note title is the whole
+label. URL and identifier recognition share the browser-safe Effect schema helpers. GitHub
+references are recognized by URL only; the full resolution target (kind, repository, resource IDs)
+is derived from the canonical URL and is never persisted in the document node.
 
 Agent prompts and rich documents accept this node; titles do not. Server conversion, text
 projections, and agent input retain the identifier and URL even before enrichment. A title is
@@ -106,8 +126,8 @@ Server conversion helpers render every mention as `@Label` in Markdown and plain
 
 | Export | Purpose |
 | --- | --- |
-| `AgentMentionType` | `"person" \| "circle" \| "conversation"` — matches the public `packages/jsx` `Mention` vocabulary, not the internal `Mentionable` union. |
-| `toMentionable(agentMentionType)` | Maps an agent type name back to `Mentionable` (`conversation` → `post`), or `undefined` when unrecognized. |
+| `AgentMentionType` | `"person" \| "circle" \| "conversation" \| "agentConversation"`. The first three match the public `packages/jsx` `Mention` vocabulary; `agentConversation` is internal and has no `packages/jsx` counterpart. Neither name matches the internal `Mentionable` union. |
+| `toMentionable(agentMentionType)` | Maps an agent type name back to `Mentionable` (`conversation` → `post`, `agentConversation` → `agentConversation`), or `undefined` when unrecognized. |
 | `serializeAgentMention({ itemType, id, label })` | Renders a mention node as `<Mention type="…" id="…" label="…" />`, escaping attribute values. Returns `undefined` for an unrecognized `itemType` so callers can fall back to the plain label. |
 
 `label` is written for the model's benefit only — the dashboard resolves display names from Zero and never renders a model-supplied label. See `docs/architecture/ai.mdx` for the rendering side.

@@ -190,6 +190,11 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
           { discard: true },
         );
         yield* writePage(page.documents).pipe(Effect.when(() => page.documents.length > 0));
+        yield* Effect.logInfo("Indexed Meilisearch page", {
+          index: indexName,
+          indexedCount: page.documents.length,
+          skippedCount: page.skipped.length,
+        });
 
         return {
           cursor: page.nextCursor,

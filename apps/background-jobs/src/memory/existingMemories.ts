@@ -1,4 +1,5 @@
 import type {
+  MemoryDedupCandidate,
   MemoryDedupFact,
   MemoryDedupGroup,
   MemoryExistingMemorySource,
@@ -6,13 +7,15 @@ import type {
   MemoryScopeHandle,
 } from "@reintersect/agent-memory";
 import type { RenderedMemoryEntry } from "#memory/types";
-import { Array, HashMap, Match, Option, pipe } from "effect";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
 
 const MEMORY_DEDUP_FACT_LIMIT = 12;
 
 const DEDUP_FACT_MAX_CHARS = 500;
 const DEDUP_FACT_KIND = "knowledge";
 const EXISTING_MEMORY_LIMIT = 40;
+const SUBJECT_ROLE_MEMORY_SHARE = 12;
 
 export interface MemoryHandleMaps {
   readonly circleHandles: HashMap.HashMap<string, string>;
@@ -65,13 +68,35 @@ export const memoryDedupFacts = (
     Array.take(MEMORY_DEDUP_FACT_LIMIT),
   );
 
-export const existingMemorySources = (
-  groups: ReadonlyArray<MemoryDedupGroup>,
-  handles: MemoryHandleMaps,
-) => {
-  const resolved = pipe(
-    groups,
-    Array.flatMap(({ candidates }) => candidates),
+export interface SubjectRoleFactOptions {
+  readonly memberIds: ReadonlyArray<string>;
+  readonly organizationId: string;
+  readonly scopes: ReadonlyArray<MemoryScope>;
+}
+
+export const subjectRoleFactCandidates = Effect.fn("memory.subjectRoleFacts")(function* ({
+  memberIds,
+  organizationId,
+  scopes,
+}: SubjectRoleFactOptions) {
+  const agentMemory = yield* AgentMemory;
+
+  const shared = Array.some(scopes, ({ kind }) => kind === "circle" || kind === "workspace");
+
+  if (!shared || Array.isEmptyReadonlyArray(memberIds)) {
+    return Array.empty<MemoryDedupCandidate>();
+  }
+
+  return yield* agentMemory.findSubjectRoleFacts({
+    limit: SUBJECT_ROLE_MEMORY_SHARE,
+    memberIds,
+    organizationId,
+  });
+});
+
+const renderable = (handles: MemoryHandleMaps, candidates: ReadonlyArray<MemoryDedupCandidate>) =>
+  pipe(
+    candidates,
     Array.dedupeWith((left, right) => left.id === right.id),
     Array.filterMap((candidate) =>
       pipe(
@@ -79,7 +104,25 @@ export const existingMemorySources = (
         Option.map((scope) => ({ candidate, scope })),
       ),
     ),
-    Array.take(EXISTING_MEMORY_LIMIT),
+  );
+
+export const existingMemorySources = (
+  groups: ReadonlyArray<MemoryDedupGroup>,
+  handles: MemoryHandleMaps,
+  subjectRoleFacts: ReadonlyArray<MemoryDedupCandidate> = [],
+) => {
+  const dedup = renderable(
+    handles,
+    Array.flatMap(groups, ({ candidates }) => candidates),
+  );
+  const roles = Array.filter(
+    renderable(handles, subjectRoleFacts),
+    ({ candidate }) => !Array.some(dedup, (entry) => entry.candidate.id === candidate.id),
+  );
+  const roleShare = Math.min(roles.length, SUBJECT_ROLE_MEMORY_SHARE);
+  const dedupTaken = Array.take(dedup, EXISTING_MEMORY_LIMIT - roleShare);
+  const resolved = pipe(
+    [...dedupTaken, ...Array.take(roles, EXISTING_MEMORY_LIMIT - dedupTaken.length)],
     Array.map(({ candidate, scope }, index) => ({
       memoryId: candidate.id,
       memory: {

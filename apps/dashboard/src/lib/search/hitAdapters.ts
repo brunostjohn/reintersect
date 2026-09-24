@@ -1,5 +1,6 @@
 import type { Hit } from "meilisearch";
 import type {
+  AgentConversationSearchResult,
   CircleSearchResult,
   DecisionSearchResult,
   FileSearchResult,
@@ -70,6 +71,13 @@ const MeiliDecision = Schema.Struct({
   circle: MeiliCircle,
 });
 
+const MeiliAgentConversation = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  summary: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.Number),
+});
+
 const MeiliAssetPost = Schema.Union(
   Schema.String,
   Schema.Struct({ id: Schema.String, circle: Schema.optional(Schema.Unknown) }),
@@ -106,8 +114,12 @@ const ASSET_SNIPPET_FIELDS = ["caption"] as const;
 const REPLY_SNIPPET_FIELDS = ["contentWithoutMarkdown"] as const;
 const REPLY_EXCERPT_MAX_CHARS = 140;
 const DECISION_SNIPPET_FIELDS = ["summary", "context"] as const;
+const AGENT_CONVERSATION_SNIPPET_FIELDS = ["summary"] as const;
+const EPOCH_SECONDS_TO_MS = 1000;
 
 export const AGENT_CHAT_CONTEXT = "Agent chat";
+
+export const UNTITLED_AGENT_CONVERSATION = "Untitled chat";
 
 const snippetOf = (hit: Hit, fields: readonly string[]) => {
   const matched = pickMatchedField(hit, fields);
@@ -219,6 +231,24 @@ const toCircle = (hit: Hit) =>
     ),
   );
 
+const toAgentConversation = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliAgentConversation)(hit).pipe(
+    Option.map(
+      (conversation): AgentConversationSearchResult => ({
+        key: resultKey("agentConversation", conversation.id),
+        kind: "agentConversation",
+        id: conversation.id,
+        title: conversation.title || UNTITLED_AGENT_CONVERSATION,
+        context: AGENT_CHAT_CONTEXT,
+        lastMessageAt:
+          conversation.updatedAt === undefined
+            ? null
+            : conversation.updatedAt * EPOCH_SECONDS_TO_MS,
+        ...meiliFields(hit, snippetOf(hit, AGENT_CONVERSATION_SNIPPET_FIELDS)),
+      }),
+    ),
+  );
+
 const assetCircleOf = (asset: MeiliAssetHit, circles: CirclesById | undefined) =>
   (typeof asset.postId === "object"
     ? Schema.decodeUnknownOption(MeiliCircle)(asset.postId.circle)
@@ -276,6 +306,7 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("members", () => toMember(hit)),
     Match.when("circles", () => toCircle(hit)),
     Match.when("assets", () => toAsset(hit, circles)),
+    Match.when("agentConversations", () => toAgentConversation(hit)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 

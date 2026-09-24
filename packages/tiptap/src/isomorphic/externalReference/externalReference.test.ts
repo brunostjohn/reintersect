@@ -108,6 +108,67 @@ describe("external references", () => {
     },
   );
 
+  it("carries a Granola note without prefixing its id onto the title", async () => {
+    const url = "https://notes.granola.ai/d/not_1d3tmYTlCICgjy";
+    const granolaAttrs = {
+      provider: "granola" as const,
+      identifier: "not_1d3tmYTlCICgjy",
+      url,
+      title: "Investor pitch framing",
+    };
+    const granolaDocument = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [makeExternalReferenceNode(granolaAttrs)] }],
+    };
+
+    expect(
+      parseExternalReferenceUrl("https://app.granola.ai/d/not_1d3tmYTlCICgjy?ref=slack"),
+    ).toEqual({ ...granolaAttrs, title: null });
+    expect(externalReferenceText(granolaAttrs)).toBe(`Investor pitch framing (${url})`);
+    expect(externalReferenceText({ ...granolaAttrs, title: null })).toBe(
+      `not_1d3tmYTlCICgjy (${url})`,
+    );
+    expect(
+      await Effect.runPromise(
+        validateTiptapDocument({ type: "agentPrompt", document: granolaDocument }),
+      ),
+    ).toEqual(granolaDocument);
+    expect(Schema.is(ExternalReferenceAttrsSchema)({ ...granolaAttrs, identifier: "not_x" })).toBe(
+      false,
+    );
+    expect(
+      Schema.is(ExternalReferenceAttrsSchema)({
+        ...granolaAttrs,
+        url: "https://notes.granola.ai/d/not_YIIGhgcwCeuFNT",
+      }),
+    ).toBe(false);
+  });
+
+  it("turns a typographic dash in a node title into a hyphen when the attrs decode", () => {
+    const decoded = Schema.decodeUnknownSync(ExternalReferenceAttrsSchema)({
+      provider: "github",
+      identifier: "acme/repo#1691",
+      url: "https://github.com/acme/repo/pull/1691",
+      title: "#1691 \u2014 make agent conversations purple",
+    });
+
+    expect(decoded.title).toBe("#1691 - make agent conversations purple");
+  });
+
+  it("never writes a Granola share token into a node", () => {
+    const url = "https://notes.granola.ai/t/7c874ba8-daeb-4dd2-b395-5ee2d4c55118";
+
+    expect(parseExternalReferenceUrl(url)).toBeUndefined();
+    expect(
+      Schema.is(ExternalReferenceAttrsSchema)({
+        provider: "granola",
+        identifier: "7c874ba8-daeb-4dd2-b395-5ee2d4c55118",
+        url,
+        title: null,
+      }),
+    ).toBe(false);
+  });
+
   it("rejects malformed and mismatched persisted identities", () => {
     for (const invalid of [
       { ...attrs, provider: "github" },

@@ -98,7 +98,7 @@ const pasteIssue = (input: Locator) =>
 test.describe("Linear references in agent chats", () => {
   test("truncates long reference titles inside the composer", async ({ adminPage }, testInfo) => {
     const title =
-      "Activity redesign 14 — Remove legacy notifications and preserve every conversation update";
+      "Activity redesign 14: remove legacy notifications and preserve every conversation update";
     await mockLinearRequests(adminPage, () => ({
       value: { issues: [{ ...ISSUE, title }], nextCursor: null },
     }));
@@ -231,12 +231,14 @@ test.describe("Linear references in agent chats", () => {
     adminPage,
   }) => {
     const input = await openAgentComposer(adminPage);
+    await waitForCircleSidebar(adminPage);
     await input.click();
     await input.pressSequentially("/linear DEMO-123");
 
     const menu = searchMenu(adminPage);
     await expect(menu.getByText("Search is unavailable", { exact: true })).toBeVisible();
     const reconnect = menu.getByRole("menuitem", { name: /Connect Linear/ });
+    await expect(reconnect).toBeVisible({ timeout: 30_000 });
     await expect(reconnect).toHaveAttribute("href", "/settings/workspace/integrations");
     await expect(reconnect).toHaveAttribute("target", "_blank");
     await input.press("Tab");
@@ -496,12 +498,25 @@ test.describe("Linear references on touch screens", () => {
       await expect(retry).toBeEnabled();
       state.rateLimited = false;
       await retry.tap();
-      await expect(drawer.getByText(ISSUE.title, { exact: true })).toBeVisible();
+      const recovered = page.getByRole("dialog", {
+        name: "DEMO-123, Fixture issue for recovery issue details",
+        exact: true,
+      });
+      await expect(recovered.getByText("Linear request limit reached")).toHaveCount(0);
+      await expect(recovered.getByRole("button", { name: "Try again", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(recovered.getByText("DEMO-123", { exact: true })).toBeVisible();
       await expect(
-        drawer.getByRole("link", { name: "Open in Linear", exact: true }),
+        recovered.getByRole("link", { name: "Open in Linear", exact: true }),
       ).toHaveAttribute("href", ISSUE_URL);
       await expect(page).toHaveURL("/agents");
-      await expect(issueChip(input)).toHaveAttribute("data-url", ISSUE_URL);
+      await expect(
+        input.getByRole("button", {
+          name: "Linear issue: DEMO-123, Fixture issue for recovery",
+          exact: true,
+        }),
+      ).toHaveAttribute("data-url", ISSUE_URL);
       await page.screenshot({ path: testInfo.outputPath("linear-drawer-recovered.png") });
     } finally {
       await context.close();
@@ -538,5 +553,181 @@ test.describe("Linear references on touch screens", () => {
     } finally {
       await context.close();
     }
+  });
+});
+
+const GITHUB_ISSUE_URL = "https://github.com/reintersect/reintersect/issues/1791";
+const GITHUB_ISSUE_IDENTIFIER = "reintersect/reintersect#1791";
+const GITHUB_ISSUE_TITLE = "Login form drops the password manager";
+const GITHUB_FILE_PATH = "apps/dashboard/src/lib/auth/login.ts";
+const GITHUB_FILE_NAME = "login.ts";
+const GITHUB_FILE_IDENTIFIER = `reintersect/reintersect:${GITHUB_FILE_PATH}`;
+const GITHUB_FILE_URL = `https://github.com/reintersect/reintersect/blob/dev/${GITHUB_FILE_PATH}`;
+
+const GITHUB_SEARCH_ANSWER = {
+  repositories: [
+    {
+      target: {
+        provider: "github",
+        kind: "repository",
+        owner: "reintersect",
+        repo: "reintersect",
+        identifier: "reintersect/reintersect",
+        url: "https://github.com/reintersect/reintersect",
+      },
+      repository: "reintersect/reintersect",
+      title: "reintersect",
+      description: null,
+      private: true,
+      defaultBranch: "dev",
+    },
+  ],
+  issues: [
+    {
+      target: {
+        provider: "github",
+        kind: "issue",
+        owner: "reintersect",
+        repo: "reintersect",
+        number: 1791,
+        identifier: GITHUB_ISSUE_IDENTIFIER,
+        url: GITHUB_ISSUE_URL,
+      },
+      repository: "reintersect/reintersect",
+      title: GITHUB_ISSUE_TITLE,
+      state: "open",
+      stateReason: null,
+      author: "octocat",
+      updatedAt: null,
+      commentCount: 7,
+    },
+  ],
+  pullRequests: [
+    {
+      target: {
+        provider: "github",
+        kind: "pull_request",
+        owner: "reintersect",
+        repo: "reintersect",
+        number: 1842,
+        identifier: "reintersect/reintersect#1842",
+        url: "https://github.com/reintersect/reintersect/pull/1842",
+      },
+      repository: "reintersect/reintersect",
+      title: "Rework the login form",
+      state: "open",
+      draft: false,
+      author: "octocat",
+      updatedAt: null,
+    },
+  ],
+  code: {
+    items: [
+      {
+        target: {
+          provider: "github",
+          kind: "file",
+          owner: "reintersect",
+          repo: "reintersect",
+          ref: "dev",
+          path: GITHUB_FILE_PATH,
+          identifier: GITHUB_FILE_IDENTIFIER,
+          url: GITHUB_FILE_URL,
+        },
+        repository: "reintersect/reintersect",
+        title: GITHUB_FILE_NAME,
+        path: GITHUB_FILE_PATH,
+        ref: "dev",
+        language: "TypeScript",
+      },
+    ],
+    unavailable: null,
+  },
+  truncated: false,
+};
+
+const mockGithubSearch = (page: Page) =>
+  page.route("**/rpc/integrations", async (route) => {
+    const firstLine = (route.request().postData() ?? "").split("\n").find(Boolean) ?? "{}";
+    const request = JSON.parse(firstLine) as { id: string; tag: string };
+    if (request.tag !== "SearchGithub") {
+      await route.fallback();
+      return;
+    }
+
+    await route.fulfill({
+      contentType: "application/ndjson",
+      body: `${JSON.stringify({
+        _tag: "Exit",
+        requestId: request.id,
+        exit: { _tag: "Success", value: GITHUB_SEARCH_ANSWER },
+      })}\n`,
+    });
+  });
+
+test.describe("GitHub references in agent chats", () => {
+  test("ranks one /github list, narrows it with the tabs and inserts with the keyboard", async ({
+    adminPage,
+  }, testInfo) => {
+    await mockGithubSearch(adminPage);
+    const input = await openAgentComposer(adminPage);
+    await input.click();
+    await input.pressSequentially("/github login");
+
+    const menu = adminPage.getByRole("menu", { name: "GitHub results" });
+    await expect(
+      menu.getByRole("menuitem", { name: new RegExp(GITHUB_ISSUE_TITLE) }),
+    ).toBeVisible();
+    await expect(menu.getByRole("menuitemradio")).toHaveCount(5);
+    await expect(menu.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
+
+    const rows = menu.getByRole("menuitem");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0)).toHaveAccessibleName(new RegExp(GITHUB_ISSUE_TITLE));
+    await expect(rows.nth(1)).toHaveAccessibleName(/login\.ts/);
+    await expect(rows.nth(2)).toHaveAccessibleName(/Rework the login form/);
+    await expect(rows.nth(3)).toHaveAccessibleName(/^reintersect/);
+    await adminPage.screenshot({ path: testInfo.outputPath("github-search-ranked.png") });
+
+    await input.press("Tab");
+    await expect(menu.getByRole("menuitemradio", { name: "Repositories" })).toBeChecked();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAccessibleName(/^reintersect/);
+    await expect(input).toBeFocused();
+    await input.press("Shift+Tab");
+    await expect(menu.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
+    await expect(rows).toHaveCount(4);
+
+    await input.press("Home");
+    await input.press("ArrowDown");
+    await input.press("Enter");
+
+    const chip = input.getByRole("button", {
+      name: `GitHub file: ${GITHUB_FILE_IDENTIFIER}, ${GITHUB_FILE_NAME}`,
+      exact: true,
+    });
+    await expect(menu).not.toBeVisible();
+    await expect(chip).toContainText(GITHUB_FILE_NAME);
+    await expect(chip).toHaveAttribute("data-provider", "github");
+    await expect(chip).toHaveAttribute("data-identifier", GITHUB_FILE_IDENTIFIER);
+    await expect(chip).toHaveAttribute("data-url", GITHUB_FILE_URL);
+    await expect(input).not.toContainText("/github");
+  });
+
+  test("opens a /github query that starts with a filter word on that tab", async ({
+    adminPage,
+  }) => {
+    await mockGithubSearch(adminPage);
+    const input = await openAgentComposer(adminPage);
+    await input.click();
+    await input.pressSequentially("/github issues login");
+
+    const menu = adminPage.getByRole("menu", { name: "GitHub results" });
+    await expect(menu.getByRole("menuitemradio", { name: "Issues" })).toBeChecked();
+    await expect(menu.getByRole("menuitem")).toHaveCount(1);
+    await expect(menu.getByRole("menuitem").first()).toHaveAccessibleName(
+      new RegExp(GITHUB_ISSUE_TITLE),
+    );
+    await expect(input).toContainText("/github issues login");
   });
 });

@@ -84,6 +84,16 @@ describe("buildMemoryScopeInputs", () => {
         expect(inputs.readScopes.some((scope) => scope.kind === "member")).toBe(false);
         expect(inputs.peopleProfiles).toEqual([]);
         expect(inputs.people.map(({ handle }) => handle)).toEqual(["m1", "m2"]);
+        expect(inputs.members[0]?.handle).toBe("m3");
+        expect(inputs.members.map(({ handle }) => handle)).toEqual(
+          inputs.directoryIdentities.map(({ handle }) => handle),
+        );
+        expect(inputs.directoryIdentities.map(({ memberId }) => memberId)).not.toContain(
+          BRUNO_MEMBER_ID,
+        );
+        expect(inputs.directoryIdentities.map(({ memberId }) => memberId)).not.toContain(
+          AUSTIN_MEMBER_ID,
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

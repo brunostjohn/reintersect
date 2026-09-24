@@ -1,4 +1,4 @@
-import type { AgentQueuedMessageKind } from "@reintersect/database";
+import type { AgentQueuedMessageKind, AgentTaskContinuationState } from "@reintersect/database";
 import type { ScheduledJob } from "#exports/services/jobScheduling";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -46,6 +46,21 @@ const FailingRunGenerationJobsLayer = Layer.mergeAll(
   Layer.succeed(BackgroundJobs, failingRunGenerationSchedule as unknown as BackgroundJobs),
 );
 
+interface ContinuationClause {
+  readonly continuationState: AgentTaskContinuationState;
+  readonly continuationClaimedAt?: { readonly gte: Date };
+}
+
+interface ContinuationTaskState {
+  readonly continuationState: AgentTaskContinuationState | undefined;
+  readonly continuationClaimedAt: Date;
+}
+
+const continuationClauseMatches = (clause: ContinuationClause, task: ContinuationTaskState) =>
+  clause.continuationState === task.continuationState &&
+  (clause.continuationClaimedAt === undefined ||
+    task.continuationClaimedAt >= clause.continuationClaimedAt.gte);
+
 interface QueueFixtureOptions {
   readonly kind?: "Queued" | "Steer" | "Compact";
   readonly compactionPending?: boolean;
@@ -53,7 +68,8 @@ interface QueueFixtureOptions {
   readonly claimedAt?: Date | null;
   readonly queuePausedAt?: Date | null;
   readonly ongoingStreamId?: string | null;
-  readonly continuationPending?: boolean;
+  readonly continuationState?: AgentTaskContinuationState;
+  readonly continuationClaimedAt?: Date;
   readonly mutexHeld?: boolean;
   readonly runAlive?: boolean;
   readonly authorDeactivated?: boolean;
@@ -165,8 +181,17 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
             },
           },
           memberAgentConversationTask: {
-            findFirst: () =>
-              Effect.succeed((options.continuationPending ?? false) ? { id: "task-1" } : null),
+            findFirst: (args: { where: { OR: ReadonlyArray<ContinuationClause> } }) =>
+              Effect.succeed(
+                args.where.OR.some((clause) =>
+                  continuationClauseMatches(clause, {
+                    continuationState: options.continuationState,
+                    continuationClaimedAt: options.continuationClaimedAt ?? new Date(0),
+                  }),
+                )
+                  ? { id: "task-1" }
+                  : null,
+              ),
           },
           memberAgentConversationQueuedMessage: {
             findFirst: (args: { where: { kind: string | { in: string[] } } }) =>
@@ -410,7 +435,7 @@ describe("QueuedMessageScheduler", () => {
   });
 
   it.effect("lets pending agent task continuations drain first", () => {
-    const fixture = queueFixture({ continuationPending: true });
+    const fixture = queueFixture({ continuationState: "Pending" });
 
     return Effect.gen(function* () {
       const scheduling = yield* QueuedMessageScheduling;
@@ -419,6 +444,23 @@ describe("QueuedMessageScheduler", () => {
       yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
 
       expect(yield* jobs.getScheduledJobs).toHaveLength(0);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("drains a steer while an agent task has not finished yet", () => {
+    const fixture = queueFixture({ kind: "Steer", continuationState: "AwaitingCompletion" });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      const scheduled = yield* jobs.getScheduledJobs;
+      expect(scheduled).toHaveLength(1);
+      expect(scheduled[0]?.jobId).toBe("run-generation");
+      const payload = scheduled[0]?.payload as Record<string, unknown>;
+      expect(payload.queuedMessageId).toBe(ROW_ID);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -537,11 +579,13 @@ const integrationLayer = QueuedMessageSchedulerLive.pipe(
 interface SeedDrainableOptions {
   readonly kind: AgentQueuedMessageKind;
   readonly priorEventSortPath?: string;
+  readonly taskContinuationState?: AgentTaskContinuationState;
 }
 
 const seedDrainable = Effect.fn("test.seedDrainable")(function* ({
   kind,
   priorEventSortPath,
+  taskContinuationState,
 }: SeedDrainableOptions) {
   const db = yield* PrismaService;
 
@@ -571,6 +615,25 @@ const seedDrainable = Effect.fn("test.seedDrainable")(function* ({
         data: { id: sortPath, conversationId, sortPath, userMessageId },
       });
     }),
+  );
+
+  yield* Effect.transposeMapOption(
+    Option.fromNullable(taskContinuationState),
+    (continuationState) =>
+      db.memberAgentConversationTask.create({
+        data: {
+          id: createId(),
+          conversationId,
+          kind: "Command",
+          description: "pnpm dev",
+          state: "Running",
+          initiatedByMemberId: BRUNO_MEMBER_ID,
+          continuationState,
+          continuationClaimId: continuationState === "Claimed" ? createId() : null,
+          continuationClaimedAt: continuationState === "Claimed" ? new Date() : null,
+          startedAt: new Date(),
+        },
+      }),
   );
 
   yield* db.memberAgentConversationQueuedMessage.create({
@@ -695,6 +758,38 @@ describe("QueuedMessageScheduler drain ordering", () => {
         expect(priorEvent.sortPath).toBe(priorEventSortPath);
         expect(assistantEvent.assistantMessageId).toBe(job.payload.assistantMessageId);
         expect(priorEvent.sortPath < assistantEvent.sortPath).toBe(true);
+      }).pipe(Effect.provide(integrationLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "drains a steer the finished turn could not inject while a task is still running",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, rowId } = yield* seedDrainable({
+          kind: "Steer",
+          taskContinuationState: "AwaitingCompletion",
+        });
+
+        const job = yield* drainToRunGeneration(conversationId);
+
+        expect(job.payload.queuedMessageId).toBe(rowId);
+      }).pipe(Effect.provide(integrationLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "still lets a finished task's continuation go first",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId } = yield* seedDrainable({
+          kind: "Steer",
+          taskContinuationState: "Pending",
+        });
+
+        const exit = yield* Effect.exit(drainToRunGeneration(conversationId));
+
+        expect(Exit.isFailure(exit)).toBe(true);
       }).pipe(Effect.provide(integrationLayer)),
     { timeout: 60_000 },
   );

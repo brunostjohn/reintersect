@@ -51,6 +51,20 @@ The preview also supplies a client-side SPA form adapter because Storybook's def
 this adapter. A Storybook auth client delegates requests to each fixture's fetch mock; auth
 stories simulate pending and invalid-code responses without contacting the app's auth service.
 
+## Served brand mark
+
+`static/brand/reintersect-emoji.png` is the one static asset here with a reader outside the product.
+Linear fetches it once when a workspace provisions its `:reintersect:` custom emoji, and GitHub's
+camo proxy fetches it on every render of a Reintersect context comment, so this origin has to be
+publicly reachable. `reintersectEmojiImageUrl` in
+`packages/effect/src/services/workspaceIntegrations/emojiAsset.ts` resolves it per stage:
+`https://app.reintersect.com` in production, `https://<stage>.dashboard-internal.corp.reintersect.com`
+for a deployed stage, and the production origin under `APP_STAGE=local-dev`, because neither
+provider can fetch a developer's machine. Deploy the dashboard to a stage before connecting Linear
+there, or the emoji is created pointing at a path that stage does not serve yet. The settings
+preview renders `REINTERSECT_EMOJI_IMAGE_PATH` root-relative, so the page always shows the asset
+from the origin it is being served from. See [Brand reference](/reference/brand).
+
 ## PWA and offline shell
 
 The dashboard is a static SPA. `@vite-pwa/sveltekit` still owns the web manifest, PWA metadata, and
@@ -146,7 +160,7 @@ Widening the track is not an option either, because the connector rail is centre
 So a tile cannot keep its own background at that size, and `toolkitGlyphMask.ts` extracts the glyph
 out of it: it takes the mean of the opaque frame pixels as the background, scores every pixel by
 alpha-weighted max-channel distance from it, and keeps what clears a quarter of the peak. Real
-artwork separates by 4–6x (Sentry's purple gradient spans 31 against a 208 glyph), so one relative
+artwork separates by 4 to 6x (Sentry's purple gradient spans 31 against a 208 glyph), so one relative
 threshold covers every tile without per-logo tuning, and the alpha weight is what stops a
 vendor-rounded tile such as Stripe (`rx="64"`) from surviving as four corner blobs. The result is a
 ~1KB alpha PNG data URL, memoised per slug like the profile, painted through the same
@@ -233,18 +247,180 @@ only the Portless dashboard origin.
 ## Main routes
 
 - `/` authenticated home.
-- `/circles/[slug]` circle feed.
-- `/circles/[slug]/conversation/[id]` post conversation.
+- `/circles/[slug]` circle feed. Behind `memoryExtras` the catch-up strip
+  (`$lib/components/teams/catchUp`) sits above the feed. A returning member reads
+  `memories.sinceLastLook` under "Since you last looked"; a member whose `lastLookActivityId` is
+  `null` is on a first visit and reads `memories.circleCore` under "What this circle has settled",
+  the same three groups with each group preferring its newest `core` memory. The core query reads
+  the newest 30 rows, so a very old core fact in a busy circle can fall outside it. The first visit
+  captures `circle_core_facts_shown` instead of `circle_catch_up_shown`. The heading row carries a
+  dismiss button. It stores a fingerprint of the current lines, `kind:sourceId` per line joined
+  with `|`, where `sourceId` is the line's decision id, else its post id, else the memory id, under
+  `reintersect::preferences::dismissed-catch-up::<userId>` (`dismissedCatchUp.svelte.ts`, one entry
+  per circle, newest 100 circles). The strip stays hidden while the fingerprint matches, so a
+  retitled decision does not bring it back while a new decision or post does. A storage read or
+  write that throws is treated as no dismissal, so the strip shows rather than disappearing.
+  Dismissal captures `circle_catch_up_dismissed` with `target_circle_id` and `line_count`.
+- `/circles/[slug]/conversation/[id]` post conversation. Behind `memoryExtras` two memory surfaces
+  mount here. `PostResources` (`postView/resources`) is one collapsible ledger under the agent runs
+  block holding both connector resources and linked conversations. A resource row
+  (`PostResourceRow`) carries the provider mark and external ref, the title with its state, and a
+  Linked or Related pill; its title, state and url come from the row's `ConnectorResource` through
+  the `resources` leg of `queries.posts.thisPost`, with the reference label as the fallback while the
+  record is still a placeholder. The row always shows the record's live title; when the binding's
+  `nodeTitle` differs from it once trimmed, the pill's hover card adds one muted line,
+  `Saved in this conversation as: <name>`, so a provider rename never hides the name the
+  conversation was written against. A conversation row (`PostLinkResourceRow`) carries the circle emoji
+  and name, the conversation title, and a Mentions, Mentioned in or Related chip whose hover card
+  explains the link; a related row also shows the judge's reason under the title. Rows come from the
+  `mentions` and `mentionedIn` legs of the same post row, are turned into row data by `ledgerLinkRow`
+  (a `mention` reads as Mentions or Mentioned in by the leg it arrived on, every other kind as
+  Related), are collapsed to the strongest link per other conversation (mention over memory over
+  similar, then by score), and are ordered linked resources, mentions, then the related group sorted
+  by score across both kinds. The whole ledger rides the post's own query, so it paints with the
+  conversation and never holds a loading state of its own. The heading shows a
+  count only from two rows, the block opens by default up to eight rows, and the trigger appears only
+  once a row exists so a post without resources never flickers. The row menu opens the target, copies
+  its link, and, for the post author, a circle admin or owner, or a workspace admin or owner, unlinks
+  it: `mutators.post.dismissResource` stamps `dismissedAt` on a bound row or inserts a
+  `boundBy: dismissed` tombstone for a related one, `mutators.post.dismissLink` stamps the same pair
+  on a `PostLink`, the toast's Undo calls `mutators.post.restoreResource`, and the bind jobs leave a
+  dismissal alone on later edits. It captures `post_resources_shown` (with `linked_count`,
+  `related_count`, `mention_count` and `related_post_count`), `post_resource_clicked` and, at the
+  mutator boundary, `post_resource_dismissed` and `post_link_dismissed`.
+
+  A row whose provider, external ref and url resolve through `targetOfConnectorResource` also
+  offers Insert into reply, directly above Copy link, while a reply composer is registered.
+  `replyComposerTarget.svelte.ts` holds that registration: `PostView` provides it,
+  `CreateNewPostReply` registers its controller and its root element on mount and drops the
+  registration on destroy, and the row hides the item rather than disabling it when nothing is
+  registered or the row does not resolve, which is the case for a record with no url, a Granola
+  share link and a Linear comment link. Inserting decodes the target through
+  `ExternalReferenceAttrsSchema`, drops the action silently if that fails, and puts the same
+  `externalReference` node the slash search inserts, followed by a space, at the end of whatever
+  the composer already holds, focuses it and scrolls it into view. The node is titled with the
+  binding's `nodeTitle` when it has one, else the record's title, so a reply carries the name the
+  conversation saved. It captures `external_reference_inserted` with the target's provider and
+  `source: resource_ledger`, the same event the slash search captures.
+
+  A linked conversation row offers the same pair. Insert into reply puts a `post` mention node,
+  built from the row's `postId`, title, circle emoji and circle name, through
+  `replyComposerTarget.insertMention`, which decodes the attrs through `MentionAttrsSchema` and
+  drops the action silently if the id or the title is empty; it captures `post_link_inserted` with
+  `kind: post` and `source: resource_ledger`. Copy link copies the row's `href` resolved against the
+  current origin, which is the canonical conversation permalink and pastes back as a mention chip
+  through `PasteMentionLinks`. `insertMention` also takes an `agentConversation` mention, so an
+  agent conversation surface can reach the same composer; the ledger itself never holds one, because
+  `PostLink` only joins two posts.
+
+  `ReplyHint` (`postView/hints`) renders the private "From memory" note
+  under a reply when `queries.posts.replyHint({ postId, replyId })` returns an `answered` row: the
+  answer, compact decision and memory citation rows decoded with `PostReplyHintCitationsSchema`,
+  and a dismiss that is stored per user in local storage (newest 200 replies). It sits in the reply
+  tray's tonal family rather than on the page ground: an outline with a muted answer band over an
+  open sources shelf, one shade up from the tray in dark and one down in light, with the label and
+  the citation meta on a foreground tint so they clear the contrast floor on that surface. The hint
+  asks for
+  its row as soon as `memoryExtras` is on; unlike the reaction list beside it, it does not wait for
+  the virtualized row's `interactive.ready` gate, so a hint on a row the reader scrolls straight to
+  renders on first paint instead of after the row settles. It captures `post_hint_shown`,
+  `post_hint_clicked` and `post_hint_dismissed`.
+- Post composer (`$lib/components/composer`). Behind `memoryExtras`, `useBeforePost` builds a query
+  from the draft title plus the first 300 characters of the body, and once it has six words and
+  700 ms of idle typing it calls `POST /search/settled`. `BeforePostStrip` then shows up to three
+  settled decisions and two owners under the editors, on phones
+  too. They are two sections, "Already settled" and "Might know more", each with its own icon and
+  its own dismiss, and each hidden when it has no rows. A settled decision is a one-line
+  `SettledDecisionRow`: a gavel, the title, and the resolver and resolve date on the right, opening
+  the decision's post on click and showing the decision hover card on desktop hover through
+  `useDecisionRevision`. An owner row carries the member's avatar, name and the fact behind the
+  suggestion. Dismissing a section captures `before_post_dismissed` with `section`, and dismissing
+  the last visible section dismisses the strip for that draft. Both hint strips share one region
+  under the editors, capped at a third of the viewport and scrolling within itself, with the settled
+  sections above the similar conversations, so the editor and the Post button stay reachable. A 204
+  keeps it hidden, a newer draft aborts the request, the last result stays on screen
+  while the next one loads, and a dismissal lasts for that draft. Events: `before_post_shown`,
+  `before_post_clicked`, `before_post_dismissed`.
+- Coding conversations. Behind `memoryExtras`, `CodingToolActivity` mounts `RepositoryMemoryCard`
+  under the step that opened a repository. It reads `AgentsRPC.RepositoryMemoryCard` and shows the
+  repository narrative, up to three facts and the last change, renders nothing when memory has
+  nothing, and captures `repository_card_shown` once per repository.
+- People. Behind `memoryExtras`, the person hover card shows the member's local time under the
+  subtitle, and the sidebar people rows show it in the badge slot for people outside the viewer's
+  own time zone when no unread or muted badge is showing. `LocalTime` and the shared minute clock
+  live in `@reintersect/tiptap-svelte`.
 - `/people/[id]` member/person view.
 - Cmd+K palette (`?search=<category>` on any route). Search has no route of its own; see
-  [Search palette](#search-palette).
+  [Search palette](#search-palette). The one-sentence answer card
+  (`$lib/components/palette/answer`) renders inside the palette behind `memoryExtras`.
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
-- `/settings/workspace/integrations` workspace integrations (GitHub App install, Linear app
-  authorization), admin/owner-gated via `AdminOnlyWorkspaceSettings` and deliberately outside the
-  `agents` feature flag. Reads come from the Zero `workspaceIntegrations` query (webhook-driven
-  status flips arrive as live sync pushes); connecting calls `IntegrationsRPC.BeginWorkspaceIntegration`
-  and hands the browser to the provider with a full-page navigation; disconnecting is the
-  `workspaceIntegrations.disconnect` Zero mutator.
+- `/settings/workspace/integrations` is a directory of the workspace integrations (GitHub, Linear
+  and, behind `memoryExtras`, Granola), admin/owner-gated via `AdminOnlyWorkspaceSettings` and
+  deliberately outside the `agents` feature flag. Each provider is one `IntegrationDirectoryRow`
+  (`settings/parts/integrations`): a connected provider's row links to its page and reads the
+  account, the connection date and how many circles use it; an unconnected row carries the Connect
+  action instead. Reads come from the Zero `workspaceIntegrations` query (which also carries the
+  member who connected the provider), `workspaceLinks` and `providerCircleLinks`; connecting calls
+  `IntegrationsRPC.BeginWorkspaceIntegration` and hands the browser to the provider with a full-page
+  navigation, or opens the Granola install dialog (`GranolaConnectDialog.svelte`, driven by
+  `useGranolaConnect.svelte.ts`: verify the workspace API key through `ConnectGranolaWorkspace`,
+  choose folders, register the delivery webhook; the flow reports `granola_connect_step` once per
+  step outcome).
+- `/settings/workspace/integrations/[provider]` (`github`, `linear`, `granola`; any other value is a
+  404) is the provider page (`WorkspaceIntegrationPage.svelte`): an `IntegrationPageHeader` with the
+  provider mark, a status dot and one facts line (account, who connected it, since when; "lost
+  access" with a Reconnect action once `refreshFailedAt` is stamped, whether by a rejected token
+  refresh or by a Linear or GitHub call the provider refused as unauthenticated), then three
+  `IntegrationSection`s.
+  "Where it's used" lists every circle that links something from the provider, read only, each row
+  deep-linking to that circle's integration page. "For everyone" holds the workspace-wide links: the
+  provider's repositories, teams or folders (`RepositoryList`, `LinearTeamList`,
+  `GranolaFolderList`) with a switch that links one for the whole workspace (`linkWorkspace`,
+  `unlinkWorkspace`), the comment-back toggle (`setCommentBack` with `teamId: null`), and the
+  import history select (30, 90 or 365 days, `ConnectorHistorySelect.svelte`, one value per page).
+  The select reads the workspace's plan through `useWorkspacePlan`: on a free plan 90 and 365 are
+  disabled and marked "Paid plans" with a "See plans" link to billing, and they re-enable as soon as
+  the subscription row turns active. Granola folders use an audience control instead of a switch (whole
+  workspace, or circles, through the same link mutators; the `workspace` sentinel `externalId` means
+  every note). The folder list comes from `ListGranolaFolders`, which answers from a Redis cache
+  (`granolaFoldersCache`, fresh for two minutes, kept for a day, keyed by integration id) and
+  refreshes it in the background once stale; a response with `cached: true` makes
+  `granolaFoldersQueryOptions` poll every two seconds until a fresh one lands. A "Settings" section
+  holds the import history window. Changing it is a reimport: `workspaceIntegrations.setHistoryDays`
+  writes the new window to every link of that provider and the backend queues one backfill per link,
+  so the copy reads "How far back Reintersect reads. Changing it re-imports every linked item." The
+  importers skip what they already hold, so widening reads the new slice only and narrowing is a
+  no-op. "Disconnect" opens the existing dialog and runs the `workspaceIntegrations.disconnect` mutator. Each linked row shows a progress line fed by the `connectorImports` and
+  `workspaceConnectorImports` Zero queries: importing with a running count, the finished count, or a
+  short failure reason. A free-plan workspace still imports, capped at 30 days; the upgrade nudge
+  lives on the select rather than on the progress line.
+- `/settings/circle/[slug]/integrations` is the circle-side directory (`CircleIntegrationsDirectory`):
+  one row per provider connected to the workspace, reading what this circle links (`describeLinks`
+  in `settings/parts/integrations/linkSummary.ts`) and linking to
+  `/settings/circle/[slug]/integrations/[provider]` (`CircleIntegrationPage`), which holds one "In
+  this circle" section with the same list components in `linkScope="circle"`: a row the workspace
+  already links shows a checked, read-only switch labelled "Linked for everyone" that links to the
+  workspace page, a linked row carries the comment-back toggle, and Granola folders shared with
+  everyone read as such instead of a switch. `LinearTeamList` and `RepositoryList`
+  (`settings/parts/circle`) are presentational twins that take `linkScope`, the linked id set and
+  `linkState` from `connectorRows.ts`; both wrap their own `Tooltip.Provider`, so they render outside
+  the app shell.
+- `/settings/workspace/agents/repositories` lists every connected repository with where it is
+  linked (everyone, named circles, or not linked), admin-gated like the other workspace pages.
+- `/settings/workspace/agents/memory` is the workspace Memory page (`WorkspaceAgentsMemory`),
+  reached from a nav row on `/settings/workspace/agents` that renders behind `memoryExtras`, next
+  to Connectors and Repositories. The page waits for `useMemoryExtrasFeature` to resolve and then
+  sends anyone without the flag back to `/settings/workspace/agents`, the same redirect
+  `/settings/agents/memory` makes. Two panels: the workspace narrative from the `memories.profile`
+  (`scopeKind: "workspace"`) Zero query through `WorkspaceMemorySummary`, and a per-repository
+  aggregate from `AgentsRPC.WorkspaceCodingMemory` through `WorkspaceCodingAgents`: one row per
+  repository with its branch count, host breakdown, session count, contributors and last activity,
+  newest first, eight rows before "Show more", plus a totals line naming how many members have
+  contributed across how many repositories. Both panels hold their own shape while the data loads,
+  a skeleton of the heading row with three summary lines and three repository rows rather than a
+  panel that pops in, and the summary's empty state names what feeds it (conversations, posts,
+  decisions); the page shell owns the title. Counts only: the endpoint never returns another
+  member's branch names or session titles.
 - `/settings/agents/memory` and `/settings/circle/[slug]/memory` show the narrated memory profile,
   behind the `agent-memory` feature flag. `useAgentMemoryFeature` (`$lib/hooks`) is the single read:
   it pairs `useFeatureFlag("agent-memory", { inDevValue: true, fallbackValue: false })` with
@@ -438,7 +614,7 @@ The engine lives in `$lib/search` (`createPaletteEngine`) and moves through four
 | --- | --- |
 | `idle` | Empty query: recent picks from the `searches` query (surface `palette`), top actions, and the Ask row. |
 | `instant` | Zero rows (title matches for conversations, decisions, and agent chats; people and circles from already-synced lists) plus matching actions. People and circles match on every keystroke; the three title queries use the same 80 ms debounce as the keyword pass, a 5 s `ttl` so abandoned prefixes do not stay synced, and only run for 2 to 100 characters (`SEARCH_TERM_MAX_LENGTH`, the Zero schema cap), so a pasted question still reaches Meilisearch and the Ask row. |
-| `keyword` | Meilisearch keyword hits overlaid on the Zero rows. Everything and Conversations also federate the `comments` index (weight 0.9), so a reply that matches shows as a reply row (excerpt, author, circle, and post title) that opens the conversation at that reply through the reply permalink hash. |
+| `keyword` | Meilisearch keyword hits overlaid on the Zero rows. Everything and Conversations also federate the `comments` index (weight 0.9), so a reply that matches shows as a reply row (excerpt, author, circle, and post title) that opens the conversation at that reply through the reply permalink hash. Agent chats federate the `agentConversations` index (titles and summaries) behind `memoryExtras`, deduplicated by `resultKey` against the Zero title matches, so a chat that both sources return renders once with the Meilisearch summary as its second line; Everything never federates that index, because its Zero title matches already cover agent chats. |
 | `hybrid` | Hybrid hits replace keyword scores. Local stacks stop at `keyword`. |
 
 Each phase improves the same list in place and nothing blanks: while a new keyword or hybrid pass is
@@ -446,12 +622,33 @@ pending, the last settled Meilisearch rows for the same category stay underneath
 and they drop out once a pass for the current query lands or the pending pass fails. Ranking is tiered: a question-shaped
 query promotes the Ask row to the top, then content results by score (Meilisearch score, or a fixed
 Zero score with a prefix bonus, plus a capped frecency boost from past picks), then actions, then
-the Ask row. Actions rank by match quality with the same capped frecency boost, so recent picks
+the Ask row. The palette, the answer card, and the Ask row share one predicate, `looksLikeQuestion`
+from `$lib/search/questionGate.svelte`. The gate starts
+`import("@reintersect/effect/questionGrammar")` the first time `paletteState` opens, so compromise
+never reaches the first paint, and until that import resolves it answers with the hand written
+opener rule from `@reintersect/effect/clientUtils`. The loaded module is held in module level
+`$state`, so a query typed while the grammar is still in flight is re-read the moment it lands and
+still gets its card. The grammar reads compromise's part of speech tags instead of a word list, so
+"who owns billing", "what's the deploy command" and "is there a staging url" ask while "what a
+mess", "have a look at this" and "will ping you tomorrow" stay lookups. Anything under two words or
+over 400 characters is a lookup either way, so a bare "who owns" leaves the Ask row at the bottom.
+Actions rank by match quality with the same capped frecency boost, so recent picks
 float up within the action tier. Actions, people, and circles match in memory through
 `createMatchIndex` (`search/fuzzyMatch.ts`), built once per candidate list: exact, then prefix, then
 word prefix, then a Fuse.js typo match for queries of four or more characters, and a title or path
 hit beats an alias hit of the same quality. Meilisearch keeps its own typo tolerance. Once the reader moves the highlight with the arrows or the pointer, the current order
 is pinned for that query and category, and later arrivals append below it.
+
+The answer card sits between the category chips and the results, and only behind `memoryExtras`.
+`CommandPalette` builds `useSearchAnswer` with an `enabled` that reads the flag, `engine.final`, and
+the Everything category, so a request only leaves once the last pass a query can reach has landed
+and held for `SEARCH_DWELL_MS`; typing on flips `enabled` off and the in-flight answer is dropped.
+The gate is the same shared `looksLikeQuestion` the ranking uses, so a one or two word lookup or a
+bare question mark never asks. A 204 from `Search.searchAnswer` renders nothing at all, a failed request
+renders the card with one Try again button, and nothing is drawn while the first answer is being
+written. Citations render as source rows, except a decision citation, which renders the published
+decision card and is left out when the member cannot read that conversation. Clicking any citation
+closes the palette (`dialogHandoff.settle()` then `paletteState.close()`) and follows the permalink.
 
 Keys: Enter opens the highlighted row, Tab and Shift+Tab cycle categories, `Mod+Enter` hands the
 query to the agent, `Mod+K` and Escape close. Selecting a row records it with
@@ -569,6 +766,32 @@ directly under `AgentRunsBlock`, where the run will appear. Events:
 `conversation_nudge_dismissed`, all with `nudge`, `post_id`, `circle_id`, `reply_count`,
 `top_commenter_count`, and `blocked_reason` when the gate blocked execution.
 
+## Mention share gate
+
+`$lib/components/mentionShareGate` stands between a submit and content that mentions an agent
+conversation the audience cannot open. `useMentionShareGate({ audience, surface })` is wired into
+the post composer (`PostComposerRuntime`), the reply composer (`CreateNewPostReply`), the thread
+composer (`ThreadComposerHost`), and the agent prompt (`PromptInput`), which supply the `post`,
+`reply`, `thread`, and `agent` surfaces. The audience is the destination circle for a post or a
+reply, and the members on the conversation for an agent prompt.
+
+`clear(content)` collects the mentions with `getMentionedAgentConversations`, reads each
+conversation through `queries.ai.conversation`, and compares the audience to its readers.
+`gatedConversations` in `shareGate.ts` is the pure rule: a circle audience is blocked unless the
+circle is already in `sharedWithCircles`, and a members audience is blocked for every member who is
+neither the owner nor in `sharedWithMembers`. No mentions, no resolved audience, or nothing blocked
+resolves clear and the submit proceeds untouched.
+
+Otherwise `MentionShareGateDialog` opens and the submit awaits the member's decision. Share and post
+runs `mutators.ai.addCircleShare` once, or `mutators.ai.addMemberShare` per missing member, and only
+for conversations the member owns; a conversation someone else owns is listed as unshareable and the
+Share action disappears when none can be shared. A mutator that does not come back successful leaves
+the dialog open with a retry line rather than posting. Post without sharing continues and leaves the
+mention unavailable to that audience, and cancel abandons the submit. Both terminal choices capture
+`agent_conversation_mention_share_gate_resolved` with `conversation_count`, `decision`, and
+`surface`. Choosing the mention in the suggestion popup captures
+`agent_conversation_mention_inserted` through the adapter's `onMentionInserted`.
+
 ## Workspace domain settings
 
 `WorkspaceDomainSettings` (`$lib/components/ui/settings/parts/organisation/domain`) renders under
@@ -593,6 +816,71 @@ own copy file.
 
 `src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
 
+## External references
+
+[External references](/architecture/external-references) holds the whole path this adapter sits in.
+`$lib/externalReferences/useExternalReferences.ts` provides the editor's one
+`ExternalReferenceAdapter` from `TipTapContextProvider`. The chips and cards read their
+`ConnectorResource` rows from Zero themselves, so the adapter owns only the miss path, the viewer
+refresh, the Linear issue search, the GitHub search, the settings destinations and the insertion
+event.
+
+`resolve(target)` calls `ResolveExternalReference` through `IntegrationsRPCClient`, which persists
+the record before answering; the answer reaches the editor through Zero. It runs through
+`queryClient.fetchQuery` with `gcTime: 0` and `staleTime: 0`, so concurrent callers share one
+request and nothing is cached in the browser afterwards. The result carries each caller's
+fragment back through `referenceNavigationDetails`, which is what keeps a pasted comment permalink
+pointing at its comment. The workspace guard captures `auth.orgId` at call time and rejects with
+`ExternalReferenceDisconnected("Workspace changed.")` when the answer lands in another workspace.
+`requestRefresh(target)` runs `RefreshExternalReference` on `ReintersectClientRuntime` rather than
+through TanStack, because a refresh has no result worth caching, and it answers `Promise<void>`
+whatever happens. A `cooling` answer records its `retryAt` in the provider's
+cooldown, and so does an `ExternalReferenceRateLimited` refusal, so `resolve`, the search and the
+next refresh all skip that provider until the deadline passes. Every other failure, including a
+defect, is logged once through the Effect logger and swallowed: the chip keeps rendering the record
+Zero already delivered and the store never sees a rejection. Concurrent refreshes of one reference
+share one in-flight promise keyed by `<orgId>:<externalRef>`, so a post carrying twenty chips of the
+same pull request sends one request. The answer itself is never read by the editor: a `scheduled`
+refresh reaches the chip when the worker writes the record and Zero delivers the row. See
+[the refresh RPC](/apps/backend) for the four statuses and
+[the per-record sync job](/apps/background-jobs) for the thirty second floor behind them.
+
+`scopeKey(provider)` still carries the workspace, the member and the reactive workspace/personal
+connection identity for that provider. The TanStack search keys, the paste enrichment guard and the
+rate-limit cooldown are partitioned by it, so relinking or disconnecting a provider discards the
+old scope's cooldown and cannot be populated by an old in-flight result. A rate limit is stored
+under `["externalReferenceCooldown", scope]` with a day-long `gcTime` and checked before the
+resolve, the search and the refresh RPC; the longest observed deadline wins. A cooldown recorded
+while the connection was changing is dropped, because `recordCooldown` writes only when the scope
+it was started for is still the current one.
+
+`searchGithubQueryOptions(query, filter)` is the second search the adapter provides, and it is what
+enables `/github` in a composer. It calls `SearchGithub` under the `["githubSearch", scope, query,
+filter]` key with the GitHub scope, so a GitHub relink discards those entries without touching
+Linear's, and it guards the workspace before and after the call the way the Linear search does. The
+query is enabled through `Schema.is(GithubSearchQuery)`, held for 30 seconds and kept for two
+minutes, and it shares the provider cooldown with `resolve` and `requestRefresh`. The backend
+answers the four groups in one call, and it marks `code.unavailable` rather than failing when the
+member has no personal GitHub connection.
+
+`settingsHref(provider)` returns `/settings/workspace/integrations` to admins and owners only, and
+`accountSettingsHref` returns `/settings/agents/connectors` for `linear` and for `github`, the two
+providers with a personal connection to link; Granola has none, so it stays undefined.
+`onReferenceInserted` sends `external_reference_inserted` with just the provider and the source.
+
+Granola notes ride the same adapter with less of it. `resolve` answers a `/t/<token>` share target
+with the note's canonical `/d/<id>` url, which is what lets a pasted share link in a post or reply
+become a note chip a moment after it lands. `settingsHref("granola")` is the same admin-gated
+`/settings/workspace/integrations` destination the other providers get, and `accountSettingsHref`
+stays undefined because Granola has no personal connection to link. `/granola` in a composer reads
+`connectorResource` rows straight from Zero, so it issues no RPC and needs no cooldown: the adapter
+calls a Granola reference makes are the miss-path `resolve`, the viewer `requestRefresh`, which a
+note keeps asking for because a Granola note is never terminal, and the insertion event, which
+reports
+`source: "search"` for the picker and `source: "paste_url"` for an upgraded share link.
+A Granola chip in a post or reply reads the same synchronised record the resource ledger does, so a
+note that loses its folder sharing shows as removed in both places at once.
+
 ## Connector tool parts
 
 Connector meta-tool message parts are named after the public tool names, not the vendor slugs:
@@ -610,6 +898,13 @@ repository name, the setup duration, the branch, the setup steps, and the cache 
 list comes from `visibleSetupSteps` in `codingActivity.ts`, which drops the toolchain version checks
 (`command -v 'node' >/dev/null && node --version`) unless that step failed, so a failing check stays
 visible and a run left with nothing else renders the repository line without a step list.
+
+`AgentDiffBlock.svelte` leaves both scroll axes to `@pierre/diffs`. The wrapper keeps the rounded
+border and no overflow of its own; `unsafeCSS` caps pierre's own `[data-code]` scroller at 24rem
+with `overflow: auto` and `overscroll-behavior: contain`, so a trackpad moves down and sideways in
+one element instead of fighting two scrollbars, and `onPostRender` gives that scroller
+`tabindex="0"`, a group role and the file's name so the keyboard reaches it and `:focus-visible`
+draws the ring inside the frame.
 
 ## Preview cards
 
@@ -877,9 +1172,10 @@ Current event groups:
 | --- | --- | --- |
 | Composer | `composer_opened`, `composer_abandoned`, `post_create_failed` | User opens or abandons the post composer, or post creation errors. |
 | Reactions | `post_reaction_selected`, `comment_reaction_selected` | Reaction added or removed from a chip or picker. |
-| Search | `search_performed` (`filter`, `query_length`, `result_count`, `search_mode`), `empty_state_shown` (`kind: "search_results"`) | A palette query settles in its final mode (`hybrid`, or `keyword` when hybrid is unavailable) for a second; the empty-state event follows when it has no content results. Each workspace, filter, and query is counted once per app session. |
+| Search | `search_performed` (`filter`, `query_length`, `result_count`, `search_mode`, `search_surface`), `empty_state_shown` (`kind: "search_results"`) | A palette query settles in its final mode (`hybrid`, or `keyword` when hybrid is unavailable) for a second; the empty-state event follows when it has no content results. Each workspace, filter, and query is counted once per app session. The agent conversation list captures the same event with `search_surface: "agent_conversations"`. |
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
+| Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |
@@ -1004,7 +1300,7 @@ row's hover fill stands down while the pointer is on it (`&:hover:not(:has([data
 which the pill mirrors through `[data-run-row]`) so the two never light up together. Those arbitrary
 variants reach the markup as JavaScript strings, because Svelte parses a brace inside a plain
 attribute value as an expression. The blobatar is deliberately twice the glyph's box: a blobatar's
-silhouette covers only 53–81% of its box against a full-bleed icon's 100%, so at matched boxes the
+silhouette covers only 53 to 81% of its box against a full-bleed icon's 100%, so at matched boxes the
 agent's own mark renders
 smaller than the model's.
 

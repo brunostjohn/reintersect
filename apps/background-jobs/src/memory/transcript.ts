@@ -1,6 +1,10 @@
 import type { RenderedSystemEvent, RenderSystemEventOptions } from "#ai/renderSystemEvent";
 import type { AgentUIMessage } from "#exports/ai/index";
-import type { MemoryConversationEvent, RenderedMemoryEntry } from "#memory/types";
+import type {
+  MemoryConversationEvent,
+  MemoryEntryPlacement,
+  RenderedMemoryEntry,
+} from "#memory/types";
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import {
@@ -12,12 +16,14 @@ import { Array, Effect, Option, pipe, Schema } from "effect";
 import { systemEventToMarkdown, userMessageToMarkdown } from "#ai/eventsToUiMessages";
 import { renderSystemEvent } from "#ai/renderSystemEvent";
 import { observedOnFor } from "#memory/observedOn";
+import { conversationAttachments, withAttachmentBlock } from "#memory/sourceAttachments";
 
 export const PRIOR_MESSAGE_MAX_CHARS = 400;
 
 export interface RenderMemoryTranscriptOptions {
   readonly chat: RenderSystemEventOptions["chat"];
   readonly events: ReadonlyArray<MemoryConversationEvent>;
+  readonly placement?: MemoryEntryPlacement;
   readonly sensitiveValues: ReadonlyArray<string>;
   readonly timeZoneFor?: (memberId: string | null) => string | undefined;
 }
@@ -25,7 +31,7 @@ export interface RenderMemoryTranscriptOptions {
 const safeText = (text: string, sensitiveValues: ReadonlyArray<string>) =>
   neutralizeSystemMetadataSentinel(redactSecrets(text, sensitiveValues)).trim();
 
-const assistantText = (message: unknown) =>
+export const assistantText = (message: unknown) =>
   pipe(
     (message as AgentUIMessage | null)?.parts ?? [],
     Array.filterMap((part) => (part.type === "text" ? Option.some(part.text) : Option.none())),
@@ -39,23 +45,33 @@ export const clip = (text: string, limit: number) =>
 interface EntryOptions {
   readonly conversationId: string;
   readonly event: MemoryConversationEvent;
+  readonly placement: MemoryEntryPlacement;
   readonly sensitiveValues: ReadonlyArray<string>;
   readonly timeZoneFor: (memberId: string | null) => string | undefined;
 }
 
-const userEntry = ({ conversationId, event, sensitiveValues, timeZoneFor }: EntryOptions) =>
+const userEntry = ({
+  conversationId,
+  event,
+  placement,
+  sensitiveValues,
+  timeZoneFor,
+}: EntryOptions) =>
   pipe(
     Option.fromNullable(event.userMessage),
     Option.flatMap((row) =>
       pipe(
         safeText(
-          stripSystemMetadata(userMessageToMarkdown({ row, attributeSenders: false })),
+          withAttachmentBlock(
+            stripSystemMetadata(userMessageToMarkdown({ row, attributeSenders: false })),
+            placement === "new" ? conversationAttachments(row.attachments) : [],
+          ),
           sensitiveValues,
         ),
         Option.liftPredicate((text) => text.length > 0),
         Option.map(
           (text): RenderedMemoryEntry => ({
-            placement: "new",
+            placement,
             eventId: event.id,
             sortPath: event.sortPath,
             role: "person",
@@ -79,7 +95,13 @@ const userEntry = ({ conversationId, event, sensitiveValues, timeZoneFor }: Entr
     ),
   );
 
-const assistantEntry = ({ conversationId, event, sensitiveValues, timeZoneFor }: EntryOptions) =>
+const assistantEntry = ({
+  conversationId,
+  event,
+  placement,
+  sensitiveValues,
+  timeZoneFor,
+}: EntryOptions) =>
   pipe(
     Option.fromNullable(event.assistantMessage),
     Option.flatMap((row) =>
@@ -88,7 +110,7 @@ const assistantEntry = ({ conversationId, event, sensitiveValues, timeZoneFor }:
         Option.liftPredicate((text) => text.length > 0),
         Option.map(
           (text): RenderedMemoryEntry => ({
-            placement: "new",
+            placement,
             eventId: event.id,
             sortPath: event.sortPath,
             role: "agent",
@@ -131,6 +153,7 @@ const systemEntry = Effect.fn("memory.transcript.system")(function* ({
   chat,
   conversationId,
   event,
+  placement,
   sensitiveValues,
   timeZoneFor,
 }: SystemEntryOptions) {
@@ -163,7 +186,7 @@ const systemEntry = Effect.fn("memory.transcript.system")(function* ({
         Option.liftPredicate((text) => text.length > 0),
         Option.map(
           (text): RenderedMemoryEntry => ({
-            placement: compaction ? "prior" : "new",
+            placement: compaction ? "prior" : placement,
             eventId: event.id,
             sortPath: event.sortPath,
             role: "system",
@@ -191,11 +214,12 @@ const systemEntry = Effect.fn("memory.transcript.system")(function* ({
 export const renderMemoryTranscript = Effect.fn("memory.transcript.render")(function* ({
   chat,
   events,
+  placement = "new",
   sensitiveValues,
   timeZoneFor = () => undefined,
 }: RenderMemoryTranscriptOptions) {
   const entries = yield* Effect.forEach(events, (event) => {
-    const options = { conversationId: chat.id, event, sensitiveValues, timeZoneFor };
+    const options = { conversationId: chat.id, event, placement, sensitiveValues, timeZoneFor };
 
     return pipe(
       userEntry(options),

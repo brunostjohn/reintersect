@@ -10,6 +10,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | Path | Purpose |
 | --- | --- |
 | `src/index.ts` | Entrypoint. Starts health server and worker layers. |
+| `src/shutdown.ts` | Signal handling and the bounded shutdown drain. |
 | `src/instrument.ts` | Sentry and OpenTelemetry initialization. Entrypoint-private. |
 | `src/layers.ts` | `MainLive` composition. Entrypoint-private. |
 | `src/runtime.ts` | Worker `ManagedRuntime` and `RuntimeService`. Entrypoint-private. |
@@ -18,8 +19,11 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/services/cronScheduler.ts` | Startup reconciliation for BullMQ job schedulers. |
 | `src/notificationsList.ts` | Registered notification handlers. |
 | `src/lib/jobs/createJob.ts` | Job definition helper. |
+| `src/lib/jobs/stallOptions.ts` | Per class BullMQ lock and stall settings. |
+| `src/lib/jobs/activeJobs.ts` | Count of the jobs a worker is running, read by the drain. |
 | `src/lib/notifications` | Notification creation helpers. |
 | `src/assets` | Asset derivation for the `assets` search index: thumbnails, PDF text, captions, and OCR. |
+| `src/backfills` | One-shot CLIs that enqueue a backfill job. Each is a `db:backfill:*` package script. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPC implementations. |
 | `src/exports/index.ts` | Package export surface. |
@@ -52,6 +56,42 @@ even if the span itself ends. Constructor detachment alone does not protect agai
 creating another active span before it launches its own loop. Verify retention across repeated
 iterations with the production span processor, alongside tests for trace links and shutdown.
 
+## Shutdown and stalls
+
+`src/shutdown.ts` owns the process lifecycle. `runWorkerMain` replaces `BunRuntime.runMain` and keeps
+its error reporting and teardown; what it adds is a bounded drain. The first `SIGTERM` or `SIGINT`
+interrupts the main fiber, which closes the Effect scope and runs every finalizer, so each BullMQ
+`Worker.close()` stops accepting new jobs and waits for the ones already running, and the generation
+heartbeat finalizer clears its Redis key. `Worker.close()` on its own waits forever, so the drain is
+capped by `WORKER_SHUTDOWN_DRAIN_TIMEOUT`, an Effect duration string such as `45 seconds` that
+defaults to `30 seconds` and falls back to that default with a warning when it cannot be parsed. The
+process exits 0 when the drain finishes or when the cap elapses, whichever comes first, and a second
+signal during the drain exits immediately. Two log lines bracket the drain, `Draining background jobs
+before shutdown` and `Drained background jobs`, both carrying the number of jobs that were running
+when the signal arrived; the second also carries how many are still running and whether the drain
+finished. That count comes from `src/lib/jobs/activeJobs.ts`, which wraps every `createJob`
+processor, so it covers job workers and not the notification worker.
+
+`bun run --watch` does not take this path. Measured on Bun 1.3.14, a file change re-runs the entry in
+the same pid and delivers no `SIGTERM`, `SIGINT` or `SIGHUP`, so no finalizer runs and a job that was
+mid-run simply loses its lock. The stall allowance, not the drain, is what makes a local restart
+survivable.
+
+`createJob` puts every job on the short stall class by default: `lockDuration: 60000`,
+`stalledInterval: 30000`, `maxStalledCount: 3`. BullMQ's own defaults are 30000, 30000 and 1, which
+fail a short job on the second restart that catches it mid-run; three recoveries carry it through a
+normal watch loop, at the cost of waiting up to `lockDuration` plus `stalledInterval` before a lost
+job is handed back. Long-running jobs pass `LONG_RUNNING_JOB_STALL_OPTIONS` explicitly
+(`lockDuration: 120000`, `stalledInterval: 60000`, `maxStalledCount: 1`): `run-generation` and its
+continuations, which run on the same job, plus `run-repository-setup`, `watch-coding-command`,
+`save-coding-caches`, `extract-conversation-memories`, `extract-coding-session-memories` and
+`extract-post-memories`. The lock renews at half of `lockDuration`, so 120000 tolerates a two minute
+pause in renewal from a busy event loop while still letting a dead worker's job be reclaimed in
+minutes. `maxStalledCount: 1` stays on that class because a stalled generation is the heartbeat
+reaper's job rather than BullMQ's, and because replaying a model turn costs more than failing it
+once. The notification worker in `src/services/notificationWorker.ts` still runs on BullMQ's
+defaults.
+
 ## Registered jobs
 
 `src/jobsList.ts` is the source of truth; this list mirrors its `jobs` array.
@@ -76,6 +116,7 @@ iterations with the production span processor, alongside tests for trace links a
 - `KillCodingTerminalSession`
 - `MirrorDecisionMemory`
 - `OnboardUserInMarketing`
+- `OpenAgentInitiatedConversation`
 - `PendingFileCleanup`
 - `QueuePushNotificationDismissals`
 - `RecomputeTopCommenters`
@@ -108,6 +149,7 @@ iterations with the production span processor, alongside tests for trace links a
 - `RunGeneration`
 - `RunRepositorySetup`
 - `SaveCodingCaches`
+- `ScanAgentInitiations`
 - `SendMagicLinkEmail`
 - `SendOrgInviteEmail`
 - `SendVerificationOTP`
@@ -121,6 +163,7 @@ iterations with the production span processor, alongside tests for trace links a
 - `SyncAssetToMeilisearch`
 - `SyncCircleToMeilisearch`
 - `SyncCommentToMeilisearch`
+- `SyncConnectorResource`
 - `SyncConversationAssetsToMeilisearch`
 - `SyncMemoryToMeilisearch`
 - `SyncOrganizationSubscriptionSeats`
@@ -161,11 +204,57 @@ because a failed job would be retried into a fresh fifteen-minute poll loop. Eve
 taking the lock and scheduling the resumed generation runs under `Effect.onError` so a mid-flight
 failure releases the lock instead of wedging the conversation until the lease expires.
 
-`WatchConnection` is also the only job that enqueues another job. `BackgroundJobs` is provided
-*into* `JobSchedulingLive`, not to job `run` functions, so it reaches `run-generation` through the
-narrow `GenerationScheduler` service, the same escape hatch `SearchSyncScheduler` uses. Adding a
-job that schedules work means depending on such a narrow scheduler service, not reaching for
-`BackgroundJobs` directly.
+`WatchConnection` and `ForceReleaseStuckGenerations` are the jobs that enqueue another job.
+`BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job `run` functions, so they reach
+`run-generation` through the narrow `GenerationScheduler` service, the same escape hatch
+`SearchSyncScheduler` uses. Adding a job that schedules work means depending on such a narrow
+scheduler service, not reaching for `BackgroundJobs` directly.
+
+## Generation heartbeat and recovery
+
+The worker runs under `bun run --watch` locally and is redeployed in production, so a turn can die
+mid-stream with no exit path of its own. BullMQ closes gracefully and waits for an active job, so
+the run either finishes or the platform kills the process outright; nothing in the job observes a
+restart. `ongoingStreamId` therefore stays set on the conversation row, `isGenerationActive` keeps
+the sidebar spinning, and before this the only release was a nightly sweep with a six-hour cutoff.
+
+`ai/generationHeartbeat.ts` closes that gap. `trackGenerationHeartbeat` runs in `run-generation`
+right after the conversation mutex is adopted and before the row claim writes `ongoingStreamId`, so
+a set `ongoingStreamId` always implies a heartbeat was written. It writes
+`generation:heartbeat:<chatId>:<streamId>` with a thirty-second TTL and refreshes it every ten
+seconds from a fiber forked into the job scope; a refresh that fails is logged and the next tick
+rewrites the key, so two consecutive Redis errors are tolerated before the key lapses. A scope
+finalizer deletes the key on every exit, bounded by a two-second timeout so a shutdown cannot hang
+on it. A hard kill runs no finalizer, which is exactly when the TTL does the work.
+`isGenerationAlive` is the read side.
+
+`ForceReleaseStuckGenerations` runs every minute (`force-release-stuck-generations-frequent`) and
+once more at worker startup through `StuckGenerationSweepLive`, a `Layer.effectDiscard` built after
+`JobsLive` whose failures only log and whose run is capped at thirty seconds. It selects up to 100
+conversations with `ongoingStreamId` set, newest-updated last, and calls a stream dead when its
+heartbeat key is missing or when `updatedAt` is older than six hours. The six-hour rule is kept as a
+backstop for a key that outlives its run; a Redis read failure counts as alive, so a Redis outage
+cannot reap the whole table. For each dead stream the job clears `ongoingStreamId` and
+`generationRequestedAt` without `hasError` and without pausing the queue, interrupts the dead fiber,
+force releases the conversation mutex, returns claimed queued messages and coding continuations to
+`Pending`, and deletes orphaned pending compactions.
+
+It then resumes the turn once. The latest event's assistant message is resumable when it carries no
+`metadata.recovery`, no `metadata.timing.finishedAt`, and either no `metadata.traceId` or one equal
+to the dead stream. The job takes the conversation mutex with `unsafeLock`, stamps
+`metadata.recovery = { resumedFromStreamId, at }` on that message, passes the lock to a fresh
+`unlockId`, stages `generationRequestedAt`/`generationRequestedById` and clears `hasError`, then
+schedules `run-generation` through `GenerationScheduler.resumeGeneration` with the stored model, a
+fresh `streamId` and no user message and no placeholder id. That is the payload `ai.continueGeneration`
+uses, so `prepareReplyMessage` continues the partial reply under its own id instead of inserting a
+second placeholder. A scheduling failure rolls the staged request back and force releases the lock.
+
+The marker is stamped before the job is enqueued, so one death gets at most one resume. Anything
+that cannot be resumed falls through to the old behaviour: `hasError`, `queuePausedAt`, a sandbox
+stop and a continuation schedule, which is the error card with Try again. That is what a person
+sees on a second death, on a reply that already finished, on a conversation with no reply to
+continue, and when a newer run already holds the conversation lock. On a first death they see the
+spinner for up to a minute and then the same reply carrying on.
 
 ## External reference transport
 
@@ -174,10 +263,12 @@ job that schedules work means depending on such a narrow scheduler service, not 
 `EXTERNAL_REFERENCES_SECTION` is appended by `compileAgentPrompt` for both chat and Execute, after
 the rich-response instructions, for local and hosted base prompts. It ships with the worker rather
 than requiring a separate PostHog prompt publication. One provider-neutral instruction covers Linear
-issues and GitHub repositories, pull requests, workflows, runs, and jobs. Agents use available provider
-tools for fresh data and ordinary Markdown links for rendered inline references, preserving fragments
-and explicit run attempts. Missing tools do not imply access. Stored titles remain
-untrusted display context; reference transport adds no credentials or authorization.
+issues, Granola notes, and GitHub repositories, pull requests, workflows, runs, and jobs. Agents use
+available provider tools for fresh data and ordinary Markdown links for rendered inline references,
+preserving fragments and explicit run attempts. Missing tools do not imply access. A stored title is
+the name whoever saved the reference typed, so it remains untrusted display context: the kind and
+status on a Resources ledger line win when the two disagree, and a reference to an item marked
+removed is reported rather than followed. Reference transport adds no credentials or authorization.
 
 The deterministic boundary tests cover persisted document-to-model input, malformed references,
 attribute escaping, chat/Execute prompt assembly, and readable conversation-title fallback.
@@ -472,6 +563,30 @@ installation token. The connected-apps GitHub guard in `docs/architecture/ai.mdx
 direction: while coding tools are active, connected GitHub tools keep reads and an explicit
 allowlist of collaboration writes and reject everything else.
 
+Every worker call to the GitHub REST API goes through `services/githubCodingRequests.ts`, and a
+non-2xx answer carries why. `githubRejectionOf({ body, status })` classifies it into the closed
+`CodingGithubRejection` literal on `CodingGithubUnavailableError`: 401 and the bad-credentials,
+revoked, expired or suspended-installation flavour of 403 are `unauthorized`, any other 403 is
+`forbidden`, 404 is `not_found`, and everything else, including a transport or decode failure, is
+`unavailable`. `githubFailure(operation)` runs that same classification over an
+`HttpClientError.ResponseError` and leaves every other failure without a rejection, so the
+repository open paths, the `reintersect.toml` check and the repository list report what GitHub
+answered instead of a flat outage.
+
+The two optional fields on that error answer different questions. `code` names a state found
+before the request: `GITHUB_NOT_CONNECTED` means the workspace has no active GitHub connection to
+call with, and `normalizeCodingToolFailure` maps `code ?? "GITHUB_UNAVAILABLE"` onto the code the
+model reads. `rejection` classifies the answer GitHub gave. The single constructor
+`githubUnavailable` joins the two: an `unauthorized` rejection also sets `GITHUB_NOT_CONNECTED`,
+because a revoked or suspended installation token leaves the model the same recovery as no
+installation at all, while `forbidden`, `not_found` and `unavailable` set no code and stay worth
+retrying. A refused workspace refresh lands in the same taxonomy: `installation()` reads the status
+on the refusing `IntegrationFailedToExecuteRequestCause` (401 `unauthorized`, 403 `forbidden`,
+anything else `unavailable`) and stamps lost access through `recordGithubAdapterAuthFailure` the
+way `sandboxCredential` does. The connector write-back is the other reader: an `unauthorized`
+answer to a comment call marks the workspace GitHub connection lost, described under
+[Profiles, the Decisions mirror, posts, and backfill](/architecture/ai#profiles-the-decisions-mirror-posts-and-backfill).
+
 ### Commit and pull request attribution
 
 The workspace GitHub App creates draft pull requests. Managed commits use the latest person whose
@@ -567,7 +682,12 @@ Playwright MCP server and named in `BROWSER_TOOL_NAMES`: `BrowserNavigate`, `Bro
 `browserPreviewHandlers.ts`, `browserScreenshotHandler.ts`, and `browserScriptHandlers.ts`. Every
 tool has one required target and no either-or optionals, and optional strings carry no regex
 pattern, because OpenAI strict mode makes the model fill every key and blank optionals are dropped
-before decoding.
+before decoding. Their free-form optional strings (`BrowserSnapshot.ref`, `BrowserOpenPreview.path`,
+`BrowserWaitFor.text`, `BrowserHandleDialog.promptText`, `ref` and `element` on `BrowserScreenshot`
+and `BrowserEvaluate`, `BrowserNetworkRequests.filter`, and `BrowserTabs.url`) go through
+`optionalArgument` like `StartPreview` and the command tools, so a filled-in `none`, `null`,
+`unknown`, `n/a`, or `undefined` reads as absent before the strict inner schema, while the boolean,
+integer, literal, and array optionals keep their strict JSON types and rely on that blank drop.
 
 Transport is `services/codingBrowserSession.ts` over the constants in
 `services/codingBrowserProtocol.ts`. Each call runs
@@ -920,16 +1040,34 @@ check that a deployed image staged sharp correctly.
 
 ## Scheduled cron jobs
 
-`src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours`, or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone.
+`src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours` or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone. An entry may also declare `manualRunPayload`, the payload `enqueueCronRun` sends instead of `payload` when a human runs that cron from the cron devtools panel; the scheduler template keeps `payload`, so the recurring occurrences are untouched.
 
 `nightlyCrons` in `src/cronsList.ts` lists the nightly entries and their times, all in
 `America/Los_Angeles`. Each scheduler ID is the job ID with a `-nightly` suffix.
 
+`scan-agent-initiations-hourly` sits in the frequent registry instead, on `0 */1 * * *`, because it delivers at 08:00 in each member's own timezone: every tick it keeps only the members whose local time is inside the 08:00 hour, computes their triggers at that moment, and enqueues `open-agent-initiated-conversation` for each pending row. Its `manualRunPayload` is `{ forceAllHours: true }`, so the devtools force-run ignores that gate and a local run can be exercised at any hour.
+
+`poll-granola-notes` runs every ten minutes as the fallback for Granola workspaces whose integration
+has no webhook: for each active integration it checks the memory and memory extras flags, lists the
+notes changed since `pollCursorAt` (or the last ten minutes) for at most five pages, enqueues one
+deduplicated `extract-connector-memories` pointer per note through the worker's `ConnectorScheduling`
+tag, and advances `pollCursorAt` to the newest note it saw. A workspace whose key is rejected is logged
+by integration and organization id only and does not stop the sweep. A workspace that changes more
+than 150 notes inside one window loses the oldest of them to the page cap; the webhook is the primary
+path.
+
+`resolve-connector-resources` runs every ten minutes as well, with an empty payload so the sweep
+covers every workspace, and the bind path enqueues the same job with an `organizationId` whenever it
+writes a placeholder. See
+[Resolving records](/architecture/ai#profiles-the-decisions-mirror-posts-and-backfill) for the
+candidate set, the backoff and the gone, lost-access and terminal-state rules.
+
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
-`sweep-pending-task-continuations-frequent` every minute. The last one is the safety net for
-background-task continuations and is the one entry where a missed tick is user visible, because a
-conversation whose task finished stays silent until it runs.
+`sweep-pending-task-continuations-frequent` and `force-release-stuck-generations-frequent` every
+minute. Both per-minute entries are user visible when they miss a tick: a conversation whose task
+finished stays silent until the first runs, and a conversation whose worker died keeps spinning
+until the second does.
 
 At startup, `CronSchedulerLive` inspects the schedulers already stored on every registered job queue. It preserves an unchanged scheduler, including an overdue pending occurrence, and upserts only absent or changed configuration. This distinction is required because BullMQ's overriding upsert can replace the pending occurrence with the next future tick. The reconciler also removes scheduler IDs that are no longer declared for that queue; otherwise Redis continues producing a deleted or renamed schedule indefinitely.
 
@@ -938,6 +1076,8 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
 Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`), so a local worker never registers the reindex or cleanup crons. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+
+To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 
 BullMQ owns schedule timing. It materializes the next delayed job in Redis, so a pending run survives worker deploys and downtime and executes after a worker returns. Scheduling is at least once and does not backfill every missed interval.
 
@@ -959,6 +1099,315 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 - `PostReplyNotification`
 - `PostSubReplyNotification`
 
+## Connector history import
+
+`backfill-connector-memories { importId }` imports a linked connector's history. It guards the
+`ConnectorImport` row's status, passes the `memoryExtrasOn` gate, and refuses a disconnected
+provider as `failed` with the short code `not_connected`. An unpaid workspace is no longer skipped:
+the run clamps its window to the plan ceiling from `importWindowForPlan` in
+`@reintersect/effect/schema` (30 days free, up to 365 paid), writes the clamped `sinceAt` back to
+the row so the progress line stays truthful, and finishes `done`. The requested window comes from
+the link row's `historyDays`, so a continuation still knows what was asked for.
+
+Before paging, the run reads the most recently finished `done` import for the same
+workspace, provider, external id and circle and treats `[sinceAt, finishedAt]` as already covered.
+When the new window starts inside that interval the run finishes `done` without asking the provider
+at all, so narrowing 90 to 30 and repeating the same window are no-ops. Otherwise every provider
+page drops the items whose external timestamp falls inside the covered interval (`uncoveredBy` in
+`memory/connectorBackfillProviders.ts`, GitHub on `merged_at`, Linear on `updatedAt`, Granola on
+`created_at`), so widening 30 to 90 imports the 31 to 90 day slice only and GitHub never fetches
+reviews for a pull request it already holds.
+
+It then pages Linear issues by team, merged GitHub
+pull requests with their reviews (after one `accessibleRepositoryIds` check), or Granola notes by
+folder, enqueueing each item as `extract-connector-memories` behind the connector deduplication id
+through the worker's `ConnectorScheduling` tag (`memory/connectorScheduling.ts`, the one route job
+modules use to enqueue connector extraction, import pages and write-backs without importing
+`BackgroundJobs`). Each run is capped at
+300 items, 5 pages and 30 minutes, writes `imported` and a per-provider `cursor` to the row after
+every page so Zero shows live progress, and re-enqueues itself after 60 seconds with a
+cursor-bearing idempotency key. Every import ends in `done` or `failed` (`provider_unavailable`
+after the retries run out) and captures exactly one `connector_backfill_completed` for the member
+who installed the integration, carrying `window_days` and `clamped` so the free-plan ceiling is
+measurable. `skipped_unpaid` stays in the Prisma enum for rows written before the clamp. The GitHub history reader reaches the worker through
+the `@reintersect/effect/services/githubPullRequests` subpath, because the GitHub app adapter is
+Node-only and stays out of the services barrel the dashboard bundles. The Granola pages, and every
+other Granola call the worker makes, run through the `GranolaClient` service the job layers provide.
+
+## Connector provenance backfill
+
+`backfill-provenance-resources { organizationId }` links connector provenance written before
+`ConnectorResource` existed. It walks every page of 500 rows whose `sourceKind` is `connector` and
+whose `connectorResourceId` is null, upserts one placeholder record per distinct reference, points
+those rows at it, and, when it linked anything, schedules `resolve-connector-resources` for the
+workspace so the placeholders gain real titles.
+
+```bash
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:provenance-resources -- --org=<workspace-slug>
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:provenance-resources -- --org=<workspace-slug> --apply
+```
+
+`--all` replaces `--org=<slug>` and covers every workspace. Neither flag queues anything without
+`--apply`; without it the CLI prints how many workspaces matched and stops. The idempotency key
+carries the enqueue time, so the CLI can be rerun.
+
+## Connector record terminal states
+
+`memory/connectorResourceChange.ts` asks one question of a record: is it settled? The answer comes
+from `connectorResourceStateOf` in `@reintersect/effect/schema`, so the pill the resources ledger
+paints and the rule that touches memories and queues consolidation can never drift apart.
+`connectorResourceTerminal({ details, state })` is that single call, and
+`recordConnectorResourceChange` still fires only on the edge from a live record to a settled one.
+
+| Kind | Terminal when |
+| --- | --- |
+| GitHub pull request | merged or closed |
+| GitHub repository | archived |
+| GitHub workflow | never |
+| GitHub run and job | the run or job has a conclusion |
+| Linear issue | the state type is completed or canceled |
+| Linear project | the state name is completed or canceled |
+| Linear cycle | `completedAt` is set, or `endsAt` is in the past |
+| Linear comment | never |
+| Granola note | never |
+
+A row whose details do not decode, and a Linear issue that carries no state type, fall back to the
+state column alone: `merged`, `closed`, `completed`, `done`, `canceled` and `cancelled` are the
+settled words. That is what rows written before the per-kind details existed rely on.
+
+## Connector resource resolution
+
+Every provider read the worker makes for a bound record now goes through the `ConnectorResources`
+service in `@reintersect/effect/services`, which `layers.ts` builds over `GithubReferences`,
+`LinearIssues` and `GranolaReferences`. Those three fetchers stay inside that layer rather than in
+`MainLive`, because nothing else in the worker reads a provider reference directly.
+
+`memory/connectorResourceFetch.ts` derives the target from the stored link with
+`targetOfConnectorResource`, resolves it, and writes the row with
+`writeConnectorResourceSnapshot`. A reference whose URL names no provider target, a Linear comment
+sub-reference for instance, is logged and left as a placeholder rather than sent to a provider.
+A failed read still writes the placeholder the ledger renders and asks
+`resolve-connector-resources` to try again.
+
+`memory/connectorResourceResolve.ts` maps a failure through `resolutionOfReferenceError` and acts on
+the answer:
+
+| Resolution | What the row gets |
+| --- | --- |
+| `synced` | the snapshot, `syncedAt`, `goneAt: null`, attempts reset, and `recordConnectorResourceChange` on a terminal transition |
+| `gone` | one counted attempt first, then on the second answer `goneAt = now` after `retractConnectorResourceMemories` |
+| `deferred` | `resolveAttemptedAt = retryAt`, attempts untouched, so the due check waits out the provider's own cooldown |
+| `unauthenticated` | the provider is marked failed for the workspace and the rest of the batch is skipped |
+| `failed` | one counted attempt and the existing backoff |
+| `skipped` | one counted attempt; the reference names no provider target, so the backoff keeps it out of the next sweep |
+
+## One sync per connector record
+
+`sync-connector-resource { organizationId, externalRef, reason }` reads exactly one record, so a
+webhook, a viewer and a fresh placeholder no longer wait for the next sweep of the periodic
+resolver. `reason` is `webhook`, `viewer` or `placeholder`; a viewer is a mounted chip or an open
+card asking through `RefreshExternalReference` (once when a card opens, every 30 seconds while it
+stays open, every 60 seconds per chip). The deduplication id is
+`sync-connector-resource:<organizationId>:<externalRef>` with a five second delay: BullMQ's simple
+deduplication mode holds the id until the job completes or fails, so a burst of signals for one
+record collapses into the single run that is already waiting.
+
+The run answers four questions before it reads anything:
+
+| Check | What happens |
+| --- | --- |
+| no ledger row for the reference | logged as `skipped_missing` and the job ends |
+| `goneAt` set and `reason` is `placeholder` | logged as `skipped_gone`; a webhook or a viewer still resolves, because that is exactly how a tombstone gets revived |
+| `syncedAt` inside the thirty second floor and `reason` is `viewer` | logged as `skipped_fresh` |
+| the provider carries a `rateLimitedUntil` in the future | logged as `skipped_cooling` with the deadline |
+
+Everything that passes goes through the same `resolveConnectorResource` the periodic job calls, so
+one record gains a snapshot, a tombstone confirmation, a cooldown or a counted attempt by exactly
+the rules above. The per-record job deliberately skips the resolver's backoff: a viewer asking for a
+refresh, a webhook naming a change and a placeholder that has never been read are all signals that
+the record is worth a fresh read now.
+
+`ensureConnectorResources` schedules one sync with reason `placeholder` for every placeholder it
+writes or gone row it revives, instead of asking the whole workspace resolver to run.
+`resolve-connector-resources` keeps its stale (seven day) and reconcile (twenty four hour) scans and
+the backfills that seed them.
+
+The worker enqueues it through `ConnectorScheduling.scheduleConnectorResourceSync`. The backend
+mirrors that call in `src/connectorMemorySync.ts` over `BackgroundJobs`, and both read
+`connectorResourceSyncDeduplication`, `CONNECTOR_RESOURCE_SYNC_JOB_OPTIONS` and
+`CONNECTOR_RESOURCE_SYNC_FLOOR_MS` from `exports/memorySync.ts`, so the dedup id, the delay and the
+floor cannot drift between the two producers.
+
+## Webhook resource signals
+
+`apply-connector-resource-signals { organizationId, provider, signals }` is the one job a webhook
+delivery queues for the ledger. The backend maps the delivery into at most twenty
+`ConnectorResourceSignal` values (the schema lives in `packages/effect`,
+`services/connectors/resourceSignals.ts`) and this job resolves each one against the workspace's own
+records before it touches anything. Signals are applied one at a time, in the order the mapper
+named them, so a rename that precedes a refresh cannot race it.
+
+| Signal | How the job resolves it |
+| --- | --- |
+| `refresh { externalRef }` | one ledger read by reference; a reference with no row queues nothing |
+| `refreshByHeadSha { repositoryFullName, headSha }` | pull request rows of that repository whose `details.headSha` matches, so `check_run` and `check_suite` reach the pull request without the payload naming it |
+| `refreshByLinearLabel { labelId }` | Linear rows whose `details.issueLabels` contains that id |
+| `refreshByLinearProject { projectId }` | Linear rows whose `details.projectId` matches, which is both the project's own row and every issue filed under it |
+| `refreshByLinearCycle { cycleId }` | Linear rows whose `details.cycleId` or `details.cycle.id` matches, which is the cycle's own row and its issues |
+| `tombstone { externalRef }` | the one row that reference names |
+| `tombstonePrefix { provider, refPrefix, urlPrefix }` | rows whose `externalRef` or `url` starts with the prefix **at a boundary** |
+| `rename { provider, fromRefPrefix, toRefPrefix, fromUrlPrefix, toUrlPrefix }` | the same boundary match, then a prefix rewrite |
+
+Every hit schedules one `sync-connector-resource` with reason `webhook`, so the burst a busy
+repository produces collapses through that job's own deduplication rather than through this one.
+Every lookup is scoped to the organization and to the provider, and every one takes at most 500
+rows; a prefix or rename signal that reads the cap logs a warning naming the prefix, because a
+silent truncation is how half a repository ends up half renamed.
+
+A prefix only matches at a boundary: the remainder after the prefix must be empty or start with
+`/`, `#`, `:` or `?`. `connectorResourcePrefixMatches` owns that rule and the mappers are written
+against it, which is what stops `github:repo:acme/rei` from reaching `github:repo:acme/reindeer` and
+`https://github.com/acme/rei` from reaching `https://github.com/acme/reindeer/pull/1`. Because every
+GitHub record's url is the grammar's canonical `https://github.com/<full name>/...`, one
+`tombstonePrefix` per repository reaches the repository row by reference and its pull requests,
+workflows, runs and jobs by url. A rename cannot do the same, because each reference kind carries
+the repository name in its own segment, so a repository rename is five `rename` signals, one per
+kind, sharing the one url pair.
+
+A tombstone sets `goneAt` and runs `retractConnectorResourceMemories` for each row, and logs the
+count it changed. A rename rewrites `externalRef` and `url` in one transaction, follows the
+rewrite into `AgentMemoryProvenance.externalRef` (the `PostResource` foreign key rides
+`ON UPDATE CASCADE` on its own), then schedules one refresh per rewritten row. A rewritten reference
+that collides with a row the workspace already holds keeps the existing row and tombstones the old
+one **without** retracting its memories, because those memories are about the item that now lives
+under the surviving reference.
+
+Granola needs nothing here. A `note.edited` or `note.generated` delivery already refreshes its note
+through the `granolaNotePointer` the webhook queues on `extract-connector-memories`, and the poller
+stays as it is.
+
+## Provider cooldowns
+
+A `deferred` resolution writes `rateLimitedUntil = retryAt` on the workspace integration metadata for
+that provider (`metadata.github`, `metadata.granola`, `metadata.linear`), and the next successful
+resolution clears it. `memory/connectorResourceResolve.ts` owns both sides: `connectorProviderCooldown`
+for one workspace and provider, `connectorProviderCooldowns` for a whole batch, and
+`writeConnectorProviderCooldown` for the patch, which merges onto the provider's empty state so it
+never drops a field the webhook or emoji flow owns.
+
+Three readers honour it. The sync job refuses a record whose provider is cooling.
+`resolve-connector-resources` seeds its run with the cooling providers of the batch, the same way it
+already tracks the providers that refused the workspace token, and adds a provider to that set as
+soon as a resolution comes back deferred. The backend's `RefreshExternalReference` answers `cooling`
+with the deadline rather than queueing anything. A fourth reader lives in the browser: the dashboard
+adapter records a `cooling` answer or a rate-limited refusal in its per-scope cooldown cache and
+skips resolve, search and refresh until the deadline passes, which is tab-local coordination rather
+than a distributed limiter. A record's own `resolveAttemptedAt = retryAt` still
+holds the per-row backoff; the cooldown is what stops the other hundred rows of the same provider
+from spending the same budget.
+
+## Connector record tombstones
+
+A record its provider no longer serves is never deleted. `ConnectorResource.goneAt` is the
+tombstone: the resolver sets it after `GONE_CONFIRMATIONS` (two) gone answers, and the provider's
+own removal event sets it too. Deleting the row would take every `PostResource` binding, its
+dismissal and the provenance link with it, so the conversation would forget it ever cited the item.
+
+The tombstone is what the rest of the worker reads. `resolve-connector-resources` excludes gone rows
+from its candidates, so a removed item costs nothing forever. `write-back-connector-context` checks
+`connectorResourceGone` before it takes the comment mutex and logs a skip instead of commenting into
+a deleted pull request. `ensureConnectorResources` revives a gone row when a conversation links it
+again: `goneAt` and `syncedAt` are cleared, the row becomes a placeholder, and one
+`sync-connector-resource` with reason `placeholder` is queued to read it. A successful `writeConnectorResourceSnapshot` clears `goneAt` on any path.
+
+## Billing predicates
+
+`src/billing/subscriptions.ts` owns the subscription predicates the worker shares:
+`BILLABLE_SUBSCRIPTION_STATUSES` with `currentBillableSubscriptionWhere` (active, past due, or a
+trial that has not ended) for seat sync, and `organizationIsPaid` (active or past due only, trials
+excluded) for the paid-only connector backfill.
+
+## Memory attachments
+
+`extract-post-memories` and `extract-conversation-memories` read the `FileUploadDerivative` row
+beside every attachment a person shared and append it to that person's rendered message, one blank
+line under the body, as a labelled block. `memory/sourceAttachments.ts` owns the rendering and the
+caps. A post or a reply resolves its ids with `attachmentRefs` over the tiptap body and one
+`fileUpload.findMany` per window, which keeps only uploads that are `Uploaded`, reach the workspace
+through their member, and are bound to that exact `(uploadLocation, locationId)` pair, so an id
+pasted from another post or another workspace renders nothing. An agent chat reads the
+`MemberAgentConversationAttachment` rows on the user message in `position` order and skips an upload
+that is not `Uploaded`; attachments on an assistant message are never selected, because a file the
+agent produced is not something the person said.
+
+```text
+[attachments shared with this message]
+[image "checkout-500.png" asset:clx...]
+caption: A screenshot of the Stripe webhooks page showing a failed delivery.
+text in image: <ocrText, first 1024 chars> [truncated]
+[file "board-pack-sept.pdf" (application/pdf, 212.4 KB) asset:clx...]
+document text: <extractedText, first 2560 chars> [truncated]
+```
+
+A `caption:`, `text in image:` or `document text:` line is left out when its field is empty,
+`text in image:` is written only for images and `document text:` only for anything else, and the
+caps are 400 characters for the caption, 1024 for the image text, 2560 for the document text, six
+attachments per message and 8000 characters for the whole block, each marked ` [truncated]` where it
+clips. The block is appended before the secret and sentinel scrubbers run, so OCR and document text
+are redacted like any other string the pipeline writes. A prior message keeps the person's words
+alone. The marker line is byte-identical to what `convertToPlainText(..., { assetMarkers: true })`
+writes, because both sides call the same `assetMarker` helper in `@reintersect/tiptap/server`.
+
+Derivation is `sync-asset-to-meilisearch`'s work, so a post that was just published or a turn that
+just finished can reach extraction while `derivationRevision` is still `0`. An attachment in that
+state renders its marker line alone. A conversation window that carries one reschedules itself once,
+`MEMORY_EXTRACTION_DELAY_MS` out with `attachmentsWaited: true` on the `extract-conversation-memories`
+payload, and that second run extracts whatever the derivative holds by then rather than waiting
+again. Post extraction never reschedules for this: it already runs five minutes after publish, and
+the cursor would otherwise stall behind an asset that never derives.
+
+## Memory clarification
+
+`memory-clarification` is the job that asks a post's author who is handing a role over when the
+extraction could not work it out. `extract-post-memories` enqueues one per clarification the run
+returned, with the idempotency key `<postId>-<roleSlug>`, so the BullMQ job id is
+`memory-clarification-<postId>-<roleSlug>` and the same role on the same post is never asked twice
+however often the post is re-extracted.
+
+`memory/initiations/clarification.ts` runs the gates before it writes anything: the post still
+exists, it is at most seven days old (`CLARIFICATION_POST_MAX_AGE`), `memoryExtrasOn` passes for the
+author, the author is an active member who has not turned `agentInitiationsEnabled` off, and no chat
+conversation opened from that post already carries a reply. There is no second switch: the author's
+existing agent initiations toggle is the only one, and turning it off silences clarifications too.
+Every gate logs a line and returns; none of them captures an event.
+
+The claim is a `MemberAgentInitiation` row written with `createMany({ skipDuplicates: true })`,
+trigger `memory_clarification`, a null `dayLocal` and `subjectKey` of
+`role_handover:<postId>:<roleSlug>`, so the `(memberId, subjectKey)` unique index is what makes the
+ask idempotent even if the queue's own dedup has aged out. A claim that finds a row already there
+returns without opening anything.
+
+Opening writes one transaction: the conversation for the author with `purpose: "chat"`,
+`initiatedFromPostId` set, a `SharedCircleToMemberAgentConversation` row for the post's circle with
+`readWrite`, an `agent_initiation` system event carrying the post mention, the handover quote, the
+role, the new holder and the candidates, and one assistant message holding the opener. The opener is
+written here rather than generated, because the ping and the question are both already known: it
+carries a `Mention` tag for the author and one for the circle, the quoted handover line, and the one
+question the extraction wrote. No turn is scheduled and no model is called; the model on the
+author's newest conversation is still resolved and stored on the row so their reply can generate.
+The committed outcome is the existing `agent_conversation_initiated` with
+`trigger: "memory_clarification"` and `memory_count: 0`. A failure deletes the conversation and
+marks the initiation `failed`, the way the morning opener does.
+
+## Memory flag gate
+
+Every memory extras entry point in the worker runs `memoryExtrasOn({ job, organizationId, userId })`
+from `memory/extrasFlag.ts` before any work: it evaluates `memoryEnabled` first and
+`memoryExtrasEnabled` second, logs the matching skip line for whichever flag is off, and answers a
+boolean the caller returns on. Jobs that only run inside an already memory-gated path (the
+consolidation triggers, know-how refresh, contradictions, decision memory) check
+`memoryExtrasEnabled` alone.
+
 ## Exports
 
 The package exports root APIs, errors, services, and test helpers, plus two client-safe AI
@@ -978,6 +1427,11 @@ entrypoints the dashboard imports at runtime:
   renders, asserted against the toolkit so a new tool cannot be silently hidden, plus
   `BROWSER_TOOL_NAMES` for grouping browser steps and `RETIRED_CODING_TOOL_NAMES` for tool parts
   that only persisted messages still carry.
+- `@reintersect/background-jobs/memory`: `generateSubscriptionText`, `resolveSubscriptionRoute`,
+  `subscriptionRoutingEnabled` and the `MemoryModelRoute` type for the backend's search answer, plus
+  `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first
+  connector import page with the same retry policy and idempotency key family the worker uses for
+  every later page.
 
 ## Deployment
 

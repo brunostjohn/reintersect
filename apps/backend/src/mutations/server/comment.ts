@@ -1,10 +1,12 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { looksLikeQuestion } from "@reintersect/effect/questionGrammar";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
@@ -15,8 +17,14 @@ import {
   lockPostMentionParticipants,
   MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
-import { Array, Effect, Option, pipe, Schema } from "effect";
-import { schedulePostMemoryExtraction, scheduleReplyMemoryRetraction } from "#agentMemorySync";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import {
+  scheduleAnswerReplyQuestion,
+  scheduleBindPostLinks,
+  scheduleBindPostResources,
+  schedulePostMemoryExtraction,
+  scheduleReplyMemoryRetraction,
+} from "#agentMemorySync";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -127,6 +135,8 @@ export const commentServerMutators = {
           idempotencyKey: id,
         }),
       );
+      yield* defer(scheduleBindPostResources(comment.postId));
+      yield* defer(scheduleBindPostLinks({ postId: comment.postId, trigger: "reply" }));
     }),
   ),
   create: defineServerEffectMutator(
@@ -237,6 +247,7 @@ export const commentServerMutators = {
       );
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);
       const activationEvent = repliesToId ? "subreply" : "reply";
+      const plainText = yield* convertToPlainText("comments", content);
 
       yield* defer(
         schedule("create-comment-notifications", {
@@ -259,6 +270,12 @@ export const commentServerMutators = {
       );
       yield* scheduleCommentSync(id).pipe(defer);
       yield* schedulePostMemoryExtraction(postId).pipe(defer);
+      yield* scheduleBindPostResources(postId).pipe(defer);
+      yield* scheduleBindPostLinks({ postId, trigger: "reply" }).pipe(defer);
+      yield* scheduleAnswerReplyQuestion({ replyId: id, updatedAt: createdAt }).pipe(
+        defer,
+        Effect.when(() => looksLikeQuestion(plainText)),
+      );
       yield* defer(
         activity.record(memberId, {
           kind: "replyCreated",
@@ -308,8 +325,17 @@ export const commentServerMutators = {
 
       yield* reassociateUploads(memberId, "Comment", id, content);
 
+      const editedAt = yield* Clock.currentTimeMillis;
+      const plainText = yield* convertToPlainText("comments", content);
+
       yield* defer(scheduleCommentSync(id));
       yield* defer(schedulePostMemoryExtraction(comment.postId));
+      yield* defer(scheduleBindPostResources(comment.postId));
+      yield* defer(scheduleBindPostLinks({ postId: comment.postId, trigger: "reply" }));
+      yield* scheduleAnswerReplyQuestion({ replyId: id, updatedAt: editedAt }).pipe(
+        defer,
+        Effect.when(() => looksLikeQuestion(plainText)),
+      );
       yield* defer(activity.record(memberId, { kind: "replyEdited", replyId: id }));
     }),
   ),

@@ -1,0 +1,41 @@
+{
+  "memories": [
+    {
+      "id": "austin-owns-release-rota",
+      "text": "Austin Fell owns the release rota at Reintersect from 18 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Austin Fell",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "priya-no-longer-owns-release-rota",
+      "text": "Priya Natarajan no longer owns the release rota at Reintersect as of 18 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        }
+      ],
+      "supersedes": "e1",
+      "required": true
+    }
+  ],
+  "relations": []
+}

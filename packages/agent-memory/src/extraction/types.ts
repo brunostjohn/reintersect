@@ -7,6 +7,7 @@ import type {
   MemoryPersonSource,
   MemoryRepositorySource,
 } from "#source/types";
+import type { DecodedMemoryClarification } from "./clarifications";
 import type { MemoryValidationIssue } from "./invariants";
 
 export type MemoryHandleKind = "member" | "circle" | "repository" | "memory" | "message";
@@ -57,6 +58,7 @@ export interface MemoryDropCounts {
 
 export interface DecodedMemoryExtraction {
   readonly operations: ReadonlyArray<MemoryRecordOperation>;
+  readonly clarifications: ReadonlyArray<DecodedMemoryClarification>;
   readonly issues: ReadonlyArray<MemoryValidationIssue>;
   readonly dropped: MemoryDropCounts;
   readonly repairable: boolean;

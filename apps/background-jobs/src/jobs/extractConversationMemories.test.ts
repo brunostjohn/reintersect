@@ -14,7 +14,7 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { Array, Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { ExtractConversationMemories } from "#jobs/extractConversationMemories";
-import { MemoryScheduling } from "#memory/scheduling";
+import { MEMORY_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
 import { MEMORY_WINDOW_MAX_EVENTS, memoryWindowHash } from "#memory/watermark";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
@@ -25,6 +25,8 @@ const CONVERSATION_ID = "memory-extraction-conversation";
 const CAPPED_CONVERSATION_ID = "memory-extraction-capped-conversation";
 const REPLAYED_CONVERSATION_ID = "memory-extraction-replayed-conversation";
 const DELETED_CONVERSATION_ID = "memory-extraction-deleted-conversation";
+const PENDING_ATTACHMENT_CONVERSATION_ID = "memory-extraction-pending-attachment-conversation";
+const PENDING_UPLOAD_ID = "memory-extraction-pending-upload";
 const WINDOW_WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const WINDOW_EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
 const MESSAGE_ID = "memory-extraction-message";
@@ -79,6 +81,7 @@ vi.mock("#memory/model", async () => {
                 relations: [],
               },
             ],
+            clarifications: [],
           },
         };
       }),
@@ -86,17 +89,23 @@ vi.mock("#memory/model", async () => {
       EffectRuntime.sync(() => {
         modelMocks.calls.push("repair");
 
-        return { ...openRouterCall("repair"), wire: { memories: [] } };
+        return { ...openRouterCall("repair"), wire: { memories: [], clarifications: [] } };
       }),
   };
 });
 
+interface RescheduleCall {
+  readonly attachmentsWaited: boolean;
+  readonly delayMs: number;
+}
+
 const synced: string[] = [];
-const rescheduled: number[] = [];
+const rescheduled: RescheduleCall[] = [];
 const refreshedScopes: string[] = [];
 
 const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
@@ -107,9 +116,9 @@ const StubsLayer = Layer.mergeAll(
   }),
   Layer.succeed(MemoryScheduling, {
     ...memorySchedulingNoop,
-    rescheduleConversationExtraction: ({ delayMs }) =>
+    rescheduleConversationExtraction: ({ attachmentsWaited = false, delayMs }) =>
       Effect.sync(() => {
-        rescheduled.push(delayMs);
+        rescheduled.push({ attachmentsWaited, delayMs });
       }),
     scheduleProfileRefresh: ({ scopeKey }) =>
       Effect.sync(() => {
@@ -306,7 +315,7 @@ describe("ExtractConversationMemories", () => {
 
         expect(modelMocks.calls).toEqual(["initial"]);
         expect(cursor.lastExtractedSortPath).toBe(windowSortPath(MEMORY_WINDOW_MAX_EVENTS - 1));
-        expect(rescheduled).toEqual([0]);
+        expect(rescheduled).toEqual([{ attachmentsWaited: false, delayMs: 0 }]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -337,6 +346,75 @@ describe("ExtractConversationMemories", () => {
 
         expect(modelMocks.calls).toEqual([]);
         expect(rescheduled).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "waits once for a pending derivative and then extracts regardless",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        modelMocks.calls.length = 0;
+        rescheduled.length = 0;
+        yield* seedConversation({ deleted: false, id: PENDING_ATTACHMENT_CONVERSATION_ID });
+        yield* db.fileUpload.create({
+          data: {
+            id: PENDING_UPLOAD_ID,
+            agentConversationAttachment: {
+              create: {
+                position: 0,
+                userMessageId: `${PENDING_ATTACHMENT_CONVERSATION_ID}-${MESSAGE_ID}`,
+              },
+            },
+            agentConversationId: PENDING_ATTACHMENT_CONVERSATION_ID,
+            bucket: "aphrodite",
+            derivative: {
+              create: {
+                caption: "",
+                derivationRevision: 0,
+                embeddingText: "",
+                extractedText: "",
+                ocrText: "",
+              },
+            },
+            fileName: "moving-boxes.png",
+            fileSize: 2048,
+            memberId: BRUNO_MEMBER_ID,
+            mimeType: "image/png",
+            objectUrl: `${REINTERSECT_ORG_ID}/uploads/${PENDING_UPLOAD_ID}`,
+            status: "Uploaded",
+          },
+        });
+
+        yield* ExtractConversationMemories.run(
+          { conversationId: PENDING_ATTACHMENT_CONVERSATION_ID },
+          Option.none(),
+        );
+
+        const waited = yield* db.agentMemoryConversationCursor.findUnique({
+          where: { conversationId: PENDING_ATTACHMENT_CONVERSATION_ID },
+        });
+
+        expect(modelMocks.calls).toEqual([]);
+        expect(waited).toBeNull();
+        expect(rescheduled).toEqual([
+          { attachmentsWaited: true, delayMs: MEMORY_EXTRACTION_DELAY_MS },
+        ]);
+
+        yield* ExtractConversationMemories.run(
+          { attachmentsWaited: true, conversationId: PENDING_ATTACHMENT_CONVERSATION_ID },
+          Option.none(),
+        );
+
+        const cursor = yield* db.agentMemoryConversationCursor.findUniqueOrThrow({
+          where: { conversationId: PENDING_ATTACHMENT_CONVERSATION_ID },
+        });
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(cursor.lastExtractedSortPath).toBe("a1");
+        expect(rescheduled).toHaveLength(1);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

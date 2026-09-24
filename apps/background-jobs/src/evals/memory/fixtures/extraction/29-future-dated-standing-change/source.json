@@ -1,0 +1,105 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-23",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Devin Alvarez",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [
+    {
+      "handle": "m3",
+      "name": "Priya Natarajan"
+    }
+  ],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-21T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Priya Natarajan is covering the release rota until 27 November. After that it comes back to me.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-09-21T09:08:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Understood. The release rota is announced in the Platform circle every Monday.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      },
+      {
+        "handle": "m3",
+        "memberId": "member-m3"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m2",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-1"
+      }
+    ]
+  }
+}

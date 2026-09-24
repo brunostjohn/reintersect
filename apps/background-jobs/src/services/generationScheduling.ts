@@ -15,9 +15,22 @@ export interface ScheduleGenerationOptions {
   readonly unlockId: string;
 }
 
+export interface ResumeGenerationOptions {
+  readonly memberId: string;
+  readonly chatId: string;
+  readonly modelProvider: ModelProvider;
+  readonly modelId: string;
+  readonly reasoningEffort?: ReasoningEffort;
+  readonly streamId: string;
+  readonly unlockId: string;
+}
+
 export interface GenerationSchedulerService {
   scheduleGeneration: (
     options: ScheduleGenerationOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  resumeGeneration: (
+    options: ResumeGenerationOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

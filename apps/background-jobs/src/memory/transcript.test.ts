@@ -1,8 +1,10 @@
+import type { MemoryConversationAttachment } from "#memory/sourceAttachments";
 import type { MemoryConversationEvent } from "#memory/types";
 import { describe, expect, it } from "@effect/vitest";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
+import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { renderMemoryTranscript } from "#memory/transcript";
 
 const CHAT = { id: "conversation-1", memberId: "member-1", organizationId: "org-1" };
@@ -12,14 +14,41 @@ const testLayer = Layer.succeed(PrismaService, {} as never);
 
 const doc = (text: string) => ({
   type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  content: text.length === 0 ? [] : [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-const userEvent = (id: string, text: string): MemoryConversationEvent => ({
+const attachment = (
+  position: number,
+  overrides: Partial<MemoryConversationAttachment["fileUpload"]> = {},
+): MemoryConversationAttachment => ({
+  position,
+  fileUpload: {
+    derivative: {
+      caption: "A screenshot of the failed delivery.",
+      derivationRevision: 1,
+      extractedText: "",
+      ocrText: "500 from the endpoint",
+    },
+    fileName: "checkout-500.png",
+    fileSize: 2048,
+    id: `asset-${position}`,
+    mimeType: "image/png",
+    objectUrl: `org-1/uploads/asset-${position}.png`,
+    status: "Uploaded",
+    ...overrides,
+  },
+});
+
+const userEvent = (
+  id: string,
+  text: string,
+  attachments: ReadonlyArray<MemoryConversationAttachment> = [],
+): MemoryConversationEvent => ({
   id,
   sortPath: id,
   userMessage: {
     id: `${id}-message`,
+    attachments,
     authorId: "member-1",
     content: doc(text),
     createdAt: OBSERVED_AT,
@@ -150,6 +179,75 @@ describe("renderMemoryTranscript", () => {
       });
 
       expect(entries[0]?.text).toBe("The staging key is [Redacted].");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("appends what a person shared with the message", () =>
+    Effect.gen(function* () {
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [userEvent("a6", "Here is the failing screen.", [attachment(0)])],
+        sensitiveValues: [],
+      });
+
+      expect(entries[0]?.text).toBe(
+        [
+          "Here is the failing screen.",
+          "",
+          MEMORY_ATTACHMENT_BLOCK_HEADER,
+          '[image "checkout-500.png" asset:asset-0]',
+          "caption: A screenshot of the failed delivery.",
+          "text in image: 500 from the endpoint",
+        ].join("\n"),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the attachments off a prior entry", () =>
+    Effect.gen(function* () {
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [userEvent("a7", "Here is the failing screen.", [attachment(0)])],
+        placement: "prior",
+        sensitiveValues: [],
+      });
+
+      expect(entries[0]?.placement).toBe("prior");
+      expect(entries[0]?.text).toBe("Here is the failing screen.");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("skips an attachment whose upload never finished", () =>
+    Effect.gen(function* () {
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [
+          userEvent("a8", "Here is the failing screen.", [attachment(0, { status: "Pending" })]),
+        ],
+        sensitiveValues: [],
+      });
+
+      expect(entries[0]?.text).toBe("Here is the failing screen.");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("still renders an entry for a message that is only an attachment", () =>
+    Effect.gen(function* () {
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [userEvent("a9", "", [attachment(0)])],
+        sensitiveValues: [],
+      });
+
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.text).toBe(
+        [
+          MEMORY_ATTACHMENT_BLOCK_HEADER,
+          '[image "checkout-500.png" asset:asset-0]',
+          "caption: A screenshot of the failed delivery.",
+          "text in image: 500 from the endpoint",
+        ].join("\n"),
+      );
     }).pipe(Effect.provide(testLayer)),
   );
 });

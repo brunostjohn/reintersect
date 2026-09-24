@@ -23,10 +23,11 @@
     {:else}
       <p class="text-muted-foreground truncate text-sm">No repository</p>
     {/if}
-    <p class="text-muted-foreground truncate text-[13px]">
-      {HOST_LABELS[session.host]}
+    <p class="text-muted-foreground flex items-baseline gap-1.5 overflow-hidden text-[13px]">
+      <span class="shrink-0">{HOST_LABELS[session.host]}</span>
       {#if session.branch}
-        <span aria-hidden="true"> · </span><span class="font-mono text-xs">{session.branch}</span>
+        <span class="shrink-0" aria-hidden="true">·</span>
+        <span class="min-w-0 truncate font-mono text-xs">{session.branch}</span>
       {/if}
     </p>
   </div>

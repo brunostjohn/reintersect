@@ -58,17 +58,22 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
     );
   });
 
+  const lastLook = () => {
+    if (currentVisit === undefined) return undefined;
+
+    return visit.baseline({
+      circleSlug: currentVisit.circle.slug,
+      persistedActivityId: currentVisit.member.lastSeenActivityId,
+      teamId: currentVisit.circle.id,
+    });
+  };
+
   return {
     get afterActivityId() {
-      if (currentVisit === undefined) return undefined;
-
-      return (
-        visit.baseline({
-          circleSlug: currentVisit.circle.slug,
-          persistedActivityId: currentVisit.member.lastSeenActivityId,
-          teamId: currentVisit.circle.id,
-        }) ?? undefined
-      );
+      return lastLook() ?? undefined;
+    },
+    get lastLookActivityId() {
+      return lastLook();
     },
     get ready() {
       return currentVisit !== undefined;

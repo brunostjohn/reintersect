@@ -18,6 +18,14 @@ import {
 } from "#ai/prompts/index";
 import { appendMemoryIds } from "#ai/tools/conversationContext";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import {
+  loadMemoryBlockExtras,
+  MEMORY_EXTRAS_FACT_FLOOR,
+  memoryExtrasPeopleLines,
+  memoryExtrasRecord,
+  NO_MEMORY_BLOCK_EXTRAS,
+} from "./memoryBlockExtras";
+import { memoryExtrasSections } from "./memoryBlockExtrasRender";
 import { memoryRetrievalQuery } from "./memoryBlockQuery";
 import { memoryMetadataBlock } from "./memoryBlockRender";
 
@@ -115,6 +123,7 @@ const retrieveTurnMemory = Effect.fn("ai.memoryBlock.retrieve")(function* ({
 export interface MaybeMemoryBlockOptions {
   readonly circleLabels?: ReadonlyMap<string, string>;
   readonly context: AgentMemoryToolContextValue;
+  readonly conversationId: string;
   readonly messages: ReadonlyArray<ModelMessage>;
   readonly repositoryLabels: ReadonlyArray<string>;
   readonly state: Ref.Ref<Option.Option<string>>;
@@ -125,6 +134,7 @@ export interface MaybeMemoryBlockOptions {
 export const maybeMemoryBlock = Effect.fn("ai.memoryBlock.maybe")(function* ({
   circleLabels,
   context,
+  conversationId,
   messages,
   repositoryLabels,
   state,
@@ -141,17 +151,39 @@ export const maybeMemoryBlock = Effect.fn("ai.memoryBlock.maybe")(function* ({
 
   if (scopes.length === 0 || Option.isNone(query)) return Option.none<string>();
 
+  const extras = yield* loadMemoryBlockExtras({
+    context,
+    conversationId,
+    messages,
+    query: query.value,
+    scopes,
+    subject,
+  }).pipe(
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Could not load the memory extras for this turn", { cause }).pipe(
+        Effect.as(NO_MEMORY_BLOCK_EXTRAS),
+      ),
+    ),
+  );
+  const sharedLimit = Math.max(
+    MEMORY_EXTRAS_FACT_FLOOR,
+    MEMORY_TURN_FACT_LIMIT_SHARED - memoryExtrasPeopleLines(extras),
+  );
+  const labels = circleLabels ?? NO_CIRCLE_LABELS;
   const { facts, names, relations } = yield* retrieveTurnMemory({
-    limit: context.privateConversation
-      ? MEMORY_TURN_FACT_LIMIT_PRIVATE
-      : MEMORY_TURN_FACT_LIMIT_SHARED,
+    limit: context.privateConversation ? MEMORY_TURN_FACT_LIMIT_PRIVATE : sharedLimit,
     query: query.value,
     scopes,
     subject,
     withRelations: true,
   });
   const block = memoryMetadataBlock({
-    circleLabels: circleLabels ?? NO_CIRCLE_LABELS,
+    circleLabels: labels,
+    extras: memoryExtrasSections({
+      circleLabels: labels,
+      extras,
+      sensitiveValues: context.sensitiveValues,
+    }),
     facts,
     names,
     relations,
@@ -167,6 +199,10 @@ export const maybeMemoryBlock = Effect.fn("ai.memoryBlock.maybe")(function* ({
       facts.map(({ id }) => id),
     ),
   );
+  yield* Ref.update(context.record, (record) => ({
+    ...record,
+    extras: memoryExtrasRecord(extras),
+  }));
   yield* Ref.set(state, block);
 
   return block;

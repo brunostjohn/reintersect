@@ -5,7 +5,7 @@ import {
   ExternalReferenceWorkspaceMismatch,
   LinearIssueSearchCursor,
 } from "#schema/externalReferences/index";
-import { isLinearIssueNotFound, LinearGraphQLErrors, linearGraphQLFailure } from "./errors";
+import { isLinearEntityNotFound, LinearGraphQLErrors, linearGraphQLFailure } from "./errors";
 import { LinearIssueFields, readLinearIssueDetails } from "./response";
 
 export const LinearSearchResponse = Schema.Struct({
@@ -66,7 +66,7 @@ export const readLinearExactSearchResults = Effect.fn("linearIssues.readExactSea
     filter,
     assigneeId,
   }: ReadLinearExactSearchResultsOptions) {
-    if (!response.data && response.errors && isLinearIssueNotFound(response.errors)) {
+    if (!response.data && response.errors && isLinearEntityNotFound(response.errors, "issue")) {
       return { issues: [], nextCursor: null };
     }
 

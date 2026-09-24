@@ -1,4 +1,9 @@
-import type { CodingToolError, CodingToolName, CodingToolPart } from "./codingActivity";
+import type {
+  CodingToolError,
+  CodingToolName,
+  CodingToolPart,
+  RepositorySetupState,
+} from "./codingActivity";
 import {
   describePullRequestChecks,
   displayInputPath,
@@ -335,14 +340,39 @@ const pullRequestStatusLabel = ({ part, settled }: CodingLabelContext): CodingLa
   ];
 };
 
+export interface RepositorySetupLabelOptions {
+  fullName: string | undefined;
+  state: RepositorySetupState | undefined;
+}
+
+export const repositorySetupLabelParts = ({
+  fullName,
+  state,
+}: RepositorySetupLabelOptions): CodingLabelSegment[] => {
+  switch (state) {
+    case "running":
+      return subjectSentence("Setting up ", fullName, "repository", ELLIPSIS);
+    case "completed":
+      return subjectSentence("Set up ", fullName, "repository", ".");
+    case "failed":
+      return subjectSentence("Couldn't set up ", fullName, "repository", ".");
+    case "cancelled":
+      return subjectSentence("Stopped setting up ", fullName, "repository", ".");
+    case "lost":
+      return subjectSentence("Lost track of setting up ", fullName, "repository", ".");
+    default:
+      return subjectSentence("Opened ", fullName, "repository", ".");
+  }
+};
+
 const openRepositoryLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   const repository = getOpenedRepositoryOutput(part);
+  const frozen = repository?.setup?.state === "completed" ? "completed" : undefined;
 
-  if (!settled) return subjectSentence("Setting up ", repository?.fullName, "repository", ELLIPSIS);
-
-  return repository?.setup?.state === "completed"
-    ? subjectSentence("Set up ", repository.fullName, "repository", ".")
-    : subjectSentence("Opened ", repository?.fullName, "repository", ".");
+  return repositorySetupLabelParts({
+    fullName: repository?.fullName,
+    state: settled ? frozen : "running",
+  });
 };
 
 const listFilesLabel = ({ path, settled }: CodingLabelContext): CodingLabelSegment[] => {

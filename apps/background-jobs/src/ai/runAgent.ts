@@ -88,6 +88,7 @@ import {
   ExecuteToolkitLive,
   FullReintersectToolkit,
   FullReintersectToolkitLive,
+  MEMORY_EXTRAS_TOOL_NAMES,
   MEMORY_TOOL_NAMES,
   PrivateConversationToolkit,
   PrivateConversationToolkitLive,
@@ -141,6 +142,7 @@ export interface CreateAgentOptions {
   userId: string;
   chatId: string;
   purpose: AgentConversationPurpose;
+  initiatedFromPostId?: string | null;
   uiMessages: UIMessage[];
   modelMessages: ModelMessage[];
   compiledPrompt: string;
@@ -170,6 +172,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   userId,
   chatId,
   purpose,
+  initiatedFromPostId,
   uiMessages,
   modelMessages,
   compiledPrompt,
@@ -272,6 +275,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const {
     memoryAvailable,
+    memoryExtrasAvailable,
     privateConversation,
     sensitiveValues,
     promptSuffix,
@@ -281,7 +285,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   } = yield* loadAgentTurnContext({
     codingEnabled,
     chatId,
-    continuationRepositoryId: continuationRepositoryIds.at(0),
+    continuationRepositoryIds,
+    initiatedFromPostId,
+    purpose,
     user: { memberId, orgId, userId },
     runtime,
   });
@@ -368,8 +374,12 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
+  const memoryTools = memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES);
+  const scopedTools = memoryExtrasAvailable
+    ? memoryTools
+    : Struct.omit(memoryTools, ...MEMORY_EXTRAS_TOOL_NAMES);
   const turnTools = {
-    ...(memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES)),
+    ...scopedTools,
     ViewAsset: {
       ...tools.ViewAsset,
       toModelOutput: ({
@@ -683,6 +693,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           const memoryBlock = await maybeMemoryBlock({
             circleLabels: memory.circleLabels,
             context: memoryToolContext,
+            conversationId: chatId,
             messages,
             repositoryLabels: memory.repositories.map(({ label }) => label),
             state: memoryState,

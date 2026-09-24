@@ -14,7 +14,7 @@ import {
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { containsSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
-import { Array, Effect, HashSet, Match, Option, Ref, Schema } from "effect";
+import { Array, Effect, Match, Option, Ref, Schema } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
 import { formatDisplayName, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { GithubCoding } from "#services/githubCoding";
@@ -35,6 +35,10 @@ export const MEMORY_POLICY_GUIDANCE = {
   nonParticipantSubject:
     "That person isn't taking part in this conversation, so you can't record something about them here.",
   forgetWithoutId: "Give the id shown with the fact, or search for it first.",
+  dueOnUnsupported:
+    "Only a commitment or a work_state carries a due date. Leave dueOn out for this kind.",
+  dueOnFormat:
+    "Write the due date as a real calendar day in YYYY-MM-DD, such as 2026-09-25, or leave dueOn out when no date was given.",
   secretValue:
     "That text carries a secret value. Write the fact without it: name the variable or token and what it is for, never its value.",
 } as const;
@@ -118,16 +122,6 @@ export const toMemoryRelationOutput = (
 
 export const memoryPolicyFailure = (guidance: string) =>
   new ToolExecutionFailedError({ guidance, message: guidance });
-
-const ABSENT_ARGUMENTS = HashSet.make("none", "null", "unknown", "n/a", "undefined");
-
-export const presentArgument = (value: string | undefined) => {
-  const trimmed = value?.trim() ?? "";
-
-  return trimmed.length === 0 || HashSet.has(ABSENT_ARGUMENTS, trimmed.toLowerCase())
-    ? undefined
-    : trimmed;
-};
 
 export const requireNoSentinel = (text: string) =>
   Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.sentinel)).pipe(

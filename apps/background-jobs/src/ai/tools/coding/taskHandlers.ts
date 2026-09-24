@@ -15,7 +15,7 @@ const taskSnapshots = (taskIds: ReadonlyArray<string>) =>
   );
 
 const resolveTaskIds = (taskIds: ReadonlyArray<string> | undefined) =>
-  taskIds === undefined
+  taskIds === undefined || Array.isEmptyReadonlyArray(taskIds)
     ? Effect.flatMap(CodingWorkspace, (workspace) =>
         workspace.taskSnapshots({ states: ["Running"] }),
       ).pipe(Effect.map(Array.map((task) => task.taskId)))

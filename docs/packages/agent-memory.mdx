@@ -34,19 +34,23 @@ only ever live in member scope, member scope is never injected into a shared con
 circle scope in a shared conversation is restricted to the circle it was shared with, or to the
 intersection of active circle memberships across every party when it was shared with members
 only. Circle, workspace, and repository memory is for
-how the team and the code work, never for facts about a person. The rule is enforced three times,
+how the team and the code work. A circle or workspace row may name one person as its subject when
+the fact is that person's standing in the team, and a repository row is never about a person;
+everything else about a person stays in member scope. The rule is enforced three times,
 in the extraction prompt, in `extraction/invariants.ts`, and again in the `Remember` tool through
 `requireConfidentialityRule`, because a prompt-only guard would leak on the first model mistake.
 
 ## Postgres is the source of truth
 
-Five tables carry memory, plus two cursor tables and one coding-session pair, of which three are
-excluded from Zero:
+Five tables carry memory, plus two cursor tables, one coding-session pair and two worker-only
+tables, of which five are excluded from Zero:
 
 | Table | Holds |
 | --- | --- |
 | `AgentMemory` | One fact: scope columns, `scopeKey`, `kind`, `text`, `salience`, `contentHash`, supersession and forget tombstones, the usage counters `lastUsedAt`, `useCount` and `recentUses`, `repositoryAvailable`, `extractionVersion`. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, or decision it cites. |
+| `AgentMemory.dueAt` | When a `commitment` or `work_state` fact comes due, null when nothing about the fact is dated. |
+| `AgentMemory.tag` | The one behavioural label a fact can carry, `answer_style`, null on every other fact. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, or connected tool it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
@@ -54,11 +58,15 @@ excluded from Zero:
 | `AgentMemoryPostCursor` | The same watermark over `TeamMessageBoardPostEvent`. |
 | `AgentCodingSession` | One local coding session: host, the host's own session id, the repository and branch it ran against, and `extractedThroughSeq`, its own extraction watermark. |
 | `AgentCodingSessionEvent` | One event of that session, numbered by the host: `seq`, `role` (`person`, `agent` or `evidence`), the redacted text, and when it happened. |
+| `AgentMemoryContradiction` | One pair of facts that disagree, the member they belong to, and `consumedAt` once the agent has raised it. |
+| `MemberAgentInitiation` | One initiation attempt per member per local day: its `trigger`, `status`, the memories behind it, and the conversation it opened. |
 
 `AgentMemoryEntity`, `AgentMemoryRelation` and `AgentCodingSessionEvent` join the two cursor tables
 in the Zero generator's `excludeTables`: the graph is a retrieval and ranking structure the worker
 reads, never a dashboard read, and a session's raw events are the extractor's input, not a surface.
 `AgentCodingSession` itself stays synced so the dashboard can list a member's recent sessions.
+`AgentMemoryContradiction` and `MemberAgentInitiation` are excluded for the same reason: the worker
+writes and drains them, and no dashboard surface reads a row of either.
 
 `AgentCodingSession` is unique on `(organizationId, memberId, host, hostSessionId)` and
 `AgentCodingSessionEvent` on `(sessionId, seq)`, so the plugin may resend a batch and
@@ -88,6 +96,21 @@ walked to its tip (at most 8 hops) before the update, so two runs racing on the 
 produce one chain rather than a fork. A lost race is reported as `supersedeRaced` and the new row is
 kept as a plain add, because dropping a fact is worse than a near-duplicate that the next run will
 supersede.
+
+A superseding memory keeps the scope of the memory it replaces, with one crossing. A circle or
+workspace memory that names a subject may supersede that same person's member-scope `profile`,
+`knowledge`, `decision` or `work_state` fact, because shared scopes took role facts over: the
+person's standing is written to the circle while the role fact recorded before that stays current in
+their own member scope, and their profile and their own view keep a role the team has moved on from.
+`extraction/resolve.ts` allows that one pair, so `supersede_scope_mismatch` no longer fires for it,
+and `store/record.ts` matches the target on the subject's member scope key, those four kinds and the
+same `aboutMemberId`, then bumps both scopes' revisions. Nothing else crosses: a member memory never
+replaces a shared one, one circle never replaces another or the workspace, a repository memory never
+crosses, and preferences and commitments never cross at all. Consolidation stays inside one scope.
+So the model can name that row, an extraction whose target scopes include a circle or the workspace
+is also shown the current member-scope role facts of the people in the source, the same four kinds
+with the subject equal to the scope owner, newest first and fairly shared per person, taking at most
+12 of the 40 existing-memory slots beside the per-scope duplicate candidates.
 
 A row's `createdAt` is the newest `observedAt` among the messages it cites, never the extraction
 clock, so retrieval decay, the date the agent sees, and consolidation's recency all follow when the
@@ -267,6 +290,22 @@ before the pass marks `consolidatedAt`. PostHog gets one `agent_memory_consolida
 workspace owner with `groups`, `merged`, `promoted`, `retired`, `conflicts`, `model_calls`,
 `cost_usd`, `duration_ms` and `skipped_reason`.
 
+### Workspace know-how
+
+The same pass closes with the workspace's shared know-how, once the `memoryExtras` flag is on for
+the workspace and a source moved since `knowHowGeneratedAt`. Its sources are the 150 newest current
+member-scope `knowledge` and `decision` rows that carry no `aboutMemberId` and no person entity, so
+the narrative is what the workspace knows rather than what anyone in it is like. Every name an
+active member goes by, the full name, the first and last name, and the handle, becomes "a teammate"
+before the statements leave the worker, and the model is handed `{ previous, statements }` and
+nothing else on OpenRouter Luna at low reasoning effort with `KNOWHOW_PROMPT_VERSION`. A narrative
+that comes back empty, that still names a member, or that carries a secret shape is dropped and the
+previous one stands. What is accepted lands on the workspace profile row in `knowHow`,
+`knowHowGeneratedAt`, `knowHowModel` and `knowHowVersion`, and PostHog gets one
+`agent_memory_knowhow_refreshed` for the workspace owner with `fact_count`, `narrative_length`,
+`model_id`, `duration_ms` and a `rejected_reason` when one fired. A failed generation only logs, so
+the consolidation pass it rides on stands either way.
+
 ## The `memories` index and retrieval
 
 The sixth Meilisearch index, `memories`, carries every non-hard-deleted row and embeds its own
@@ -308,7 +347,9 @@ Retrieval is five steps:
    allowed `scopeKey` set, `status = "current"`, and an unexpired `validUntil`, over-fetching
    `MEMORY_RETRIEVAL_LIMIT * MEMORY_RETRIEVAL_OVER_FETCH` hits. Hybrid search runs at
    `semanticRatio: 0.7` against the `memories-text` Voyage fragment embedder with a ranking score threshold of
-   `0.2`. When entities confirm, `buildEntityRetrievalQuery` adds `memoryEntityFilter` (`entities IN
+   `0.2`. Those two numbers were tuned on the OpenAI embedders and kept when the Voyage embedders
+   arrived: the smoke-tier bench on 2026-09-24 held LoCoMo retrieval recall at 0.54 before and after
+   the switch and lifted LoCoMo-Plus cue retrieval from 0.60 to 0.85, so nothing moved. When entities confirm, `buildEntityRetrievalQuery` adds `memoryEntityFilter` (`entities IN
    [...]`) to that same filter at `MEMORY_ENTITY_QUERY_HIT_LIMIT` (`16`) and both run as two
    concurrent `multiSearch` calls, so wall time is the slower of the two. The entity leg carries its
    own catch-all: a failure there logs a warning and contributes no hits, leaving the base ranking
@@ -378,7 +419,11 @@ Retrieval is five steps:
 6. `hydrateMemoryHits` reads the surviving ids from Postgres under the access predicate, the current
    filter, and the expiry filter, attaching up to `MEMORY_PROVENANCE_PREVIEW` provenance rows with
    permalinks. The preview reads each source under the caller's access predicate, so a deleted
-   source conversation drops out of the list entirely and the fact is still returned. A
+   source conversation drops out of the list entirely and the fact is still returned. A connector
+   row selects its `ConnectorResource` through `connectorResourceId`, and when that record is synced
+   `search/permalink.ts` takes the citation's permalink from the record's `url` and its label from
+   the record's current `title`, adding the state in brackets. A record that has never synced is
+   ignored, so the citation falls back to `externalUrl` and the label built from the reference. A
    `RetrievedMemory` carries `salience` from the row, `entities` from the indexed document's
    normalised names, and `hop` (`0` for a direct match, `1` for a fact reached only through the
    graph), so a caller can rank or render on any of them without a second query. When the same
@@ -414,6 +459,27 @@ itself so the first step is never repeated, up to `MEMORY_RELATION_WALK_LIMIT` (
 total. Each triple carries `hop` (`1` or `2`) so a caller can tell a direct connection from one
 reached through a neighbour.
 
+### Entity pages
+
+`entityPage` answers what do we know about this name in one read, without the index. It resolves the
+name the way an explicit `entity` argument is resolved for a search, exact normalised match first,
+then the alias table, then the wider stored spellings, and keeps Postgres as its only source. From
+the resolved names it reads the current, unexpired, accessible memories that carry the name as an
+entity, the alias spellings recorded for it, and its triples, and hands back
+`{ entity, aliases, facts, relations, decisions, commitments, lastSeenAt }`. Facts come back most
+salient first and newest within a salience, `decisions` are the facts whose provenance carries a
+`decisionId` the caller may read (the decision's post is gated by `teamAccessibleBy`), `commitments`
+are the facts that carry a `dueAt`, and `lastSeenAt` is the newest fact's `createdAt`, which is what
+dates the page.
+
+`findPeople` answers the other half, who knows about this. It retrieves over the work kinds for a
+topic, leaves the `personal` kind out, groups the facts by the person entities on them, and returns
+at most five people with the facts that connect them and their `owns`, `works_on` and `maintains`
+triples. A person is keyed by the member the entity is linked to, falling back to the memory's
+`aboutMemberId` when the memory names one person only; anyone who does not resolve to a member is
+still returned, flagged `member: false`, because in a pilot most names in the graph are not members
+yet.
+
 Every tunable lives in `search/constants.ts` so the eval corpus can sweep them in one place.
 
 <Warning>
@@ -436,10 +502,14 @@ caller decides retrieval mode.
 | `retrieve` | `{ subject, scopes, query, entity?, entityIndex?, hops?, limit? }` | `RetrievedMemory[]`, current rows only, reranked and hydrated. `entity` pins one normalised name into the filter and skips the query-side candidate search. `entityIndex: false` keeps an unresolved name out of the entities index, which is what the turn's memory block passes and what `SearchMemories` leaves on. `hops: 1` follows the names in the first hits one step through their relations before hydration; the default is `0`. |
 | `relations.forMemories` | `{ memoryIds, subject, limit? }` | The current triples on those memories, in the rank order of the ids, joined to the memories the subject may read. |
 | `relations.walk` | `{ entity, depth, scopes, subject, limit? }` | The first step and, with `depth: 2`, the triples on the connected names, each stamped with `hop`. |
+| `entities.page` | `{ entity, scopes, subject, limit? }` | `{ entity, aliases, facts, relations, decisions, commitments, lastSeenAt }` for one name, read from Postgres alone after the name is resolved through the alias table. |
+| `entities.findPeople` | `{ topic, scopes, subject, limit? }` | At most five people for a topic, each with the work facts that name them, their `owns`, `works_on` and `maintains` triples, and `member: false` when the name is not a workspace member. |
+| `timeline.upcoming` | `{ subject, scopes, now, timeZone }` | `{ due, expiring }` over current, accessible rows, read from the member's own local day: `due` is what carries a `dueAt` within the next three days, `expiring` is the core-salience rows whose `validUntil` falls within the next seven. Each entry carries `id`, `text`, `kind` and the date as `YYYY-MM-DD`. |
 | `findDedupCandidates` | `{ organizationId, facts, candidatesPerFact? }` | `MemoryDedupGroup[]`. Exact-hash pre-pass plus one `multiSearch` of at most `MEMORY_DEDUP_MAX_QUERIES` queries, including superseded and forgotten rows. |
 | `nearDuplicates` | `{ organizationId, facts }` | One `MemoryNearDuplicateResult` per fact: `none`, `skip`, or `supersede` with the id it repeats. Keyword-only, current rows of the fact's own scope. |
 | `record` | `{ organizationId, operations, extractionVersion }` | `{ added, superseded, skippedDuplicate, blockedByForget, supersedeRaced, touchedScopes }`. |
 | `forget` | `{ subject, memoryIds, reason, surface }` | The ids actually tombstoned. Rows the subject cannot see return nothing rather than failing. |
+| `rescope` | `{ subject, memoryId, scope, aboutMemberId }` | The moved memory's `kind`, `text`, `previousScope` and new `scope`. One transaction: it reads the row under the subject's own member scope and `AGENT_MEMORY_CURRENT_WHERE`, refuses with `MemoryNotFoundError` when it is not theirs or no longer current and with `MemoryAlreadyInScopeError` when the target scope already holds the same `contentHash`, rewrites the scope columns and the subject, carries the memory's entity and relation rows to the new `scopeKey`, drops its alias rows the way `forget` and a retraction do because the alias table is unique per scope, and bumps both scope revisions. The id, text, kind, salience and provenance are untouched, so the caller only has to schedule the usual memory search sync. The target is a circle or the workspace; nothing moves into member or repository scope. |
 | `markUsed` | `{ memoryIds, organizationId, reason, usedAt }` | The ids whose usage counters moved. Forgotten rows and rows outside the organization are skipped. |
 | `retractSourceEvents` | `{ conversationId, missingEventIds }` | `{ retracted, touchedScopes }`. |
 | `profile.get` | `{ scopes }` | The `ScopeProfile` for each scope that has one. |
@@ -450,6 +520,9 @@ caller decides retrieval mode.
 | `workspace.state` | `organizationId` | `Option` of the last `consolidatedAt` on the workspace profile row. |
 | `workspace.changedSince` | `{ organizationId, since }` | Whether any memory was recorded or superseded after that time. |
 | `workspace.markConsolidated` | `{ organizationId, at }` | Upserts the workspace profile row with the time of the pass. |
+| `workspace.knowHowFacts` | `{ organizationId }` | The newest impersonal member-scope knowledge and decisions, `text` and `createdAt`, at most 150. |
+| `workspace.knowHowChangedSince` | `{ organizationId, since }` | Whether one of those rows was recorded or superseded after that time. |
+| `workspace.putKnowHow` | `{ organizationId, knowHow, model, version, generatedAt }` | Upserts the workspace profile row with the narrative and the run that wrote it. |
 | `cursors.forConversation` | `conversationId` | The conversation watermark. |
 | `cursors.advanceConversation` | `{ conversationId, expectedSortPath, next }` | CAS advance; a mismatch fails with `MemoryCursorConflictError`. |
 | `cursors.forPost` / `cursors.advancePost` | `postId` / `{ postId, expectedSortPath, next }` | The same pair over post events. |
@@ -495,6 +568,62 @@ a repository the caller never had.
 
 ## The extraction contract
 
+### The model input: who wrote here, and who else a memory may be about
+
+`source/schemas.ts` carries two rosters and they are never mixed.
+
+`people` is who wrote in this source: the post author and the reply authors, the members of a
+conversation, the person whose coding session this is, the connector authors that map to a member.
+Each entry carries a handle, a display name and `isOwner`. Only `people` may be referenced as a
+message's `from` or `servingRequestOf`, only a `people` handle may own a member scope, and
+provenance is always the member id of the message identity, never a handle the model chose. A member
+cannot be quoted as having written something they did not write.
+
+`members` is the rest of the workspace: the active members who are not already in `people`, each
+with a handle and a display name and nothing else, no email and no profile. It exists because a
+source names people who never wrote in it, so `Fabia takes over billing` has to resolve Fabia
+without her having posted. A `members` handle may be used as `aboutMember`, as an entity's
+`memberHandle`, and as a clarification's `newHolder` or candidate. It may never be a scope, an
+author or a speaker.
+
+`buildMemoryMemberDirectory` in the worker loads it, capped at
+`MEMORY_MEMBER_DIRECTORY_LIMIT`, 150 members, ordered by the member row's `updatedAt` descending
+with the id as the tiebreak, which is the cheapest recency signal the schema carries. A member with
+no display name is left out, because a name nobody can write is a name the model can never match.
+Handles come from one generator: `people` takes `m1..mN` and the directory continues at `mN+1`, so
+a person is one entry in one list and two members who share a display name still get their own
+handle. The handle registry refuses a collision outright.
+
+`MemoryResolutionContext.memberIds` is built from `identities.members`, which covers both lists, so
+`resolveAboutMember`, the entity resolver, the clarification `newHolder` and candidates and the
+subject-role supersede all accept a directory handle. `sourceMemberHandles` holds the `people`
+handles alone and is what `resolveMemoryScope` checks, so `unknown_member_handle` still fires for a
+member scope owned by somebody who wrote nothing. `unknown_about_member_handle` and
+`clarification_unknown_new_holder` now fire only for a handle in neither list.
+
+A message carries what the person attached to it as plain text inside its own `text`, appended
+under a line reading `[attachments shared with this message]`. The model input carries no attachment
+field: a caption and the text in an image come from the vision model, and a document's text from the
+PDF extractor, so the extraction model reads text and never an image. Each attachment is one marker
+line, either an image marker naming the file and its asset id or a file marker that adds the media
+type and the size, followed by the lines that were readable, `caption:` and `text in image:` for an
+image and `document text:` for a file:
+
+```
+[attachments shared with this message]
+[image "checkout-500.png" asset:clx0m4v2q0007s9h1t6b3wq8e]
+caption: A screenshot of the Stripe Developers page showing one failed webhook delivery.
+text in image: POST /webhooks/stripe 500 signature verification failed
+[file "board-pack-sept.pdf" (application/pdf, 212.4 KB) asset:clx2h8r5n0003p4k7d1x6zy9v]
+document text: The Platform team pauses the mobile shell rewrite until Q1 2027.
+```
+
+A line whose value is empty is left out, so a marker with nothing under it is an attachment that
+could not be read yet and supports nothing. The extracted text is clipped to 1024 characters for an
+image and 2560 for a document, with a truncation marker when it was cut, and a message carries at
+most 6 attachments and at most 8000 characters of block. The block is the person's own content, so
+the extraction prompt reads it exactly as if they had typed it, cited to that message's handle.
+
 ### Modes
 
 `mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.
@@ -513,9 +642,56 @@ carries the two blocks that swap in and out of the instructions.
 
 `extraction/invariants.ts` follows the same split: `personal_scope` still rejects any personal memory
 outside member scope, and `about_member_mismatch` pins `aboutMember` to the scope owner for every
-kind except `personal`, which is the one kind whose subject may differ from the member scope holding
-it. `decode.ts` therefore carries the model's `aboutMember` through for a personal memory and forces
-the scope owner for everything else.
+member-scope kind except `personal`, which is the one kind whose subject may differ from the member
+scope holding it. `decode.ts` therefore carries the model's `aboutMember` through for a personal
+memory and for a circle or workspace memory, and forces the scope owner for every other member-scope
+memory.
+
+### The subject of a memory
+
+`aboutMemberId` names the one person a memory is about, and the rule is per scope.
+
+| Scope | Subject |
+| --- | --- |
+| Member | The scope's own member, except a `personal` memory, which may be about anyone the owner talks about. |
+| Circle | The one named person whose standing in the team the memory states, and `null` otherwise. The person may be one the messages only name, from `members`. |
+| Workspace | The same rule as circle. |
+| Repository | Always `null`, enforced by `repository_about_member`. |
+
+Standing in the team is ownership, maintenance, being on call, review responsibility, being the lead
+or the contact for something, and being the decision maker on a topic. A memory that names two or
+more people has no subject, and habits, preferences, opinions and anything personal stay in member
+scope with or without one. A subject never widens what may be promoted: the confidentiality guard
+decides the scope, and the subject only labels what survives it.
+
+A source often hands a role over without naming who held it: "Fabia takes over billing". The prompt
+resolves the previous holder in order, and stops at the first step that answers: the text says who;
+the writer, when the sentence reads as first person or a current memory holds the writer in that
+role; the one other person a current memory holds in that role for the same circle or workspace;
+otherwise nobody, in which case only the new holder's memory is written and one clarification is
+returned instead. A handover never retires a role that two people are recorded as sharing unless the
+text says whose standing ends.
+
+The subject is also what lets a shared memory retire the role fact it replaces. A circle or
+workspace memory with a subject supersedes that person's own member-scope role fact, which is the
+one supersede that crosses scopes; `SUBJECT_ROLE_MEMORY_KINDS` in `extraction/invariants.ts` is the
+allow-list it uses, and a memory about somebody else, about nobody, or about a preference of the
+subject's is refused as before.
+
+`third_party_kind` is what keeps a claim about someone else to the durable kinds. In member scope
+those are `profile`, `work_state`, `commitment` and `decision`; a circle or workspace memory adds
+`knowledge`, because a role the team relies on is usually written as knowledge the circle carries.
+`unknown_about_member_handle` is normalisable and repaired in place, so a subject handle that names
+nobody in either roster is dropped and the fact is still recorded, exactly as a personal fact about
+somebody outside the workspace is.
+
+Rows written before this rule carry no subject. `pnpm --filter @reintersect/background-jobs
+db:backfill:memory-subjects -- --org=<workspace-slug> [--apply]` repairs them: every current circle
+or workspace memory of kind `knowledge`, `decision` or `work_state` with a null `aboutMemberId`
+whose person entities name exactly one person that resolves to exactly one active member, by the
+entity's `memberId` or by an unambiguous normalised full name and never by a first name alone. The
+dry run prints one line per candidate; `--apply` writes the subjects and bumps `factsRevision` once
+per touched scope. The `memories` index carries no subject, so nothing is reindexed.
 
 ### Wire schema
 
@@ -532,12 +708,20 @@ and with `onExcessProperty: "error"`, like the Decisions pipeline:
                                               // | { kind: "repository", repositoryHandle } | { kind: "workspace" }
     aboutMember,                              // member handle or null
     validUntil,                               // YYYY-MM-DD or null
+    dueOn,                                    // YYYY-MM-DD or null, commitment and work_state only
     operation,                                // "add" | "supersede"
     supersedes,                               // memory handle, or null on an add
     sources: [{ messageHandle, quote }],      // 1..4
     entities: [{ name, type, memberHandle }], // at most 12, trimmed to 6
     relations: [{ subject, relation, object }] // at most 8, trimmed to 3
-  }]                                          // 60 is a hint, not a wire rule
+  }],                                         // 60 is a hint, not a wire rule
+  clarifications: [{
+    kind,                                     // always "role_handover"
+    role,                                     // 1..80 chars, the role in the source's own words
+    newHolder,                                // member handle of the person taking the role over
+    candidates,                               // member handles the role could be coming from
+    question                                  // 1..200 chars, one sentence for the writer
+  }]                                          // 2 is a hint, not a wire rule
 }
 ```
 
@@ -552,11 +736,19 @@ per-memory union doubles the grammar the provider compiles. Measured on 2026-09-
 schema `@effect/ai` derives, Anthropic answered `400 invalid_request_error: The compiled grammar is
 too large` for both `anthropic/claude-sonnet-5` and `claude-haiku-4.5` on the two-variant union and
 accepted the flattened one with everything else identical, and dropping `pattern`, `minLength`,
-`maxItems`, titles and descriptions did not help. `ai/subscription/jsonSchema.test.ts` pins the
-serialised size under 4500 characters and pins every union down to the nullable pairs plus the four
-scope shapes, on both the tool derivation and the subscription inliner. The pairing rule moved to
-the resolver instead: `supersede_target_missing` and `supersede_target_on_add` repair the two
-mismatches in place.
+`maxItems`, titles and descriptions did not save the union. `ai/subscription/jsonSchema.test.ts`
+pins the serialised size under 4500 characters and pins every union down to the nullable pairs plus
+the four scope shapes, on both the tool derivation and the subscription inliner. The pairing rule
+moved to the resolver instead: `supersede_target_missing` and `supersede_target_on_add` repair the
+two mismatches in place.
+
+Every handle and every bounded string in the wire carries a `jsonSchema` annotation that emits the
+keyword and nothing else, so the payload the provider compiles no longer repeats
+`"description": "a non empty string"` and `"title": "maxLength(700)"` once per field. Every
+`minLength`, `maxLength` and `maxItems` still travels, and the annotation is metadata only, so
+decoding is unchanged. That is what made room for `clarifications`: the emitted schema was 4434
+characters before it, 3926 with it, against the 4500 ceiling. The same test pins the two bounds and
+the one authored description, `dueOn`, that must survive the compaction.
 
 `MAX_MEMORIES_PER_RUN` is carried as a `jsonSchema` annotation on the `memories` array rather than
 as a `maxItems` refinement, so the provider still sees the ceiling but a 61st memory does not fail
@@ -573,10 +765,33 @@ worker emits the fully inlined form with
 null, then validates it with `Schema.decodeUnknownEither` from this package, so both routes decode
 against the same contract.
 
+### Clarifications
+
+`clarifications` is the second list the extraction returns. It carries the questions that have to be
+asked before a fact can be written, and the only kind today is `role_handover`: a source handed a
+role to a named person and the previous holder could not be resolved. Almost every run returns `[]`.
+
+`extraction/clarifications.ts` decodes the list the way memories are decoded. `role` and `question`
+are normalised through `normalizeMemoryText`, `role` is folded into a slug by
+`clarificationRoleSlug`, `newHolder` and every candidate resolve through the same handle registry
+memories use, from `people` or from the workspace directory, and the new holder is never left in
+`candidates`. A clarification is dropped when its `newHolder` is in neither roster
+(`clarification_unknown_new_holder`), when the role or the
+question normalises to nothing (`clarification_text`), or when either carries a credential shape
+(`clarification_contains_secret_shape`); an unresolvable candidate is left out and the clarification
+survives (`clarification_unknown_candidate`). The run keeps at most two, one per role, and reports
+the rest as `clarification_duplicate` and `clarification_run_cap`. Every clarification code is
+`normalisable` or `critical`, never `repairable`, so a clarification never costs a repair call.
+
+`DecodedMemoryExtraction.clarifications` carries the resolved member ids out to the worker, which is
+where a clarification becomes a question the agent asks. Nothing about a clarification is written to
+Postgres by this package.
+
 ### Handles
 
 Nothing in the wire format carries a database id. Every entity the model may name is interned in a
 handle registry (`@reintersect/effect/utils/handleRegistry`) under a namespace prefix: `m` members,
+which covers `people` and the workspace directory in one numbering,
 `c` circles, `r` repositories, `e` existing memories, `s` new messages. `p` is reserved for prior
 messages and deliberately left unregistered, so a fact grounded in context the model was shown but
 may not cite fails to resolve instead of being silently accepted. Resolution is structural: a circle
@@ -584,11 +799,11 @@ the conversation cannot write to is simply not in the registry.
 
 ### Invariants
 
-`extraction/invariants.ts` declares 39 validation codes across three severities. `repairable` issues
+`extraction/invariants.ts` declares 51 validation codes across three severities. `repairable` issues
 are the ones the repair prompt can fix (unknown handles, a scope the conversation is not allowed,
 a retired supersede target, a third-party attribution on the wrong kind). `normalisable` issues are
-fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a duplicate of
-an existing row, and the three ceiling codes `run_cap`, `scope_cap` and `repository_cap`).
+fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a `dueOn` on a
+kind that is never due, a duplicate of an existing row, and the three ceiling codes `run_cap`, `scope_cap` and `repository_cap`).
 `memory_contains_secret_shape` is the one `critical` code: an item whose text matches a secret
 shape is dropped outright, in any scope, with no repair attempt, and is counted as `dropped_secret`
 in analytics. Repairing a secret would mean sending it to
@@ -664,7 +879,19 @@ resolution, the per-provider structured output mechanism, and the fallback ladde
 profile prompt. `createMemoryExtractionPrompt`, `createMemoryExtractionRepairPrompt`, and
 `createMemoryProfilePrompt` take the projected source and return the string the worker sends.
 `profile/fallback.ts` holds `profileFallbackSummary`, the deterministic header-plus-bullets summary
-used when the profile model call fails.
+used when the profile model call fails. `prompts/answer.ts` holds the one sentence answer prompts:
+`buildAnswerPrompt` with `SEARCH_ANSWER_PROMPT_VERSION` for the backend search answer,
+`buildReplyHintPrompt` with `REPLY_HINT_PROMPT_VERSION` for the worker's reply hints, and the
+shared `parseAnswerCitations` (the answer stripped of its `[m:<id>]` and `[c:<id>]` markers plus the
+cited keys in order), `ANSWER_DECLINED` sentinel, and `isAnswerDeclined`. `buildAnswerPrompt` takes
+optional `people`, each a name and the relations that say what they own or work on, and renders them
+as a `People:` block with an instruction sentence that tells the model to name the person when the
+question asks who. A caller that passes no people gets the prompt it had before. The reply hint
+prompt has no people block, labels its input `Reply:` rather than `Question:`, and tells the model
+to answer only when the facts settle what the reply asks and to emit the sentinel otherwise. The connector block also describes a meeting,
+whose first message is the written notes and whose later messages are transcript turns, and
+`memorySourceLabel` names a Granola source `Meeting on <date>` from a dated meeting reference or
+`Meeting notes` from a bare note pointer.
 
 Three sections after `# MEMORY KINDS` carry the atomic contract. `# GRANULARITY: ONE FACT PER MEMORY`
 opens the header definition out into worked splits and states that there is no usefulness filter, so
@@ -676,16 +903,41 @@ invariants all agree on the same numbers, and a snapshot test pins the rendered 
 alongside presence and absence assertions for these sections. `CODING_SESSION_BLOCK` is appended
 after the tail for `sourceKind: "coding_session"` and for nothing else.
 
+A coding session yields a repository memory only for what the next session has to know before it
+starts work and cannot read in the repository itself: a setup gotcha, the command or setting that
+makes a recurring failure pass, a norm the reviewers enforce, a decision about the layout. The
+narrative of the work is never a memory, and `CODING_SESSION_BLOCK` names it item by item: what the
+agent was asked to do, what it tried, which commands it ran, how long they took, how many tests,
+files or shards passed or failed, what it changed this time and what it reported at the end. The
+block gives two to six memories as the usual shape of a session and says in the same breath that the
+number decides what is eligible and never how finely an eligible lesson is split, so a failure and
+its fix stay two memories. `# WHAT IS CONTEXT, NOT A MEMORY` carries the same rule for every source
+that has tool messages: output is the evidence for a memory and never the memory, a value a run only
+printed because of the machine it ran on is not durable, one run of output usually carries several
+facts, and when a person and the output say the same thing the memory is written from the person's
+words so their proper nouns survive. `## Attribution` adds the other half: an agent message that
+narrates its own work is never a memory, a durable property inside such a message still is, and a
+restatement never sets the granularity that the person's own sentences set. The same section ends
+with `## Attachments a person shared`, which separates what a person attached from what the agent
+opened: the attachment block is that person's own content and is extracted as if they had typed it,
+while a caption, the interface chrome in a screenshot, the marker, the asset id and the file name
+are what the attachment looks like rather than a fact, the No meta-extraction rule forbids writing
+that anybody shared anything, and the secret rules hold over a credential visible in an image or a
+document.
+
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
-`MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. Bump the
-stage version whenever its persisted contract changes: `extractionVersion` is stored on every row
-and on the cursor, so the version is what tells you which prompt produced a fact.
+`MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
+extraction prompt is at `2026-09-24.4`, which added `## Attachments a person shared`, and the
+profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
+`extractionVersion` is stored on every row and on the cursor, so the version is what tells you which
+prompt produced a fact.
 
 ## Transactions
 
-This package is the first consumer of `PrismaService.$transaction`. `record`, `forget`, and
-`retractSourceEvents` each wrap their writes in one transaction, because a partially applied
-supersede would leave a scope with two current copies of a fact.
+This package is the first consumer of `PrismaService.$transaction`. `record`, `forget`, `rescope`,
+and `retractSourceEvents` each wrap their writes in one transaction, because a partially applied
+supersede would leave a scope with two current copies of a fact, and a partially applied rescope
+would leave a fact whose graph rows sit in a scope it has left.
 
 The transaction body holds only Prisma calls and pure data. The generated Effect Prisma client
 squashes defects raised inside the callback into the typed error channel, so any other effect run in

@@ -1,7 +1,11 @@
 import type { WorkspaceAuthorizeUrlOptions } from "#services/workspaceIntegrations/adapters/adapterInterface";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Effect, Option } from "effect";
-import { LinearOrganizationSchema } from "#schema/integrations";
+import { Effect, Option, type Schema } from "effect";
+import {
+  LinearCommentMutationSchema,
+  LinearOrganizationSchema,
+  LinearTeamsSchema,
+} from "#schema/integrations";
 import {
   LINEAR_AUTHORIZE_URL,
   LINEAR_CLIENT_ID_KEY,
@@ -9,10 +13,91 @@ import {
   LINEAR_GRAPHQL_URL,
   LINEAR_SCOPES,
 } from "#services/integrations/adapters/linear/constants";
-import { readOAuthClient, wrapRequestEffectErrors } from "#services/integrations/adapters/utils";
+import {
+  graphqlRejected,
+  readOAuthClient,
+  wrapRequestEffectErrors,
+} from "#services/integrations/adapters/utils";
 import { authorizeUrlFailure } from "#services/integrations/failures";
 
 const LINEAR_ORGANIZATION_QUERY = "query { organization { id name } }";
+
+const LINEAR_TEAMS_QUERY = "query { teams(first: 250) { nodes { id key name color icon } } }";
+
+const LINEAR_COMMENT_CREATE_MUTATION =
+  "mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success comment { id url } } }";
+
+const LINEAR_COMMENT_UPDATE_MUTATION =
+  "mutation($id: String!, $body: String!) { commentUpdate(id: $id, input: { body: $body }) { success comment { id url } } }";
+
+interface LinearGraphqlBody {
+  readonly query: string;
+  readonly variables?: Record<string, string | undefined>;
+}
+
+const linearGraphqlRequest = (accessToken: string, body: LinearGraphqlBody) =>
+  HttpClientRequest.post(LINEAR_GRAPHQL_URL).pipe(
+    HttpClientRequest.setHeaders({
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    }),
+    HttpClientRequest.bodyUnsafeJson(body),
+  );
+
+interface LinearGraphqlResponse<A> {
+  readonly data?: A | null | undefined;
+  readonly errors?: ReadonlyArray<{ readonly message: string }> | undefined;
+}
+
+export const linearGraphqlData = <A, I>(
+  schema: Schema.Schema<LinearGraphqlResponse<A>, I>,
+  operation: string,
+  accessToken: string,
+  body: LinearGraphqlBody,
+) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+
+    const { data, errors } = yield* client
+      .execute(linearGraphqlRequest(accessToken, body))
+      .pipe(Effect.andThen(HttpClientResponse.schemaBodyJson(schema)), wrapRequestEffectErrors);
+
+    const messages = (errors ?? []).map((error) => error.message);
+
+    return yield* Option.match(
+      Option.fromNullable(data).pipe(Option.filter(() => messages.length === 0)),
+      {
+        onNone: () => Effect.fail(graphqlRejected(operation, messages)),
+        onSome: Effect.succeed,
+      },
+    );
+  });
+
+interface LinearCommentMutationOptions {
+  readonly accessToken: string;
+  readonly operation: "commentCreate" | "commentUpdate";
+  readonly query: string;
+  readonly variables: Record<string, string>;
+}
+
+const runLinearCommentMutation = Effect.fn("workspaceIntegrations.linearApp.commentMutation")(
+  function* ({ accessToken, operation, query, variables }: LinearCommentMutationOptions) {
+    const data = yield* linearGraphqlData(LinearCommentMutationSchema, operation, accessToken, {
+      query,
+      variables,
+    });
+
+    const comment = Option.fromNullable(data[operation]).pipe(
+      Option.filter((payload) => payload.success),
+      Option.map((payload) => ({ id: payload.comment.id, url: payload.comment.url })),
+    );
+
+    return yield* Option.match(comment, {
+      onNone: () => Effect.fail(graphqlRejected(operation, [])),
+      onSome: Effect.succeed,
+    });
+  },
+);
 
 export const buildLinearAppAuthorizeUrl = Effect.fn(
   "workspaceIntegrations.linearApp.buildAuthorizeUrl",
@@ -38,16 +123,8 @@ export const readLinearOrganization = Effect.fn("workspaceIntegrations.linearApp
   function* (accessToken: string) {
     const client = yield* HttpClient.HttpClient;
 
-    const request = HttpClientRequest.post(LINEAR_GRAPHQL_URL).pipe(
-      HttpClientRequest.setHeaders({
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      }),
-      HttpClientRequest.bodyUnsafeJson({ query: LINEAR_ORGANIZATION_QUERY }),
-    );
-
     const { data } = yield* client
-      .execute(request)
+      .execute(linearGraphqlRequest(accessToken, { query: LINEAR_ORGANIZATION_QUERY }))
       .pipe(
         Effect.andThen(HttpClientResponse.schemaBodyJson(LinearOrganizationSchema)),
         wrapRequestEffectErrors,
@@ -58,4 +135,46 @@ export const readLinearOrganization = Effect.fn("workspaceIntegrations.linearApp
       accountLabel: data.organization.name ?? null,
     };
   },
+);
+
+export const readLinearTeams = Effect.fn("workspaceIntegrations.linearApp.readTeams")(function* (
+  accessToken: string,
+) {
+  const { teams } = yield* linearGraphqlData(LinearTeamsSchema, "teams", accessToken, {
+    query: LINEAR_TEAMS_QUERY,
+  });
+
+  return teams.nodes;
+});
+
+export interface CreateLinearCommentOptions {
+  readonly accessToken: string;
+  readonly issueId: string;
+  readonly body: string;
+}
+
+export const createLinearComment = Effect.fn("workspaceIntegrations.linearApp.createComment")(
+  ({ accessToken, issueId, body }: CreateLinearCommentOptions) =>
+    runLinearCommentMutation({
+      accessToken,
+      operation: "commentCreate",
+      query: LINEAR_COMMENT_CREATE_MUTATION,
+      variables: { issueId, body },
+    }),
+);
+
+export interface UpdateLinearCommentOptions {
+  readonly accessToken: string;
+  readonly commentId: string;
+  readonly body: string;
+}
+
+export const updateLinearComment = Effect.fn("workspaceIntegrations.linearApp.updateComment")(
+  ({ accessToken, commentId, body }: UpdateLinearCommentOptions) =>
+    runLinearCommentMutation({
+      accessToken,
+      operation: "commentUpdate",
+      query: LINEAR_COMMENT_UPDATE_MUTATION,
+      variables: { id: commentId, body },
+    }),
 );

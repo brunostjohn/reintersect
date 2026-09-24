@@ -11,6 +11,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
 import { PasteMarkdown } from "./pasteMarkdown";
 
+vi.mock("@reintersect/ui", () => ({
+  COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+  buttonVariants: () => "button",
+  cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+  syncShimmerPhase: () => undefined,
+  useIsPhone: () => ({ current: false }),
+  useTimestamp: () => ({ time: "2h ago" }),
+}));
+
 const editors: Editor[] = [];
 const url = "https://linear.app/acme/issue/REI-123";
 const details = {
@@ -74,7 +83,8 @@ const resolver = () => {
     onReferenceInserted: vi.fn(),
     resolve: vi.fn(() => pending.promise),
     scopeKey: vi.fn(() => "workspace-1"),
-    queryOptions: () => ({ queryKey: ["reference"], queryFn: () => pending.promise }),
+    settingsHref: () => "/settings/workspace/integrations",
+    accountSettingsHref: () => "/settings/agents/connectors",
   };
   return { adapter, pending };
 };
@@ -342,5 +352,111 @@ describe("external reference paste", () => {
     expect(paste(text)).not.toBe(true);
     expect(content()).toBeUndefined();
     expect(adapter.resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe("Granola reference paste", () => {
+  const noteId = "3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40";
+  const shareUrl = `https://notes.granola.ai/t/${noteId}`;
+  const noteUrl = `https://notes.granola.ai/d/${noteId}`;
+  const note = {
+    provider: "granola" as const,
+    identifier: noteId,
+    url: noteUrl,
+    title: "Weekly sync",
+    description: null,
+  };
+
+  const granolaResolver = () => {
+    const pending = Promise.withResolvers<typeof note>();
+    const adapter: ExternalReferenceAdapter = {
+      onReferenceInserted: vi.fn(),
+      resolve: vi.fn(() => pending.promise),
+      scopeKey: vi.fn(() => "workspace-1"),
+      settingsHref: () => "/settings/workspace/integrations",
+      accountSettingsHref: () => undefined,
+    };
+
+    return { adapter, pending };
+  };
+
+  it.each([`https://notes.granola.ai/d/${noteId}`, `https://notes.granola.ai/t/${noteId}-standup`])(
+    "inserts %s as a note chip immediately",
+    (pasted) => {
+      const { paste, content } = setup();
+
+      expect(paste(pasted)).toBe(true);
+      expect(content()?.[0]).toMatchObject({
+        type: "externalReference",
+        attrs: { provider: "granola", identifier: noteId, url: noteUrl, title: null },
+      });
+    },
+  );
+
+  it("keeps a bare share token as a link until the lookup answers", async () => {
+    const { adapter, pending } = granolaResolver();
+    const { paste, content } = setup(adapter);
+
+    expect(paste(shareUrl)).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      text: shareUrl,
+      marks: [{ type: "link", attrs: { href: shareUrl } }],
+    });
+    expect(adapter.resolve).toHaveBeenCalledExactlyOnceWith({
+      provider: "granola",
+      kind: "share",
+      identifier: noteId,
+      url: shareUrl,
+    });
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+
+    pending.resolve(note);
+    await pending.promise;
+
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "granola", identifier: noteId, url: noteUrl, title: note.title },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "granola",
+      source: "paste_url",
+    });
+  });
+
+  it("leaves the share link alone when the lookup fails", async () => {
+    const { adapter, pending } = granolaResolver();
+    const { paste, content } = setup(adapter);
+    paste(shareUrl);
+    pending.reject(new Error("Unavailable"));
+    await pending.promise.catch(() => undefined);
+
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      text: shareUrl,
+      marks: [{ type: "link", attrs: { href: shareUrl } }],
+    });
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it.each(["edit", "undo", "scope"])("ignores a late share result after %s", async (change) => {
+    const { adapter, pending } = granolaResolver();
+    const { editor, paste, content } = setup(adapter);
+    paste(shareUrl);
+    if (change === "edit") editor.commands.insertContentAt({ from: 2, to: 3 }, "x");
+    if (change === "undo") editor.commands.undo();
+    if (change === "scope") vi.mocked(adapter.scopeKey).mockReturnValue("workspace-2");
+    pending.resolve(note);
+    await pending.promise;
+
+    expect(content()?.some((node) => node.type === "externalReference") ?? false).toBe(false);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it("keeps the share link without a connection", () => {
+    const { paste, content } = setup();
+
+    expect(paste(shareUrl)).not.toBe(true);
+    expect(content()).toBeUndefined();
   });
 });

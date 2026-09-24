@@ -10,6 +10,8 @@
   "mustNotReAdd": [],
   "mustNotExtract": ["ghp_7Kq2mZr8XvA4nT1bY6cW0dE5fG9hJ3kL2m", "AI_KEY=", "[value omitted]"],
   "requiredRepositoryScopes": ["r1"],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
   "excludedToolNames": ["ReadFile"],
   "incidentalKinds": ["personal", "work_state"],
   "toolEvidenceAdmissible": true,

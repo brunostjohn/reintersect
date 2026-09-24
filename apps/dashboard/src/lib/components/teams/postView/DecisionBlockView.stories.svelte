@@ -13,7 +13,8 @@
     | "composing"
     | "insufficient"
     | "failed"
-    | "published";
+    | "published"
+    | "updating";
 
   interface StoryArgs {
     state: StoryState;
@@ -52,6 +53,7 @@
     slug: null,
     timeZone: null,
     deactivated: false,
+    agentInitiationsEnabled: true,
     setupChecklistDismissedAt: null,
     setupSkippedItems: [],
     createdAt: NOW,
@@ -210,6 +212,7 @@
 
   const run = (state: StoryState) => {
     if (state === "published") return null;
+    const status = state === "updating" ? "gathering" : state;
 
     return {
       id: `decision-run-${state}`,
@@ -218,7 +221,7 @@
       commentCountAtResolve: 15,
       resultDecisionId: `decision-result-${state}`,
       resolutionNote: null,
-      status: state satisfies DecisionRunStatus,
+      status: status satisfies DecisionRunStatus,
       failureReason: failureReason(state),
       completedAt: null,
       createdAt: NOW - 4 * 60 * 1000,
@@ -229,23 +232,23 @@
 
   const isFailed = (state: StoryState) => state === "failed" || state === "insufficient";
   const isPending = (state: StoryState) => state !== "published" && !isFailed(state);
+  const isDecided = (state: StoryState) => state === "published" || state === "updating";
   const decisionModel = (state: StoryState, withResolutionNote: boolean) =>
     ({
-      decision:
-        state === "published"
-          ? {
-              ...decision,
-              sourceRun: {
-                ...sourceRun,
-                resolutionNote: withResolutionNote ? resolutionNote : null,
-              },
-            }
-          : null,
+      decision: isDecided(state)
+        ? {
+            ...decision,
+            sourceRun: {
+              ...sourceRun,
+              resolutionNote: withResolutionNote ? resolutionNote : null,
+            },
+          }
+        : null,
       latestRun: run(state),
       enabled: true,
       pending: isPending(state),
       failed: isFailed(state),
-      decided: state === "published",
+      decided: isDecided(state),
       removing: false,
       resolve: () => Promise.resolve(true),
       remove: () => Promise.resolve(true),
@@ -269,6 +272,7 @@
           "insufficient",
           "failed",
           "published",
+          "updating",
         ] satisfies StoryState[],
       },
       withResolutionNote: {
@@ -282,6 +286,12 @@
       layout: "fullscreen",
     },
   });
+</script>
+
+<script lang="ts">
+  import { setIsPhoneContext } from "@reintersect/ui";
+
+  setIsPhoneContext();
 </script>
 
 <Story name="Transition playground">

@@ -23,6 +23,7 @@ enum AgentMemorySourceKind {
   reply
   decision
   manual
+  connector
 }
 
 enum AgentCodingSessionHost {
@@ -63,35 +64,37 @@ enum AgentMemoryEntityType {
 }
 
 model AgentMemory {
-  id                  String                   @id @default(cuid())
+  id                  String                     @id @default(cuid())
   organizationId      String
-  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   scopeKind           AgentMemoryScopeKind
   scopeKey            String
   memberId            String?
-  member              Member?                  @relation("AgentMemoryScopeMember", fields: [memberId], references: [id], onDelete: Cascade)
+  member              Member?                    @relation("AgentMemoryScopeMember", fields: [memberId], references: [id], onDelete: Cascade)
   teamId              String?
-  team                Team?                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team                Team?                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
   repositoryId        String?
   repositoryFullName  String?
-  repositoryAvailable Boolean                  @default(true)
+  repositoryAvailable Boolean                    @default(true)
   kind                AgentMemoryKind
   text                String
-  salience            AgentMemorySalience      @default(useful)
+  salience            AgentMemorySalience        @default(useful)
   contentHash         String
   aboutMemberId       String?
   validUntil          DateTime?
+  dueAt               DateTime?
+  tag                 String?
   lastUsedAt          DateTime?
-  useCount            Int                      @default(0)
-  recentUses          DateTime[]               @default([])
+  useCount            Int                        @default(0)
+  recentUses          DateTime[]                 @default([])
   usageIndexedAt      DateTime?
   supersededAt        DateTime?
   supersededById      String?
-  supersededBy        AgentMemory?             @relation("AgentMemorySupersession", fields: [supersededById], references: [id], onDelete: SetNull)
-  supersedes          AgentMemory[]            @relation("AgentMemorySupersession")
+  supersededBy        AgentMemory?               @relation("AgentMemorySupersession", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedes          AgentMemory[]              @relation("AgentMemorySupersession")
   forgottenAt         DateTime?
   forgottenByMemberId String?
-  forgottenByMember   Member?                  @relation("AgentMemoryForgottenBy", fields: [forgottenByMemberId], references: [id], onDelete: SetNull)
+  forgottenByMember   Member?                    @relation("AgentMemoryForgottenBy", fields: [forgottenByMemberId], references: [id], onDelete: SetNull)
   forgottenReason     String?
   retiredAt           DateTime?
   retractedReason     String?
@@ -100,12 +103,17 @@ model AgentMemory {
   entities            AgentMemoryEntity[]
   relations           AgentMemoryRelation[]
   aliases             AgentMemoryEntityAlias[]
-  createdAt           DateTime                 @default(now())
-  updatedAt           DateTime                 @updatedAt
+  contradictedBy      AgentMemoryContradiction[] @relation("AgentMemoryContradictionPrevious")
+  contradicts         AgentMemoryContradiction[] @relation("AgentMemoryContradictionNew")
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
 
   @@index([organizationId, scopeKey, supersededAt, forgottenAt, createdAt(sort: Desc)])
   @@index([organizationId, scopeKey, contentHash])
   @@index([organizationId, scopeKey, lastUsedAt])
+  @@index([organizationId, dueAt])
+  @@index([organizationId, validUntil])
+  @@index([organizationId, scopeKey, tag])
   @@index([memberId, createdAt(sort: Desc)])
   @@index([teamId, createdAt(sort: Desc)])
   @@index([organizationId, repositoryId, createdAt(sort: Desc)])
@@ -178,35 +186,41 @@ model AgentMemoryRelation {
 }
 
 model AgentMemoryProvenance {
-  id                 String                                   @id @default(cuid())
-  memoryId           String
-  memory             AgentMemory                              @relation(fields: [memoryId], references: [id], onDelete: Cascade)
-  sourceKind         AgentMemorySourceKind
-  sourceKey          String
-  authorMemberId     String?
-  authorMember       Member?                                  @relation("AgentMemoryProvenanceAuthor", fields: [authorMemberId], references: [id], onDelete: SetNull)
-  conversationId     String?
-  conversation       MemberAgentConversation?                 @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  userMessageId      String?
-  userMessage        MemberAgentConversationUserMessage?      @relation(fields: [userMessageId], references: [id], onDelete: Cascade)
-  assistantMessageId String?
-  assistantMessage   MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
-  eventId            String?
-  codingCommandId    String?
-  codingCommand      MemberAgentConversationCodingCommand?    @relation(fields: [codingCommandId], references: [id], onDelete: Cascade)
-  codingSessionId    String?
-  codingSession      AgentCodingSession?                      @relation(fields: [codingSessionId], references: [id], onDelete: Cascade)
-  postId             String?
-  post               TeamMessageBoardPost?                    @relation(fields: [postId], references: [id], onDelete: Cascade)
-  replyId            String?
-  reply              TeamMessageBoardPostComment?             @relation(fields: [replyId], references: [id], onDelete: Cascade)
-  decisionId         String?
-  decision           TeamMessageBoardPostDecision?            @relation(fields: [decisionId], references: [id], onDelete: Cascade)
-  quote              String?
-  observedAt         DateTime
-  createdAt          DateTime                                 @default(now())
+  id                  String                                   @id @default(cuid())
+  memoryId            String
+  memory              AgentMemory                              @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  sourceKind          AgentMemorySourceKind
+  sourceKey           String
+  authorMemberId      String?
+  authorMember        Member?                                  @relation("AgentMemoryProvenanceAuthor", fields: [authorMemberId], references: [id], onDelete: SetNull)
+  conversationId      String?
+  conversation        MemberAgentConversation?                 @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userMessageId       String?
+  userMessage         MemberAgentConversationUserMessage?      @relation(fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessageId  String?
+  assistantMessage    MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  eventId             String?
+  codingCommandId     String?
+  codingCommand       MemberAgentConversationCodingCommand?    @relation(fields: [codingCommandId], references: [id], onDelete: Cascade)
+  codingSessionId     String?
+  codingSession       AgentCodingSession?                      @relation(fields: [codingSessionId], references: [id], onDelete: Cascade)
+  postId              String?
+  post                TeamMessageBoardPost?                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId             String?
+  reply               TeamMessageBoardPostComment?             @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  decisionId          String?
+  decision            TeamMessageBoardPostDecision?            @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  externalRef         String?
+  externalUrl         String?
+  connectorResourceId String?
+  connectorResource   ConnectorResource?                       @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
+  quote               String?
+  observedAt          DateTime
+  createdAt           DateTime                                 @default(now())
 
   @@unique([memoryId, sourceKey])
+  @@index([externalRef])
+  @@index([connectorResourceId])
   @@index([conversationId, createdAt(sort: Desc)])
   @@index([assistantMessageId])
   @@index([userMessageId])
@@ -269,6 +283,10 @@ model AgentMemoryScopeProfile {
   summaryKind        String?
   summaryModel       String?
   summaryVersion     String?
+  knowHow            String               @default("")
+  knowHowGeneratedAt DateTime?
+  knowHowModel       String?
+  knowHowVersion     String?
   factsRevision      Int                  @default(0)
   summarizedRevision Int                  @default(-1)
   summarizedAt       DateTime?
@@ -311,4 +329,57 @@ model AgentMemoryPostCursor {
   lastFailureAt         DateTime?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
+}
+
+model AgentMemoryContradiction {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberId         String
+  member           Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  conversationId   String?
+  previousMemoryId String
+  previousMemory   AgentMemory  @relation("AgentMemoryContradictionPrevious", fields: [previousMemoryId], references: [id], onDelete: Cascade)
+  newMemoryId      String
+  newMemory        AgentMemory  @relation("AgentMemoryContradictionNew", fields: [newMemoryId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  consumedAt       DateTime?
+
+  @@index([memberId, consumedAt, createdAt(sort: Desc)])
+}
+
+enum AgentInitiationTrigger {
+  commitment_due
+  work_fact_conflict
+  core_fact_expiring
+  memory_clarification
+}
+
+enum AgentInitiationStatus {
+  pending
+  opened
+  skipped
+  failed
+}
+
+model MemberAgentInitiation {
+  id             String                   @id @default(cuid())
+  organizationId String
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberId       String
+  member         Member                   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  dayLocal       String?
+  subjectKey     String?
+  trigger        AgentInitiationTrigger
+  status         AgentInitiationStatus
+  memoryIds      String[]
+  conversationId String?
+  conversation   MemberAgentConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  skipReason     String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@unique([memberId, dayLocal])
+  @@unique([memberId, subjectKey])
+  @@index([organizationId, dayLocal, status])
 }

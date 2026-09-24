@@ -5,6 +5,8 @@ import {
   RETIRED_CODING_TOOL_NAMES,
   type RetiredCodingToolName,
 } from "@reintersect/background-jobs/ai/codingToolNames";
+import { decodeRepositorySetupProgress } from "@reintersect/effect/schema";
+import { Option } from "effect";
 import { pluralize } from "./sentence";
 
 export { CODING_TOOL_NAMES, RETIRED_CODING_TOOL_NAMES, type RetiredCodingToolName };
@@ -106,6 +108,14 @@ export interface CommitFile {
 export interface CommitAuthor {
   name: string;
   email: string;
+  login?: string;
+  avatarUrl?: string;
+}
+
+export interface GithubAuthor {
+  login: string;
+  name: string;
+  avatarUrl?: string;
 }
 
 export interface CommitOutput {
@@ -131,6 +141,7 @@ export interface PullRequestOutput {
   draft: boolean;
   state?: "open" | "closed" | "merged";
   branch: string;
+  author?: GithubAuthor;
   status?: "created" | "updated" | "recreated";
   previousNumber?: number;
 }
@@ -143,6 +154,7 @@ export interface PullRequestStatusOutput {
   state: "open" | "closed" | "merged";
   draft: boolean;
   branch: string;
+  author?: GithubAuthor;
   localHeadPublished: boolean;
   ownPullRequest?: boolean;
   mergeable?: boolean;
@@ -199,6 +211,15 @@ export interface RepositorySetupStep {
   command: string;
   output: string;
   state?: "running" | "completed" | "failed";
+  durationMilliseconds?: number;
+}
+
+export interface RepositorySetupOutput {
+  taskId: string;
+  state: "running" | "completed";
+  durationMilliseconds: number;
+  steps: RepositorySetupStep[];
+  warnings: string[];
 }
 
 export interface OpenedRepositoryOutput {
@@ -207,19 +228,91 @@ export interface OpenedRepositoryOutput {
   defaultBranch: string;
   branch: string;
   workDir: string;
-  setup?: {
-    taskId: string;
-    state: "running" | "completed";
-    durationMilliseconds: number;
-    steps: RepositorySetupStep[];
-    warnings: string[];
-  };
+  setup?: RepositorySetupOutput;
 }
 
 const TOOL_VERSION_CHECK = /^command -v '([^']+)'[^&|;]*&& \1 --version$/u;
 
 export const visibleSetupSteps = (steps: ReadonlyArray<RepositorySetupStep>) =>
   steps.filter(({ command, state }) => state === "failed" || !TOOL_VERSION_CHECK.test(command));
+
+export type RepositorySetupState = "running" | "completed" | "failed" | "cancelled" | "lost";
+
+export type AgentTaskState = "Running" | "Completed" | "Failed" | "Cancelled" | "Lost";
+
+export interface AgentTaskRow {
+  id: string;
+  state: AgentTaskState;
+  summary?: string | null;
+  startedAt: number;
+  finishedAt?: number | null;
+}
+
+export interface ResolvedRepositorySetup {
+  taskId: string;
+  state: RepositorySetupState;
+  durationMilliseconds: number;
+  startedAtMs?: number;
+  steps: RepositorySetupStep[];
+  warnings: string[];
+  message?: string;
+}
+
+const SETUP_TASK_STATES = {
+  Running: "running",
+  Completed: "completed",
+  Failed: "failed",
+  Cancelled: "cancelled",
+  Lost: "lost",
+} as const satisfies Record<AgentTaskState, RepositorySetupState>;
+
+export interface ResolveRepositorySetupOptions {
+  setup: RepositorySetupOutput | undefined;
+  settled: boolean;
+  task: AgentTaskRow | undefined;
+}
+
+export const resolveRepositorySetup = ({
+  setup,
+  settled,
+  task,
+}: ResolveRepositorySetupOptions): ResolvedRepositorySetup | undefined => {
+  if (!setup) return;
+  if (!settled || setup.state === "completed") return { ...setup };
+  if (!task) return;
+
+  const state = SETUP_TASK_STATES[task.state];
+  const running = state === "running";
+  const progress = decodeRepositorySetupProgress(task.summary);
+  const steps = progress.pipe(
+    Option.map(({ steps: reported }) =>
+      reported.map(({ command, state: stepState, durationMilliseconds }) => ({
+        command,
+        output: "",
+        state: stepState,
+        durationMilliseconds,
+      })),
+    ),
+    Option.getOrElse((): RepositorySetupStep[] => []),
+  );
+  const elapsed = progress.pipe(
+    Option.map(({ durationMilliseconds }) => durationMilliseconds),
+    Option.getOrElse(() => 0),
+  );
+  const message = Option.isSome(progress) ? undefined : (task.summary ?? undefined);
+
+  return {
+    taskId: setup.taskId,
+    state,
+    durationMilliseconds: running
+      ? elapsed
+      : Math.max(0, (task.finishedAt ?? task.startedAt) - task.startedAt),
+    ...(running ? { startedAtMs: task.startedAt } : {}),
+    steps,
+    warnings: [...setup.warnings],
+    ...(running || message === undefined ? {} : { message }),
+  };
+};
 
 export interface CodingToolError {
   code: string;

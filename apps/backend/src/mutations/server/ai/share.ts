@@ -1,11 +1,46 @@
+import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, NotificationKeys } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
 import { aiShareClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Schema } from "effect";
-import { scheduleConversationAssetsSync } from "#meilisearchSync";
+import { Clock, Effect, Option, Schema } from "effect";
+import {
+  scheduleAgentConversationMessagesSync,
+  scheduleConversationAssetsSync,
+} from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
+
+const seedSharedParticipant = Effect.fn("ai.seedSharedParticipant")(function* (options: {
+  conversationId: string;
+  memberId: string;
+}) {
+  const tx = yield* TransactionService;
+  const now = yield* Clock.currentTimeMillis;
+
+  const existing = yield* tx
+    .run(
+      builder.memberAgentConversationParticipant
+        .where("conversationId", "=", options.conversationId)
+        .where("memberId", "=", options.memberId)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isSome(existing)) return;
+
+  yield* tx.mutate.memberAgentConversationParticipant.insert({
+    id: createId(),
+    memberId: options.memberId,
+    conversationId: options.conversationId,
+    lastParticipatedAt: now,
+    sharedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+});
 
 export const aiShareServerMutators = {
   addMemberShare: defineServerEffectMutator(
@@ -26,6 +61,7 @@ export const aiShareServerMutators = {
         args: { id, conversationId, memberId },
         ctx,
       });
+      yield* seedSharedParticipant({ conversationId, memberId });
 
       const session = analytics.sessionFromCtx(ctx);
 
@@ -46,6 +82,7 @@ export const aiShareServerMutators = {
           target_member_id: memberId,
         }),
         scheduleConversationAssetsSync(conversationId),
+        scheduleAgentConversationMessagesSync(conversationId),
       );
     }),
   ),
@@ -81,6 +118,7 @@ export const aiShareServerMutators = {
           target_circle_id: teamId,
         }),
         scheduleConversationAssetsSync(conversationId),
+        scheduleAgentConversationMessagesSync(conversationId),
       );
     }),
   ),
@@ -115,6 +153,7 @@ export const aiShareServerMutators = {
           target_member_id: memberId,
         }),
         scheduleConversationAssetsSync(conversationId),
+        scheduleAgentConversationMessagesSync(conversationId),
       );
     }),
   ),
@@ -139,6 +178,7 @@ export const aiShareServerMutators = {
           target_circle_id: teamId,
         }),
         scheduleConversationAssetsSync(conversationId),
+        scheduleAgentConversationMessagesSync(conversationId),
       );
     }),
   ),
@@ -168,6 +208,7 @@ export const aiShareServerMutators = {
           conversation_id: conversationId,
         }),
         scheduleConversationAssetsSync(conversationId),
+        scheduleAgentConversationMessagesSync(conversationId),
       );
     }),
   ),

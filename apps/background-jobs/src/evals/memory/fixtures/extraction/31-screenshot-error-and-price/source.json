@@ -1,0 +1,69 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-24",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-22T11:40:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Checkout has been failing since this morning's deploy, screenshot attached.\n\n[attachments shared with this message]\n[image \"checkout-500.png\" asset:clx0m4v2q0007s9h1t6b3wq8e]\ncaption: A screenshot of the Stripe Developers page showing one failed webhook delivery.\ntext in image: Stripe · Developers · Webhooks · Events\n[Search] [Filter]\nPOST /webhooks/stripe 500 signature verification failed: no signatures found matching the expected signature\nGrowth plan €49/mo (was €39/mo)\nSigning secret whsec_3Jk8QpR2vLmT9xYwZa5Bc7Nd1Ef4Gh6i\nRetry in 2h · 14:02",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      }
+    ]
+  }
+}

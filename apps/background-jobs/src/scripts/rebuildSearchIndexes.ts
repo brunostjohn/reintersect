@@ -1,0 +1,134 @@
+import type { PrismaConnectionError } from "@reintersect/database";
+import type { MeilisearchError, S3Error } from "@reintersect/effect/errors";
+import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { SearchSyncScheduler } from "#services/searchSync";
+import { BunRuntime } from "@effect/platform-bun";
+import { PrismaService } from "@reintersect/database";
+import {
+  LivePrismaLayer,
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  S3Service,
+} from "@reintersect/effect/services";
+import { Clock, Console, Effect, Layer, Logger, MutableRef, Option, Schema } from "effect";
+import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import {
+  ReindexAgentConversationsInMeilisearch,
+  ReindexAgentMessagesInMeilisearch,
+  ReindexAssetsInMeilisearch,
+  ReindexCirclesInMeilisearch,
+  ReindexCommentsInMeilisearch,
+  ReindexDecisionsInMeilisearch,
+  ReindexEntitiesInMeilisearch,
+  ReindexMembersInMeilisearch,
+  ReindexMemoriesInMeilisearch,
+  ReindexPostsInMeilisearch,
+} from "#jobs/meilisearch/index";
+import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+
+const MILLISECONDS_PER_SECOND = 1000;
+
+interface IndexRebuild {
+  readonly index: string;
+  readonly run: Effect.Effect<
+    void,
+    AddJobError | GetQueueError | MeilisearchError | PrismaConnectionError | S3Error,
+    MeilisearchService | PosthogService | PrismaService | S3Service | SearchSyncScheduler
+  >;
+}
+
+const REBUILDS: ReadonlyArray<IndexRebuild> = [
+  { index: "members", run: ReindexMembersInMeilisearch.run({}, Option.none()) },
+  { index: "circles", run: ReindexCirclesInMeilisearch.run({}, Option.none()) },
+  { index: "posts", run: ReindexPostsInMeilisearch.run({}, Option.none()) },
+  { index: "comments", run: ReindexCommentsInMeilisearch.run({}, Option.none()) },
+  { index: "decisions", run: ReindexDecisionsInMeilisearch.run({}, Option.none()) },
+  { index: "memories", run: ReindexMemoriesInMeilisearch.run({}, Option.none()) },
+  { index: "entities", run: ReindexEntitiesInMeilisearch.run({}, Option.none()) },
+  { index: "agentMessages", run: ReindexAgentMessagesInMeilisearch.run({}, Option.none()) },
+  {
+    index: "agentConversations",
+    run: ReindexAgentConversationsInMeilisearch.run({}, Option.none()),
+  },
+  { index: "assets", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
+];
+
+const IndexedPageLog = Schema.Tuple(
+  Schema.Literal("Indexed Meilisearch page"),
+  Schema.Struct({
+    index: Schema.String,
+    indexedCount: Schema.Number,
+    skippedCount: Schema.Number,
+  }),
+);
+
+const CompletedIndexLog = Schema.Tuple(
+  Schema.Literal("Completed Meilisearch full reindex"),
+  Schema.Struct({
+    durationMs: Schema.Number,
+    index: Schema.String,
+    indexedCount: Schema.Number,
+    orphansRemovedCount: Schema.Number,
+  }),
+);
+
+const totalIndexedCount = MutableRef.make(0);
+
+const elapsedSeconds = (milliseconds: number) =>
+  (milliseconds / MILLISECONDS_PER_SECOND).toFixed(1);
+
+const pageLine = (message: unknown) =>
+  Schema.decodeUnknownOption(IndexedPageLog)(message).pipe(
+    Option.map(
+      ([, page]) => `${page.index}: ${page.indexedCount} documents (${page.skippedCount} skipped)`,
+    ),
+  );
+
+const completionLine = (message: unknown) =>
+  Schema.decodeUnknownOption(CompletedIndexLog)(message).pipe(
+    Option.map(([, summary]) => {
+      MutableRef.update(totalIndexedCount, (total) => total + summary.indexedCount);
+
+      return `${summary.index}: done, ${summary.indexedCount} documents, ${summary.orphansRemovedCount} orphans removed, ${elapsedSeconds(summary.durationMs)}s`;
+    }),
+  );
+
+const progressLogger = Logger.make(({ message }) =>
+  Option.match(pageLine(message).pipe(Option.orElse(() => completionLine(message))), {
+    onNone: () => undefined,
+    onSome: (line) => {
+      console.log(line);
+    },
+  }),
+);
+
+const RebuildLive = Layer.mergeAll(
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  MeilisearchService.Default,
+  PosthogService.Default,
+  S3Service.Default,
+  SearchSyncSchedulerLive.pipe(
+    Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)),
+  ),
+  Logger.replace(Logger.prettyLoggerDefault, progressLogger),
+);
+
+const rebuildSearchIndexes = Effect.gen(function* () {
+  const startedAt = yield* Clock.currentTimeMillis;
+
+  yield* Effect.forEach(
+    REBUILDS,
+    ({ index, run }, position) =>
+      Console.log(`[${position + 1}/${REBUILDS.length}] ${index}`).pipe(Effect.zipRight(run)),
+    { discard: true },
+  );
+
+  const completedAt = yield* Clock.currentTimeMillis;
+
+  yield* Console.log(
+    `Total: ${MutableRef.get(totalIndexedCount)} documents in ${elapsedSeconds(completedAt - startedAt)}s`,
+  );
+});
+
+rebuildSearchIndexes.pipe(Effect.provide(RebuildLive), Effect.scoped, BunRuntime.runMain);

@@ -1,6 +1,6 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
+import type { MemberIntegrationProvider } from "#types/integrations";
 import { Effect } from "effect";
 import { linkComposioAccountForConnection } from "#services/integrations/composioSync";
 import { persistCredentials } from "#services/integrations/persistCredentials";
@@ -8,7 +8,7 @@ import { clearSetupSession, readSetupSession } from "#services/integrations/setu
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 export interface CompleteFlowOptions {
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly memberId: string;
   readonly adapter: IntegrationAdapter;
   readonly grant: AuthorizationGrant;

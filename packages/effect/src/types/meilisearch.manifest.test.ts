@@ -9,7 +9,18 @@ const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 test("the checked-in Meilisearch manifest passes Effect validation", () => {
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ name }) => name),
-    ["members", "circles", "posts", "comments", "decisions", "entities", "memories", "assets"],
+    [
+      "members",
+      "circles",
+      "posts",
+      "comments",
+      "decisions",
+      "entities",
+      "memories",
+      "assets",
+      "agentMessages",
+      "agentConversations",
+    ],
   );
 });
 
@@ -23,10 +34,12 @@ test("text indexes use a Voyage fragment embedder and assets a multimodal one", 
     entities: "entities-text",
     memories: "memories-text",
     assets: "assets-multimodal",
+    agentMessages: "agentMessages-text",
+    agentConversations: "agentConversations-text",
   });
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
-    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
+    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
   );
 
   for (const { embedder } of MEILISEARCH_INDEX_DEFINITIONS) {

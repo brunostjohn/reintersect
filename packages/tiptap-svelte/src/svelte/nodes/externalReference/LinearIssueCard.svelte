@@ -7,6 +7,11 @@
   import LinearPriorityIcon from "./LinearPriorityIcon.svelte";
   import LinearStatusIcon from "./LinearStatusIcon.svelte";
   import { linearDescriptionDocument } from "./linearDescription";
+  import {
+    REFERENCE_CARD_OPEN_CLASS,
+    REFERENCE_CARD_PHONE_OPEN_CLASS,
+    REFERENCE_CARD_SEGMENT_CLASS,
+  } from "./visual";
 
   interface Props {
     issue: LinearReferenceDetails;
@@ -20,9 +25,13 @@
     issue.description ? linearDescriptionDocument(issue.description) : null,
   );
   const hasPriority = $derived(issue.priorityValue !== null && issue.priorityValue > 0);
-  const SEGMENT_CLASS =
-    "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
 </script>
+
+{#snippet openLink(cls: string, size: string)}
+  <a href={issue.url} target="_blank" rel="noopener noreferrer" class={cls}>
+    Open in Linear <ArrowUpRight class={size} aria-hidden="true" />
+  </a>
+{/snippet}
 
 <div class="flex flex-col gap-2.5 px-4 pb-3 pt-3.5">
   <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -30,7 +39,7 @@
       href={issue.url}
       target="_blank"
       rel="noopener noreferrer"
-      class="flex min-w-0 items-center gap-1.5 {SEGMENT_CLASS}"
+      class="flex min-w-0 items-center gap-1.5 {REFERENCE_CARD_SEGMENT_CLASS}"
     >
       <span class="flex shrink-0 [&>svg]:size-3"><LinearIcon /></span>
       <span class="whitespace-nowrap font-medium">{issue.identifier}</span>
@@ -45,7 +54,12 @@
     {/if}
   </div>
 
-  <a href={issue.url} target="_blank" rel="noopener noreferrer" class="block {SEGMENT_CLASS}">
+  <a
+    href={issue.url}
+    target="_blank"
+    rel="noopener noreferrer"
+    class="block {REFERENCE_CARD_SEGMENT_CLASS}"
+  >
     <p class="line-clamp-2 text-[15px] font-medium leading-[1.3] text-foreground">{issue.title}</p>
     {#if description}
       <PreviewExcerpt
@@ -69,25 +83,11 @@
       </span>
     {/if}
     {#if !isPhone.current}
-      <a
-        href={issue.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="-mr-1.5 ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-muted-foreground no-underline transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none"
-      >
-        Open in Linear <ArrowUpRight class="size-3" aria-hidden="true" />
-      </a>
+      {@render openLink(REFERENCE_CARD_OPEN_CLASS, "size-3")}
     {/if}
   </div>
 
   {#if isPhone.current}
-    <a
-      href={issue.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-    >
-      Open in Linear <ArrowUpRight class="size-4" aria-hidden="true" />
-    </a>
+    {@render openLink(REFERENCE_CARD_PHONE_OPEN_CLASS, "size-4")}
   {/if}
 </div>

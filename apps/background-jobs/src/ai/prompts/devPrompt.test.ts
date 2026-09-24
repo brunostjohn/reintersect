@@ -3,6 +3,7 @@ import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { describe, expect, it } from "vitest";
 import { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 import { EXECUTE_RUNS_SECTION } from "./executeSection";
+import { MEMORY_CONVERSATION_SEARCH_LINES } from "./memorySection";
 import {
   AGENT_GLOSSARY_SECTION,
   ATTACHMENTS_SECTION,
@@ -20,7 +21,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "3beed7bcdef55eb75ed2ba8415abdb090e077da3ff973fe5b1e198f40e14de72";
+  "0be72c883c26ca9c8353be326ed0d43ce6df3e61cb97660d60287aef56341ae4";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -39,10 +40,18 @@ const SHARED_SECTIONS = [
   ATTACHMENTS_SECTION,
   RESPONSE_BEHAVIOR_SECTION,
 ];
+const RUNTIME_SUFFIX_HEADINGS = ["## What you remember", "## Memory extras", "## Execution brief"];
 
 describe("DEV_PROMPT", () => {
   it("locks the checked-in reintersect-agent prompt revision", () => {
     expect(sha256(DEV_PROMPT(context))).toBe(REINTERSECT_AGENT_PROMPT_SHA256);
+  });
+
+  it("keeps every runtime suffix section out of the published prompt", () => {
+    for (const prompt of [DEV_PROMPT(context), DEV_EXECUTE_PROMPT(context)]) {
+      for (const heading of RUNTIME_SUFFIX_HEADINGS) expect(prompt).not.toContain(heading);
+      expect(prompt).not.toContain(MEMORY_CONVERSATION_SEARCH_LINES);
+    }
   });
 
   it("opens with the chat role and carries every shared section", () => {
@@ -153,6 +162,31 @@ describe("DEV_EXECUTE_PROMPT", () => {
     expect(prompt.indexOf(WEB_RESEARCH_SECTION)).toBeLessThan(prompt.indexOf(attribution));
     expect(prompt.indexOf(attribution)).toBeLessThan(prompt.indexOf(SYSTEM_METADATA_SECTION));
     expect(DEV_PROMPT(context)).toContain(attribution);
+  });
+
+  it("writes a Mention as the name inside the sentence rather than a trailing source", () => {
+    const attribution = attributionSection(context);
+
+    expect(attribution).toContain("A Mention is the name itself, not a source marker");
+    expect(attribution).toContain('<Mention type="person" id="01JPERSON" /> owns billing');
+    expect(attribution).toContain(
+      "Never write a name in plain or bold text and\nthen add its Mention",
+    );
+    expect(attribution).toContain("never park Mentions at the end of a sentence or paragraph");
+    expect(attribution).toContain(
+      "One Mention per person, Circle, or Conversation in a paragraph is enough",
+    );
+  });
+
+  it("keeps citations and external links distinct from Mentions", () => {
+    const attribution = attributionSection(context);
+
+    expect(attribution).toContain(
+      "a Cite tag follows the claim it supports, and a Mention never\nstands in for one",
+    );
+    expect(attribution).toContain(
+      "stays an ordinary Markdown link with a\nplain-text label, inline in the sentence",
+    );
   });
 
   it("names the session it is running in so an artifact can link back to it", () => {

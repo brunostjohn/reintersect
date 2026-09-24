@@ -11,7 +11,6 @@ import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
 import {
   MEMORY_POLICY_GUIDANCE,
-  presentArgument,
   requireConfidentialityRule,
   requireNoSensitiveValues,
   requireNoSentinel,
@@ -378,6 +377,8 @@ describe("memory write policy", () => {
         aboutMemberId: null,
         createdAt: new Date("2026-09-01T10:00:00Z"),
         validUntil: null,
+        dueAt: null,
+        tag: null,
         score: 1,
         hop: 0,
         sources: [{ kind: "conversation", label: "Rotating hunter2", permalink: null }],
@@ -386,19 +387,6 @@ describe("memory write policy", () => {
     );
 
     expect(output.learnedIn).toBe("Rotating [Redacted]");
-  });
-
-  it("reads a placeholder argument as nothing at all", () => {
-    expect(presentArgument(undefined)).toBeUndefined();
-    expect(presentArgument("")).toBeUndefined();
-    expect(presentArgument("   ")).toBeUndefined();
-    expect(presentArgument("none")).toBeUndefined();
-    expect(presentArgument("None")).toBeUndefined();
-    expect(presentArgument("null")).toBeUndefined();
-    expect(presentArgument("UNKNOWN")).toBeUndefined();
-    expect(presentArgument("n/a")).toBeUndefined();
-    expect(presentArgument("undefined")).toBeUndefined();
-    expect(presentArgument("  circle-1 ")).toBe("circle-1");
   });
 
   it.effect("keeps a repository fact free of a subject member", () =>

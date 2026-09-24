@@ -1,5 +1,6 @@
 import { PreviewPort, PreviewProtocol } from "@reintersect/effect/previewUrls";
 import { Schema } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 
 export const PreviewProbeReason = Schema.Literal("connection_refused", "tls_failed", "timeout");
 export type PreviewProbeReason = typeof PreviewProbeReason.Type;
@@ -19,11 +20,9 @@ export const PreviewPortRequest = Schema.Struct({
     ),
     { default: () => "http" as const },
   ),
-  name: Schema.optional(
-    Schema.NonEmptyTrimmedString.pipe(
-      Schema.maxLength(80),
-      Schema.annotations({ description: "Short label shown on the preview card." }),
-    ),
+  name: optionalArgument(
+    Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(80)),
+    "Short label shown on the preview card.",
   ),
 }).annotations({ description: "One sandbox port to publish as an authenticated preview URL." });
 export type PreviewPortRequest = typeof PreviewPortRequest.Type;
@@ -58,10 +57,8 @@ export const StartPreviewParameters = {
       }),
     ),
   ),
-  commandId: Schema.optional(
-    Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(256)),
-  ).annotations({
-    description:
-      "Optional command ID from StartCommand. It only labels the previews with that command's repository; a preview never requires a running command.",
-  }),
+  commandId: optionalArgument(
+    Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
+    "Optional command ID from StartCommand. It only labels the previews with that command's repository; a preview never requires a running command.",
+  ),
 };

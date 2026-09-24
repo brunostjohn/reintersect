@@ -15,8 +15,8 @@ import {
 } from "#errors/index";
 
 export {
-  integrationProviderFromSlug as providerFromSlug,
   integrationToolkitSlug as toolkitSlugForProvider,
+  memberIntegrationProviderFromSlug as providerFromSlug,
 } from "@reintersect/effect/schema";
 
 export const requireAdminOrOwner = (member: { readonly role: string }) =>
@@ -120,6 +120,7 @@ export const mapIntegrationFailure =
           operation,
           errorTag: error._tag,
           causeTag: error.cause._tag,
+          cause: error.cause,
         }),
       ),
       Effect.catchTags({

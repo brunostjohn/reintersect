@@ -1,0 +1,171 @@
+<script module lang="ts">
+  import type { ResourceChipState } from "./resourceChip";
+
+  export type PostLinkDirection = Extract<
+    ResourceChipState,
+    "mentionedIn" | "mentions" | "related"
+  >;
+
+  export interface PostLinkRowData {
+    readonly circleEmoji: string;
+    readonly circleName: string;
+    readonly direction: PostLinkDirection;
+    readonly fromPostId: string;
+    readonly href: string;
+    readonly id: string;
+    readonly kind: "mention" | "memory" | "similar";
+    readonly postId: string;
+    readonly reason: string | null;
+    readonly score: number;
+    readonly title: string;
+    readonly toPostId: string;
+  }
+
+  const ROW_CLASS =
+    "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 transition-colors [@media(hover:hover){&:hover:not(:has([data-resource-menu]:hover))}]:bg-muted/40";
+  const LEAD_CLASS = "flex min-w-0 flex-1 items-start gap-2 rounded-lg";
+</script>
+
+<script lang="ts">
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Link from "@lucide/svelte/icons/link";
+  import Reply from "@lucide/svelte/icons/reply";
+  import Unlink from "@lucide/svelte/icons/unlink";
+  import { Button, cn, copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
+  import { toast } from "svelte-sonner";
+  import { analytics } from "$lib/analytics";
+  import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
+  import { testIdProps } from "$lib/utils";
+  import ResourceChip from "./ResourceChip.svelte";
+
+  interface Props {
+    row: PostLinkRowData;
+    canManage: boolean;
+    onopen: (row: PostLinkRowData) => void;
+    onunlink: (row: PostLinkRowData) => void;
+  }
+
+  const { row, canManage, onopen, onunlink }: Props = $props();
+
+  const replyComposer = useReplyComposerTarget();
+
+  let dropdownOpen = $state(false);
+  let contextMenuOpen = $state(false);
+
+  const meta = $derived(row.direction === "related" ? row.reason : null);
+  const canInsertIntoReply = $derived(replyComposer?.available === true);
+
+  const insertIntoReply = () => {
+    const inserted = replyComposer?.insertMention({
+      itemType: "post",
+      id: row.postId,
+      text: row.title,
+      emoji: row.circleEmoji,
+      contextLabel: row.circleName,
+    });
+    if (inserted !== true) return;
+
+    analytics.capture("post_link_inserted", { kind: "post", source: "resource_ledger" });
+  };
+
+  const copyLink = async () => {
+    try {
+      await copyTextToClipboard(new URL(row.href, window.location.origin).toString());
+      toast.success("Link copied");
+    } catch {
+      toast.error("Couldn't copy the link");
+    }
+  };
+</script>
+
+{#snippet shell()}
+  <div class={ROW_CLASS} {...testIdProps("postLinkRow")}>
+    <a
+      href={row.href}
+      class={cn(
+        LEAD_CLASS,
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+      )}
+      onclick={() => onopen(row)}
+    >
+      <span class="mt-[3px] size-4 shrink-0 text-center text-[13px] leading-4" aria-hidden="true">
+        {row.circleEmoji}
+      </span>
+
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="flex min-w-0 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
+          <span class="shrink-0 text-[13px] leading-5 text-muted-foreground">
+            {row.circleName}
+          </span>
+          <span class="min-w-0 truncate text-[13px] leading-5 text-foreground" title={row.title}>
+            {row.title}
+          </span>
+        </span>
+
+        {#if meta}
+          <span
+            class="min-w-0 truncate text-[12px] leading-[1.3] text-muted-foreground"
+            title={meta}
+          >
+            {meta}
+          </span>
+        {/if}
+      </span>
+    </a>
+
+    <ResourceChip chipState={row.direction} reason={meta} testId="postLinkChip" />
+
+    <DropdownContextMenu.Button>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          {...testIdProps("postLinkMenu")}
+          data-resource-menu
+          variant="ghost"
+          size="icon"
+          aria-label="{row.title} actions"
+          class="size-6 shrink-0 rounded-md text-muted-foreground"
+        >
+          <Ellipsis class="size-4" />
+        </Button>
+      {/snippet}
+    </DropdownContextMenu.Button>
+  </div>
+{/snippet}
+
+<!-- biome-ignore lint/a11y/noStaticElementInteractions: propagation guard, not a control -->
+<div class="contents" role="presentation" oncontextmenu={(event) => event.stopPropagation()}>
+  <DropdownContextMenu.Root exclusive bind:dropdownOpen bind:contextMenuOpen>
+    <DropdownContextMenu.Area class="block"> {@render shell()} </DropdownContextMenu.Area>
+
+    {#if dropdownOpen || contextMenuOpen}
+      <DropdownContextMenu.Content mobileAccessibleLabel="Linked conversation actions">
+        <DropdownContextMenu.Item closeOnSelect onSelect={() => onopen(row)}>
+          <ArrowUpRight class="mr-2 size-4" />
+          Open
+        </DropdownContextMenu.Item>
+
+        {#if canInsertIntoReply}
+          <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
+            <Reply class="mr-2 size-4" />
+            Insert into reply
+          </DropdownContextMenu.Item>
+        {/if}
+
+        <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
+          <Link class="mr-2 size-4" />
+          Copy link
+        </DropdownContextMenu.Item>
+
+        {#if canManage}
+          <DropdownContextMenu.Separator />
+          <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => onunlink(row)}>
+            <Unlink class="mr-2 size-4" />
+            Unlink
+          </DropdownContextMenu.Item>
+        {/if}
+      </DropdownContextMenu.Content>
+    {/if}
+  </DropdownContextMenu.Root>
+</div>

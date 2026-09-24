@@ -1,13 +1,13 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { Duration } from "effect";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
+import type { MemberIntegrationProvider } from "#types/integrations";
 import { Effect, Option } from "effect";
 import { readConnection } from "#services/integrations/readConnection";
 import { refreshCredentials } from "#services/integrations/refreshCredentials";
 
 export interface ResolveCredentialsOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly adapter: IntegrationAdapter;
   readonly horizon?: Duration.Duration;
 }

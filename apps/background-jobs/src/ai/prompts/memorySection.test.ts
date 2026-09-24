@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
-import { MEMORY_REPOSITORY_LINES, MEMORY_SECTION, memoryProfilesBlock } from "./memorySection";
+import {
+  MEMORY_CONVERSATION_SEARCH_LINES,
+  MEMORY_REPOSITORY_LINES,
+  MEMORY_SECTION,
+  memoryProfilesBlock,
+} from "./memorySection";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -38,6 +43,26 @@ describe("MEMORY_SECTION", () => {
     expect(MEMORY_SECTION).toContain("give the likely answer and say it is an inference");
   });
 
+  it("keeps a private conversation's writes in the person's own memory unless they share", () => {
+    expect(MEMORY_SECTION).toContain(
+      "In a private conversation what you write stays in that person's own memory",
+    );
+    expect(MEMORY_SECTION).toContain("pass share when they asked for a Circle");
+    expect(MEMORY_SECTION).toContain("A shared conversation writes where you ask");
+    expect(MEMORY_SECTION).toContain(
+      "leave aboutMemberId out and the subject is filled in for you",
+    );
+  });
+
+  it("offers to share a shared-shaped fact once, through multiChoice and PromoteMemory", () => {
+    expect(MEMORY_SECTION).toContain("Remember hands\nback an offer");
+    expect(MEMORY_SECTION).toContain("in one multiChoice");
+    expect(MEMORY_SECTION).toContain("keep it private, share with each Circle listed");
+    expect(MEMORY_SECTION).toContain("call PromoteMemory with that id and what they picked");
+    expect(MEMORY_SECTION).toContain("Never ask twice about the same fact");
+    expect(MEMORY_SECTION).toContain("never ask about a commitment or anything personal");
+  });
+
   it("keeps personal facts out of the shared scopes", () => {
     expect(MEMORY_SECTION).toContain(
       "Never put a personal\nfact, an opinion about a person, or anything shared in confidence",
@@ -58,6 +83,36 @@ describe("MEMORY_REPOSITORY_LINES", () => {
     expect(MEMORY_REPOSITORY_LINES).toContain("call Remember with scope repository");
     expect(MEMORY_REPOSITORY_LINES).toContain("Never store the value of an environment variable");
     expect(MEMORY_REPOSITORY_LINES).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("searches while the setup task runs and stores the discovery once it settles", () => {
+    expect(MEMORY_REPOSITORY_LINES).toContain("OpenRepository returns before setup finishes");
+    expect(MEMORY_REPOSITORY_LINES).toContain(
+      "search repository memory while the setup task\nruns",
+    );
+    expect(MEMORY_REPOSITORY_LINES).toContain(
+      "Remember a setup discovery only after the task has settled",
+    );
+    expect(MEMORY_REPOSITORY_LINES).toContain("the command that\nfailed or passed");
+  });
+});
+
+describe("MEMORY_CONVERSATION_SEARCH_LINES", () => {
+  it("separates what was said from what was learned and keeps the search quiet", () => {
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain(
+      "SearchConversations finds what was actually said",
+    );
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain(
+      "Mention the earlier conversation so they can go back to it",
+    );
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain("read it with ReadConversation");
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain("never tell them you searched");
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("stays out of the memory section so the extras gate keeps it back", () => {
+    expect(MEMORY_SECTION).not.toContain("SearchConversations");
+    expect(MEMORY_SECTION).not.toContain("ReadConversation");
   });
 });
 
@@ -92,6 +147,25 @@ describe("memoryProfilesBlock", () => {
 
     expect(block).not.toContain("Person:");
     expect(block).toContain("Circle: Frens");
+  });
+
+  it("renders the workspace know-how between the workspace and the repositories", () => {
+    const block = memoryProfilesBlock({
+      circles: [],
+      workspace: { name: "Reintersect", summary: "One product, one workspace." },
+      knowHow: { name: "Reintersect", summary: "The team ships from the release branch." },
+      repositories: [{ name: "reintersect/reintersect", summary: "The monorepo." }],
+    });
+
+    expect(block).toContain(
+      "Workspace know-how: Reintersect\nThe team ships from the release branch.",
+    );
+    expect(block.indexOf("Workspace: Reintersect")).toBeLessThan(
+      block.indexOf("Workspace know-how: Reintersect"),
+    );
+    expect(block.indexOf("Workspace know-how: Reintersect")).toBeLessThan(
+      block.indexOf("Repository: reintersect/reintersect"),
+    );
   });
 
   it("omits entries without a summary and the whole block when nothing is known", () => {

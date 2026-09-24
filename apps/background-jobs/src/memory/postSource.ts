@@ -9,6 +9,7 @@ import type {
   MemoryScope,
 } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
+import type { MemoryAttachment } from "#memory/sourceAttachments";
 import { AgentMemory, scopeKey, scrubSecretShapes } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -18,9 +19,19 @@ import {
 } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
-import { existingMemorySources, memoryDedupFacts } from "#memory/existingMemories";
+import {
+  existingMemorySources,
+  memoryDedupFacts,
+  subjectRoleFactCandidates,
+} from "#memory/existingMemories";
+import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { observedOnFor, timeZoneLookup } from "#memory/observedOn";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
+import {
+  attachmentsFor,
+  loadPostAttachments,
+  withAttachmentBlock,
+} from "#memory/sourceAttachments";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
 
@@ -191,10 +202,24 @@ export const loadPostMemoryWindow = Effect.fn("memory.postSource.window")(functi
   };
 });
 
-const postEntry = Effect.fn("memory.postSource.postEntry")(function* (post: MemoryPost) {
+interface PostEntryOptions {
+  readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly post: MemoryPost;
+}
+
+interface ReplyEntryOptions {
+  readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly event: PostReplyEvent;
+  readonly postId: string;
+}
+
+const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
+  attachments,
+  post,
+}: PostEntryOptions) {
   const title = yield* convertToMarkdown("title", post.title);
   const body = yield* convertToMarkdown("posts", post.content);
-  const text = safeText(`${title}\n\n${body}`);
+  const text = safeText(withAttachmentBlock(`${title}\n\n${body}`, attachments));
 
   return pipe(
     text,
@@ -212,10 +237,9 @@ const postEntry = Effect.fn("memory.postSource.postEntry")(function* (post: Memo
   );
 });
 
-const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (options: {
-  readonly event: PostReplyEvent;
-  readonly postId: string;
-}) {
+const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
+  options: ReplyEntryOptions,
+) {
   const { reply } = options.event;
 
   if (reply === null) return Option.none<PostMemoryEntry>();
@@ -223,7 +247,7 @@ const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (options:
   const body = yield* convertToMarkdown("comments", reply.content);
 
   return pipe(
-    safeText(body),
+    safeText(withAttachmentBlock(body, options.attachments)),
     Option.liftPredicate((value) => value.length > 0),
     Option.map(
       (value): PostMemoryEntry => ({
@@ -260,9 +284,36 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const agentMemory = yield* AgentMemory;
 
   const organizationId = post.team.orgId;
-  const root = yield* postEntry(post);
+  const attachments = yield* loadPostAttachments({
+    contents: [
+      ...(includePost
+        ? [
+            {
+              content: post.content,
+              key: post.id,
+              location: "Post" as const,
+              locationId: post.id,
+            },
+          ]
+        : []),
+      ...Array.filterMap(events, (event) =>
+        Option.map(Option.fromNullable(event.reply), (reply) => ({
+          content: reply.content,
+          key: event.id,
+          location: "Comment" as const,
+          locationId: reply.id,
+        })),
+      ),
+    ],
+    organizationId,
+  });
+  const root = yield* postEntry({ attachments: attachmentsFor(attachments, post.id), post });
   const replies = yield* Effect.forEach(events, (event) =>
-    replyEntry({ event, postId: post.id }),
+    replyEntry({
+      attachments: attachmentsFor(attachments, event.id),
+      event,
+      postId: post.id,
+    }),
   ).pipe(Effect.map(Array.getSomes));
   const window = capMemoryWindow({
     budgetChars: MEMORY_WINDOW_MAX_CHARS,
@@ -294,6 +345,11 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     Array.filterMap((memberId) => HashMap.get(memberById, memberId)),
   );
   const memberHandles = Array.makeBy(activeMembers.length, (index) => `m${index + 1}`);
+  const directory = yield* buildMemoryMemberDirectory({
+    excludedMemberIds: Array.map(activeMembers, ({ id }) => id),
+    handleOffset: activeMembers.length,
+    organizationId,
+  });
   const handleByMemberId = HashMap.fromIterable(
     Array.zipWith(memberHandles, activeMembers, (handle, member) => [member.id, handle] as const),
   );
@@ -310,18 +366,32 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const profiles = HashMap.fromIterable(
     scopeProfiles.map((profile) => [scopeKey(profile.scope), profile.summary] as const),
   );
-  const groups = yield* agentMemory.findDedupCandidates({
-    facts: memoryDedupFacts(
-      entries.map(({ text }) => ({ context: false, role: "person" as const, text })),
-      readScopes,
-    ),
-    organizationId,
-  });
-  const { existingMemories, memoryIds } = existingMemorySources(groups, {
-    circleHandles: HashMap.make([post.teamId, "c1"]),
-    memberHandles: handleByMemberId,
-    repositoryHandles: HashMap.empty(),
-  });
+  const [groups, subjectRoleFacts] = yield* Effect.all(
+    [
+      agentMemory.findDedupCandidates({
+        facts: memoryDedupFacts(
+          entries.map(({ text }) => ({ context: false, role: "person" as const, text })),
+          readScopes,
+        ),
+        organizationId,
+      }),
+      subjectRoleFactCandidates({
+        memberIds: Array.map(activeMembers, ({ id }) => id),
+        organizationId,
+        scopes: readScopes,
+      }),
+    ],
+    { concurrency: 2 },
+  );
+  const { existingMemories, memoryIds } = existingMemorySources(
+    groups,
+    {
+      circleHandles: HashMap.make([post.teamId, "c1"]),
+      memberHandles: handleByMemberId,
+      repositoryHandles: HashMap.empty(),
+    },
+    subjectRoleFacts,
+  );
   const handleOf = (memberId: string) => Option.getOrNull(HashMap.get(handleByMemberId, memberId));
   const circles: ReadonlyArray<MemoryCircleSource> = [
     {
@@ -358,6 +428,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
           : Option.some({ handle, profile } as MemoryPersonProfileSource),
       ),
     ),
+    members: directory.members,
     circles,
     repositories: [],
     existingMemories,
@@ -390,10 +461,13 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     ),
     identities: {
       organizationId,
-      members: Array.zipWith(memberHandles, activeMembers, (handle, member) => ({
-        handle,
-        memberId: member.id,
-      })),
+      members: [
+        ...Array.zipWith(memberHandles, activeMembers, (handle, member) => ({
+          handle,
+          memberId: member.id,
+        })),
+        ...directory.memberIdentities,
+      ],
       circleIds: [{ handle: "c1", teamId: post.teamId }],
       repositoryIds: [],
       memoryIds,

@@ -4,6 +4,7 @@ import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariab
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
+import { connectorResourceQueries } from "#queries/connectorResources";
 import { conversationNudgeQueries } from "#queries/conversationNudges";
 import { decisionQueries } from "#queries/decisions";
 import { developerQueries } from "#queries/developer";
@@ -25,6 +26,7 @@ export const queries = defineQueries({
   ai: aiQueries,
   citations: citationQueries,
   circles: circleQueries,
+  connectorResources: connectorResourceQueries,
   conversationNudges: conversationNudgeQueries,
   decisions: decisionQueries,
   orgs: orgQueries,

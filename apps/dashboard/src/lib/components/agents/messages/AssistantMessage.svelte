@@ -24,16 +24,21 @@
   import MessageAttachments from "./MessageAttachments.svelte";
   import { referencedAttachmentIds } from "./messageAttachmentReferences";
   import { getMessageCitations } from "./messageCitations";
-  import { dropDanglingChainSegment, getAssistantMessageSegments } from "./messageSegments";
+  import {
+    dropDanglingChainSegment,
+    getAssistantMessageSegments,
+    withPendingChainSegment,
+  } from "./messageSegments";
 
   interface Props {
     core: ConversationCore;
     message: AgentUIMessage;
     renderedFrom: "chat" | "zero";
     meta?: ConversationMessageMeta;
+    continuesBelow?: boolean;
   }
 
-  const { core, message, renderedFrom = "zero", meta }: Props = $props();
+  const { core, message, renderedFrom = "zero", meta, continuesBelow = false }: Props = $props();
 
   const chat = $derived(core.session.chat);
   const messages = $derived(core.uiMessages);
@@ -94,7 +99,20 @@
   const turnActive = $derived(isLastMessage && !turnSettled);
   const chainsActive = $derived(turnActive && !core.isCompactionPending);
 
-  const visibleSegments = $derived(chainsActive ? segments : dropDanglingChainSegment(segments));
+  let latchedStartedAt = $state(untrack(() => message.metadata?.timing?.startedAt));
+
+  $effect(() => {
+    const startedAt = message.metadata?.timing?.startedAt;
+
+    if (startedAt !== undefined) latchedStartedAt = startedAt;
+  });
+
+  const visibleSegments = $derived(
+    chainsActive
+      ? withPendingChainSegment(segments, latchedStartedAt)
+      : dropDanglingChainSegment(segments),
+  );
+
   const chainOrdinalByKey = $derived(
     new Map(
       visibleSegments
@@ -147,7 +165,7 @@
     <MessageAttachments views={attachmentViews} align="start" class="mt-2" />
   {/if}
 
-  {#if conversationId !== undefined && meta !== undefined && !turnActive}
+  {#if conversationId !== undefined && meta !== undefined && !turnActive && !continuesBelow}
     <AgentMessageReactions
       reactions={meta.reactions}
       messageId={message.id}
@@ -158,5 +176,7 @@
     />
   {/if}
 
-  <AssistantMessageActions {core} {message} {meta} interactive={interactive.ready} />
+  {#if !continuesBelow}
+    <AssistantMessageActions {core} {message} {meta} interactive={interactive.ready} />
+  {/if}
 </div>

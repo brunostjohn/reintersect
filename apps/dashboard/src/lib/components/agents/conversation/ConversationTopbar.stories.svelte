@@ -15,7 +15,7 @@
     docs: {
       description: {
         story:
-          "The conversation avatar leads the title. Hovering the title shows a muted wash, and clicking it (or pressing Enter or Space on it) renames it in place.",
+          "The conversation avatar leads the title, and the origin chips follow it at xl, giving the title the space first. Hovering the title shows a muted wash, and clicking it (or pressing Enter or Space on it) renames it in place.",
       },
     },
   }}

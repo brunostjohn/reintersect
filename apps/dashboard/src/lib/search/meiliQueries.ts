@@ -1,10 +1,14 @@
-import type { AssetsIndexDocument } from "@reintersect/effect/types";
+import type {
+  AgentConversationsIndexDocument,
+  AssetsIndexDocument,
+  MeiliIndexName,
+} from "@reintersect/effect/types";
 import type { Mentionable } from "@reintersect/tiptap-svelte";
 import type { MultiSearchQueryWithFederation } from "meilisearch";
 import type { PaletteIndex, SearchCategory, SearchMode } from "./types";
 import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { Record } from "effect";
-import { CATEGORIES } from "./categories";
+import { paletteIndexesFor } from "./categories";
 
 export type MeiliSearchMode = Exclude<SearchMode, "instant">;
 
@@ -13,6 +17,7 @@ export interface BuildPaletteQueriesOptions {
   category: SearchCategory;
   mode: MeiliSearchMode;
   localRuntime: boolean;
+  memoryExtras: boolean;
 }
 
 export interface BuildMentionQueriesOptions {
@@ -23,6 +28,13 @@ export interface BuildMentionQueriesOptions {
 type PaletteIndexOptions = Omit<MultiSearchQueryWithFederation, "indexUid" | "q">;
 
 type HiddenAssetField = "ocrText" | "extractedText" | "embeddingText";
+
+type HiddenAgentConversationField =
+  | "orgId"
+  | "memberIds"
+  | "circleIds"
+  | "messageIds"
+  | "createdAt";
 
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
@@ -64,6 +76,20 @@ const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
   thumbnailUrl: true,
 };
 
+const RETRIEVED_AGENT_CONVERSATION_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof AgentConversationsIndexDocument, HiddenAgentConversationField>,
+  true
+> = {
+  id: true,
+  title: true,
+  summary: true,
+  agentKind: true,
+  purpose: true,
+  messageCount: true,
+  updatedAt: true,
+  ownerMemberId: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -88,18 +114,27 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },
+  agentConversations: {
+    attributesToSearchOn: ["title", "summary"],
+    attributesToRetrieve: Record.keys(RETRIEVED_AGENT_CONVERSATION_FIELDS),
+    attributesToCrop: ["summary"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
 };
 
-const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<Mentionable, PaletteIndex> = {
+const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<Mentionable, MeiliIndexName> = {
   person: "members",
   circle: "circles",
   post: "posts",
+  agentConversation: "agentConversations",
 };
 
 const MENTION_SEARCHABLE_ATTRIBUTES: Record.ReadonlyRecord<Mentionable, string[]> = {
   person: ["name", "firstName", "lastName", "subtitle"],
   circle: ["name", "slug"],
   post: ["titleWithoutMarkdown", "authorName", "betterTitle", "summaryWithoutMarkdown"],
+  agentConversation: ["title", "summary"],
 };
 
 export const buildPaletteQueries = ({
@@ -107,10 +142,9 @@ export const buildPaletteQueries = ({
   category,
   mode,
   localRuntime,
-}: BuildPaletteQueriesOptions) => {
-  const indexes = CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? [];
-
-  return indexes.map(
+  memoryExtras,
+}: BuildPaletteQueriesOptions) =>
+  paletteIndexesFor(category, { memoryExtras }).map(
     (index): MultiSearchQueryWithFederation => ({
       indexUid: index,
       q: query,
@@ -125,7 +159,6 @@ export const buildPaletteQueries = ({
       }),
     }),
   );
-};
 
 export const buildMentionQueries = ({ query, types }: BuildMentionQueriesOptions) =>
   (types.length > 0 ? types : ALL_MENTION_TYPES).map(

@@ -6,6 +6,7 @@ import type { SVGAttributes } from "svelte/elements";
 
 export interface WorkspaceIntegrationDefinition {
   readonly provider: IntegrationProviderValue;
+  readonly auth: "oauth" | "apiKey";
   readonly title: string;
   readonly description: string;
   readonly icon: Component<SVGAttributes<SVGSVGElement>>;
@@ -13,4 +14,12 @@ export interface WorkspaceIntegrationDefinition {
 
 export type WorkspaceIntegrationQueryRow = QueryResultType<
   typeof queries.integrations.workspaceIntegrations
+>[number];
+
+export type WorkspaceIntegrationCircleLinkRow = QueryResultType<
+  typeof queries.integrations.providerCircleLinks
+>[number];
+
+export type WorkspaceIntegrationWorkspaceLinkRow = QueryResultType<
+  typeof queries.integrations.workspaceLinks
 >[number];

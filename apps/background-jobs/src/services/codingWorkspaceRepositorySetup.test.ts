@@ -1,12 +1,13 @@
 import type { WorkspaceSetupStep, WorkspaceSetupTarget } from "#services/codingWorkspaceSetup";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { decodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   CurrentUser,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { Deferred, Effect, Exit, Fiber, FiberId, Layer } from "effect";
+import { Deferred, Effect, Exit, Fiber, FiberId, Layer, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
 import { CodingWorkspaceSetup, CodingWorkspaceSetupError } from "#services/codingWorkspaceSetup";
@@ -85,6 +86,12 @@ const step = (command: string, state: WorkspaceSetupStep["state"]): WorkspaceSet
   state,
 });
 
+const progressSteps = (summary: string) =>
+  Option.getOrThrowWith(
+    decodeRepositorySetupProgress(summary),
+    () => new Error("expected a progress summary"),
+  ).steps;
+
 describe("runRepositorySetup", () => {
   it.effect("updates the task summary only when the step-state signature changes", () => {
     const fixture = setupFixture((target) =>
@@ -107,9 +114,9 @@ describe("runRepositorySetup", () => {
         wrapper: {} as unknown as VercelSandboxInstance,
       });
 
-      expect(fixture.summaries.slice(0, 2)).toStrictEqual([
-        "running:pnpm install",
-        "completed:pnpm install",
+      expect(fixture.summaries.slice(0, 2).map(progressSteps)).toStrictEqual([
+        [{ command: "pnpm install", state: "running" }],
+        [{ command: "pnpm install", state: "completed", durationMilliseconds: 0 }],
       ]);
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -120,7 +127,10 @@ describe("runRepositorySetup", () => {
         cache: [{ cacheName: "build", state: "restored", bytes: 2048 }],
         configuration: undefined,
         steps: [step("pnpm install", "completed"), step("pnpm build", "completed")],
-        warnings: [],
+        warnings: [
+          "The saved cache couldn't be restored, so setup ran without it.",
+          "The saved cache couldn't be restored, so setup ran without it.",
+        ],
       }),
     );
 
@@ -137,6 +147,9 @@ describe("runRepositorySetup", () => {
       expect(fixture.task.summary).toContain("2 setup steps completed in");
       expect(fixture.task.summary).toContain("caches: build restored (2048 bytes)");
       expect(fixture.task.summary).toContain("Toolchain and dependencies are ready.");
+      expect(fixture.task.summary).toContain(
+        "Toolchain and dependencies are ready. The saved cache couldn't be restored, so setup ran without it.",
+      );
     }).pipe(Effect.provide(fixture.layer));
   });
 

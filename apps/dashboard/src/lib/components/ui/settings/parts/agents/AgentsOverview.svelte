@@ -4,9 +4,12 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
+  import { mutators, queries } from "@reintersect/zero";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
+  import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useAgentMemoryFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import AgentInitiationsSetting from "./AgentInitiationsSetting.svelte";
   import CurrentConnections from "./CurrentConnections.svelte";
 
   const CONNECTIONS_HREF = "/settings/agents/connectors";
@@ -15,6 +18,11 @@
 
   const agentNoun = useAgentNoun();
   const memoryFeature = useAgentMemoryFeature();
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const setInitiationsEnabled = useZeroMutation(() => ({
+    mutator: mutators.member.setAgentInitiationsEnabled,
+    errorMessage: "Couldn't save that setting.",
+  }));
 </script>
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
@@ -89,7 +97,7 @@
         <span class="min-w-0 flex-1">
           <span class="block text-sm font-medium">Memory</span>
           <span class="mt-px block truncate text-[13px] text-muted-foreground">
-            What they remember about you
+            What agents remember about you
           </span>
         </span>
         <ChevronRight
@@ -98,4 +106,10 @@
       </a>
     {/if}
   </nav>
+
+  <AgentInitiationsSetting
+    enabled={meMemberQuery.current?.agentInitiationsEnabled}
+    pending={setInitiationsEnabled.isPending}
+    onChange={(enabled) => void setInitiationsEnabled.mutate({ enabled })}
+  />
 </section>

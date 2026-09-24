@@ -426,3 +426,116 @@ describe("posts.authoredByMe", () => {
     { timeout: 30_000 },
   );
 });
+
+const LINKED_RESOURCE_REF = "linear:issue:PLT-418";
+const DISMISSED_LINKED_REF = "github:pr:reintersect/dashboard#1612";
+const TOMBSTONE_REF = "linear:issue:PLT-77";
+
+const seedPostResources = Effect.fn("test.seedPostResources")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.connectorResource.createMany({
+    data: [
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "Linear",
+        externalRef: LINKED_RESOURCE_REF,
+        url: "https://linear.app/reintersect/issue/PLT-418",
+        title: "Ledger the resources block",
+        description: "",
+        state: "In Progress",
+        details: { _tag: "linear", identifier: "PLT-418" },
+      },
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "Github",
+        externalRef: DISMISSED_LINKED_REF,
+        url: "https://github.com/reintersect/dashboard/pull/1612",
+        title: "Resource rows",
+        description: "",
+        details: { _tag: "github", repositoryFullName: "reintersect/dashboard", number: 1612 },
+      },
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "Linear",
+        externalRef: TOMBSTONE_REF,
+        url: "https://linear.app/reintersect/issue/PLT-77",
+        title: "Linear issue PLT-77",
+        description: "",
+        details: { _tag: "linear", identifier: "PLT-77" },
+      },
+    ],
+  });
+
+  yield* db.postResource.createMany({
+    data: [
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        postId: testPostId(0),
+        provider: "Linear",
+        externalRef: LINKED_RESOURCE_REF,
+        boundBy: "post",
+      },
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        postId: testPostId(0),
+        provider: "Github",
+        externalRef: DISMISSED_LINKED_REF,
+        boundBy: "tool",
+        dismissedAt: new Date("2026-09-20T10:00:00.000Z"),
+        dismissedById: BRUNO_MEMBER_ID,
+      },
+      {
+        organizationId: REINTERSECT_ORG_ID,
+        postId: testPostId(0),
+        provider: "Linear",
+        externalRef: TOMBSTONE_REF,
+        boundBy: "dismissed",
+        dismissedAt: new Date("2026-09-20T11:00:00.000Z"),
+        dismissedById: BRUNO_MEMBER_ID,
+      },
+    ],
+  });
+});
+
+const postResources = (ctx: RecentPostsContext, postId: string) =>
+  runZQL(postQueries.thisPost.fn({ args: { postId }, ctx })).pipe(
+    Effect.map((post) => post?.resources ?? []),
+  );
+
+describe("posts.thisPost resources", () => {
+  it.effect(
+    "returns only the resources that were never dismissed",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPostResources();
+
+        const rows = yield* postResources(brunoSession, testPostId(0));
+
+        expect(rows.map(({ externalRef }) => externalRef)).toStrictEqual([LINKED_RESOURCE_REF]);
+        expect(rows[0]?.resource).toMatchObject({
+          externalRef: LINKED_RESOURCE_REF,
+          title: "Ledger the resources block",
+          state: "In Progress",
+          url: "https://linear.app/reintersect/issue/PLT-418",
+        });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing to a member outside the circle of the conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPostResources();
+
+        const rows = yield* postResources(
+          { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+          testPostId(0),
+        );
+
+        expect(rows).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

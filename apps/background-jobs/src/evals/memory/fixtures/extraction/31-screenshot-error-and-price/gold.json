@@ -1,0 +1,59 @@
+{
+  "memories": [
+    {
+      "id": "stripe-webhook-500",
+      "text": "POST /webhooks/stripe has been returning 500 at Reintersect since the deploy on the morning of 22 September 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Stripe",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "stripe-signature-verification",
+      "text": "Stripe webhook signature verification is failing with no signatures found matching the expected signature.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Stripe",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": false
+    },
+    {
+      "id": "stripe-growth-plan-price",
+      "text": "The Stripe Growth plan costs \u20ac49 per month.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Stripe",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

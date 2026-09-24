@@ -23,6 +23,8 @@ const FACT: RetrievedMemory = {
   aboutMemberId: null,
   createdAt: new Date("2026-05-12T10:00:00.000Z"),
   validUntil: null,
+  dueAt: null,
+  tag: null,
   score: 1,
   hop: 0,
   sources: [],

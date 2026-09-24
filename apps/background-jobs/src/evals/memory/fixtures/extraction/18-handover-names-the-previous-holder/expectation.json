@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Priya Natarajan", "Devin Alvarez"],
+  "mustSupersede": ["e1"],
+  "mustNotSupersede": ["e2"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "no longer",
+      "memberHandle": "m2"
+    },
+    {
+      "phrase": "owns the billing service",
+      "memberHandle": "m3"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

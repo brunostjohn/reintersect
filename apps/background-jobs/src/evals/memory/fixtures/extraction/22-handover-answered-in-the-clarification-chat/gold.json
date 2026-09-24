@@ -1,0 +1,23 @@
+{
+  "memories": [
+    {
+      "id": "bruno-no-longer-owns-billing",
+      "text": "Bruno St John no longer owns the billing service from 22 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": "e1",
+      "required": true
+    }
+  ],
+  "relations": []
+}

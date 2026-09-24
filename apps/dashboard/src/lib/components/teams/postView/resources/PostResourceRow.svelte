@@ -1,0 +1,258 @@
+<script module lang="ts">
+  const STATE_LABELS: Record.ReadonlyRecord<string, string> = {
+    open: "Open",
+    merged: "Merged",
+    closed: "Closed",
+  };
+  const QUIET_STATES = ["merged", "closed"];
+  const KINDS = {
+    "github:pr:": { icon: GitPullRequest, label: "Pull request" },
+    "github:issue:": { icon: CircleDot, label: "Issue" },
+  };
+
+  const referenceKind = (externalRef: string) =>
+    Record.keys(KINDS).find((prefix) => externalRef.startsWith(prefix)) ?? null;
+  const ROW_CLASS =
+    "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 transition-colors [@media(hover:hover){&:hover:not(:has([data-resource-menu]:hover))}]:bg-muted/40";
+  const LEAD_CLASS = "flex min-w-0 flex-1 items-center gap-2 rounded-lg";
+  const UNSYNCED_LABEL = "Not synced yet";
+</script>
+
+<script lang="ts">
+  import type { AddressedExternalReferenceTarget } from "@reintersect/effect/schema";
+  import type { ResourceRow } from "./types";
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import CircleDot from "@lucide/svelte/icons/circle-dot";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
+  import Link from "@lucide/svelte/icons/link";
+  import Reply from "@lucide/svelte/icons/reply";
+  import Unlink from "@lucide/svelte/icons/unlink";
+  import {
+    integrationProviderLabel,
+    singleLineText,
+    targetOfConnectorResource,
+  } from "@reintersect/effect/schema";
+  import { Button, cn, copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
+  import { Option, Record } from "effect";
+  import { toast } from "svelte-sonner";
+  import { analytics } from "$lib/analytics";
+  import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
+  import { workspaceIntegrationFor } from "$lib/components/ui/settings/parts/organisation/integrations/definitions";
+  import { openUrlInNewContext, testIdProps } from "$lib/utils";
+  import LinearStateIcon from "./LinearStateIcon.svelte";
+  import ResourceChip from "./ResourceChip.svelte";
+  import { externalReference } from "./reference";
+
+  interface Props {
+    row: ResourceRow;
+    canManage: boolean;
+    onopen: (row: ResourceRow) => void;
+    onunlink: (row: ResourceRow) => void;
+  }
+
+  const { row, canManage, onopen, onunlink }: Props = $props();
+
+  const replyComposer = useReplyComposerTarget();
+
+  let dropdownOpen = $state(false);
+  let contextMenuOpen = $state(false);
+
+  const ProviderIcon = $derived(workspaceIntegrationFor(row.provider).icon);
+  const providerLabel = $derived(integrationProviderLabel(row.provider));
+  const reference = $derived(externalReference(row.externalRef));
+  const kind = $derived(referenceKind(row.externalRef));
+  const KindIcon = $derived(kind === null ? null : KINDS[kind].icon);
+  const unsynced = $derived(!row.synced);
+  const identifier = $derived(reference.primary);
+  const leadUnsynced = $derived(unsynced && identifier === null);
+  const stateLabel = $derived.by(() => {
+    if (leadUnsynced) return null;
+    if (unsynced) return UNSYNCED_LABEL;
+
+    return row.state === null ? null : (STATE_LABELS[row.state] ?? row.state);
+  });
+  const quiet = $derived(row.state !== null && QUIET_STATES.includes(row.state));
+  const title = $derived(singleLineText(row.title));
+  const savedTitle = $derived(
+    row.savedTitle !== null && singleLineText(row.savedTitle) !== title ? row.savedTitle : null,
+  );
+  const href = $derived(row.url);
+  const hasActions = $derived(href !== null || canManage);
+  const referenceTarget = $derived(
+    href === null
+      ? Option.none<AddressedExternalReferenceTarget>()
+      : Option.filter(
+          targetOfConnectorResource({
+            provider: row.provider,
+            externalRef: row.externalRef,
+            url: href,
+          }),
+          (target): target is AddressedExternalReferenceTarget => target.url !== undefined,
+        ),
+  );
+  const canInsertIntoReply = $derived(
+    replyComposer?.available === true && Option.isSome(referenceTarget),
+  );
+  const referenceTitle = $derived(row.savedTitle?.trim() ? singleLineText(row.savedTitle) : title);
+  const menuLabel = $derived(unsynced ? (identifier ?? title) : title);
+
+  const openResource = () => {
+    if (href === null) return;
+
+    onopen(row);
+    openUrlInNewContext(href);
+  };
+
+  const insertIntoReply = () => {
+    const target = Option.getOrUndefined(referenceTarget);
+
+    if (replyComposer === undefined || target === undefined) return;
+    if (!replyComposer.insertExternalReference(target, { title: referenceTitle })) return;
+
+    analytics.capture("external_reference_inserted", {
+      provider: target.provider,
+      source: "resource_ledger",
+    });
+  };
+
+  const copyLink = async () => {
+    if (href === null) return;
+
+    try {
+      await copyTextToClipboard(href);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Couldn't copy the link");
+    }
+  };
+</script>
+
+{#snippet lead()}
+  <ProviderIcon class="size-4 shrink-0 text-muted-foreground" />
+
+  <span class="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
+    {#if identifier !== null}
+      <span class="shrink-0 text-[13px] leading-5 text-muted-foreground tabular-nums">
+        {identifier}
+      </span>
+    {:else if leadUnsynced}
+      <span class="shrink-0 text-[13px] italic leading-5 text-muted-foreground">
+        {UNSYNCED_LABEL}
+      </span>
+    {/if}
+    {#if !unsynced}
+      <span
+        class={cn(
+          "min-w-0 truncate text-[13px] leading-5",
+          quiet ? "text-muted-foreground" : "text-foreground",
+        )}
+        {title}
+      >
+        {title}
+      </span>
+    {/if}
+  </span>
+
+  {#if stateLabel}
+    <span
+      class={cn(
+        "hidden shrink-0 items-center gap-1 text-[13px] leading-5 text-muted-foreground @md:inline-flex",
+        unsynced && "italic",
+      )}
+    >
+      <LinearStateIcon stateType={row.stateType} color={row.stateColor} />
+      {stateLabel}
+    </span>
+  {/if}
+
+  {#if reference.repository}
+    <span
+      class="hidden shrink-0 items-center gap-1 text-[13px] leading-5 text-muted-foreground @md:inline-flex"
+    >
+      {#if KindIcon && kind}
+        <KindIcon class="size-3.5 shrink-0" aria-label={KINDS[kind].label} />
+      {/if}
+      {reference.repository}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet shell()}
+  <div class={ROW_CLASS} {...testIdProps("postResourceRow")}>
+    {#if href === null}
+      <span class={LEAD_CLASS}>{@render lead()}</span>
+    {:else}
+      <a
+        {href}
+        target="_blank"
+        rel="noreferrer noopener"
+        class={cn(
+          LEAD_CLASS,
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        )}
+        onclick={() => onopen(row)}
+      >
+        {@render lead()}
+      </a>
+    {/if}
+
+    <ResourceChip chipState={row.chip} reason={row.reason} {savedTitle} testId="postResourceChip" />
+
+    {#if hasActions}
+      <DropdownContextMenu.Button>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            {...testIdProps("postResourceMenu")}
+            data-resource-menu
+            variant="ghost"
+            size="icon"
+            aria-label="{menuLabel} actions"
+            class="size-6 shrink-0 rounded-md text-muted-foreground"
+          >
+            <Ellipsis class="size-4" />
+          </Button>
+        {/snippet}
+      </DropdownContextMenu.Button>
+    {/if}
+  </div>
+{/snippet}
+
+<!-- biome-ignore lint/a11y/noStaticElementInteractions: propagation guard, not a control -->
+<div class="contents" role="presentation" oncontextmenu={(event) => event.stopPropagation()}>
+  <DropdownContextMenu.Root exclusive bind:dropdownOpen bind:contextMenuOpen>
+    <DropdownContextMenu.Area class="block"> {@render shell()} </DropdownContextMenu.Area>
+
+    {#if hasActions && (dropdownOpen || contextMenuOpen)}
+      <DropdownContextMenu.Content mobileAccessibleLabel="Resource actions">
+        {#if href !== null}
+          <DropdownContextMenu.Item closeOnSelect onSelect={openResource}>
+            <ArrowUpRight class="mr-2 size-4" />
+            Open in {providerLabel}
+          </DropdownContextMenu.Item>
+          {#if canInsertIntoReply}
+            <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
+              <Reply class="mr-2 size-4" />
+              Insert into reply
+            </DropdownContextMenu.Item>
+          {/if}
+          <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
+            <Link class="mr-2 size-4" />
+            Copy link
+          </DropdownContextMenu.Item>
+          {#if canManage}
+            <DropdownContextMenu.Separator />
+          {/if}
+        {/if}
+
+        {#if canManage}
+          <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => onunlink(row)}>
+            <Unlink class="mr-2 size-4" />
+            Unlink
+          </DropdownContextMenu.Item>
+        {/if}
+      </DropdownContextMenu.Content>
+    {/if}
+  </DropdownContextMenu.Root>
+</div>

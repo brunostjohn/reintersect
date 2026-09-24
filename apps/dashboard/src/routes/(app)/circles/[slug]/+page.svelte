@@ -13,6 +13,7 @@
     NewPost,
     PostPreviewSkeleton,
   } from "$lib/components/teams";
+  import { CircleCatchUpStrip } from "$lib/components/teams/catchUp";
   import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
   import {
     type GetPageQuery,
@@ -24,6 +25,7 @@
   } from "$lib/components/zero";
   import {
     useCircleActivityVisit,
+    useMemoryExtrasFeature,
     useNotificationRead,
     usePermalinkHash,
     useTitle,
@@ -53,6 +55,7 @@
   );
   const teamId = $derived(circle?.id ?? null);
   const visit = useCircleActivityVisit(() => circle);
+  const memoryExtras = useMemoryExtrasFeature();
 
   const toStartRow = (event: FeedEvent): FeedStartRow => ({
     activitySortPath: event.activitySortPath ?? event.sortPath,
@@ -113,6 +116,14 @@
 </script>
 
 <NewPost circleName={circle?.name} circleId={circle?.id} />
+
+{#if memoryExtras.current}
+  <CircleCatchUpStrip
+    circleId={circle?.id}
+    circleSlug={data.slug}
+    lastLookActivityId={visit.lastLookActivityId}
+  />
+{/if}
 
 <div class="flex flex-col md:mt-6">
   {#if feedController?.hasPendingStructuralChanges}

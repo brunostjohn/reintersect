@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { memberClientMutators, TimeZoneSchema } from "@reintersect/zero/mutations";
@@ -11,6 +12,15 @@ export const memberServerMutators = {
     Schema.Struct({ timeZone: TimeZoneSchema }),
     Effect.fn("member.setTimeZone.server")(function* ({ args, ctx }) {
       yield* memberClientMutators.setTimeZone.effect({ args, ctx });
+    }),
+  ),
+  setAgentInitiationsEnabled: defineServerEffectMutator(
+    Schema.Struct({ enabled: Schema.Boolean }),
+    Effect.fn("member.setAgentInitiationsEnabled.server")(function* ({ args: { enabled }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* memberClientMutators.setAgentInitiationsEnabled.effect({ args: { enabled }, ctx });
+      yield* defer(analytics.sessionFromCtx(ctx).capture("agent_initiations_toggled", { enabled }));
     }),
   ),
   updateProfile: defineServerEffectMutator(

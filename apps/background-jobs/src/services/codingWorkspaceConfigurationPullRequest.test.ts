@@ -9,6 +9,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -315,6 +316,7 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
         identify: () => Effect.void,
       }),
     } as never),
+    S3TestLayer,
   );
 
   return { commitCommands, inspectDefaultBranch, layer, publishCalls, recordState };

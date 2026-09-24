@@ -52,6 +52,15 @@ const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: stri
     },
     key: "manual:mem_41:01K4ZP7QW2N8C6V0R3XJ5M9TQD",
   },
+  {
+    source: {
+      sourceKind: "connector",
+      externalRef: "github:pr:reintersect/reintersect#12",
+      eventId: "merged",
+      externalUrl: "https://github.com/reintersect/reintersect/pull/12",
+    },
+    key: "connector:github:pr:reintersect/reintersect#12:merged",
+  },
 ];
 
 describe("sourceKey", () => {

@@ -4,7 +4,11 @@ import { LinearIssueSearchQuery } from "@reintersect/effect/schema/externalRefer
 import { createQuery, skipToken } from "@tanstack/svelte-query";
 import { Schema } from "effect";
 import { Debounced } from "runed";
-import { useReferenceCooldown } from "#svelte/nodes/externalReference/useReferenceCooldown.svelte.ts";
+import {
+  REFERENCE_DENIED_TAGS,
+  useReferenceCooldown,
+} from "#svelte/nodes/externalReference/useReferenceCooldown.svelte.ts";
+import { linearReferenceId, rankByFrecency } from "./referenceFrecency";
 
 interface UseLinearIssueSearchOptions {
   adapter: () => ExternalReferenceAdapter;
@@ -28,16 +32,16 @@ export const useLinearIssueSearch = (options: UseLinearIssueSearchOptions) => {
   const accountMismatch = $derived(errorTag === "LinearAccountWorkspaceMismatch");
   const accountRequired = $derived(errorTag === "LinearAccountRequired" || accountMismatch);
   const disconnected = $derived(errorTag === "ExternalReferenceDisconnected");
-  const denied = $derived(
-    accountRequired ||
-      disconnected ||
-      errorTag === "ExternalReferenceWorkspaceMismatch" ||
-      errorTag === "ExternalReferenceInvalidTarget" ||
-      errorTag === "ExternalReferenceNotFound",
-  );
+  const denied = $derived(accountRequired || disconnected || REFERENCE_DENIED_TAGS.has(errorTag));
   const mismatchedQuery = $derived(normalizedQuery !== debounced.current);
   const issues = $derived(
-    !validQuery || mismatchedQuery || denied ? [] : (query.data?.issues ?? []),
+    rankByFrecency({
+      provider: "linear",
+      scope: options.adapter().scopeKey(),
+      term: normalizedQuery,
+      items: !validQuery || mismatchedQuery || denied ? [] : (query.data?.issues ?? []),
+      idOf: linearReferenceId,
+    }),
   );
   const failure = $derived(query.isError && issues.length === 0 && !mismatchedQuery);
 
@@ -46,8 +50,8 @@ export const useLinearIssueSearch = (options: UseLinearIssueSearchOptions) => {
     cooldown,
     get current() {
       const recoveryHref = accountRequired
-        ? options.adapter().linearAccountSettingsHref
-        : options.adapter().linearWorkspaceSettingsHref;
+        ? options.adapter().accountSettingsHref("linear")
+        : options.adapter().settingsHref("linear");
 
       return {
         normalizedQuery,

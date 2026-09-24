@@ -65,6 +65,7 @@
             id={person.id}
             user={person.user}
             conversation={person.fromConversations[0]}
+            timeZone={person.timeZone}
           />
         {/if}
       {/each}

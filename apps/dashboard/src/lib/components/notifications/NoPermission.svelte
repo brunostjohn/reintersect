@@ -12,7 +12,7 @@
   const { dismiss, enable, isPending }: Props = $props();
 </script>
 
-<Card.Root class="flex items-center gap-3 p-4 align-middle">
+<Card.Root class="flex items-center gap-3 rounded-xl border-border/70 p-4 align-middle shadow-none">
   <div class="flex size-12 min-h-12 min-w-12 items-center justify-center rounded-full bg-muted">
     <Bell class="size-6 max-h-6 min-h-6 min-w-6 max-w-6" />
   </div>

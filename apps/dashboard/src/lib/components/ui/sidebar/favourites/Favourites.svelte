@@ -179,6 +179,7 @@
               id={row.person.id}
               user={row.person.user}
               conversation={row.person.fromConversations}
+              timeZone={row.person.timeZone}
               class={ROW_CLASS}
               data-favourite-row=""
               data-drag-source={dragSourceAttribute(row.id)}

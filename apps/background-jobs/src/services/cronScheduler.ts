@@ -2,7 +2,7 @@ import type { JobSchedulerJson, Queue } from "bullmq";
 import { isDeepStrictEqual } from "node:util";
 import { Array, Clock, Cron, Effect, HashSet, Layer, Option, pipe } from "effect";
 import { type CronJobEntry, crons } from "#cronsList";
-import { CronSchedulerError } from "#exports/errors/index";
+import { AddJobError, CronSchedulerError } from "#exports/errors/index";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { type JobIds, jobs } from "#jobsList";
 
@@ -41,6 +41,13 @@ const schedulerFailure = ({ error, jobId, operation, schedulerId }: SchedulerFai
     schedulerId: Option.fromNullable(schedulerId),
   });
 
+const makeRunData = (entry: CronJobEntry, payload: CronJobEntry["payload"]) => ({
+  id: entry.schedulerId,
+  jobId: entry.jobId,
+  payload,
+  timestamp: 0,
+});
+
 const makeTemplateData = (entry: CronJobEntry) => ({
   cron: {
     ...(entry.monitorInLocalDevelopment ? { monitorInLocalDevelopment: true } : {}),
@@ -48,10 +55,7 @@ const makeTemplateData = (entry: CronJobEntry) => ({
     schedulerId: entry.schedulerId,
     tz: entry.schedule.timeZone,
   },
-  id: entry.schedulerId,
-  jobId: entry.jobId,
-  payload: entry.payload,
-  timestamp: 0,
+  ...makeRunData(entry, entry.payload),
 });
 
 const makeTemplateOptions = (entry: CronJobEntry) => ({
@@ -128,6 +132,25 @@ const removeScheduler = Effect.fn("cronScheduler.remove")(function* ({
     jobId,
     schedulerId,
   }).pipe(Effect.when(() => removed));
+});
+
+export const enqueueCronRun = Effect.fn("cronScheduler.enqueueCronRun")(function* (
+  entry: CronJobEntry,
+) {
+  const backgroundJobs = yield* BackgroundJobs;
+
+  const queue = yield* backgroundJobs.getQueue(entry.jobId);
+
+  return yield* Effect.tryPromise({
+    try: () =>
+      queue.add(
+        entry.schedulerId,
+        makeRunData(entry, entry.manualRunPayload ?? entry.payload),
+        makeTemplateOptions(entry),
+      ),
+    catch: (error) =>
+      new AddJobError({ jobId: entry.jobId, originalError: Option.fromNullable(error) }),
+  });
 });
 
 const reconcileQueue = Effect.fn("cronScheduler.reconcileQueue")(function* ({

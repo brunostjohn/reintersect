@@ -55,9 +55,11 @@ export {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiGenerationClientMutators,
   assistantPlaceholderMessage,
+  bumpSharedParticipants,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   isGenerationActive,
+  stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
 export { MAX_COPY_EVENTS, settledCopiedAssistantMessage } from "./messageParts.ts";

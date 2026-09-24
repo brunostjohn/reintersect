@@ -47,8 +47,33 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
 | `PostReplyNotification` | Reply to a post. |
 | `PostSubReplyNotification` | Reply to a subscribed post. |
+| `AgentConversationInitiatedNotification` | The agent opened a conversation for the member. |
 
 The `Notifications` service in `apps/background-jobs/src/exports/services/notifications.ts` enqueues jobs on `background-jobs#{notifications}`. Realtime fanout publishes through Redis channels shaped as `reintersect::notifications::{memberId}`.
+
+## Agent opened conversations
+
+`agent-conversation-initiated` is the one notification the member never asked for, so it is the one
+that has to arrive. Both openers queue it: `memory/initiations/open.ts` after it schedules the
+morning turn, and `memory/initiations/clarification.ts` once the clarification opener is written.
+The idempotency key is the conversation id, which makes the BullMQ job id unique per conversation,
+and `filterAlreadyNotified` drops a second attempt while the first row is still unread. The morning
+job carries a two-minute delay because its opener is written by the turn that follows, not by the
+job; the clarification job carries none because its opener is already on the row.
+
+The payload is `{ conversationId, body }`. The body travels in the payload rather than being read
+back off the conversation: a morning opener does not exist yet when the job is queued, and a
+clarification opener leads with `<Mention />` markup that reads as nothing in an inbox row. The
+morning body comes from `INITIATION_NOTIFICATION_BODIES` keyed on the trigger, the clarification
+body is the question the extraction wrote. The subject is derived at delivery time, from the
+conversation's `initiatedFromPost`: `Your agent has a question about <post title>` when one is
+behind it, `Your agent started a conversation` otherwise. A deleted conversation, a deactivated
+member, or a mute drops the notification. When the conversation carries an `initiatedFromPostId`,
+`afterCreate` schedules relevance scoring against that post; a morning conversation has no subject
+to score and is left alone.
+
+The recipient is the conversation owner and nobody else. A clarification chat is shared with the
+post's circle, but the question belongs to the author.
 
 ## Realtime endpoint
 
@@ -225,6 +250,35 @@ feed and in-app toast surfaces render that array as an avatar group. Browser not
 first author's top-level avatar because the platform accepts one icon. Since each digest event
 excludes its actor from its own recipients, the recipient cannot appear in the digest's author
 array.
+
+## Relevance
+
+An undigested definition, a digested definition and an episode definition may declare `afterCreate`,
+a best-effort follow-up that receives the committed inbox rows; its failure is logged and never fails
+notification creation. A digested definition receives the event IDs the rows cover, the single first
+event when the digest opens and the whole window when it renders. `NewPostNotification` uses it to
+schedule `score-notification-relevance` for a new conversation, and `PostActivityNotification`
+schedules it once the first episode row commits and again after each digest window updates the row,
+passing the replies the window covers. `PersonMentionedInPostNotification` scores the post that named
+the recipient, and `PersonMentionedInCommentNotification`, `PostReplyNotification` and
+`PostSubReplyNotification` score the replies they notify about, so a mention or a direct reply can
+lead the inbox like any other scored row. The job id is keyed on the post, the newest covered reply
+and the batch's first notification, so a re-score after more replies is never deduped away while a
+retry of the same batch is. Scoring runs only while both
+the agent-memory and memory-extras flags are on for the workspace. The job compares the memory
+entities of whatever the notification is about, the covered replies when the schedule names any and
+the post otherwise, with each recipient's own entities, taken from entities linked to that member
+plus the entities on their member-scope memories. A subject's entities are the memories whose
+provenance carries it plus the entities confirmed in its text across circle and workspace scope, the
+title and the body for a post and the newest `RELEVANCE_REPLY_LIMIT` (20) covered replies for a
+reply; replies that name nothing of their own fall back to the post so a short reply still scores
+against the conversation. `Notification.relevance` stores the share of those entities the
+recipient already works on and stays null when the subject has no entities at all. The dashboard
+reads rows at or above 0.34 through `notifications.touchingMyWork` and shows the five most relevant
+unread ones above the notification list; the rows also remain in that list. Scoring reports
+`notification_relevance_scored` once per batch, with `reply_count` for the covered replies. Because the scheduler is a queue capability rather than
+a `MainLive` service, the notification worker receives `NotificationRelevanceSchedulerLive` separately
+from the job worker's scheduler layers.
 
 ## Digest concurrency
 

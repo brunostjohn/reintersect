@@ -7,6 +7,7 @@ const projectModelInput = (source: MemoryExtractionSource): MemoryModelInput => 
   workspace: source.workspace,
   people: source.people,
   peopleProfiles: source.peopleProfiles,
+  members: source.members,
   circles: source.circles,
   repositories: source.repositories,
   existingMemories: source.existingMemories,

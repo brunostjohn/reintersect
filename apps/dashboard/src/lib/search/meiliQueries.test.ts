@@ -33,6 +33,17 @@ const ASSET_FIELDS = [
   "thumbnailUrl",
 ];
 
+const AGENT_CONVERSATION_FIELDS = [
+  "id",
+  "title",
+  "summary",
+  "agentKind",
+  "purpose",
+  "messageCount",
+  "updatedAt",
+  "ownerMemberId",
+];
+
 const keywordPayloads = {
   posts: { ...base, indexUid: "posts", showMatchesPosition: true },
   comments: {
@@ -65,6 +76,15 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
+  agentConversations: {
+    ...base,
+    indexUid: "agentConversations",
+    attributesToSearchOn: ["title", "summary"],
+    attributesToRetrieve: AGENT_CONVERSATION_FIELDS,
+    attributesToCrop: ["summary"],
+    cropLength: 40,
+    showMatchesPosition: true,
+  },
 };
 
 describe("buildPaletteQueries", () => {
@@ -74,6 +94,7 @@ describe("buildPaletteQueries", () => {
       category: "everything",
       mode: "hybrid",
       localRuntime: true,
+      memoryExtras: true,
     });
 
     expect(queries).toEqual([
@@ -94,6 +115,7 @@ describe("buildPaletteQueries", () => {
         category: "conversations",
         mode: "keyword",
         localRuntime: false,
+        memoryExtras: true,
       }),
     ).toEqual([
       { ...keywordPayloads.posts, hybrid: { embedder: "posts-text", semanticRatio: 0 } },
@@ -108,6 +130,7 @@ describe("buildPaletteQueries", () => {
         category: "everything",
         mode: "hybrid",
         localRuntime: false,
+        memoryExtras: true,
       }).map((query) => query.hybrid),
     ).toEqual([
       { embedder: "posts-text", semanticRatio: 0.5 },
@@ -124,11 +147,46 @@ describe("buildPaletteQueries", () => {
     ["circles", [keywordPayloads.circles]],
     ["decisions", [keywordPayloads.decisions]],
     ["files", [keywordPayloads.assets]],
-    ["agentChats", []],
+    ["agentChats", [keywordPayloads.agentConversations]],
   ] as const)("builds the %s category", (category, expected) => {
     expect(
-      buildPaletteQueries({ query: "launch", category, mode: "keyword", localRuntime: true }),
+      buildPaletteQueries({
+        query: "launch",
+        category,
+        mode: "keyword",
+        localRuntime: true,
+        memoryExtras: true,
+      }),
     ).toEqual(expected);
+  });
+
+  it("searches the agent conversations index with its own embedder", () => {
+    expect(
+      buildPaletteQueries({
+        query: "launch",
+        category: "agentChats",
+        mode: "hybrid",
+        localRuntime: false,
+        memoryExtras: true,
+      }),
+    ).toEqual([
+      {
+        ...keywordPayloads.agentConversations,
+        hybrid: { embedder: "agentConversations-text", semanticRatio: 0.5 },
+      },
+    ]);
+  });
+
+  it("builds nothing for agent chats when memory extras are off", () => {
+    expect(
+      buildPaletteQueries({
+        query: "launch",
+        category: "agentChats",
+        mode: "keyword",
+        localRuntime: true,
+        memoryExtras: false,
+      }),
+    ).toEqual([]);
   });
 });
 
@@ -158,6 +216,12 @@ describe("buildMentionQueries", () => {
     ],
     rankingScoreThreshold: 0.2,
   };
+  const agentConversation = {
+    indexUid: "agentConversations",
+    q: "ada",
+    attributesToSearchOn: ["title", "summary"],
+    rankingScoreThreshold: 0.2,
+  };
 
   it("queries every mentionable type without hybrid when no types are given", () => {
     const queries = buildMentionQueries({ query: "ada", types: [] });
@@ -170,6 +234,12 @@ describe("buildMentionQueries", () => {
     expect(buildMentionQueries({ query: "ada", types: ["post", "person"] })).toEqual([
       post,
       person,
+    ]);
+  });
+
+  it("queries the agent conversations index when that type is requested", () => {
+    expect(buildMentionQueries({ query: "ada", types: ["agentConversation"] })).toEqual([
+      agentConversation,
     ]);
   });
 });

@@ -178,6 +178,12 @@ export const OpenedRepository = Schema.Struct({
   setup: Schema.optional(RepositorySetupStatus),
 });
 
+export const GithubAuthor = Schema.Struct({
+  login: Schema.String,
+  name: Schema.String,
+  avatarUrl: Schema.optional(Schema.String),
+});
+
 export const PullRequestResult = Schema.Struct({
   repository: Schema.String,
   number: Schema.Int,
@@ -186,6 +192,7 @@ export const PullRequestResult = Schema.Struct({
   draft: Schema.Boolean,
   state: Schema.Literal("open", "closed", "merged"),
   branch: Schema.String,
+  author: Schema.optional(GithubAuthor),
   status: Schema.Literal("created", "updated", "recreated"),
   previousNumber: Schema.optional(Schema.Int),
   workspaceConfigurationOffer: Schema.optional(
@@ -253,6 +260,7 @@ export const PullRequestStatusResult = Schema.Struct({
   state: Schema.Literal("open", "closed", "merged"),
   draft: Schema.Boolean,
   branch: Schema.String,
+  author: Schema.optional(GithubAuthor),
   headSha: Schema.String,
   localHeadPublished: Schema.Boolean,
   ownPullRequest: Schema.Boolean,
@@ -324,11 +332,18 @@ export const CommitFile = Schema.Struct({
   binary: Schema.Boolean,
 });
 
+export const CommitAuthor = Schema.Struct({
+  name: Schema.String,
+  email: Schema.String,
+  login: Schema.optional(Schema.String),
+  avatarUrl: Schema.optional(Schema.String),
+});
+
 export const CommitResult = Schema.Struct({
   repository: Schema.String,
   sha: Schema.String,
   message: Schema.String,
-  author: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  author: CommitAuthor,
   committedAt: Schema.String,
   filesChanged: Schema.NonNegativeInt,
   additions: Schema.NonNegativeInt,
@@ -356,6 +371,8 @@ export type WorkspaceConfigurationPullRequestResult = Schema.Schema.Type<
   typeof WorkspaceConfigurationPullRequestResult
 >;
 export type CommitFile = Schema.Schema.Type<typeof CommitFile>;
+export type CommitAuthor = Schema.Schema.Type<typeof CommitAuthor>;
+export type GithubAuthor = Schema.Schema.Type<typeof GithubAuthor>;
 export type CommitResult = Schema.Schema.Type<typeof CommitResult>;
 export type PullRequestStatusResult = Schema.Schema.Type<typeof PullRequestStatusResult>;
 export type WorkStatusResult = Schema.Schema.Type<typeof WorkStatusResult>;

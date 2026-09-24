@@ -18,7 +18,11 @@ const RememberToolkit = Toolkit.make(Remember);
 const fixture = Effect.gen(function* () {
   const runtime = yield* Effect.runtime();
   const remember = vi.fn((_input: Tool.Parameters<typeof Remember>) =>
-    Effect.succeed({ remembered: true, memoryId: "memory-fixture" }),
+    Effect.succeed({
+      remembered: true,
+      memoryId: "memory-fixture",
+      storedScope: "workspace" as const,
+    }),
   );
   const dependencies = Layer.mergeAll(
     Layer.succeed(CurrentUser, { memberId: "member", orgId: "workspace", userId: "user" }),

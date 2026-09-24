@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
-import { Array, Option, pipe } from "effect";
+import type { ExternalReferenceAttrs } from "#isomorphic/externalReference/attrs.ts";
+import { Array, Option, pipe, Schema } from "effect";
+import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
@@ -229,6 +231,45 @@ export const getMentionedPostIds = (...contents: (JSONContent | null | undefined
     ),
   ),
 ];
+
+export const getMentionedAgentConversations = (...contents: (JSONContent | null | undefined)[]) =>
+  Array.dedupeWith(
+    contents.flatMap((content) =>
+      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+        pipe(
+          mentionAttrsOption(node.attrs),
+          Option.filter((attrs) => attrs.itemType === "agentConversation"),
+          Option.map((attrs) => ({ id: attrs.id, title: attrs.text ?? attrs.id })),
+        ),
+      ),
+    ),
+    (left, right) => left.id === right.id,
+  );
+
+export const getLinkHrefs = (...contents: (JSONContent | null | undefined)[]): string[] =>
+  Array.dedupe(
+    contents.flatMap((content) =>
+      getMatchingNodes(content, "text").flatMap((node) =>
+        Array.filterMap(node.marks ?? [], (mark) =>
+          mark.type === "link" && typeof mark.attrs?.href === "string"
+            ? Option.some(mark.attrs?.href)
+            : Option.none(),
+        ),
+      ),
+    ),
+  );
+
+export const getExternalReferenceAttrs = (
+  ...contents: (JSONContent | null | undefined)[]
+): ExternalReferenceAttrs[] =>
+  Array.dedupeWith(
+    contents.flatMap((content) =>
+      Array.filterMap(getMatchingNodes(content, "externalReference"), (node) =>
+        Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
+      ),
+    ),
+    (left, right) => left.url === right.url,
+  );
 
 export const getContentStatus = (content: JSONContent | null | undefined) => {
   const isEmpty = isEmptyContent(content);

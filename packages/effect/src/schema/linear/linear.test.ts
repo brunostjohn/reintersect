@@ -47,10 +47,11 @@ describe("Linear.WebhookPayload", () => {
     Effect.gen(function* () {
       const decoded = yield* Schema.decodeUnknown(WebhookPayload)(issueCreated);
 
+      if ("_tag" in decoded || decoded.type !== "Issue") {
+        throw new Error(`Expected an Issue, got ${decoded.type}`);
+      }
+
       expect(decoded.createdAt).toBeInstanceOf(Date);
-
-      if (decoded.type !== "Issue") throw new Error(`Expected an Issue, got ${decoded.type}`);
-
       expect(decoded.data.identifier).toBe("REI-1");
       expect(decoded.data.labels[0]?.name).toBe("backend");
     }),
@@ -77,8 +78,14 @@ describe("Linear.WebhookPayload", () => {
     expect(Either.isLeft(decode({ ...issueCreated, data: withoutTitle }))).toBe(true);
   });
 
-  it("rejects a type that is not one of Linear's webhook event types", () => {
-    expect(Either.isLeft(decode({ ...issueCreated, type: "Release" }))).toBe(true);
+  it("keeps a type Linear has not published yet as an ignored event", () => {
+    const decoded = decode({ ...issueCreated, type: "Release" });
+
+    expect(Either.getOrThrow(decoded)).toStrictEqual({
+      _tag: "ignoredLinearEvent",
+      action: "create",
+      type: "Release",
+    });
   });
 
   it("does not let a malformed entity match a different variant", () => {

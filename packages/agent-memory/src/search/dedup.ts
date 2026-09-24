@@ -8,9 +8,10 @@ import type {
   MemoryNearDuplicateOutcome,
   MemoryNearDuplicateResult,
 } from "./types";
-import { PrismaService } from "@reintersect/database";
+import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Effect, Array as EffectArray, HashMap, Option, Order, pipe } from "effect";
+import { SUBJECT_ROLE_MEMORY_KINDS } from "#extraction/invariants";
 import { memoryStatus, scopeKey } from "#schema/index";
 import { memoryContentHash } from "#store/contentHash";
 import { memoryRowScope } from "#store/rows";
@@ -20,6 +21,8 @@ import { memoryTokens, specificity, tokenJaccard } from "./similarity";
 import { decodeIndexedMemoryHits } from "./types";
 
 const EXACT_MATCH_SCORE = 1;
+
+const NO_DEDUP_SCORE = 0;
 
 const DEDUP_ROW_SELECT = {
   id: true,
@@ -174,6 +177,52 @@ export const findMemoryDedupCandidates = Effect.fn("agentMemory.findDedupCandida
       ),
     };
   });
+});
+
+export interface FindSubjectRoleFactsOptions {
+  readonly limit: number;
+  readonly memberIds: ReadonlyArray<string>;
+  readonly organizationId: string;
+}
+
+export const findSubjectRoleFacts = Effect.fn("agentMemory.findSubjectRoleFacts")(function* ({
+  limit,
+  memberIds,
+  organizationId,
+}: FindSubjectRoleFactsOptions) {
+  const db = yield* PrismaService;
+
+  const ids = EffectArray.dedupe(memberIds);
+
+  if (ids.length === 0 || limit <= 0) return EffectArray.empty<MemoryDedupCandidate>();
+
+  const perMember = Math.max(1, Math.ceil(limit / ids.length));
+  const rowsPerMember = yield* Effect.forEach(
+    ids,
+    (memberId) =>
+      db.agentMemory.findMany({
+        where: {
+          ...AGENT_MEMORY_CURRENT_WHERE,
+          organizationId,
+          scopeKey: scopeKey({ kind: "member", organizationId, memberId }),
+          kind: { in: [...SUBJECT_ROLE_MEMORY_KINDS] },
+          aboutMemberId: memberId,
+        },
+        select: DEDUP_ROW_SELECT,
+        orderBy: { createdAt: "desc" },
+        take: perMember,
+      }),
+    { concurrency: "unbounded" },
+  );
+
+  return pipe(
+    EffectArray.range(0, perMember - 1),
+    EffectArray.flatMap((position) =>
+      EffectArray.filterMap(rowsPerMember, (rows) => EffectArray.get(rows, position)),
+    ),
+    EffectArray.filterMap((row) => toCandidate(row, NO_DEDUP_SCORE)),
+    EffectArray.take(limit),
+  );
 });
 
 const NO_NEAR_DUPLICATE: MemoryNearDuplicateOutcome = { kind: "none" };

@@ -13,6 +13,7 @@
     githubElapsedDuration,
     githubReferenceState,
   } from "./GithubPresentation";
+  import GithubReferenceAuthor from "./GithubReferenceAuthor.svelte";
   import GithubStatusIcon from "./GithubStatusIcon.svelte";
   import { GITHUB_CARD_LINK_CLASS } from "./visual";
 
@@ -48,6 +49,11 @@
       details.event === "workflow_dispatch" ? "manual" : `on ${details.event.replaceAll("_", " ")}`;
     return [duration, event].filter(Boolean).join(" ");
   });
+  const reviewDecision = $derived(
+    details.kind === "pull_request" && details.state === "open" && details.reviewDecision
+      ? details.reviewDecision.replaceAll("_", " ")
+      : null,
+  );
   const ITEM_CLASS = "inline-flex min-w-0 max-w-full items-center gap-1.5";
 </script>
 
@@ -87,6 +93,10 @@
     ><GithubStatusIcon kind={details.kind} {details} />{githubReferenceState(details)}</span
   >
   {#if details.kind === "pull_request"}
+    {#if reviewDecision}
+      <span class="shrink-0 whitespace-nowrap">{reviewDecision}</span>
+    {/if}
+    <GithubReferenceAuthor login={details.author} avatarUrl={details.authorAvatarUrl} />
     {#if details.baseBranch}
       <span class={ITEM_CLASS}
         ><GitBranch class="size-3.5 shrink-0" aria-hidden="true" />

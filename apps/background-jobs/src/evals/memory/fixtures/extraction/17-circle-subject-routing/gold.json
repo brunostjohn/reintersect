@@ -1,0 +1,94 @@
+{
+  "memories": [
+    {
+      "id": "fabia-owns-billing",
+      "text": "Fabia Moreno owns billing at Reintersect from 21 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Fabia Moreno",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "devin-on-call-payments",
+      "text": "Devin Alvarez is on call for the payments alerts through October 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "priya-decides-mobile-shell",
+      "text": "Priya Natarajan decides what ships in the mobile shell.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "stripe-migration-split",
+      "text": "Priya Natarajan and Fabia Moreno are splitting the Stripe migration between them.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        },
+        {
+          "name": "Fabia Moreno",
+          "type": "person"
+        },
+        {
+          "name": "Stripe",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-priya-works-on-stripe",
+      "subject": "Priya Natarajan",
+      "relation": "works_on",
+      "aliases": ["migrates", "owns"],
+      "object": "Stripe",
+      "required": false
+    }
+  ]
+}

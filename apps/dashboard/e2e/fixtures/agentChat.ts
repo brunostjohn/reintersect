@@ -277,6 +277,12 @@ export const getParticipantMemberIds = async (conversationId: string) => {
   return participants.map(({ memberId }) => memberId);
 };
 
+export const getConversationParticipation = (conversationId: string, memberId: string) =>
+  prisma.memberAgentConversationParticipant.findUnique({
+    where: { memberId_conversationId: { memberId, conversationId } },
+    select: { lastParticipatedAt: true, sharedAt: true, sharedReplyAt: true },
+  });
+
 export const getConversationReactions = async (conversationId: string) =>
   prisma.memberAgentConversationMessageReaction.findMany({
     where: {

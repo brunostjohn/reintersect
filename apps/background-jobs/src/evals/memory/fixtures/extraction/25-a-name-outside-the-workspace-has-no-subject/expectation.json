@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Mara Oyelaran", "Northwind", "Devin Alvarez"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "payment reviews",
+      "memberHandle": "m2"
+    },
+    {
+      "phrase": "Mara Oyelaran",
+      "memberHandle": null
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

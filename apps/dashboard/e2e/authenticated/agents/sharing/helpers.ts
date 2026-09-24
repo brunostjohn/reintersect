@@ -60,6 +60,19 @@ export const conversationListRow = (page: Page, conversationId: string) =>
 export const sidebarConversationItem = (page: Page, conversationId: string) =>
   page.locator(`[data-testid="agentButton"][href="/agents/${conversationId}"]`);
 
+export const sidebarConversationOrder = async (page: Page, conversationIds: readonly string[]) => {
+  const hrefs = await page
+    .getByTestId("agentsSidebar")
+    .locator('[data-testid="agentButton"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+
+  return hrefs.flatMap((href) => {
+    const id = href?.startsWith("/agents/") === true ? href.slice("/agents/".length) : undefined;
+
+    return id !== undefined && conversationIds.includes(id) ? [id] : [];
+  });
+};
+
 export const sidebarConversationMenuItem = (page: Page, conversationId: string) =>
   page
     .getByTestId("agentsSidebar")

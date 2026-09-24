@@ -14,6 +14,7 @@ import {
 } from "#memory/watermark";
 
 const CONVERSATION_ID = "memory-watermark-conversation";
+const UPLOAD_ID = "memory-watermark-upload";
 const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
 const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
@@ -185,6 +186,59 @@ describe("loadMemoryWindow", () => {
       const window = yield* loadMemoryWindow(CONVERSATION_ID);
 
       expect(window.priorEvents).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("carries the attachments a person shared with the message", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation(["a1"]);
+      yield* db.fileUpload.create({
+        data: {
+          id: UPLOAD_ID,
+          agentConversationAttachment: { create: { position: 0, userMessageId: "a1-message" } },
+          agentConversationId: CONVERSATION_ID,
+          bucket: "aphrodite",
+          derivative: {
+            create: {
+              caption: "A screenshot of the failed delivery.",
+              derivationRevision: 1,
+              embeddingText: "",
+              extractedText: "",
+              ocrText: "500 from the endpoint",
+            },
+          },
+          fileName: "checkout-500.png",
+          fileSize: 2048,
+          memberId: BRUNO_MEMBER_ID,
+          mimeType: "image/png",
+          objectUrl: `${REINTERSECT_ORG_ID}/uploads/${UPLOAD_ID}`,
+          status: "Uploaded",
+        },
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.events[0]?.userMessage?.attachments).toEqual([
+        {
+          position: 0,
+          fileUpload: {
+            derivative: {
+              caption: "A screenshot of the failed delivery.",
+              derivationRevision: 1,
+              extractedText: "",
+              ocrText: "500 from the endpoint",
+            },
+            fileName: "checkout-500.png",
+            fileSize: 2048,
+            id: UPLOAD_ID,
+            mimeType: "image/png",
+            objectUrl: `${REINTERSECT_ORG_ID}/uploads/${UPLOAD_ID}`,
+            status: "Uploaded",
+          },
+        },
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 

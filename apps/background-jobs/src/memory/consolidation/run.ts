@@ -12,7 +12,9 @@ import {
   gatherConsolidationGroups,
   MEMORY_CONSOLIDATION_MAX_GROUPS,
 } from "#memory/consolidation/groups";
+import { refreshWorkspaceKnowHow } from "#memory/consolidation/knowHow";
 import { consolidationVerdicts } from "#memory/consolidation/verdict";
+import { recordConflictInitiations } from "#memory/initiations/triggers";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -162,11 +164,14 @@ const runConsolidation = Effect.fn("memory.consolidation.run")(function* ({
     ...applied.flatMap(({ canonicalId, supersededIds }) => [canonicalId, ...supersededIds]),
     ...retired,
   ]);
-  const conflicts = pipe(
+  const conflicted = pipe(
     verdicts.verdicts,
-    Array.filter(({ conflict, groupId }) => conflict && HashMap.has(byGroupId, groupId)),
-  ).length;
+    Array.filterMap(({ conflict, groupId }) =>
+      conflict ? HashMap.get(byGroupId, groupId) : Option.none<ConsolidationCandidateGroup>(),
+    ),
+  );
 
+  yield* recordConflictInitiations({ groups: conflicted, now, organizationId });
   yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
     concurrency: 1,
     discard: true,
@@ -180,7 +185,7 @@ const runConsolidation = Effect.fn("memory.consolidation.run")(function* ({
   yield* agentMemory.workspace.markConsolidated({ at: now, organizationId });
 
   return {
-    conflicts,
+    conflicts: conflicted.length,
     costUsd: verdicts.costUsd,
     groups: candidates.length,
     merged: applied.length,
@@ -247,6 +252,7 @@ export const consolidateOrganization = Effect.fn("memory.consolidation.organizat
         }),
     }),
   );
+  yield* refreshWorkspaceKnowHow({ now, organizationId });
 
   return result;
 });

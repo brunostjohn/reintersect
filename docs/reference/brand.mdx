@@ -11,6 +11,24 @@ description: "Engineering-facing brand assets and token references."
 | Dark logo | `/logo/dark.svg` |
 | Favicon | `/favicon.svg` |
 
+## Served brand assets
+
+| Asset | Repository path | Served at |
+| --- | --- | --- |
+| Write-back mark | `apps/dashboard/static/brand/reintersect-emoji.png` | `<dashboard origin>/brand/reintersect-emoji.png` |
+
+The dashboard serves this mark for two readers outside the product: Linear fetches it once when a
+workspace provisions its `:reintersect:` custom emoji, and GitHub's camo proxy fetches it on every
+render of a Reintersect context comment. The origin is resolved per stage by
+`reintersectEmojiImageUrl` in
+`packages/effect/src/services/workspaceIntegrations/emojiAsset.ts`: `app.reintersect.com` in
+production, `<stage>.dashboard-internal.corp.reintersect.com` otherwise, and the production origin
+in local development because neither provider can fetch a developer's machine. The path itself is
+`REINTERSECT_EMOJI_IMAGE_PATH` in `packages/effect/src/schema/integrations.ts`, which the settings
+preview also uses root-relative so the page always shows the asset from its own origin. The
+dashboard must be deployed to a stage before a workspace connects Linear there, or the emoji is
+created pointing at a file that is not being served yet.
+
 ## Colors
 
 | Name | Hex |

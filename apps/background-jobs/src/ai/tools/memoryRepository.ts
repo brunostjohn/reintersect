@@ -1,7 +1,7 @@
 import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { presentArgument } from "#ai/tools/memoryLib";
+import { presentArgument } from "#ai/tools/lib";
 
 const REPOSITORY_FULL_NAME_MAX_CHARS = 256;
 

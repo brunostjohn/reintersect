@@ -28,18 +28,20 @@
 <header
   class="relative z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-3"
 >
-  <ConversationTitle {core} {rename} />
+  <div class="flex min-w-0 flex-1 items-center gap-2">
+    <ConversationTitle {core} {rename} class="flex-initial" />
 
-  {#if copiedFromId !== null || initiatedFromPostId !== null}
-    <div class="hidden max-w-[40%] shrink-0 items-center gap-2 xl:flex">
-      {#if copiedFromId !== null}
-        <CopiedFromChip {copiedFromId} />
-      {/if}
-      {#if initiatedFromPostId !== null}
-        <StartedFromChip postId={initiatedFromPostId} />
-      {/if}
-    </div>
-  {/if}
+    {#if copiedFromId !== null || initiatedFromPostId !== null}
+      <div class="hidden min-w-0 max-w-[40%] items-center gap-2 xl:flex">
+        {#if copiedFromId !== null}
+          <CopiedFromChip {copiedFromId} />
+        {/if}
+        {#if initiatedFromPostId !== null}
+          <StartedFromChip postId={initiatedFromPostId} />
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   <div
     class="flex shrink-0 items-center gap-1 motion-reduce:transition-none"

@@ -8,6 +8,7 @@
   import Share2 from "@lucide/svelte/icons/share-2";
 
   export const workflowIdToIconMap = {
+    "agent-conversation-initiated": Bot,
     "agent-conversation-shared": Share2,
     "agent-needs-attention": Bot,
     "agent-needs-attention-shared": Bot,
@@ -26,6 +27,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
+  import Briefcase from "@lucide/svelte/icons/briefcase";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
@@ -33,7 +35,12 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
+  import NotificationGroup from "$lib/components/notifications/NotificationGroup.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
+  import {
+    notificationLeadsTheInbox,
+    notificationTouchesWork,
+  } from "$lib/components/notifications/notificationFilters";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { useNotificationClick } from "$lib/components/notifications/useNotificationClick";
@@ -79,6 +86,16 @@
 
   const notificationGroupTitle = $derived(
     isFirstNotificationOfDay ? getDayGroupLabel(currentDayKey, notification.createdAt) : undefined,
+  );
+
+  const touchesWork = $derived(notificationTouchesWork(notification.relevance));
+  const leadsTheInbox = $derived(
+    notificationLeadsTheInbox({
+      id: notification.id,
+      isArchived: notification.isArchived,
+      isRead: notification.isRead,
+      touchesWork,
+    }),
   );
 
   const notificationVisual = $derived(
@@ -183,14 +200,22 @@
       {/if}
     </div>
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-1 align-middle">
-        <p class="truncate text-base font-semibold xl:text-lg">{notification.subject}</p>
-      </div>
-      <div class="flex items-center gap-2 align-middle">
-        <p class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm">
-          {notification.body}
-        </p>
-      </div>
+      {#if touchesWork}
+        <span
+          {...testIdProps("notificationTouchesWork")}
+          class={cn(
+            "mb-1 flex w-fit items-center gap-1.5 text-[11px] font-semibold uppercase leading-none tracking-wide",
+            leadsTheInbox ? "text-brand-700 dark:text-brand-300" : "text-muted-foreground",
+          )}
+        >
+          <Briefcase class="size-3.5 shrink-0" aria-hidden="true" />
+          Touches your work
+        </span>
+      {/if}
+      <p class="truncate text-base font-semibold xl:text-lg">{notification.subject}</p>
+      <p class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm">
+        {notification.body}
+      </p>
     </div>
     <div class="shrink-0">
       <Dropdown.Root bind:open={dropdownOpen}>
@@ -211,12 +236,7 @@
 
 {#snippet contents()}
   {#if notificationGroupTitle}
-    <div class="flex items-center gap-2 align-middle">
-      <p class="w-fit min-w-fit text-sm font-semibold uppercase text-muted-foreground">
-        {notificationGroupTitle}
-      </p>
-      <div aria-hidden="true" class="h-px w-full bg-border"></div>
-    </div>
+    <NotificationGroup text={notificationGroupTitle} />
   {/if}
   <ContextMenu.Root bind:open={contextMenuOpen}>
     <ContextMenu.Trigger disabled={!interactive.ready}>

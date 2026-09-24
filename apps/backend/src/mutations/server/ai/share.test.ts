@@ -81,6 +81,105 @@ describe("[zero.server] ai share mutators", () => {
   );
 
   it.effect(
+    "puts the grantee in the sidebar once, marked as arriving through a share",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = yield* seedConversation();
+
+        yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        });
+
+        const first = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: FABIA_MEMBER_ID },
+        });
+
+        expect(first.sharedAt).not.toBeNull();
+        expect(first.lastParticipatedAt.getTime()).toStrictEqual(first.sharedAt?.getTime());
+
+        yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        });
+
+        const participants = yield* db.memberAgentConversationParticipant.findMany({
+          where: { conversationId },
+        });
+
+        expect(participants).toHaveLength(1);
+        expect(participants[0]?.lastParticipatedAt.getTime()).toStrictEqual(
+          first.lastParticipatedAt.getTime(),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "keeps the row of a member who took part before the share arrived",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = yield* seedConversation();
+        const lastParticipatedAt = new Date("2026-01-01T00:00:00.000Z");
+
+        yield* db.memberAgentConversationParticipant.create({
+          data: {
+            id: createId(),
+            conversationId,
+            memberId: FABIA_MEMBER_ID,
+            lastParticipatedAt,
+          },
+        });
+
+        const result = yield* runMutator(aiShareServerMutators.addMemberShare, {
+          args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const participants = yield* db.memberAgentConversationParticipant.findMany({
+          where: { conversationId },
+        });
+
+        expect(participants).toHaveLength(1);
+        expect(participants[0]?.sharedAt).toBeNull();
+        expect(participants[0]?.lastParticipatedAt).toStrictEqual(lastParticipatedAt);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "leaves a circle share out of the sidebar",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = yield* seedConversation();
+
+        yield* runMutator(aiShareServerMutators.addCircleShare, {
+          args: { id: createId(), conversationId, teamId: FRENS_TEAM_ID },
+          ctx: brunoContext,
+        });
+
+        expect(
+          yield* db.memberAgentConversationParticipant.findMany({ where: { conversationId } }),
+        ).toStrictEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "keeps circle shares silent",
     Effect.fn(
       function* () {

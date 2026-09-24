@@ -5,3 +5,5 @@ export type PostNotificationPreference = typeof PostNotificationPreferenceSchema
 
 export const PostNotificationPreferenceActionSchema = Schema.Literal("following", "muted");
 export type PostNotificationPreferenceAction = typeof PostNotificationPreferenceActionSchema.Type;
+
+export type PostResourceDismissalGroup = "linked" | "related";

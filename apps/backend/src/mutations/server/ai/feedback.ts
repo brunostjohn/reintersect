@@ -1,3 +1,4 @@
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { traceIdOf } from "@reintersect/background-jobs/ai";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AgentMessageFeedbackRating, Cuid2Schema } from "@reintersect/effect/schema";
@@ -8,9 +9,9 @@ import { aiClientMutators } from "@reintersect/zero/mutations";
 import { Config, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
-const SURVEY_RESPONSE_BY_RATING: Record<AgentMessageFeedbackRating, 1 | 2> = {
-  Up: 1,
-  Down: 2,
+const SURVEY_RESPONSE_BY_RATING: Record<AgentMessageFeedbackRating, "1" | "2"> = {
+  Up: "1",
+  Down: "2",
 };
 
 const feedbackSurveyId = Config.option(Schema.Config("POSTHOG_AI_FEEDBACK_SURVEY_ID", Schema.UUID));
@@ -102,6 +103,7 @@ export const aiFeedbackServerMutators = {
       ctx,
     }) {
       const analytics = yield* AnalyticsService;
+      const schedule = yield* BackgroundJobs;
 
       yield* aiClientMutators.setMessageFeedback.effect({
         args: { id, conversationId, assistantMessageId, rating, reason },
@@ -120,6 +122,12 @@ export const aiFeedbackServerMutators = {
           ...traceProperties(traceId),
         }),
       );
+      yield* defer(
+        schedule("learn-answer-style", {
+          payload: { feedbackId: id },
+          deduplication: { id: `learn-answer-style:${id}` },
+        }),
+      ).pipe(Effect.when(() => rating === "Down" && reason !== null));
       yield* Option.match(traceId, {
         onNone: () => Effect.void,
         onSome: (trace) =>

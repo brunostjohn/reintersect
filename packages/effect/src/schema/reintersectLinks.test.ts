@@ -1,0 +1,79 @@
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { extractReintersectLinks, reintersectLinkPostId } from "./reintersectLinks";
+
+const origin = "https://app.reintersect.com";
+const conversation = `${origin}/circles/product/conversation/post-1`;
+const otherConversation = `${origin}/circles/design/conversation/post-2`;
+
+describe("extractReintersectLinks", () => {
+  it("keeps conversation links on the dashboard origin and drops every other origin", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        texts: [
+          `Settled in ${conversation} after review.`,
+          "https://staging.reintersect.com/circles/product/conversation/post-9",
+          "https://example.test/circles/product/conversation/post-8",
+        ],
+      }),
+    ).toStrictEqual([conversation]);
+  });
+
+  it("strips trailing punctuation and markdown parentheses", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        texts: [`Decided here: ${conversation}.`, `Decided [in the thread](${otherConversation})`],
+      }),
+    ).toStrictEqual([conversation, otherConversation]);
+  });
+
+  it("canonicalises reply hashes and dedupes in first-seen order", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        texts: [
+          `${otherConversation}#reply-reply-1`,
+          `${conversation}#reply-reply-2-subreply-reply-3`,
+          `${conversation}?from=search`,
+          conversation,
+        ],
+      }),
+    ).toStrictEqual([otherConversation, conversation]);
+  });
+
+  it("ignores circle, people and agent links", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        texts: [
+          `${origin}/circles/product`,
+          `${origin}/people/person-1`,
+          `${origin}/agents/conversation-1`,
+          origin,
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it("returns nothing when the origin is not a URL", () => {
+    expect(
+      extractReintersectLinks({ origin: "not-an-origin", texts: [conversation] }),
+    ).toStrictEqual([]);
+  });
+});
+
+describe("reintersectLinkPostId", () => {
+  it("reads the post a conversation link points at", () => {
+    expect(reintersectLinkPostId(conversation)).toStrictEqual(Option.some("post-1"));
+    expect(reintersectLinkPostId(`${conversation}#reply-reply-1`)).toStrictEqual(
+      Option.some("post-1"),
+    );
+  });
+
+  it("reads nothing from a link that is not a conversation", () => {
+    expect(reintersectLinkPostId(`${origin}/circles/product`)).toStrictEqual(Option.none());
+    expect(reintersectLinkPostId("not-a-link")).toStrictEqual(Option.none());
+  });
+});

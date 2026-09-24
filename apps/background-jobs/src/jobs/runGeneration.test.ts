@@ -4,7 +4,7 @@ import type { Context } from "effect";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { Resource } from "@effect/opentelemetry";
 import * as OtelTracer from "@effect/opentelemetry/Tracer";
-import { FileSystem, KeyValueStore } from "@effect/platform";
+import { FetchHttpClient, FileSystem, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
@@ -13,7 +13,9 @@ import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
   AgentEnvironmentEncryption,
   Composio,
+  ConnectorResources,
   Drizzle,
+  GranolaClient,
   Integrations,
   MarketingService,
   ResumableStreams,
@@ -32,6 +34,7 @@ import {
   RunGeneration,
   scheduleMemoryReinforcements,
 } from "#jobs/runGeneration";
+import { LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { MemoryScheduling, type ScheduleMemoryReinforcementOptions } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
@@ -73,6 +76,12 @@ const PENDING_STREAM_ID = "run-generation-pending-stream";
 const PENDING_UNLOCK_ID = "run-generation-pending-unlock";
 const PENDING_TASK_ID = "run-generation-pending-task";
 
+const HANDBACK_CHAT_ID = "run-generation-handback-conversation";
+const HANDBACK_STREAM_ID = "run-generation-handback-stream";
+const HANDBACK_UNLOCK_ID = "run-generation-handback-unlock";
+const HANDBACK_TASK_ID = "run-generation-handback-task";
+const HANDBACK_ROW_ID = "run-generation-handback-row";
+
 interface ActivationRecord {
   readonly milestone: Milestone;
   readonly userId: string;
@@ -80,6 +89,7 @@ interface ActivationRecord {
 
 const activations: ActivationRecord[] = [];
 const reinforcements: ScheduleMemoryReinforcementOptions[] = [];
+const queueDrains: string[] = [];
 
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(CodingRuntimeScheduling, {
@@ -92,7 +102,10 @@ const SchedulingTestLayer = Layer.mergeAll(
     scheduleRepositorySetup: () => Effect.void,
   }),
   Layer.succeed(QueuedMessageScheduling, {
-    scheduleQueueDrain: () => Effect.void,
+    scheduleQueueDrain: (conversationId: string) =>
+      Effect.sync(() => {
+        queueDrains.push(conversationId);
+      }),
   }),
   Layer.succeed(MarketingScheduling, {
     scheduleActivation: (milestone: Milestone, userId: string) =>
@@ -108,6 +121,7 @@ const SchedulingTestLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
@@ -127,6 +141,7 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(CodingWorkspaceCache),
   unreached(CodingWorkspaceSetup),
   unreached(Composio),
+  unreached(ConnectorResources),
   unreached(Drizzle),
   unreached(FileSystem.FileSystem),
   unreached(GithubCoding),
@@ -150,6 +165,7 @@ const MemoryTestLayer = Layer.mergeAll(
 
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
+  GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   ServicesTestLayer,
   WorkerTestLayer,
   SchedulingTestLayer,
@@ -242,6 +258,7 @@ interface ContinuationSeedOptions {
   readonly streamId: string;
   readonly taskId: string;
   readonly taskEventAfterReply: boolean;
+  readonly queuedRowId?: string;
 }
 
 const seedContinuationConversation = Effect.fn("runGeneration.test.seedContinuation")(function* ({
@@ -249,6 +266,7 @@ const seedContinuationConversation = Effect.fn("runGeneration.test.seedContinuat
   streamId,
   taskId,
   taskEventAfterReply,
+  queuedRowId,
 }: ContinuationSeedOptions) {
   const db = yield* PrismaService;
   const assistantMessageId = createId();
@@ -318,6 +336,20 @@ const seedContinuationConversation = Effect.fn("runGeneration.test.seedContinuat
     },
   });
 
+  yield* Effect.transposeMapOption(Option.fromNullable(queuedRowId), (rowId) =>
+    db.memberAgentConversationQueuedMessage.create({
+      data: {
+        id: rowId,
+        conversationId: chatId,
+        authorId: BRUNO_MEMBER_ID,
+        kind: "Queued",
+        status: "Pending",
+        content: { type: "doc", content: [] },
+        position: "a1",
+      },
+    }),
+  );
+
   return { generationRequestedAt };
 });
 
@@ -328,11 +360,15 @@ describe("memoryTurnCounters", () => {
         injectedIds: ["memory-1", "memory-2", "memory-3"],
         searchedIds: ["memory-4", "memory-5"],
         rememberedIds: ["memory-6"],
+        extras: { contradiction: true, lastTime: false, peopleCount: 2 },
       }),
     ).toStrictEqual({
       memory_injected_count: 3,
       memory_searched_count: 2,
       memory_remembered_count: 1,
+      memory_contradiction: true,
+      memory_last_time: false,
+      memory_people_count: 2,
     });
   });
 
@@ -341,6 +377,9 @@ describe("memoryTurnCounters", () => {
       memory_injected_count: 0,
       memory_searched_count: 0,
       memory_remembered_count: 0,
+      memory_contradiction: false,
+      memory_last_time: false,
+      memory_people_count: 0,
     });
   });
 });
@@ -357,6 +396,7 @@ describe("scheduleMemoryReinforcements", () => {
           injectedIds: ["memory-1", "memory-2"],
           searchedIds: ["memory-2", "memory-3"],
           rememberedIds: [],
+          extras: EMPTY_AGENT_TURN_MEMORY_RECORD.extras,
         },
         streamId: STREAM_ID,
         usedAtMillis: USED_AT_MILLIS,
@@ -405,7 +445,12 @@ describe("scheduleMemoryReinforcements", () => {
         scheduleMemoryReinforcements({
           chatId: CHAT_ID,
           organizationId: REINTERSECT_ORG_ID,
-          record: { injectedIds: ["memory-1"], searchedIds: [], rememberedIds: [] },
+          record: {
+            injectedIds: ["memory-1"],
+            searchedIds: [],
+            rememberedIds: [],
+            extras: EMPTY_AGENT_TURN_MEMORY_RECORD.extras,
+          },
           streamId: STREAM_ID,
           usedAtMillis: USED_AT_MILLIS,
         }),
@@ -425,6 +470,11 @@ describe("scheduleMemoryReinforcements", () => {
 });
 
 describe("RunGeneration", () => {
+  it("stays on the long-running stall class so the heartbeat reaper keeps the recovery", () => {
+    expect(RunGeneration.workerOptions).toMatchObject(LONG_RUNNING_JOB_STALL_OPTIONS);
+    expect(RunGeneration.workerOptions.maxStalledCount).toBe(1);
+  });
+
   it.live(
     "releases the claimed stream id when loading the conversation fails after the claim",
     () =>
@@ -508,6 +558,48 @@ describe("RunGeneration", () => {
   );
 
   it.live(
+    "hands the queue back to the drain when it consumes a continuation without generating",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        queueDrains.length = 0;
+
+        const { generationRequestedAt } = yield* seedContinuationConversation({
+          chatId: HANDBACK_CHAT_ID,
+          streamId: HANDBACK_STREAM_ID,
+          taskId: HANDBACK_TASK_ID,
+          taskEventAfterReply: false,
+          queuedRowId: HANDBACK_ROW_ID,
+        });
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: HANDBACK_CHAT_ID,
+            continuationTaskIds: [HANDBACK_TASK_ID],
+            continuationRequestedAt: generationRequestedAt,
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: HANDBACK_STREAM_ID,
+            unlockId: HANDBACK_UNLOCK_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(queueDrains).toContain(HANDBACK_CHAT_ID);
+
+        const queued = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+          where: { id: HANDBACK_ROW_ID },
+        });
+
+        expect(queued.status).toBe("Pending");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
     "generates when a task event is newer than the last assistant message",
     () =>
       Effect.gen(function* () {
@@ -549,6 +641,8 @@ describe("RunGeneration", () => {
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
+
+        queueDrains.length = 0;
 
         yield* seedWithdrawnConversation;
 
@@ -592,6 +686,7 @@ describe("RunGeneration", () => {
 
         expect(queued.status).toBe("Pending");
         expect(queued.claimId).toBeNull();
+        expect(queueDrains).toContain(WITHDRAWN_CHAT_ID);
 
         expect(activations).toEqual([]);
       }).pipe(Effect.provide(testLayer)),

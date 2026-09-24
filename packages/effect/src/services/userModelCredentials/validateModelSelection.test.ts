@@ -61,6 +61,36 @@ const CLAUDE_WITH_WINDOW: ModelDetails = {
   contextWindow: 500_000,
 };
 
+const CODEX_WITH_DEFAULT: ModelDetails = {
+  ...CODEX_MODEL,
+  id: "gpt-5.6-sol-default",
+  defaultReasoningEffort: "high",
+};
+
+const CODEX_WITHOUT_LOW: ModelDetails = {
+  ...CODEX_MODEL,
+  id: "gpt-5.6-sol-medium-up",
+  reasoningEfforts: ["medium", "high", "xhigh"],
+};
+
+const CODEX_WITHOUT_EFFORTS: ModelDetails = {
+  provider: "OpenAICodex",
+  id: "gpt-5.6-sol-plain",
+  displayName: "GPT-5.6-Sol Plain",
+};
+
+const DefaultingProviderStub = Layer.succeed(UserModelCredentialsProvider, {
+  getCredentials: () =>
+    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+  listModels: () =>
+    Effect.succeed([CODEX_MODEL, CODEX_WITH_DEFAULT, CODEX_WITHOUT_LOW, CODEX_WITHOUT_EFFORTS]),
+} as unknown as typeof UserModelCredentialsProvider.Service).pipe(
+  Layer.merge(redisStub(new Map())),
+);
+
+const effortFor = (modelId: string) =>
+  validateModelSelection({ modelProvider: ModelProvider.OpenAICodex, userId: "usr_1", modelId });
+
 const SiblingedProviderStub = Layer.succeed(UserModelCredentialsProvider, {
   getCredentials: () =>
     Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
@@ -143,6 +173,32 @@ describe("validateModelSelection", () => {
       });
 
       expect(reasoningEffortToUse).toBe("high");
+    }).pipe(Effect.provide(ProviderStub)),
+  );
+
+  it.effect("runs a turn that carries no effort at the level the model expects", () =>
+    Effect.gen(function* () {
+      const listed = yield* effortFor(CODEX_MODEL.id);
+      const declared = yield* effortFor(CODEX_WITH_DEFAULT.id);
+      const withoutLow = yield* effortFor(CODEX_WITHOUT_LOW.id);
+      const withoutEfforts = yield* effortFor(CODEX_WITHOUT_EFFORTS.id);
+
+      expect(listed.reasoningEffortToUse).toBe("low");
+      expect(declared.reasoningEffortToUse).toBe("high");
+      expect(withoutLow.reasoningEffortToUse).toBe("medium");
+      expect(withoutEfforts.reasoningEffortToUse).toBeUndefined();
+    }).pipe(Effect.provide(DefaultingProviderStub)),
+  );
+
+  it.effect("defaults a Claude turn that carries no effort", () =>
+    Effect.gen(function* () {
+      const { reasoningEffortToUse } = yield* validateModelSelection({
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        userId: "usr_1",
+        modelId: CLAUDE_MODEL.id,
+      });
+
+      expect(reasoningEffortToUse).toBe("low");
     }).pipe(Effect.provide(ProviderStub)),
   );
 

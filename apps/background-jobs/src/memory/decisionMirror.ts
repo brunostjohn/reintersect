@@ -122,6 +122,8 @@ const mirrorRecordOperation = ({
     salience: "core" as const,
     aboutMemberId: null,
     validUntil: null,
+    dueAt: null,
+    tag: null,
     entities: [],
     relations: [],
     provenance: [

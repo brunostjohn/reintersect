@@ -1,10 +1,18 @@
 import { createHmac } from "node:crypto";
 import { HttpServerRequest } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Exit } from "effect";
+import { ConfigProvider, Effect, Exit, Logger } from "effect";
 import { LinearWebhooks } from "#services/webhooks/linear";
 
 const SECRET = "shhh-linear";
+
+const captureLogs = (logs: unknown[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ message }) => {
+      logs.push(message);
+    }),
+  );
 
 const oauthAppRevoked = {
   action: "revoked",
@@ -53,7 +61,7 @@ describe("LinearWebhooks", () => {
 
       expect(payload.type).toBe("OAuthApp");
       expect(payload.action).toBe("revoked");
-      expect(payload.createdAt).toBeInstanceOf(Date);
+      expect(payload).toMatchObject({ createdAt: expect.any(Date) });
     }),
   );
 
@@ -84,6 +92,30 @@ describe("LinearWebhooks", () => {
 
       expect(Exit.isFailure(exit)).toBe(true);
       expect(exit.toString()).toContain("PayloadDidNotMatchSchema");
+    }),
+  );
+
+  it.effect("names the delivery type and action it could not decode", () =>
+    Effect.gen(function* () {
+      const logs: unknown[] = [];
+
+      const exit = yield* Effect.exit(
+        signedParse({ type: "Issue", action: "update", data: { id: "issue-1" } }).pipe(
+          Effect.provide(captureLogs(logs)),
+        ),
+      );
+
+      const logged = JSON.stringify(logs);
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(exit.toString()).toContain("PayloadDidNotMatchSchema");
+      expect(logged).toContain("Linear sent a delivery this build cannot decode");
+      expect(logged).toContain("Issue");
+      expect(logged).toContain("update");
+      expect(logged).toContain("parseIssues");
+      expect(logged).toMatch(
+        /"(Missing|Type|Unexpected|Composite|Refinement|Transformation|Forbidden):/,
+      );
     }),
   );
 

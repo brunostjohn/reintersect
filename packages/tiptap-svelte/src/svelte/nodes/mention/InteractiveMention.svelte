@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AgentConversationMention from "./AgentConversationMention.svelte";
   import CircleMention from "./CircleMention.svelte";
   import { normalizeMentionType } from "./mentionType";
   import PersonMention from "./PersonMention.svelte";
@@ -50,6 +51,14 @@
     {label}
     serializedType={itemType ?? "unknown"}
     {emoji}
+    {contextLabel}
+    class={className}
+  />
+{:else if type === "agentConversation"}
+  <AgentConversationMention
+    id={resolvedId}
+    {label}
+    serializedType={itemType ?? "unknown"}
     {contextLabel}
     class={className}
   />

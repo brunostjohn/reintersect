@@ -2,19 +2,23 @@ import "#instrument";
 
 import { Reactivity } from "@effect/experimental";
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { BunHttpServer } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
-import { Array, Effect, Layer, Logger, LogLevel } from "effect";
+import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
+import { ForceReleaseStuckGenerations } from "#jobs/forceReleaseStuckGenerations";
 import { type JobLayers, jobsToConsume } from "#jobsList";
 import { MainLive } from "#layers";
+import { ConnectorSchedulerLive } from "#memory/connectorScheduler";
+import { InitiationSchedulerLive } from "#memory/initiations/scheduler";
 import { MemorySchedulerLive } from "#memory/scheduler";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
+import { NotificationRelevanceSchedulerLive } from "#notifications/relevanceScheduler";
 import { RetoolRPCService } from "#retoolRpc/index";
 import {
   AcceptFromWaitlist,
@@ -30,6 +34,7 @@ import { NotificationsOnWorker } from "#services/index";
 import { MarketingSchedulerLive } from "#services/marketingScheduler";
 import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { runWorkerMain } from "#shutdown";
 
 const HealthzLive = HttpLayerRouter.add(
   "GET",
@@ -76,6 +81,8 @@ const JobSchedulingLive = Layer.mergeAll(
   DecisionPipelineSchedulerLive,
   MarketingSchedulerLive,
   MemorySchedulerLive,
+  InitiationSchedulerLive,
+  ConnectorSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
@@ -88,9 +95,13 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   ),
 );
 
+const NotificationSchedulingLive = NotificationRelevanceSchedulerLive.pipe(
+  Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)),
+);
 const NotificationsLive = NotificationsLiveHandler.pipe(
   Layer.provide(MainLive),
   Layer.provide(NotificationsOnWorker.Default),
+  Layer.provide(NotificationSchedulingLive),
 );
 
 const RetoolRpcLive = Layer.mergeAll(
@@ -99,6 +110,20 @@ const RetoolRpcLive = Layer.mergeAll(
   GetWaitlist.layer,
   AcceptFromWaitlist.layer,
   BackfillAgentMemoryRpc.layer,
+);
+
+const STARTUP_SWEEP_TIMEOUT = Duration.seconds(30);
+
+const StuckGenerationSweepLive = Layer.effectDiscard(
+  ForceReleaseStuckGenerations.run({}, Option.none()).pipe(
+    Effect.timeout(STARTUP_SWEEP_TIMEOUT),
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Failed to sweep stuck generations at startup", cause),
+    ),
+  ),
+).pipe(
+  Layer.provide(MainLive.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(JobSchedulingLive))),
+  Layer.provide(JobsLive),
 );
 
 const minimumLogLevel = process.env.IN_PLAYWRIGHT ? LogLevel.Warning : LogLevel.Trace;
@@ -124,6 +149,7 @@ const AllLive = Layer.mergeAll(
   RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default)),
   Http.pipe(Layer.provide([LivePrismaLayer, RedisClientService.Default])),
   RuntimeConfigurationLive,
+  StuckGenerationSweepLive,
 );
 
 AllLive.pipe(
@@ -131,5 +157,5 @@ AllLive.pipe(
   Logger.withMinimumLogLevel(minimumLogLevel),
   Effect.provide(Reactivity.layer),
   Effect.scoped,
-  BunRuntime.runMain,
+  runWorkerMain,
 );

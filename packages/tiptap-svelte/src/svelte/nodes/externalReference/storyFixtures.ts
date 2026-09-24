@@ -60,15 +60,8 @@ export const createLinearStoryAdapter = (mode: LinearReferenceStoryMode) => {
   };
   const adapter: ExternalReferenceAdapter = {
     scopeKey: () => `storybook-linear-${mode}`,
-    linearAccountSettingsHref: "#personal-connectors",
-    linearWorkspaceSettingsHref: "#workspace-connectors",
-    queryOptions: () => ({
-      queryKey: ["storybook-linear-issue", mode],
-      queryFn: readIssue,
-      initialData: mode === "cachedCooldown" ? LINEAR_STORY_ISSUE : undefined,
-      retry: false,
-      gcTime: 0,
-    }),
+    accountSettingsHref: () => "#personal-connectors",
+    settingsHref: () => "#workspace-connectors",
     searchQueryOptions: (query, filter = "all") => ({
       queryKey: ["storybook-linear-search", mode, query, filter],
       queryFn: async () => ({

@@ -8,9 +8,13 @@
   } from "@reintersect/tiptap-svelte";
   import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { uniqueMemoryTexts } from "@reintersect/zero/helpers";
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { onDestroy } from "svelte";
+  import { analytics } from "$lib/analytics";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
+  import { useMemoryExtrasFeature } from "$lib/hooks";
+  import { useAgentNoun } from "$lib/preferences";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -40,8 +44,24 @@
       slug: team.slug,
     })),
   );
+  const memoryExtras = useMemoryExtrasFeature();
+  const agentNoun = useAgentNoun();
+  const memoryFactsQuery = useZeroQuery(
+    () =>
+      detailsActive && person && memoryExtras.current
+        ? queries.memories.entityFacts({ kind: "member", id: memberId })
+        : undefined,
+    { ttl: "30s" },
+  );
+  const memoryFacts = $derived(uniqueMemoryTexts(memoryFactsQuery.current ?? []));
   const isSelf = $derived(memberId === z.context?.memberId);
   const href = $derived(person ? personPath({ personId: memberId }) : undefined);
+
+  const reportMemoryFacts = (factCount: number) =>
+    analytics.capture("mention_memory_facts_shown", {
+      entity_kind: "member",
+      fact_count: factCount,
+    });
 
   const setOpen = (nextOpen: boolean) => {
     open = nextOpen;
@@ -160,10 +180,14 @@
       name={person.user?.name ?? name}
       role={person.role}
       subtitle={person.subtitle}
+      timeZone={memoryExtras.current ? person.timeZone : null}
       imageUrl={wrapApollo(person.user?.image)}
       {isSelf}
       {sharedCircles}
       {href}
+      {memoryFacts}
+      memoryFactsNoun={memoryExtras.current ? agentNoun.lowerPlural : undefined}
+      memoryFactsShown={reportMemoryFacts}
     />
   {:else if personQuery.notFound}
     <MentionUnavailableCard label="Person unavailable" />

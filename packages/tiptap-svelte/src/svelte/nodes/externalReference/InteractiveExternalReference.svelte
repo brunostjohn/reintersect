@@ -1,14 +1,13 @@
 <script lang="ts">
   import type { ExternalReferenceProps } from "./types";
-  import { parseExternalReferenceUrl } from "@reintersect/effect/schema/externalReferences";
   import { cn, Drawer, mergeProps, Popover, useIsPhone } from "@reintersect/ui";
   import { onDestroy } from "svelte";
   import { on } from "svelte/events";
   import { useExternalReferenceAdapter } from "./adapter";
-  import CachedChipContent from "./CachedChipContent.svelte";
   import ChipContent from "./ChipContent.svelte";
   import Preview from "./Preview.svelte";
   import { referencePresentation } from "./presentation";
+  import { useConnectorReference } from "./useConnectorReference.svelte.ts";
   import { EXTERNAL_REFERENCE_CHIP_CLASS } from "./visual";
 
   const {
@@ -24,10 +23,14 @@
   const adapter = useExternalReferenceAdapter();
   const isPhone = useIsPhone();
 
-  const reference = $derived(parseExternalReferenceUrl(url));
-  const presentation = $derived(referencePresentation({ provider, identifier, url, title }));
-  const accessibleLabel = $derived([identifier, label ?? title].filter(Boolean).join(", "));
   let open = $state(false);
+  const reference = useConnectorReference(() => ({ provider, identifier, url, title }), {
+    preview: () => open,
+  });
+  const presentation = $derived(referencePresentation({ provider, identifier, url, title }));
+  const accessibleLabel = $derived(
+    [identifier, label ?? reference.recordTitle ?? title].filter(Boolean).join(", "),
+  );
   let triggerElement = $state<HTMLElement | null>(null);
   let cardElement = $state<HTMLDivElement | null>(null);
   let hoverTimer = $state<ReturnType<typeof setTimeout>>();
@@ -135,8 +138,8 @@
 
 {#snippet details()}
   {#if open}
-    {#if adapter && reference}
-      <Preview target={reference} {adapter} />
+    {#if reference.target}
+      <Preview {reference} {adapter} fallbackTitle={label ?? title ?? identifier} />
     {:else}
       <div class="space-y-2 p-4 text-sm">
         <p>{presentation.providerName} details aren’t available here.</p>
@@ -213,16 +216,8 @@
     aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${accessibleLabel}`}
     aria-haspopup="dialog"
     aria-expanded={open}
+    aria-busy={reference.fetching ? "true" : undefined}
   >
-    {#if adapter && reference && provider === "github"}
-      <CachedChipContent
-        attrs={{ provider, identifier, url, title, label }}
-        target={reference}
-        {adapter}
-        {open}
-      />
-    {:else}
-      <ChipContent {provider} {identifier} {url} {title} {label} />
-    {/if}
+    <ChipContent {provider} {identifier} {url} {title} {label} {reference} />
   </svelte:element>
 {/snippet}

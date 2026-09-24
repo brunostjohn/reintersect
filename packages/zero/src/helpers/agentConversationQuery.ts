@@ -1,5 +1,6 @@
-import type { LiveSchema, Query } from "@reintersect/database/zero";
+import type { LiveSchema, Query, Row } from "@reintersect/database/zero";
 import type { WithMemberId } from "./types";
+import { AGENT_INITIATION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { Schema } from "effect";
 import { accessibleAgentConversation, sharedAgentConversation } from "./agentConversation";
 
@@ -32,17 +33,37 @@ export const withConversationFilter =
     return q;
   };
 
+export const withAgentInitiation = <TReturn>(
+  q: Query<"memberAgentConversation", LiveSchema, TReturn>,
+) =>
+  q.related("systemEvents", (event) =>
+    event.where("kind", "=", AGENT_INITIATION_SYSTEM_EVENT_KIND).one(),
+  );
+
+const relateConversation = (ctx: WithMemberId, q: Query<"memberAgentConversation", LiveSchema>) =>
+  withAgentInitiation(q)
+    .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
+    .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
+    .related("member", (member) => member.related("user"))
+    .related("sharedWithMembers", (share) =>
+      share.related("member", (member) => member.related("user")),
+    )
+    .related("sharedWithCircles", (share) => share.related("team"));
+
+export type ConversationRelatedRow = Row<ReturnType<typeof relateConversation>>;
+
+type ConversationRelatedReturn<TReturn> = undefined extends TReturn
+  ? ConversationRelatedRow | undefined
+  : ConversationRelatedRow;
+
 export const withConversationRelated =
   (ctx: WithMemberId) =>
   <TReturn>(q: Query<"memberAgentConversation", LiveSchema, TReturn>) =>
-    q
-      .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
-      .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
-      .related("member", (member) => member.related("user"))
-      .related("sharedWithMembers", (share) =>
-        share.related("member", (member) => member.related("user")),
-      )
-      .related("sharedWithCircles", (share) => share.related("team"));
+    relateConversation(ctx, q as Query<"memberAgentConversation", LiveSchema>) as Query<
+      "memberAgentConversation",
+      LiveSchema,
+      ConversationRelatedReturn<TReturn>
+    >;
 
 export const withCodingRelated = <TReturn>(
   q: Query<"memberAgentConversation", LiveSchema, TReturn>,

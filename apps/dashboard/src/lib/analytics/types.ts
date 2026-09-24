@@ -46,6 +46,10 @@ export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_men
 
 export type ReactionSource = "reaction_chip" | "reaction_picker";
 
+export type MentionShareSurface = "post" | "reply" | "thread" | "agent";
+
+export type SearchSurface = "palette" | "agent_conversations";
+
 export type SearchFilter =
   | "everything"
   | "conversations"
@@ -53,7 +57,8 @@ export type SearchFilter =
   | "circles"
   | "decisions"
   | "files"
-  | "agent_chats";
+  | "agent_chats"
+  | "agent_conversations";
 
 export type SearchPaletteEntrypoint = "keyboard_shortcut" | "sidebar" | "top_bar" | "app_shortcut";
 
@@ -133,8 +138,8 @@ export interface ConversationNudgeEventProperties {
 
 export interface FrontendAnalyticsEventProperties {
   external_reference_inserted: {
-    provider: "linear" | "github";
-    source: "paste_url" | "paste_identifier" | "search";
+    provider: "linear" | "github" | "granola";
+    source: "paste_url" | "paste_identifier" | "search" | "resource_ledger";
   };
   sign_in_session_failed: {
     method: "email_otp";
@@ -223,6 +228,34 @@ export interface FrontendAnalyticsEventProperties {
     has_profile: boolean;
     summary_kind?: AgentMemorySummaryKind;
   };
+  circle_catch_up_shown: {
+    target_circle_id: string;
+    line_count: number;
+    kinds: readonly string[];
+  };
+  circle_catch_up_clicked: {
+    target_circle_id: string;
+    kind: string;
+  };
+  circle_catch_up_dismissed: {
+    target_circle_id: string;
+    line_count: number;
+  };
+  circle_core_facts_shown: {
+    target_circle_id: string;
+    line_count: number;
+    kinds: readonly string[];
+  };
+  mention_memory_facts_shown: {
+    entity_kind: "member" | "circle";
+    fact_count: number;
+  };
+  agent_conversation_mention_inserted: Record<string, never>;
+  agent_conversation_mention_share_gate_resolved: {
+    conversation_count: number;
+    decision: "shared" | "posted_without_sharing";
+    share_surface: MentionShareSurface;
+  };
   error_boundary_shown: {
     failure_category: "render";
   };
@@ -246,6 +279,36 @@ export interface FrontendAnalyticsEventProperties {
     skipped_dialog: boolean;
     source: ExecuteSource;
   };
+  post_resources_shown: {
+    post_id: string;
+    linked_count: number;
+    related_count: number;
+    mention_count: number;
+    related_post_count: number;
+  };
+  post_resource_clicked: {
+    post_id: string;
+    group: "linked" | "related";
+    provider: string;
+  };
+  post_link_inserted: {
+    kind: "post" | "agent_conversation";
+    source: "resource_ledger" | "agent_runs";
+  };
+  post_hint_shown: {
+    post_id: string;
+    reply_id: string;
+    citation_count: number;
+  };
+  post_hint_clicked: {
+    post_id: string;
+    reply_id: string;
+    kind: "decision" | "memory";
+  };
+  post_hint_dismissed: {
+    post_id: string;
+    reply_id: string;
+  };
   comment_reaction_selected: {
     comment_id: string;
     post_id?: string;
@@ -266,6 +329,7 @@ export interface FrontendAnalyticsEventProperties {
     filter: SearchFilter;
     result_count: number;
     search_mode: SearchMode;
+    search_surface: SearchSurface;
   };
   search_palette_opened: {
     entrypoint: SearchPaletteEntrypoint;
@@ -275,6 +339,22 @@ export interface FrontendAnalyticsEventProperties {
     query_length: number;
     question_detected: boolean;
     search_mode: SearchMode;
+  };
+  search_answer_shown: {
+    query_length: number;
+    search_surface: SearchSurface;
+    citation_count: number;
+    memory_citation_count: number;
+    conversation_citation_count: number;
+    latency_ms: number;
+    model_provider: string;
+    prompt_version: string;
+  };
+  search_answer_clicked: {
+    citation_kind: "memory" | "conversation" | "decision";
+    position: number;
+    query_length: number;
+    search_surface: SearchSurface;
   };
   similar_conversations_shown: {
     target_circle_id?: string;
@@ -295,6 +375,25 @@ export interface FrontendAnalyticsEventProperties {
     ranking_score: number;
     result_count: number;
     weighted_ranking_score?: number;
+  };
+  before_post_shown: {
+    target_circle_id?: string;
+    decision_count: number;
+    owner_count: number;
+  };
+  before_post_clicked: {
+    target_circle_id?: string;
+    kind: "decision" | "owner";
+  };
+  before_post_dismissed: {
+    target_circle_id?: string;
+    section: "decisions" | "owners";
+    decision_count: number;
+    owner_count: number;
+  };
+  granola_connect_step: {
+    step: "key" | "folders" | "sync";
+    outcome: "verified" | "rejected" | "linked" | "registered" | "plan" | "scope" | "skipped";
   };
   zero_closed_shown: {
     connection_state: "closed";
@@ -421,6 +520,11 @@ export interface FrontendAnalyticsEventProperties {
     conversation_id: string;
     pull_request_number: number;
   };
+  repository_card_shown: {
+    repository_id: string;
+    fact_count: number;
+    has_narrative: boolean;
+  };
   invite_link_opened: {
     is_signed_in: boolean;
   };
@@ -428,6 +532,10 @@ export interface FrontendAnalyticsEventProperties {
     notification_id: string;
     notification_type: NotificationAnalyticsType;
     push_subscribed: boolean;
+  };
+  notification_touches_work_shown: {
+    notification_id: string;
+    notification_type: NotificationAnalyticsType;
   };
   notification_opened: {
     notification_id: string;

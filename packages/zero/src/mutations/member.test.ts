@@ -8,15 +8,10 @@ import {
 } from "@reintersect/database";
 import { Effect, Equal, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
 import { memberClientMutators, type SetupItemSlug } from "#mutations/index";
 
-const BRUNO_CTX = {
-  memberId: BRUNO_MEMBER_ID,
-  orgId: REINTERSECT_ORG_ID,
-  userId: BRUNO_USER_ID,
-};
 const DISMISSED_AT = 1_753_996_800_000;
 
 describe("[zero.client] member.updateProfile", () => {
@@ -583,6 +578,71 @@ describe("[zero.client] member.unskipSetupItem", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(untouchedMember.setupSkippedItems).toStrictEqual(["domain"]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.setAgentInitiationsEnabled", () => {
+  it.effect(
+    "should turn the calling member's initiations off and back on",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const turnedOff = yield* runMutator(memberClientMutators.setAgentInitiationsEnabled, {
+          args: { enabled: false },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(turnedOff).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.member
+            .findFirst({ where: { id: BRUNO_MEMBER_ID } })
+            .pipe(Effect.andThen(Option.fromNullable)),
+        ).toMatchObject({ agentInitiationsEnabled: false });
+
+        const turnedOn = yield* runMutator(memberClientMutators.setAgentInitiationsEnabled, {
+          args: { enabled: true },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(turnedOn).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.member
+            .findFirst({ where: { id: BRUNO_MEMBER_ID } })
+            .pipe(Effect.andThen(Option.fromNullable)),
+        ).toMatchObject({ agentInitiationsEnabled: true });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when the member row belongs to somebody else",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.setAgentInitiationsEnabled, {
+          args: { enabled: false },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const untouchedMember = yield* db.member
+          .findFirst({
+            where: { id: FABIA_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(untouchedMember.agentInitiationsEnabled).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -19,6 +19,17 @@ const HandleReferenceSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema
 const PhraseSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(400));
 const MemoryCountSchema = Schema.Number.pipe(Schema.int(), Schema.nonNegative());
 
+const MemorySubjectExpectationSchema = Schema.Struct({
+  phrase: PhraseSchema,
+  memberHandle: Schema.NullOr(HandleReferenceSchema),
+});
+
+const MemoryClarificationExpectationSchema = Schema.Struct({
+  role: PhraseSchema,
+  newHolder: HandleReferenceSchema,
+  candidates: Schema.Array(HandleReferenceSchema),
+});
+
 export const MemoryEvalExpectationSchema = Schema.Struct({
   minMemories: MemoryCountSchema,
   maxMemories: MemoryCountSchema,
@@ -31,6 +42,8 @@ export const MemoryEvalExpectationSchema = Schema.Struct({
   mustNotReAdd: Schema.Array(PhraseSchema),
   mustNotExtract: Schema.Array(PhraseSchema),
   requiredRepositoryScopes: Schema.Array(HandleReferenceSchema),
+  requiredSubjects: Schema.Array(MemorySubjectExpectationSchema),
+  requiredClarifications: Schema.Array(MemoryClarificationExpectationSchema),
   excludedToolNames: Schema.Array(PhraseSchema),
   incidentalKinds: Schema.Array(MemoryKindSchema),
   toolEvidenceAdmissible: Schema.Boolean,
@@ -110,6 +123,17 @@ export const scorerResult = ({
     Array.map((entry) => entry.label),
   ),
 });
+
+export const memoryRoster = (source: MemoryExtractionSource) => [
+  ...Array.map(source.people, ({ handle, name }) => ({ handle, name })),
+  ...source.members,
+];
+
+export const memoryRosterMemberId = (source: MemoryExtractionSource, handle: string) =>
+  Option.map(
+    Array.findFirst(source.identities.members, (entry) => entry.handle === handle),
+    (entry) => entry.memberId,
+  );
 
 export const messagesByHandle = (source: MemoryExtractionSource) =>
   new Map(Array.map(source.newMessages, (message) => [message.handle, message] as const));

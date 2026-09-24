@@ -232,10 +232,10 @@
             <div class="pointer-events-none relative px-4 pt-3 sm:px-6">
               <div class="flex items-center gap-2 text-muted-foreground">
                 <Gavel class="size-3.5" />
-                <p class="text-xs font-semibold uppercase tracking-[0.09em]">Decision</p>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">Decision</p>
               </div>
               <p
-                class="mt-1.5 text-[15px] font-semibold leading-snug text-foreground [text-wrap:pretty]"
+                class="mt-1.5 text-[14px] font-semibold leading-snug text-foreground [text-wrap:pretty]"
               >
                 {decision.titleText}
               </p>
@@ -245,7 +245,7 @@
                   memoKey={`${decision.id}:${decision.updatedAt}:summary`}
                   type="decisions"
                   config={READ_ONLY_RICH_TEXT_CONFIG}
-                  class="mt-1 text-sm leading-relaxed text-muted-foreground [text-wrap:pretty]"
+                  class="mt-1 text-[13px] leading-relaxed text-muted-foreground [text-wrap:pretty]"
                 />
               {/if}
             </div>

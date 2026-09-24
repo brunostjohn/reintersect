@@ -11,6 +11,7 @@
     isLast?: boolean;
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
+    trailing?: Snippet;
   }
 
   let {
@@ -20,6 +21,7 @@
     isLast = false,
     open,
     onOpenChange,
+    trailing,
   }: Props = $props();
 
   const ROW = "grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 text-sm leading-5";
@@ -70,5 +72,9 @@
     </Collapsible.Content>
   {:else}
     <div class={ROW} data-part-activity>{@render children()}</div>
+  {/if}
+
+  {#if trailing}
+    <div class="ml-7 pt-2">{@render trailing()}</div>
   {/if}
 </Collapsible.Root>

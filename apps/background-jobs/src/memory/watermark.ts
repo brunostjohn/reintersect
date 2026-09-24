@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
+import { MEMORY_ATTACHMENT_DERIVATIVE_SELECT } from "#memory/sourceAttachments";
 import { clip } from "#memory/transcript";
 
 export const MEMORY_WINDOW_MAX_EVENTS = 200;
@@ -12,7 +13,7 @@ export const MEMORY_PRIOR_TAIL_EVENTS = 6;
 
 const WINDOW_HASH_LENGTH = 32;
 
-const MEMORY_EVENT_SELECT = {
+export const MEMORY_EVENT_SELECT = {
   id: true,
   sortPath: true,
   userMessage: {
@@ -22,6 +23,23 @@ const MEMORY_EVENT_SELECT = {
       content: true,
       createdAt: true,
       author: { select: { user: { select: { firstName: true, lastName: true } } } },
+      attachments: {
+        orderBy: { position: "asc" },
+        select: {
+          position: true,
+          fileUpload: {
+            select: {
+              id: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              status: true,
+              objectUrl: true,
+              derivative: { select: MEMORY_ATTACHMENT_DERIVATIVE_SELECT },
+            },
+          },
+        },
+      },
     },
   },
   assistantMessage: {

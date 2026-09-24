@@ -1,4 +1,5 @@
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
+import { MemoryKindSchema } from "@reintersect/agent-memory/schema";
 import {
   GenericError,
   MeilisearchError,
@@ -26,6 +27,9 @@ import {
   ExternalReferenceDetails,
   ExternalReferenceError,
   ExternalReferenceTarget,
+  GithubSearchFilter,
+  GithubSearchQuery,
+  GithubSearchResults,
   LinearIssueSearchCursor,
   LinearIssueSearchFilter,
   LinearIssueSearchQuery,
@@ -36,6 +40,8 @@ import {
   SetupFlowKindSchema,
   SetupFlowSchema,
   TypingScopeSchema,
+  WorkspaceGranolaFolderSchema,
+  WorkspaceLinearTeamSchema,
 } from "@reintersect/effect/schema";
 import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
 import { CodingRepositorySummarySchema } from "@reintersect/effect/types";
@@ -65,6 +71,8 @@ import {
   ToolkitDetailsSchema,
   ToolkitSummarySchema,
   ToolMetaSchema,
+  WorkspaceCodingMemorySchema,
+  WorkspaceLinearEmojiSchema,
 } from "#schema/index";
 import {
   DomainAlreadyClaimed,
@@ -486,6 +494,26 @@ export class ConnectionsRPC extends RpcGroup.make(
   }),
 ).middleware(PaidRpcMiddleware) {}
 
+const RepositoryMemoryCardSchema = Schema.Struct({
+  enabled: Schema.Boolean,
+  narrative: Schema.NullOr(Schema.String),
+  facts: Schema.Array(
+    Schema.Struct({
+      memoryId: Schema.String,
+      text: Schema.String,
+      kind: MemoryKindSchema,
+      recordedOn: Schema.Number,
+      permalink: Schema.NullOr(Schema.String),
+    }),
+  ),
+  lastChange: Schema.NullOr(
+    Schema.Struct({
+      text: Schema.String,
+      permalink: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+
 export class AgentsRPC extends RpcGroup.make(
   Rpc.make("ListRecentActivity", {
     success: Schema.Struct({
@@ -502,6 +530,17 @@ export class AgentsRPC extends RpcGroup.make(
     }),
     error: GenericError,
   }),
+  Rpc.make("RepositoryMemoryCard", {
+    payload: {
+      repositoryId: Schema.String,
+    },
+    success: RepositoryMemoryCardSchema,
+    error: Schema.Union(UnauthorizedError, GenericError),
+  }),
+  Rpc.make("WorkspaceCodingMemory", {
+    success: WorkspaceCodingMemorySchema,
+    error: GenericError,
+  }),
 ).middleware(PaidRpcMiddleware) {}
 
 export class IntegrationsRPC extends RpcGroup.make(
@@ -513,19 +552,38 @@ export class IntegrationsRPC extends RpcGroup.make(
     }),
     success: LinearIssueSearchResults,
     error: ExternalReferenceError,
-  }),
+  }).middleware(OrgRpcMiddleware),
+  Rpc.make("SearchGithub", {
+    payload: Schema.Struct({
+      query: GithubSearchQuery,
+      filter: GithubSearchFilter,
+    }),
+    success: GithubSearchResults,
+    error: ExternalReferenceError,
+  }).middleware(OrgRpcMiddleware),
   Rpc.make("ResolveExternalReference", {
     payload: Schema.Struct({
       target: ExternalReferenceTarget,
     }),
     success: ExternalReferenceDetails,
     error: ExternalReferenceError,
-  }),
+  }).middleware(OrgRpcMiddleware),
+  Rpc.make("RefreshExternalReference", {
+    payload: Schema.Struct({
+      target: ExternalReferenceTarget,
+    }),
+    success: Schema.Struct({
+      status: Schema.Literal("scheduled", "fresh", "cooling", "resolved"),
+      syncedAt: Schema.NullOr(Schema.Date),
+      retryAt: Schema.NullOr(Schema.Date),
+    }),
+    error: ExternalReferenceError,
+  }).middleware(OrgRpcMiddleware),
   Rpc.make("BeginWorkspaceIntegration", {
     payload: BeginIntegrationPayloadSchema,
     success: BegunIntegrationSchema,
     error: Schema.Union(IntegrationError, UnauthorizedError),
-  }),
+  }).middleware(PaidRpcMiddleware),
   Rpc.make("ListWorkspaceGithubRepositories", {
     success: Schema.Struct({
       repositories: Schema.Array(
@@ -538,8 +596,39 @@ export class IntegrationsRPC extends RpcGroup.make(
       ),
     }),
     error: Schema.Union(IntegrationError, UnauthorizedError),
-  }),
-).middleware(PaidRpcMiddleware) {}
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ListWorkspaceLinearTeams", {
+    success: Schema.Struct({ teams: Schema.Array(WorkspaceLinearTeamSchema) }),
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ReadWorkspaceLinearEmoji", {
+    success: WorkspaceLinearEmojiSchema,
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ProvisionWorkspaceLinearEmoji", {
+    success: WorkspaceLinearEmojiSchema,
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ConnectGranolaWorkspace", {
+    payload: { apiKey: Schema.Redacted(Schema.String) },
+    success: Schema.Struct({ integrationId: Schema.String }),
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ListGranolaFolders", {
+    success: Schema.Struct({
+      folders: Schema.Array(WorkspaceGranolaFolderSchema),
+      cached: Schema.Boolean,
+    }),
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("RegisterGranolaWebhook", {
+    success: Schema.Struct({
+      registered: Schema.Boolean,
+      reason: Schema.optional(Schema.Literal("plan", "scope")),
+    }),
+    error: Schema.Union(IntegrationError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+) {}
 
 const AgentEnvironmentVariableKeySchema = Schema.String.pipe(
   Schema.maxLength(128),

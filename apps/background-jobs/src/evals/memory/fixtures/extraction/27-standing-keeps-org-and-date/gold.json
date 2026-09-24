@@ -1,0 +1,39 @@
+{
+  "memories": [
+    {
+      "id": "sam-owns-incident-rota",
+      "text": "Sam Okafor owns the incident rota at Reintersect from 21 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "Sam Okafor",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "incident-rota-rotates",
+      "text": "The Reintersect incident rota rotates every two weeks.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "workspace"
+      },
+      "entities": [
+        {
+          "name": "incident rota",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

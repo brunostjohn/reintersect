@@ -54,6 +54,9 @@ import {
 } from "#middleware/definitions";
 import {
   MemberProfileNameSchema,
+  SearchAnswerQuerySchema,
+  SearchAnswerSchema,
+  SearchSettledSchema,
   SubscriptionSchema,
   TokenHashSchema,
   TokenSchema,
@@ -590,6 +593,24 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .middleware(PaidMiddleware),
   );
 
+export const SearchApi = HttpApiGroup.make("Search")
+  .add(
+    HttpApiEndpoint.post("searchAnswer", "/search/answer")
+      .setPayload(Schema.Struct({ query: SearchAnswerQuerySchema }))
+      .addSuccess(SearchAnswerSchema)
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("searchSettled", "/search/settled")
+      .setPayload(Schema.Struct({ query: SearchAnswerQuerySchema }))
+      .addSuccess(SearchSettledSchema)
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
+  );
+
 export const IntegrationApi = HttpApiGroup.make("Integrations").add(
   HttpApiEndpoint.get("integrationOAuthCallback", "/integrations/:provider/callback")
     .setPath(Schema.Struct({ provider: Schema.String }))
@@ -637,6 +658,13 @@ export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
       .addSuccess(WebhookAccepted)
       .addError(WebhookSignatureError)
       .addError(WebhookPayloadError),
+  )
+  .add(
+    HttpApiEndpoint.post("granolaWebhook", "/integrations/granola/webhook/:integrationId")
+      .setPath(Schema.Struct({ integrationId: Schema.String }))
+      .addSuccess(WebhookAccepted)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError),
   );
 
 export const Api = HttpApi.make("Api")
@@ -651,5 +679,6 @@ export const Api = HttpApi.make("Api")
   .add(UserApi)
   .add(InviteApi)
   .add(ChatApi)
+  .add(SearchApi)
   .add(IntegrationApi)
   .add(IntegrationWebhookApi);

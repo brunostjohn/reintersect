@@ -45,6 +45,8 @@ const MEMORY = {
   scope: { kind: "member", memberHandle: "m1" },
   aboutMember: "m1",
   validUntil: null,
+  dueOn: null,
+  tag: null,
   operation: "add",
   supersedes: null,
   sources: [{ messageHandle: "s1", quote: null }],
@@ -99,7 +101,7 @@ const extract = generateSubscriptionObject({
 
 describe("generateSubscriptionObject", () => {
   it.effect("decodes the wire the subscription model returned", () => {
-    const model = respondWith(JSON.stringify({ memories: [MEMORY] }));
+    const model = respondWith(JSON.stringify({ memories: [MEMORY], clarifications: [] }));
     stub.model = model;
 
     return Effect.gen(function* () {
@@ -121,7 +123,9 @@ describe("generateSubscriptionObject", () => {
   });
 
   it.effect("fails when the model returns a wire the schema rejects", () => {
-    stub.model = respondWith(JSON.stringify({ memories: [{ ...MEMORY, sources: [] }] }));
+    stub.model = respondWith(
+      JSON.stringify({ memories: [{ ...MEMORY, sources: [] }], clarifications: [] }),
+    );
 
     return Effect.gen(function* () {
       const error = yield* Effect.flip(extract);

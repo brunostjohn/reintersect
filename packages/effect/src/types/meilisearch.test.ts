@@ -218,4 +218,42 @@ describe("Meilisearch index definitions", () => {
     expect(textDocumentTemplate("memories")).not.toContain("lastUsedAt");
     expect(textDocumentTemplate("memories")).not.toContain("useCount");
   });
+
+  it("filters agent messages by readership without returning or embedding it", () => {
+    const agentMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "agentMessages",
+    );
+
+    if (!agentMessages) throw new Error("Missing agentMessages index definition");
+
+    expect(agentMessages.settings.filterableAttributes).toContain("memberIds");
+    expect(agentMessages.settings.filterableAttributes).toContain("circleIds");
+    expect(agentMessages.settings.displayedAttributes).not.toContain("memberIds");
+    expect(agentMessages.settings.displayedAttributes).not.toContain("circleIds");
+    expect(agentMessages.settings.searchableAttributes).toEqual(["text", "title"]);
+    expect(textDocumentTemplate("agentMessages")).not.toContain("memberIds");
+    expect(textDocumentTemplate("agentMessages")).not.toContain("circleIds");
+    expect(textDocumentTemplate("agentMessages")).toContain("truncatewords: 120");
+    expect(agentMessages.settings.foreignKeys).toBeUndefined();
+  });
+
+  it("keeps agent conversation readership filterable but never displayed or embedded", () => {
+    const agentConversations = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "agentConversations",
+    );
+
+    if (!agentConversations) throw new Error("Missing agentConversations index definition");
+
+    expect(agentConversations.settings.filterableAttributes).toContain("memberIds");
+    expect(agentConversations.settings.filterableAttributes).toContain("circleIds");
+    expect(agentConversations.settings.displayedAttributes).not.toContain("memberIds");
+    expect(agentConversations.settings.displayedAttributes).not.toContain("circleIds");
+    expect(agentConversations.settings.searchableAttributes).toEqual(["title", "summary"]);
+    expect(agentConversations.settings.foreignKeys).toEqual([
+      { fieldName: "messageIds", foreignIndexUid: "agentMessages" },
+    ]);
+    expect(textDocumentTemplate("agentConversations")).not.toContain("memberIds");
+    expect(textDocumentTemplate("agentConversations")).not.toContain("circleIds");
+    expect(textDocumentTemplate("agentConversations")).toContain("truncatewords: 120");
+  });
 });

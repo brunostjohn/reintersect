@@ -1,13 +1,21 @@
 import type { ExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
+import type { CreateQueryOptions } from "@tanstack/svelte-query";
 import {
   ExternalReferenceDisconnected,
   ExternalReferenceError,
-  type ExternalReferenceRateLimited,
+  ExternalReferenceRateLimited,
   type ExternalReferenceTarget,
   ExternalReferenceUnavailable,
+  externalRefOfTarget,
+  type GithubSearchFilter,
+  GithubSearchQuery,
+  type LinearIssueSearchFilter,
   LinearIssueSearchQuery,
 } from "@reintersect/effect/schema";
-import { setExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
+import {
+  referenceNavigationDetails,
+  setExternalReferenceAdapter,
+} from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
 import { useQueryClient } from "@tanstack/svelte-query";
 import { Clock, Effect, Schema } from "effect";
@@ -15,9 +23,8 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useZeroQuery } from "$lib/components/zero";
-import { eq, IntegrationsRPCClient } from "$lib/effect";
+import { eq, IntegrationsRPCClient, ReintersectClientRuntime } from "$lib/effect";
 import { useOrgPermissions } from "$lib/hooks";
-import { referenceNavigationDetails, referenceQueryKey } from "./cacheIdentity";
 
 const ExternalReferenceQueryFailure = Schema.Struct({
   _tag: Schema.Literal("EffectQueryFailure"),
@@ -28,11 +35,26 @@ const rethrowExternalReferenceFailure = (error: unknown) => {
   throw Schema.is(ExternalReferenceQueryFailure)(error) ? error.failure : error;
 };
 
+const INTEGRATION_PROVIDERS = {
+  github: "Github",
+  granola: "Granola",
+  linear: "Linear",
+} as const;
+
 interface ReferenceCooldownOptions {
   scope: string;
   provider: ExternalReferenceTarget["provider"];
   error: ExternalReferenceRateLimited;
 }
+
+type ReferenceSearchError = Effect.Effect.Error<ReturnType<IntegrationsRPCClient["SearchGithub"]>>;
+
+interface ReferenceSearchArgs<Filter> {
+  readonly query: string;
+  readonly filter: Filter;
+}
+
+const REFRESH_COOLING_MESSAGE = "This provider is cooling down.";
 
 export const useExternalReferences = () => {
   const auth = useAuthContext();
@@ -40,10 +62,9 @@ export const useExternalReferences = () => {
   const permissions = useOrgPermissions();
   const workspace = useZeroQuery(() => queries.integrations.workspaceIntegrations({}));
   const personal = useZeroQuery(() => queries.integrations.integrationConnections({}));
-  queryClient.setQueryDefaults(["externalReference"], { staleTime: 30_000, gcTime: 120_000 });
   queryClient.setQueryDefaults(["externalReferenceCooldown"], { gcTime: 86_400_000 });
   const scopeKey: ExternalReferenceAdapter["scopeKey"] = (provider = "linear") => {
-    const integrationProvider = provider === "github" ? "Github" : "Linear";
+    const integrationProvider = INTEGRATION_PROVIDERS[provider];
     const shared = workspace.current?.find(
       (row) => row.provider === integrationProvider && row.organizationId === auth.orgId,
     );
@@ -81,16 +102,79 @@ export const useExternalReferences = () => {
       );
     });
 
-  const queryOptions: ExternalReferenceAdapter["queryOptions"] = (target) => {
-    const scope = scopeKey(target.provider);
+  const searchOptions =
+    <Filter, Result>(
+      provider: "github" | "linear",
+      queryKeyName: string,
+      querySchema: Schema.Schema<string, string>,
+      call: (
+        client: IntegrationsRPCClient,
+        args: ReferenceSearchArgs<Filter>,
+      ) => Effect.Effect<Result, ReferenceSearchError>,
+    ) =>
+    (query: string, filter: Filter): CreateQueryOptions<Result, Error> => {
+      const scope = scopeKey(provider);
+      const normalizedQuery = query.trim();
+      const options = eq.queryOptions({
+        queryKey: [queryKeyName, scope, normalizedQuery, filter],
+        queryFn: () =>
+          Effect.gen(function* () {
+            const client = yield* IntegrationsRPCClient;
 
+            if (scope !== scopeKey(provider)) {
+              return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
+            }
+
+            yield* checkCooldown(scope);
+            const result = yield* call(client, { query: normalizedQuery, filter }).pipe(
+              Effect.tapErrorTag("ExternalReferenceRateLimited", (error) =>
+                recordCooldown({ scope, provider, error }),
+              ),
+            );
+
+            if (scope !== scopeKey(provider)) {
+              return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
+            }
+
+            return result;
+          }),
+      });
+
+      return {
+        queryKey: options.queryKey,
+        queryFn: (context) =>
+          Promise.resolve(options.queryFn(context)).catch(rethrowExternalReferenceFailure),
+        enabled: Schema.is(querySchema)(normalizedQuery),
+        staleTime: 30_000,
+        gcTime: 120_000,
+        retry: false,
+        refetchOnWindowFocus: false,
+      };
+    };
+
+  const linearSearchOptions = searchOptions(
+    "linear",
+    "linearIssueSearch",
+    LinearIssueSearchQuery,
+    (client, args: ReferenceSearchArgs<LinearIssueSearchFilter>) => client.SearchLinearIssues(args),
+  );
+  const githubSearchOptions = searchOptions(
+    "github",
+    "githubSearch",
+    GithubSearchQuery,
+    (client, args: ReferenceSearchArgs<GithubSearchFilter>) => client.SearchGithub(args),
+  );
+
+  const resolveReference: ExternalReferenceAdapter["resolve"] = (target) => {
+    const { orgId } = auth;
+    const scope = scopeKey(target.provider);
     const options = eq.queryOptions({
-      queryKey: referenceQueryKey(scope, target),
+      queryKey: ["externalReferenceResolve", orgId, target.provider, externalRefOfTarget(target)],
       queryFn: () =>
         Effect.gen(function* () {
           const client = yield* IntegrationsRPCClient;
 
-          if (scope !== scopeKey(target.provider)) {
+          if (orgId !== auth.orgId) {
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
@@ -103,7 +187,7 @@ export const useExternalReferences = () => {
               ),
             );
 
-          if (scope !== scopeKey(target.provider)) {
+          if (orgId !== auth.orgId) {
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
@@ -113,100 +197,81 @@ export const useExternalReferences = () => {
             });
           }
 
-          return { ...details, url: details.url.replace(/#.*$/s, "") };
+          return referenceNavigationDetails(details, target.url);
         }),
     });
 
-    return {
+    return queryClient.fetchQuery({
       queryKey: options.queryKey,
       queryFn: (context) =>
         Promise.resolve(options.queryFn(context)).catch(rethrowExternalReferenceFailure),
-      select: (details) => referenceNavigationDetails(details, target),
-      staleTime: 30_000,
-      gcTime: 120_000,
+      gcTime: 0,
+      staleTime: 0,
       retry: false,
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-    };
+    });
+  };
+
+  const refreshes = new Map<string, Promise<void>>();
+
+  const requestRefresh: NonNullable<ExternalReferenceAdapter["requestRefresh"]> = (target) => {
+    const key = `${auth.orgId}:${externalRefOfTarget(target)}`;
+    const inFlight = refreshes.get(key);
+
+    if (inFlight) return inFlight;
+
+    const scope = scopeKey(target.provider);
+    const started = ReintersectClientRuntime.runPromise(
+      Effect.gen(function* () {
+        const client = yield* IntegrationsRPCClient;
+
+        yield* checkCooldown(scope);
+        const answer = yield* client.RefreshExternalReference({ target });
+
+        if (answer.status !== "cooling" || answer.retryAt === null) return;
+
+        yield* recordCooldown({
+          scope,
+          provider: target.provider,
+          error: new ExternalReferenceRateLimited({
+            message: REFRESH_COOLING_MESSAGE,
+            retryAt: answer.retryAt.getTime(),
+          }),
+        });
+      }).pipe(
+        Effect.tapErrorTag("ExternalReferenceRateLimited", (error) =>
+          recordCooldown({ scope, provider: target.provider, error }),
+        ),
+        Effect.catchTag("ExternalReferenceRateLimited", () => Effect.void),
+        Effect.catchAllCause((cause) =>
+          Effect.logWarning("Could not refresh an external reference", {
+            cause,
+            provider: target.provider,
+          }),
+        ),
+        Effect.asVoid,
+      ),
+    ).finally(() => refreshes.delete(key));
+
+    refreshes.set(key, started);
+
+    return started;
   };
 
   setExternalReferenceAdapter({
     onReferenceInserted: ({ provider, source }) =>
       analytics.capture("external_reference_inserted", { provider, source }),
-    linearAccountSettingsHref: resolve("/settings/agents/connectors"),
-    get linearWorkspaceSettingsHref() {
-      return permissions.hasRole(["admin", "owner"])
+    accountSettingsHref: (provider) =>
+      provider === "linear" || provider === "github"
+        ? resolve("/settings/agents/connectors")
+        : undefined,
+    settingsHref: () =>
+      permissions.hasRole(["admin", "owner"])
         ? resolve("/settings/workspace/integrations")
-        : undefined;
-    },
-    get githubWorkspaceSettingsHref() {
-      return permissions.hasRole(["admin", "owner"])
-        ? resolve("/settings/workspace/integrations")
-        : undefined;
-    },
-    queryOptions,
-    searchQueryOptions: (query, filter = "all") => {
-      const scope = scopeKey();
-      const normalizedQuery = query.trim();
-      const options = eq.queryOptions({
-        queryKey: ["linearIssueSearch", scope, normalizedQuery, filter],
-        queryFn: () =>
-          Effect.gen(function* () {
-            const client = yield* IntegrationsRPCClient;
-
-            if (scope !== scopeKey()) {
-              return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
-            }
-
-            yield* checkCooldown(scope);
-            const result = yield* client
-              .SearchLinearIssues({
-                query: normalizedQuery,
-                filter,
-              })
-              .pipe(
-                Effect.tapErrorTag("ExternalReferenceRateLimited", (error) =>
-                  recordCooldown({ scope, provider: "linear", error }),
-                ),
-              );
-
-            if (scope !== scopeKey()) {
-              return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
-            }
-
-            yield* Effect.sync(() => {
-              result.issues.forEach((issue) => {
-                const details = { ...issue, url: issue.url.replace(/#.*$/s, "") };
-                queryClient.setQueryData(referenceQueryKey(scope, details), details);
-                queryClient.setQueryData(
-                  referenceQueryKey(scope, {
-                    provider: issue.provider,
-                    identifier: issue.identifier,
-                  }),
-                  details,
-                );
-              });
-            });
-
-            return result;
-          }),
-      });
-
-      return {
-        queryKey: options.queryKey,
-        queryFn: (context) =>
-          Promise.resolve(options.queryFn(context)).catch(rethrowExternalReferenceFailure),
-        enabled: Schema.is(LinearIssueSearchQuery)(normalizedQuery),
-        staleTime: 30_000,
-        gcTime: 120_000,
-        retry: false,
-        refetchOnWindowFocus: false,
-      };
-    },
-    resolve: (target) =>
-      queryClient
-        .fetchQuery(queryOptions(target))
-        .then((details) => referenceNavigationDetails(details, target)),
+        : undefined,
+    searchQueryOptions: (query, filter = "all") => linearSearchOptions(query, filter),
+    searchGithubQueryOptions: (query, filter = "all") => githubSearchOptions(query, filter),
+    resolve: resolveReference,
+    requestRefresh,
     scopeKey,
   });
 };

@@ -28,7 +28,7 @@ describe("MemoryScheduling", () => {
       expect(jobs).toEqual([
         expect.objectContaining({
           jobId: "extract-conversation-memories",
-          payload: { conversationId: CONVERSATION_ID },
+          payload: { attachmentsWaited: false, conversationId: CONVERSATION_ID },
           idempotencyKey: undefined,
           options: expect.objectContaining({
             attempts: 3,

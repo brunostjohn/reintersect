@@ -29,6 +29,7 @@ import {
   stopCodingCommand,
 } from "#routes/chatCodingCommand";
 import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
+import { recordChatParticipation } from "#routes/chatParticipation";
 import * as ChatStream from "#routes/chatStreamConfiguration";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 import {
@@ -155,23 +156,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
             return yield* new NotFoundError({ message: "Chat not found" });
           }
 
-          yield* db.memberAgentConversationParticipant
-            .upsert({
-              where: { memberId_conversationId: { memberId: member.id, conversationId: id } },
-              create: {
-                id: createId(),
-                memberId: member.id,
-                conversationId: id,
-                lastParticipatedAt: new Date(now),
-              },
-              update: { lastParticipatedAt: new Date(now) },
-            })
-            .pipe(
-              Effect.tapError((error) => Effect.logError("Failed to record participation", error)),
-              Effect.mapError(
-                () => new GenericError({ message: "Failed to record participation" }),
-              ),
-            );
+          yield* recordChatParticipation({ conversationId: id, memberId: member.id, now });
 
           yield* scheduleJob("run-generation", {
             idempotencyKey: streamId,

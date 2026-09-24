@@ -10,11 +10,16 @@ import {
   AnalyticsService,
   AttioService,
   Composio,
+  ConnectorResources,
   log as createLog,
   DrizzleClientLive,
   DrizzleLive,
+  GithubReferences,
+  GranolaClient,
+  GranolaReferences,
   getLoggerLayer,
   IntegrationsLive,
+  LinearIssues,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -75,6 +80,24 @@ const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
     ),
   ),
 );
+const GranolaClientLayer = GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer));
+const ReferenceDependenciesLayer = Layer.mergeAll(
+  PrismaLayer,
+  WorkspaceIntegrationsLayer,
+  FetchHttpClient.layer,
+);
+const GithubReferencesLayer = GithubReferences.Default.pipe(
+  Layer.provide(ReferenceDependenciesLayer),
+);
+const LinearIssuesLayer = LinearIssues.Default.pipe(Layer.provide(ReferenceDependenciesLayer));
+const GranolaReferencesLayer = GranolaReferences.Default.pipe(
+  Layer.provide(Layer.mergeAll(ReferenceDependenciesLayer, GranolaClientLayer)),
+);
+const ConnectorResourcesLayer = ConnectorResources.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(PrismaLayer, GithubReferencesLayer, GranolaReferencesLayer, LinearIssuesLayer),
+  ),
+);
 const GithubCodingLayer = GithubCoding.Default.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -83,6 +106,7 @@ const GithubCodingLayer = GithubCoding.Default.pipe(
       FetchHttpClient.layer,
       RedisClientService.Default,
       RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+      AnalyticsLayer,
     ),
   ),
 );
@@ -177,6 +201,8 @@ export const MainLive = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
+  GranolaClientLayer,
+  ConnectorResourcesLayer,
   AgentMemoryLayer,
   MemoryRepositoryAccessLayer,
   OpenRouterLive,

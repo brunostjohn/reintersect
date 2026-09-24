@@ -7,6 +7,7 @@
   import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { toast } from "svelte-sonner";
+  import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
@@ -131,10 +132,24 @@
     },
   );
 
+  const postReference = useZeroQuery(() => queries.posts.reference({ postId }));
+  const shareGate = useMentionShareGate({
+    audience: () => ({
+      kind: "circle",
+      teamId,
+      name: postReference.current?.team?.name ?? "this circle",
+    }),
+    surface: "thread",
+  });
+
   const handleSend = () => {
     if (rootReply.notFound) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
+    shareGate.guard(tiptap.getJSON(), sendAfterGate);
+  };
+
+  const sendAfterGate = () => {
     sendArmedAt = performance.now();
     const createdAt = Date.now();
     const content = trimJsonContent(tiptap.getJSON());
@@ -216,6 +231,8 @@
     containerClass="px-2 pb-3 pt-3 sm:px-4 sm:pb-4 sm:pt-4"
     separatorAfter
   />
+
+  <MentionShareGate gate={shareGate} />
 
   <CreateNewThreadReply
     class="pt-2"

@@ -34,7 +34,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `connectorResources`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -160,13 +160,35 @@ row still includes its title and content. Circle access remains enforced in the 
 Both inline post mentions and the dashboard timeline's `PostReference` cards use this query.
 Source-reply references preserve their reply/subreply permalink instead of navigating to the post root.
 These consumers preload `posts.thisPost` and the canonical initial conversation event page on
-hover/focus intent, retaining the handles while the detail card or drawer stays open. Intent ending
-releases the handles; a two-minute Zero TTL keeps the destination warm for a subsequent visit.
+hover/focus intent, retaining the handles while the detail card or drawer stays open. That preload
+also warms the post's resource ledger, because `thisPost` carries the bindings and both post-link
+directions. Intent ending releases the handles; a two-minute Zero TTL keeps the destination warm for
+a subsequent visit.
 Do not restore eager reply, reaction, subscriber, or decision relationships to the reference query.
 
 Splitting a small relation into a shared query is a tradeoff, not an automatic optimization. Compare
 query-processing work against extra subscriptions and cold-loading dependencies. Zero already
 deduplicates synced rows across overlapping results; a split does not inherently reduce wire data.
+
+### Connector resource records
+
+`connectorResources.byRef({ provider, externalRef, url })` answers the one `ConnectorResource` a
+reference chip stands for: a row of the caller's organization for that integration provider whose
+`externalRef` matches, or whose `url` matches the canonical url the node carries. The url leg is
+what makes the Granola alias work, because a `granola:doc:<uuid>` node points at a row the bind
+path canonicalised onto `granola:note:<id>` under the same document url. A node with no url
+matches on the reference alone. Ties resolve to the most recently written row and the query is
+`.one()`. Rows with `goneAt` set still come back, because the chip renders a removed record rather
+than pretending it was never there.
+
+`connectorResources.search({ provider, query, limit })` matches `title` case-insensitively with
+`ILIKE`, excludes removed rows, orders by `externalUpdatedAt` descending and caps the page at
+twenty rows however large a `limit` a caller asks for.
+
+Both are scoped the way the other organization-owned tables in this directory are: the row's
+`organizationId` must equal the session's, and that organization must carry the caller as a live
+member (`isMemberFull`). A member of another workspace, and a caller whose member row does not
+belong to the injected organization, read nothing.
 
 ### Circle feed page sizes
 
@@ -253,6 +275,12 @@ plus `codingSandbox -> repositories` through `withCodingRelated`. Ranking (runni
 pull request, open todos), the four-row cap, and dismissals are presentation logic in the
 dashboard's `newConversation/engine`; the query only scopes and orders. Note the coding relation
 ships repository and sandbox identifiers to every member who can read the conversation.
+
+`queries.ai.conversationsByIds({ ids })` returns the accessible top-level conversations for a list
+of ids, with the same relations `queries.ai.conversation` carries. It exists so a Meilisearch result
+set can render from live Zero rows: the search returns ids, the query re-scopes them through
+`accessibleAgentConversation`, and the caller restores the search order itself because the query
+does not preserve it. An id the caller cannot read does not come back.
 
 `queries.posts.myActionOwnerDecisions()` lists the current decisions on accessible posts where the
 caller is an `action_owner` participant, with the owning post and circle. There is no per-item
@@ -362,12 +390,14 @@ server for the other three.
 
 ### Agent memory
 
-`queries.memories` is the dashboard's whole read path into `@reintersect/agent-memory`, and it is one
-query:
+`queries.memories` is the dashboard's whole read path into `@reintersect/agent-memory`:
 
 | Query | Returns |
 | --- | --- |
 | `profile({ scopeKind, teamId? })` | The one `agentMemoryScopeProfile` row for a `member`, `circle`, or `workspace` scope, or `undefined`. A circle needs its `teamId`; a missing one matches nothing. |
+| `entityFacts({ kind, id })` | Up to six current facts about a member or a circle for the mention hover cards. A circle serves its own decisions, work state and knowledge to its members. Your own card serves the member-scope facts about you; somebody else's card serves the circle-scope and workspace-scope facts you can already read that name them as their subject, the `knowledge` and `decision` rows a shared scope carries about them included, plus the facts they wrote themselves, so their private member scope never leaves it. |
+| `sinceLastLook({ afterMs, teamId })` | Current circle-scope decisions, profile, work state and commitments recorded after the member's last look, newest first, 30 at most, each with its newest provenance row. |
+| `circleCore({ teamId })` | The same kinds and shape without the time filter, for a member's first visit to a circle. |
 
 Settings and a circle's Memory tab show the narrated profile and nothing else, so there is no query
 that lists facts and no dashboard write: memory is invisible everywhere else, and a person who wants
@@ -397,6 +427,46 @@ There is no memory mutator and no backend override for one. Every write to `Agen
 the worker: extraction, the agent's own `Remember` and `Forget` tools, and the index sync jobs.
 `AgentMemory.forgottenReason` still carries the surface a forget came from, which is now always the
 agent tool.
+
+### Connector links and post resources
+
+`queries.integrations.circleLinks({ teamId })` and `workspaceLinks({})` return the link rows of the
+active workspace, and `providerCircleLinks({ provider })` returns every circle link of one provider
+with its circle. The mutators `linkCircle`, `unlinkCircle`, `linkWorkspace`, `unlinkWorkspace` and
+`setCommentBack` require an owner or admin (`requireAdministeredCircle` for a circle,
+`requireWorkspaceAdmin` for the workspace), insert only when the provider and `externalId` pair is
+absent, and set `commentBack: true` on insert because Zero inserts do not take Prisma defaults.
+`setCommentBack` takes `teamId: null` for the workspace link. `setHistoryDays { provider,
+externalId, teamId, historyDays }` moves the import window of one link (`externalId` set) or of
+every link of that provider in scope (`externalId: null`), in the workspace (`teamId: null`) or in
+one circle, and returns the links it touched so the server override can reimport them.
+`ImportWindowNotAllowedError` is the tagged rejection the server override raises for a window the
+workspace's plan does not allow. `queries.integrations.connectorImports({
+teamId })` returns a circle's connector history imports newest first and
+`workspaceConnectorImports({})` the workspace-wide ones, so the dashboard follows an import's progress
+through Zero. `queries.posts.thisPost({ postId })` carries the whole resource ledger of a post as
+three related legs of the post row, so the ledger paints with the conversation instead of behind its
+own queries: `resources` holds the undismissed `PostResource` rows in creation order, each with its
+`ConnectorResource` record through `.related("resource")`, so the title, state and url come from the
+synced record rather than the binding; `mentions` holds the undismissed `PostLink` rows out of the
+post and `mentionedIn` the ones into it, every kind together, newest first, each capped at 20 rows
+and each carrying the far post with its circle. A far post is gated by `inAccessibleTeam(ctx)` inside
+its own leg, so a link into a circle the member cannot see never arrives, and the near end needs no
+gate because the post row itself is already authorized. None of the three legs takes
+`{ scalar: true }`: a subquery that is not pinned by a literal id resolves to no row.
+`queries.posts.replyHint({ postId, replyId })` returns the one `PostReplyHint` row of a reply; its
+access guard pins the post id inside the scalar subquery
+(`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), because a nested scalar
+without a pinned literal resolves to no row.
+
+`mutators.post.dismissResource` stamps `dismissedAt` on a bound row or inserts a `boundBy: dismissed`
+tombstone for a related one, `mutators.post.restoreResource` reverses either, and
+`mutators.post.dismissLink` stamps `dismissedAt` and `dismissedById` on a `PostLink`. All three take
+the post author, a circle admin or owner, or a workspace admin or owner; `dismissLink` accepts
+whichever end of the link the member manages. The server override of `dismissResource` first inserts a
+placeholder `ConnectorResource` when the reference has no record and the client passed a url, so a
+tombstone always has a record to point at, and captures `post_resource_dismissed`;
+`dismissLink` captures `post_link_dismissed`.
 
 ## Build and typecheck
 

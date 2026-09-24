@@ -105,7 +105,9 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
 
       yield* run(payload, Option.fromNullable(job.data.mutationId)).pipe(
         Effect.tap(() => Effect.logDebug(`Completed ${definitionId} job`, { jobId })),
-        Effect.onError(() => Effect.logError(`Failed to run ${definitionId} job`, { jobId })),
+        Effect.onError((cause) =>
+          Effect.logError(`Failed to run ${definitionId} job`, { jobId, cause }),
+        ),
         Effect.tapErrorCause((cause) =>
           isTerminalFailure(job, cause) && onFinalFailure
             ? onFinalFailure(payload, cause).pipe(

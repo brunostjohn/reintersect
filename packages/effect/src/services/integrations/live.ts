@@ -18,12 +18,13 @@ import { startFlow } from "#services/integrations/beginFlow";
 import { completeFlow } from "#services/integrations/completeFlow";
 import { unlinkComposioAccount } from "#services/integrations/composioSync";
 import { Integrations } from "#services/integrations/context";
-import { dbFailure } from "#services/integrations/failures";
+import { dbFailure, requireMemberProvider } from "#services/integrations/failures";
 import { readConnection } from "#services/integrations/readConnection";
 import { reconcileGithubInstallation } from "#services/integrations/reconcileGithubInstallation";
 import { resolveCredentials } from "#services/integrations/resolveCredentials";
 import {
   collectFreshnessOutcomes,
+  memberIntegrationProvider,
   redirectUriFor,
   tokenExpiryOf,
 } from "#services/integrations/utils";
@@ -52,11 +53,16 @@ export const IntegrationsLive = Layer.effect(
       provider,
       horizon,
     }: EnsureFreshCredentialsOptions) {
-      const adapter = getAdapter(provider);
+      const member = memberIntegrationProvider(provider);
 
-      const resolved = yield* resolveCredentials({ memberId, provider, adapter, horizon }).pipe(
-        Effect.provide(services),
-      );
+      if (Option.isNone(member)) return Option.none();
+
+      const resolved = yield* resolveCredentials({
+        memberId,
+        provider: member.value,
+        adapter: getAdapter(member.value),
+        horizon,
+      }).pipe(Effect.provide(services));
 
       return Option.map(resolved, ({ connectionId, refreshed, specifics }) => ({
         connectionId,
@@ -72,12 +78,18 @@ export const IntegrationsLive = Layer.effect(
         provider,
         returnTo,
       }: BeginIntegrationOptions & { readonly returnTo: string | null }) {
-        const adapter = getAdapter(provider);
-        const redirectUri = redirectUriFor(provider);
+        const member = yield* requireMemberProvider(provider);
 
-        return yield* startFlow({ provider, memberId, adapter, redirectUri, returnTo }).pipe(
-          Effect.provide(services),
-        );
+        const adapter = getAdapter(member);
+        const redirectUri = redirectUriFor(member);
+
+        return yield* startFlow({
+          provider: member,
+          memberId,
+          adapter,
+          redirectUri,
+          returnTo,
+        }).pipe(Effect.provide(services));
       }),
 
       complete: Effect.fn("Integrations.Live.complete")(function* ({
@@ -85,11 +97,13 @@ export const IntegrationsLive = Layer.effect(
         provider,
         grant,
       }: CompleteIntegrationOptions) {
-        const adapter = getAdapter(provider);
-        const redirectUri = redirectUriFor(provider);
+        const member = yield* requireMemberProvider(provider);
+
+        const adapter = getAdapter(member);
+        const redirectUri = redirectUriFor(member);
 
         return yield* completeFlow({
-          provider,
+          provider: member,
           memberId,
           adapter,
           grant: {
@@ -105,11 +119,13 @@ export const IntegrationsLive = Layer.effect(
         memberId,
         provider,
       }: GetIntegrationCredentialsOptions) {
-        const adapter = getAdapter(provider);
+        const member = yield* requireMemberProvider(provider);
 
-        const resolved = yield* resolveCredentials({ memberId, provider, adapter }).pipe(
-          Effect.provide(services),
-        );
+        const resolved = yield* resolveCredentials({
+          memberId,
+          provider: member,
+          adapter: getAdapter(member),
+        }).pipe(Effect.provide(services));
 
         return Option.map(resolved, ({ connectionId, specifics }) => ({
           ...specifics,
@@ -161,7 +177,11 @@ export const IntegrationsLive = Layer.effect(
         memberId,
         provider,
       }: DisconnectIntegrationOptions) {
-        const connection = yield* readConnection({ memberId, provider }).pipe(
+        const member = memberIntegrationProvider(provider);
+
+        if (Option.isNone(member)) return { removed: false };
+
+        const connection = yield* readConnection({ memberId, provider: member.value }).pipe(
           Effect.provide(services),
         );
 

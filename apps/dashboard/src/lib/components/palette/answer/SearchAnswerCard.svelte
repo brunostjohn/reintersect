@@ -1,0 +1,226 @@
+<script lang="ts">
+  import type { SearchAnswer, SearchAnswerCitation } from "@reintersect/backend/schema";
+  import type { SearchAnswerState } from "./useSearchAnswer.svelte";
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import Brain from "@lucide/svelte/icons/brain";
+  import MessageCircle from "@lucide/svelte/icons/message-circle";
+  import MessageSquareText from "@lucide/svelte/icons/message-square-text";
+  import { Button } from "@reintersect/ui";
+  import { analytics } from "$lib/analytics";
+  import SearchAnswerDecision from "./SearchAnswerDecision.svelte";
+
+  type SourceCitation = Exclude<SearchAnswerCitation, { kind: "decision" }>;
+  type MemoryCitationKind = Extract<SearchAnswerCitation, { kind: "memory" }>["memoryKind"];
+
+  interface Props {
+    answer: SearchAnswer | null;
+    query: string;
+    retry: () => void;
+    state: SearchAnswerState;
+    onOpen?: () => void;
+  }
+
+  const { answer, query, retry, state, onOpen }: Props = $props();
+
+  const MEMORY_KIND_LABELS: Record<MemoryCitationKind, string> = {
+    commitment: "Commitment",
+    decision: "Decision",
+    knowledge: "Knowledge",
+    personal: "Personal",
+    preference: "Preference",
+    profile: "Profile",
+    work_state: "Work in progress",
+  };
+  const ROW =
+    "flex items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors duration-150";
+  const LINKED_ROW = "group-hover:bg-muted/50 group-focus-within:bg-muted/50";
+  const PROSE = "compactProse pt-0 [&_:is(ol,ul)]:my-1 [&_pre]:my-1 [&_pre]:text-[0.85em]";
+  const capturedQueries = new Set<string>();
+
+  const markdownModule = import("$lib/components/agents/mdx/AgentMarkdown.svelte");
+
+  const citations = $derived(answer?.citations ?? []);
+  const decisions = $derived(
+    citations.flatMap((citation, position) =>
+      citation.kind === "decision" ? [{ citation, position }] : [],
+    ),
+  );
+  const sources = $derived(
+    citations.flatMap((citation, position) =>
+      citation.kind === "decision" ? [] : [{ citation, position }],
+    ),
+  );
+  const sourceCount = $derived(citations.length);
+
+  const citationKey = (citation: SearchAnswerCitation) => {
+    if (citation.kind === "memory") return `memory:${citation.memoryId}`;
+    if (citation.kind === "decision") return `decision:${citation.decisionId}`;
+
+    return `post:${citation.conversationId}`;
+  };
+
+  const citationDate = (date: number) =>
+    new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+  const sourceMeta = (citation: SourceCitation) =>
+    citation.kind === "memory"
+      ? [
+          MEMORY_KIND_LABELS[citation.memoryKind],
+          `Recorded ${citationDate(citation.recordedOn)}`,
+          ...(citation.sourceLabel ? [citation.sourceLabel] : []),
+        ]
+      : ["Conversation", citationDate(citation.date)];
+
+  const sourceTitle = (citation: SourceCitation) =>
+    citation.kind === "memory"
+      ? (citation.sourceLabel ?? "the source for this memory")
+      : citation.title;
+
+  const openCitation = (citation: SearchAnswerCitation, position: number) => {
+    analytics.capture("search_answer_clicked", {
+      citation_kind: citation.kind,
+      position,
+      query_length: query.length,
+      search_surface: "palette",
+    });
+    onOpen?.();
+  };
+
+  const handOffOnLink = (node: Element) => {
+    const handle = (event: Event) => {
+      if (!(event instanceof MouseEvent)) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+
+      if (target instanceof HTMLAnchorElement && target.target !== "_blank") onOpen?.();
+    };
+
+    node.addEventListener("click", handle);
+
+    return () => node.removeEventListener("click", handle);
+  };
+
+  $effect(() => {
+    if (state !== "populated" || !answer) return;
+    if (capturedQueries.has(query)) return;
+
+    capturedQueries.add(query);
+    analytics.capture("search_answer_shown", {
+      query_length: query.length,
+      search_surface: "palette",
+      citation_count: citations.length,
+      memory_citation_count: citations.filter(({ kind }) => kind === "memory").length,
+      conversation_citation_count: citations.filter(({ kind }) => kind === "conversation").length,
+      latency_ms: answer.latencyMs,
+      model_provider: answer.modelProvider,
+      prompt_version: answer.promptVersion,
+    });
+  });
+</script>
+
+{#snippet prose(content: string, frame: string)}
+  <div class="answerProse {frame}" {@attach handOffOnLink}>
+    {#await markdownModule}
+      <p class="whitespace-pre-wrap">{content}</p>
+    {:then { default: AgentMarkdown }}
+      <AgentMarkdown {content} class={PROSE} />
+    {:catch}
+      <p class="whitespace-pre-wrap">{content}</p>
+    {/await}
+  </div>
+{/snippet}
+
+{#snippet sourceBody(citation: SourceCitation, linked: boolean)}
+  {#if citation.kind === "memory"}
+    <Brain class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  {:else}
+    <MessageCircle class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  {/if}
+  <div class="min-w-0 flex-1">
+    {#if citation.kind === "memory"}
+      {@render prose(citation.text, "text-[13px] text-foreground")}
+    {:else}
+      <span class="block text-[13px] leading-snug text-foreground">{citation.title}</span>
+    {/if}
+    <span class="mt-0.5 block text-[11px] text-muted-foreground">
+      {sourceMeta(citation).join(" · ")}
+    </span>
+    {#if citation.kind === "conversation" && citation.snippet}
+      {@render prose(citation.snippet, "mt-1 line-clamp-2 text-[13px] text-muted-foreground")}
+    {/if}
+  </div>
+  {#if linked}
+    <ArrowUpRight
+      class="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+      aria-hidden="true"
+    />
+  {/if}
+{/snippet}
+
+{#if state === "populated" || state === "error"}
+  <section aria-label="Answer" class="w-full shrink-0 px-4 pb-2 pt-3">
+    <div class="rounded-xl border border-border/70 bg-muted/20 px-4 py-3.5">
+      <div class="flex items-center justify-between gap-3">
+        <h2
+          class="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+        >
+          <MessageSquareText class="size-3.5" aria-hidden="true" />
+          Answer
+        </h2>
+        {#if state === "populated" && sourceCount > 0}
+          <span class="text-[11px] tabular-nums text-muted-foreground">
+            {sourceCount === 1 ? "1 source" : `${sourceCount} sources`}
+          </span>
+        {/if}
+      </div>
+
+      {#if state === "error"}
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <p class="text-[13px] text-muted-foreground">Couldn't answer that. Try again.</p>
+          <Button size="sm" variant="outline" onclick={retry}>Try again</Button>
+        </div>
+      {:else if answer}
+        {@render prose(answer.answer, "mt-2 max-w-3xl text-pretty text-[15px]")}
+
+        {#each decisions as { citation, position } (citationKey(citation))}
+          <SearchAnswerDecision {citation} onopen={() => openCitation(citation, position)} />
+        {/each}
+
+        {#if sources.length > 0}
+          <h3 class="mt-3 text-[11px] font-medium text-muted-foreground">Sources</h3>
+          <ul class="mt-1 divide-y divide-border/60">
+            {#each sources as { citation, position } (citationKey(citation))}
+              <li class="min-w-0">
+                <div class="group relative -mx-2">
+                  {#if citation.permalink}
+                    <a
+                      href={citation.permalink}
+                      class="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                      onclick={() => openCitation(citation, position)}
+                    >
+                      <span class="sr-only">Open {sourceTitle(citation)}</span>
+                    </a>
+                    <div class="{ROW} {LINKED_ROW}">{@render sourceBody(citation, true)}</div>
+                  {:else}
+                    <div class={ROW}>{@render sourceBody(citation, false)}</div>
+                  {/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
+  </section>
+{/if}
+
+<style>
+  .answerProse :global(a),
+  .answerProse :global(button) {
+    position: relative;
+    z-index: 20;
+  }
+</style>

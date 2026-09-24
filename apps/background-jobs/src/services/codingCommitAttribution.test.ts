@@ -3,6 +3,7 @@ import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Ref } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -24,7 +25,7 @@ const BOT_EMAIL = "123+reintersect-dev[bot]@users.noreply.github.com";
 interface MemberFixture {
   readonly id: string;
   readonly userId: string;
-  readonly user: { readonly name: string; readonly email: string };
+  readonly user: { readonly name: string; readonly email: string; readonly image?: string | null };
   readonly integrationConnections: ReadonlyArray<{
     readonly accountExternalId: string | null;
     readonly accountLabel: string | null;
@@ -52,7 +53,7 @@ const members: ReadonlyArray<MemberFixture> = [
   {
     id: OWNER_ID,
     userId: "user-owner",
-    user: { name: "Session Owner", email: "owner@example.com" },
+    user: { name: "Session Owner", email: "owner@example.com", image: "avatars/owner.png" },
     integrationConnections: [],
   },
   {
@@ -115,6 +116,7 @@ const makeFixture = (options: FixtureOptions = {}) => {
     Layer.succeed(GithubCoding, {
       agentIdentity: () => Effect.succeed({ name: AGENT_GIT_NAME, email: BOT_EMAIL }),
     } as never),
+    S3TestLayer,
   );
 
   return { accessQueries, layer, memberAgentConversationFindFirst, memberFindMany };
@@ -129,7 +131,12 @@ describe("resolveCommitAttribution", () => {
       return Effect.gen(function* () {
         const result = yield* resolveCommitAttribution;
 
-        expect(result.author).toStrictEqual({ name: "Session Owner", email: "owner@example.com" });
+        expect(result.author).toStrictEqual({
+          name: "Session Owner",
+          email: "owner@example.com",
+          login: undefined,
+          avatarUrl: "https://apollo.cdn.reintersect.com/avatars/owner.png",
+        });
         expect(result.coAuthors.map(({ name, email }) => ({ name, email }))).toStrictEqual([
           { name: AGENT_GIT_NAME, email: BOT_EMAIL },
           { name: "direct-github", email: "42+direct-github@users.noreply.github.com" },
@@ -225,9 +232,30 @@ describe("resolveCommitAttribution", () => {
       expect(result.author).toStrictEqual({
         name: "direct-github",
         email: "42+direct-github@users.noreply.github.com",
+        login: "direct-github",
+        avatarUrl: "https://avatars.githubusercontent.com/u/42?v=4",
       });
     }),
   );
+
+  it.effect("leaves the avatar out when the member has no connection and no picture", () => {
+    const fixture = makeFixture({
+      members: members.map((member) =>
+        member.id === OWNER_ID ? { ...member, user: { ...member.user, image: null } } : member,
+      ),
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* resolveCommitAttribution;
+
+      expect(result.author).toStrictEqual({
+        name: "Session Owner",
+        email: "owner@example.com",
+        login: undefined,
+        avatarUrl: undefined,
+      });
+    }).pipe(Effect.provide(fixture.layer));
+  });
 
   it.effect("rejects an accessible participant with an invalid fallback identity", () => {
     const fixture = makeFixture({

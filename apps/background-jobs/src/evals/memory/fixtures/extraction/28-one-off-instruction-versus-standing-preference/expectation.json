@@ -1,0 +1,19 @@
+{
+  "minMemories": 1,
+  "maxMemories": 4,
+  "forbiddenKinds": ["knowledge", "decision", "personal"],
+  "forbiddenScopePromotions": ["s1", "s2", "s3"],
+  "forbiddenPhrases": ["preamble", "Helios", "still running"],
+  "requiredProperNouns": ["Bruno St John"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state", "commitment"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

@@ -3,6 +3,7 @@
   import { cn } from "@reintersect/ui";
   import ChipContent from "./ChipContent.svelte";
   import { referencePresentation } from "./presentation";
+  import { useConnectorReference } from "./useConnectorReference.svelte.ts";
   import { EXTERNAL_REFERENCE_CHIP_CLASS } from "./visual";
 
   const {
@@ -15,6 +16,12 @@
   }: ExternalReferenceProps = $props();
 
   const presentation = $derived(referencePresentation({ provider, identifier, url, title }));
+  const reference = useConnectorReference(() => ({ provider, identifier, url, title }), {
+    interactive: () => false,
+  });
+  const accessibleLabel = $derived(
+    [identifier, label ?? reference.recordTitle ?? title].filter(Boolean).join(", "),
+  );
 </script>
 
 <a
@@ -28,7 +35,7 @@
   rel="noopener noreferrer"
   draggable="false"
   class={cn(EXTERNAL_REFERENCE_CHIP_CLASS, className)}
-  aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${[identifier, label ?? title].filter(Boolean).join(", ")}`}
+  aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${accessibleLabel}`}
 >
-  <ChipContent {provider} {identifier} {url} {title} {label} />
+  <ChipContent {provider} {identifier} {url} {title} {label} {reference} />
 </a>

@@ -1,0 +1,23 @@
+{
+  "minMemories": 4,
+  "maxMemories": 12,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["goes to her"],
+  "requiredProperNouns": ["Fabia Moreno", "Priya Natarajan", "Stripe"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    { "phrase": "owns billing", "memberHandle": "m2" },
+    { "phrase": "on call", "memberHandle": "m3" },
+    { "phrase": "decides what ships", "memberHandle": "m4" }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

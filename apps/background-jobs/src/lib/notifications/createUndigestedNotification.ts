@@ -1,7 +1,7 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateNotificationContext, CreateUndigestedNotificationJobOptions } from "./types";
 import { Effect, Schema } from "effect";
-import { createNotifications } from "#lib/notifications/util";
+import { createNotifications, runNotificationFollowUp } from "#lib/notifications/util";
 import { createEphemeralNotifications } from "./createEphemeralNotifications";
 
 export const createUndigestedNotification = <
@@ -11,11 +11,13 @@ export const createUndigestedNotification = <
   MembersDependencies extends LayersProvidedByMainLive,
   Errors,
   Dependencies extends LayersProvidedByMainLive,
+  AfterCreateDependencies = never,
 >({
   id,
   payload: payloadSchema,
   membersToNotify,
   create,
+  afterCreate,
   ephemeral = false,
   filterAlertRecipients,
 }: CreateUndigestedNotificationJobOptions<
@@ -24,7 +26,8 @@ export const createUndigestedNotification = <
   MembersErrors,
   MembersDependencies,
   Errors,
-  Dependencies
+  Dependencies,
+  AfterCreateDependencies
 >) =>
   ({
     id,
@@ -62,7 +65,15 @@ export const createUndigestedNotification = <
         });
         return;
       }
-      yield* createNotifications(members, notificationWithType, { alertMemberIds });
+      const created = yield* createNotifications(members, notificationWithType, { alertMemberIds });
+
+      yield* runNotificationFollowUp({
+        afterCreate,
+        context,
+        notificationType: id,
+        payload,
+        rows: created,
+      });
     }),
     isJob: (jobId: string) => jobId.startsWith(id),
     parsePayload: (payloadUnknown: unknown) =>

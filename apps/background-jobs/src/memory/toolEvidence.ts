@@ -12,8 +12,10 @@ const MEMORY_EVIDENCE_TOTAL_MAX_CHARS = 10_000;
 const TOOL_PART_PREFIX = "tool-";
 
 const MEMORY_EVIDENCE_TOOL_NAMES = new Set([
+  "AwaitTasks",
   "CheckCommand",
   "CheckPullRequest",
+  "CheckTasks",
   "GitDiff",
   "GitStatus",
   "OpenRepository",

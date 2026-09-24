@@ -1,49 +1,49 @@
 <script lang="ts">
-  import type { GithubPreviewMode } from "./githubPreviewFixtures";
-  import { parseGithubReferenceUrl } from "@reintersect/effect/schema/externalReferences";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { onDestroy } from "svelte";
+  import type { ReferenceStoryMode } from "./referenceStoryFixtures";
+  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+  import { setContext, untrack } from "svelte";
+  import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { setExternalReferenceAdapter } from "./adapter";
+  import { referenceZeroContext } from "./connectorRecordFixtures";
   import ExternalReferenceNode from "./ExternalReferenceNode.svelte";
   import { GITHUB_STORY_RUN } from "./GithubStoryFixtures";
-  import { createGithubPreviewAdapter } from "./githubPreviewFixtures";
-  import Preview from "./Preview.svelte";
+  import ReferenceCard from "./ReferenceCard.svelte";
+  import { createReferenceStoryAdapter, referenceStoryZero } from "./referenceStoryFixtures";
 
   interface Props {
-    mode: GithubPreviewMode;
+    mode: ReferenceStoryMode;
   }
+
   const { mode }: Props = $props();
 
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const adapter = $derived(createGithubPreviewAdapter(mode));
-  const target = parseGithubReferenceUrl(GITHUB_STORY_RUN.url);
+  const attrs = {
+    provider: "github",
+    identifier: GITHUB_STORY_RUN.identifier,
+    url: GITHUB_STORY_RUN.url,
+    title: "Deploy dashboard #4821",
+  } as const;
 
-  setExternalReferenceAdapter({
-    queryOptions: (value) => adapter.queryOptions(value),
-    resolve: (value) => adapter.resolve(value),
-    scopeKey: () => adapter.scopeKey(),
-    githubWorkspaceSettingsHref: "/settings/workspace/integrations",
-  });
-  onDestroy(() => client.clear());
+  setRichContentInteractive(() => true);
+  setExternalReferenceAdapter(
+    createReferenceStoryAdapter(
+      untrack(() => mode),
+      GITHUB_STORY_RUN,
+    ),
+  );
+  setContext(
+    ZERO_CONTEXT_KEY,
+    referenceZeroContext(() => referenceStoryZero(mode, GITHUB_STORY_RUN)),
+  );
 </script>
 
-<QueryClientProvider {client}>
-  <div class="flex max-w-full flex-col gap-8 p-4 text-foreground">
-    <p>
-      Deploy went through:
-      <ExternalReferenceNode
-        provider="github"
-        identifier={GITHUB_STORY_RUN.identifier}
-        url={GITHUB_STORY_RUN.url}
-        title="Deploy dashboard #4821"
-      />
-    </p>
-    <div
-      class="w-[440px] max-w-full rounded-xl border border-card-foreground/15 bg-primary-foreground shadow-lg"
-    >
-      {#if target}
-        <Preview {target} {adapter} />
-      {/if}
-    </div>
+<div class="flex max-w-full flex-col gap-8 p-4 text-foreground">
+  <p>
+    Deploy went through:
+    <ExternalReferenceNode {...attrs} />
+  </p>
+  <div
+    class="w-[440px] max-w-full rounded-xl border border-card-foreground/15 bg-primary-foreground shadow-lg"
+  >
+    <ReferenceCard {attrs} />
   </div>
-</QueryClientProvider>
+</div>

@@ -10,7 +10,7 @@ import {
   markCodingCommandTerminal,
 } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
-import { createJob } from "#lib/jobs/index";
+import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -87,6 +87,7 @@ const captureCommandCompleted = Effect.fn("jobs.watchCodingCommand.captureComman
 
 export const WatchCodingCommand = createJob({
   id: "watch-coding-command",
+  ...LONG_RUNNING_JOB_STALL_OPTIONS,
   payload: Schema.Struct({ commandId: Schema.String }),
   run: Effect.fn("jobs.watchCodingCommand")(function* ({ commandId }) {
     const db = yield* PrismaService;

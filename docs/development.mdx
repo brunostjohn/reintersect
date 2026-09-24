@@ -46,6 +46,11 @@ first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry
 The optional profiles are `connect`, `landing`, `desktop`,
 `mobile`, and `observability`.
 
+`pnpm stack reset --snapshot <name|path>` recreates the stack from an exported production workspace
+instead of the fixture seed, then rebuilds Meilisearch locally in the foreground. The export, its
+guards, and its limits are in
+[production workspace snapshot](/packages/database#production-workspace-snapshot).
+
 ### Public sandbox development stacks
 
 A coding sandbox may expose the dashboard, backend, and Zero listeners through three reserved

@@ -1,23 +1,59 @@
-import type { ResolveGithubReferenceOptions } from "./types";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform";
+import type { ResolveGithubReferenceOptions, SearchGithubOptions } from "./types";
+import { HttpClient, HttpClientRequest } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option, Redacted, Schema } from "effect";
-import { GithubReferenceTarget } from "#schema/externalReferences/github";
+import { Effect, Option, Schema } from "effect";
 import {
-  ExternalReferenceDisconnected,
+  GithubReferenceTarget,
+  GithubSearchQuery,
+  type GithubSearchResults,
+} from "#schema/externalReferences/github";
+import {
   ExternalReferenceInvalidTarget,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
 import { GITHUB_API_BASE } from "#services/integrations/adapters/github/constants";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
+import {
+  githubReferenceClient,
+  provideGithubReferenceClient,
+  readGithubInstallationCredential,
+  readGithubPersonalCredential,
+} from "./credentials";
 import { readGithubReferenceResponse } from "./http";
 import { githubReferenceEndpoint, readGithubReferenceDetails } from "./response";
+import {
+  githubRepositoryMatches,
+  githubSearchScope,
+  githubSearchWants,
+  readGithubCodeSearch,
+  readGithubIssueSearch,
+  readGithubPullRequestSearch,
+} from "./search";
+
+const EMPTY_SEARCH_LEAF = { items: [], truncated: false };
+
+const githubReadErrors = {
+  RequestError: () =>
+    Effect.fail(new ExternalReferenceUnavailable({ message: "Unable to reach GitHub" })),
+  ResponseError: () =>
+    Effect.fail(new ExternalReferenceUnavailable({ message: "Unable to read GitHub response" })),
+  ParseError: () =>
+    Effect.fail(new ExternalReferenceUnavailable({ message: "Unable to read GitHub response" })),
+  TimeoutException: () =>
+    Effect.fail(new ExternalReferenceUnavailable({ message: "GitHub request timed out" })),
+} as const;
 
 export class GithubReferences extends Effect.Service<GithubReferences>()("GithubReferences", {
   effect: Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
     const db = yield* PrismaService;
     const integrations = yield* WorkspaceIntegrations;
+
+    const readCredential = Effect.fn("GithubReferences.readCredential")(function* (orgId: string) {
+      yield* integrations.ensureFreshForOrg({ orgId, providers: ["Github"] });
+
+      return yield* readGithubInstallationCredential({ db, orgId });
+    });
 
     return {
       resolve: Effect.fn("GithubReferences.resolve")(
@@ -30,80 +66,111 @@ export class GithubReferences extends Effect.Service<GithubReferences>()("Github
             ),
           );
 
-          yield* integrations.ensureFreshForOrg({ orgId, providers: ["Github"] });
-
-          const integration = yield* db.workspaceIntegration
-            .findUnique({
-              where: { organizationId_provider: { organizationId: orgId, provider: "Github" } },
-              include: { githubProviderSpecifics: true },
-            })
-            .pipe(
-              Effect.mapError(
-                () =>
-                  new ExternalReferenceUnavailable({
-                    message: "Unable to read workspace connection",
-                  }),
-              ),
-              Effect.andThen(Option.fromNullable),
-              Effect.catchTag("NoSuchElementException", () =>
-                Effect.fail(
-                  new ExternalReferenceDisconnected({
-                    message: "Connect GitHub to this workspace",
-                  }),
-                ),
-              ),
-            );
-          const auth = integration.githubProviderSpecifics;
-          const now = yield* Clock.currentTimeMillis;
-
-          if (integration.status !== "Active" || !auth || auth.revokedAt || auth.suspendedAt)
-            return yield* new ExternalReferenceDisconnected({
-              message: "Reconnect GitHub to this workspace",
-            });
-          if (!auth.expiresAt || auth.expiresAt.getTime() <= now)
-            return yield* new ExternalReferenceUnavailable({
-              message: "GitHub connection is refreshing; try again",
-            });
-
-          const client = http.pipe(
-            HttpClient.mapRequest((outgoing) =>
-              outgoing.pipe(
-                HttpClientRequest.bearerToken(Redacted.make(auth.accessToken)),
-                HttpClientRequest.setHeader("X-GitHub-Api-Version", "2022-11-28"),
-                HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
-              ),
-            ),
-          );
+          const { accessToken } = yield* readCredential(orgId);
+          const client = githubReferenceClient(http, accessToken);
           const request = HttpClientRequest.get(
             `${GITHUB_API_BASE}${githubReferenceEndpoint(validated)}`,
           );
           const response = yield* client
             .execute(request)
             .pipe(
-              Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+              provideGithubReferenceClient(client),
               Effect.flatMap(readGithubReferenceResponse),
             );
 
           return yield* readGithubReferenceDetails(validated, response).pipe(
-            Effect.provideService(HttpClient.HttpClient, client),
-            Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+            provideGithubReferenceClient(client),
           );
         },
         Effect.timeout("10 seconds"),
-        Effect.catchTags({
-          RequestError: () =>
-            Effect.fail(new ExternalReferenceUnavailable({ message: "Unable to reach GitHub" })),
-          ResponseError: () =>
-            Effect.fail(
-              new ExternalReferenceUnavailable({ message: "Unable to read GitHub response" }),
+        Effect.catchTags(githubReadErrors),
+      ),
+      search: Effect.fn("GithubReferences.search")(
+        function* ({ filter, memberId, orgId, query, repositories }: SearchGithubOptions) {
+          const term = yield* Schema.decodeUnknown(GithubSearchQuery)(query).pipe(
+            Effect.catchTag("ParseError", () =>
+              Effect.fail(new ExternalReferenceInvalidTarget({ message: "Invalid GitHub search" })),
             ),
-          ParseError: () =>
-            Effect.fail(
-              new ExternalReferenceUnavailable({ message: "Unable to read GitHub response" }),
-            ),
-          TimeoutException: () =>
-            Effect.fail(new ExternalReferenceUnavailable({ message: "GitHub request timed out" })),
-        }),
+          );
+
+          const { accessToken, accountLogin } = yield* readCredential(orgId);
+          const client = githubReferenceClient(http, accessToken);
+          const linked = new Set(
+            repositories.map((repository) => repository.fullName.toLowerCase()),
+          );
+          const scope = githubSearchScope({
+            accountLogin,
+            repositoryFullNames: repositories.map((repository) => repository.fullName),
+          });
+          const matched = githubSearchWants(filter, "repositories")
+            ? githubRepositoryMatches({ repositories, term })
+            : EMPTY_SEARCH_LEAF;
+
+          if (term.length === 0 || scope === null) {
+            return {
+              repositories: matched.items,
+              issues: [],
+              pullRequests: [],
+              code: { items: [], unavailable: null },
+              truncated: matched.truncated,
+            } satisfies GithubSearchResults;
+          }
+
+          const personal = yield* githubSearchWants(filter, "code")
+            ? readGithubPersonalCredential({ db, memberId })
+            : Effect.succeed(Option.none<string>());
+          const codeClient = Option.match(personal, {
+            onNone: () => client,
+            onSome: (token) => githubReferenceClient(http, token),
+          });
+          const answered = yield* Effect.all(
+            {
+              issues: githubSearchWants(filter, "issues")
+                ? readGithubIssueSearch({ client, linked, query: `${term} ${scope} is:issue` })
+                : Effect.succeed(EMPTY_SEARCH_LEAF),
+              pullRequests: githubSearchWants(filter, "pull_requests")
+                ? readGithubPullRequestSearch({
+                    client,
+                    linked,
+                    query: `${term} ${scope} is:pr`,
+                  })
+                : Effect.succeed(EMPTY_SEARCH_LEAF),
+              code: githubSearchWants(filter, "code")
+                ? readGithubCodeSearch({
+                    client: codeClient,
+                    linked,
+                    query: `${term} ${scope}`,
+                  }).pipe(
+                    Effect.map((result) => ({ ...result, unavailable: null })),
+                    Effect.catchTag("ExternalReferenceNotFound", () =>
+                      Effect.succeed({
+                        items: [],
+                        truncated: false,
+                        unavailable: Option.isNone(personal)
+                          ? ("personal_connection_required" as const)
+                          : null,
+                      }),
+                    ),
+                  )
+                : Effect.succeed({ ...EMPTY_SEARCH_LEAF, unavailable: null }),
+            },
+            { concurrency: "unbounded" },
+          ).pipe(provideGithubReferenceClient(client));
+
+          return {
+            repositories: matched.items,
+            issues: answered.issues.items,
+            pullRequests: answered.pullRequests.items,
+            code: { items: answered.code.items, unavailable: answered.code.unavailable },
+            truncated:
+              matched.truncated ||
+              answered.issues.truncated ||
+              answered.pullRequests.truncated ||
+              answered.code.truncated,
+          } satisfies GithubSearchResults;
+        },
+        Effect.timeout("10 seconds"),
+        Effect.catchTags(githubReadErrors),
       ),
     };
   }),

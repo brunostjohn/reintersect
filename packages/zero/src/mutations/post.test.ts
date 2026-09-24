@@ -1,8 +1,12 @@
+import type { SessionCtx } from "#helpers/index";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_TEAM_ID,
+  AUSTIN_FORMATTED_POST_ID,
   AUSTIN_MEMBER_ID,
+  AUSTIN_TYPOGRAPHY_POST_ID,
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -18,6 +22,7 @@ import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { NotAllowedException } from "#effect/errors";
 import { postClientMutators, postDraftClientMutators } from "#mutations/index";
 
 describe("[zero.client] post.clearUnreadActivity", () => {
@@ -843,6 +848,390 @@ describe("[zero.client] post.edit", () => {
         expect(yield* edit(postId).pipe(Effect.exit)).toStrictEqual(
           Exit.fail(new NoSuchElementException()),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const LINKED_REF = "linear:issue:PLT-418";
+const LINKED_URL = "https://linear.app/reintersect/issue/PLT-418";
+const RELATED_REF = "github:pr:reintersect/dashboard#1612";
+const RELATED_URL = "https://github.com/reintersect/dashboard/pull/1612";
+
+const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+const austinCtx = { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID };
+const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
+
+const FORBIDDEN = new NotAllowedException({
+  message: "You can only change the resources of conversations you manage",
+});
+
+interface SeedResourceOptions {
+  boundBy: "post" | "tool" | "write_back" | "dismissed";
+  postId: string;
+}
+
+const seedConnectorResource = Effect.fn("test.seedConnectorResource")(function* (
+  externalRef: string,
+  provider: "Github" | "Linear",
+  url: string,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.connectorResource.upsert({
+    where: { organizationId_externalRef: { organizationId: REINTERSECT_ORG_ID, externalRef } },
+    create: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider,
+      externalRef,
+      url,
+      title: "Ledger the resources block",
+      description: "",
+      state: "started",
+      details: { _tag: provider === "Github" ? "github" : "linear" },
+    },
+    update: {},
+  });
+});
+
+const seedLinkedResource = Effect.fn("test.seedLinkedResource")(function* ({
+  boundBy,
+  postId,
+}: SeedResourceOptions) {
+  const db = yield* PrismaService;
+
+  yield* seedConnectorResource(LINKED_REF, "Linear", LINKED_URL);
+
+  return yield* db.postResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      postId,
+      provider: "Linear",
+      externalRef: LINKED_REF,
+      boundBy,
+    },
+  });
+});
+
+const setCircleRole = Effect.fn("test.setCircleRole")(function* (
+  memberId: string,
+  role: "member" | "admin",
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMember.update({
+    where: { teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId } },
+    data: { role },
+  });
+});
+
+interface DismissOverrides {
+  externalRef?: string;
+  provider?: "Github" | "Linear";
+  url?: string;
+}
+
+const dismiss = (ctx: SessionCtx, postId: string, overrides?: DismissOverrides) =>
+  runMutator(postClientMutators.dismissResource, {
+    args: {
+      id: createId(),
+      postId,
+      provider: overrides?.provider ?? "Linear",
+      externalRef: overrides?.externalRef ?? LINKED_REF,
+      url: overrides?.url ?? LINKED_URL,
+      title: "Ledger the resources block",
+    },
+    ctx,
+  });
+
+const restore = (ctx: SessionCtx, postId: string, externalRef = LINKED_REF) =>
+  runMutator(postClientMutators.restoreResource, {
+    args: { postId, provider: "Linear", externalRef },
+    ctx,
+  });
+
+describe("[zero.client] post.dismissResource", () => {
+  it.effect(
+    "marks an existing linked resource as dismissed without changing how it was bound",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "post", postId: testPostId(0) });
+
+        yield* dismiss(brunoCtx, testPostId(0));
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: testPostId(0), externalRef: LINKED_REF },
+        });
+
+        expect(resource.boundBy).toBe("post");
+        expect(resource.dismissedAt).not.toBeNull();
+        expect(resource.dismissedById).toBe(BRUNO_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes a tombstone for a related resource that has no row yet",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedConnectorResource(RELATED_REF, "Github", RELATED_URL);
+
+        yield* dismiss(brunoCtx, testPostId(0), {
+          externalRef: RELATED_REF,
+          provider: "Github",
+          url: RELATED_URL,
+        });
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: testPostId(0), externalRef: RELATED_REF },
+        });
+
+        expect(resource.boundBy).toBe("dismissed");
+        expect(resource.provider).toBe("Github");
+        expect(resource.dismissedAt).not.toBeNull();
+        expect(resource.dismissedById).toBe(BRUNO_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a repeated dismissal of the same reference to one tombstone",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedConnectorResource(RELATED_REF, "Github", RELATED_URL);
+
+        yield* dismiss(brunoCtx, testPostId(0), { externalRef: RELATED_REF, provider: "Github" });
+
+        yield* dismiss(brunoCtx, testPostId(0), { externalRef: RELATED_REF, provider: "Github" });
+
+        expect(
+          yield* db.postResource.count({
+            where: { postId: testPostId(0), externalRef: RELATED_REF },
+          }),
+        ).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets the author of the conversation dismiss a resource",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "post", postId: ALL_HANDS_LAUNCH_RETRO_POST_ID });
+
+        yield* dismiss(fabiaCtx, ALL_HANDS_LAUNCH_RETRO_POST_ID);
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID, externalRef: LINKED_REF },
+        });
+
+        expect(resource.dismissedById).toBe(FABIA_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets an admin of the circle dismiss a resource on someone else's conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "post", postId: AUSTIN_FORMATTED_POST_ID });
+        yield* setCircleRole(FABIA_MEMBER_ID, "admin");
+
+        yield* dismiss(fabiaCtx, AUSTIN_FORMATTED_POST_ID);
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: AUSTIN_FORMATTED_POST_ID, externalRef: LINKED_REF },
+        });
+
+        expect(resource.dismissedById).toBe(FABIA_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets a workspace admin dismiss a resource without a circle role",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "post", postId: ALL_HANDS_LAUNCH_RETRO_POST_ID });
+        yield* setCircleRole(AUSTIN_MEMBER_ID, "member");
+
+        yield* dismiss(austinCtx, ALL_HANDS_LAUNCH_RETRO_POST_ID);
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID, externalRef: LINKED_REF },
+        });
+
+        expect(resource.dismissedById).toBe(AUSTIN_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a plain circle member who did not write the conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "post", postId: AUSTIN_FORMATTED_POST_ID });
+
+        const result = yield* dismiss(fabiaCtx, AUSTIN_FORMATTED_POST_ID).pipe(Effect.exit);
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: AUSTIN_FORMATTED_POST_ID, externalRef: LINKED_REF },
+        });
+
+        expect(result).toStrictEqual(Exit.fail(FORBIDDEN));
+        expect(resource.dismissedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] post.restoreResource", () => {
+  it.effect(
+    "deletes the tombstone of a related resource",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedConnectorResource(RELATED_REF, "Github", RELATED_URL);
+        yield* dismiss(brunoCtx, testPostId(0), { externalRef: RELATED_REF, provider: "Github" });
+
+        yield* restore(brunoCtx, testPostId(0), RELATED_REF);
+
+        expect(
+          yield* db.postResource.count({
+            where: { postId: testPostId(0), externalRef: RELATED_REF },
+          }),
+        ).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "clears the dismissal of a linked resource",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "tool", postId: testPostId(0) });
+        yield* dismiss(brunoCtx, testPostId(0));
+
+        yield* restore(brunoCtx, testPostId(0));
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: testPostId(0), externalRef: LINKED_REF },
+        });
+
+        expect(resource.boundBy).toBe("tool");
+        expect(resource.dismissedAt).toBeNull();
+        expect(resource.dismissedById).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a plain circle member who did not write the conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLinkedResource({ boundBy: "dismissed", postId: AUSTIN_FORMATTED_POST_ID });
+
+        const result = yield* restore(fabiaCtx, AUSTIN_FORMATTED_POST_ID).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(FORBIDDEN));
+        expect(
+          yield* db.postResource.count({
+            where: { postId: AUSTIN_FORMATTED_POST_ID, externalRef: LINKED_REF },
+          }),
+        ).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const seedPostLink = (fromPostId: string, toPostId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.postLink.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        fromPostId,
+        toPostId,
+        kind: "similar",
+        score: 0.8,
+        reason: "Replica alarm runbook",
+      },
+    });
+  });
+
+const dismissLink = (ctx: SessionCtx, fromPostId: string, toPostId: string) =>
+  runMutator(postClientMutators.dismissLink, {
+    args: { fromPostId, toPostId, kind: "similar" },
+    ctx,
+  });
+
+describe("[zero.client] post.dismissLink", () => {
+  it.effect(
+    "marks the link dismissed from either end for someone who manages one of the posts",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const link = yield* seedPostLink(AUSTIN_FORMATTED_POST_ID, testPostId(0));
+
+        yield* dismissLink(brunoCtx, AUSTIN_FORMATTED_POST_ID, testPostId(0));
+
+        const dismissed = yield* db.postLink.findUniqueOrThrow({ where: { id: link.id } });
+
+        expect(dismissed.dismissedAt).not.toBeNull();
+        expect(dismissed.dismissedById).toBe(BRUNO_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a plain circle member who manages neither conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const link = yield* seedPostLink(AUSTIN_FORMATTED_POST_ID, AUSTIN_TYPOGRAPHY_POST_ID);
+
+        const result = yield* dismissLink(
+          fabiaCtx,
+          AUSTIN_FORMATTED_POST_ID,
+          AUSTIN_TYPOGRAPHY_POST_ID,
+        ).pipe(Effect.exit);
+        const kept = yield* db.postLink.findUniqueOrThrow({ where: { id: link.id } });
+
+        expect(result).toStrictEqual(Exit.fail(FORBIDDEN));
+        expect(kept.dismissedAt).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

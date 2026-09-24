@@ -34,13 +34,7 @@
   >
     <Popover.Trigger>
       {#snippet child({ props })}
-        <Button
-          {...props}
-          variant="ghost"
-          size="icon"
-          class="h-8 w-8 rounded-full"
-          aria-label="Add reaction"
-        >
+        <Button {...props} variant="ghost" size="icon" class="h-8 w-8" aria-label="Add reaction">
           <SmilePlus class="h-4 w-4" />
         </Button>
       {/snippet}

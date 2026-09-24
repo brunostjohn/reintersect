@@ -1,7 +1,6 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { Duration } from "effect";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
-import type { AnyIntegrationSpecifics } from "#types/integrations";
+import type { AnyIntegrationSpecifics, MemberIntegrationProvider } from "#types/integrations";
 import { Effect, Option } from "effect";
 import { syncComposioToken } from "#services/integrations/composioSync";
 import { isRejectedGrant, refreshRejected } from "#services/integrations/failures";
@@ -16,7 +15,7 @@ import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 export interface RefreshCredentialsOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly adapter: IntegrationAdapter;
   readonly connectionId: string;
   readonly specifics: AnyIntegrationSpecifics;

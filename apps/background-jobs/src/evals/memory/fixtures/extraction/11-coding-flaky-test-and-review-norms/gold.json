@@ -144,8 +144,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m2"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {
@@ -166,8 +166,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m2"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {

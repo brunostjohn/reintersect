@@ -18,6 +18,10 @@ describe("parseMentionLink", () => {
       "https://dashboard.local.reintersect.localhost:1355/circles/general",
       { kind: "circle", teamSlug: "general" },
     ],
+    [
+      "https://app.reintersect.com/agents/conversation-1",
+      { kind: "agentConversation", conversationId: "conversation-1" },
+    ],
   ])("parses %s", (href, expected) => {
     expect(parseMentionLink(new URL(href), ORIGINS)).toEqual(expected);
   });
@@ -31,7 +35,7 @@ describe("parseMentionLink", () => {
     "https://app.reintersect.com/circles/product/decisions/decision-1",
     "https://app.reintersect.com/circles/product/conversation",
     "https://app.reintersect.com/people/member%2Fone",
-    "https://app.reintersect.com/agents/agent-1",
+    "https://app.reintersect.com/agents/agent-1/events",
   ])("rejects %s", (href) => {
     expect(parseMentionLink(new URL(href), ORIGINS)).toBeUndefined();
   });

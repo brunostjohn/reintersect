@@ -1,8 +1,15 @@
+import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+import type { SessionCtx } from "@reintersect/zero/helpers";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
+import {
+  Cuid2Schema,
+  connectorResourceRefDetails,
+  integrationToolkitSlug,
+  UlidSchema,
+} from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
@@ -10,13 +17,21 @@ import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
 import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import {
+  DismissPostLinkArgsSchema,
+  DismissPostResourceArgsSchema,
   findLockedAccessibleTeamBySlug,
   findLockedOwnedPostByTeamSlug,
   lockPostMentionParticipants,
   PostNotificationPreferenceActionSchema,
   postClientMutators,
+  RestorePostResourceArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
+import {
+  scheduleBindPostLinks,
+  scheduleBindPostResources,
+  scheduleResourceWriteBack,
+} from "#agentMemorySync";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -33,6 +48,54 @@ import {
   publishDraftUploads,
   reassociateUploads,
 } from "#zero/helpers/files";
+
+interface EnsureConnectorResourceOptions {
+  readonly ctx: SessionCtx;
+  readonly externalRef: string;
+  readonly provider: IntegrationProviderValue;
+  readonly title: string;
+  readonly url: string | undefined;
+}
+
+const ensureConnectorResource = Effect.fn("post.dismissResource.ensureResource")(function* ({
+  ctx,
+  externalRef,
+  provider,
+  title,
+  url,
+}: EnsureConnectorResourceOptions) {
+  const tx = yield* TransactionService;
+
+  const existing = yield* tx
+    .run(
+      builder.connectorResource
+        .where("organizationId", "=", ctx.orgId)
+        .where("externalRef", "=", externalRef)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+  const address = Option.fromNullable(url);
+
+  if (Option.isSome(existing) || Option.isNone(address)) return;
+
+  const now = yield* Clock.currentTimeMillis;
+
+  yield* tx.mutate.connectorResource.insert({
+    id: createId(),
+    organizationId: ctx.orgId,
+    provider,
+    externalRef,
+    url: address.value,
+    title,
+    description: "",
+    details: connectorResourceRefDetails({ externalRef, provider, url: address.value }),
+    syncedAt: null,
+    resolveAttemptedAt: null,
+    resolveAttempts: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+});
 
 export const postServerMutators = {
   clearUnreadActivity: defineServerEffectMutator(
@@ -192,6 +255,8 @@ export const postServerMutators = {
         }),
       );
 
+      yield* defer(scheduleBindPostResources(id));
+      yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(scheduleActivation("posted", userId));
       yield* defer(activity.record(memberId, { kind: "postCreated", postId: id }));
     }),
@@ -281,7 +346,81 @@ export const postServerMutators = {
       yield* reassociateUploads(memberId, "Post", id, content);
 
       yield* defer(schedulePostSync(id));
+      yield* defer(scheduleBindPostResources(id));
+      yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(activity.record(memberId, { kind: "postEdited", postId: id }));
+    }),
+  ),
+  dismissResource: defineServerEffectMutator(
+    DismissPostResourceArgsSchema,
+    Effect.fn("post.dismissResource.server")(function* ({
+      args: { postId, provider, ...restArgs },
+      ctx,
+    }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* ensureConnectorResource({
+        ctx,
+        externalRef: restArgs.externalRef,
+        provider,
+        title: restArgs.title,
+        url: restArgs.url,
+      });
+
+      const { group, teamId } = yield* postClientMutators.dismissResource.effect({
+        args: { postId, provider, ...restArgs },
+        ctx,
+      });
+
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
+
+      yield* defer(
+        session.capture("post_resource_dismissed", {
+          post_id: postId,
+          provider,
+          group,
+        }),
+      );
+      yield* scheduleResourceWriteBack({
+        externalRef: restArgs.externalRef,
+        organizationId: ctx.orgId,
+        provider: integrationToolkitSlug(provider),
+      }).pipe(
+        defer,
+        Effect.when(() => provider !== "Granola"),
+      );
+    }),
+  ),
+  restoreResource: defineServerEffectMutator(
+    RestorePostResourceArgsSchema,
+    Effect.fn("post.restoreResource.server")(function* ({ args, ctx }) {
+      yield* postClientMutators.restoreResource.effect({ args, ctx });
+
+      yield* scheduleResourceWriteBack({
+        externalRef: args.externalRef,
+        organizationId: ctx.orgId,
+        provider: integrationToolkitSlug(args.provider),
+      }).pipe(
+        defer,
+        Effect.when(() => args.provider !== "Granola"),
+      );
+    }),
+  ),
+  dismissLink: defineServerEffectMutator(
+    DismissPostLinkArgsSchema,
+    Effect.fn("post.dismissLink.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { kind, teamId } = yield* postClientMutators.dismissLink.effect({ args, ctx });
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
+
+      yield* defer(
+        session.capture("post_link_dismissed", {
+          post_id: args.fromPostId,
+          linked_post_id: args.toPostId,
+          kind,
+        }),
+      );
     }),
   ),
 };

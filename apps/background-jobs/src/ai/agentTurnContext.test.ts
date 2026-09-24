@@ -10,13 +10,38 @@ import {
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { loadAgentTurnContext } from "#ai/agentTurnContext";
+import {
+  EXECUTION_BRIEF_INSTRUCTION,
+  MEMORY_CONVERSATION_SEARCH_LINES,
+  MEMORY_EXTRAS_SECTION,
+  MEMORY_SECTION,
+} from "#ai/prompts/index";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 
 const CHAT_ID = "agent-turn-context-conversation";
 const SECRET_VALUE = "hunter2-super-secret";
 const USER = { memberId: "member-1", orgId: "organization-1", userId: "user-1" };
+
+const flags = vi.hoisted(() => ({ memory: vi.fn(), memoryExtras: vi.fn() }));
+const memoryContext = vi.hoisted(() => ({ load: vi.fn() }));
+
+vi.mock("#memory/flag", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#memory/flag")>()),
+  memoryEnabled: flags.memory,
+}));
+
+vi.mock("#memory/extrasFlag", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#memory/extrasFlag")>()),
+  memoryExtrasEnabled: flags.memoryExtras,
+}));
+
+beforeEach(() => {
+  flags.memory.mockReturnValue(Effect.succeed(true));
+  flags.memoryExtras.mockReturnValue(Effect.succeed(true));
+  memoryContext.load.mockClear();
+});
 
 vi.mock("#ai/dualComposio/wrap", async () => {
   const { Effect: EffectRuntime } = await import("effect");
@@ -43,22 +68,61 @@ vi.mock("#services/memoryContext", async () => {
   const { Effect: EffectRuntime } = await import("effect");
 
   return {
-    loadMemoryContext: () =>
-      EffectRuntime.succeed({
-        allowedScopes: [],
-        circleLabels: new Map(),
-        participantMemberIds: [],
-        profiles: {
-          circles: [],
-          member: { name: "Bruno", summary: `Deploys with ${SECRET_VALUE} on hand.` },
+    EMPTY_MEMORY_CONTEXT: {
+      allowedScopes: [],
+      circleLabels: new Map(),
+      participantMemberIds: [],
+      profiles: { circles: [], repositories: [] },
+      repositories: [],
+    },
+    loadMemoryContext: (options: unknown) =>
+      EffectRuntime.sync(() => memoryContext.load(options)).pipe(
+        EffectRuntime.as({
+          allowedScopes: [],
+          circleLabels: new Map(),
+          participantMemberIds: [],
+          profiles: {
+            circles: [],
+            member: { name: "Bruno", summary: `Deploys with ${SECRET_VALUE} on hand.` },
+            repositories: [],
+          },
           repositories: [],
-        },
-        repositories: [],
-      }),
+          today: {
+            date: "2026-09-15",
+            due: [
+              {
+                id: "memory-1",
+                text: `Bruno St John rotates ${SECRET_VALUE} on 18 September 2026.`,
+                date: "2026-09-18",
+              },
+            ],
+            expiring: [],
+          },
+        }),
+      ),
   };
 });
 
 const listedNames: string[] = [];
+
+const LEDGER_RESOURCES = [
+  {
+    boundBy: "post",
+    externalRef: "linear:issue:REI-42",
+    provider: "Linear",
+    reason: null,
+    resource: {
+      authorLogin: null,
+      authorName: "Fabia Costa",
+      description: "Onboarding drops members on step three.",
+      details: { _tag: "linear", kind: "issue", identifier: "REI-42", stateType: "started" },
+      goneAt: null,
+      state: "In Progress",
+      title: "REI-42 Onboarding drop-off",
+      url: "https://linear.app/reintersect/issue/REI-42",
+    },
+  },
+];
 
 const testLayer = Layer.mergeAll(
   Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(true) } as never),
@@ -68,6 +132,8 @@ const testLayer = Layer.mergeAll(
   Layer.succeed(RedisClientService, {} as never),
   Layer.succeed(PrismaService, {
     workspaceIntegration: { findUnique: () => Effect.succeed(null) },
+    postResource: { findMany: () => Effect.succeed(LEDGER_RESOURCES) },
+    postLink: { findMany: () => Effect.succeed([]) },
   } as never),
   Layer.succeed(Integrations, { ensureFreshForMember: () => Effect.succeed([]) } as never),
   Layer.succeed(WorkspaceIntegrations, { ensureFreshForOrg: () => Effect.succeed([]) } as never),
@@ -92,6 +158,8 @@ describe("loadAgentTurnContext", () => {
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
         user: USER,
         runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
@@ -112,6 +180,8 @@ describe("loadAgentTurnContext", () => {
       const context = yield* loadAgentTurnContext({
         codingEnabled: true,
         chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
         user: USER,
         runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
@@ -120,6 +190,152 @@ describe("loadAgentTurnContext", () => {
       expect(context.promptSuffix).toContain("DEPLOY_TOKEN");
       expect(context.promptSuffix).not.toContain(SECRET_VALUE);
       expect(listedNames).toEqual(["true"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("seeds the memory context with every continuation repository", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      yield* loadAgentTurnContext({
+        codingEnabled: true,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: ["904812", "551100"],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(memoryContext.load).toHaveBeenCalledWith(
+        expect.objectContaining({ continuationRepositoryIds: ["904812", "551100"] }),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the extras unavailable while memory itself is off", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      flags.memory.mockReturnValue(Effect.succeed(false));
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.memoryAvailable).toBe(false);
+      expect(context.memoryExtrasAvailable).toBe(false);
+      expect(context.promptSuffix).not.toContain(MEMORY_SECTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("renders the memory section unchanged when the extras are off", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      flags.memoryExtras.mockReturnValue(Effect.succeed(false));
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.memoryExtrasAvailable).toBe(false);
+      expect(context.promptSuffix).toContain(`${MEMORY_SECTION}\n\n## What you already know`);
+      expect(context.promptSuffix).not.toContain(MEMORY_CONVERSATION_SEARCH_LINES);
+      expect(context.promptSuffix).not.toContain(MEMORY_EXTRAS_SECTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("puts the dated memories after the profiles with the secrets redacted", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).toContain("</memory_profiles>\n\n## Today");
+      expect(context.promptSuffix).toContain("(due 2026-09-18, id memory-1)");
+      expect(context.promptSuffix).not.toContain(SECRET_VALUE);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("teaches the conversation search once the extras are on", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.memoryExtrasAvailable).toBe(true);
+      expect(context.promptSuffix).toContain(
+        `${MEMORY_SECTION}\n\n${MEMORY_CONVERSATION_SEARCH_LINES}`,
+      );
+      expect(context.promptSuffix).toContain(
+        `${MEMORY_CONVERSATION_SEARCH_LINES}\n\n${MEMORY_EXTRAS_SECTION}`,
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("hands an execute run the resources bound to the conversation it came from", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        initiatedFromPostId: "post-origin",
+        purpose: "execute",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).toContain("## Execution brief");
+      expect(context.promptSuffix).toContain("This one holds 1 connected item.");
+      expect(context.promptSuffix).toContain(
+        '- issue "REI-42 Onboarding drop-off" (Linear, linked, In Progress, by Fabia Costa) https://linear.app/reintersect/issue/REI-42',
+      );
+      expect(context.promptSuffix).toContain(EXECUTION_BRIEF_INSTRUCTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves a chat conversation without an execution brief", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        initiatedFromPostId: "post-origin",
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).not.toContain("## Execution brief");
+      expect(context.promptSuffix).not.toContain(EXECUTION_BRIEF_INSTRUCTION);
     }).pipe(Effect.provide(testLayer)),
   );
 });

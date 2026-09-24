@@ -1,6 +1,13 @@
 import type { BeginWorkspaceIntegrationOptions } from "@reintersect/effect/services";
-import { Headers, HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
+import {
+  Headers,
+  HttpClient,
+  type HttpClientRequest,
+  HttpClientResponse,
+  KeyValueStore,
+} from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   ExternalReferenceDisconnected,
@@ -14,9 +21,14 @@ import {
   parseGithubReferenceUrl,
 } from "@reintersect/effect/schema";
 import {
+  ConnectorResources,
   GithubReferences,
+  GranolaClient,
+  GranolaReferences,
   LinearIssues,
+  RedisClientService,
   WorkspaceIntegrations,
+  writeCodingRepositories,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import {
@@ -31,24 +43,27 @@ import {
   Option,
   TestClock,
 } from "effect";
+import { CurrentOrgAndMember, OrgAndMember } from "#middleware/org/definition";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { IntegrationsRPCLive } from "#routes/integrations";
 import { IntegrationsRPC } from "#rpc";
 
-const paidFor = (role: string) =>
-  new Paid({
-    paid: true,
-    org: { id: "org_1", name: "Reintersect" },
-    member: {
-      id: "member_1",
-      role,
-      userId: "user_1",
-      organizationId: "org_1",
-      createdAt: new Date(0),
-    },
-    session: { userId: "user_1", activeOrganizationId: "org_1" },
-    user: { id: "user_1", email: "owner@example.com" },
-  });
+const identityFor = (role: string) => ({
+  org: { id: "org_1", name: "Reintersect" },
+  member: {
+    id: "member_1",
+    role,
+    userId: "user_1",
+    organizationId: "org_1",
+    createdAt: new Date(0),
+  },
+  session: { userId: "user_1", activeOrganizationId: "org_1" },
+  user: { id: "user_1", email: "owner@example.com" },
+});
+
+const paidFor = (role: string) => new Paid({ paid: true, ...identityFor(role) });
+
+const orgFor = (role: string) => new OrgAndMember(identityFor(role));
 
 const GITHUB_INSTALLATION_REPOSITORIES = [
   {
@@ -71,6 +86,24 @@ const GITHUB_INSTALLATION_REPOSITORIES = [
   },
 ];
 
+const GITHUB_REPOSITORIES_BODY = {
+  total_count: GITHUB_INSTALLATION_REPOSITORIES.length,
+  repositories: GITHUB_INSTALLATION_REPOSITORIES,
+};
+
+const LINEAR_TEAMS = [
+  { id: "linear-team-1", key: "PLT", name: "Platform", color: "#5E6AD2", icon: "Rocket" },
+  { id: "linear-team-2", key: "DES", name: "Design systems", color: null, icon: null },
+];
+
+const LINEAR_TEAMS_BODY = {
+  data: {
+    teams: {
+      nodes: [LINEAR_TEAMS[0], { id: "linear-team-2", key: "DES", name: "Design systems" }],
+    },
+  },
+};
+
 const activeGithubIntegration = {
   id: "integration_1",
   status: "Active",
@@ -82,21 +115,134 @@ const activeGithubIntegration = {
   linearProviderSpecifics: null,
 };
 
+const activeLinearIntegration = {
+  id: "integration_2",
+  status: "Active",
+  githubProviderSpecifics: null,
+  linearProviderSpecifics: {
+    accessToken: "lin_oauth_token",
+    refreshToken: "lin_refresh_token",
+    expiresAt: new Date(0),
+  },
+};
+
+interface UpsertCall {
+  readonly where: unknown;
+  readonly create: Record<string, unknown>;
+  readonly update: Record<string, unknown>;
+}
+
+interface ScheduledJobCall {
+  readonly jobId: string;
+  readonly request: Record<string, unknown>;
+}
+
 interface DependencyOptions {
   readonly onBegin: (call: BeginWorkspaceIntegrationOptions) => void;
   readonly integration: unknown;
   readonly onRequest: (url: string) => void;
+  readonly onSchedule?: (call: ScheduledJobCall) => void;
+  readonly record?: unknown;
+  readonly onUpsert?: (call: UpsertCall) => void;
   readonly resolveGithub?: GithubReferences["resolve"];
+  readonly searchGithub?: GithubReferences["search"];
+  readonly resolveGranola?: GranolaReferences["resolve"];
+  readonly resolveLinear?: LinearIssues["resolve"];
+  readonly searchLinear?: LinearIssues["search"];
+  readonly responseBody?: unknown;
+  readonly stored?: ReadonlyArray<unknown>;
 }
 
-const dependencies = ({ onBegin, integration, onRequest, resolveGithub }: DependencyOptions) =>
-  Layer.mergeAll(
+const dependencies = ({
+  onBegin,
+  integration,
+  onRequest,
+  onSchedule,
+  record = null,
+  onUpsert,
+  resolveGithub,
+  searchGithub,
+  resolveGranola,
+  resolveLinear,
+  searchLinear,
+  responseBody = {},
+  stored = [],
+}: DependencyOptions) => {
+  const http = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request: HttpClientRequest.HttpClientRequest) => {
+      onRequest(request.url);
+
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify(responseBody), {
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+    }),
+  );
+
+  const prisma = Layer.succeed(PrismaService, {
+    $transaction: (effect: unknown) => effect,
+    member: { findUnique: () => Effect.succeed({ userId: "user_1" }) },
+    connectorResource: {
+      findFirst: () => Effect.succeed(null),
+      findMany: () => Effect.succeed(stored),
+      findUnique: () => Effect.succeed(record),
+      update: () => Effect.succeed({ id: "resource_1" }),
+      delete: () => Effect.succeed({ id: "resource_1" }),
+      upsert: (call: UpsertCall) => {
+        onUpsert?.(call);
+
+        return Effect.succeed({ id: "resource_1" });
+      },
+    },
+    postResource: {
+      findMany: () => Effect.succeed([]),
+      updateMany: () => Effect.succeed({ count: 0 }),
+    },
+    workspaceIntegration: {
+      findUnique: () => Effect.succeed(integration),
+      update: () => Effect.succeed({ id: "integration_2" }),
+    },
+  } as never);
+  const referenceLayers = Layer.mergeAll(
     Layer.succeed(
       GithubReferences,
       GithubReferences.make({
         resolve: resolveGithub ?? (() => Effect.die("Unexpected GitHub lookup")),
+        search: searchGithub ?? (() => Effect.die("Unexpected GitHub search")),
       }),
     ),
+    Layer.succeed(
+      GranolaReferences,
+      GranolaReferences.make({
+        resolve: resolveGranola ?? (() => Effect.die("Unexpected Granola lookup")),
+      }),
+    ),
+    Layer.succeed(
+      LinearIssues,
+      LinearIssues.make({
+        resolve: resolveLinear ?? (() => Effect.die("Unexpected Linear lookup")),
+        search: searchLinear ?? (() => Effect.die("Unexpected Linear search")),
+        resolveProject: () => Effect.die("Unexpected Linear project lookup"),
+        resolveCycle: () => Effect.die("Unexpected Linear cycle lookup"),
+      }),
+    ),
+  );
+
+  return Layer.mergeAll(
+    http,
+    prisma,
+    referenceLayers,
+    GranolaClient.Default.pipe(Layer.provide(http)),
+    ConnectorResources.Default.pipe(Layer.provide(Layer.merge(prisma, referenceLayers))),
+    Layer.succeed(BackgroundJobs, ((jobId: string, request: Record<string, unknown>) =>
+      Effect.sync(() => {
+        onSchedule?.({ jobId, request });
+      })) as unknown as Context.Tag.Service<typeof BackgroundJobs>),
     Layer.succeed(WorkspaceIntegrations, {
       begin: (call: BeginWorkspaceIntegrationOptions) => {
         onBegin(call);
@@ -106,31 +252,57 @@ const dependencies = ({ onBegin, integration, onRequest, resolveGithub }: Depend
       ensureFreshForOrg: () => Effect.succeed([]),
     } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
     AnalyticsTestLayer,
-    Layer.succeed(PrismaService, {
-      workspaceIntegration: { findUnique: () => Effect.succeed(integration) },
-    } as never),
-    Layer.succeed(
-      HttpClient.HttpClient,
-      HttpClient.make((request: HttpClientRequest.HttpClientRequest) => {
-        onRequest(request.url);
-
-        return Effect.succeed(
-          HttpClientResponse.fromWeb(
-            request,
-            new Response(
-              JSON.stringify({
-                total_count: GITHUB_INSTALLATION_REPOSITORIES.length,
-                repositories: GITHUB_INSTALLATION_REPOSITORIES,
-              }),
-              { headers: { "content-type": "application/json" } },
-            ),
-          ),
-        );
-      }),
-    ),
+    KeyValueStore.layerMemory,
+    Layer.succeed(RedisClientService, { expire: () => Effect.succeed(true) } as never),
   );
+};
 
 const noop = () => {};
+
+const RESOLVED_ISSUE = {
+  provider: "linear" as const,
+  identifier: "REI-123",
+  url: "https://linear.app/acme/issue/REI-123",
+  title: "Demo",
+  description: null,
+  status: "Done",
+  assignee: null,
+  priority: null,
+  project: null,
+  statusType: "completed" as const,
+  statusColor: null,
+  priorityValue: null,
+  teamName: null,
+  updatedAt: null,
+};
+
+const GRANOLA_NOTE_ID = "not_1d3tmYTlCICgjy";
+
+const GRANOLA_SHARE_TOKEN = "0c4181d7-a28c-4fa7-ac9a-736ac983924c";
+
+const GRANOLA_SHARE_TARGET = {
+  provider: "granola" as const,
+  kind: "share" as const,
+  identifier: GRANOLA_SHARE_TOKEN,
+  url: `https://notes.granola.ai/t/${GRANOLA_SHARE_TOKEN}`,
+};
+
+const GRANOLA_NOTE_TARGET = {
+  provider: "granola" as const,
+  kind: "note" as const,
+  identifier: GRANOLA_NOTE_ID,
+  url: `https://notes.granola.ai/d/${GRANOLA_NOTE_ID}`,
+};
+
+const GRANOLA_NOTE_DETAILS = {
+  provider: "granola" as const,
+  identifier: GRANOLA_NOTE_ID,
+  url: `https://notes.granola.ai/d/${GRANOLA_NOTE_ID}`,
+  title: "Quarterly yoghurt budget review",
+  description: null,
+  noteId: GRANOLA_NOTE_ID,
+  folderIds: [],
+};
 
 const runBegin = (role: string, onBegin: (call: BeginWorkspaceIntegrationOptions) => void) =>
   IntegrationsRPC.accessHandler("BeginWorkspaceIntegration").pipe(
@@ -143,17 +315,18 @@ const runBegin = (role: string, onBegin: (call: BeginWorkspaceIntegrationOptions
     ),
     Effect.provide(
       IntegrationsRPCLive.pipe(
-        Layer.provide(dependencies({ onBegin, integration: null, onRequest: noop })),
+        Layer.provide(
+          dependencies({
+            onBegin,
+            integration: null,
+            onRequest: noop,
+            responseBody: GITHUB_REPOSITORIES_BODY,
+          }),
+        ),
       ),
     ),
     Effect.provideService(CurrentPaid, paidFor(role)),
-    Effect.provideService(
-      LinearIssues,
-      LinearIssues.make({
-        resolve: () => Effect.die("Unexpected Linear lookup"),
-        search: () => Effect.die("Unexpected Linear search"),
-      }),
-    ),
+    Effect.provideService(CurrentOrgAndMember, orgFor(role)),
   );
 
 interface WorkspaceRepository {
@@ -176,19 +349,160 @@ const runListRepositories = (role: string, onRequest: (url: string) => void) =>
     Effect.provide(
       IntegrationsRPCLive.pipe(
         Layer.provide(
-          dependencies({ onBegin: noop, integration: activeGithubIntegration, onRequest }),
+          dependencies({
+            onBegin: noop,
+            integration: activeGithubIntegration,
+            onRequest,
+            responseBody: GITHUB_REPOSITORIES_BODY,
+          }),
         ),
       ),
     ),
     Effect.provideService(CurrentPaid, paidFor(role)),
-    Effect.provideService(
-      LinearIssues,
-      LinearIssues.make({
-        resolve: () => Effect.die("Unexpected Linear lookup"),
-        search: () => Effect.die("Unexpected Linear search"),
-      }),
-    ),
+    Effect.provideService(CurrentOrgAndMember, orgFor(role)),
   );
+
+interface ListLinearTeamsOptions {
+  readonly integration: unknown;
+  readonly responseBody: unknown;
+  readonly onRequest: (url: string) => void;
+}
+
+const runListLinearTeams = ({ integration, responseBody, onRequest }: ListLinearTeamsOptions) =>
+  IntegrationsRPC.accessHandler("ListWorkspaceLinearTeams").pipe(
+    Effect.flatMap((handler) =>
+      (
+        handler as unknown as () => Effect.Effect<
+          unknown,
+          { _tag: string; cause: { _tag: string } }
+        >
+      )(),
+    ),
+    Effect.provide(
+      IntegrationsRPCLive.pipe(
+        Layer.provide(dependencies({ onBegin: noop, integration, onRequest, responseBody })),
+      ),
+    ),
+    Effect.provideService(CurrentPaid, paidFor("owner")),
+    Effect.provideService(CurrentOrgAndMember, orgFor("owner")),
+  );
+
+interface LinearEmojiOptions {
+  readonly integration: unknown;
+  readonly onRequest: (url: string) => void;
+  readonly operation: "ReadWorkspaceLinearEmoji" | "ProvisionWorkspaceLinearEmoji";
+  readonly responseBody: unknown;
+  readonly role?: string;
+}
+
+const runLinearEmoji = ({
+  integration,
+  onRequest,
+  operation,
+  responseBody,
+  role = "owner",
+}: LinearEmojiOptions) =>
+  IntegrationsRPC.accessHandler(operation).pipe(
+    Effect.flatMap((handler) =>
+      (
+        handler as unknown as () => Effect.Effect<
+          { present: boolean },
+          { _tag: string; cause: { _tag: string } }
+        >
+      )(),
+    ),
+    Effect.provide(
+      IntegrationsRPCLive.pipe(
+        Layer.provide(dependencies({ onBegin: noop, integration, onRequest, responseBody })),
+      ),
+    ),
+    Effect.provideService(CurrentPaid, paidFor(role)),
+    Effect.provideService(CurrentOrgAndMember, orgFor(role)),
+  );
+
+const LINEAR_EMOJI = {
+  id: "emoji-1",
+  name: "reintersect",
+  url: "https://uploads.linear.app/emoji/reintersect.png",
+};
+
+describe("integrations.workspaceLinearEmoji", () => {
+  it.effect("reports the emoji an owner already has in their Linear workspace", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+
+      const result = yield* runLinearEmoji({
+        integration: activeLinearIntegration,
+        onRequest: (url) => urls.push(url),
+        operation: "ReadWorkspaceLinearEmoji",
+        responseBody: { data: { emojis: { nodes: [LINEAR_EMOJI] } } },
+      });
+
+      expect(result).toStrictEqual({ present: true });
+      expect(urls).toStrictEqual(["https://api.linear.app/graphql"]);
+    }),
+  );
+
+  it.effect("reports a deleted emoji as missing", () =>
+    Effect.gen(function* () {
+      const result = yield* runLinearEmoji({
+        integration: activeLinearIntegration,
+        onRequest: noop,
+        operation: "ReadWorkspaceLinearEmoji",
+        responseBody: { data: { emojis: { nodes: [] } } },
+      });
+
+      expect(result).toStrictEqual({ present: false });
+    }),
+  );
+
+  it.effect("refuses a plain member before calling Linear", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+
+      const error = yield* runLinearEmoji({
+        integration: activeLinearIntegration,
+        onRequest: (url) => urls.push(url),
+        operation: "ProvisionWorkspaceLinearEmoji",
+        responseBody: { data: { emojis: { nodes: [] } } },
+        role: "member",
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("UnauthorizedError");
+      expect(urls).toHaveLength(0);
+    }),
+  );
+
+  it.effect("provisions idempotently when the emoji is already there", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+
+      const result = yield* runLinearEmoji({
+        integration: activeLinearIntegration,
+        onRequest: (url) => urls.push(url),
+        operation: "ProvisionWorkspaceLinearEmoji",
+        responseBody: { data: { emojis: { nodes: [LINEAR_EMOJI] } } },
+      });
+
+      expect(result).toStrictEqual({ present: true });
+      expect(urls).toStrictEqual(["https://api.linear.app/graphql"]);
+    }),
+  );
+
+  it.effect("answers not-configured when Linear is not connected to the workspace", () =>
+    Effect.gen(function* () {
+      const error = yield* runLinearEmoji({
+        integration: null,
+        onRequest: noop,
+        operation: "ProvisionWorkspaceLinearEmoji",
+        responseBody: { data: { emojis: { nodes: [] } } },
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("IntegrationError");
+      expect(error.cause._tag).toBe("IntegrationNotConfiguredCause");
+    }),
+  );
+});
 
 describe("integrations.beginWorkspaceIntegration", () => {
   it.effect("lets an owner begin a workspace integration for their org", () =>
@@ -254,6 +568,59 @@ describe("integrations.listWorkspaceGithubRepositories", () => {
   );
 });
 
+describe("integrations.listWorkspaceLinearTeams", () => {
+  it.effect("returns the teams Linear listed, defaulting a missing color and icon to null", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+
+      const result = yield* runListLinearTeams({
+        integration: activeLinearIntegration,
+        responseBody: LINEAR_TEAMS_BODY,
+        onRequest: (url) => urls.push(url),
+      });
+
+      expect(result).toStrictEqual({ teams: LINEAR_TEAMS });
+      expect(urls).toStrictEqual(["https://api.linear.app/graphql"]);
+    }),
+  );
+
+  it.effect("fails with the not-configured cause when Linear is missing or inactive", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+
+      const missing = yield* runListLinearTeams({
+        integration: null,
+        responseBody: LINEAR_TEAMS_BODY,
+        onRequest: (url) => urls.push(url),
+      }).pipe(Effect.flip);
+      const inactive = yield* runListLinearTeams({
+        integration: { ...activeLinearIntegration, status: "Revoked" },
+        responseBody: LINEAR_TEAMS_BODY,
+        onRequest: (url) => urls.push(url),
+      }).pipe(Effect.flip);
+
+      expect(missing._tag).toBe("IntegrationError");
+      expect(missing.cause._tag).toBe("IntegrationNotConfiguredCause");
+      expect(inactive._tag).toBe("IntegrationError");
+      expect(inactive.cause._tag).toBe("IntegrationNotConfiguredCause");
+      expect(urls).toHaveLength(0);
+    }),
+  );
+
+  it.effect("fails when Linear answers with a GraphQL error body", () =>
+    Effect.gen(function* () {
+      const error = yield* runListLinearTeams({
+        integration: activeLinearIntegration,
+        responseBody: { errors: [{ message: "unauthorised" }] },
+        onRequest: noop,
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("IntegrationError");
+      expect(error.cause._tag).toBe("IntegrationUpstreamCause");
+    }),
+  );
+});
+
 describe("integrations.resolveExternalReference", () => {
   it.effect("searches only the authenticated workspace for a paid member", () =>
     Effect.gen(function* () {
@@ -267,25 +634,25 @@ describe("integrations.resolveExternalReference", () => {
     }).pipe(
       Effect.provide(
         IntegrationsRPCLive.pipe(
-          Layer.provide(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              searchLinear: ({ orgId, query, filter, memberId, cursor }) => {
+                expect(orgId).toBe("org_1");
+                expect(query).toBe("demo");
+                expect(filter).toBe("assigned");
+                expect(memberId).toBe(orgFor("member").member.id);
+                expect(cursor).toBe("native-cursor");
+
+                return Effect.succeed({ issues: [], nextCursor: null });
+              },
+            }),
+          ),
         ),
       ),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.die("Unexpected Linear lookup"),
-          search: ({ orgId, query, filter, memberId, cursor }) => {
-            expect(orgId).toBe("org_1");
-            expect(query).toBe("demo");
-            expect(filter).toBe("assigned");
-            expect(memberId).toBe(paidFor("member").member.id);
-            expect(cursor).toBe("native-cursor");
-
-            return Effect.succeed({ issues: [], nextCursor: null });
-          },
-        }),
-      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
   it.effect("lets a paid member resolve using only the authenticated workspace", () =>
@@ -296,43 +663,317 @@ describe("integrations.resolveExternalReference", () => {
         Headers.empty,
       );
 
-      expect(result.identifier).toBe("REI-123");
+      expect(result).toMatchObject({ identifier: "REI-123" });
     }).pipe(
       Effect.provide(
         IntegrationsRPCLive.pipe(
-          Layer.provide(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              resolveLinear: ({ orgId, target }) => {
+                expect(orgId).toBe("org_1");
+                expect(target).toEqual({ provider: "linear", identifier: "REI-123" });
+
+                return Effect.succeed({
+                  provider: "linear",
+                  identifier: "REI-123",
+                  url: "https://linear.app/acme/issue/REI-123",
+                  title: "Demo",
+                  description: null,
+                  status: null,
+                  assignee: null,
+                  priority: null,
+                  project: null,
+                  statusType: null,
+                  statusColor: null,
+                  priorityValue: null,
+                  teamName: null,
+                  updatedAt: null,
+                });
+              },
+            }),
+          ),
         ),
       ),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          search: () => Effect.die("Unexpected Linear search"),
-          resolve: ({ orgId, target }) => {
-            expect(orgId).toBe("org_1");
-            expect(target).toEqual({ provider: "linear", identifier: "REI-123" });
-
-            return Effect.succeed({
-              provider: "linear",
-              identifier: "REI-123",
-              url: "https://linear.app/acme/issue/REI-123",
-              title: "Demo",
-              description: null,
-              status: null,
-              assignee: null,
-              priority: null,
-              project: null,
-              statusType: null,
-              statusColor: null,
-              priorityValue: null,
-              teamName: null,
-              updatedAt: null,
-            });
-          },
-        }),
-      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
+
+  it.effect("persists the resolved reference before it answers", () => {
+    const upserts: UpsertCall[] = [];
+
+    return Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+
+      yield* handler({ target: { provider: "linear", identifier: "REI-123" } }, Headers.empty);
+
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]?.where).toStrictEqual({
+        organizationId_externalRef: {
+          organizationId: "org_1",
+          externalRef: "linear:issue:REI-123",
+        },
+      });
+      expect(upserts[0]?.update).toMatchObject({
+        goneAt: null,
+        resolveAttempts: 0,
+        resolveAttemptedAt: null,
+        state: "Done",
+        title: "Demo",
+        url: "https://linear.app/acme/issue/REI-123",
+      });
+      expect(upserts[0]?.create).toMatchObject({
+        organizationId: "org_1",
+        provider: "Linear",
+        externalRef: "linear:issue:REI-123",
+      });
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              onUpsert: (call) => upserts.push(call),
+              resolveLinear: () => Effect.succeed(RESOLVED_ISSUE),
+            }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    );
+  });
+
+  it.effect("answers a Granola share with the note it names and stores that note", () => {
+    const upserts: UpsertCall[] = [];
+
+    return Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+
+      const result = yield* handler({ target: GRANOLA_SHARE_TARGET }, Headers.empty);
+
+      expect(result).toStrictEqual(GRANOLA_NOTE_DETAILS);
+      expect(upserts[0]?.where).toStrictEqual({
+        organizationId_externalRef: {
+          organizationId: "org_1",
+          externalRef: `granola:note:${GRANOLA_NOTE_ID}`,
+        },
+      });
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              onUpsert: (call) => upserts.push(call),
+              resolveGranola: ({ target }) => {
+                expect(target).toStrictEqual(GRANOLA_SHARE_TARGET);
+
+                return Effect.succeed({
+                  details: GRANOLA_NOTE_DETAILS,
+                  target: GRANOLA_NOTE_TARGET,
+                });
+              },
+            }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    );
+  });
+
+  it.effect("serves a workspace that never paid", () =>
+    Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+      const result = yield* handler(
+        { target: { provider: "linear", identifier: "REI-123" } },
+        Headers.empty,
+      );
+
+      expect(result).toMatchObject({ identifier: "REI-123" });
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              resolveLinear: () => Effect.succeed(RESOLVED_ISSUE),
+            }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+});
+
+const REFRESH_NOW = new Date("2026-09-22T12:00:00.000Z");
+
+const LINEAR_ISSUE_TARGET = { provider: "linear" as const, identifier: "REI-123" };
+
+const LINEAR_ISSUE_REF = "linear:issue:REI-123";
+
+interface RefreshAnswer {
+  readonly status: string;
+  readonly syncedAt: Date | null;
+  readonly retryAt: Date | null;
+}
+
+const refreshReference = (options: Omit<DependencyOptions, "onBegin" | "onRequest">) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(REFRESH_NOW.getTime());
+
+    const handler = yield* IntegrationsRPC.accessHandler("RefreshExternalReference");
+
+    return (yield* handler({ target: LINEAR_ISSUE_TARGET }, Headers.empty)) as RefreshAnswer;
+  }).pipe(
+    Effect.provide(
+      IntegrationsRPCLive.pipe(
+        Layer.provide(dependencies({ onBegin: noop, onRequest: noop, ...options })),
+      ),
+    ),
+    Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+  );
+
+const linearCooldownMetadata = (rateLimitedUntil: string) => ({
+  metadata: {
+    linear: { emojiId: null, emojiProvisionedAt: null, rateLimitedUntil },
+  },
+});
+
+describe("integrations.refreshExternalReference", () => {
+  it.effect("resolves and persists a reference the ledger has never seen", () => {
+    const upserts: UpsertCall[] = [];
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshReference({
+        integration: null,
+        record: null,
+        onSchedule: (call) => scheduled.push(call),
+        onUpsert: (call) => upserts.push(call),
+        resolveLinear: () => Effect.succeed(RESOLVED_ISSUE),
+      });
+
+      expect(answer).toStrictEqual({
+        status: "resolved",
+        syncedAt: REFRESH_NOW,
+        retryAt: null,
+      });
+      expect(upserts).toHaveLength(1);
+      expect(scheduled).toStrictEqual([]);
+    });
+  });
+
+  it.effect("answers fresh for a record the worker read inside the floor", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const syncedAt = new Date(REFRESH_NOW.getTime() - 10_000);
+      const answer = yield* refreshReference({
+        integration: null,
+        record: { syncedAt },
+        onSchedule: (call) => scheduled.push(call),
+        resolveLinear: () => Effect.die("A fresh record must never reach the provider"),
+      });
+
+      expect(answer).toStrictEqual({ status: "fresh", syncedAt, retryAt: null });
+      expect(scheduled).toStrictEqual([]);
+    });
+  });
+
+  it.effect("answers cooling while the provider is throttling the workspace", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const syncedAt = new Date(REFRESH_NOW.getTime() - 5 * 60 * 1000);
+      const retryAt = new Date(REFRESH_NOW.getTime() + 15 * 60 * 1000);
+      const answer = yield* refreshReference({
+        integration: linearCooldownMetadata(retryAt.toISOString()),
+        record: { syncedAt },
+        onSchedule: (call) => scheduled.push(call),
+        resolveLinear: () => Effect.die("A cooling provider must never be read"),
+      });
+
+      expect(answer).toStrictEqual({ status: "cooling", syncedAt, retryAt });
+      expect(scheduled).toStrictEqual([]);
+    });
+  });
+
+  it.effect(
+    "answers cooling for a reference the ledger has never seen while the provider cools",
+    () => {
+      const scheduled: ScheduledJobCall[] = [];
+      const upserts: UpsertCall[] = [];
+
+      return Effect.gen(function* () {
+        const retryAt = new Date(REFRESH_NOW.getTime() + 15 * 60 * 1000);
+        const answer = yield* refreshReference({
+          integration: linearCooldownMetadata(retryAt.toISOString()),
+          record: null,
+          onSchedule: (call) => scheduled.push(call),
+          onUpsert: (call) => upserts.push(call),
+          resolveLinear: () => Effect.die("A cooling provider must never be read"),
+        });
+
+        expect(answer).toStrictEqual({ status: "cooling", syncedAt: null, retryAt });
+        expect(scheduled).toStrictEqual([]);
+        expect(upserts).toStrictEqual([]);
+      });
+    },
+  );
+
+  it.effect("schedules one viewer sync once the cooldown has run out", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const syncedAt = new Date(REFRESH_NOW.getTime() - 5 * 60 * 1000);
+      const answer = yield* refreshReference({
+        integration: linearCooldownMetadata(new Date(REFRESH_NOW.getTime() - 1000).toISOString()),
+        record: { syncedAt },
+        onSchedule: (call) => scheduled.push(call),
+        resolveLinear: () => Effect.die("A scheduled refresh must never read the provider"),
+      });
+
+      expect(answer).toStrictEqual({ status: "scheduled", syncedAt, retryAt: null });
+      expect(scheduled).toStrictEqual([
+        {
+          jobId: "sync-connector-resource",
+          request: expect.objectContaining({
+            payload: {
+              organizationId: "org_1",
+              externalRef: LINEAR_ISSUE_REF,
+              reason: "viewer",
+            },
+            deduplication: { id: `sync-connector-resource:org_1:${LINEAR_ISSUE_REF}` },
+          }),
+        },
+      ]);
+    });
+  });
+
+  it.effect("schedules one viewer sync for a record no provider cooldown covers", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshReference({
+        integration: null,
+        record: { syncedAt: null },
+        onSchedule: (call) => scheduled.push(call),
+        resolveLinear: () => Effect.die("A scheduled refresh must never read the provider"),
+      });
+
+      expect(answer).toStrictEqual({ status: "scheduled", syncedAt: null, retryAt: null });
+      expect(scheduled.map(({ jobId }) => jobId)).toStrictEqual(["sync-connector-resource"]);
+    });
+  });
 });
 
 const LINEAR_ISSUE = {
@@ -362,9 +1003,17 @@ const searchReferences = IntegrationsRPC.accessHandler("SearchLinearIssues").pip
   ),
 );
 
-const linearAnalyticsLayer = IntegrationsRPCLive.pipe(
-  Layer.provideMerge(dependencies({ onBegin: noop, integration: null, onRequest: noop })),
-);
+interface LinearAnalyticsOptions {
+  readonly resolveLinear?: LinearIssues["resolve"];
+  readonly searchLinear?: LinearIssues["search"];
+}
+
+const linearAnalyticsLayer = (options: LinearAnalyticsOptions = {}) =>
+  IntegrationsRPCLive.pipe(
+    Layer.provideMerge(
+      dependencies({ onBegin: noop, integration: null, onRequest: noop, ...options }),
+    ),
+  );
 
 describe("external reference request analytics", () => {
   it.effect("records one successful search with safe counts, identity, filter, and latency", () =>
@@ -412,16 +1061,13 @@ describe("external reference request analytics", () => {
       );
       expect(JSON.stringify(events)).not.toMatch(/Confidential|Sensitive|REI-123|linear\.app/);
     }).pipe(
-      Effect.provide(linearAnalyticsLayer),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.die("Unexpected lookup"),
-          search: () =>
+      Effect.provide(
+        linearAnalyticsLayer({
+          searchLinear: () =>
             TestClock.adjust(125).pipe(Effect.as({ issues: [LINEAR_ISSUE], nextCursor: null })),
         }),
       ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -442,15 +1088,8 @@ describe("external reference request analytics", () => {
       expect(events[0]?.properties).not.toHaveProperty("search_filter");
       expect(JSON.stringify(events)).not.toMatch(/Confidential|Sensitive|REI-123|linear\.app/);
     }).pipe(
-      Effect.provide(linearAnalyticsLayer),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.succeed(LINEAR_ISSUE),
-          search: () => Effect.die("Unexpected search"),
-        }),
-      ),
+      Effect.provide(linearAnalyticsLayer({ resolveLinear: () => Effect.succeed(LINEAR_ISSUE) })),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -484,15 +1123,8 @@ describe("external reference request analytics", () => {
           });
           expect(JSON.stringify(events)).not.toMatch(/Sensitive|credentials|Confidential|retryAt/);
         }).pipe(
-          Effect.provide(linearAnalyticsLayer),
-          Effect.provideService(CurrentPaid, paidFor("member")),
-          Effect.provideService(
-            LinearIssues,
-            LinearIssues.make({
-              resolve: () => Effect.die("Unexpected lookup"),
-              search: () => Effect.fail(error),
-            }),
-          ),
+          Effect.provide(linearAnalyticsLayer({ searchLinear: () => Effect.fail(error) })),
+          Effect.provideService(CurrentOrgAndMember, orgFor("member")),
         ),
     );
   }
@@ -506,15 +1138,8 @@ describe("external reference request analytics", () => {
       expect(yield* posthog.getCaptureAttempts).toHaveLength(1);
       expect(yield* posthog.getCapturedEvents).toEqual([]);
     }).pipe(
-      Effect.provide(linearAnalyticsLayer),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.succeed(LINEAR_ISSUE),
-          search: () => Effect.die("Unexpected search"),
-        }),
-      ),
+      Effect.provide(linearAnalyticsLayer({ resolveLinear: () => Effect.succeed(LINEAR_ISSUE) })),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -531,15 +1156,12 @@ describe("external reference request analytics", () => {
       expect(yield* posthog.getCaptureAttempts).toHaveLength(1);
       expect(yield* posthog.getCapturedEvents).toEqual([]);
     }).pipe(
-      Effect.provide(linearAnalyticsLayer),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.fail(new ExternalReferenceUnavailable({ message })),
-          search: () => Effect.die("Unexpected search"),
+      Effect.provide(
+        linearAnalyticsLayer({
+          resolveLinear: () => Effect.fail(new ExternalReferenceUnavailable({ message })),
         }),
       ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -564,15 +1186,13 @@ describe("external reference request analytics", () => {
           result_count: 0,
         });
       }).pipe(
-        Effect.provide(linearAnalyticsLayer),
-        Effect.provideService(CurrentPaid, paidFor("member")),
-        Effect.provideService(
-          LinearIssues,
-          LinearIssues.make({
-            resolve: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
-            search: () => Effect.die("Unexpected search"),
+        Effect.provide(
+          linearAnalyticsLayer({
+            resolveLinear: () =>
+              Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
           }),
         ),
+        Effect.provideService(CurrentOrgAndMember, orgFor("member")),
       );
     }),
   );
@@ -602,15 +1222,8 @@ describe("external reference request analytics", () => {
       });
       expect(JSON.stringify(events)).not.toContain("Sensitive");
     }).pipe(
-      Effect.provide(linearAnalyticsLayer),
-      Effect.provideService(CurrentPaid, paidFor("member")),
-      Effect.provideService(
-        LinearIssues,
-        LinearIssues.make({
-          resolve: () => Effect.die(defect),
-          search: () => Effect.die("Unexpected search"),
-        }),
-      ),
+      Effect.provide(linearAnalyticsLayer({ resolveLinear: () => Effect.die(defect) })),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 });
@@ -631,16 +1244,7 @@ const GITHUB_WORKFLOW = {
 const githubAnalyticsLayer = (resolveGithub: GithubReferences["resolve"]) =>
   IntegrationsRPCLive.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(
-        dependencies({ onBegin: noop, integration: null, onRequest: noop, resolveGithub }),
-        Layer.succeed(
-          LinearIssues,
-          LinearIssues.make({
-            resolve: () => Effect.die("Unexpected Linear lookup"),
-            search: () => Effect.die("Unexpected Linear search"),
-          }),
-        ),
-      ),
+      dependencies({ onBegin: noop, integration: null, onRequest: noop, resolveGithub }),
     ),
   );
 
@@ -681,6 +1285,7 @@ describe("GitHub reference RPC", () => {
         }),
       ),
       Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -706,6 +1311,7 @@ describe("GitHub reference RPC", () => {
         ),
       ),
       Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 
@@ -718,6 +1324,239 @@ describe("GitHub reference RPC", () => {
     }).pipe(
       Effect.provide(githubAnalyticsLayer(() => Effect.succeed(GITHUB_WORKFLOW))),
       Effect.provideService(CurrentPaid, paidFor("member")),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+});
+
+const GITHUB_REPOSITORY_SUMMARIES = [
+  {
+    repositoryId: "11",
+    owner: "reintersect",
+    name: "reintersect",
+    fullName: "reintersect/reintersect",
+    defaultBranch: "dev",
+    private: true,
+  },
+];
+
+const GITHUB_ISSUE_TARGET = {
+  provider: "github" as const,
+  kind: "issue" as const,
+  owner: "reintersect",
+  repo: "reintersect",
+  identifier: "reintersect/reintersect#42",
+  url: "https://github.com/reintersect/reintersect/issues/42",
+  number: 42,
+};
+
+const GITHUB_PULL_REQUEST_TARGET = {
+  provider: "github" as const,
+  kind: "pull_request" as const,
+  owner: "reintersect",
+  repo: "reintersect",
+  identifier: "reintersect/reintersect#12",
+  url: "https://github.com/reintersect/reintersect/pull/12",
+  number: 12,
+};
+
+const GITHUB_SEARCH_RESULTS = {
+  repositories: [
+    {
+      target: parseGithubReferenceUrl("https://github.com/reintersect/reintersect") as never,
+      repository: "reintersect/reintersect",
+      title: "reintersect",
+      description: null,
+      private: true,
+      defaultBranch: "dev",
+    },
+  ],
+  issues: [
+    {
+      target: GITHUB_ISSUE_TARGET,
+      repository: "reintersect/reintersect",
+      title: "Cap the extraction window",
+      state: "open" as const,
+      stateReason: null,
+      author: "brunostjohn",
+      updatedAt: "2026-09-21T00:00:00Z",
+      commentCount: 4,
+    },
+  ],
+  pullRequests: [
+    {
+      target: GITHUB_PULL_REQUEST_TARGET,
+      repository: "reintersect/reintersect",
+      title: "Fix upload",
+      state: "merged" as const,
+      draft: false,
+      author: "brunostjohn",
+      updatedAt: "2026-09-21T00:00:00Z",
+    },
+  ],
+  code: { items: [], unavailable: null },
+  truncated: false,
+};
+
+interface SearchGithubOptions {
+  readonly filter: "all" | "repositories" | "issues" | "pull_requests" | "code";
+  readonly query: string;
+  readonly seedRepositories?: boolean;
+}
+
+const githubSearchLayer = (search: GithubReferences["search"]) =>
+  IntegrationsRPCLive.pipe(
+    Layer.provideMerge(
+      dependencies({ onBegin: noop, integration: null, onRequest: noop, searchGithub: search }),
+    ),
+  );
+
+const runSearchGithub = ({ filter, query, seedRepositories = true }: SearchGithubOptions) =>
+  Effect.gen(function* () {
+    if (seedRepositories) yield* writeCodingRepositories("org_1", GITHUB_REPOSITORY_SUMMARIES);
+
+    const handler = yield* IntegrationsRPC.accessHandler("SearchGithub");
+
+    return yield* handler({ query, filter }, Headers.empty);
+  });
+
+describe("integrations.searchGithub", () => {
+  it.effect("scopes the search to the linked repositories the repositories page reads", () =>
+    Effect.gen(function* () {
+      const result = yield* runSearchGithub({ filter: "all", query: "window" });
+
+      expect(result.issues).toHaveLength(1);
+      expect(result.pullRequests).toHaveLength(1);
+      expect(result.issues[0]?.target.kind).toBe("issue");
+      expect(result.pullRequests[0]?.target.kind).toBe("pull_request");
+      expect(result.repositories[0]?.target.kind).toBe("repository");
+    }).pipe(
+      Effect.provide(
+        githubSearchLayer(({ orgId, memberId, query, filter, repositories }) => {
+          expect(orgId).toBe("org_1");
+          expect(memberId).toBe("member_1");
+          expect(query).toBe("window");
+          expect(filter).toBe("all");
+          expect(repositories).toEqual(GITHUB_REPOSITORY_SUMMARIES);
+
+          return Effect.succeed(GITHUB_SEARCH_RESULTS);
+        }),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+
+  it.effect("asks each filter for its own scope", () =>
+    Effect.gen(function* () {
+      const asked: Array<string> = [];
+
+      for (const filter of ["repositories", "issues", "pull_requests", "code"] as const) {
+        yield* runSearchGithub({ filter, query: "window" }).pipe(
+          Effect.provide(
+            githubSearchLayer((options) => {
+              asked.push(options.filter);
+
+              return Effect.succeed(GITHUB_SEARCH_RESULTS);
+            }),
+          ),
+        );
+      }
+
+      expect(asked).toEqual(["repositories", "issues", "pull_requests", "code"]);
+    }).pipe(Effect.provideService(CurrentOrgAndMember, orgFor("member"))),
+  );
+
+  it.effect("passes an empty repository list when the coding cache is cold", () =>
+    runSearchGithub({ filter: "code", query: "window", seedRepositories: false }).pipe(
+      Effect.provide(
+        githubSearchLayer(({ repositories }) => {
+          expect(repositories).toEqual([]);
+
+          return Effect.succeed(GITHUB_SEARCH_RESULTS);
+        }),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+
+  it.effect("carries an unavailable code answer instead of failing", () =>
+    Effect.gen(function* () {
+      const result = yield* runSearchGithub({ filter: "code", query: "window" });
+
+      expect(result.code).toEqual({ items: [], unavailable: "personal_connection_required" });
+    }).pipe(
+      Effect.provide(
+        githubSearchLayer(() =>
+          Effect.succeed({
+            ...GITHUB_SEARCH_RESULTS,
+            repositories: [],
+            issues: [],
+            pullRequests: [],
+            code: { items: [], unavailable: "personal_connection_required" as const },
+          }),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+
+  it.effect("records the GitHub filter and the total result count", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* runSearchGithub({ filter: "all", query: "Confidential search text" });
+
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        event: "external_reference_request_completed",
+        properties: {
+          provider: "github",
+          operation: "search",
+          outcome: "success",
+          failure_category: "none",
+          search_filter: "all",
+          result_count: 3,
+          duration_ms: 125,
+        },
+      });
+      expect(JSON.stringify(events)).not.toMatch(
+        /Confidential|reintersect\/reintersect|github\.com/,
+      );
+    }).pipe(
+      Effect.provide(
+        githubSearchLayer(() => TestClock.adjust(125).pipe(Effect.as(GITHUB_SEARCH_RESULTS))),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    ),
+  );
+
+  it.effect("keeps the cooldown error and records it as a bounded failure category", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const error = yield* runSearchGithub({ filter: "code", query: "window" }).pipe(Effect.flip);
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(error._tag).toBe("ExternalReferenceRateLimited");
+      expect(events[0]?.properties).toMatchObject({
+        provider: "github",
+        operation: "search",
+        outcome: "failure",
+        failure_category: "rate_limited",
+        search_filter: "code",
+        result_count: 0,
+      });
+    }).pipe(
+      Effect.provide(
+        githubSearchLayer(() =>
+          Effect.fail(
+            new ExternalReferenceRateLimited({ message: "Too many requests", retryAt: 60_000 }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
     ),
   );
 });

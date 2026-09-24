@@ -44,6 +44,11 @@ export const MemoryPersonProfileSourceSchema = Schema.Struct({
   profile: Schema.String,
 });
 
+export const MemoryMemberDirectorySourceSchema = Schema.Struct({
+  handle: MemoryHandleSchema,
+  name: DisplayNameSchema,
+});
+
 export const MemoryCircleSourceSchema = Schema.Struct({
   handle: MemoryHandleSchema,
   name: DisplayNameSchema,
@@ -144,6 +149,14 @@ export const MemoryMessageIdentitySchema = Schema.Union(
     postId: MemoryIdentifierSchema,
     replyId: MemoryIdentifierSchema,
   }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("connector"),
+    externalRef: MemoryIdentifierSchema,
+    eventId: MemoryIdentifierSchema,
+    externalUrl: MemoryIdentifierSchema,
+    connectorResourceId: Schema.optional(MemoryIdentifierSchema),
+  }),
 );
 
 export const MemoryExtractionIdentitiesSchema = Schema.Struct({
@@ -161,6 +174,7 @@ export const MemoryExtractionSourceSchema = Schema.Struct({
   workspace: MemoryWorkspaceSourceSchema,
   people: Schema.Array(MemoryPersonSourceSchema),
   peopleProfiles: Schema.Array(MemoryPersonProfileSourceSchema),
+  members: Schema.Array(MemoryMemberDirectorySourceSchema),
   circles: Schema.Array(MemoryCircleSourceSchema),
   repositories: Schema.Array(MemoryRepositorySourceSchema),
   existingMemories: Schema.Array(MemoryExistingMemorySourceSchema),

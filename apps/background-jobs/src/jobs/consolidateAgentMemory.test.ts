@@ -164,7 +164,7 @@ describe("consolidateAgentMemory", () => {
   it.effect("consolidates every workspace that holds memories", () =>
     Effect.gen(function* () {
       yield* reset({});
-      yield* consolidateAgentMemory();
+      yield* consolidateAgentMemory({});
 
       expect(run.consolidated).toStrictEqual([FIRST_ORGANIZATION_ID, SECOND_ORGANIZATION_ID]);
       expect(run.merges).toHaveLength(2);
@@ -184,7 +184,7 @@ describe("consolidateAgentMemory", () => {
   it.effect("skips a workspace that has memory turned off", () =>
     Effect.gen(function* () {
       yield* reset({ disabled: [SECOND_ORGANIZATION_ID] });
-      yield* consolidateAgentMemory();
+      yield* consolidateAgentMemory({});
 
       expect(run.consolidated).toStrictEqual([FIRST_ORGANIZATION_ID]);
     }).pipe(Effect.provide(testLayer)),
@@ -193,7 +193,7 @@ describe("consolidateAgentMemory", () => {
   it.effect("keeps scanning after a workspace fails", () =>
     Effect.gen(function* () {
       yield* reset({ failing: [FIRST_ORGANIZATION_ID] });
-      yield* consolidateAgentMemory();
+      yield* consolidateAgentMemory({});
 
       expect(run.consolidated).toStrictEqual([SECOND_ORGANIZATION_ID]);
     }).pipe(Effect.provide(testLayer)),

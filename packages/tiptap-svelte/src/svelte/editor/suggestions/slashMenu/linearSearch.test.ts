@@ -4,6 +4,7 @@ import type {
   ExternalReferenceDetails,
   LinearIssueSearchResults,
 } from "@reintersect/effect/schema";
+import type { FrecencyData } from "@reintersect/frecency";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
 import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
 import { ExternalReference } from "@reintersect/tiptap/isomorphic";
@@ -12,8 +13,9 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import Harness from "./LinearSearchHarness.test.svelte";
-import { linearSearchQuery } from "./linear";
+import { linearReferenceId } from "./referenceFrecency";
 import SlashSuggestionHarness from "./SlashSuggestionHarness.test.svelte";
+import { linearSearchQuery } from "./searchQueries";
 
 vi.mock("@reintersect/ui", () => ({
   COMPACT_MENU_CONTENT_CLASS: "compact-menu",
@@ -39,14 +41,64 @@ const issue: ExternalReferenceDetails = {
   updatedAt: null,
 };
 
+const issueOf = (identifier: string, title: string) => ({
+  ...issue,
+  identifier,
+  url: `https://linear.app/example/issue/${identifier}`,
+  title,
+});
+
+const FOUND = [
+  issueOf("REI-201", "Find the login form"),
+  issueOf("REI-202", "Find the password manager"),
+  issueOf("REI-203", "Find the session"),
+];
+
+const found = async () => ({ issues: FOUND, nextCursor: null });
+
 const mounted: Array<ReturnType<typeof mount>> = [];
 const editors: Editor[] = [];
+
+const workspaces = { count: 0 };
+
+const nextScope = () => {
+  workspaces.count += 1;
+
+  return `workspace-${workspaces.count}`;
+};
+
+const WITHIN_THREE_HOURS = 60_000;
+const WITHIN_SEVEN_DAYS = 4 * 24 * 60 * 60 * 1000;
+
+const frecencyKey = (scope: string) => `frecency_external-reference:linear:${scope}`;
+
+const pickedAt = (identifier: string, agos: readonly number[]) => ({
+  id: linearReferenceId({ identifier }),
+  timesSelected: agos.length,
+  selectedAt: agos.map((ago) => Date.now() - ago),
+});
+
+const seedFrecency = (scope: string, queries: FrecencyData["queries"]) =>
+  localStorage.setItem(
+    frecencyKey(scope),
+    JSON.stringify({ queries, selections: {}, recentSelections: [] } satisfies FrecencyData),
+  );
+
+const storedFrecency = (scope: string): FrecencyData | null =>
+  JSON.parse(localStorage.getItem(frecencyKey(scope)) ?? "null");
+
+const issueIds = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('button[role="menuitem"][id*="-issue-"]')].map(
+    (button) => button.id.slice(button.id.indexOf("-issue-") + "-issue-".length),
+  );
 
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 const setup = (
@@ -55,14 +107,19 @@ const setup = (
     issues: [issue],
     nextCursor: null,
   }),
+  scopeKey = nextScope(),
 ) => {
-  const scope = { current: "workspace-1" };
+  const scope = { current: scopeKey };
   const fetchIssues = vi.fn((_query: string, _filter?: string, _cursor?: string | null) =>
     fetchResult(),
   );
+  const hrefs: { account: string | undefined; workspace: string | undefined } = {
+    account: "/settings/agents/connectors",
+    workspace: undefined,
+  };
   const adapter: ExternalReferenceAdapter = {
-    linearAccountSettingsHref: "/settings/agents/connectors",
-    queryOptions: () => ({ queryKey: ["issue"], queryFn: async () => issue }),
+    accountSettingsHref: () => hrefs.account,
+    settingsHref: () => hrefs.workspace,
     resolve: async () => issue,
     scopeKey: () => scope.current,
     searchQueryOptions: (query, filter) => ({
@@ -89,7 +146,7 @@ const setup = (
   mounted.push(component);
   flushSync();
 
-  return { editor, component, fetchIssues, dismiss, scope, adapter };
+  return { editor, component, fetchIssues, dismiss, scope, adapter, hrefs };
 };
 
 const setupSlashSuggestion = (
@@ -104,9 +161,13 @@ const setupSlashSuggestion = (
   const fetchIssues = vi.fn((_query: string, filter = "all", _cursor: string | null = null) =>
     fetchResult(scope.current, filter),
   );
+  const hrefs: { account: string | undefined; workspace: string | undefined } = {
+    account: "/settings/agents/connectors",
+    workspace: undefined,
+  };
   const adapter: ExternalReferenceAdapter = {
-    linearAccountSettingsHref: "/settings/agents/connectors",
-    queryOptions: () => ({ queryKey: ["issue"], queryFn: async () => issue }),
+    accountSettingsHref: () => hrefs.account,
+    settingsHref: () => hrefs.workspace,
     resolve: async () => issue,
     scopeKey: () => scope.current,
     searchQueryOptions: (query, filter) => ({
@@ -133,7 +194,7 @@ const setupSlashSuggestion = (
   mounted.push(component);
   flushSync();
 
-  return { editor, component, fetchIssues, dismiss, scope, adapter };
+  return { editor, component, fetchIssues, dismiss, scope, adapter, hrefs };
 };
 
 it("recognizes only the Linear command and preserves multiword queries", () => {
@@ -510,7 +571,9 @@ it("opens personal connectors with Enter without replacing the draft or trapping
   component.key("ArrowDown");
   component.key("Enter");
   flushSync();
-  expect(document.querySelector('button[aria-checked="true"]')?.textContent).toContain("Recently active");
+  expect(document.querySelector('button[aria-checked="true"]')?.textContent).toContain(
+    "Recently active",
+  );
   expect(component.key("Escape")).toBe(true);
   expect(dismiss).toHaveBeenCalledOnce();
 });
@@ -537,8 +600,8 @@ it("describes assigned empty results within the workspace connection without imp
 
 it("retries a missing-account error with Enter when no settings destination is provided", async () => {
   const error = Object.assign(new Error("Account required"), { _tag: "LinearAccountRequired" });
-  const { component, fetchIssues, adapter } = setup("", () => Promise.reject(error));
-  delete adapter.linearAccountSettingsHref;
+  const { component, fetchIssues, hrefs } = setup("", () => Promise.reject(error));
+  hrefs.account = undefined;
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain("Connect your Linear account"),
   );
@@ -613,8 +676,8 @@ it("resets selected rows when the query changes and accepts a recognized long is
 
 it("offers workspace recovery only when the application provides an authorized destination", async () => {
   const error = Object.assign(new Error("Disconnected"), { _tag: "ExternalReferenceDisconnected" });
-  const { adapter, component, editor } = setup("", () => Promise.reject(error));
-  adapter.linearWorkspaceSettingsHref = "/settings/workspace/agents/connectors";
+  const { component, editor, hrefs } = setup("", () => Promise.reject(error));
+  hrefs.workspace = "/settings/workspace/agents/connectors";
   await vi.waitFor(() => expect(document.body.textContent).toContain("Connect Linear"));
   const link = document.querySelector<HTMLAnchorElement>('a[role="menuitem"]');
   const activate = vi.fn((event: Event) => event.preventDefault());
@@ -630,4 +693,85 @@ it("shows the empty state without requesting further pages", async () => {
   await vi.waitFor(() => expect(document.body.textContent).toContain("No issues yet"));
   expect(document.body.textContent).not.toContain("Load more");
   expect(fetchIssues).toHaveBeenCalledTimes(1);
+});
+
+it("lifts a picked issue above the API order on the next search of the same term", async () => {
+  const workspace = nextScope();
+  seedFrecency(workspace, { find: [pickedAt("REI-202", [WITHIN_THREE_HOURS])] });
+  setup("find", found, workspace);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-202", "REI-201", "REI-203"]));
+});
+
+it("lifts a picked issue when the typed term is a shorter form of the picked term", async () => {
+  const workspace = nextScope();
+  seedFrecency(workspace, { find: [pickedAt("REI-202", [WITHIN_THREE_HOURS])] });
+  setup("fin", found, workspace);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-202", "REI-201", "REI-203"]));
+});
+
+it("keeps the picked issue first on Assigned to me and on Recently active", async () => {
+  const workspace = nextScope();
+  seedFrecency(workspace, { find: [pickedAt("REI-203", [WITHIN_THREE_HOURS])] });
+  const { component, fetchIssues } = setup("find", found, workspace);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-203", "REI-201", "REI-202"]));
+
+  component.key("Tab");
+  await vi.waitFor(() => expect(fetchIssues).toHaveBeenLastCalledWith("find", "assigned", null));
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-203", "REI-201", "REI-202"]));
+
+  component.key("Tab");
+  await vi.waitFor(() => expect(fetchIssues).toHaveBeenLastCalledWith("find", "active", null));
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-203", "REI-201", "REI-202"]));
+});
+
+it("orders two picked issues by their frecency score and keeps the rest in API order", async () => {
+  const workspace = nextScope();
+  seedFrecency(workspace, {
+    find: [
+      pickedAt("REI-201", [WITHIN_SEVEN_DAYS]),
+      pickedAt("REI-203", [WITHIN_THREE_HOURS, WITHIN_THREE_HOURS]),
+    ],
+  });
+  setup("find", found, workspace);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-203", "REI-201", "REI-202"]));
+});
+
+it("ignores picks recorded under another workspace", async () => {
+  seedFrecency(nextScope(), { find: [pickedAt("REI-203", [WITHIN_THREE_HOURS])] });
+  setup("find", found);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-201", "REI-202", "REI-203"]));
+});
+
+it("records the inserted issue under the term that was on screen", async () => {
+  const workspace = nextScope();
+  const { component } = setup("find", found, workspace);
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-201", "REI-202", "REI-203"]));
+
+  component.key("Enter");
+
+  const stored = storedFrecency(workspace);
+  expect(stored?.queries.find?.map((selection) => selection.id)).toEqual([
+    linearReferenceId({ identifier: "REI-201" }),
+  ]);
+  expect(Object.keys(stored?.selections ?? {})).toEqual([
+    linearReferenceId({ identifier: "REI-201" }),
+  ]);
+});
+
+it("keeps the API order when localStorage refuses to read", async () => {
+  const workspace = nextScope();
+  seedFrecency(workspace, { find: [pickedAt("REI-203", [WITHIN_THREE_HOURS])] });
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation((key: string) => {
+    if (key.startsWith("frecency_")) throw new Error("storage is unavailable");
+
+    return null;
+  });
+  setup("find", found, workspace);
+
+  await vi.waitFor(() => expect(issueIds()).toEqual(["REI-201", "REI-202", "REI-203"]));
 });

@@ -11,6 +11,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
+  import { ReplyHint } from "$lib/components/teams/postView/hints";
   import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
@@ -131,6 +132,7 @@
           />
         {/if}
         {#if !isEditing}
+          <ReplyHint postId={reply.postId} replyId={reply.id} />
           <ReplyReactionList {reply} live={interactive.ready} class="px-3 sm:px-4" />
         {/if}
       </div>
@@ -140,6 +142,7 @@
         {reply}
         onDelete={() => (deleteDialogOpen = true)}
         onEdit={handleEdit}
+        onReplySelect={handleReplyClick}
         {teamSlug}
       />
     {/if}

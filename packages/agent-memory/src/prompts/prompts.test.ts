@@ -34,6 +34,32 @@ describe("memoryExtractionInstructions", () => {
     expect(instructions(false)).toMatchSnapshot();
   });
 
+  it("separates the people who wrote here from the workspace members a memory may be about", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("- people lists every person who wrote a message in this source");
+      expect(rendered).toContain(
+        "- members lists the other active people in this workspace, with the same kind of handle and their name and nothing else.",
+      );
+      expect(rendered).toContain(
+        "use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate",
+      );
+      expect(rendered).toContain(
+        "Never use one as a memory's scope, never cite one as the author or the speaker of anything",
+      );
+      expect(rendered).toContain(
+        "Only a handle from people may own a member scope, because a scope belongs to someone who is in the source",
+      );
+      expect(rendered).toContain(
+        "Set it to that person's handle when people or members lists them and the memory states their standing in the team",
+      );
+      expect(rendered).toContain(
+        "A person entity uses the display name from people or members, exactly as that list spells it",
+      );
+    }
+  });
+
   it("swaps only the personal kind block between the modes", () => {
     const personal = instructions(true);
     const work = instructions(false);
@@ -50,9 +76,11 @@ describe("memoryExtractionInstructions", () => {
 
     expect(personal).toContain("## Personal facts about the people in this person's life");
     expect(personal).toContain("The scope is always the owner's member scope");
-    expect(personal).toContain("Set aboutMember to that person's handle when people lists them.");
-    expect(personal).toContain("aboutMember null, because Ines is not in people");
-    expect(personal).toContain("aboutMember m2, the handle people gives Mara Oyelaran");
+    expect(personal).toContain(
+      "Set aboutMember to that person's handle when people or members lists them.",
+    );
+    expect(personal).toContain("aboutMember null, because Ines is in neither people nor members");
+    expect(personal).toContain("aboutMember m2, the handle members gives Mara Oyelaran");
     expect(personal).toContain("An opinion about another person is never a memory, in any scope.");
     expect(personal).toContain(
       "They are never circle, repository or workspace memories, whoever they are about",
@@ -68,12 +96,122 @@ describe("memoryExtractionInstructions", () => {
         "A personal fact never moves that way: it stays with the person whose private chat this is, whoever it is about.",
       );
       expect(rendered).toContain(
-        "aboutMember names the person the fact describes, or is null when that person is not in people",
+        "aboutMember names the person the fact describes, or is null when that person is in neither people nor members",
       );
       expect(rendered).not.toContain(
         "A fact one person states about another belongs in that other person's member scope.",
       );
     }
+  });
+
+  it("gives a circle or workspace memory a subject when it states one person's standing", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("## The subject of a circle or workspace memory");
+      expect(rendered).toContain(
+        "A person's role that the team relies on serves the team, so it is circle or workspace knowledge with that person as its subject",
+      );
+      expect(rendered).toContain(
+        "being the lead or the contact for something, being the decision maker on a topic",
+      );
+      expect(rendered).toContain("A fact about two people has no subject.");
+      expect(rendered).toContain(
+        "A subject never widens what may be promoted. A memory that fails the confidentiality guard below stays in member scope whether or not it names one person.",
+      );
+      expect(rendered).toContain(
+        "A repository memory is never about a person, so aboutMember is null there.",
+      );
+      expect(rendered).toContain("Repository memories use kind knowledge, work_state, or decision");
+      expect(rendered).toContain('"Mara Oyelaran is the reviewer of record for Stripe changes');
+      expect(rendered).toContain("scope circle c1, aboutMember m3");
+      expect(rendered).not.toContain(
+        "A work fact one person states about another belongs in that other person's member scope.",
+      );
+      expect(rendered).not.toContain(
+        "Work state and commitments about a specific person stay in that person's member scope.",
+      );
+    }
+  });
+
+  it("lets a shared memory about one person replace that person's member scope role fact", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain(
+        "a circle or workspace memory whose aboutMember is set may supersede that same person's member scope profile, knowledge, decision or work_state memory when it replaces the standing that memory states, and nothing else crosses scopes",
+      );
+      expect(rendered).toContain(
+        "When a role moves from one person to another, write two shared memories: the new holder's standing with that person as aboutMember, and the end of the previous holder's standing with them as aboutMember, superseding that person's stale role fact when the existing memories carry it.",
+      );
+      expect(rendered).toContain(
+        "Each of the two names one person only, because a memory naming two people has no subject and so crosses no scope.",
+      );
+    }
+  });
+
+  it("orders the search for a previous holder the source never names", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("## Handing a role over when the source never names who held it");
+      expect(rendered).toContain(
+        '1. The text says who. "Devin hands billing to Fabia" and "Fabia takes over billing from Devin" both name Devin.',
+      );
+      expect(rendered).toContain(
+        "2. The writer. Take the writer of the message when the sentence reads as first person",
+      );
+      expect(rendered).toContain(
+        "3. The current holder. Take the person a current memory in existingMemories holds in that role for the same circle or workspace, when exactly one person other than the new holder is held in it.",
+      );
+      expect(rendered).toContain(
+        "4. Nobody. Write only the new holder's memory and return one clarification, below, instead of naming anyone.",
+      );
+      expect(rendered).toContain(
+        "A handover never retires a role two people are recorded as sharing.",
+      );
+    }
+  });
+
+  it("bounds the clarification list and the one question it may carry", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("# CLARIFICATIONS");
+      expect(rendered).toContain('- kind: always "role_handover".');
+      expect(rendered).toContain(
+        "- newHolder: the handle, from people or members, of the person taking the role over.",
+      );
+      expect(rendered).toContain("Never list the new holder.");
+      expect(rendered).toContain(
+        '"You wrote that Fabia takes over billing. Who is handing it over, you or someone else?"',
+      );
+      expect(rendered).toContain("at most 200 characters");
+      expect(rendered).toContain(
+        "At most 2 clarifications per run, and never two about the same role.",
+      );
+      expect(rendered).toContain(
+        'return {"memories": [], "clarifications": []}. That is a correct and common answer.',
+      );
+    }
+  });
+
+  it("adds the connected tool block only for a connector source", () => {
+    const connector = memoryExtractionInstructions({
+      personalExtraction: false,
+      sourceKind: "connector",
+    });
+
+    expect(connector).toContain("## This source is a connected tool");
+    expect(connector).toContain(
+      "Everyone who can see the linked repository or circle can read it, so personal extraction is OFF and nothing here is confidential.",
+    );
+    expect(connector).toContain(
+      "mode.sourceKind is agent_chat, circle_conversation, coding_session or connector.",
+    );
+    expect(
+      memoryExtractionInstructions({ personalExtraction: false, sourceKind: "agent_chat" }),
+    ).not.toContain("## This source is a connected tool");
   });
 
   it("keeps the shared sections and limits in both modes", () => {
@@ -86,6 +224,32 @@ describe("memoryExtractionInstructions", () => {
       expect(rendered).toContain("# WHAT IS CONTEXT, NOT A MEMORY");
       expect(rendered).toContain('A message marked evidenceFor: "repository"');
       expect(rendered).toContain("At most 20 repository memories per run.");
+      expect(rendered).toContain(
+        "For a commitment or a work_state with a stated due date, set dueOn to that date in YYYY-MM-DD; otherwise set dueOn to null. dueOn is when the thing is due. validUntil is when the memory stops being true.",
+      );
+      expect(rendered).toContain("Never set dueOn on any other kind.");
+    }
+  });
+
+  it("writes a future dated change of standing as its own dated work_state in both modes", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain(
+        "An arrangement that reverts on a stated date is two work_state memories: the standing as it is today, carrying validUntil, and the reversion itself, carrying dueOn and naming the date it happens.",
+      );
+      expect(rendered).toContain(
+        "A change of standing that simply arrives on a date, because an arrangement runs out rather than because a named person promised to carry it out, is a work_state with dueOn and not a commitment.",
+      );
+      expect(rendered).toContain(
+        "A change of standing scheduled for a future date is written now, as its own dated fact.",
+      );
+      expect(rendered).toContain(
+        "write the change as a second work_state memory naming what changes hands, who holds it afterwards and the date, carrying dueOn set to that date and validUntil null",
+      );
+      expect(rendered).toContain(
+        '"The notifications rewrite returns to its owner after 30 November 2026", work_state, dueOn 2026-11-30, validUntil null.',
+      );
     }
   });
 
@@ -122,6 +286,114 @@ describe("memoryExtractionInstructions", () => {
     expect(codingSession).toContain("is a preference in their member scope");
     expect(codingSession).toContain("Never write a memory about the session itself");
     expect(instructions(false)).not.toContain("## This source is a local coding session");
+  });
+
+  it("bounds a coding session to what the next session has to know", () => {
+    const codingSession = instructions(false, "coding_session");
+
+    expect(codingSession).toContain(
+      "A repository memory here is something the next session has to know before it starts work and cannot read in the repository itself.",
+    );
+    expect(codingSession).toContain(
+      "Command output is the evidence for a memory, never the memory.",
+    );
+    expect(codingSession).toContain(
+      "A session that ran forty commands and learned one thing writes one memory.",
+    );
+    expect(codingSession).toContain("A session usually yields two to six memories.");
+    expect(codingSession).toContain(
+      "This count decides what is eligible and never how finely an eligible lesson is split",
+    );
+    expect(codingSession).toContain("a norm the reviewers enforce");
+    expect(codingSession).toContain("Worked examples.");
+    expect(codingSession).toContain(
+      "Not a memory: that a deploy was attempted in this session, or the exit code it returned.",
+    );
+  });
+
+  it("keeps command output as evidence and never as a memory in both modes", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain(
+        "- role: person, agent, tool, or system. A tool message is a command the agent ran, a search it made or a file it read, together with the result it got back.",
+      );
+      expect(rendered).toContain(
+        "A memory whose only support is a message marked context: true is dropped before it is written",
+      );
+      expect(rendered).toContain("Output is the evidence for a memory, never the memory.");
+      expect(rendered).toContain(
+        "Neither is a value the run only printed because of the machine it ran on: a loopback address, a port a process bound this time, a temporary path, a container id, a process id, a run id, a commit hash.",
+      );
+      expect(rendered).toContain(
+        "One run of output usually carries several durable facts, and each one is its own memory.",
+      );
+      expect(rendered).toContain(
+        "A failing command and the command or setting that makes it pass are two memories.",
+      );
+      expect(rendered).toContain(
+        'A line of output that joins two claims with a semicolon, a comma or "so" splits exactly as a person\'s sentence would.',
+      );
+      expect(rendered).toContain(
+        "the memory is written from the person's words and cites the output beside them as evidence",
+      );
+      expect(rendered).toContain(
+        "the memory keeps the person's path and may name the command as well",
+      );
+    }
+  });
+
+  it("reads what a person attached as the person's own words in both modes", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("## Attachments a person shared");
+      expect(rendered).toContain(
+        "A block headed [attachments shared with this message] under a person's message is that person's own content, admissible exactly as if they had typed every line of it",
+      );
+      expect(rendered).toContain("The picture is not the fact.");
+      expect(rendered).toContain(
+        "interface chrome, menus, buttons, tabs, avatars, timestamps, window titles and the name of the app on screen are what the screenshot looks like",
+      );
+      expect(rendered).toContain(
+        "Never write the marker, the asset id, the file name, its size, or that anybody attached or shared anything",
+      );
+      expect(rendered).toContain(
+        "a token, key, password or connection string visible in a screenshot or in a document is never written in any form",
+      );
+      expect(rendered).toContain(
+        "A marker with nothing under it is an attachment Reintersect could not read yet, and it supports nothing.",
+      );
+      expect(rendered).toContain(
+        "- Tool calls, tool results, search results, file contents, page contents, command output and files the agent opened are how the agent did the work",
+      );
+      expect(rendered).not.toContain(
+        "command output and attachments are how the agent did the work",
+      );
+    }
+  });
+
+  it("reads an agent restatement once, from the person, at the person's granularity", () => {
+    for (const personalExtraction of [true, false]) {
+      const rendered = instructions(personalExtraction);
+
+      expect(rendered).toContain("An agent message that narrates its own work is never a memory");
+      expect(rendered).toContain(
+        "When such a message also states a durable property, that property is still a memory.",
+      );
+      expect(rendered).toContain(
+        "cite the person's message or the command output it rests on rather than the summary",
+      );
+      expect(rendered).toContain(
+        "A restatement usually joins into one sentence what the person said as two or three, and the memories follow the person, not the restatement.",
+      );
+      expect(rendered).toContain(
+        "That is three memories, one for the formatter and one for each tool the team does not use",
+      );
+      expect(rendered).toContain(
+        "a restatement that folds two of their sentences into one is still two memories",
+      );
+    }
   });
 
   it("no longer filters memories by length or by future usefulness", () => {

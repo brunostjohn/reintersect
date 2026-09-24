@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
-  import Brain from "@lucide/svelte/icons/brain";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import LogOut from "@lucide/svelte/icons/log-out";
@@ -19,7 +18,6 @@
   import {
     type CircleNotificationMute,
     type CircleReadStateStore,
-    useAgentMemoryFeature,
     useCirclePermissions,
   } from "$lib/hooks";
   import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
@@ -37,7 +35,6 @@
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
-  const memoryFeature = useAgentMemoryFeature();
   const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
@@ -74,19 +71,6 @@
   >
     <Settings class="mr-2 size-4" />
     <span>Edit circle</span>
-  </DropdownContextMenu.Item>
-{/if}
-
-{#if memoryFeature.current}
-  <DropdownContextMenu.Item
-    onSelect={() => {
-      void goto(`/settings/circle/${slug}/memory`, {
-        state: { settingsReturnMeToUrl: page.url.pathname },
-      });
-    }}
-  >
-    <Brain class="mr-2 size-4" />
-    <span>Circle memory</span>
   </DropdownContextMenu.Item>
 {/if}
 

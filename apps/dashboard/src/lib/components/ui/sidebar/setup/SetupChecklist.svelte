@@ -53,7 +53,7 @@
   );
 
   watch(
-    () => checklist.openItems.length,
+    () => (checklist.ready ? checklist.openItems.length : null),
     (open, previous) => {
       if (open === 0 && (previous ?? 0) > 0 && !onHome) {
         analytics.capture("setup_checklist_completed", { checklist_surface: "sidebar" });

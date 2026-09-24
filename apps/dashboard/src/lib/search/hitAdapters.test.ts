@@ -50,6 +50,19 @@ const assetHit: Hit = {
   _rankingScore: 0.5,
 };
 
+const agentConversationHit: Hit = {
+  id: "conversation-1",
+  title: "Launch rollout plan",
+  summary: "We agreed to launch behind the flag first",
+  agentKind: "reintersect",
+  purpose: "chat",
+  messageCount: 4,
+  ownerMemberId: "member-1",
+  updatedAt: 1_700_000_000,
+  _matchesPosition: { summary: [{ start: 13, length: 6 }] },
+  _rankingScore: 0.62,
+};
+
 const adapt = (hit: Hit, indexUid: string, circles?: CirclesById) =>
   hitsToResults({
     hits: [
@@ -163,6 +176,32 @@ describe("hitsToResults per index", () => {
       meiliScore: 0.5,
       snippet: undefined,
     });
+  });
+
+  it("adapts an agent conversation with a summary snippet and a millisecond timestamp", () => {
+    expect(adapt(agentConversationHit, "agentConversations")).toEqual({
+      key: "agentConversation:conversation-1",
+      kind: "agentConversation",
+      id: "conversation-1",
+      title: "Launch rollout plan",
+      context: "Agent chat",
+      lastMessageAt: 1_700_000_000_000,
+      meiliScore: 0.62,
+      snippet: [
+        { text: "We agreed to ", highlighted: false },
+        { text: "launch", highlighted: true },
+        { text: " behind the flag first", highlighted: false },
+      ],
+    });
+  });
+
+  it("falls back to the untitled chat label and a null timestamp", () => {
+    expect(
+      adapt(
+        { ...agentConversationHit, title: "", summary: undefined, updatedAt: undefined },
+        "agentConversations",
+      ),
+    ).toMatchObject({ title: "Untitled chat", lastMessageAt: null, snippet: undefined });
   });
 
   it("adapts a reply into a row that opens the conversation at the reply", () => {

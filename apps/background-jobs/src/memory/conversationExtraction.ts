@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { MemoryRouteResolution } from "#memory/route";
 import type {
+  MemoryConversationEvent,
   MemoryConversationOwner,
   MemoryConversationRouting,
   RenderedMemoryEntry,
@@ -16,6 +17,7 @@ import { localDateFor, memberTimeZones, timeZoneLookup } from "#memory/observedO
 import { OPENROUTER_ROUTE, resolveConversationMemoryRoute } from "#memory/route";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { MEMORY_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
+import { attachmentPending, conversationAttachments } from "#memory/sourceAttachments";
 import { clip, PRIOR_MESSAGE_MAX_CHARS, renderMemoryTranscript } from "#memory/transcript";
 import { capMemoryWindow, loadMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 import { isPrivateConversation } from "#services/conversationPrivacy";
@@ -67,12 +69,19 @@ type Conversation = Prisma.MemberAgentConversationGetPayload<{
 }>;
 
 interface ExtractOptions {
+  readonly attachmentsWaited: boolean;
   readonly conversation: Conversation;
   readonly owner: MemoryConversationOwner;
   readonly routing: MemoryConversationRouting;
 }
 
+const windowAwaitsDerivation = (events: ReadonlyArray<MemoryConversationEvent>) =>
+  Array.some(events, (event) =>
+    Array.some(conversationAttachments(event.userMessage?.attachments), attachmentPending),
+  );
+
 const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(function* ({
+  attachmentsWaited,
   conversation,
   owner,
   routing,
@@ -83,6 +92,19 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
   const window = yield* loadMemoryWindow(conversation.id);
 
   if (Array.isEmptyReadonlyArray(window.events) || window.unchanged) return NOTHING_EXTRACTED;
+
+  if (!attachmentsWaited && windowAwaitsDerivation(window.events)) {
+    yield* Effect.logInfo("Waiting once for attachment derivation before memory extraction", {
+      conversationId: conversation.id,
+    });
+    yield* memoryScheduling.rescheduleConversationExtraction({
+      attachmentsWaited: true,
+      conversationId: conversation.id,
+      delayMs: MEMORY_EXTRACTION_DELAY_MS,
+    });
+
+    return NOTHING_EXTRACTED;
+  }
 
   const privateConversation = isPrivateConversation(conversation, owner.memberId);
   const sensitiveValues = yield* resolveSensitiveValues({
@@ -110,6 +132,7 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
   const priorEntries = yield* renderMemoryTranscript({
     chat: conversation,
     events: window.priorEvents,
+    placement: "prior",
     sensitiveValues,
     timeZoneFor,
   }).pipe(
@@ -216,12 +239,17 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
 });
 
 export interface ExtractConversationMemoriesOptions {
+  readonly attachmentsWaited?: boolean;
   readonly conversationId: string;
   readonly routing: MemoryConversationRouting;
 }
 
 export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExtraction.once")(
-  function* ({ conversationId, routing }: ExtractConversationMemoriesOptions) {
+  function* ({
+    attachmentsWaited = false,
+    conversationId,
+    routing,
+  }: ExtractConversationMemoriesOptions) {
     const db = yield* PrismaService;
     const memoryScheduling = yield* MemoryScheduling;
 
@@ -255,11 +283,12 @@ export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExt
       key: `agent-memory::extract::conversation::${conversationId}`,
       onBusy: memoryScheduling
         .rescheduleConversationExtraction({
+          attachmentsWaited,
           conversationId,
           delayMs: MEMORY_EXTRACTION_DELAY_MS,
         })
         .pipe(Effect.as(NOTHING_EXTRACTED)),
-      run: extractConversationWindow({ conversation, owner, routing }),
+      run: extractConversationWindow({ attachmentsWaited, conversation, owner, routing }),
     }).pipe(
       Effect.catchTag("MemoryCursorConflictError", (error) =>
         Effect.logInfo("Another run already advanced the memory cursor", {

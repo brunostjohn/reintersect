@@ -9,6 +9,15 @@ export const SearchSyncSchedulerLive = Layer.effect(
     const schedule = yield* BackgroundJobs;
 
     return {
+      scheduleAgentConversationMessagesSync: Effect.fn(
+        "search.scheduleAgentConversationMessagesSync",
+      )(function* (conversationId: string) {
+        yield* schedule("sync-agent-conversation-messages-to-meilisearch", {
+          payload: { conversationId },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`agent-messages:${conversationId}`),
+        });
+      }),
       schedulePostSync: Effect.fn("search.schedulePostSync")(function* (postId: string) {
         yield* schedule("sync-post-to-meilisearch", {
           payload: { postId },

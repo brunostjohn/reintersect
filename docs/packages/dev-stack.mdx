@@ -46,16 +46,45 @@ Use the remaining lifecycle commands only for a specific reason:
 
 | Need | Command |
 | --- | --- |
-| Prepare containers without host watchers | `pnpm stack up` |
+| Prepare containers without host watchers | `pnpm stack up [--snapshot name\|path]` |
 | Run watchers in the foreground | `pnpm stack up`, then `pnpm stack dev` |
 | Replace only the watcher | `pnpm stack restart` |
 | Destroy the current stack and its volumes | `pnpm stack destroy` |
-| Destroy and recreate the current stack | `pnpm stack reset` |
+| Destroy and recreate the current stack | `pnpm stack reset [--snapshot name\|path]` |
 | Synchronize database inputs safely | `pnpm stack sync`; add `--dry-run` to preview |
 | Preview or destroy every registered stack | `pnpm stack destroy --all --dry-run`, then `pnpm stack destroy --all` |
 
 `destroy`, `reset`, and applied `destroy --all` delete unseeded local rows, including stored OAuth or
 integration tokens. They are not routine recovery commands.
+
+### Production workspace snapshots
+
+`pnpm stack reset --snapshot <name|path>` provisions the stack from an exported production workspace
+instead of the fixture seed. A name is looked up in `~/.cache/reintersect/snapshots`, then downloaded
+from the snapshot bucket when it is not cached; an absolute directory holding a `manifest.json` is
+used as is. The provisioning sequence becomes:
+
+1. Fresh containers and an empty database, then `prisma generate` and `prisma db push`.
+2. `pnpm --filter @reintersect/backend snapshot:restore -- --snapshot <value>` in place of
+   `prisma db seed`.
+3. `pnpm --filter @reintersect/database db:seed:model-auth`, which reattaches this machine's Claude
+   Code and Codex logins to the restored users, because the archive carries no model auth.
+4. Zero cache, so its first replica copy already sees the restored rows.
+5. `meili:setup` with `MEILISEARCH_SKIP_MIGRATE=true`, which creates the indices and embedders and
+   skips its own data migration.
+6. `pnpm --filter @reintersect/background-jobs search:rebuild` in the foreground. It rebuilds the
+   eight indexes in order and prints a line per indexed page and per finished index; the reset does
+   not return until it exits, and a non-zero exit fails the reset like any other stack command.
+
+Expect 10 to 30 minutes end to end, most of it in `agentMessages`, and embedding spend on the order
+of a dollar because every document is embedded again locally.
+
+The snapshot is not sticky. A later plain `pnpm stack reset` returns to the deterministic fixtures,
+while `pnpm stack start` and `pnpm stack sync` never reseed, so restored data survives both.
+`pnpm stack up --snapshot <name>` against an already prepared stack fails at the restore's
+empty-table precondition on purpose: the restore never truncates, so loading a snapshot always goes
+through `reset`. The export, the table policy, and the known limits are in
+[production workspace snapshot](/packages/database#production-workspace-snapshot).
 
 ## Ownership and recovery
 

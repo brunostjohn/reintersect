@@ -3,7 +3,7 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { markAgentTaskTerminal, SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
-import { createJob } from "#lib/jobs/index";
+import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import {
   CodingRepositorySetupPayload,
   CodingRuntimeScheduling,
@@ -18,6 +18,7 @@ const SETUP_JOB_LOST_SUMMARY =
 
 export const RunRepositorySetup = createJob({
   id: "run-repository-setup",
+  ...LONG_RUNNING_JOB_STALL_OPTIONS,
   payload: CodingRepositorySetupPayload,
   run: Effect.fn("jobs.runRepositorySetup")(function* (payload) {
     const db = yield* PrismaService;

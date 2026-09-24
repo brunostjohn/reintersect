@@ -7,8 +7,11 @@ import type {
   MultiSearchParams,
   MultiSearchQuery,
   RecordAny,
+  SearchSimilarDocumentsParams,
 } from "meilisearch";
 import type {
+  AgentConversationsIndexDocument,
+  AgentMessagesIndexDocument,
   AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -51,6 +54,10 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getMemories: Effect.Effect<MeilisearchTestIndexDocuments<MemoriesIndexDocument>>;
     getEntities: Effect.Effect<MeilisearchTestIndexDocuments<EntitiesIndexDocument>>;
     getAssets: Effect.Effect<MeilisearchTestIndexDocuments<AssetsIndexDocument>>;
+    getAgentMessages: Effect.Effect<MeilisearchTestIndexDocuments<AgentMessagesIndexDocument>>;
+    getAgentConversations: Effect.Effect<
+      MeilisearchTestIndexDocuments<AgentConversationsIndexDocument>
+    >;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -59,6 +66,8 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
       documentIds: ReadonlyArray<string>,
     ) => Effect.Effect<void>;
     getSearchRequests: Effect.Effect<ReadonlyArray<MultiSearchQuery>>;
+    getSimilarRequests: Effect.Effect<ReadonlyArray<SearchSimilarDocumentsParams>>;
+    setSimilarResponse: (hits: ReadonlyArray<RecordAny>) => Effect.Effect<void>;
     setSearchResponses: (responses: ReadonlyArray<ReadonlyArray<RecordAny>>) => Effect.Effect<void>;
     getEntitySearchRequests: Effect.Effect<ReadonlyArray<MultiSearchQuery>>;
     setEntitySearchResponses: (
@@ -75,6 +84,8 @@ interface MeilisearchTestStateService extends MeilisearchTestDocumentIdsState {
     queries: ReadonlyArray<MultiSearchQuery>,
   ) => Effect.Effect<void>;
   readonly getEntitySearchResponses: Effect.Effect<ReadonlyArray<ReadonlyArray<RecordAny>>>;
+  readonly recordSimilarRequest: (params: SearchSimilarDocumentsParams) => Effect.Effect<void>;
+  readonly getSimilarResponse: Effect.Effect<ReadonlyArray<RecordAny>>;
 }
 
 class MeilisearchTestState extends Context.Tag(
@@ -95,6 +106,9 @@ const MeilisearchTestStateLive = Layer.effect(
     const memories = createMeilisearchTestIndexDocuments<MemoriesIndexDocument>();
     const entities = createMeilisearchTestIndexDocuments<EntitiesIndexDocument>();
     const assets = createMeilisearchTestIndexDocuments<AssetsIndexDocument>();
+    const agentMessages = createMeilisearchTestIndexDocuments<AgentMessagesIndexDocument>();
+    const agentConversations =
+      createMeilisearchTestIndexDocuments<AgentConversationsIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -107,12 +121,16 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("memories"),
         emptyDocumentIdsEntry("entities"),
         emptyDocumentIdsEntry("assets"),
+        emptyDocumentIdsEntry("agentMessages"),
+        emptyDocumentIdsEntry("agentConversations"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
     const searchResponses = yield* Ref.make<ReadonlyArray<ReadonlyArray<RecordAny>>>([]);
     const entitySearchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
     const entitySearchResponses = yield* Ref.make<ReadonlyArray<ReadonlyArray<RecordAny>>>([]);
+    const similarRequests = yield* Ref.make<ReadonlyArray<SearchSimilarDocumentsParams>>([]);
+    const similarResponse = yield* Ref.make<ReadonlyArray<RecordAny>>([]);
 
     const getDocumentIds = Effect.fn("meilisearch.test.getDocumentIds")(function* (
       indexName: MeiliIndexName,
@@ -145,6 +163,10 @@ const MeilisearchTestStateLive = Layer.effect(
       (queries: ReadonlyArray<MultiSearchQuery>) =>
         Ref.update(entitySearchRequests, EffectArray.appendAll(queries)),
     );
+    const recordSimilarRequest = Effect.fn("meilisearch.test.recordSimilarRequest")(
+      (params: SearchSimilarDocumentsParams) =>
+        Ref.update(similarRequests, EffectArray.append(params)),
+    );
 
     const fixture = {
       getMembers: Effect.succeed(members),
@@ -155,6 +177,8 @@ const MeilisearchTestStateLive = Layer.effect(
       getMemories: Effect.succeed(memories),
       getEntities: Effect.succeed(entities),
       getAssets: Effect.succeed(assets),
+      getAgentMessages: Effect.succeed(agentMessages),
+      getAgentConversations: Effect.succeed(agentConversations),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -165,6 +189,8 @@ const MeilisearchTestStateLive = Layer.effect(
       getEntitySearchRequests: Ref.get(entitySearchRequests),
       setEntitySearchResponses: (responses: ReadonlyArray<ReadonlyArray<RecordAny>>) =>
         Ref.set(entitySearchResponses, responses),
+      getSimilarRequests: Ref.get(similarRequests),
+      setSimilarResponse: (hits: ReadonlyArray<RecordAny>) => Ref.set(similarResponse, hits),
     } satisfies Context.Tag.Service<MeilisearchTest>;
 
     return {
@@ -176,6 +202,8 @@ const MeilisearchTestStateLive = Layer.effect(
       getSearchResponses: Ref.get(searchResponses),
       recordEntitySearchRequests,
       getEntitySearchResponses: Ref.get(entitySearchResponses),
+      recordSimilarRequest,
+      getSimilarResponse: Ref.get(similarResponse),
     } satisfies MeilisearchTestStateService;
   }),
 );
@@ -238,6 +266,21 @@ const MeilisearchTestService = Layer.effect(
             ],
           };
         }),
+      similarPosts: (params: SearchSimilarDocumentsParams) =>
+        Effect.gen(function* () {
+          yield* state.recordSimilarRequest(params);
+
+          const hits = yield* state.getSimilarResponse;
+
+          return {
+            hits: hits as Hit<PostsIndexDocument>[],
+            estimatedTotalHits: hits.length,
+            limit: params.limit ?? 0,
+            offset: params.offset ?? 0,
+            processingTimeMs: 0,
+            query: "",
+          };
+        }),
       getKeys: Effect.fn("meilisearch.getKeys.test")(function* (_params: KeysQuery) {
         return yield* Effect.succeed({
           results: [] as Key[],
@@ -294,6 +337,16 @@ const MeilisearchTestService = Layer.effect(
       assets: createMeilisearchTestIndexEffects({
         getDocs: meili.getAssets,
         indexName: "assets",
+        state,
+      }),
+      agentMessages: createMeilisearchTestIndexEffects({
+        getDocs: meili.getAgentMessages,
+        indexName: "agentMessages",
+        state,
+      }),
+      agentConversations: createMeilisearchTestIndexEffects({
+        getDocs: meili.getAgentConversations,
+        indexName: "agentConversations",
         state,
       }),
     };

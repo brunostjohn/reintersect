@@ -1,6 +1,7 @@
 import type {
   IntegrationProvider,
   WorkspaceGithubIntegrationAuth,
+  WorkspaceGranolaIntegrationAuth,
   WorkspaceIntegration,
   WorkspaceLinearIntegrationAuth,
 } from "@reintersect/database";
@@ -37,6 +38,7 @@ export interface CompletedWorkspaceIntegration {
 export type AllWorkspaceAuthTypes = {
   Github: WorkspaceGithubIntegrationAuth;
   Linear: WorkspaceLinearIntegrationAuth;
+  Granola: WorkspaceGranolaIntegrationAuth;
 };
 
 export type WorkspaceAuthDBKeys =
@@ -55,6 +57,7 @@ export type WorkspaceSpecificsWithoutDBKeys<P extends IntegrationProvider> = Omi
 export interface WorkspaceIntegrationRow extends WorkspaceIntegration {
   readonly githubProviderSpecifics: WorkspaceSpecificsWithoutDBKeys<"Github"> | null;
   readonly linearProviderSpecifics: WorkspaceSpecificsWithoutDBKeys<"Linear"> | null;
+  readonly granolaProviderSpecifics: WorkspaceSpecificsWithoutDBKeys<"Granola"> | null;
 }
 
 export interface EnsureFreshForOrgOptions {

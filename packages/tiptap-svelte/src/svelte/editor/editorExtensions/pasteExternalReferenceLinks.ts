@@ -1,4 +1,5 @@
-import type { Node, Slice } from "@tiptap/pm/model";
+import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
+import type { Node, Schema as ProseMirrorSchema, Slice } from "@tiptap/pm/model";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
 import { parseExternalReferenceUrl as parseReferenceTarget } from "@reintersect/effect/schema/externalReferences";
 import {
@@ -11,7 +12,7 @@ import { Extension } from "@tiptap/core";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Option, Schema } from "effect";
-import { referenceDetailLabel } from "#svelte/nodes/externalReference/presentation.ts";
+import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
 
 interface PasteExternalReferenceLinksOptions {
   adapter?: ExternalReferenceAdapter;
@@ -21,11 +22,23 @@ type PendingReferenceMeta =
   | { action: "add"; from: number; to: number; token: symbol }
   | { action: "remove"; token: symbol };
 
+type PastedReferenceSource = "paste_url" | "paste_identifier";
+
+type PastedReferenceTarget = NonNullable<ReturnType<typeof parsePastedReferenceTarget>["target"]>;
+
 interface FinishReferenceOptions {
   token: symbol;
   original: Node;
   scope: string | undefined;
+  source: PastedReferenceSource;
   result?: unknown;
+}
+
+interface ResolveReferenceOptions {
+  token: symbol;
+  original: Node;
+  target: PastedReferenceTarget;
+  linkHref: string | undefined;
 }
 
 const pendingReferenceKey = new PluginKey<DecorationSet>("pendingExternalReferences");
@@ -64,13 +77,28 @@ const parsePastedReferenceTarget = (event: ClipboardEvent, text: string) => {
     };
 
   const reference = parseExternalReferenceUrl(text);
-  return {
-    hasAnchor: false,
-    reference,
-    target: reference
-      ? parseReferenceTarget(reference.url)
-      : parseExternalReferenceIdentifier(text),
-  };
+  if (reference) {
+    return { hasAnchor: false, reference, target: parseReferenceTarget(reference.url) };
+  }
+
+  const addressed = parseReferenceTarget(text);
+
+  return addressed
+    ? { hasAnchor: false, reference: undefined, target: addressed, linkHref: addressed.url }
+    : { hasAnchor: false, reference: undefined, target: parseExternalReferenceIdentifier(text) };
+};
+
+const pastedReferenceNode = (
+  schema: ProseMirrorSchema,
+  text: string,
+  reference: ExternalReferenceAttrs | undefined,
+  linkHref: string | undefined,
+) => {
+  if (reference) return schema.nodeFromJSON(makeExternalReferenceNode(reference));
+
+  const linkMark = linkHref === undefined ? undefined : schema.marks.link;
+
+  return schema.text(text, linkMark ? [linkMark.create({ href: linkHref })] : undefined);
 };
 
 const canInsertReference = (state: EditorState) => {
@@ -95,7 +123,13 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
     const { editor } = this;
     const { adapter } = this.options;
 
-    const finishReference = ({ token, original, scope, result }: FinishReferenceOptions) => {
+    const finishReference = ({
+      original,
+      result,
+      scope,
+      source,
+      token,
+    }: FinishReferenceOptions) => {
       if (editor.isDestroyed) return;
 
       const { view } = editor;
@@ -107,22 +141,45 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
       const tr = view.state.tr.setMeta(pendingReferenceKey, { action: "remove", token });
       const { content } = view.state.doc.slice(pending.from, pending.to);
       const attrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(result);
-      if (
+      const replacement =
         Option.isSome(attrs) &&
         scope === adapter?.scopeKey(attrs.value.provider) &&
         content.childCount === 1 &&
         content.firstChild?.eq(original)
-      ) {
+          ? attrs.value
+          : undefined;
+
+      if (replacement) {
         tr.replaceWith(
           pending.from,
           pending.to,
-          view.state.schema.nodeFromJSON(makeExternalReferenceNode(attrs.value)),
+          view.state.schema.nodeFromJSON(makeExternalReferenceNode(replacement)),
         ).setMeta("addToHistory", false);
       }
       view.dispatch(tr);
-      if (tr.docChanged && original.type.name !== "externalReference") {
-        adapter?.onReferenceInserted?.({ provider: "linear", source: "paste_identifier" });
+      if (tr.docChanged && replacement && original.type.name !== "externalReference") {
+        adapter?.onReferenceInserted?.({ provider: replacement.provider, source });
       }
+    };
+
+    const resolveReference = ({ linkHref, original, target, token }: ResolveReferenceOptions) => {
+      if (!adapter) return;
+
+      const scope = adapter.scopeKey(target.provider);
+      const source: PastedReferenceSource =
+        linkHref === undefined ? "paste_identifier" : "paste_url";
+
+      void adapter.resolve(target).then(
+        (details) =>
+          finishReference({
+            token,
+            original,
+            scope,
+            source,
+            result: { provider: details.provider, ...referenceDetailIdentity(details) },
+          }),
+        () => finishReference({ token, original, scope, source }),
+      );
     };
 
     return [
@@ -155,12 +212,13 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
               return false;
 
             const text = event.clipboardData?.getData("text/plain") ?? "";
-            const { hasAnchor, reference, target } = parsePastedReferenceTarget(event, text);
+            const { hasAnchor, linkHref, reference, target } = parsePastedReferenceTarget(
+              event,
+              text,
+            );
             if (!(target && (reference || adapter))) return false;
 
-            const original = reference
-              ? schema.nodeFromJSON(makeExternalReferenceNode(reference))
-              : schema.text(text);
+            const original = pastedReferenceNode(schema, text, reference, linkHref);
             const token = Symbol();
             const { from } = selection;
             const to = from + original.nodeSize;
@@ -176,23 +234,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
             }
             if (!resolving) return true;
 
-            const scope = adapter.scopeKey(target.provider);
-
-            void adapter.resolve(target).then(
-              (details) =>
-                finishReference({
-                  token,
-                  original,
-                  scope,
-                  result: {
-                    provider: details.provider,
-                    identifier: details.identifier,
-                    url: details.url,
-                    title: referenceDetailLabel(details),
-                  },
-                }),
-              () => finishReference({ token, original, scope }),
-            );
+            resolveReference({ linkHref, original, target, token });
             return true;
           },
         },

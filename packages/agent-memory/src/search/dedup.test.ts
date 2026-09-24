@@ -8,13 +8,14 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
   SUPERSEDED_MEMORY_ID,
+  SUPERSEDING_MEMORY_ID,
 } from "@reintersect/database";
 import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { memoryContentHash } from "#store/contentHash";
 import { MEMORY_NEAR_DUPLICATE_QUERY_LIMIT } from "./constants";
-import { findMemoryDedupCandidates, findNearDuplicates } from "./dedup";
+import { findMemoryDedupCandidates, findNearDuplicates, findSubjectRoleFacts } from "./dedup";
 
 const MEMBER_SCOPE: MemoryScope = {
   kind: "member",
@@ -270,5 +271,39 @@ describe("findNearDuplicates", () => {
       );
       expect(results.every(({ outcome }) => outcome.kind === "none")).toBe(true);
     }).pipe(Effect.provide(MeilisearchTestLayer)),
+  );
+});
+
+describe("findSubjectRoleFacts", () => {
+  it.effect(
+    "reads the current role facts a person's own member scope holds about them",
+    () =>
+      Effect.gen(function* () {
+        const facts = yield* findSubjectRoleFacts({
+          limit: 12,
+          memberIds: [BRUNO_MEMBER_ID],
+          organizationId: REINTERSECT_ORG_ID,
+        });
+
+        expect(facts.map(({ id }) => id)).toStrictEqual([SUPERSEDING_MEMORY_ID]);
+        expect(facts[0]?.kind).toBe("profile");
+        expect(facts[0]?.scope).toStrictEqual(MEMBER_SCOPE);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads nothing when no member is named",
+    () =>
+      Effect.gen(function* () {
+        const facts = yield* findSubjectRoleFacts({
+          limit: 12,
+          memberIds: [],
+          organizationId: REINTERSECT_ORG_ID,
+        });
+
+        expect(facts).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
   );
 });

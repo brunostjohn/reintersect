@@ -32,6 +32,13 @@ export const GITHUB_STORY_PR = {
     runUrl: "https://github.com/reintersect/reintersect/actions/runs/12345",
   },
   updatedAt: "2026-09-21T17:00:00Z",
+  labels: [
+    { name: "mobile", color: "1d76db" },
+    { name: "composer", color: "0e8a16" },
+    { name: "needs review", color: null },
+  ],
+  reviewDecision: "changes_requested",
+  authorAvatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
 } satisfies GithubReferenceDetails;
 
 export const GITHUB_STORY_REPOSITORY = {
@@ -172,4 +179,46 @@ export const GITHUB_STORY_JOB = {
     },
     { number: 5, name: "Complete job", status: "completed", conclusion: "success", durationMs: 0 },
   ],
+} satisfies GithubReferenceDetails;
+
+export const GITHUB_STORY_ISSUE = {
+  ...BASE,
+  kind: "issue",
+  identifier: "reintersect/reintersect#1791",
+  url: `${BASE.url}/issues/1791`,
+  title: "Composer loses the draft when a reply target changes",
+  description:
+    "Switching the reply target mid-draft clears the composer. Reproduced on iOS Safari and on desktop Chrome.",
+  number: 1791,
+  state: "open",
+  stateReason: null,
+  author: "octocat",
+  createdAt: "2026-09-18T09:30:00Z",
+  updatedAt: "2026-09-21T17:00:00Z",
+  closedAt: null,
+  commentCount: 7,
+  labels: [
+    { name: "bug", color: "d73a4a" },
+    { name: "composer", color: "0e8a16" },
+    { name: "needs repro", color: null },
+  ],
+  assignees: ["octocat", "hubot"],
+  milestone: "Mobile reliability",
+  authorAvatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+} satisfies GithubReferenceDetails;
+
+export const GITHUB_STORY_FILE = {
+  ...BASE,
+  kind: "file",
+  identifier: "reintersect/reintersect:packages/tiptap-svelte/src/svelte/editor/Editor.svelte",
+  url: `${BASE.url}/blob/dev/packages/tiptap-svelte/src/svelte/editor/Editor.svelte`,
+  title: "Editor.svelte",
+  description: null,
+  path: "packages/tiptap-svelte/src/svelte/editor/Editor.svelte",
+  ref: "dev",
+  sha: "9a3f1c0d7e4b2a5f8c6d1e0b3a7f2c9d5e8b4a16",
+  size: 12_698,
+  language: "Svelte",
+  htmlUrl: `${BASE.url}/blob/dev/packages/tiptap-svelte/src/svelte/editor/Editor.svelte`,
+  lastCommitAt: "2026-09-20T11:15:00Z",
 } satisfies GithubReferenceDetails;

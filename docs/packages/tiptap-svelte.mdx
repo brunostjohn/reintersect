@@ -3,7 +3,7 @@ title: "Tiptap Svelte package"
 description: "Reference for @reintersect/tiptap-svelte: the Svelte editor, node views, static rendering, bubble menus, and keyboard shortcuts."
 ---
 
-`packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on — never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces; those imports must never move into the core package.
+`packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on, never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces; those imports must never move into the core package.
 
 File and image node wrappers derive their forwarded props from the rendered components with
 `ComponentProps`. Image natural-size state remains owned by the wrapper, so callers do not supply
@@ -13,19 +13,19 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 `@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, provenance context providers, and editor/node option types.
 
-`@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules — typography rhythm, `hljs-*` code colors, code-block wrap/collapse styles — activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
+`@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
-Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only — descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look.
+Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look.
 
 ## Editor controller
 
-Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes — content and undo history persist while detached.
+Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes: content and undo history persist while detached.
 
 The controller owns autofocus entirely: the underlying Editor is always constructed with `autofocus: false`, so Tiptap's per-mount refocus timeout never runs. The configured `autofocus` is applied exactly once, on the first `attach()`, and `autofocus: true` places the caret at the end of the (possibly draft-restored) content. Re-attaches and mount-point swaps never move focus or selection.
 
-State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener — the browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`; the controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
+State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener. The browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`. The controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
 
-Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload — callers that need content read `controller.getJSON()` themselves. `type`, `editable`, extensions, and `placeholder` are fixed at creation.
+Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload, so callers that need content read `controller.getJSON()` themselves. `type`, `editable`, extensions, and `placeholder` are fixed at creation.
 
 Caret scrolling is owned by the editor's shared ancestor-scrolling handler. To include a composer's
 trailing controls when the caret reaches the end, attach `controller.scrollTarget` to the common
@@ -35,7 +35,7 @@ at the scroll or dialog boundary through `KeyboardInset`.
 
 The package owns editor mechanics, not product persistence. `controller.restoreContent(content)` replaces the document without emitting an update event, so persistence layers can restore without feeding their own capture callbacks; the dashboard's local draft hooks (`useLocalEditorDraft`, `useLocalPostComposition` in `$lib/hooks`, described in `docs/architecture/local-editor-drafts.mdx`) build on it together with `onContentChangeSync`/`editor.on("update")` capture.
 
-`class` on `<Tiptap>` styles a wrapper around the editor, not the editable element: ProseMirror creates its own `contenteditable` div inside the mount node and sizes it by content. Box metrics placed on the wrapper — padding, `min-height` — therefore become dead space that swallows clicks instead of placing the caret. Put them on `config.editorClass`, which is applied to the editable element itself so ProseMirror's own hit-testing covers the padded area, and reserve `class` for typography and layout the editable should inherit:
+`class` on `<Tiptap>` styles a wrapper around the editor, not the editable element: ProseMirror creates its own `contenteditable` div inside the mount node and sizes it by content. Box metrics placed on the wrapper (padding, `min-height`) therefore become dead space that swallows clicks instead of placing the caret. Put them on `config.editorClass`, which is applied to the editable element itself so ProseMirror's own hit-testing covers the padded area, and reserve `class` for typography and layout the editable should inherit:
 
 ```ts
 const tiptap = createTiptap({
@@ -47,14 +47,74 @@ const tiptap = createTiptap({
 
 ## External reference adapter
 
+[External references](/architecture/external-references) is the whole path this package's piece sits
+in, from the node's grammar to the record every surface reads.
+
 `ExternalReference` supplies the editor node view; `ExternalReferenceNode` supplies the gated
 read-only view. `setExternalReferenceAdapter`, `getExternalReferenceAdapter`, and
-`useExternalReferenceAdapter` share application-owned query options, asynchronous resolution,
-and a workspace/member scope key. A host without an adapter still renders the local icon and
-issue identifier. No provider icon request or Open Graph fetch is needed.
+`useExternalReferenceAdapter` share the host's miss-path resolution, optional refresh request,
+permission-aware settings destinations, and the workspace/member scope key the search and paste
+paths partition by. A host without an adapter still renders the local icon and issue identifier.
+No provider icon request or Open Graph fetch is needed.
+
+Reference content itself comes from Zero, not from the adapter.
+`useConnectorReference(attrs, { preview, interactive })` derives the target from the node url
+(falling back to an identifier target for a Linear issue), names its `externalRef` through
+`externalRefOfTarget`, subscribes to `queries.connectorResources.byRef` with a one-minute TTL, and
+projects the row with `referenceDetailsOfRecord`. Its `status` is `loading` while the query is
+incomplete, `ready` with `details` and `navigationDetails` once the projection decodes,
+`placeholder` for a row nothing has read yet, `removed` for a row with `goneAt`, `missing` once the
+query completes with no row, and `error` carrying the tagged `ExternalReferenceError` a resolution
+failed with. `navigationDetails` restores the fragment the node url carries.
+
+A `missing` or `placeholder` reference calls `adapter.resolve(target)` exactly once per
+`<orgId>:<externalRef>` across the page; the answer lands as a fallback the moment the promise
+settles and is replaced by the Zero row when that arrives, and a rejection becomes that target's
+`error` state until the reader retries.
+While a live record is mounted (`connectorResourceStateOf(record).terminal` is false) the hook
+calls the optional `adapter.requestRefresh(target)` every 60 seconds for a chip and every 30
+seconds while its preview is open. Opening a preview asks once immediately, once per open, so a
+card never waits out a cadence before it shows what the record says now. Closing and reopening
+asks again. Nothing is asked while the document is hidden, and nothing at all for a static node,
+which starts no lookups. A host without a `ZeroProvider` renders the node's own
+title and asks for nothing.
+
+A query that has not completed 700 milliseconds after the target is known makes the miss path due
+anyway, so a dropped socket or a query that never completes no longer leaves every reference on the
+page in `loading` with nothing else happening. The store issues the same once per
+`<orgId>:<externalRef>` `adapter.resolve(target)`, a rejection becomes that target's `error` exactly
+as it does for a `missing` reference, and the resolve keeps its details as a fallback `ready`
+source: the chip shows the resolved title and the card renders from those details until a Zero row
+arrives, at which point the row wins. The fallback is dropped
+when the node's target changes, the grace timer is cleared when the query completes and when the
+node is destroyed, and a static node still asks for nothing. The refresh cadence stays row-driven,
+because a refresh answer would have to arrive through the same query that has not answered.
+
+Nothing speculative renders. A chip whose record is unknown shows the title the node already
+carries; a card in that state shows that title and the reference identifier rather than a
+skeleton. A ready chip shows the record's title, a removed one is struck through with a Removed
+pill and its card says the item is no longer available with the provider link. Rate-limited,
+disconnected and inaccessible cards keep their existing copy and recovery links.
+
+`fetching` is the one busy state the store exposes, and it is never speculative: it turns true the
+moment the store issues `adapter.resolve` (a missing or placeholder row, or a query that has not
+answered within the grace window), stays true until a row or a fallback lands or the error is
+recorded, and is false for a static node and for any host with no adapter. A chip whose row is
+already in the replica therefore never spins, even on a cold page load. While it is true the chip swaps its provider glyph for a 14px `LoaderCircle` in the same
+slot, so the title, the width and the pill do not move, and carries `aria-busy`; the card shows the
+known title and identifier, one muted "Fetching from <Provider>" line with the same spinner, and
+the Open link. Only a completed miss, which is what a host that cannot resolve always shows, reads
+"We don't have the details for this <kind> yet.", where the kind is the provider's `typeLabel` for
+the node, so a Linear cycle and a Linear project name themselves rather than borrowing "issue".
+
+Every chip pill, the Removed one and the provider status one, shares
+`EXTERNAL_REFERENCE_CHIP_PILL_CLASS` in `visual.ts`. Its type scale is chip-relative
+(`text-[0.75em] leading-[1.35]`) rather than rem-locked, so the badge hugs its own cap height and
+keeps the same relation to the chip label at every body size instead of drifting with it.
 
 `PasteExternalReferenceLinks` runs before internal mention-link resolution in posts, comments,
-messages, and agent prompts. An exact Linear issue URL becomes an atom immediately. A standalone
+messages, and agent prompts. An exact Linear issue URL, GitHub URL or Granola note URL becomes an
+atom immediately. A standalone
 issue identifier remains text until a workspace lookup supplies its canonical URL. Enrichment
 replaces only the unchanged mapped paste range in the same workspace, adds no undo step, and
 cannot resurrect an undone paste. Selected text, code blocks, and arbitrary prose are untouched.
@@ -66,10 +126,8 @@ bare-ID inference. Successful enrichment uses
 the returned canonical identifier and URL together, including after an issue moves teams.
 
 The chip truncates its title on one line. Desktop hover or keyboard focus opens reference details;
-mobile tap opens a drawer. Preview queries mount only while open and reuse the dashboard adapter's
-30-second freshness window. Reference queries explicitly refetch stale data on mount, overriding
-the dashboard's persisted-cache default so reloading cannot indefinitely retain old details.
-Focus can move between the chip and preview controls without closing
+mobile tap opens a drawer. The card reads the same Zero subscription the chip does, so opening it
+issues no request of its own. Focus can move between the chip and preview controls without closing
 the card. Hovering another reference or mention dismisses the previous reference card even when
 its trigger or controls retain focus. Desktop uses a non-trapping popover with one component-owned hover timer. Tab enters
 the portalled controls, Shift+Tab returns to the chip, and Tab from the final control continues
@@ -80,22 +138,23 @@ refuses focus on anchors inside these non-editable inline nodes, even with expli
 Read-only chips remain native links. Editor modified/middle clicks open the issue separately;
 the preview's Open in Linear action retains native link behavior. No global editor shortcut is
 overridden.
-Unused entries expire after two minutes. Successful search pages seed the individual issue cache.
-The adapter partitions entries by workspace/member and reactive
-workspace/personal connection identity, status where available, and update timestamp. Relinking or
-disconnecting changes the query scope; old in-flight results cannot populate the new scope. Issue
-keys ignore navigation fragments/title slugs while preserving the Linear workspace boundary, and
-each caller's fragment is restored for navigation. Provider-side access changes may remain unseen
-until revalidation; the short TTL is not an immediate-revocation guarantee. Copying
-retains canonical attributes in HTML and identifier, title, and URL in plain text. Agent Markdown
-uses the same reference view for recognized plain-label links and preserves custom labels.
+Search results and paste enrichment still run through TanStack, and the adapter partitions those
+entries by workspace/member and reactive workspace/personal connection identity, status where
+available, and update timestamp. Relinking or disconnecting changes that scope; old in-flight
+results cannot populate the new one. Record access follows the Zero query's own workspace check,
+so a reader who leaves the workspace stops receiving rows rather than waiting for a cache to
+expire. Copying retains canonical attributes in HTML and identifier, title, and URL in plain text.
+Agent Markdown uses the same reference view for recognized plain-label links and preserves custom
+labels.
 
 The optional `searchQueryOptions(query, filter)` adapter returns TanStack query options
 consumed by the local `useLinearIssueSearch` hook. That hook owns debounce, result availability,
 connection recovery, and guarded retry; the picker retains keyboard selection, ARIA, and editor
 insertion. Reactive getters keep query, filter, and adapter changes connected to the query owner.
 The adapter's search capability enables `/linear` in the slash menu, including
-agent prompts and messages. Choosing Linear keeps focus in the composer and switches the popup
+agent prompts and messages; `/github` comes from the adapter's separate
+`searchGithubQueryOptions`, and `/granola` comes from the same registry and needs Zero rather than
+either search. Choosing Linear keeps focus in the composer and switches the popup
 to a dedicated issue picker. Type `/linear <issue ID, title, or issue URL>`; a 200 ms debounce begins
 text searches after two characters. Recognized issue URLs can exceed the 200-character text limit,
 up to 4096 characters. An empty query shows recently updated issues. The picker shows up to
@@ -106,8 +165,8 @@ connection. Missing or revoked account linkage shows a personal-account connecti
 empty issue list. A linked user absent from the connected workspace gets a distinct wrong-account
 explanation and the same personal settings recovery; old results are hidden. Active includes
 triage, unstarted, and started.
-The optional `linearAccountSettingsHref` and permission-aware `linearWorkspaceSettingsHref` are
-supplied by the host application. Search connection actions open settings in a new tab so the
+The permission-aware `settingsHref(provider)` and `accountSettingsHref(provider)` are supplied by
+the host application. Search connection actions open settings in a new tab so the
 draft stays in place. Users without workspace-management permission see an administrator-specific
 explanation instead. After connecting, the user can check the connection again. No navigation path
 is hard-coded in the editor.
@@ -143,8 +202,9 @@ resolution report nothing. The dashboard owns the `external_reference_inserted` 
 only provider and source. It measures insertion into a draft, not a published message or a completed agent task.
 Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
 
-Zero supplies existing connection metadata for cache boundaries, not ticket data. Blocks, issue
-creation, durable snapshots, and Zero ticket synchronization remain outside this slice.
+Zero supplies both the connection metadata the search and paste scopes are built from and the
+`ConnectorResource` rows the chips and cards render. Blocks and issue creation remain outside this
+slice.
 
 GitHub URL pastes support repositories, pull requests, Actions workflows, runs, and jobs. The
 shared provider registry reconstructs their full targets from canonical node URLs; persisted
@@ -152,6 +212,9 @@ nodes retain only provider, identifier, URL, and title. GitHub has no search pic
 repository README excerpts, PR checks and diff statistics, or run/job progress in an inset jobs
 panel that scrolls through up to 100 jobs, with each row linking directly to its GitHub job page.
 Larger runs link to GitHub for the remaining jobs.
+Pull request and issue cards share one author line, whose avatar falls back to a facehash of the
+login, and one row of label chips carrying each label's color dot, and a pull request names its
+review decision beside the state when GitHub reports one.
 Run job lists prioritize active, errored, successful, pending, then skipped jobs, preserving provider
 order within each group. Cancelled jobs join errors; neutral completions join successes.
 Single-job cards show a scrollable stage list with per-step status and duration instead of repeating the job title, plus a parent workflow/run link in the footer and a start/completion timestamp.
@@ -163,21 +226,177 @@ background extension cannot cover the footer links on short screens.
 PR check counts link to the latest accessible workflow run associated with the displayed check suites
 on the current head commit, falling back to the PR checks page when that association is unavailable.
 Repository display names capitalize their first letter without changing identity or URLs. Headers show owner/repository and an accessible visibility icon. A matching leading README
-title is omitted case-insensitively, preserving subsequent headings and content. The host supplies the permission-aware `githubWorkspaceSettingsHref` recovery link.
+title is omitted case-insensitively, preserving subsequent headings and content. The host supplies the permission-aware `settingsHref("github")` recovery link.
 The shared Markdown excerpt parser extracts text from embedded HTML, preserving headings and block breaks
 without rendering tags or loading images. Fenced and inline code remain literal.
 
-Open pull requests and known queued or running Actions refresh every 30 seconds while open and every 60 seconds while
-closed, updating the chip icon from the shared cache. Open cards update elapsed run/job durations
-locally each second from their start timestamps; completed durations remain provider-reported.
-The display clock stops on close and skips hidden-page updates, without extra provider requests. Merged or closed pull requests and completed Actions stop polling. Hidden tabs
-pause intervals. Mounted interactive GitHub mentions warm their shared metadata cache on page load, including
-virtualizer overscan rows. Static document nodes do not start lookups; no extra viewport observer is used.
-Access failures hide cached details and stop polling. Rate limits pause automatic refresh until the
-provider cooldown expires, then retry on the open or closed polling schedule. Transient GitHub
-fetch failures get at most two retries, five seconds apart, including initial metadata warm-up. GitHub
-query keys and cooldowns use its workspace installation scope independently of Linear connections,
-preserve workflow filename case, and share navigation fragments without losing their destination.
+A record the projection still calls live asks the host for a refresh the moment its card opens,
+then every 30 seconds while that card stays open and every 60 seconds otherwise, and the chip icon
+follows the row Zero delivers. Open
+cards update elapsed run/job durations locally each second from their start timestamps; completed
+durations remain provider-reported. The display clock stops on close and skips hidden-page updates,
+without extra provider requests. Merged or closed pull requests, completed Actions and removed
+records stop asking. Hidden tabs pause the interval. Static document nodes start no lookups; no
+viewport observer is used. A failed resolution stops asking until the reader retries. GitHub
+cooldowns use its workspace installation scope independently of Linear connections, preserve
+workflow filename case, and share navigation fragments without losing their destination.
+
+## Reference provider registry
+
+`nodes/externalReference/providers/` holds one module per provider (`github.ts`, `linear.ts`,
+`granola.ts`) and an `index.ts` exposing
+`referenceProviders: Record<ExternalReferenceTarget["provider"], ReferenceProvider>`. That `Record`
+type is the exhaustiveness guarantee: a provider added to the reference schema union fails to
+compile until it has a module here. Every provider switch outside `providers/` is a lookup in that
+record, so no provider-specific branch survives in `presentation.ts`, `ChipContent.svelte`,
+`Preview.svelte` or the slash menu.
+
+A `ReferenceProvider` carries:
+
+- `label`, the product name used in copy and in the Open in action.
+- `Icon`, the brand mark, and the optional `ChipIcon`, a status-aware glyph taking the node attrs
+  and the projected details. GitHub is the only provider with one today, because its chip glyph
+  follows the target kind and run state; providers without one render `Icon`.
+- `Card`, a component taking the projected `ExternalReferenceDetails` and narrowing to its own
+  cards. Linear dispatches on the details `kind` to `LinearIssueCard`, `LinearProjectCard` and
+  `LinearCycleCard`; Granola renders `GranolaNoteCard`.
+- `typeLabel(attrs)`, the noun in the chip's accessible name: "pull request", "project", "note".
+- `detailLabel(details)` and `detailIdentity(details)`, which `referenceDetailLabel` and
+  `referenceDetailIdentity` route through. Paste enrichment builds its node attrs from that
+  identity, so a provider whose canonical identifier and url disagree fails the attrs decode and
+  leaves the pasted text alone instead of inserting a broken node.
+- `chip({ attrs, details, state })`, returning the chip's fallback text and its optional status
+  pill. `state` is the hook's `resourceState`, which is `connectorResourceStateOf` over the Zero
+  row, so a chip never invents a status for a record that has not arrived. Linear projects and
+  cycles show the pill; issues, GitHub references and Granola notes do not. A cycle with no node
+  title reads `CUS cycle 1` rather than `CUS-1`, which is indistinguishable from an issue, and
+  `detailLabel`/`detailIdentity` derive the same team key and number from the cycle url so the
+  stored ref stays `linear:cycle:CUS-1` even though the resolved details carry Linear's uuid.
+- `settingsCopy` and `cardCopy`, the provider's own words for the disconnected, rate-limited,
+  inaccessible and removed card states. The completed-miss line is not one of them: it is composed
+  from `typeLabel(attrs)` so it names the kind the node points at. `cardCopy.removedSettings` decides whether the
+  removed card also offers the workspace settings link, which Granola does because a note usually
+  disappears when folder sharing changes.
+- the optional `slashCommand`: a `SlashMenuItem`, the query parser, an availability predicate and
+  the search component. `extension.ts` collects the commands from the registry and offers each one
+  whose predicate accepts the editor's adapter and Zero context; `SlashSuggestion.svelte` renders
+  the matching command's search component inside the scope-keyed boundary.
+
+Adding a provider means a module under `providers/`, its entry in `referenceProviders`, an icon
+next to `LinearIcon.svelte` (this package cannot import from the dashboard, so provider marks are
+inlined here), a card component, and a slash command if it is searchable. Nothing else changes.
+
+### Granola notes
+
+A Granola note url (`/d/<id>` or `/t/<uuid>-<slug>`) pastes as a node the way a Linear or GitHub url
+does, since both forms parse to the canonical `/d/<id>` note url. A bare share token
+(`https://notes.granola.ai/t/<token>`) cannot become a node, because the node attrs schema refuses
+share targets, so it is inserted as a plain link at once while `adapter.resolve(shareTarget)` runs
+behind it. When the answer arrives, and only if that exact link is still in the document unchanged
+and the workspace scope has not moved, the link is replaced with a note node built from the
+answer's canonical url, identifier and title. A failed lookup leaves the link alone and shows no
+toast. The replacement adds no undo step and cannot resurrect an undone paste, exactly like the
+Linear identifier path.
+
+`GranolaNoteCard.svelte` is built as three groups so a note never reads as one run of text.
+
+- **Header**: the Granola mark with the meeting context on the left, the date behind a calendar icon
+  and the duration behind a clock icon on the right. The context is the calendar title, and when the
+  calendar title equals the note title after trimming it reads `Granola` instead, so the same words
+  never appear twice on the card. The note title follows below, clamped to two lines.
+- **Body**: `GranolaNoteExcerpt.svelte` renders the description through `linearDescriptionDocument`
+  and `granolaExcerptLines` (`granolaExcerpt.ts`), which flattens the Tiptap document into lines
+  carrying a kind, a nesting depth, a list marker and the marks on each span. Headings render as
+  small semibold labels, bullets as a dot with 13px of indent per level, ordered items as their
+  number, blockquotes with a rule, code as mono on a muted surface. The body is clamped to a bounded
+  height and fades at the bottom only when it overflows, so a long note never makes the card scroll.
+  The whole note stays one click away in Granola.
+- **Meta**: who, then where. `GranolaAttendees.svelte` renders `GranolaAvatarStack.svelte`, up to
+  four overlapping avatars with a ring in the card surface and a `+N` circle, then the names as
+  muted text. Nothing else lands after the card paints: the guest-domain chip used to appear a beat
+  late, once the member lookup settled, so it is gone. No favicons and no third-party images are
+  ever fetched. `granolaMembers.svelte.ts` matches an attendee email against `queries.orgs.orgMembers`
+  through Zero and uses that member's picture through the mention adapter's `imageResolver`;
+  anything unmatched falls back to a `FacehashAvatar` seeded by the email or the name. `by <name>`
+  renders only when the record's `ownerName` is not already one of the attendees. Folders are chips
+  with a folder icon, at most three then `+N`, and the Transcript badge keeps its captions icon.
+  Every icon is distinct at 14px, and a group with nothing in it renders nothing at all.
+
+A removed note says it is no longer available and, for a workspace admin, links to settings.
+
+`/granola` lists notes straight from Zero with
+`queries.connectorResources.search({ provider: "Granola", query, limit: 20 })` behind a 150 ms
+debounce, one row per note with its title, then the date behind a calendar icon, at most two folder
+chips then `+N`, and the same avatar stack as the card, three attendees then `+N`. An empty query lists the twenty
+most recent notes. Rows that do not resolve through `targetOfConnectorResource` into decodable node
+attrs are skipped instead of shown broken, which is what keeps share-token records out of the list.
+Choosing a row inserts the same `externalReference` node the paste path builds, followed by a
+space, and captures `onReferenceInserted({ provider: "granola", source: "search" })`. Nothing
+matching reads `no notes match`; an empty workspace reads `no notes yet` and offers admins the
+workspace settings link. The search reads Zero directly, so the command is hidden without a
+`ZeroProvider`.
+
+### GitHub search
+
+`/github` searches the repositories the workspace installation reaches, through the adapter's
+`searchGithubQueryOptions(query, filter)` and the backend's `SearchGithub` RPC. The panel opens with
+one row of filter tabs, All, Repositories, Issues, Pull requests and Code, the same shape the Linear
+menu uses. All is the default, Tab and Shift+Tab cycle the tabs while the composer keeps focus, and
+a tab change re-issues the query with that filter, which is also what the backend records as
+`search_filter`.
+
+The tabs and the query grammar set the same filter. `githubSearchRequest` in `searchQueries.ts`
+reads a leading filter word and searches the rest of the line: `r`, `repo` and `repos` for
+repositories, `i`, `issue` and `issues` for issues, `p`, `pr`, `prs`, `mr` and `mrs` for pull
+requests, and `c`, `code` and `files` for code, case insensitive and only as the first word, so
+`/github issues login` opens on the Issues tab and searches `login`. A first word that is not one of
+them stays part of the term. Typing one of them moves the checked tab; a tab picked by hand holds
+until the query's own word changes. Nothing is searched until the term reaches two characters,
+behind the same 200 ms debounce Linear uses.
+
+Results paint as one ranked list, no group headings. `githubSearchRows` flattens the answer into
+rows in kind order and gives each row an id prefixed by its kind, which is what keeps an issue and a
+pull request of the same number apart, since both carry the identifier `owner/repo#n`. On All,
+`rankGithubSearchResults(term, results)` scores every row against the term's words, 4 when the file
+name or the title starts with the word, 3 when any word of the row's match text starts with it, 2
+when the match text merely contains it, and sorts by score, then by kind, repositories before
+issues before pull requests before code, then by GitHub's own order inside a kind. A row that scores
+nothing still lists, last, because GitHub matched it on a body or on file content. A kind tab lists
+that kind alone in GitHub's order, which already ranks within a kind. A row shows the kind's glyph
+through `GithubStatusIcon`, its title, and the repository underneath; a code row shows its path with
+the directory subdued and the file name emphasised, and every rendered title, repository and path
+passes through `withoutTypographicDashes`. Arrow keys, Home and End move through the rows only, the
+tabs answer to Tab and to the pointer. Choosing a row inserts the same `externalReference` node the
+paste path builds from the result's target, followed by a space, and captures
+`onReferenceInserted({ provider: "github", source: "search" })`.
+
+Code search runs against the member's own GitHub connection, not the workspace installation, so a
+member without one gets `code.unavailable: "personal_connection_required"` while the other three
+kinds still answer. On All the panel keeps one muted row at the bottom, `Connect your GitHub account
+to search code`, pointing at `adapter.accountSettingsHref("github")`; on the Code tab that row
+stands in place of results under `Code search needs your GitHub account`. A truncated answer adds
+`Showing the first matches, refine the search` under the list, an answer with nothing in it reads
+`Nothing matched in the linked repositories`, and a rate limit reuses the registry's
+`settingsCopy.rateLimited`.
+
+`/linear`, `/github` and `/granola` share `useReferenceSearchSelection`, which owns the
+active-descendant wiring on the editor element, arrow/Home/End/Enter selection and Escape dismissal.
+It ignores hover selection until a real `mousemove` has happened since the menu mounted, so a menu
+that opens under a resting pointer keeps the keyboard's first row instead of the row the pointer
+happens to cover; the hover the resting pointer reported lands on that first move. Linear and GitHub
+keep their filter rows, connection recovery and cooldown handling on top of it.
+
+`referenceFrecency.ts` reranks all three lists by frecency as the last step of the derived result
+list, after `rankGithubSearchResults` or the kind narrowing on `/github`, after the API order on
+`/linear` for every filter, and after the Zero title search order on `/granola`. It keeps one
+`@reintersect/frecency` store per provider and per scope, under the localStorage key
+`frecency_external-reference:<provider>:<adapter.scopeKey(provider)>`, so picks never cross a
+workspace or a connection. What is recorded is the item's stable external reference, never a
+display string, and only when a search menu actually inserts a node; paste and Insert into reply
+record nothing. Frecency is the only signal allowed to move a row: an item with a score sorts above
+every item without one, and everything unscored keeps the provider's or the ranker's order exactly.
+Nothing renders differently, there is no badge and no recent section, and a store whose
+localStorage throws is dropped so the list falls back to the untouched order.
 
 ## Mention adapter
 
@@ -194,11 +413,17 @@ setMentionAdapter({
 });
 ```
 
+`PersonMentionCard` takes an optional `timeZone` and renders `LocalTime` under the subtitle, hidden on the viewer's own card. `LocalTime` formats through one cached `Intl.DateTimeFormat` per zone with the short zone name, renders nothing for a missing or invalid zone, and reads one shared minute clock (`minuteClock.svelte.ts`) that starts on first use in the browser, so every visible time flips in the same frame. The package root exports `LocalTime` and `isViewerTimeZone`.
+
 The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
 
 The dashboard resolver accepts current and production Reintersect origins, rejects credentials, query strings, fragments, and unsupported permalink paths, and then reads Zero cache state first. A usable cached result converts immediately. A cache miss or incomplete relationship retries with a complete query. While resolution is pending, the editor inserts an ordinary linked URL so paste never blocks; a missing, inaccessible, offline, or failed result leaves that link editable and does not surface an error toast. The pending range follows document edits, and conversion occurs only while the pasted text and link are unchanged. Conversion appends a space when the mention ends its text block and joins the original paste in one undo step.
 
 `imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components own their availability/error state and navigation from the already-resolved target. Person identity stays on the warm `people.person` query; its viewer-relative shared-circle query begins on hover/focus intent and stays active while the detail card or drawer is open. The query unsubscribes on close, while Zero retains its materialization for 30 seconds. Cards receive resolved data and never create queries themselves. Mounted post mentions read `posts.reference`, including author/user and circle data in one authorized query. Full `posts.thisPost` and initial conversation event-page preloads begin on hover/focus intent, before the 700 ms hover-card delay, and remain active while the card or drawer is open. Ending intent releases both preload handles with a two-minute Zero TTL. Desktop chips navigate directly and expose keyboard-accessible hover details. On phones, person, circle, and post chips open consistent detail drawers with an explicit action. Secondary person details drill into an in-place page instead of opening a nested drawer. Access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
+
+`agentConversation` is the fourth variant, alongside person, circle, and post. `AgentConversationMention.svelte` reads `queries.ai.conversation({ id })`, shows a sparkles chip labelled with the conversation's live title (falling back to the node's stored `text`), and navigates to `/agents/<id>`. Its hover card, `AgentConversationMentionCard`, adds the owner's display name, the message count, the last message time, "Shared once" or "Shared N ways" from the conversation's member and circle shares, and an Open conversation action. The chip uses the same loading, unavailable, and error cards as the other variants, so a conversation the reader cannot open renders unavailable rather than leaking a title. `normalizeMentionType` maps the literal through; anything it does not recognize stays `unknown`. The dashboard resolver now accepts an `/agents/<id>` permalink too: `parseMentionLink` used to drop that target on purpose and no longer does, so pasting a conversation link converts it into a mention like any other permalink.
+
+The suggestion popup gains an Agent tab after Posts, so its Tab cycle is All, People, Circles, Posts, Agent, and its empty states name agent conversations. `MentionAdapter` gains an optional `onMentionInserted(itemType)` that the popup calls immediately before inserting the node, whether the member picked with Enter or with the mouse; the dashboard uses it for one analytics event and it is safe to omit.
 
 Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
 
@@ -249,7 +474,7 @@ pasted rich content is dropped by ProseMirror's own parser.
 
 It installs `sendBehavior` with `surface: "agentPrompt"`. The dashboard's
 `SendKeyPreferencesStore.sendsOnEnter` returns `true` unconditionally for that surface, so the agent
-composer always sends on Enter regardless of the member's message and reply preferences — including
+composer always sends on Enter regardless of the member's message and reply preferences, including
 on a phone, unlike the other two surfaces. The suggestion-open guard still applies, so Enter picks
 a mention while the popup is open instead of submitting.
 
@@ -288,10 +513,10 @@ Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tipta
 
 Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the interactive Svelte renderer or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
 
-- **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
-- **Paste** — the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts` in the core package, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin — third-party TipTap apps (e.g. Granola) stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s — stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
+- **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
+- **Paste**: the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts` in the core package, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin, because third-party TipTap apps such as Granola stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s: stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
-Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. Unsupported tables, raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4–6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
+Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. Unsupported tables, raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4 to 6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
 
 Use `contentToClipboardPayload(content, type)` with `writeClipboardPayload(payload)` when copied content must round-trip through a TipTap editor. The payload includes both `text/plain` and canonical `text/html`; mention attributes and other supported nodes are preserved in the HTML flavor.
 
@@ -307,14 +532,14 @@ Image elements intentionally keep the browser's native context menu. A displayed
 
 ## Application integration
 
-The package uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. The core package remains free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
+The package uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. The core package remains free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Zero contexts and application context, including the rich-content action registry, reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
 
 The package also depends on browser-safe `@reintersect/effect` entrypoints. `conversationPath` and
 `replyPath` from `@reintersect/effect/schema` own the in-app conversation and reply URL shapes, and
 display-name helpers come from `@reintersect/effect/clientUtils`. Post mentions and decision
 citation sources build every link through the shared path helpers rather than interpolating
-`/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}` — the id
-`Subreply.svelte` actually renders — instead of a bare `#reply-<id>` that matches no row. A citation
+`/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}`, the id
+`Subreply.svelte` actually renders, instead of a bare `#reply-<id>` that matches no row. A citation
 link needs its circle slug, which arrives asynchronously through a second query; until it resolves
 the control renders without an `href` rather than emitting a URL that would navigate somewhere
 wrong.
@@ -339,7 +564,7 @@ The following toolbar items are available from `src/svelte/editor/ui/bubbleMenu/
 | `Bold`, `Italic`, `Underline`, `Strike` | Inline marks. |
 | `InlineCode` | Toggles the `code` mark. |
 | `Link` | Inserts or edits a link on the current selection. Opens an inline URL editor with autosave. |
-| `HeadingDropdown` | Switches the current block between paragraph and headings H1–H3. |
+| `HeadingDropdown` | Switches the current block between paragraph and headings H1 to H3. |
 | `ListDropdown` | Switches the current block between bullet, ordered, and task lists. |
 | `Blockquote` | Toggles a blockquote. |
 | `CodeBlock` | Toggles a fenced code block. |
@@ -349,7 +574,7 @@ Compose only the items the surface needs. For example, message composers typical
 
 ## Suggestion popovers
 
-Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency — do not reintroduce it. Positioning helpers live in `src/svelte/editor/suggestions/floatingPosition.ts`.
+Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency; do not reintroduce it. Positioning helpers live in `src/svelte/editor/suggestions/floatingPosition.ts`.
 
 `SlashCommandExtension` is configurable: `items` (the `SlashMenuItem[]` to filter, defaulting to the block-formatting `blocks`), `menuLabel` (the menu's `aria-label`, default "Block commands"), and `dismissWhenEmpty` (close the menu instead of swallowing `Enter` when the query matches nothing, off by default so the posts/comments menus keep their "No results" row). The `agentPrompt` preset installs it only when `createTiptap` receives a non-empty `slashCommands` array (label "Conversation commands", `dismissWhenEmpty: true`, so a typed path such as `/usr/bin` still sends on `Enter`); items are app closures whose `command` deletes the trigger range and runs the app action.
 
@@ -416,11 +641,11 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 
 ## Plain-text extraction
 
-`contentToPlainText(content, type, options?)` is the canonical browser pipeline that first renders Tiptap JSON with the Svelte extension set. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards) — raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation. Server-side conversion (`convertToPlainText`, `convertToMarkdown`) lives in `@reintersect/tiptap/server`.
+`contentToPlainText(content, type, options?)` is the canonical browser pipeline that first renders Tiptap JSON with the Svelte extension set. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards). Raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation. Server-side conversion (`convertToPlainText`, `convertToMarkdown`) lives in `@reintersect/tiptap/server`.
 
 ## Workflows
 
-`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser.
+`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser. Storybook's Vite builder loads only `vite.config.*`, so the package keeps `vite.config.ts` with `sveltekit()` alongside `src/app.html`, `tailwind.config.ts`, and `postcss.config.js`, and `.storybook/preview.ts` wraps every story in `src/stories/StoryProviders.svelte` for the phone-breakpoint and tooltip contexts the app root normally supplies.
 
 ## Gotchas
 

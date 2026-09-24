@@ -54,8 +54,8 @@ describe("CodingSessionsCard", () => {
 
     expect(screen.getByText("reintersect/reintersect")).toBeTruthy();
     expect(screen.getByText("dev")).toBeTruthy();
-    expect(screen.getByText("Claude Code", { selector: "p" })).toBeTruthy();
-    expect(screen.getByText("Cursor", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText("Claude Code", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("Cursor", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("No repository")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });

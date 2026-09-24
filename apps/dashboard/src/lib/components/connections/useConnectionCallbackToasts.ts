@@ -12,7 +12,8 @@ export const useConnectionCallbackToasts = ({
   onConnected,
   onFailed,
 }: ConnectionCallbackHooks = {}) => {
-  afterNavigate(({ to }) => {
+  afterNavigate((navigation) => {
+    const to = navigation?.to;
     if (!to) return;
 
     const connected = to.url.searchParams.get("connected");

@@ -11,6 +11,7 @@ import {
   MEMORY_PROFILE_REFRESH_DELAY_MS,
   MemoryScheduling,
   memoryBackfillKey,
+  memoryClarificationKey,
   memoryDecisionMirrorKey,
   memoryDeduplication,
   memoryProfileDeduplication,
@@ -19,6 +20,8 @@ import {
   type ScheduleBackfillOptions,
   type ScheduleCodingSessionExtractionOptions,
   type ScheduleDecisionMirrorOptions,
+  type ScheduleDerivedPostLinksOptions,
+  type ScheduleMemoryClarificationOptions,
   type ScheduleMemoryReinforcementOptions,
   type SchedulePostExtractionOptions,
   type ScheduleProfileRefreshOptions,
@@ -41,11 +44,12 @@ export const MemorySchedulerLive = Layer.effect(
     const schedule = yield* BackgroundJobs;
 
     const scheduleExtraction = Effect.fn("memory.scheduleConversationExtraction")(function* ({
+      attachmentsWaited = false,
       conversationId,
       delayMs,
     }: RescheduleConversationExtractionOptions) {
       yield* schedule("extract-conversation-memories", {
-        payload: { conversationId },
+        payload: { attachmentsWaited, conversationId },
         ...MEMORY_EXTRACTION_JOB_OPTIONS,
         delay: delayMs,
         deduplication: memoryDeduplication(`memory-conversation:${conversationId}`, delayMs),
@@ -101,6 +105,30 @@ export const MemorySchedulerLive = Layer.effect(
           ...MEMORY_POST_EXTRACTION_JOB_OPTIONS,
           delay: delayMs,
           deduplication: memoryPostDeduplication(postId, delayMs),
+        });
+      }),
+      scheduleDerivedPostLinks: Effect.fn("memory.scheduleDerivedPostLinks")(function* ({
+        postId,
+      }: ScheduleDerivedPostLinksOptions) {
+        yield* schedule("bind-post-links", {
+          payload: { postId, derived: true },
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+          deduplication: { id: `bind-post-links-derived:${postId}:extraction` },
+        });
+      }),
+      scheduleMemoryClarification: Effect.fn("memory.scheduleMemoryClarification")(function* ({
+        candidateMemberIds,
+        newHolderMemberId,
+        postId,
+        question,
+        role,
+        roleSlug,
+      }: ScheduleMemoryClarificationOptions) {
+        yield* schedule("memory-clarification", {
+          payload: { candidateMemberIds, newHolderMemberId, postId, question, role, roleSlug },
+          ...MEMORY_EXTRACTION_JOB_OPTIONS,
+          idempotencyKey: memoryClarificationKey({ postId, roleSlug }),
         });
       }),
       scheduleMemoryReinforcement: Effect.fn("memory.scheduleMemoryReinforcement")(function* ({

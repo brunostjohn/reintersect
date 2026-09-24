@@ -4,7 +4,7 @@ import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
-import { Effect, Layer, Ref } from "effect";
+import { Array, Effect, JSONSchema, Layer, Ref, Schema } from "effect";
 import { vi } from "vitest";
 import {
   AgentConversationContext,
@@ -13,10 +13,37 @@ import {
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
-import { RememberLive } from "./remember";
+import { Remember, RememberLive } from "./remember";
 
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
 const CONVERSATION_ID = "conversation-1";
+
+const PLACEHOLDERS = ["", "none", "null"] as const;
+const NON_DUE_KINDS = ["preference", "knowledge", "profile", "decision"] as const;
+
+const rememberArguments = Schema.decodeUnknownSync(Remember.parametersSchema);
+
+interface JsonSchemaNode {
+  readonly description?: string;
+  readonly anyOf?: ReadonlyArray<unknown>;
+}
+
+interface ParameterJsonSchema {
+  readonly required?: ReadonlyArray<string>;
+  readonly properties: Record<string, JsonSchemaNode | undefined>;
+}
+
+const strictCall = (kind: string, placeholder: string) =>
+  rememberArguments({
+    text: `Bruno keeps the ${kind} notes in the handbook.`,
+    kind,
+    scope: "personal",
+    circleId: placeholder,
+    repositoryId: placeholder,
+    repository: placeholder,
+    aboutMemberId: placeholder,
+    dueOn: placeholder,
+  });
 
 const SECRET_TEXTS: ReadonlyArray<string> = [
   "Staging reads postgres://app:S3cr3tP4ss@db.internal:5432/staging.",
@@ -33,15 +60,27 @@ const CIRCLE_SCOPE: MemoryScope = {
   teamId: "circle-1",
 };
 
+const HELPED_MEMBER = {
+  user: { name: "Bruno St John", firstName: "Bruno", lastName: "St John" },
+};
+
+const WORKSPACE_MEMBERS = [
+  { id: "member-2", user: { name: "Fabia Bright", firstName: "Fabia", lastName: "Bright" } },
+];
+
+const CIRCLES = [{ id: "circle-1", name: "Frens" }];
+
 const makeStubs = ({
   accessRepository = vi.fn(() => Effect.die(new Error("no github"))),
   added = [{ id: "memory-1" }],
+  circles = CIRCLES,
   conversationId = CONVERSATION_ID,
   privateConversation = true,
   sensitiveValues = [] as ReadonlyArray<string>,
 }: {
   accessRepository?: ReturnType<typeof vi.fn>;
   added?: ReadonlyArray<{ readonly id: string }>;
+  circles?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   conversationId?: string | null;
   privateConversation?: boolean;
   sensitiveValues?: ReadonlyArray<string>;
@@ -62,9 +101,11 @@ const makeStubs = ({
       Layer.succeed(CurrentUser, USER),
       Layer.succeed(PrismaService, {
         member: {
-          findFirst: () => Effect.succeed(null),
-          findMany: () => Effect.succeed([]),
+          findFirst: ({ where }: { where: { id: string } }) =>
+            Effect.succeed(where.id === USER.memberId ? HELPED_MEMBER : null),
+          findMany: () => Effect.succeed(WORKSPACE_MEMBERS),
         },
+        team: { findMany: () => Effect.succeed(circles) },
       } as never),
       Layer.succeed(AgentMemory, { record } as never),
       Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
@@ -111,7 +152,11 @@ describe("Remember", () => {
         scope: "personal",
       }).pipe(Effect.provide(layer));
 
-      expect(result).toStrictEqual({ remembered: true, memoryId: "memory-1" });
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "personal",
+      });
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({ organizationId: USER.orgId, extractionVersion: null }),
       );
@@ -165,7 +210,111 @@ describe("Remember", () => {
     }),
   );
 
-  it.effect("keeps a fact about a person out of a Circle", () =>
+  it.effect("records the due date of a dated commitment", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs();
+
+      const result = yield* RememberLive({
+        text: "Bruno will send Mara the pricing deck by 19 September 2026.",
+        kind: "commitment",
+        scope: "personal",
+        dueOn: "2026-09-19",
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "personal",
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({
+                kind: "commitment",
+                dueAt: new Date("2026-09-19T00:00:00.000Z"),
+              }),
+            }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("writes every non-dated kind a strict model filled each property of", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs();
+      const calls = Array.flatMap(NON_DUE_KINDS, (kind) =>
+        Array.map(PLACEHOLDERS, (placeholder) => strictCall(kind, placeholder)),
+      );
+
+      const results = yield* Effect.forEach(calls, RememberLive).pipe(Effect.provide(layer));
+
+      expect(results).toStrictEqual(
+        calls.map(() => ({
+          remembered: true,
+          memoryId: "memory-1",
+          storedScope: "personal",
+        })),
+      );
+      expect(record).toHaveBeenCalledTimes(calls.length);
+      expect(record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({ memory: expect.objectContaining({ dueAt: null }) }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("refuses a due date written as something other than a calendar day", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs();
+
+      const failure = yield* RememberLive(
+        rememberArguments({
+          text: "Bruno will send Mara the pricing deck next Thursday.",
+          kind: "commitment",
+          scope: "personal",
+          dueOn: "next Thursday",
+        }),
+      ).pipe(Effect.flip, Effect.provide(layer));
+
+      expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.dueOnFormat);
+      expect(record).not.toHaveBeenCalled();
+    }),
+  );
+
+  it("takes every optional property as a plain string or null the model can always fill", () => {
+    const schema = JSONSchema.make(Remember.parametersSchema) as unknown as ParameterJsonSchema;
+    const optional = ["circleId", "repositoryId", "repository", "aboutMemberId", "dueOn", "share"];
+
+    expect(schema.required ?? []).toStrictEqual(["text", "kind", "scope"]);
+    expect(optional.filter((name) => schema.properties[name]?.anyOf?.length !== 2)).toStrictEqual(
+      [],
+    );
+    expect(schema.properties.dueOn?.description).toContain("YYYY-MM-DD");
+    expect(schema.properties.share?.description).toContain("asked for this to be shared");
+  });
+
+  it.effect("refuses a due date on a kind that cannot carry one", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs();
+
+      const failure = yield* RememberLive({
+        text: "The invoice batch runs at 3am UTC.",
+        kind: "knowledge",
+        scope: "personal",
+        dueOn: "2026-09-19",
+      }).pipe(Effect.flip, Effect.provide(layer));
+
+      expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.dueOnUnsupported);
+      expect(record).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("keeps a fact about a person out of a Circle even when asked to share it", () =>
     Effect.gen(function* () {
       const { layer, record } = yield* makeStubs();
 
@@ -174,6 +323,7 @@ describe("Remember", () => {
         kind: "profile",
         scope: "circle",
         circleId: "circle-1",
+        share: true,
       }).pipe(Effect.flip, Effect.provide(layer));
 
       expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalOutsideMember);
@@ -246,6 +396,7 @@ describe("Remember", () => {
         kind: "knowledge",
         scope: "circle",
         circleId: "none",
+        share: true,
       }).pipe(Effect.flip, Effect.provide(layer));
 
       expect(record).toHaveBeenCalledWith(
@@ -261,6 +412,181 @@ describe("Remember", () => {
     }),
   );
 
+  it.effect("stamps the person being helped on a shared role fact with no subject", () =>
+    Effect.gen(function* () {
+      const { capture, layer, record } = yield* makeStubs({ privateConversation: false });
+
+      const result = yield* RememberLive({
+        text: "Bruno St John owns billing for Reintersect.",
+        kind: "decision",
+        scope: "workspace",
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "workspace",
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({ aboutMemberId: USER.memberId }),
+            }),
+          ],
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.objectContaining({ scope_kind: "workspace", has_subject_member: true }),
+      );
+    }),
+  );
+
+  it.effect("matches a named subject through the workspace's people", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({ privateConversation: false });
+
+      yield* RememberLive({
+        text: "Fabia Bright owns billing for Reintersect.",
+        kind: "decision",
+        scope: "workspace",
+        aboutMemberId: "Fabia",
+      }).pipe(Effect.provide(layer));
+
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({ aboutMemberId: "member-2" }),
+            }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("leaves a shared fact about a system with no subject", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({ privateConversation: false });
+
+      yield* RememberLive({
+        text: "The workspace calls its sync engine Zero.",
+        kind: "knowledge",
+        scope: "workspace",
+      }).pipe(Effect.provide(layer));
+
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({ memory: expect.objectContaining({ aboutMemberId: null }) }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("keeps a private conversation's shared-scope fact in the person's own memory", () =>
+    Effect.gen(function* () {
+      const { capture, layer, record } = yield* makeStubs();
+
+      const result = yield* RememberLive({
+        text: "Bruno St John owns billing for Reintersect.",
+        kind: "decision",
+        scope: "workspace",
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "personal",
+        promotable: {
+          memoryId: "memory-1",
+          suggestedScope: "circle",
+          circles: [{ id: "circle-1", name: "Frens" }],
+        },
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({
+                scope: { kind: "member", organizationId: USER.orgId, memberId: USER.memberId },
+                aboutMemberId: null,
+              }),
+            }),
+          ],
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.objectContaining({ scope_kind: "member" }),
+      );
+    }),
+  );
+
+  it.effect("writes to the Circle the person asked to share it with", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs();
+
+      const result = yield* RememberLive({
+        text: "Frens runs its retrospective after every release.",
+        kind: "knowledge",
+        scope: "circle",
+        circleId: "circle-1",
+        share: true,
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "circle",
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({ scope: CIRCLE_SCOPE }),
+            }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect(
+    "offers the workspace when the person is in no Circle, and never for a commitment",
+    () =>
+      Effect.gen(function* () {
+        const { layer } = yield* makeStubs({ circles: [] });
+
+        const role = yield* RememberLive({
+          text: "Bruno St John maintains the release runbook.",
+          kind: "knowledge",
+          scope: "personal",
+        }).pipe(Effect.provide(layer));
+        const commitment = yield* RememberLive({
+          text: "Bruno St John owns the pricing deck by 19 September 2026.",
+          kind: "commitment",
+          scope: "personal",
+          dueOn: "2026-09-19",
+        }).pipe(Effect.provide(layer));
+        const chatter = yield* RememberLive({
+          text: "Bruno St John is allergic to hazelnuts.",
+          kind: "personal",
+          scope: "personal",
+        }).pipe(Effect.provide(layer));
+
+        expect(role.promotable).toStrictEqual({
+          memoryId: "memory-1",
+          suggestedScope: "workspace",
+          circles: [],
+        });
+        expect(commitment.promotable).toBeUndefined();
+        expect(chatter.promotable).toBeUndefined();
+      }),
+  );
+
   it.effect("reports a duplicate as nothing remembered", () =>
     Effect.gen(function* () {
       const { layer, scheduleMemorySync } = yield* makeStubs({ added: [] });
@@ -271,7 +597,7 @@ describe("Remember", () => {
         scope: "workspace",
       }).pipe(Effect.provide(layer));
 
-      expect(result).toStrictEqual({ remembered: false });
+      expect(result).toStrictEqual({ remembered: false, storedScope: "personal" });
       expect(scheduleMemorySync).not.toHaveBeenCalled();
     }),
   );
@@ -286,9 +612,24 @@ describe("Remember outside a conversation", () => {
         text: "reintersect/reintersect runs its tests through pnpm stack exec.",
         kind: "knowledge",
         scope: "workspace",
+        share: true,
+      }).pipe(Effect.provide(layer));
+      const kept = yield* RememberLive({
+        text: "Bruno St John owns billing for Reintersect.",
+        kind: "decision",
+        scope: "workspace",
       }).pipe(Effect.provide(layer));
 
-      expect(result).toStrictEqual({ remembered: true, memoryId: "memory-1" });
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "workspace",
+      });
+      expect(kept).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "personal",
+      });
 
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({

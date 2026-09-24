@@ -186,6 +186,7 @@ const harness = ({
               scheduled.push(options);
               order.push("scheduled");
             }),
+      resumeGeneration: () => Effect.void,
     }),
     Layer.succeed(MarketingScheduling, {
       scheduleActivation: (milestone: Milestone, userId: string) =>

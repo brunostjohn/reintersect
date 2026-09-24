@@ -3,7 +3,9 @@ import type { ModelMessage } from "ai";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
+import { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import {
   SYSTEM_MESSAGE_TAG,
   SYSTEM_METADATA_CLOSE_TAG,
@@ -46,6 +48,8 @@ const fact = (overrides: Partial<RetrievedMemory> = {}): RetrievedMemory => ({
   aboutMemberId: null,
   createdAt: new Date("2026-09-01T10:00:00Z"),
   validUntil: null,
+  dueAt: null,
+  tag: null,
   score: 1,
   hop: 0,
   sources: [],
@@ -110,15 +114,27 @@ const relation = (overrides: Partial<MemoryRelation> = {}): MemoryRelation => ({
   ...overrides,
 });
 
+const EXTRAS_SERVICES = Layer.mergeAll(
+  Layer.succeed(PrismaService, {} as never),
+  Layer.succeed(PosthogService, {} as never),
+  Layer.succeed(AnalyticsService, {} as never),
+);
+
 const memoryLayer = (
   retrieve: ReturnType<typeof vi.fn>,
   forMemories: ReturnType<typeof vi.fn> = vi.fn(() => Effect.succeed([])),
 ) =>
-  Layer.succeed(AgentMemory, {
-    retrieve,
-    aliases: { forEntities: vi.fn(() => Effect.succeed([])) },
-    relations: { forMemories },
-  } as never);
+  Layer.mergeAll(
+    Layer.succeed(AgentMemory, {
+      retrieve,
+      aliases: { forEntities: vi.fn(() => Effect.succeed([])) },
+      relations: { forMemories },
+      contradictions: { take: vi.fn(() => Effect.succeed(Option.none())) },
+      people: { facts: vi.fn(() => Effect.succeed([])) },
+      latestWorkState: vi.fn(() => Effect.succeed(Option.none())),
+    } as never),
+    EXTRAS_SERVICES,
+  );
 
 describe("memoryRetrievalQuery", () => {
   it("drops the sender block and system event spans from the trailing user run", () => {
@@ -198,6 +214,7 @@ describe("maybeMemoryBlock", () => {
         const options = {
           circleLabels: CIRCLE_LABELS,
           context,
+          conversationId: CONVERSATION_ID,
           messages: [userMessage("What did we settle about deploys?")],
           repositoryLabels: [],
           state,
@@ -223,6 +240,7 @@ describe("maybeMemoryBlock", () => {
       const withoutEntities = vi.fn(() => Effect.succeed([fact()]));
       const forMemories = vi.fn(() => Effect.succeed([relation()]));
       const options = {
+        conversationId: CONVERSATION_ID,
         messages: [userMessage("What did we settle about deploys?")],
         repositoryLabels: [],
         stepNumber: 0,
@@ -260,6 +278,7 @@ describe("maybeMemoryBlock", () => {
       const block = yield* maybeMemoryBlock({
         circleLabels: CIRCLE_LABELS,
         context,
+        conversationId: CONVERSATION_ID,
         messages: [userMessage("What did we settle about deploys?")],
         repositoryLabels: [],
         state: yield* makeMemoryBlockState,
@@ -285,6 +304,7 @@ describe("maybeMemoryBlock", () => {
         maybeMemoryBlock({
           circleLabels: CIRCLE_LABELS,
           context,
+          conversationId: CONVERSATION_ID,
           messages: [userMessage("What did we settle about deploys?")],
           repositoryLabels: [],
           state,
@@ -312,6 +332,7 @@ describe("maybeMemoryBlock", () => {
 
       const block = yield* maybeMemoryBlock({
         context,
+        conversationId: CONVERSATION_ID,
         messages: [userMessage("What did we settle about deploys?")],
         repositoryLabels: [],
         state,

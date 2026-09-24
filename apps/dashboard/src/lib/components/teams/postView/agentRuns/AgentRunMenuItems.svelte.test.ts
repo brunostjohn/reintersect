@@ -1,5 +1,6 @@
 import type { ExecuteRun, RunPhase } from "./types";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentRunMenuItemsTest from "./AgentRunMenuItems.test.svelte";
@@ -22,9 +23,11 @@ const state = vi.hoisted(() => ({
   nativeShare: true,
 }));
 
+const capture = vi.hoisted(() => vi.fn());
 const mutate = vi.fn();
 const executePost = vi.fn();
 
+vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
@@ -213,5 +216,47 @@ describe("AgentRunMenuItems", () => {
 
     expect(await screen.findByRole("menuitem", { name: "Unmute notifications" })).toBeTruthy();
     expect(menuItem("Mute notifications")).toBeNull();
+  });
+
+  it("hides Insert into reply until a reply composer is registered", async () => {
+    renderMenu("settled", { memberId: VIEWER });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Insert into reply")).toBeNull();
+  });
+
+  it("inserts the run into the reply as an agent conversation mention", async () => {
+    const { component } = render(AgentRunMenuItemsTest, {
+      props: { run: run({ title: "Replica drift triage" }), phase: "settled", composer: true },
+      context: AUTH_CONTEXT,
+    });
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Insert into reply" }));
+    await tick();
+
+    expect(component.insertedMentions()).toEqual([
+      {
+        itemType: "agentConversation",
+        id: "conversation-1",
+        text: "Replica drift triage",
+        contextLabel: null,
+      },
+    ]);
+    expect(capture).toHaveBeenCalledWith("post_link_inserted", {
+      kind: "agent_conversation",
+      source: "agent_runs",
+    });
+  });
+
+  it("falls back to the agent noun when the run has no title", async () => {
+    const { component } = render(AgentRunMenuItemsTest, {
+      props: { run: run({ title: null }), phase: "settled", composer: true },
+      context: AUTH_CONTEXT,
+    });
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Insert into reply" }));
+    await tick();
+
+    expect(component.insertedMentions()[0]?.text).toBe("Agent run");
   });
 });

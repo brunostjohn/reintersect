@@ -1,3 +1,4 @@
+import type { LinearReferenceTarget } from "#schema/externalReferences/linear";
 import type { LinearIssueFields } from "./response";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
@@ -25,6 +26,56 @@ const ISSUE = {
   team: {
     name: "Reintersect",
   },
+};
+
+const RICH_ISSUE = {
+  ...ISSUE,
+  creator: { id: "user_2", name: "Bruno St John", avatarUrl: "https://linear.app/avatars/u2.png" },
+  createdAt: "2026-09-01T08:00:00.000Z",
+  estimate: 3,
+  dueDate: "2026-10-01",
+  parent: { identifier: "REI-100" },
+  project: { id: "project_1", name: "Wave one", url: "https://linear.app/reintersect/project/p1" },
+  cycle: {
+    id: "cycle_1",
+    name: "Cycle 12",
+    number: 12,
+    startsAt: "2026-09-01T00:00:00.000Z",
+    endsAt: "2026-09-15T00:00:00.000Z",
+  },
+  labels: {
+    nodes: [
+      { id: "label_1", name: "bug", color: "#eb5757" },
+      { id: "label_2", name: "chore", color: "not-a-color" },
+      { id: "", name: "dropped", color: null },
+    ],
+  },
+};
+
+const PROJECT = {
+  id: "project_1",
+  name: "Wave one",
+  url: "https://linear.app/reintersect/project/p1",
+  description: "Ship the wave",
+  progress: 0.42,
+  startDate: "2026-09-01",
+  targetDate: "2026-10-01",
+  issueCountHistory: [3, 7, 11],
+  status: { name: "In Progress" },
+  lead: { id: "user_1", name: "Alex", avatarUrl: "https://linear.app/avatars/user_1.png" },
+  teams: { nodes: [{ id: "team_1", key: "REI", name: "Reintersect" }] },
+};
+
+const CYCLE = {
+  id: "cycle_1",
+  name: "Cycle 12",
+  number: 12,
+  startsAt: "2026-09-01T00:00:00.000Z",
+  endsAt: "2026-09-15T00:00:00.000Z",
+  progress: 0.5,
+  issueCountHistory: [4, 9],
+  completedIssueCountHistory: [1, 5],
+  team: { id: "team_1", key: "REI", name: "Reintersect" },
 };
 
 const MOVED_ISSUE = {
@@ -58,6 +109,9 @@ interface FixtureOptions {
   readonly connected?: boolean;
   readonly organizationId?: string;
   readonly issue?: typeof LinearIssueFields.Type | null;
+  readonly project?: unknown;
+  readonly cycle?: unknown;
+  readonly entityResponseBody?: unknown;
   readonly status?: number;
   readonly responseBody?: unknown;
   readonly assigneeResponseBody?: unknown;
@@ -89,6 +143,18 @@ const fixture = (options: FixtureOptions = {}) => {
       },
     },
   };
+
+  const cycleNode = options.cycle === undefined ? CYCLE : options.cycle;
+  const entityBody =
+    options.entityResponseBody ??
+    ({
+      data: {
+        organization,
+        project: options.project === undefined ? PROJECT : options.project,
+        cycle: cycleNode,
+        cycles: { nodes: cycleNode === null ? [] : [cycleNode] },
+      },
+    } as unknown);
 
   return Layer.mergeAll(
     Layer.succeed(PrismaService, {
@@ -145,9 +211,14 @@ const fixture = (options: FixtureOptions = {}) => {
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((request) => {
-        const isAssigneeRequest =
-          request.body._tag === "Uint8Array" &&
-          new TextDecoder().decode(request.body.body).includes("query ExternalReferenceAssignee(");
+        const document =
+          request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+        const isAssigneeRequest = document.includes("query ExternalReferenceAssignee(");
+        const isTeamCycleRequest = document.includes("query ExternalReferenceTeamCycle(");
+        const isEntityRequest =
+          isTeamCycleRequest ||
+          document.includes("query ExternalReferenceProject(") ||
+          document.includes("query ExternalReferenceCycle(");
 
         const onRequest = isAssigneeRequest ? options.onAssigneeRequest : options.onRequest;
 
@@ -157,10 +228,13 @@ const fixture = (options: FixtureOptions = {}) => {
 
         if (options.stall) return Effect.never;
 
+        const entityOrIssueBody = isEntityRequest ? entityBody : issueBody;
+        const body = isAssigneeRequest ? assigneeBody : entityOrIssueBody;
+
         return Effect.succeed(
           HttpClientResponse.fromWeb(
             request,
-            new Response(JSON.stringify(isAssigneeRequest ? assigneeBody : issueBody), {
+            new Response(JSON.stringify(body), {
               status: (isAssigneeRequest ? options.assigneeStatus : options.status) ?? 200,
               headers: { "content-type": "application/json" },
             }),
@@ -175,9 +249,31 @@ const resolve = (options: FixtureOptions = {}, url?: string) =>
   Effect.gen(function* () {
     const service = yield* LinearIssues;
 
-    return yield* service.resolve({
+    const details = yield* service.resolve({
       orgId: "current_org",
       target: { provider: "linear", identifier: "rei-123", ...(url && { url }) },
+    });
+
+    return details.kind === "project" || details.kind === "cycle"
+      ? yield* Effect.die("Expected Linear issue details")
+      : details;
+  }).pipe(Effect.provide(LinearIssues.Default.pipe(Layer.provide(fixture(options)))));
+
+const resolveProject = (options: FixtureOptions = {}, id = "project_1") =>
+  Effect.gen(function* () {
+    const service = yield* LinearIssues;
+
+    return yield* service.resolveProject({ orgId: "current_org", id });
+  }).pipe(Effect.provide(LinearIssues.Default.pipe(Layer.provide(fixture(options)))));
+
+const resolveCycle = (options: FixtureOptions = {}, url?: string, id = "cycle_1") =>
+  Effect.gen(function* () {
+    const service = yield* LinearIssues;
+
+    return yield* service.resolveCycle({
+      orgId: "current_org",
+      id,
+      ...(url && { url }),
     });
   }).pipe(Effect.provide(LinearIssues.Default.pipe(Layer.provide(fixture(options)))));
 
@@ -969,13 +1065,79 @@ describe("LinearIssues", () => {
         description: ISSUE.description,
         status: "In Progress",
         assignee: "Alex",
+        assigneeId: "linked_linear_user",
         priority: "High",
         project: null,
+        projectId: null,
+        projectUrl: null,
         statusType: "started",
         statusColor: "#abcdef",
         priorityValue: 2,
         teamName: "Reintersect",
         updatedAt: "2026-09-10T12:00:00.000Z",
+        createdAt: null,
+        archivedAt: null,
+        trashed: false,
+        estimate: null,
+        dueDate: null,
+        parentIdentifier: null,
+        previousIdentifiers: [],
+        cycle: null,
+        labels: [],
+        creatorId: null,
+        creatorName: null,
+        creatorAvatarUrl: null,
+      });
+    }),
+  );
+
+  it.effect("requests and returns planning fields when Linear supplies them", () =>
+    Effect.gen(function* () {
+      const result = yield* resolve({
+        issue: RICH_ISSUE as never,
+        onRequest: (request) => {
+          expect(request.body._tag).toBe("Uint8Array");
+
+          if (request.body._tag === "Uint8Array") {
+            const document = new TextDecoder().decode(request.body.body);
+
+            for (const field of [
+              "createdAt",
+              "estimate",
+              "dueDate",
+              "parent { identifier }",
+              "creator { id name avatarUrl }",
+              "project { id name url }",
+              "cycle { id name number startsAt endsAt }",
+              "labels(first: 50) { nodes { id name color } }",
+            ])
+              expect(document).toContain(field);
+          }
+        },
+      });
+
+      expect(result).toMatchObject({
+        createdAt: "2026-09-01T08:00:00.000Z",
+        estimate: 3,
+        dueDate: "2026-10-01",
+        parentIdentifier: "REI-100",
+        project: "Wave one",
+        projectId: "project_1",
+        projectUrl: "https://linear.app/reintersect/project/p1",
+        cycle: {
+          id: "cycle_1",
+          name: "Cycle 12",
+          number: 12,
+          startsAt: "2026-09-01T00:00:00.000Z",
+          endsAt: "2026-09-15T00:00:00.000Z",
+        },
+        labels: [
+          { id: "label_1", name: "bug", color: "#eb5757" },
+          { id: "label_2", name: "chore", color: null },
+        ],
+        creatorId: "user_2",
+        creatorName: "Bruno St John",
+        creatorAvatarUrl: "https://linear.app/avatars/u2.png",
       });
     }),
   );
@@ -1035,6 +1197,260 @@ describe("LinearIssues", () => {
 
       expect(unauthorized._tag).toBe("ExternalReferenceDisconnected");
       expect(unavailable._tag).toBe("ExternalReferenceRateLimited");
+    }),
+  );
+});
+
+describe("LinearIssues.resolveProject", () => {
+  it.effect("returns bounded project details from the connected workspace", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveProject({
+        onRequest: (request) => {
+          if (request.body._tag === "Uint8Array")
+            expect(new TextDecoder().decode(request.body.body)).toContain('"id":"project_1"');
+        },
+      });
+
+      expect(result).toEqual({
+        provider: "linear",
+        kind: "project",
+        id: "project_1",
+        name: "Wave one",
+        url: "https://linear.app/reintersect/project/p1",
+        description: "Ship the wave",
+        state: "In Progress",
+        progress: 0.42,
+        lead: "Alex",
+        startDate: "2026-09-01",
+        targetDate: "2026-10-01",
+        teams: ["Reintersect"],
+        issueCount: 11,
+        leadAvatarUrl: "https://linear.app/avatars/user_1.png",
+      });
+    }),
+  );
+
+  it.effect("leaves optional project metadata null when Linear omits it", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveProject({
+        project: {
+          id: "project_1",
+          name: "Wave one",
+          url: "https://linear.app/reintersect/project/p1",
+          description: null,
+        },
+      });
+
+      expect(result).toMatchObject({
+        description: null,
+        state: null,
+        progress: null,
+        lead: null,
+        startDate: null,
+        targetDate: null,
+        teams: [],
+        issueCount: null,
+      });
+    }),
+  );
+
+  it.effect("rejects malformed identifiers, other workspaces and missing projects", () =>
+    Effect.gen(function* () {
+      const invalid = yield* resolveProject(
+        { onRequest: () => expect.unreachable("Invalid identifier must not reach Linear") },
+        "project 1",
+      ).pipe(Effect.flip);
+      const mismatch = yield* resolveProject({ organizationId: "different_org" }).pipe(Effect.flip);
+      const missing = yield* resolveProject({ project: null }).pipe(Effect.flip);
+      const gone = yield* resolveProject({
+        entityResponseBody: {
+          errors: [{ path: ["project"], extensions: { code: "ENTITY_NOT_FOUND" } }],
+        },
+      }).pipe(Effect.flip);
+
+      expect(invalid._tag).toBe("ExternalReferenceInvalidTarget");
+      expect(mismatch._tag).toBe("ExternalReferenceWorkspaceMismatch");
+      expect(missing._tag).toBe("ExternalReferenceNotFound");
+      expect(gone._tag).toBe("ExternalReferenceNotFound");
+      expect(gone.message).toContain("Project");
+    }),
+  );
+
+  it.effect("bounds a stalled project read", () =>
+    Effect.gen(function* () {
+      const fiber = yield* resolveProject({ stall: true }).pipe(Effect.flip, Effect.fork);
+
+      yield* TestClock.adjust("11 seconds");
+
+      expect((yield* Fiber.join(fiber))._tag).toBe("ExternalReferenceUnavailable");
+    }),
+  );
+});
+
+describe("LinearIssues.resolveCycle", () => {
+  it.effect("returns cycle details and echoes the reference URL Linear does not expose", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveCycle({}, "https://linear.app/reintersect/cycle/12");
+
+      expect(result).toEqual({
+        provider: "linear",
+        kind: "cycle",
+        id: "cycle_1",
+        name: "Cycle 12",
+        number: 12,
+        url: "https://linear.app/reintersect/cycle/12",
+        startsAt: "2026-09-01T00:00:00.000Z",
+        endsAt: "2026-09-15T00:00:00.000Z",
+        progress: 0.5,
+        team: "Reintersect",
+        issueCounts: { total: 9, completed: 5 },
+      });
+    }),
+  );
+
+  it.effect("leaves the URL and burndown counts empty when they are unknown", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveCycle({
+        cycle: {
+          id: "cycle_1",
+          name: null,
+          number: 12,
+          startsAt: "2026-09-01T00:00:00.000Z",
+          endsAt: "2026-09-15T00:00:00.000Z",
+        },
+      });
+
+      expect(result).toMatchObject({
+        name: null,
+        url: null,
+        progress: null,
+        team: null,
+        issueCounts: null,
+      });
+    }),
+  );
+
+  it.effect("keeps missing cycles and other workspaces distinct", () =>
+    Effect.gen(function* () {
+      const mismatch = yield* resolveCycle({ organizationId: "different_org" }).pipe(Effect.flip);
+      const missing = yield* resolveCycle({ cycle: null }).pipe(Effect.flip);
+
+      expect(mismatch._tag).toBe("ExternalReferenceWorkspaceMismatch");
+      expect(missing._tag).toBe("ExternalReferenceNotFound");
+      expect(missing.message).toContain("Cycle");
+    }),
+  );
+
+  it.effect("looks a TEAM-n cycle up by team key and number, not by cycle id", () =>
+    Effect.gen(function* () {
+      const documents: string[] = [];
+      const result = yield* resolveCycle(
+        {
+          onRequest: (request) => {
+            if (request.body._tag === "Uint8Array") {
+              documents.push(new TextDecoder().decode(request.body.body));
+            }
+          },
+        },
+        "https://linear.app/reintersect/team/CUS/cycle/1",
+        "CUS-1",
+      );
+
+      const cycleRequest = documents.find((document) =>
+        document.includes("query ExternalReferenceTeamCycle("),
+      );
+
+      expect(cycleRequest).toBeDefined();
+      expect(cycleRequest).toContain("team: { key: { eqIgnoreCase: $team } }");
+      expect(cycleRequest).toContain("number: { eq: $number }");
+      expect(JSON.parse(cycleRequest ?? "{}").variables).toEqual({ team: "CUS", number: 1 });
+      expect(documents.some((document) => document.includes("query ExternalReferenceCycle("))).toBe(
+        false,
+      );
+      expect(result).toMatchObject({
+        kind: "cycle",
+        id: "cycle_1",
+        url: "https://linear.app/reintersect/team/CUS/cycle/1",
+      });
+    }),
+  );
+
+  it.effect("reports a TEAM-n cycle the workspace cannot see as not found", () =>
+    Effect.gen(function* () {
+      const missing = yield* resolveCycle({ cycle: null }, undefined, "CUS-1").pipe(Effect.flip);
+
+      expect(missing._tag).toBe("ExternalReferenceNotFound");
+      expect(missing.message).toContain("Cycle");
+    }),
+  );
+
+  it.effect("keeps the cycle id path for callers that already hold a uuid", () =>
+    Effect.gen(function* () {
+      const documents: string[] = [];
+      yield* resolveCycle({
+        onRequest: (request) => {
+          if (request.body._tag === "Uint8Array") {
+            documents.push(new TextDecoder().decode(request.body.body));
+          }
+        },
+      });
+
+      expect(documents.some((document) => document.includes("query ExternalReferenceCycle("))).toBe(
+        true,
+      );
+      expect(
+        documents.some((document) => document.includes("query ExternalReferenceTeamCycle(")),
+      ).toBe(false);
+    }),
+  );
+});
+
+const resolveTarget = (target: LinearReferenceTarget, options: FixtureOptions = {}) =>
+  Effect.gen(function* () {
+    const service = yield* LinearIssues;
+
+    return yield* service.resolve({ orgId: "current_org", target });
+  }).pipe(Effect.provide(LinearIssues.Default.pipe(Layer.provide(fixture(options)))));
+
+describe("LinearIssues.resolve dispatch", () => {
+  it.effect("keeps an issue target on the issue query", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveTarget({ provider: "linear", identifier: "REI-123" });
+
+      expect(result).toMatchObject({ provider: "linear", identifier: "REI-123" });
+      expect(result.kind).toBeUndefined();
+    }),
+  );
+
+  it.effect("routes a project target to the project read", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveTarget({
+        provider: "linear",
+        kind: "project",
+        id: "p1",
+        identifier: "wave-one-p1",
+        url: "https://linear.app/reintersect/project/wave-one-p1",
+      });
+
+      expect(result).toMatchObject({ kind: "project", id: "project_1", name: "Wave one" });
+    }),
+  );
+
+  it.effect("routes a cycle target to the cycle read and keeps its URL", () =>
+    Effect.gen(function* () {
+      const result = yield* resolveTarget({
+        provider: "linear",
+        kind: "cycle",
+        id: "REI-12",
+        identifier: "REI-12",
+        url: "https://linear.app/reintersect/team/REI/cycle/12",
+      });
+
+      expect(result).toMatchObject({
+        kind: "cycle",
+        id: "cycle_1",
+        url: "https://linear.app/reintersect/team/REI/cycle/12",
+      });
     }),
   );
 });

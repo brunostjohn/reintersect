@@ -4,6 +4,7 @@ import { NotificationKeySchema } from "./notificationKeys";
 
 export const NotificationAnalyticsTypeSchema = Schema.Literal(
   "added-to-circle",
+  "agent-conversation-initiated",
   "agent-conversation-shared",
   "agent-needs-attention",
   "agent-needs-attention-shared",
@@ -36,6 +37,8 @@ export type NotificationChannel = typeof NotificationChannelSchema.Type;
 
 const NotificationDate = Schema.Union(Schema.Date, Schema.DateFromSelf);
 
+export const NOTIFICATION_RELEVANCE_THRESHOLD = 0.34;
+
 export const NotificationSchema = Schema.Struct({
   id: Schema.String,
   memberId: Schema.String,
@@ -62,6 +65,7 @@ export const NotificationSchema = Schema.Struct({
   data: Schema.Any,
   redirectUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   notificationType: Schema.String,
+  relevance: Schema.optional(Schema.Union(Schema.Number, Schema.Null)),
 });
 
 export type Notification = Schema.Schema.Type<typeof NotificationSchema>;

@@ -2,7 +2,7 @@ import { SEND_BEHAVIOR_CONTEXT_KEY, type SendBehaviorContext } from "@reintersec
 import { getContext, setContext } from "svelte";
 import { SendKeyPreferencesStore } from "$lib/preferences/sendKeys.svelte";
 
-export const SEND_KEY_PREFERENCES_CTX_KEY = Symbol("sendKeyPreferences");
+export const SEND_KEY_PREFERENCES_CTX_KEY = "reintersect:sendKeyPreferences";
 
 export const setSendKeyPreferencesContext = (userId: string) => {
   const store = new SendKeyPreferencesStore(userId);

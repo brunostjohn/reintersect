@@ -97,6 +97,17 @@ Opening the viewer reuses the same query and its five-minute cache; the hidden p
 its active view while the viewer is open. The successor lookup returns one whole later decision row
 and runs only for an active preview or viewer of a non-current revision. No full history list is fetched.
 
+The card's density is a contract three components share. `PublishedDecision` frames the card with an
+even 16px gutter (`px-4 pt-3.5 pb-1`), `DecisionContent` sets an 11px kicker, a 17px title and a
+14.5px document body, and `DecisionCardFooter` closes up to 20px participant avatars and one 12.5px
+text size. The decision body's own section headings and details summaries live in
+`tiptap-svelte`'s `decisionContent` rules, which carry the 11px medium uppercase treatment and no
+longer set their own body size, so the body size comes from the card. `DecisionRunStatus` uses the
+same 16px horizontal padding, so a docked run card lines up with the card body underneath it. The
+feed preview (`MessageBoardPostPreview`) drops one step below that, a 14px title over a 13px summary,
+so a preview never reads larger than the card it previews. The Storybook decision provider frames its
+standalone stories with the same gutter.
+
 Story-only providers and fixtures live in `apps/dashboard/.storybook` through the `$storybook` alias.
 A bounded scroll area keeps long decisions and
 resolution notes reachable. Active decisions have no history warning. Replaced decisions show

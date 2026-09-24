@@ -16,7 +16,7 @@ import type { MemoryExtractionHandleRegistry } from "./types";
 import { Array, Match, Option, pipe } from "effect";
 import { groundSource } from "./grounding";
 import { scopeHandleKey } from "./handles";
-import { memoryValidationIssue } from "./invariants";
+import { memoryValidationIssue, supersedesSubjectRoleFact } from "./invariants";
 import { provenanceSourceFor } from "./provenance";
 import { containsSecretShape } from "./secrets";
 
@@ -30,6 +30,7 @@ export interface MemoryResolutionContext {
   readonly memoryIds: ReadonlyMap<string, string>;
   readonly messages: ReadonlyMap<string, MemoryMessageIdentity>;
   readonly ownerHandles: ReadonlySet<string>;
+  readonly sourceMemberHandles: ReadonlySet<string>;
 }
 
 export interface CreateMemoryResolutionContextOptions {
@@ -61,6 +62,7 @@ export const createMemoryResolutionContext = ({
       person.isOwner ? Option.some(person.handle) : Option.none(),
     ),
   ),
+  sourceMemberHandles: new Set(Array.map(source.people, (person) => person.handle)),
 });
 
 export interface MemoryChecked<A> {
@@ -106,13 +108,14 @@ export const resolveMemoryScope = ({
       member: ({ memberHandle }) =>
         pipe(
           Option.fromNullable(context.memberIds.get(memberHandle)),
+          Option.filter(() => context.sourceMemberHandles.has(memberHandle)),
           Option.filter(() => Option.isSome(context.registry.resolve("member", memberHandle))),
           Option.match({
             onNone: () =>
               unresolved({
                 code: "unknown_member_handle",
                 path: [...path, "memberHandle"],
-                message: `"${memberHandle}" is not a person in this source`,
+                message: `"${memberHandle}" is not a person who appears in this source`,
               }),
             onSome: (memberId) =>
               resolvedScope(
@@ -210,9 +213,9 @@ export const resolveAboutMember = ({
     Option.match({
       onNone: () =>
         unresolved({
-          code: "unknown_member_handle",
+          code: "unknown_about_member_handle",
           path: [...path, "aboutMember"],
-          message: `"${handle}" is not a person in this source`,
+          message: `"${handle}" is neither a person in this source nor a member of this workspace, so the memory is recorded without a subject`,
         }),
       onSome: (memberId): MemoryChecked<string> => ({ value: memberId, issues: [] }),
     }),
@@ -316,6 +319,7 @@ export interface ResolveSupersedeTargetOptions {
   readonly context: MemoryResolutionContext;
   readonly handle: string;
   readonly wireScope: MemoryScopeWire;
+  readonly aboutMemberHandle: string | null;
   readonly path: MemoryValidationPath;
   readonly alreadyClaimed: boolean;
 }
@@ -324,6 +328,7 @@ export const resolveSupersedeTarget = ({
   context,
   handle,
   wireScope,
+  aboutMemberHandle,
   path,
   alreadyClaimed,
 }: ResolveSupersedeTargetOptions): MemoryChecked<string | null> => {
@@ -352,11 +357,20 @@ export const resolveSupersedeTarget = ({
       message: "Only a current memory can be superseded",
     });
   }
-  if (scopeHandleKey(resolution.value.memory.scope) !== scopeHandleKey(wireScope)) {
+  const targetScope = resolution.value.memory.scope;
+  const replacesRoleFact = supersedesSubjectRoleFact({
+    scopeKind: wireScope.kind,
+    subject: aboutMemberHandle,
+    targetKind: resolution.value.memory.kind,
+    targetMember: targetScope.kind === "member" ? targetScope.memberHandle : null,
+  });
+
+  if (!replacesRoleFact && scopeHandleKey(targetScope) !== scopeHandleKey(wireScope)) {
     return unresolved({
       code: "supersede_scope_mismatch",
       path: targetPath,
-      message: "A superseding memory keeps the scope of the memory it replaces",
+      message:
+        "A superseding memory keeps the scope of the memory it replaces, unless a circle or workspace memory replaces its own subject's role fact",
     });
   }
   if (wireScope.kind === "member" && !context.ownerHandles.has(wireScope.memberHandle)) {

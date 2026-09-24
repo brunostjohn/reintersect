@@ -17,6 +17,8 @@ const wire = Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
       scope: { kind: "member", memberHandle: "m1" },
       aboutMember: "m1",
       validUntil: null,
+      dueOn: null,
+      tag: null,
       operation: "add",
       supersedes: null,
       sources: [{ messageHandle: "s1", quote: null }],
@@ -25,6 +27,7 @@ const wire = Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
       relations: [],
     },
   ],
+  clarifications: [],
 });
 
 const cachedExtraction: MemoryBenchCachedExtraction = {

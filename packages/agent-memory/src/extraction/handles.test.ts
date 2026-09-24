@@ -12,6 +12,7 @@ const source = {
     { handle: "m2", name: "Devin", isOwner: false },
   ],
   peopleProfiles: [],
+  members: [{ handle: "m3", name: "Fabia" }],
   circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
   repositories: [
     {
@@ -121,7 +122,7 @@ describe("createMemoryHandleRegistry", () => {
     expect(() =>
       registry.registerExplicit({
         kind: "member",
-        handle: "m3",
+        handle: "m9",
         value: { kind: "member", person: source.people[0] },
       }),
     ).toThrow();
@@ -134,6 +135,38 @@ describe("createMemoryHandleRegistry", () => {
         people: [...source.people, { handle: "m1", name: "Mara", isOwner: false }],
       }),
     ).toThrow();
+  });
+
+  it("resolves a workspace member who wrote nothing in the source", () => {
+    const registry = createMemoryHandleRegistry(source);
+    const resolution = Option.getOrThrow(registry.resolve("member", "m3"));
+
+    expect(resolution).toStrictEqual({
+      kind: "member",
+      person: { handle: "m3", name: "Fabia", isOwner: false },
+    });
+  });
+
+  it("rejects a workspace member whose handle a person already took", () => {
+    expect(() =>
+      createMemoryHandleRegistry({
+        ...source,
+        members: [{ handle: "m2", name: "Devin" }],
+      }),
+    ).toThrow();
+  });
+
+  it("keeps two workspace members with the same display name apart", () => {
+    const registry = createMemoryHandleRegistry({
+      ...source,
+      members: [
+        { handle: "m3", name: "Alex Kim" },
+        { handle: "m4", name: "Alex Kim" },
+      ],
+    });
+
+    expect(Option.isSome(registry.resolve("member", "m3"))).toBe(true);
+    expect(Option.isSome(registry.resolve("member", "m4"))).toBe(true);
   });
 });
 

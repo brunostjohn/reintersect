@@ -11,6 +11,8 @@ export const memorySchedulingNoop: MemorySchedulingService = {
   schedulePostExtraction: () => Effect.void,
   scheduleBackfill: () => Effect.void,
   scheduleMemoryReinforcement: () => Effect.void,
+  scheduleDerivedPostLinks: () => Effect.void,
+  scheduleMemoryClarification: () => Effect.void,
 };
 
 export const MemorySchedulingNoop = Layer.succeed(MemoryScheduling, memorySchedulingNoop);

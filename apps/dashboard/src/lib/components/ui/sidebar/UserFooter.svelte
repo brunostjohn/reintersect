@@ -118,28 +118,6 @@
         </div>
       </Dropdown.Label>
       <Dropdown.Separator />
-      <!-- <Dropdown.Group>
-          <Dropdown.Item>
-            <Sparkles />
-            Upgrade to Pro
-          </Dropdown.Item>
-        </Dropdown.Group>
-        <Dropdown.Separator />
-        <Dropdown.Group>
-          <Dropdown.Item>
-            <BadgeCheck />
-            Account
-          </Dropdown.Item>
-          <Dropdown.Item>
-            <CreditCard />
-            Billing
-          </Dropdown.Item>
-          <Dropdown.Item>
-            <Bell />
-            Notifications
-          </Dropdown.Item>
-        </Dropdown.Group>
-        <Dropdown.Separator /> -->
       <Dropdown.Item class="gap-2" onSelect={intercomToggle}>
         <HeartHandshake />
         Support

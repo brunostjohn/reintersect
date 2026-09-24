@@ -6,6 +6,7 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
   import { getReplyPermalink } from "@reintersect/effect/schema";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
@@ -26,9 +27,10 @@
     teamSlug: string;
     onDelete: () => void;
     onEdit: () => void;
+    onReplySelect?: () => void;
   }
 
-  const { reply, isSubReply = false, teamSlug, onDelete, onEdit }: Props = $props();
+  const { reply, isSubReply = false, teamSlug, onDelete, onEdit, onReplySelect }: Props = $props();
 
   const auth = useAuthContext();
   const decisions = usePostDecisionState();
@@ -79,9 +81,16 @@
   <RichContentContextMenuItems />
 
   {#if isAuthor}
-    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} class="lg:hidden">
+    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">
       <Pencil class="mr-2 size-4" />
       Edit reply
+    </DropdownContextMenu.Item>
+  {/if}
+
+  {#if onReplySelect}
+    <DropdownContextMenu.Item onlyContextMenu closeOnSelect onSelect={onReplySelect}>
+      <ReplyIcon class="mr-2 size-4" />
+      Reply{isSubReply ? " to this thread" : ""}
     </DropdownContextMenu.Item>
   {/if}
 

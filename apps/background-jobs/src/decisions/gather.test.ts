@@ -1,6 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { PosthogService } from "@reintersect/effect/services";
 import { Cause, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { gatherDecisionConversation } from "#decisions/gather";
@@ -9,6 +11,13 @@ const document = (content: JSONContent[]): JSONContent => ({
   type: "doc",
   content: [{ type: "paragraph", content }],
 });
+
+const memoryLayer = Layer.mergeAll(
+  Layer.succeed(AgentMemory, {
+    entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
+  } as never),
+  Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(false) } as never),
+);
 
 describe("decision conversation gathering", () => {
   it.effect("resolves organization members including deactivated members", () => {
@@ -21,7 +30,13 @@ describe("decision conversation gathering", () => {
         },
       ]),
     );
-    const layer = Layer.succeed(PrismaService, { member: { findMany } } as never);
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: { findMany },
+        team: { findFirst: () => Effect.succeed(null) },
+      } as never),
+      memoryLayer,
+    );
     const post = {
       id: "post-1",
       team: { orgId: "organization-1" },
@@ -121,11 +136,14 @@ describe("decision conversation gathering", () => {
         },
       ]),
     );
-    const layer = Layer.succeed(PrismaService, {
-      member: { findMany: vi.fn(() => Effect.succeed([])) },
-      team: { findMany: circles },
-      teamMessageBoardPost: { findMany: posts },
-    } as never);
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: { findMany: vi.fn(() => Effect.succeed([])) },
+        team: { findMany: circles, findFirst: () => Effect.succeed(null) },
+        teamMessageBoardPost: { findMany: posts },
+      } as never),
+      memoryLayer,
+    );
     const post = {
       id: "post-1",
       team: { orgId: "organization-1" },
@@ -293,9 +311,13 @@ describe("decision conversation gathering", () => {
       timezone: "UTC",
     }).pipe(
       Effect.provide(
-        Layer.succeed(PrismaService, {
-          member: { findMany: vi.fn(() => Effect.succeed(options.fetchedMembers ?? [])) },
-        } as never),
+        Layer.merge(
+          Layer.succeed(PrismaService, {
+            member: { findMany: vi.fn(() => Effect.succeed(options.fetchedMembers ?? [])) },
+            team: { findFirst: () => Effect.succeed(null) },
+          } as never),
+          memoryLayer,
+        ),
       ),
     );
 

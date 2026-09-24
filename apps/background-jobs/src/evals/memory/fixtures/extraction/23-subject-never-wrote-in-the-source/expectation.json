@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Fabia Moreno", "Bruno St John"],
+  "mustSupersede": ["e1"],
+  "mustNotSupersede": ["e2"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "owns billing",
+      "memberHandle": "m3"
+    },
+    {
+      "phrase": "no longer",
+      "memberHandle": "m1"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

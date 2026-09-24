@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { AddTodo, AddTodoLive } from "./addTodo";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
 import { ExploreRelations, ExploreRelationsLive } from "./exploreRelations";
+import { FindPeople, FindPeopleLive } from "./findPeople";
 import { Forget, ForgetLive } from "./forget";
 import { GetCircles, GetCirclesLive } from "./getCircles";
 import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
@@ -10,8 +11,11 @@ import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
 import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
+import { PromoteMemory, PromoteMemoryLive } from "./promoteMemory";
+import { ReadConversation, ReadConversationLive } from "./readConversation";
 import { Remember, RememberLive } from "./remember";
 import { ReportProgress, ReportProgressLive } from "./reportProgress";
+import { SearchConversations, SearchConversationsLive } from "./searchConversations";
 import { SearchMemories, SearchMemoriesLive } from "./searchMemories";
 import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 import { SetTodos, SetTodosLive } from "./setTodos";
@@ -40,6 +44,10 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   ExploreRelations,
   Remember,
   Forget,
+  PromoteMemory,
+  SearchConversations,
+  ReadConversation,
+  FindPeople,
 );
 
 export const MemoryToolkit = Toolkit.make(SearchMemories, ExploreRelations, Remember, Forget);
@@ -49,6 +57,13 @@ export const MEMORY_TOOL_NAMES = [
   "ExploreRelations",
   "Remember",
   "Forget",
+  "PromoteMemory",
+] as const;
+
+export const MEMORY_EXTRAS_TOOL_NAMES = [
+  "SearchConversations",
+  "ReadConversation",
+  "FindPeople",
 ] as const;
 
 export const ExecuteToolkit = Toolkit.make(TaskComplete, TaskFailed);
@@ -79,6 +94,10 @@ export const AgentOnlyReintersectToolkitLive = {
   GetComponentDetails: GetComponentDetailsLive,
   ViewAsset: ViewAssetLive,
   ...MemoryToolkitLive,
+  PromoteMemory: PromoteMemoryLive,
+  SearchConversations: SearchConversationsLive,
+  ReadConversation: ReadConversationLive,
+  FindPeople: FindPeopleLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 
 export const ExecuteToolkitLive = ExecuteToolkit.toLayer(

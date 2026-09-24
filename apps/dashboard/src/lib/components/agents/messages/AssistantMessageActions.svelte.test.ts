@@ -206,11 +206,18 @@ describe("AssistantMessageActions", () => {
     expect(feedbackApi.set).not.toHaveBeenCalled();
   });
 
-  it("records the dislike immediately, before any reason is given", async () => {
-    renderActions({});
+  it("holds the dislike until the reason panel closes, and keeps the row visible meanwhile", async () => {
+    const { container } = renderActions({ isLastMessage: false, isLastAssistantMessage: false });
 
     await fireEvent.click(screen.getByRole("button", { name: "Dislike" }));
 
+    expect(await screen.findByLabelText("Feedback reason")).toBeTruthy();
+    expect(feedbackApi.set).not.toHaveBeenCalled();
+    expect(container.firstElementChild?.className).toContain("opacity-100");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(feedbackApi.set).toHaveBeenCalledTimes(1);
     expect(feedbackApi.set).toHaveBeenCalledWith(
       expect.objectContaining({ rating: "Down", reason: null }),
     );
@@ -243,6 +250,15 @@ describe("AssistantMessageActions add-reaction trigger", () => {
     renderActions({ ...reactionProps, reactionsEnabled: false });
 
     expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
+  });
+
+  it("wears the same square hover as the other message actions", () => {
+    renderActions(reactionProps);
+
+    const addReaction = screen.getByRole("button", { name: "Add reaction" });
+
+    expect(addReaction.className).not.toContain("rounded-full");
+    expect(addReaction.className).toBe(screen.getByRole("button", { name: "Copy" }).className);
   });
 });
 

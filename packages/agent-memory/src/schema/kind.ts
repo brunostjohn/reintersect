@@ -25,6 +25,11 @@ export const EXPIRING_MEMORY_KINDS = [
   "commitment",
 ] as const satisfies ReadonlyArray<MemoryKind>;
 
+export const DUE_MEMORY_KINDS = [
+  "commitment",
+  "work_state",
+] as const satisfies ReadonlyArray<MemoryKind>;
+
 export const kindLabel = Match.type<MemoryKind>().pipe(
   Match.when("personal", () => "personal"),
   Match.when("preference", () => "preference"),

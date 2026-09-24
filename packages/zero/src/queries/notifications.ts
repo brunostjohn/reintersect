@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import { NOTIFICATION_RELEVANCE_THRESHOLD } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -40,6 +41,16 @@ export const notificationQueries = {
   byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     builder.notification.where("id", "=", id).where("memberId", "=", ctx.memberId).one(),
   ),
+  touchingMyWork: defineQuery(
+    Schema.Struct({ isArchived: Schema.optional(Schema.Boolean) }),
+    ({ args: { isArchived }, ctx }) =>
+      builder.notification
+        .where("memberId", "=", ctx.memberId)
+        .where("isRead", "=", false)
+        .where("isArchived", "=", isArchived ?? false)
+        .where("relevance", ">=", NOTIFICATION_RELEVANCE_THRESHOLD)
+        .orderBy("createdAt", "desc"),
+  ),
   paginated: defineQuery(
     Schema.Struct({
       isRead: Schema.optional(Schema.Boolean),
@@ -54,8 +65,15 @@ export const notificationQueries = {
             .where("memberId", "=", ctx.memberId)
             .where("isRead", "=", isRead ?? false)
             .where("isArchived", "=", isArchived ?? false);
+      const withoutTouchingMyWork = query.where(({ cmp, or }) =>
+        or(
+          cmp("relevance", "IS", null),
+          cmp("relevance", "<", NOTIFICATION_RELEVANCE_THRESHOLD),
+          cmp("isRead", "=", true),
+        ),
+      );
 
-      return paginate(query, { limit, dir, start });
+      return paginate(withoutTouchingMyWork, { limit, dir, start });
     },
   ),
 };

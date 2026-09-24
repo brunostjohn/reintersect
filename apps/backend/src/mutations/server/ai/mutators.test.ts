@@ -3,9 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -871,6 +873,156 @@ describe("[zero.server] ai.startGeneration", () => {
           {}) as { unlockId: string };
 
         yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "raises only the share-created rows whose member has already replied",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = createId();
+        const sharedAt = new Date("2026-01-01T00:00:00.000Z");
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "New Chat",
+          },
+        });
+        yield* db.memberAgentConversationParticipant.create({
+          data: {
+            id: createId(),
+            conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            lastParticipatedAt: sharedAt,
+          },
+        });
+        yield* db.sharedMemberToMemberAgentConversation.createMany({
+          data: [
+            {
+              id: createId(),
+              conversationId,
+              memberId: FABIA_MEMBER_ID,
+              permission: "readWrite",
+              grantedById: BRUNO_MEMBER_ID,
+            },
+            {
+              id: createId(),
+              conversationId,
+              memberId: AUSTIN_MEMBER_ID,
+              permission: "readWrite",
+              grantedById: BRUNO_MEMBER_ID,
+            },
+          ],
+        });
+        yield* db.memberAgentConversationParticipant.createMany({
+          data: [
+            {
+              id: createId(),
+              conversationId,
+              memberId: FABIA_MEMBER_ID,
+              lastParticipatedAt: sharedAt,
+              sharedAt,
+              sharedReplyAt: sharedAt,
+            },
+            {
+              id: createId(),
+              conversationId,
+              memberId: AUSTIN_MEMBER_ID,
+              lastParticipatedAt: sharedAt,
+              sharedAt,
+            },
+          ],
+        });
+
+        yield* runMutator(aiServerMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        });
+
+        const replied = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: FABIA_MEMBER_ID },
+        });
+        const silent = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: AUSTIN_MEMBER_ID },
+        });
+        const owner = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: BRUNO_MEMBER_ID },
+        });
+
+        expect(replied.lastParticipatedAt.getTime()).toBeGreaterThan(sharedAt.getTime());
+        expect(replied.sharedAt?.getTime()).toStrictEqual(sharedAt.getTime());
+        expect(silent.lastParticipatedAt.getTime()).toStrictEqual(sharedAt.getTime());
+        expect(silent.sharedReplyAt).toBeNull();
+        expect(owner.lastParticipatedAt.getTime()).toBeGreaterThan(sharedAt.getTime());
+        expect(owner.sharedReplyAt).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "stamps the reply on the sender's own share-created row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = createId();
+        const sharedAt = new Date("2026-01-01T00:00:00.000Z");
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "New Chat",
+          },
+        });
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            conversationId,
+            memberId: FABIA_MEMBER_ID,
+            permission: "readWrite",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* db.memberAgentConversationParticipant.create({
+          data: {
+            id: createId(),
+            conversationId,
+            memberId: FABIA_MEMBER_ID,
+            lastParticipatedAt: sharedAt,
+            sharedAt,
+          },
+        });
+
+        yield* runMutator(aiServerMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        });
+
+        const replier = yield* db.memberAgentConversationParticipant.findFirstOrThrow({
+          where: { conversationId, memberId: FABIA_MEMBER_ID },
+        });
+
+        expect(replier.sharedAt?.getTime()).toStrictEqual(sharedAt.getTime());
+        expect(replier.sharedReplyAt?.getTime()).toBeGreaterThan(sharedAt.getTime());
+        expect(replier.lastParticipatedAt.getTime()).toStrictEqual(
+          replier.sharedReplyAt?.getTime(),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

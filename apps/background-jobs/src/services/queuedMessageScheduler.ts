@@ -155,7 +155,7 @@ export const QueuedMessageSchedulerLive = Layer.effect(
         where: {
           conversationId,
           OR: [
-            { continuationState: { in: ["AwaitingCompletion", "Pending"] } },
+            { continuationState: "Pending" },
             { continuationState: "Claimed", continuationClaimedAt: { gte: staleClaimCutoff } },
           ],
         },

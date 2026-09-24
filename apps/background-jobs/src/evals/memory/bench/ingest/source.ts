@@ -192,6 +192,7 @@ export const buildMemoryBenchSource = ({
       ({ handle, name }): MemoryPersonSource => ({ handle, name, isOwner: true }),
     ),
     peopleProfiles: [],
+    members: [],
     circles: Array.map(
       benchCase.circles,
       ({ handle, name }): MemoryCircleSource => ({ handle, name, isPrimary: false, profile: null }),

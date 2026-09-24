@@ -11,9 +11,12 @@ import {
   AnalyticsService,
   AttioService,
   Composio,
+  ConnectorResources,
   DrizzleClientLive,
   DrizzleLive,
   GithubReferences,
+  GranolaClient,
+  GranolaReferences,
   IntegrationsLive,
   LinearIssues,
   LivePrismaLayer,
@@ -40,7 +43,7 @@ import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { CorsMiddleware } from "#cors";
-import { DevPostsApi, DevQueuesApi } from "#devApi";
+import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
 import {
@@ -62,6 +65,7 @@ import {
   BetterAuth,
   ChatApiLive,
   ConnectionsRPCLive,
+  DevCronsApiLive,
   DevPostsApiLive,
   DevQueuesApiLive,
   DomainJoinRPCLive,
@@ -87,6 +91,7 @@ import {
   ReintersectApiHandlersLive,
   Rivet,
   RivetRoot,
+  SearchApiLive,
   SentryProxy,
   TeamApiLive,
   TerminalRoutes,
@@ -154,6 +159,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ChatApiLive,
       IntegrationApiLive,
       IntegrationWebhookApiLive,
+      SearchApiLive,
     ),
   ),
 );
@@ -169,6 +175,7 @@ const DevRoutes =
   process.env.APP_STAGE === "local-dev"
     ? Layer.mergeAll(
         HttpLayerRouter.addHttpApi(DevQueuesApi).pipe(Layer.provide(DevQueuesApiLive), Layer.fresh),
+        HttpLayerRouter.addHttpApi(DevCronsApi).pipe(Layer.provide(DevCronsApiLive), Layer.fresh),
         HttpLayerRouter.addHttpApi(DevPostsApi).pipe(Layer.provide(DevPostsApiLive), Layer.fresh),
       )
     : Layer.empty;
@@ -247,6 +254,24 @@ const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
   ),
 );
 
+const GranolaClientLayer = GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer));
+
+const ReferenceDependenciesLayer = Layer.mergeAll(
+  PrismaLayer,
+  WorkspaceIntegrationsLayer,
+  FetchHttpClient.layer,
+);
+
+const GithubReferencesLayer = GithubReferences.Default.pipe(
+  Layer.provide(ReferenceDependenciesLayer),
+);
+
+const LinearIssuesLayer = LinearIssues.Default.pipe(Layer.provide(ReferenceDependenciesLayer));
+
+const GranolaReferencesLayer = GranolaReferences.Default.pipe(
+  Layer.provide(Layer.merge(ReferenceDependenciesLayer, GranolaClientLayer)),
+);
+
 const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
   Layer.provide(CorsMiddleware),
 );
@@ -312,11 +337,14 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
-  GithubReferences.Default.pipe(
-    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
-  ),
-  LinearIssues.Default.pipe(
-    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
+  GranolaClientLayer,
+  GithubReferencesLayer,
+  GranolaReferencesLayer,
+  LinearIssuesLayer,
+  ConnectorResources.Default.pipe(
+    Layer.provide(
+      Layer.mergeAll(PrismaLayer, GithubReferencesLayer, GranolaReferencesLayer, LinearIssuesLayer),
+    ),
   ),
   GithubCoding.Default.pipe(
     Layer.provide(
@@ -326,6 +354,7 @@ const LayersLive = Layer.mergeAll(
         FetchHttpClient.layer,
         RedisClientService.Default,
         RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+        AnalyticsLayer,
       ),
     ),
   ),

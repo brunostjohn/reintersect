@@ -1,6 +1,7 @@
 import type { SearchPaletteEntrypoint } from "$lib/analytics";
 import type { SearchCategory } from "$lib/search/types";
 import { analytics } from "$lib/analytics";
+import { loadQuestionGate } from "$lib/search/questionGate.svelte";
 import { searchFilterOf } from "$lib/search/state.svelte";
 
 interface OpenPaletteOptions {
@@ -28,12 +29,15 @@ const createPaletteState = () => {
     });
     open = true;
     everOpened = true;
+    void loadQuestionGate();
   };
 
   return {
     set open(value: boolean) {
       open = value;
       everOpened ||= value;
+
+      if (value) void loadQuestionGate();
     },
     get open() {
       return open;

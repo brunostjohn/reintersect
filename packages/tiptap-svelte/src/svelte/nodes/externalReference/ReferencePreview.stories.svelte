@@ -8,9 +8,12 @@
   });
 </script>
 
-<Story name="Populated" args={{ mode: "populated" }} />
 <Story name="Loading" args={{ mode: "loading" }} />
-<Story name="Error with retry" args={{ mode: "error" }} />
-<Story name="Empty or inaccessible" args={{ mode: "empty" }} />
+<Story name="Fetching" args={{ mode: "fetching" }} />
+<Story name="Ready" args={{ mode: "ready" }} />
+<Story name="Placeholder" args={{ mode: "placeholder" }} />
+<Story name="Removed" args={{ mode: "removed" }} />
+<Story name="Rate limited" args={{ mode: "rateLimited" }} />
 <Story name="Disconnected" args={{ mode: "disconnected" }} />
-<Story name="Rate limited" args={{ mode: "cooldown" }} />
+<Story name="Temporarily unavailable" args={{ mode: "unavailable" }} />
+<Story name="Inaccessible" args={{ mode: "inaccessible" }} />

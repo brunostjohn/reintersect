@@ -22,14 +22,70 @@
   let renderer = $state.raw<FileDiff>();
   let copied = $state(false);
 
+  const SCROLLER = "[data-code]";
+
+  const SCROLLER_CSS = `[data-diff] {
+  border-bottom-left-radius: calc(0.5rem - 1px);
+  border-bottom-right-radius: calc(0.5rem - 1px);
+}
+
+[data-code] {
+  max-height: 24rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  border-bottom-left-radius: calc(0.5rem - 1px);
+  border-bottom-right-radius: calc(0.5rem - 1px);
+}
+
+[data-code]::-webkit-scrollbar {
+  width: var(--diffs-scrollbar-gutter);
+  height: var(--diffs-scrollbar-gutter);
+}
+
+[data-code]::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.3);
+}
+
+[data-diff]:hover [data-code]::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.45);
+}
+
+[data-code]::-webkit-scrollbar-corner {
+  background-color: transparent;
+}
+
+@supports ((-moz-appearance: none)) {
+  [data-code] {
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  }
+}
+
+[data-code]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}`;
+
+  const adoptScroller = (node: HTMLElement) => {
+    const scroller = node.shadowRoot?.querySelector(SCROLLER);
+
+    if (!(scroller instanceof HTMLElement)) return;
+
+    scroller.tabIndex = 0;
+    scroller.setAttribute("role", "group");
+    scroller.setAttribute("aria-label", `${path} diff`);
+  };
+
   const OPTIONS = {
     diffIndicators: "classic",
     diffStyle: "unified",
     disableFileHeader: true,
     hunkSeparators: "line-info",
     lineDiffType: "word-alt",
+    onPostRender: (node: HTMLElement) => adoptScroller(node),
     overflow: "scroll",
     themeType: "system",
+    unsafeCSS: SCROLLER_CSS,
   } as const;
 
   const patchCacheKey = (value: string) =>

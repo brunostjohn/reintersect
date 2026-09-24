@@ -1,4 +1,5 @@
 import type { Member, TeamVisibility, WorkspaceIntegration } from "@reintersect/database";
+import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
 import { type APIRequestContext, type Browser, expect, type Page } from "@playwright/test";
@@ -21,7 +22,9 @@ import {
 import {
   agentConversationTypingRedisKey,
   agentConversationViewingRedisKey,
+  parseConnectorResourceUrl,
   REALTIME_ACTIVITY_VIEWING_TTL,
+  snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -373,15 +376,17 @@ export const createCircle = async ({
       },
       navigateToSettings: async ({ page, section }: NavigateToCircleSettingsOptions) => {
         const url = `/settings/circle/${circle.slug}/${section ?? "general"}`;
-        await page.goto(url, { waitUntil: "load" });
-        await expect(page).toHaveURL(url);
+        const heading = page.getByRole("heading", {
+          name: CIRCLE_SETTINGS_SECTION_NAMES[section ?? "general"],
+          exact: true,
+        });
 
-        await expect(
-          page.getByRole("heading", {
-            name: CIRCLE_SETTINGS_SECTION_NAMES[section ?? "general"],
-            exact: true,
-          }),
-        ).toBeVisible({ timeout: 30_000 });
+        await expect(async () => {
+          await page.goto(url, { waitUntil: "load" });
+          await expect(heading).toBeVisible({ timeout: 12_000 });
+        }).toPass({ intervals: [500, 1000], timeout: 30_000 });
+
+        await expect(page).toHaveURL(url);
       },
       slug: circle.slug,
       url: `/circles/${circle.slug}`,
@@ -1145,6 +1150,71 @@ export const createTestWorkspaceIntegrationRow = async ({
       provider: integration.provider,
       status: integration.status,
     };
+  }).pipe(TestRuntime.runPromise);
+
+interface WriteTestConnectorResourceInfo {
+  details: ExternalReferenceDetails;
+  organizationId: string;
+}
+
+/**
+ * Writes the connector record a reference chip and card read through Zero, the way a resolve or
+ * a connector sync writes it. Returns the external ref the record is stored under.
+ */
+export const writeTestConnectorResource = async ({
+  details,
+  organizationId,
+}: WriteTestConnectorResourceInfo) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const link = yield* parseConnectorResourceUrl(details.url ?? "");
+    const snapshot = snapshotOfReferenceDetails(details);
+    const record = {
+      url: snapshot.url,
+      title: snapshot.title,
+      description: snapshot.description,
+      state: snapshot.state,
+      authorLogin: snapshot.authorLogin,
+      authorName: snapshot.authorName,
+      authorAvatarUrl: snapshot.authorAvatarUrl,
+      externalCreatedAt: snapshot.externalCreatedAt,
+      externalUpdatedAt: snapshot.externalUpdatedAt,
+      details: snapshot.details,
+      syncedAt: new Date(yield* Clock.currentTimeMillis),
+      goneAt: null,
+    };
+
+    yield* db.connectorResource
+      .upsert({
+        where: { organizationId_externalRef: { organizationId, externalRef: link.externalRef } },
+        create: {
+          organizationId,
+          provider: link.provider,
+          externalRef: link.externalRef,
+          ...record,
+        },
+        update: record,
+      })
+      .pipe(retryOnDeadlock);
+
+    return link.externalRef;
+  }).pipe(TestRuntime.runPromise);
+
+interface DeleteTestConnectorResourceInfo {
+  externalRef: string;
+  organizationId: string;
+}
+
+export const deleteTestConnectorResource = async ({
+  externalRef,
+  organizationId,
+}: DeleteTestConnectorResourceInfo) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.connectorResource
+      .deleteMany({ where: { organizationId, externalRef } })
+      .pipe(retryOnDeadlock);
   }).pipe(TestRuntime.runPromise);
 
 interface CreateTestInviteInfo {

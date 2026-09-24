@@ -124,12 +124,21 @@ export class CodingCommitRejectedError extends Schema.TaggedError<CodingCommitRe
   },
 ) {}
 
+export const CodingGithubRejection = Schema.Literal(
+  "unauthorized",
+  "forbidden",
+  "not_found",
+  "unavailable",
+);
+export type CodingGithubRejection = Schema.Schema.Type<typeof CodingGithubRejection>;
+
 export class CodingGithubUnavailableError extends Schema.TaggedError<CodingGithubUnavailableError>()(
   "CodingGithubUnavailableError",
   {
     operation: Schema.String,
     message: Schema.String,
     code: Schema.optional(Schema.Literal("GITHUB_NOT_CONNECTED")),
+    rejection: Schema.optional(CodingGithubRejection),
     suggestedRecovery: Schema.optional(Schema.String),
   },
 ) {}

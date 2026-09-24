@@ -266,7 +266,7 @@ img.ProseMirror-separator {
 
 .tiptapEditor.decisionContent > p:first-child,
 .tiptapEditor.decisionContent > div > p:first-child {
-  @apply text-[15px] leading-[1.65] text-muted-foreground;
+  @apply leading-[1.65] text-muted-foreground;
 }
 
 .tiptapEditor .tiptap-details {
@@ -347,7 +347,7 @@ img.ProseMirror-separator {
 
 .tiptapEditor.decisionContent > h2.tiptap-heading,
 .tiptapEditor.decisionContent > div > h2.tiptap-heading {
-  @apply mb-0 mt-[26px] font-sans text-[11px] font-semibold uppercase leading-none tracking-[0.09em] text-muted-foreground;
+  @apply mb-0 mt-5 font-sans text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground;
 }
 
 .tiptapEditor.decisionContent > h2.tiptap-heading ~ p,
@@ -362,7 +362,7 @@ img.ProseMirror-separator {
 
 .tiptapEditor.decisionContent > .tiptap-details,
 .tiptapEditor.decisionContent > div > .tiptap-details {
-  margin-top: 26px;
+  margin-top: 20px;
 }
 
 .tiptapEditor.decisionContent > .tiptap-details > .tiptap-details-summary,
@@ -376,7 +376,7 @@ img.ProseMirror-separator {
 }
 
 .tiptapEditor.decisionContent .tiptap-details-summary {
-  @apply font-sans text-[11px] font-semibold uppercase leading-none tracking-[0.09em] text-muted-foreground;
+  @apply font-sans text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground;
 }
 
 .tiptapEditor.decisionContent .tiptap-details-content {

@@ -10,6 +10,10 @@ export type MemoryStatus = typeof MemoryStatusSchema.Type;
 
 export const MEMORY_STATUSES = MemoryStatusSchema.literals;
 
+export const MemoryTagSchema = Schema.Literal("answer_style");
+
+export type MemoryTag = typeof MemoryTagSchema.Type;
+
 export const MEMORY_TEXT_MAX_CHARS = 700;
 
 export type MemoryRetractionReason = "source_removed";
@@ -36,6 +40,8 @@ export interface MemoryRow {
   readonly contentHash: string;
   readonly aboutMemberId: string | null;
   readonly validUntil: Date | null;
+  readonly dueAt: Date | null;
+  readonly tag: MemoryTag | null;
   readonly lastUsedAt: Date | null;
   readonly useCount: number;
   readonly extractionVersion: string | null;

@@ -12,6 +12,7 @@ import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 
 export const UNNAMED_MEMBER = "Teammate";
 export const UNNAMED_WORKSPACE = "Workspace";
@@ -85,6 +86,11 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
   );
 
   const memberHandles = handles("m", activeMembers.length);
+  const directory = yield* buildMemoryMemberDirectory({
+    excludedMemberIds: Array.map(activeMembers, ({ id }) => id),
+    handleOffset: activeMembers.length,
+    organizationId: owner.orgId,
+  });
   const circleHandles = handles("c", teamRows.length);
   const repositoryHandles = handles("r", allowedRepositories.length);
   const memberScopes = activeMembers.map(
@@ -175,6 +181,7 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
       handle,
       teamId: team.id,
     })),
+    directoryIdentities: directory.memberIdentities,
     handleByMemberId: HashMap.fromIterable(
       Array.zipWith(memberHandles, activeMembers, (handle, member) => [member.id, handle] as const),
     ),
@@ -189,6 +196,7 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
       handle,
       memberId: member.id,
     })),
+    members: directory.members,
     people,
     peopleProfiles,
     readScopes,

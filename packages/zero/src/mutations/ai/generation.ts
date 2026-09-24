@@ -105,6 +105,60 @@ export const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (op
   });
 });
 
+export const stampSharedReply = Effect.fn("ai.stampSharedReply")(function* (options: {
+  conversationId: string;
+  memberId: string;
+  now: number;
+}) {
+  const tx = yield* TransactionService;
+
+  const awaitingReply = yield* tx
+    .run(
+      builder.memberAgentConversationParticipant
+        .where("conversationId", "=", options.conversationId)
+        .where("memberId", "=", options.memberId)
+        .where("sharedAt", "IS NOT", null)
+        .where("sharedReplyAt", "IS", null)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.transposeMapOption(awaitingReply, ({ id }) =>
+    tx.mutate.memberAgentConversationParticipant.update({
+      id,
+      sharedReplyAt: options.now,
+      lastParticipatedAt: options.now,
+      updatedAt: options.now,
+    }),
+  );
+});
+
+export const bumpSharedParticipants = Effect.fn("ai.bumpSharedParticipants")(function* (options: {
+  conversationId: string;
+  actorMemberId: string;
+  now: number;
+}) {
+  const tx = yield* TransactionService;
+
+  const shared = yield* tx.run(
+    builder.memberAgentConversationParticipant
+      .where("conversationId", "=", options.conversationId)
+      .where("sharedAt", "IS NOT", null)
+      .where("sharedReplyAt", "IS NOT", null),
+  );
+
+  yield* Effect.forEach(
+    Array.filter(shared, ({ memberId }) => memberId !== options.actorMemberId),
+    ({ id }) =>
+      tx.mutate.memberAgentConversationParticipant.update({
+        id,
+        lastParticipatedAt: options.now,
+        updatedAt: options.now,
+      }),
+    { discard: true },
+  );
+});
+
 export const aiGenerationClientMutators = {
   createConversation: defineEffectMutator(
     Schema.Struct({
@@ -245,6 +299,8 @@ export const aiGenerationClientMutators = {
       });
 
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
+      yield* stampSharedReply({ conversationId, memberId, now });
+      yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
 
       yield* tx.mutate.memberAgentConversationUserMessage.upsert({
         id: userMessage.id,

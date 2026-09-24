@@ -2,9 +2,21 @@ import type { MemoryScope, ScopeProfile } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { PosthogTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { loadMemoryContext } from "./memoryContext";
+
+const flags = vi.hoisted(() => ({ memoryExtras: vi.fn() }));
+
+vi.mock("#memory/extrasFlag", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#memory/extrasFlag")>()),
+  memoryExtrasEnabled: flags.memoryExtras,
+}));
+
+beforeEach(() => {
+  flags.memoryExtras.mockReturnValue(Effect.succeed(true));
+});
 
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
 const CONVERSATION_ID = "conversation-1";
@@ -34,6 +46,10 @@ const profile = (scope: MemoryScope, displayName: string, updatedAt: string): Sc
   displayName,
   summary: `${displayName} summary`,
   summaryKind: "model",
+  knowHow: "",
+  knowHowGeneratedAt: null,
+  knowHowModel: null,
+  knowHowVersion: null,
   factsRevision: 2,
   summarizedRevision: 2,
   updatedAt: new Date(updatedAt),
@@ -50,12 +66,19 @@ interface CircleRow {
   readonly name: string;
 }
 
+const EMPTY_UPCOMING = { due: [], expiring: [] };
+
 interface StubOptions {
   readonly scopes?: ReadonlyArray<MemoryScope>;
   readonly profiles?: ReadonlyArray<ScopeProfile>;
   readonly conversation?: unknown;
   readonly circles?: ReadonlyArray<CircleRow>;
   readonly scopesFail?: boolean;
+  readonly timeZone?: string | null;
+  readonly upcoming?: {
+    readonly due: ReadonlyArray<unknown>;
+    readonly expiring: ReadonlyArray<unknown>;
+  };
 }
 
 const makeStubs = ({
@@ -64,6 +87,8 @@ const makeStubs = ({
   conversation = null,
   circles = [],
   scopesFail = false,
+  timeZone = null,
+  upcoming = EMPTY_UPCOMING,
 }: StubOptions) => {
   const allowedScopesForConversation = vi.fn(() =>
     scopesFail ? Effect.die(new Error("access down")) : Effect.succeed(scopes),
@@ -71,19 +96,25 @@ const makeStubs = ({
   const get = vi.fn(() => Effect.succeed(profiles));
   const findUnique = vi.fn(() => Effect.succeed(conversation));
   const findMany = vi.fn(() => Effect.succeed(circles));
+  const memberFindUnique = vi.fn(() => Effect.succeed({ timeZone }));
+  const upcomingMemories = vi.fn(() => Effect.succeed(upcoming));
   const layer = Layer.mergeAll(
     Layer.succeed(AgentMemory, {
       access: { allowedScopesForConversation },
+      answerStyle: { list: () => Effect.succeed([]) },
       profile: { get },
+      timeline: { upcoming: upcomingMemories },
     } as never),
     Layer.succeed(PrismaService, {
+      member: { findUnique: memberFindUnique },
       memberAgentConversation: { findUnique },
       team: { findMany },
     } as never),
     MemoryRepositoryAccessAllowAll,
+    PosthogTestLayer,
   );
 
-  return { allowedScopesForConversation, findMany, get, layer };
+  return { allowedScopesForConversation, findMany, get, layer, upcomingMemories };
 };
 
 describe("loadMemoryContext", () => {
@@ -96,12 +127,14 @@ describe("loadMemoryContext", () => {
         conversationId: CONVERSATION_ID,
         privateConversation: false,
         codingEnabled: false,
+        continuationRepositoryIds: [],
         user: USER,
       }).pipe(Effect.provide(shared.layer));
       const privateContext = yield* loadMemoryContext({
         conversationId: CONVERSATION_ID,
         privateConversation: true,
         codingEnabled: false,
+        continuationRepositoryIds: [],
         user: USER,
       }).pipe(Effect.provide(isPrivate.layer));
 
@@ -111,17 +144,18 @@ describe("loadMemoryContext", () => {
   );
 
   it.effect(
-    "drops repository scopes when coding is off and seeds the continuation when it is on",
+    "drops repository scopes when coding is off and seeds every continuation when it is on",
     () =>
       Effect.gen(function* () {
         const off = makeStubs({ scopes: [WORKSPACE_SCOPE, repositoryScope("904812", null)] });
         const on = makeStubs({ scopes: [WORKSPACE_SCOPE, repositoryScope("904812", null)] });
+        const many = makeStubs({ scopes: [WORKSPACE_SCOPE, repositoryScope("904812", null)] });
 
         const withoutCoding = yield* loadMemoryContext({
           conversationId: CONVERSATION_ID,
           privateConversation: true,
           codingEnabled: false,
-          continuationRepositoryId: "551100",
+          continuationRepositoryIds: ["551100"],
           user: USER,
         }).pipe(Effect.provide(off.layer));
 
@@ -129,9 +163,17 @@ describe("loadMemoryContext", () => {
           conversationId: CONVERSATION_ID,
           privateConversation: true,
           codingEnabled: true,
-          continuationRepositoryId: "551100",
+          continuationRepositoryIds: ["551100"],
           user: USER,
         }).pipe(Effect.provide(on.layer));
+
+        yield* loadMemoryContext({
+          conversationId: CONVERSATION_ID,
+          privateConversation: true,
+          codingEnabled: true,
+          continuationRepositoryIds: ["551100", "904812"],
+          user: USER,
+        }).pipe(Effect.provide(many.layer));
 
         expect(withoutCoding.allowedScopes).toStrictEqual([WORKSPACE_SCOPE]);
         expect(off.allowedScopesForConversation).toHaveBeenCalledWith(
@@ -139,6 +181,9 @@ describe("loadMemoryContext", () => {
         );
         expect(on.allowedScopesForConversation).toHaveBeenCalledWith(
           expect.objectContaining({ extraRepositoryIds: ["551100"] }),
+        );
+        expect(many.allowedScopesForConversation).toHaveBeenCalledWith(
+          expect.objectContaining({ extraRepositoryIds: ["551100", "904812"] }),
         );
       }),
   );
@@ -192,6 +237,7 @@ describe("loadMemoryContext", () => {
         conversationId: CONVERSATION_ID,
         privateConversation: true,
         codingEnabled: true,
+        continuationRepositoryIds: [],
         user: USER,
       }).pipe(Effect.provide(layer));
 
@@ -209,6 +255,86 @@ describe("loadMemoryContext", () => {
     }),
   );
 
+  it.effect("carries the workspace know-how only while the workspace holds a narrative", () =>
+    Effect.gen(function* () {
+      const workspaceProfile = profile(WORKSPACE_SCOPE, "Reintersect", "2026-09-01T10:00:00Z");
+      const withNarrative = makeStubs({
+        scopes: [WORKSPACE_SCOPE],
+        profiles: [{ ...workspaceProfile, knowHow: "The team ships from the release branch." }],
+      });
+      const withoutNarrative = makeStubs({
+        scopes: [WORKSPACE_SCOPE],
+        profiles: [workspaceProfile],
+      });
+
+      const known = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: false,
+        codingEnabled: false,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(withNarrative.layer));
+      const unknown = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: false,
+        codingEnabled: false,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(withoutNarrative.layer));
+
+      expect(known.profiles.knowHow).toStrictEqual({
+        name: "Reintersect",
+        summary: "The team ships from the release branch.",
+      });
+      expect(unknown.profiles.knowHow).toBeUndefined();
+    }),
+  );
+
+  it.effect("holds the dated memories for the turn only while the extras are on", () =>
+    Effect.gen(function* () {
+      const due = [
+        {
+          id: "memory-1",
+          text: "Bruno St John ships the memory rewrite on 18 September 2026.",
+          kind: "commitment",
+          date: "2026-09-18",
+        },
+      ];
+      const on = makeStubs({
+        scopes: [WORKSPACE_SCOPE],
+        timeZone: "Europe/Lisbon",
+        upcoming: { due, expiring: [] },
+      });
+      const off = makeStubs({ scopes: [WORKSPACE_SCOPE], upcoming: { due, expiring: [] } });
+
+      const withExtras = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: false,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(on.layer));
+
+      flags.memoryExtras.mockReturnValue(Effect.succeed(false));
+
+      const withoutExtras = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: false,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(off.layer));
+
+      expect(withExtras.today?.due).toStrictEqual(due);
+      expect(withExtras.today?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+      expect(on.upcomingMemories).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE], timeZone: "Europe/Lisbon" }),
+      );
+      expect(withoutExtras.today).toBeUndefined();
+      expect(off.upcomingMemories).not.toHaveBeenCalled();
+    }),
+  );
+
   it.effect("labels the allowed circle scopes by name and asks for no others", () =>
     Effect.gen(function* () {
       const { findMany, layer } = makeStubs({
@@ -220,6 +346,7 @@ describe("loadMemoryContext", () => {
         conversationId: CONVERSATION_ID,
         privateConversation: true,
         codingEnabled: false,
+        continuationRepositoryIds: [],
         user: USER,
       }).pipe(Effect.provide(layer));
 
@@ -239,6 +366,7 @@ describe("loadMemoryContext", () => {
         conversationId: CONVERSATION_ID,
         privateConversation: true,
         codingEnabled: true,
+        continuationRepositoryIds: [],
         user: USER,
       }).pipe(Effect.provide(layer));
 

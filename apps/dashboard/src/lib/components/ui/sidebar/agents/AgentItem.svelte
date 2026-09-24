@@ -23,6 +23,7 @@
     DeleteConversationDialog,
     UnreadDot,
   } from "$lib/components/agents/rows";
+  import { conversationIsAgentInitiated } from "$lib/components/agents/rows/agentInitiated";
   import { conversationHasShares } from "$lib/components/agents/rows/shareEntries";
   import { ShareConversationDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -51,6 +52,7 @@
   const isShared = $derived(!isOwner || conversationHasShares(agent));
   const canRename = $derived(!!agent.title && agent.title !== "New Chat");
   const isGenerating = $derived(isConversationGenerating(agent));
+  const isAgentInitiated = $derived(conversationIsAgentInitiated(agent));
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -128,7 +130,11 @@
 
             <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
             {#if readState.hasUnread}
-              <UnreadDot {readState} selfClass="size-2 rounded-full bg-brand-500" />
+              <UnreadDot
+                {readState}
+                accent={isAgentInitiated}
+                selfClass="size-2 rounded-full bg-brand-500"
+              />
             {/if}
           </Sidebar.MenuBadge>
         {/if}

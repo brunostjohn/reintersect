@@ -3,6 +3,7 @@ import {
   CATEGORIES,
   categoryIncludesKind,
   cycleCategory,
+  paletteIndexesFor,
   parseCategoryParam,
   visibleCategories,
 } from "./categories";
@@ -32,7 +33,7 @@ describe("CATEGORIES", () => {
       circles: ["circles"],
       decisions: ["decisions"],
       files: ["assets"],
-      agentChats: [],
+      agentChats: ["agentConversations"],
     });
   });
 });
@@ -97,6 +98,31 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("decisions", "decision")).toBe(true);
     expect(categoryIncludesKind("files", "action")).toBe(false);
     expect(categoryIncludesKind("agentChats", "agentConversation")).toBe(true);
+  });
+});
+
+describe("paletteIndexesFor", () => {
+  it("searches the agent conversations index when memory extras are on", () => {
+    expect(paletteIndexesFor("agentChats", { memoryExtras: true })).toEqual(["agentConversations"]);
+  });
+
+  it("drops the agent conversations index when memory extras are off", () => {
+    expect(paletteIndexesFor("agentChats", { memoryExtras: false })).toEqual([]);
+  });
+
+  it("leaves every other category alone", () => {
+    expect(paletteIndexesFor("everything", { memoryExtras: false })).toEqual([
+      "posts",
+      "comments",
+      "members",
+      "circles",
+      "decisions",
+      "assets",
+    ]);
+    expect(paletteIndexesFor("everything", { memoryExtras: true })).toEqual(
+      paletteIndexesFor("everything", { memoryExtras: false }),
+    );
+    expect(paletteIndexesFor("files", { memoryExtras: false })).toEqual(["assets"]);
   });
 });
 

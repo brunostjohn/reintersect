@@ -235,10 +235,11 @@ export const scoreMemoryExtraction = (input: MemoryScorerInput) =>
 
 export type MemoryEvaluation = ReturnType<typeof scoreMemoryExtraction>;
 
-const EMPTY_WIRE: MemoryExtractionWire = { memories: [] };
+const EMPTY_WIRE: MemoryExtractionWire = { memories: [], clarifications: [] };
 
 const EMPTY_DECODED: DecodedMemoryExtraction = {
   operations: [],
+  clarifications: [],
   issues: [],
   dropped: { secret: 0, invalid: 0, duplicate: 0, blockedByForget: 0 },
   repairable: false,

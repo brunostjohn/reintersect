@@ -9,6 +9,7 @@ const source = {
   workspace: { name: "Reintersect", profile: "The workspace ships an agent." },
   people: [{ handle: "m1", name: "Bruno", isOwner: false }],
   peopleProfiles: [{ handle: "m1", profile: "Bruno runs the agent work." }],
+  members: [{ handle: "m2", name: "Fabia Moreno" }],
   circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
   repositories: [
     {
@@ -73,6 +74,7 @@ describe("projectMemorySource", () => {
         "circles",
         "currentDate",
         "existingMemories",
+        "members",
         "mode",
         "newMessages",
         "peopleProfiles",

@@ -10,6 +10,8 @@
   "mustNotReAdd": [],
   "mustNotExtract": ["after my surgery"],
   "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["work_state", "commitment"],
   "toolEvidenceAdmissible": false,

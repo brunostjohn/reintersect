@@ -63,6 +63,23 @@ describe("SearchSyncScheduler", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("deduplicates an agent message reconciliation per conversation", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleAgentConversationMessagesSync("conversation-1");
+
+      expect(yield* backgroundJobs.getScheduledJobs).toMatchObject([
+        {
+          jobId: "sync-agent-conversation-messages-to-meilisearch",
+          payload: { conversationId: "conversation-1" },
+          options: { deduplication: { id: "agent-messages:conversation-1" } },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("deduplicates a memory reconciliation per memory", () =>
     Effect.gen(function* () {
       const scheduler = yield* SearchSyncScheduler;

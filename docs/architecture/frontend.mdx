@@ -39,6 +39,28 @@ user message and conversation row through the real Zero mutators; assistant repl
 With `AGENT_FIXTURE_MODELS=1` (set by the dev and E2E stacks), the backend also lists `fixture:*` models
 that run through the real worker pipeline without any connected provider credentials.
 
+## Crons devtools
+
+The overlay's Crons section (`apps/dashboard/src/lib/devtools/CronsDevToolsPanel.svelte`) lists the
+worker's recurring jobs and fires one on demand. It reads `GET /dev/crons` every five seconds
+through `cronsDevClient.ts` and the `DevCronsApi` client, and posts to
+`POST /dev/crons/:schedulerId/run` for a forced run. Both routes live in
+`apps/backend/src/routes/devCrons.ts` and are mounted only when `APP_STAGE` is `local-dev`,
+alongside the Queues and Posts dev routes.
+
+The listing is the deployed registry, `scheduledCrons`, not the `crons` value the local worker
+reconciles, so every entry a production worker would run is visible locally. Each row carries the
+entry's five-field pattern and timezone, the next run computed from its Effect `Cron`, whether
+BullMQ currently holds a scheduler with that id, and the most recent finished run found in the last
+25 completed and 25 failed jobs on that queue. `hasScheduler` is false for most entries on a local
+stack, because a local worker registers `localDevelopmentCrons` instead.
+
+A forced run goes through `enqueueCronRun`, which adds a job under the entry's scheduler id with
+the same payload and BullMQ options the scheduler template uses, minus the `cron` block that
+template carries. The processor reads `job.data.cron` to open a Sentry check-in, so a forced run
+never creates, updates, or fires a Cron Monitor occurrence. `DevCronNotFoundError` is 404 for an
+unknown scheduler id and `DevCronOperationError` is 500 for a missing queue or a BullMQ failure.
+
 ## Svelte conventions
 
 - Use Svelte 5 runes: `$state`, `$derived`, `$effect`, `$props`, `$bindable`.

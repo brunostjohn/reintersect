@@ -39,7 +39,8 @@ export const BrowserOpenPreviewLive = Effect.fn("ai.BrowserOpenPreviewLive")(fun
         }),
       ),
     );
-  const path = input.path.startsWith("/") ? input.path : `/${input.path}`;
+  const requested = input.path ?? "/";
+  const path = requested.startsWith("/") ? requested : `/${requested}`;
 
   if (input.origin === "public" && root === "") return yield* publicOriginUnavailable;
 

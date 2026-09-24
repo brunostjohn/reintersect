@@ -21,6 +21,8 @@ interface GithubReferenceTargetIdentity {
   readonly runId?: number;
   readonly jobId?: number;
   readonly attempt?: number;
+  readonly ref?: string;
+  readonly path?: string;
 }
 
 const matchesGithubReferenceTarget = (target: GithubReferenceTargetIdentity) => {
@@ -37,7 +39,9 @@ const matchesGithubReferenceTarget = (target: GithubReferenceTargetIdentity) => 
   )
     return false;
 
-  if (parsed.kind === "pull_request") return parsed.number === target.number;
+  if (parsed.kind === "pull_request" || parsed.kind === "issue")
+    return parsed.number === target.number;
+  if (parsed.kind === "file") return parsed.ref === target.ref && parsed.path === target.path;
   if (parsed.kind === "workflow") return parsed.workflowId === target.workflowId;
   if (parsed.kind === "run")
     return parsed.runId === target.runId && parsed.attempt === target.attempt;
@@ -63,6 +67,8 @@ const GithubNonNegativeInteger = Schema.Number.pipe(
   Schema.int(),
   Schema.between(0, Number.MAX_SAFE_INTEGER),
 );
+const GithubFileRef = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(255));
+const GithubFilePath = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1024));
 
 const GithubTargetBaseFields = {
   provider: Schema.Literal("github"),
@@ -81,6 +87,19 @@ export const GithubPullRequestReferenceTarget = Schema.Struct({
   ...GithubTargetBaseFields,
   kind: Schema.Literal("pull_request"),
   number: GithubPositiveInteger,
+}).pipe(Schema.filter(matchesGithubReferenceTarget));
+
+export const GithubIssueReferenceTarget = Schema.Struct({
+  ...GithubTargetBaseFields,
+  kind: Schema.Literal("issue"),
+  number: GithubPositiveInteger,
+}).pipe(Schema.filter(matchesGithubReferenceTarget));
+
+export const GithubFileReferenceTarget = Schema.Struct({
+  ...GithubTargetBaseFields,
+  kind: Schema.Literal("file"),
+  ref: GithubFileRef,
+  path: GithubFilePath,
 }).pipe(Schema.filter(matchesGithubReferenceTarget));
 
 export const GithubWorkflowReferenceTarget = Schema.Struct({
@@ -106,6 +125,8 @@ export const GithubJobReferenceTarget = Schema.Struct({
 export const GithubReferenceTarget = Schema.Union(
   GithubRepositoryReferenceTarget,
   GithubPullRequestReferenceTarget,
+  GithubIssueReferenceTarget,
+  GithubFileReferenceTarget,
   GithubWorkflowReferenceTarget,
   GithubRunReferenceTarget,
   GithubJobReferenceTarget,
@@ -120,6 +141,30 @@ const GithubReferenceDetailsBaseFields = {
   repo: GithubRepository,
 };
 
+const GithubBoundedText = Schema.String.pipe(Schema.maxLength(256));
+
+export const GithubReviewState = Schema.Literal(
+  "approved",
+  "changes_requested",
+  "commented",
+  "dismissed",
+);
+export const GithubReviewDecision = Schema.Literal(
+  "approved",
+  "changes_requested",
+  "review_required",
+);
+
+export const GithubPullRequestReviewer = Schema.Struct({
+  login: GithubBoundedText,
+  state: GithubReviewState,
+});
+
+export const GithubPullRequestLabel = Schema.Struct({
+  name: GithubBoundedText,
+  color: Schema.NullOr(Schema.String.pipe(Schema.pattern(/^[0-9a-fA-F]{6}$/))),
+});
+
 export const GithubRepositoryReferenceDetails = Schema.Struct({
   ...GithubReferenceDetailsBaseFields,
   kind: Schema.Literal("repository"),
@@ -131,6 +176,11 @@ export const GithubRepositoryReferenceDetails = Schema.Struct({
   pushedAt: Schema.NullOr(Schema.String),
   updatedAt: Schema.String,
   archived: Schema.Boolean,
+  topics: Schema.optional(Schema.Array(GithubBoundedText).pipe(Schema.maxItems(50))),
+  stargazers: Schema.optional(Schema.NullOr(GithubNonNegativeInteger)),
+  visibility: Schema.optional(Schema.NullOr(GithubBoundedText)),
+  htmlUrl: Schema.optional(Schema.NullOr(GithubUrl)),
+  ownerAvatarUrl: Schema.optional(Schema.NullOr(GithubUrl)),
 });
 
 const GithubPullRequestChecks = Schema.Struct({
@@ -156,6 +206,56 @@ export const GithubPullRequestReferenceDetails = Schema.Struct({
   changedFiles: GithubNonNegativeInteger,
   checks: Schema.NullOr(GithubPullRequestChecks),
   updatedAt: Schema.NullOr(Schema.String),
+  createdAt: Schema.optional(Schema.NullOr(Schema.String)),
+  mergedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  closedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  labels: Schema.optional(Schema.Array(GithubPullRequestLabel).pipe(Schema.maxItems(50))),
+  requestedReviewers: Schema.optional(Schema.Array(GithubBoundedText).pipe(Schema.maxItems(50))),
+  reviewDecision: Schema.optional(Schema.NullOr(GithubReviewDecision)),
+  reviewers: Schema.optional(Schema.Array(GithubPullRequestReviewer).pipe(Schema.maxItems(50))),
+  mergeableState: Schema.optional(Schema.NullOr(GithubBoundedText)),
+  milestone: Schema.optional(Schema.NullOr(GithubBoundedText)),
+  headSha: Schema.optional(Schema.NullOr(GithubBoundedText)),
+  commentCount: Schema.optional(Schema.NullOr(GithubNonNegativeInteger)),
+  authorAvatarUrl: Schema.optional(Schema.NullOr(GithubUrl)),
+});
+
+export const GithubIssueState = Schema.Literal("open", "closed");
+
+export const GithubIssueStateReason = Schema.Literal(
+  "completed",
+  "not_planned",
+  "duplicate",
+  "reopened",
+);
+
+export const GithubIssueReferenceDetails = Schema.Struct({
+  ...GithubReferenceDetailsBaseFields,
+  kind: Schema.Literal("issue"),
+  number: GithubPositiveInteger,
+  state: GithubIssueState,
+  stateReason: Schema.NullOr(GithubIssueStateReason),
+  author: Schema.NullOr(GithubBoundedText),
+  createdAt: Schema.NullOr(Schema.String),
+  updatedAt: Schema.NullOr(Schema.String),
+  closedAt: Schema.NullOr(Schema.String),
+  commentCount: Schema.NullOr(GithubNonNegativeInteger),
+  labels: Schema.optional(Schema.Array(GithubPullRequestLabel).pipe(Schema.maxItems(50))),
+  assignees: Schema.optional(Schema.Array(GithubBoundedText).pipe(Schema.maxItems(50))),
+  milestone: Schema.optional(Schema.NullOr(GithubBoundedText)),
+  authorAvatarUrl: Schema.optional(Schema.NullOr(GithubUrl)),
+});
+
+export const GithubFileReferenceDetails = Schema.Struct({
+  ...GithubReferenceDetailsBaseFields,
+  kind: Schema.Literal("file"),
+  path: GithubFilePath,
+  ref: GithubFileRef,
+  sha: Schema.NullOr(GithubBoundedText),
+  size: Schema.NullOr(GithubNonNegativeInteger),
+  language: Schema.NullOr(GithubBoundedText),
+  htmlUrl: Schema.NullOr(GithubUrl),
+  lastCommitAt: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 export const GithubWorkflowReferenceDetails = Schema.Struct({
@@ -196,6 +296,9 @@ export const GithubRunReferenceDetails = Schema.Struct({
   totalJobs: Schema.NullOr(GithubNonNegativeInteger),
   jobsUnavailable: Schema.Boolean,
   updatedAt: Schema.NullOr(Schema.String),
+  attempt: Schema.optional(Schema.NullOr(GithubPositiveInteger)),
+  headCommitMessage: Schema.optional(Schema.NullOr(Schema.String.pipe(Schema.maxLength(1000)))),
+  actorAvatarUrl: Schema.optional(Schema.NullOr(GithubUrl)),
 });
 
 export const GithubJobReferenceDetails = Schema.Struct({
@@ -222,17 +325,162 @@ export const GithubJobReferenceDetails = Schema.Struct({
       }),
     ),
   ),
+  attempt: Schema.optional(Schema.NullOr(GithubPositiveInteger)),
+  headCommitMessage: Schema.optional(Schema.NullOr(Schema.String.pipe(Schema.maxLength(1000)))),
 });
 
 export const GithubReferenceDetails = Schema.Union(
   GithubRepositoryReferenceDetails,
   GithubPullRequestReferenceDetails,
+  GithubIssueReferenceDetails,
+  GithubFileReferenceDetails,
   GithubWorkflowReferenceDetails,
   GithubRunReferenceDetails,
   GithubJobReferenceDetails,
 );
 
 export type GithubReferenceDetails = typeof GithubReferenceDetails.Type;
+
+const GITHUB_FILE_LANGUAGES: Record<string, string> = {
+  bash: "Shell",
+  c: "C",
+  cc: "C++",
+  cjs: "JavaScript",
+  cpp: "C++",
+  cs: "C#",
+  css: "CSS",
+  dart: "Dart",
+  ex: "Elixir",
+  exs: "Elixir",
+  go: "Go",
+  graphql: "GraphQL",
+  h: "C",
+  hpp: "C++",
+  hs: "Haskell",
+  html: "HTML",
+  java: "Java",
+  js: "JavaScript",
+  json: "JSON",
+  jsx: "JavaScript",
+  kt: "Kotlin",
+  lua: "Lua",
+  md: "Markdown",
+  mdx: "MDX",
+  mjs: "JavaScript",
+  php: "PHP",
+  prisma: "Prisma",
+  py: "Python",
+  rb: "Ruby",
+  rs: "Rust",
+  scala: "Scala",
+  scss: "SCSS",
+  sh: "Shell",
+  sql: "SQL",
+  svelte: "Svelte",
+  swift: "Swift",
+  toml: "TOML",
+  ts: "TypeScript",
+  tsx: "TypeScript",
+  vue: "Vue",
+  yaml: "YAML",
+  yml: "YAML",
+  zig: "Zig",
+};
+
+const GITHUB_ISSUE_STATE_REASONS: ReadonlyArray<typeof GithubIssueStateReason.Type> = [
+  "completed",
+  "not_planned",
+  "duplicate",
+  "reopened",
+];
+
+export const githubIssueStateReason = (value: string | null | undefined) =>
+  GITHUB_ISSUE_STATE_REASONS.find((reason) => reason === value) ?? null;
+
+export const githubFileLanguage = (path: string) => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+
+  return dot <= 0 ? null : (GITHUB_FILE_LANGUAGES[name.slice(dot + 1).toLowerCase()] ?? null);
+};
+
+export const GithubSearchFilter = Schema.Literal(
+  "all",
+  "repositories",
+  "issues",
+  "pull_requests",
+  "code",
+);
+
+export type GithubSearchFilter = typeof GithubSearchFilter.Type;
+
+export const GithubSearchQuery = Schema.Trim.pipe(
+  Schema.filter((query) => query.length === 0 || (query.length >= 2 && query.length <= 200)),
+  Schema.maxLength(200),
+);
+
+const GithubSearchResultBaseFields = {
+  repository: GithubIdentifier,
+  title: GithubBoundedText,
+};
+
+export const GithubRepositorySearchResult = Schema.Struct({
+  ...GithubSearchResultBaseFields,
+  target: GithubRepositoryReferenceTarget,
+  description: Schema.NullOr(GithubBoundedText),
+  private: Schema.Boolean,
+  defaultBranch: Schema.NullOr(GithubBoundedText),
+});
+
+export const GithubIssueSearchResult = Schema.Struct({
+  ...GithubSearchResultBaseFields,
+  target: GithubIssueReferenceTarget,
+  state: GithubIssueState,
+  stateReason: Schema.NullOr(GithubIssueStateReason),
+  author: Schema.NullOr(GithubBoundedText),
+  updatedAt: Schema.NullOr(Schema.String),
+  commentCount: Schema.NullOr(GithubNonNegativeInteger),
+});
+
+export const GithubPullRequestSearchResult = Schema.Struct({
+  ...GithubSearchResultBaseFields,
+  target: GithubPullRequestReferenceTarget,
+  state: Schema.Literal("open", "closed", "merged"),
+  draft: Schema.NullOr(Schema.Boolean),
+  author: Schema.NullOr(GithubBoundedText),
+  updatedAt: Schema.NullOr(Schema.String),
+});
+
+export const GithubCodeSearchResult = Schema.Struct({
+  ...GithubSearchResultBaseFields,
+  target: GithubFileReferenceTarget,
+  path: GithubFilePath,
+  ref: GithubFileRef,
+  language: Schema.NullOr(GithubBoundedText),
+});
+
+export const GithubCodeSearchUnavailable = Schema.Literal("personal_connection_required");
+
+export type GithubCodeSearchUnavailable = typeof GithubCodeSearchUnavailable.Type;
+
+export const GITHUB_SEARCH_RESULT_LIMIT = 10;
+
+export const GithubSearchResults = Schema.Struct({
+  repositories: Schema.Array(GithubRepositorySearchResult).pipe(
+    Schema.maxItems(GITHUB_SEARCH_RESULT_LIMIT),
+  ),
+  issues: Schema.Array(GithubIssueSearchResult).pipe(Schema.maxItems(GITHUB_SEARCH_RESULT_LIMIT)),
+  pullRequests: Schema.Array(GithubPullRequestSearchResult).pipe(
+    Schema.maxItems(GITHUB_SEARCH_RESULT_LIMIT),
+  ),
+  code: Schema.Struct({
+    items: Schema.Array(GithubCodeSearchResult).pipe(Schema.maxItems(GITHUB_SEARCH_RESULT_LIMIT)),
+    unavailable: Schema.NullOr(GithubCodeSearchUnavailable),
+  }),
+  truncated: Schema.Boolean,
+});
+
+export type GithubSearchResults = typeof GithubSearchResults.Type;
 
 export const GITHUB_REFERENCE_PROVIDER = {
   name: "github",

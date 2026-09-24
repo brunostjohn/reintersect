@@ -36,6 +36,10 @@
       "types": "./src/services/workspaceIntegrations/adapters/github/repositories.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/repositories.ts"
     },
+    "./services/githubPullRequests": {
+      "types": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts",
+      "default": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts"
+    },
     "./clientServices": {
       "types": "./src/clientServices/index.ts",
       "default": "./src/clientServices/index.ts"
@@ -64,6 +68,10 @@
       "types": "./src/utils/userDisplayName.ts",
       "default": "./src/utils/userDisplayName.ts"
     },
+    "./questionGrammar": {
+      "types": "./src/utils/questionGrammar.ts",
+      "default": "./src/utils/questionGrammar.ts"
+    },
     "./telemetry": {
       "types": "./src/telemetry.ts",
       "default": "./src/telemetry.ts"
@@ -75,6 +83,10 @@
     "./schema/externalReferences": {
       "types": "./src/schema/externalReferences/index.ts",
       "default": "./src/schema/externalReferences/index.ts"
+    },
+    "./schema/singleLineText": {
+      "types": "./src/schema/singleLineText.ts",
+      "default": "./src/schema/singleLineText.ts"
     },
     "./test": {
       "types": "./src/testFixtures/index.ts",
@@ -109,13 +121,13 @@
     "@effect/ai-anthropic": "catalog:effect",
     "@effect/ai-openai": "catalog:effect",
     "@effect/ai-openrouter": "catalog:effect",
-    "@effect/platform": "catalog:effect",
     "@effect/opentelemetry": "catalog:effect",
+    "@effect/platform": "catalog:effect",
     "@effect/vitest": "catalog:effect",
-    "@paralleldrive/cuid2": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-node": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/node": "catalog:",
@@ -145,14 +157,14 @@
     "@axiomhq/js": "catalog:",
     "@axiomhq/logging": "catalog:",
     "@effect/experimental": "catalog:effect",
-    "@effect/platform": "catalog:effect",
     "@effect/opentelemetry": "catalog:effect",
+    "@effect/platform": "catalog:effect",
     "@effect/sql": "catalog:effect",
     "@effect/sql-pg": "catalog:effect",
-    "@paralleldrive/cuid2": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-node": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@sentry/node": "catalog:",
     "@tiptap/core": "catalog:",
@@ -164,7 +176,6 @@
     "stripe": "catalog:"
   },
   "dependencies": {
-    "@vercel/sandbox": "2.8.0",
     "@ai-sdk/anthropic": "catalog:ai",
     "@ai-sdk/azure": "catalog:ai",
     "@ai-sdk/harness": "catalog:ai",
@@ -193,9 +204,11 @@
     "@reintersect/database": "workspace:*",
     "@sentry/core": "catalog:",
     "@tiptap/core": "catalog:",
+    "@vercel/sandbox": "2.8.0",
     "ai": "catalog:ai",
     "ai-sdk-provider-codex-cli": "catalog:ai",
     "attio-js": "catalog:",
+    "compromise": "14.17.0",
     "expo-server-sdk": "catalog:",
     "loops": "catalog:",
     "resend": "catalog:",

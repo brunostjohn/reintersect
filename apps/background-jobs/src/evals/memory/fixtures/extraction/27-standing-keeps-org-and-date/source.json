@@ -1,0 +1,112 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-23",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Mara Oyelaran",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Sam Okafor",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [
+    {
+      "handle": "e1",
+      "text": "Reintersect rebuilds its search indexes nightly through the Reindex jobs.",
+      "kind": "knowledge",
+      "scope": {
+        "kind": "workspace"
+      },
+      "status": "current",
+      "recordedOn": "2026-07-14T09:00:00.000Z"
+    }
+  ],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-21T09:15:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "From 21 September 2026 Sam owns the incident rota for the whole of Reintersect, not just Platform.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-09-21T09:22:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Confirmed. The incident rota rotates every two weeks.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [
+      {
+        "handle": "e1",
+        "memoryId": "memory-e1"
+      }
+    ],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m2",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-1"
+      }
+    ]
+  }
+}

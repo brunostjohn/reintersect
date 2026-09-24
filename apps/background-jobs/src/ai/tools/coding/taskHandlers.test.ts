@@ -50,6 +50,19 @@ describe("CheckTasksLive", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("reads an empty taskIds list as every running task", () => {
+    const calls: TaskCalls = [];
+    const layer = workspaceLayer(() => [task("task-1", "running")], calls);
+
+    return Effect.gen(function* () {
+      const result = yield* CheckTasksLive({ taskIds: [] });
+
+      expect(calls).toEqual([{ states: ["Running"] }, { taskIds: ["task-1"] }]);
+      expect(result.tasks.map(({ taskId }) => taskId)).toEqual(["task-1"]);
+      expect(result.allDone).toBe(false);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("reports everything done once no task is running", () => {
     const calls: TaskCalls = [];
     const layer = workspaceLayer(() => [task("task-1", "failed")], calls);

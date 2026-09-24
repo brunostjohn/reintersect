@@ -1,0 +1,78 @@
+import type { Prisma } from "@reintersect/database";
+import type { ReintersectSearchSubject } from "#services/reintersectSearch/types";
+import { PrismaService } from "@reintersect/database";
+import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX, CurrentUser } from "@reintersect/effect/services";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { withSafeToolFailure } from "#ai/tools/lib";
+import { activeCircleWhere } from "#services/reintersectSearch/access";
+
+export const agentConversationAccessWhere = (subject: ReintersectSearchSubject) =>
+  ({
+    deletedAt: null,
+    organizationId: subject.orgId,
+    OR: [
+      { memberId: subject.memberId },
+      { participants: { some: { memberId: subject.memberId } } },
+      { sharedWithMembers: { some: { memberId: subject.memberId } } },
+      { sharedWithCircles: { some: { team: activeCircleWhere(subject) } } },
+    ],
+  }) satisfies Prisma.MemberAgentConversationWhereInput;
+
+export const agentMessagesAccess = Effect.fn("ai.conversationAccess.agentMessagesAccess")(
+  function* () {
+    const user = yield* CurrentUser;
+    const db = yield* PrismaService;
+
+    const circles = yield* withSafeToolFailure(
+      db.team.findMany({ where: activeCircleWhere(user), select: { id: true } }),
+    );
+
+    return {
+      circleIds: Array.map(circles, ({ id }) => id),
+      memberId: user.memberId,
+      orgId: user.orgId,
+    };
+  },
+);
+
+export const circleSlugsForPosts = Effect.fn("ai.conversationAccess.circleSlugsForPosts")(
+  function* (postIds: ReadonlyArray<string>) {
+    if (postIds.length === 0) return HashMap.empty<string, string>();
+
+    const user = yield* CurrentUser;
+    const db = yield* PrismaService;
+
+    const posts = yield* withSafeToolFailure(
+      db.teamMessageBoardPost.findMany({
+        where: { id: { in: [...postIds] }, team: activeCircleWhere(user) },
+        select: { id: true, team: { select: { slug: true } } },
+      }),
+    );
+
+    return HashMap.fromIterable(Array.map(posts, ({ id, team }) => [id, team.slug] as const));
+  },
+);
+
+export const rawMessageId = (documentId: string) =>
+  pipe(
+    Object.values(AGENT_MESSAGE_DOCUMENT_ID_PREFIX),
+    Array.findFirst((prefix) => documentId.startsWith(prefix)),
+    Option.match({ onNone: () => documentId, onSome: (prefix) => documentId.slice(prefix.length) }),
+  );
+
+export interface MessageWindowOptions {
+  readonly aroundIndex: Option.Option<number>;
+  readonly limit: number;
+  readonly total: number;
+}
+
+export const messageWindow = ({ aroundIndex, limit, total }: MessageWindowOptions) => {
+  const last = Math.max(0, total - limit);
+  const start = Option.match(aroundIndex, {
+    onNone: () => last,
+    onSome: (index) => Math.min(Math.max(0, index - Math.floor(limit / 2)), last),
+  });
+  const end = Math.min(start + limit, total);
+
+  return { start, end, hasEarlier: start > 0, hasLater: end < total };
+};

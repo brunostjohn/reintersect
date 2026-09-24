@@ -28,9 +28,11 @@ model Notification {
   redirectUrl                String?
   notificationType           String
   activeEpisodeGroupId       String?
+  relevance                  Float?
 
   @@unique([memberId, notificationType, activeEpisodeGroupId])
   @@index([memberId, isRead, isArchived, createdAt(sort: Desc)])
+  @@index([memberId, isRead, relevance])
   @@index([memberId, isArchived, createdAt(sort: Desc)])
   @@index([createdAt])
   @@index([deleteKeys], type: Gin)

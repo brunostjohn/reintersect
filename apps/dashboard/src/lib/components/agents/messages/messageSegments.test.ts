@@ -4,6 +4,7 @@ import {
   dropDanglingChainSegment,
   getAssistantMessageSegments,
   isChainPart,
+  withPendingChainSegment,
 } from "$lib/components/agents/messages/messageSegments";
 
 const parts = (...values: unknown[]) => values as AllParts[];
@@ -589,5 +590,45 @@ describe("getAssistantMessageSegments reasoning rows", () => {
     );
 
     expect(chainParts(messageParts).map(({ partIndex }) => partIndex)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("withPendingChainSegment", () => {
+  it("keeps a working chain over the frame where the resumed stream empties the reply", () => {
+    const placeholder = parts({ type: "step-start", startedAt: 1000 });
+    const emptied = parts();
+    const resumed = parts({ type: "step-start", startedAt: 4000 });
+
+    const keys = [placeholder, emptied, resumed].map((messageParts) =>
+      withPendingChainSegment(getAssistantMessageSegments(messageParts), 1000).map(
+        ({ key, type }) => `${type}:${key}`,
+      ),
+    );
+
+    expect(keys).toEqual([["chain:chain-0"], ["chain:chain-0"], ["chain:chain-0"]]);
+  });
+
+  it("anchors the stand-in chain to the turn start so the elapsed label keeps counting", () => {
+    expect(withPendingChainSegment(getAssistantMessageSegments(parts()), 1000)).toEqual([
+      {
+        key: "chain-0",
+        type: "chain",
+        complete: false,
+        parts: [],
+        startedAt: 1000,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+      },
+    ]);
+  });
+
+  it("leaves a reply that already has segments untouched", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "text", state: "done", text: "Straight to the answer." },
+    );
+    const segments = getAssistantMessageSegments(messageParts);
+
+    expect(withPendingChainSegment(segments, 1000)).toBe(segments);
   });
 });

@@ -17,14 +17,16 @@
   const { id, name, loading = false, animate, class: className, ...rest }: Props = $props();
 
   const palette = $derived(blobatarPalette(id));
+
+  const FILL_WRAPPER = "width:100%;height:100%";
 </script>
 
 <div class={cn("relative flex size-10 shrink-0 overflow-hidden rounded-full", className)} {...rest}>
   {#if loading}
     <Skeleton class="size-full" />
   {:else if animate}
-    <Blobatar name={id} {palette} title={name} {animate} class="size-full" />
+    <Blobatar name={id} {palette} title={name} {animate} class="size-full" style={FILL_WRAPPER} />
   {:else}
-    <Blobatar name={id} {palette} title={name} class="size-full" />
+    <Blobatar name={id} {palette} title={name} class="size-full" style={FILL_WRAPPER} />
   {/if}
 </div>

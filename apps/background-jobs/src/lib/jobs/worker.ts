@@ -5,7 +5,9 @@ import { Effect, Option, type Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
 import { createWorkerTelemetry } from "#services/workerTelemetry";
 import { runInRootTraceContext } from "#services/workerTraceContext";
+import { trackActiveJob } from "./activeJobs";
 import { createJobProcessor, processQueuedJob } from "./processor";
+import { withStallDefaults } from "./stallOptions";
 
 export const makeJobWorker = Effect.fn("worker.make")(function* <
   Id extends string,
@@ -27,7 +29,7 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
 
   const processJob = (job: QueuedJob<Fields>) =>
     processQueuedJob({ definitionId: id, job, payloadSchema: payload, run, onFinalFailure });
-  const processor = createJobProcessor({ definitionId: id, processJob, runtime });
+  const processor = trackActiveJob(createJobProcessor({ definitionId: id, processJob, runtime }));
 
   return yield* Effect.acquireRelease(
     Effect.try({
@@ -40,7 +42,7 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
               removeOnComplete: { count: 1000 },
               removeOnFail: { count: 5000 },
               telemetry: createWorkerTelemetry(`background-jobs-${id}`),
-              ...options,
+              ...withStallDefaults(options),
             }),
         ),
       catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),

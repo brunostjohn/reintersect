@@ -17,6 +17,7 @@ export const MemoryToolStubs = Layer.mergeAll(
   Layer.succeed(AnalyticsService, {} as unknown as AnalyticsService),
   Layer.succeed(MemoryScheduling, {} as unknown as MemoryScheduling["Type"]),
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,

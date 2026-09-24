@@ -73,6 +73,19 @@ Omit `limit` to return the full ranked list:
 const ranked = emojiFrecency.sort({ items: searchResults, searchQuery });
 ```
 
+## Keys in use
+
+| Key | Where |
+| --- | --- |
+| `emoji-picker` | The emoji suggestion in `packages/tiptap-svelte` and the `EmojiPicker` in `packages/ui`. |
+| `external-reference:github:<scope>` | The `/github` result list in the slash menu. |
+| `external-reference:linear:<scope>` | The `/linear` result list in the slash menu. |
+| `external-reference:granola:<scope>` | The `/granola` result list in the slash menu. |
+
+The reference keys carry the menu's scope, `adapter.scopeKey(provider)`, so a workspace or
+connection change never reads another scope's picks. Their ids are external references such as
+`github:issue:acme/app#12`, never a title.
+
 ## Guidelines
 
 - Change scoring weights in `src/score.ts` and update this page and `src/score.test.ts` with them.

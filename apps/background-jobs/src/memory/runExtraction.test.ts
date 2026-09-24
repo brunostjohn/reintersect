@@ -17,6 +17,7 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { AiObservabilityDisabled, RedisClientService } from "@reintersect/effect/services";
 import {
@@ -66,6 +67,8 @@ const addition = ({
     salience,
     aboutMemberId: MEMBER_ID,
     validUntil: null,
+    dueAt: null,
+    tag: null,
     entities,
     relations,
     provenance: [],
@@ -141,6 +144,7 @@ const SOURCE: MemoryExtractionSource = {
   workspace: { name: "Reintersect", profile: null },
   people: [{ handle: "m1", name: "Bruno", isOwner: true }],
   peopleProfiles: [],
+  members: [],
   circles: [],
   repositories: [],
   existingMemories: [],
@@ -184,7 +188,9 @@ const testLayer = Layer.mergeAll(
   Layer.succeed(KeyValueStore.KeyValueStore, {} as never),
   Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
   Layer.succeed(RedisClientService, {} as never),
+  Layer.succeed(PrismaService, { agentMemory: { findMany: () => Effect.succeed([]) } } as never),
   Layer.succeed(AgentMemory, {
+    contradictions: { record: (rows: ReadonlyArray<unknown>) => Effect.succeed(rows.length) },
     nearDuplicates: () => Effect.succeed(near.results),
     record: ({ operations }: { readonly operations: ReadonlyArray<MemoryRecordOperation> }) =>
       Effect.succeed({
@@ -207,6 +213,7 @@ const testLayer = Layer.mergeAll(
   } as never),
   MemorySchedulingNoop,
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,

@@ -1,4 +1,4 @@
-import type { IntegrationProvider } from "@reintersect/database";
+import type { MemberIntegrationProvider } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import { dbFailure } from "#services/integrations/failures";
@@ -9,7 +9,7 @@ import {
 
 export interface ReadConnectionOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
 }
 
 export const readConnection = Effect.fn("integrations.readConnection")(function* ({

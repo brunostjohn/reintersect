@@ -10,6 +10,8 @@
     "watchUsingTaskInputs": true
   },
   "globalPassThroughEnv": [
+    "MEILISEARCH_SKIP_MIGRATE",
+    "XDG_CACHE_HOME",
     "LOADTEST_POSTS",
     "LOADTEST_MENTIONS",
     "LOADTEST_REPLIES",

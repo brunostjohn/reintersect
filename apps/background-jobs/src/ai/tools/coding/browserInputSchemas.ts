@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 import { BrowserElement, BrowserRef } from "./browserSchemas";
 
 const TargetParameters = { ref: BrowserRef, element: BrowserElement };
@@ -106,11 +107,9 @@ export const BrowserWaitForParameters = {
       description: "What to wait for: textVisible or textGone need text; time pauses for seconds.",
     }),
   ),
-  text: Schema.optional(
-    Schema.String.pipe(
-      Schema.maxLength(500),
-      Schema.annotations({ description: "Text to wait for with textVisible or textGone." }),
-    ),
+  text: optionalArgument(
+    Schema.String.pipe(Schema.maxLength(500)),
+    "Text to wait for with textVisible or textGone.",
   ),
   seconds: Schema.optional(
     Schema.Int.pipe(
@@ -127,10 +126,8 @@ export const BrowserHandleDialogParameters = {
   accept: Schema.Boolean.pipe(
     Schema.annotations({ description: "Accept the open dialog (true) or dismiss it (false)." }),
   ),
-  promptText: Schema.optional(
-    Schema.String.pipe(
-      Schema.maxLength(10_000),
-      Schema.annotations({ description: "Text entered into a prompt dialog before accepting." }),
-    ),
+  promptText: optionalArgument(
+    Schema.String.pipe(Schema.maxLength(10_000)),
+    "Text entered into a prompt dialog before accepting.",
   ),
 };

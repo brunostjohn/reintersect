@@ -7,7 +7,7 @@ export class IntegrationFailedToBuildAuthorizeUrlCause extends Schema.TaggedErro
 
 export class IntegrationFailedToExecuteRequestCause extends Schema.TaggedError<IntegrationFailedToExecuteRequestCause>()(
   "IntegrationFailedToExecuteRequestCause",
-  { originalError: Schema.Option(Schema.Unknown) },
+  { originalError: Schema.Option(Schema.Unknown), status: Schema.optional(Schema.Number) },
 ) {}
 
 export class IntegrationFailedToParseTokenResponseCause extends Schema.TaggedError<IntegrationFailedToParseTokenResponseCause>()(
@@ -40,6 +40,15 @@ export class IntegrationAdapterMisconfiguredCause extends Schema.TaggedError<Int
   { originalError: Schema.Option(Schema.Unknown) },
 ) {}
 
+export class IntegrationGraphqlRejectedCause extends Schema.TaggedError<IntegrationGraphqlRejectedCause>()(
+  "IntegrationGraphqlRejectedCause",
+  {
+    operation: Schema.String,
+    messages: Schema.Array(Schema.String),
+    originalError: Schema.Option(Schema.Unknown),
+  },
+) {}
+
 export class IntegrationAdapterError extends Schema.TaggedError<IntegrationAdapterError>()(
   "IntegrationAdapterError",
   {
@@ -48,6 +57,7 @@ export class IntegrationAdapterError extends Schema.TaggedError<IntegrationAdapt
       IntegrationFailedToBuildAuthorizeUrlCause,
       IntegrationFailedToExecuteRequestCause,
       IntegrationFailedToParseTokenResponseCause,
+      IntegrationGraphqlRejectedCause,
       IntegrationProviderRejectedGrantCause,
       IntegrationStateMismatchCause,
       IntegrationMissingCodeCause,

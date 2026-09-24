@@ -13,14 +13,35 @@ export const githubActionState = (status: string | null, conclusion: string | nu
   return "Status unavailable";
 };
 
-export const githubReferenceState = (details: GithubReferenceDetails) => {
-  if (details.kind === "pull_request") {
-    if (details.state === "merged") return "Merged";
-    if (details.state === "closed") return "Closed";
-    if (details.draft) return "Draft";
+interface GithubPullRequestStateSource {
+  readonly state: "open" | "closed" | "merged";
+  readonly draft: boolean | null;
+}
 
-    return "Open";
-  }
+export const githubPullRequestState = (details: GithubPullRequestStateSource) => {
+  if (details.state === "merged") return "Merged";
+  if (details.state === "closed") return "Closed";
+  if (details.draft) return "Draft";
+
+  return "Open";
+};
+
+interface GithubIssueStateSource {
+  readonly state: "open" | "closed";
+  readonly stateReason: "completed" | "not_planned" | "duplicate" | "reopened" | null;
+}
+
+export const githubIssueState = (details: GithubIssueStateSource) => {
+  if (details.state === "open") return "Open";
+  if (details.stateReason === "not_planned") return "Not planned";
+
+  return details.stateReason === "duplicate" ? "Duplicate" : "Closed";
+};
+
+export const githubReferenceState = (details: GithubReferenceDetails) => {
+  if (details.kind === "pull_request") return githubPullRequestState(details);
+  if (details.kind === "issue") return githubIssueState(details);
+  if (details.kind === "file") return "File";
   if (details.kind === "repository") return details.archived ? "Archived" : "Repository";
   if (details.kind === "workflow") return details.state?.replaceAll("_", " ") ?? "Workflow";
 

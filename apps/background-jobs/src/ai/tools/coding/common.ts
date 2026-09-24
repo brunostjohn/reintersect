@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Schema, Scope } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { AGENT_ATTACHMENTS_MOUNT_PATH } from "#services/codingWorkspaceAttachments";
 import { CodingConversationContext } from "./context";
@@ -24,13 +25,9 @@ export const RepositoryInput = {
 };
 
 export const RepositorySelectorInput = {
-  repositoryId: Schema.optional(
-    RepositoryId.pipe(
-      Schema.annotations({
-        description:
-          "Repository ID or workDir that OpenRepository returned. Omit when exactly one repository is open.",
-      }),
-    ),
+  repositoryId: optionalArgument(
+    RepositoryId,
+    "Repository ID or workDir that OpenRepository returned. Omit when exactly one repository is open.",
   ),
 };
 
@@ -39,14 +36,9 @@ export const isAttachmentMountPath = (path: string) =>
 
 export const STDERR_CONTEXT_LIMIT = 2000;
 
-export const CommandCwd = Schema.optional(
-  Schema.String.pipe(
-    Schema.maxLength(1024),
-    Schema.annotations({
-      description:
-        "Working directory. Absolute sandbox path, or relative to the current base directory: the workDir of the only open repository when exactly one is open, otherwise /reintersect/sandbox. Omit to run in that base directory; a command inside a repository checkout runs with that repository's toolchain.",
-    }),
-  ),
+export const CommandCwd = optionalArgument(
+  Schema.String.pipe(Schema.maxLength(1024)),
+  "Working directory. Absolute sandbox path, or relative to the current base directory: the workDir of the only open repository when exactly one is open, otherwise /reintersect/sandbox. Omit to run in that base directory; a command inside a repository checkout runs with that repository's toolchain.",
 );
 
 export const RUN_COMMAND_DEFAULT_WAIT_MILLISECONDS = 60_000;

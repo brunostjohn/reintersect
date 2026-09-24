@@ -1,9 +1,15 @@
-import { FetchHttpClient } from "@effect/platform";
+import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Duration, Effect, Option } from "effect";
+import { ConfigProvider, Duration, Effect, Logger, Option, Schema } from "effect";
 import { afterEach, vi } from "vitest";
 import { GithubAdapter } from "#services/integrations/adapters/github/index";
 import { LinearAdapter } from "#services/integrations/adapters/linear/index";
+import {
+  graphqlRejected,
+  isUnauthenticatedRejection,
+  rejectedGrant,
+  wrapRequestEffectErrors,
+} from "#services/integrations/adapters/utils";
 
 const CONFIG = ConfigProvider.fromMap(
   new Map([
@@ -404,4 +410,103 @@ describe("integration adapter toolkit mapping", () => {
     expect(GithubAdapter.composioToolkitSlug).toBe("github");
     expect(LinearAdapter.composioToolkitSlug).toBe("linear");
   });
+});
+
+describe("isUnauthenticatedRejection", () => {
+  it("recognises the messages a provider sends when it will not accept the token", () => {
+    expect(isUnauthenticatedRejection(graphqlRejected("issues", ["Authentication required"]))).toBe(
+      true,
+    );
+    expect(
+      isUnauthenticatedRejection(
+        graphqlRejected("teams", ["Authentication required, not authenticated"]),
+      ),
+    ).toBe(true);
+    expect(isUnauthenticatedRejection(graphqlRejected("teams", ["Invalid token"]))).toBe(true);
+  });
+
+  it("leaves an ordinary rejection alone", () => {
+    expect(isUnauthenticatedRejection(graphqlRejected("issues", ["Entity not found"]))).toBe(false);
+    expect(isUnauthenticatedRejection(graphqlRejected("issues", []))).toBe(false);
+  });
+
+  it("ignores a failure that did not come from the provider's GraphQL API", () => {
+    expect(isUnauthenticatedRejection(rejectedGrant("Authentication required"))).toBe(false);
+  });
+});
+
+const answeredWith = (status: number) => {
+  const request = HttpClientRequest.get("https://api.github.com/repos/acme/widget/pulls");
+
+  return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status }))).pipe(
+    Effect.andThen(HttpClientResponse.filterStatusOk),
+    wrapRequestEffectErrors,
+    Effect.flip,
+  );
+};
+
+describe("wrapRequestEffectErrors", () => {
+  it.effect("carries the status a provider answered a request with", () =>
+    Effect.gen(function* () {
+      const unauthorized = yield* answeredWith(401);
+      const unavailable = yield* answeredWith(503);
+
+      expect(unauthorized.cause._tag).toBe("IntegrationFailedToExecuteRequestCause");
+      expect(unauthorized.cause).toMatchObject({ status: 401 });
+      expect(unavailable.cause).toMatchObject({ status: 503 });
+    }),
+  );
+
+  it.effect("reads a request the provider refused to authenticate as a dead connection", () =>
+    Effect.gen(function* () {
+      expect(isUnauthenticatedRejection(yield* answeredWith(401))).toBe(true);
+      expect(isUnauthenticatedRejection(yield* answeredWith(403))).toBe(false);
+      expect(isUnauthenticatedRejection(yield* answeredWith(404))).toBe(false);
+      expect(isUnauthenticatedRejection(yield* answeredWith(503))).toBe(false);
+    }),
+  );
+});
+
+const SECRET_BODY = "lin_oauth_a-token-that-must-never-be-logged";
+
+const captureLogs = (logs: Array<unknown>) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ message }) => {
+      logs.push(message);
+    }),
+  );
+
+const mismatchedBody = () => {
+  const request = HttpClientRequest.get("https://api.linear.app/graphql");
+
+  return Effect.succeed(
+    HttpClientResponse.fromWeb(
+      request,
+      new Response(JSON.stringify(SECRET_BODY), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  ).pipe(
+    Effect.andThen(HttpClientResponse.schemaBodyJson(Schema.Struct({ token: Schema.String }))),
+    wrapRequestEffectErrors,
+    Effect.flip,
+  );
+};
+
+describe("wrapRequestEffectErrors schema warnings", () => {
+  it.effect("never writes the mismatched body into the log", () =>
+    Effect.gen(function* () {
+      const logs: Array<unknown> = [];
+
+      const error = yield* mismatchedBody().pipe(Effect.provide(captureLogs(logs)));
+      const logged = JSON.stringify(logs);
+
+      expect(error.cause._tag).toBe("IntegrationFailedToParseTokenResponseCause");
+      expect(logged).toContain("An integration response did not match its schema");
+      expect(logged).not.toContain(SECRET_BODY);
+      expect(logged).not.toContain("lin_oauth");
+    }),
+  );
 });

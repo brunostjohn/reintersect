@@ -39,7 +39,7 @@
   const truncation = useIsTruncated();
 
   const chipClass =
-    "border-border/60 bg-background/60 text-muted-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs backdrop-blur";
+    "border-border/60 bg-background/60 text-muted-foreground inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs backdrop-blur";
 </script>
 
 {#snippet body()}

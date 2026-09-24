@@ -22,25 +22,27 @@ model IntegrationConnection {
 enum IntegrationProvider {
   Github
   Linear
+  Granola
 }
 
 model WorkspaceIntegration {
-  id                         String                          @id @unique @default(cuid())
+  id                         String                           @id @unique @default(cuid())
   organizationId             String
-  organization               Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization               Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   provider                   IntegrationProvider
   installedByMemberId        String?
-  installedByMember          Member?                         @relation(fields: [installedByMemberId], references: [id], onDelete: SetNull)
-  status                     WorkspaceIntegrationStatus      @default(Active)
+  installedByMember          Member?                          @relation(fields: [installedByMemberId], references: [id], onDelete: SetNull)
+  status                     WorkspaceIntegrationStatus       @default(Active)
   githubProviderSpecifics    WorkspaceGithubIntegrationAuth?
   linearProviderSpecifics    WorkspaceLinearIntegrationAuth?
+  granolaProviderSpecifics   WorkspaceGranolaIntegrationAuth?
   composioConnectedAccountId String?
   accountLabel               String?
   accountExternalId          String?
   tokenExpiresAt             DateTime?
   refreshFailedAt            DateTime?
-  createdAt                  DateTime                        @default(now())
-  updatedAt                  DateTime                        @updatedAt
+  createdAt                  DateTime                         @default(now())
+  updatedAt                  DateTime                         @updatedAt
   /// [WorkspaceIntegrationMetadata]
   metadata                   Json?
 
@@ -89,6 +91,20 @@ model WorkspaceLinearIntegrationAuth {
   @@index([expiresAt])
 }
 
+model WorkspaceGranolaIntegrationAuth {
+  id             String               @id @unique @default(cuid())
+  integration    WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  integrationId  String               @unique
+  accessToken    String
+  webhookId      String?
+  webhookSecret  String?
+  lastDeliveryAt DateTime?
+  pollCursorAt   DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+}
+
 model GithubIntegrationAuth {
   id                    String                @id @unique @default(cuid())
   connection            IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
@@ -127,4 +143,171 @@ model LinearIntegrationAuth {
 
   @@index([accountId])
   @@index([expiresAt])
+}
+
+model WorkspaceIntegrationCircleLink {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       IntegrationProvider
+  externalId     String
+  externalName   String?
+  commentBack    Boolean             @default(true)
+  historyDays    Int?
+  teamId         String
+  team           Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([teamId, provider, externalId])
+  @@index([organizationId, provider, externalId])
+}
+
+model WorkspaceIntegrationWorkspaceLink {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       IntegrationProvider
+  externalId     String
+  externalName   String?
+  commentBack    Boolean             @default(true)
+  historyDays    Int?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([organizationId, provider, externalId])
+}
+
+enum PostResourceBoundBy {
+  post
+  tool
+  write_back
+  related
+  dismissed
+}
+
+model ConnectorResource {
+  id                 String                  @id @default(cuid())
+  organizationId     String
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider           IntegrationProvider
+  externalRef        String
+  url                String
+  title              String
+  description        String
+  state              String?
+  authorLogin        String?
+  authorName         String?
+  authorAvatarUrl    String?
+  externalCreatedAt  DateTime?
+  externalUpdatedAt  DateTime?
+  details            Json
+  syncedAt           DateTime?
+  resolveAttemptedAt DateTime?
+  resolveAttempts    Int                     @default(0)
+  goneAt             DateTime?
+  provenance         AgentMemoryProvenance[]
+  postResources      PostResource[]
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([organizationId, externalRef])
+  @@index([syncedAt, resolveAttemptedAt])
+  @@index([goneAt])
+}
+
+model PostResource {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  postId         String
+  post           TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  provider       IntegrationProvider
+  externalRef    String
+  resource       ConnectorResource    @relation(fields: [organizationId, externalRef], references: [organizationId, externalRef], onDelete: Cascade)
+  boundBy        PostResourceBoundBy
+  nodeTitle      String?
+  score          Float?
+  reason         String?
+  dismissedAt    DateTime?
+  dismissedById  String?
+  dismissedBy    Member?              @relation(fields: [dismissedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([postId, externalRef])
+  @@index([organizationId, externalRef])
+  @@index([dismissedById])
+}
+
+model ConnectorWriteBack {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       IntegrationProvider
+  externalRef    String
+  commentId      String
+  commentUrl     String?
+  contentHash    String
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([organizationId, provider, externalRef])
+}
+
+enum PostReplyHintStatus {
+  answered
+  none
+  failed
+}
+
+model PostReplyHint {
+  id             String                      @id @default(cuid())
+  organizationId String
+  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  postId         String
+  post           TeamMessageBoardPost        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId        String                      @unique
+  reply          TeamMessageBoardPostComment @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  status         PostReplyHintStatus
+  answer         String?
+  citations      Json
+  promptVersion  String
+  modelId        String
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  @@index([postId])
+}
+
+enum ConnectorImportStatus {
+  pending
+  running
+  done
+  failed
+  skipped_unpaid
+}
+
+model ConnectorImport {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       IntegrationProvider
+  externalId     String
+  teamId         String?
+  team           Team?                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sinceAt        DateTime
+  status         ConnectorImportStatus @default(pending)
+  imported       Int                   @default(0)
+  total          Int?
+  runId          String
+  cursor         Json?
+  error          String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([organizationId, provider, externalId, createdAt(sort: Desc)])
+  @@index([teamId, createdAt(sort: Desc)])
 }

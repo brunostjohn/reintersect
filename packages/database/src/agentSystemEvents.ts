@@ -5,6 +5,8 @@ export const EXECUTE_SYSTEM_EVENT_KIND = "execute";
 
 export const COMPACTION_SYSTEM_EVENT_KIND = "compaction";
 
+export const AGENT_INITIATION_SYSTEM_EVENT_KIND = "agent_initiation";
+
 export const MANUAL_COMPACTION_STALE_MS = 960_000;
 
 export interface AgentSystemSummaryPayload {

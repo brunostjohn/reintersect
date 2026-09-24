@@ -1,0 +1,30 @@
+{
+  "minMemories": 1,
+  "maxMemories": 6,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["no longer"],
+  "requiredProperNouns": ["Fabia Moreno"],
+  "mustSupersede": [],
+  "mustNotSupersede": ["e1", "e2"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "owns the billing service",
+      "memberHandle": "m2"
+    }
+  ],
+  "requiredClarifications": [
+    {
+      "role": "billing",
+      "newHolder": "m2",
+      "candidates": ["m3", "m4"]
+    }
+  ],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

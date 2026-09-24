@@ -1,9 +1,10 @@
 import type {
   AnyIntegrationSpecificsKey,
   IntegrationSpecificsWithoutDBKeys,
+  MemberIntegrationProvider,
 } from "#types/integrations";
 import { IntegrationProvider } from "@reintersect/database";
-import { Effect, Match } from "effect";
+import { Effect, Match, Option } from "effect";
 import { appUrl, backendUrl } from "#utils/appUrl";
 import { dev } from "#utils/dev";
 
@@ -34,7 +35,19 @@ export const INTEGRATION_SPECIFICS_INCLUDE = {
   linearProviderSpecifics: { select: LINEAR_SPECIFICS_SELECT },
 } as const;
 
-export const INTEGRATION_PROVIDERS = Object.values(IntegrationProvider);
+export const MEMBER_INTEGRATION_PROVIDERS: ReadonlyArray<MemberIntegrationProvider> = [
+  IntegrationProvider.Github,
+  IntegrationProvider.Linear,
+];
+
+export const memberIntegrationProvider = Match.type<IntegrationProvider>().pipe(
+  Match.withReturnType<Option.Option<MemberIntegrationProvider>>(),
+  Match.whenOr(IntegrationProvider.Github, IntegrationProvider.Linear, (provider) =>
+    Option.some(provider),
+  ),
+  Match.when(IntegrationProvider.Granola, () => Option.none()),
+  Match.exhaustive,
+);
 
 export const ENSURE_FRESH_CONCURRENCY = 2;
 
@@ -60,7 +73,7 @@ export const collectFreshnessOutcomes = <A, E, R>(
   ensureOne: (provider: IntegrationProvider) => Effect.Effect<A, E, R>,
 ) =>
   Effect.forEach(
-    providers ?? INTEGRATION_PROVIDERS,
+    providers ?? MEMBER_INTEGRATION_PROVIDERS,
     (provider) =>
       ensureOne(provider).pipe(
         Effect.either,
@@ -69,7 +82,7 @@ export const collectFreshnessOutcomes = <A, E, R>(
     { concurrency: ENSURE_FRESH_CONCURRENCY },
   );
 
-export const providerToSpecificsKey = Match.type<IntegrationProvider>().pipe(
+export const providerToSpecificsKey = Match.type<MemberIntegrationProvider>().pipe(
   Match.withReturnType<AnyIntegrationSpecificsKey>(),
   Match.when(Match.is(IntegrationProvider.Github), () => "githubProviderSpecifics"),
   Match.when(Match.is(IntegrationProvider.Linear), () => "linearProviderSpecifics"),

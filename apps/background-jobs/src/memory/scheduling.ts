@@ -65,6 +65,7 @@ export interface ScheduleConversationExtractionOptions {
 
 export interface RescheduleConversationExtractionOptions
   extends ScheduleConversationExtractionOptions {
+  readonly attachmentsWaited?: boolean;
   readonly delayMs: number;
 }
 
@@ -73,6 +74,27 @@ export interface ScheduleCodingSessionExtractionOptions {
   readonly organizationId: string;
   readonly sessionId: string;
 }
+
+export interface ScheduleDerivedPostLinksOptions {
+  readonly postId: string;
+}
+
+export interface ScheduleMemoryClarificationOptions {
+  readonly candidateMemberIds: ReadonlyArray<string>;
+  readonly newHolderMemberId: string;
+  readonly postId: string;
+  readonly question: string;
+  readonly role: string;
+  readonly roleSlug: string;
+}
+
+export const memoryClarificationKey = ({
+  postId,
+  roleSlug,
+}: {
+  readonly postId: string;
+  readonly roleSlug: string;
+}) => `${postId}-${roleSlug}`;
 
 export interface SchedulePostExtractionOptions {
   readonly delayMs?: number;
@@ -145,8 +167,14 @@ export interface MemorySchedulingService {
   readonly scheduleBackfill: (
     options: ScheduleBackfillOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleDerivedPostLinks: (
+    options: ScheduleDerivedPostLinksOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleMemoryReinforcement: (
     options: ScheduleMemoryReinforcementOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleMemoryClarification: (
+    options: ScheduleMemoryClarificationOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

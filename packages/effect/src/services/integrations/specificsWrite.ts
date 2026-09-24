@@ -1,25 +1,28 @@
 import type { Prisma } from "@reintersect/database";
-import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
+import type {
+  IntegrationSpecificsWithoutDBKeys,
+  MemberIntegrationProvider,
+} from "#types/integrations";
 import { IntegrationProvider } from "@reintersect/database";
 import { Match } from "effect";
 
 type ProviderSpecifics = {
-  [P in IntegrationProvider]: {
+  [P in MemberIntegrationProvider]: {
     readonly provider: P;
     readonly specifics: IntegrationSpecificsWithoutDBKeys<P>;
   };
-}[IntegrationProvider];
+}[MemberIntegrationProvider];
 
 type SpecificsRelationKey = "githubProviderSpecifics" | "linearProviderSpecifics";
 
-type NestedUpsert<P extends IntegrationProvider> = {
+type NestedUpsert<P extends MemberIntegrationProvider> = {
   readonly upsert: {
     readonly create: IntegrationSpecificsWithoutDBKeys<P>;
     readonly update: IntegrationSpecificsWithoutDBKeys<P>;
   };
 };
 
-type NestedCreate<P extends IntegrationProvider> = {
+type NestedCreate<P extends MemberIntegrationProvider> = {
   readonly create: IntegrationSpecificsWithoutDBKeys<P>;
 };
 
@@ -53,13 +56,13 @@ const createWriter = Match.type<ProviderSpecifics>().pipe(
   Match.exhaustive,
 );
 
-export const specificsUpsert = <P extends IntegrationProvider>(
+export const specificsUpsert = <P extends MemberIntegrationProvider>(
   provider: P,
   specifics: IntegrationSpecificsWithoutDBKeys<P>,
 ): Pick<Prisma.IntegrationConnectionUpdateInput, SpecificsRelationKey> =>
   upsertWriter({ provider, specifics } as ProviderSpecifics);
 
-export const specificsCreate = <P extends IntegrationProvider>(
+export const specificsCreate = <P extends MemberIntegrationProvider>(
   provider: P,
   specifics: IntegrationSpecificsWithoutDBKeys<P>,
 ): Pick<Prisma.IntegrationConnectionUncheckedCreateInput, SpecificsRelationKey> =>

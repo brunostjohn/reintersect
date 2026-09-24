@@ -1,0 +1,97 @@
+{
+  "mode": {
+    "personalExtraction": true,
+    "sourceKind": "agent_chat"
+  },
+  "currentDate": "2026-09-24",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": true
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-23T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Skip the preamble on this one and go straight to the answer.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-23T09:01:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "From now on always name the file you changed before you show me the diff.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s3",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-23T09:02:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "And if the Helios migration comes up, just say it is still running and leave it there.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s1",
+        "eventId": "event-s1"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s2",
+        "eventId": "event-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": "member-m1",
+        "kind": "agentConversation",
+        "conversationId": "conversation",
+        "messageId": "message-s3",
+        "eventId": "event-s3"
+      }
+    ]
+  }
+}

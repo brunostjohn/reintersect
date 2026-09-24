@@ -1,9 +1,11 @@
+import type { WorkspaceFreshnessOutcome } from "@reintersect/effect/services";
 import type { GithubInstallationPermission } from "@reintersect/effect/services/githubApp";
 import type { RepositorySummary } from "#ai/tools/coding/schemas";
 import type { SandboxGithubCredential } from "./codingWorkspaceTypes";
 import { HttpClient, HttpClientRequest, HttpClientResponse, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import {
+  AnalyticsService,
   RedisClientService,
   readCodingRepositories,
   readWorkspaceIntegration,
@@ -11,11 +13,12 @@ import {
   writeCodingRepositories,
 } from "@reintersect/effect/services";
 import { mintInstallationToken } from "@reintersect/effect/services/githubApp";
-import { Array, Effect, Either, Option, Schema } from "effect";
+import { Array, Effect, Either, Match, Option, Schema } from "effect";
 import {
   CodingGithubUnavailableError,
   CodingRepositoryNotFoundError,
 } from "#ai/tools/coding/errors";
+import { recordGithubAdapterAuthFailure } from "#memory/connectorAuthHealth";
 import {
   assertBranchUnprotected,
   assertBranchWritable,
@@ -25,7 +28,13 @@ import { type GithubPublishBranchOptions, publishGitData } from "./githubCodingG
 import { readGithubPullRequest } from "./githubCodingPullRequestStatus";
 import { configuredGithubAppBotIdentity, submitGithubDraft } from "./githubCodingPullRequests";
 import { listAccessibleRepositories } from "./githubCodingRepositoryList";
-import { executeJson, GITHUB_API_BASE, githubFailure, headers } from "./githubCodingRequests";
+import {
+  executeJson,
+  GITHUB_API_BASE,
+  githubFailure,
+  githubUnavailable,
+  headers,
+} from "./githubCodingRequests";
 
 const RepositorySchema = Schema.Struct({
   id: Schema.Number,
@@ -64,6 +73,31 @@ export const SANDBOX_GITHUB_READ_PERMISSIONS: Readonly<
 const GITHUB_NOT_CONNECTED_OPERATION = "look up this workspace's GitHub connection";
 const REFRESH_CONNECTION_OPERATION = "refresh this workspace's GitHub connection";
 
+type RefusedRefresh = Either.Either.Left<WorkspaceFreshnessOutcome["outcome"]>;
+
+const refusedRefreshStatus = (error: RefusedRefresh) =>
+  error._tag === "IntegrationAdapterError" &&
+  error.cause._tag === "IntegrationFailedToExecuteRequestCause"
+    ? error.cause.status
+    : undefined;
+
+const refusedRefreshRejection = (error: RefusedRefresh) =>
+  Match.value(refusedRefreshStatus(error)).pipe(
+    Match.when(401, () => "unauthorized" as const),
+    Match.when(403, () => "forbidden" as const),
+    Match.orElse(() => "unavailable" as const),
+  );
+
+interface RecordRefusedRefreshOptions {
+  readonly error: RefusedRefresh;
+  readonly organizationId: string;
+}
+
+const recordRefusedRefresh = ({ error, organizationId }: RecordRefusedRefreshOptions) =>
+  error._tag === "IntegrationAdapterError"
+    ? recordGithubAdapterAuthFailure({ error, organizationId }).pipe(Effect.asVoid)
+    : Effect.void;
+
 interface PullRequestOptions {
   readonly orgId: string;
   readonly repository: RepositorySummary;
@@ -81,6 +115,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
       const db = yield* PrismaService;
       const integrations = yield* WorkspaceIntegrations;
       const client = yield* HttpClient.HttpClient;
+      const analytics = yield* AnalyticsService;
       const keyValueStore = yield* KeyValueStore.KeyValueStore;
       const redis = yield* RedisClientService;
 
@@ -88,6 +123,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         db,
         integrations,
         client,
+        analytics,
       };
       const withCacheServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         effect.pipe(
@@ -107,11 +143,17 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
           orgId,
           providers: ["Github"],
         });
-        if (outcomes.some(({ outcome }) => Either.isLeft(outcome))) {
-          return yield* new CodingGithubUnavailableError({
-            operation: REFRESH_CONNECTION_OPERATION,
-            message: `GitHub couldn't ${REFRESH_CONNECTION_OPERATION}.`,
-          });
+        const refused = Array.findFirst(outcomes, ({ outcome }) => Either.getLeft(outcome));
+        if (Option.isSome(refused)) {
+          yield* recordRefusedRefresh({ error: refused.value, organizationId: orgId }).pipe(
+            Effect.provideService(PrismaService, services.db),
+            Effect.provideService(AnalyticsService, services.analytics),
+          );
+
+          return yield* githubUnavailable(
+            REFRESH_CONNECTION_OPERATION,
+            Option.some(refusedRefreshRejection(refused.value)),
+          );
         }
 
         const integration = yield* readWorkspaceIntegration({ orgId, provider: "Github" }).pipe(
@@ -170,7 +212,15 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
                 Effect.logWarning("Could not mint the sandbox GitHub credential", {
                   cause: error.cause._tag,
                   scoped: !Array.isEmptyReadonlyArray(options.repositoryIds),
-                }).pipe(Effect.as(Option.none<SandboxGithubCredential>())),
+                }).pipe(
+                  Effect.andThen(
+                    recordGithubAdapterAuthFailure({ error, organizationId: options.orgId }).pipe(
+                      Effect.provideService(PrismaService, services.db),
+                      Effect.provideService(AnalyticsService, services.analytics),
+                    ),
+                  ),
+                  Effect.as(Option.none<SandboxGithubCredential>()),
+                ),
             }),
           ),
       );

@@ -6,6 +6,7 @@
   import { page } from "$app/state";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import AgentsDevToolsPanel from "$lib/devtools/AgentsDevToolsPanel.svelte";
+  import CronsDevToolsPanel from "$lib/devtools/CronsDevToolsPanel.svelte";
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import MessagesDevToolsPanel from "$lib/devtools/MessagesDevToolsPanel.svelte";
   import NotificationsDevToolsPanel from "$lib/devtools/NotificationsDevToolsPanel.svelte";
@@ -18,6 +19,7 @@
 
   type ToolKey =
     | "agents"
+    | "crons"
     | "messages"
     | "notifications"
     | "posts"
@@ -40,6 +42,7 @@
     "posts",
     "notifications",
     "queues",
+    "crons",
     "typingIndicators",
     "zero",
   ];
@@ -76,6 +79,10 @@
     queues: {
       label: "Queues",
       component: QueuesDevToolsPanel,
+    },
+    crons: {
+      label: "Crons",
+      component: CronsDevToolsPanel,
     },
     typingIndicators: {
       label: "Typing indicators",

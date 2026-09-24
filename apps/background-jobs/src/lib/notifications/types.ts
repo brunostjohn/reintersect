@@ -30,6 +30,23 @@ export interface Notification {
 
 export type DigestDuration = Duration.Duration;
 
+export interface CreatedNotificationRow {
+  readonly id: string;
+  readonly memberId: string;
+}
+
+export interface CreatedNotificationEpisodeWindow {
+  readonly firstActivityId: string;
+  readonly groupId: string;
+  readonly throughActivityId: string;
+}
+
+export type NotificationEpisodeFollowUp<Payload, Dependencies> = (
+  rows: ReadonlyArray<CreatedNotificationRow>,
+  payload: Payload,
+  window: CreatedNotificationEpisodeWindow,
+) => Effect.Effect<void, unknown, Dependencies>;
+
 export interface CreateNotificationContext {
   actorId?: string;
 }
@@ -41,6 +58,7 @@ export interface CreateUndigestedNotificationJobOptions<
   MembersDependencies extends LayersProvidedByMainLive,
   Errors,
   Dependencies extends LayersProvidedByMainLive,
+  AfterCreateDependencies = never,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -53,6 +71,11 @@ export interface CreateUndigestedNotificationJobOptions<
     context: CreateNotificationContext,
   ) => Effect.Effect<Notification | undefined, Errors, Dependencies>;
   digest?: undefined;
+  afterCreate?: (
+    rows: ReadonlyArray<CreatedNotificationRow>,
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    context: CreateNotificationContext,
+  ) => Effect.Effect<void, unknown, AfterCreateDependencies>;
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;
   /** Optional last-moment recipient gate for realtime and Web Push delivery. */
@@ -75,6 +98,7 @@ export interface CreateDigestedNotificationJobOptions<
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
+  AfterCreateDependencies = never,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -83,6 +107,11 @@ export interface CreateDigestedNotificationJobOptions<
     context: CreateNotificationContext,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
   digest: DigestDuration;
+  afterCreate?: (
+    rows: ReadonlyArray<CreatedNotificationRow>,
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    eventIds: ReadonlyArray<string>,
+  ) => Effect.Effect<void, unknown, AfterCreateDependencies>;
   createFirst: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<Notification, CreateFirstErrors, CreateFirstDependencies>;
@@ -124,6 +153,7 @@ export type CreateNotificationJobOptions<
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
   Digest extends DigestDuration | undefined,
+  AfterCreateDependencies = never,
 > = Digest extends DigestDuration
   ? CreateDigestedNotificationJobOptions<
       Id,
@@ -137,7 +167,8 @@ export type CreateNotificationJobOptions<
       ExtractGroupIdErrors,
       ExtractGroupIdDependencies,
       ExtractIdErrors,
-      ExtractIdDependencies
+      ExtractIdDependencies,
+      AfterCreateDependencies
     >
   : CreateUndigestedNotificationJobOptions<
       Id,
@@ -145,7 +176,8 @@ export type CreateNotificationJobOptions<
       MembersErrors,
       MembersDependencies,
       Errors,
-      Dependencies
+      Dependencies,
+      AfterCreateDependencies
     >;
 
 export interface CreateDigestedNotificationReturn<

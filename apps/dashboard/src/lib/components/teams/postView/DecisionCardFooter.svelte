@@ -35,33 +35,33 @@
   );
 </script>
 
-<div class="mt-6 border-t border-border/70">
-  <div class="flex min-w-0 items-center gap-3 py-3.5">
+<div class="mt-4 border-t border-border/70">
+  <div class="flex min-w-0 items-center gap-2.5 py-3">
     {#if participants.length > 0}
       <div class="flex shrink-0 items-center">
         {#each visibleParticipants as participant, index (participant.id)}
           <div
             class:decision-participant-third={index === 2}
-            class="relative size-[22px] shrink-0 {index === 0 ? '' : '-ml-[7px]'}"
+            class="relative size-5 shrink-0 {index === 0 ? '' : '-ml-1.5'}"
           >
             <FacehashAvatar
               id={participant.memberId}
               name={participantName(participant)}
               imageUrl={wrapApollo(participant.member?.user?.image)}
-              class="size-[22px] ring-2 ring-card"
+              class="size-5 ring-2 ring-card"
             />
           </div>
         {/each}
         {#if wideOverflowCount > 0}
           <div
-            class="decision-participant-wide-overflow -ml-[7px] flex size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
+            class="decision-participant-wide-overflow -ml-1.5 flex size-5 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground ring-2 ring-card"
           >
             +{wideOverflowCount}
           </div>
         {/if}
         {#if narrowOverflowCount > 0}
           <div
-            class="decision-participant-narrow-overflow -ml-[7px] hidden size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
+            class="decision-participant-narrow-overflow -ml-1.5 hidden size-5 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground ring-2 ring-card"
           >
             +{narrowOverflowCount}
           </div>
@@ -78,7 +78,7 @@
         </p>
       {/if}
       <p
-        class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs leading-none text-muted-foreground"
+        class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-[12.5px] leading-none text-muted-foreground"
         class:mt-1={replyLabel !== null}
       >
         <span class="truncate"
@@ -115,7 +115,7 @@
     >
       <div class="min-h-0 overflow-hidden">
         <div
-          class="decision-resolution-note-inner pb-4 pt-1 text-[13px] leading-[1.55] text-muted-foreground"
+          class="decision-resolution-note-inner pt-1 pb-3 text-[13px] leading-[1.55] text-muted-foreground"
         >
           <MaybeStaticContent
             content={resolutionNote}

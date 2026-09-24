@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasteMentionLinks } from "./pasteMentionLinks";
 
 const POST_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
+const AGENT_CONVERSATION_URL = "https://app.reintersect.com/agents/conversation-1";
 
 const editors: Editor[] = [];
 
@@ -53,6 +54,13 @@ const postMention = makeMentionNode({
   text: "Launch plan",
   emoji: "🚀",
   contextLabel: "Product",
+});
+
+const agentConversationMention = makeMentionNode({
+  id: MentionIdSchema.make("conversation-1"),
+  itemType: "agentConversation",
+  text: "Replica drift triage",
+  contextLabel: null,
 });
 
 afterEach(() => {
@@ -241,6 +249,28 @@ describe("pasted mention links", () => {
     expect(handled).toBe(true);
     await vi.waitFor(() => {
       expect(editor.getJSON().content?.[0]?.content?.[0]?.type).toBe("mention");
+    });
+  });
+
+  it("replaces an agent conversation URL with its own mention", async () => {
+    const resolveLink = vi.fn(() => Promise.resolve(agentConversationMention));
+    const { editor, paste } = createEditor(resolveLink);
+
+    const { handled } = paste(AGENT_CONVERSATION_URL);
+
+    expect(handled).toBe(true);
+    expect(resolveLink).toHaveBeenCalledWith(new URL(AGENT_CONVERSATION_URL));
+    await vi.waitFor(() => {
+      expect(editor.getJSON().content?.[0]?.content?.[0]).toEqual({
+        type: "mention",
+        attrs: {
+          id: "conversation-1",
+          text: "Replica drift triage",
+          itemType: "agentConversation",
+          emoji: null,
+          contextLabel: null,
+        },
+      });
     });
   });
 });

@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Fabia Moreno", "Devin Alvarez"],
+  "mustSupersede": ["e1"],
+  "mustNotSupersede": ["e2"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "no longer",
+      "memberHandle": "m3"
+    },
+    {
+      "phrase": "owns the billing service",
+      "memberHandle": "m2"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

@@ -1,0 +1,24 @@
+{
+  "minMemories": 1,
+  "maxMemories": 6,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["Who is handing it over"],
+  "requiredProperNouns": ["Bruno St John"],
+  "mustSupersede": ["e1"],
+  "mustNotSupersede": ["e2"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "no longer",
+      "memberHandle": "m1"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

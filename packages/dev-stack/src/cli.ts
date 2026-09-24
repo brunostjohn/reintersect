@@ -18,7 +18,7 @@ Core commands:
   start [--profile name]          Ensure a detached stack is healthy
   status [--json]                 Show stack health, state, and URLs
   sync [--dry-run] [--json]       Synchronize database inputs with Zero stopped
-  reset                           Destroy and recreate this stack
+  reset [--snapshot name|path]    Destroy and recreate this stack
   destroy                         Destroy this stack
   destroy --all [--dry-run] [--json]
                                   Destroy every stack or preview the targets
@@ -32,7 +32,7 @@ Tasks and diagnostics:
 
 Advanced commands:
   restart [--profile name]        Restart watchers without destroying stack data
-  up                              Provision infrastructure without watchers
+  up [--snapshot name|path]       Provision infrastructure without watchers
   dev [--profile name]            Run the prepared stack in the foreground
   attach                          Attach to this stack's tmux session
   gc [--dry-run] [--json]         Destroy proven stale resources or preview the targets
@@ -54,6 +54,18 @@ const optionValue = (args: ReadonlyArray<string>, option: string) => {
   if (inline) return inline.slice(option.length + 1);
   const index = args.indexOf(option);
   return index >= 0 ? args[index + 1] : undefined;
+};
+
+const snapshotOption = (args: ReadonlyArray<string>) => {
+  const requested = args.some((arg) => arg === "--snapshot" || arg.startsWith("--snapshot="));
+  const value = optionValue(args, "--snapshot");
+  if (!requested || (value && !value.startsWith("-"))) return Effect.succeed(value);
+
+  return Effect.fail(
+    new StackConfigurationError({
+      message: "--snapshot requires a snapshot name or directory path",
+    }),
+  );
 };
 
 const unsupportedOption = (args: ReadonlyArray<string>, supported: ReadonlyArray<string>) =>
@@ -89,8 +101,10 @@ const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* 
   args: ReadonlyArray<string>,
   json: boolean,
 ) {
+  const snapshot = yield* snapshotOption(args);
+
   if (command === "up") {
-    const { lease } = yield* upStack(runtime);
+    const { lease } = yield* upStack(runtime, { snapshot });
     return yield* printLease(lease, json);
   }
   if (command === "start") {
@@ -117,7 +131,7 @@ const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* 
   if (command === "attach") return yield* attachStack(runtime);
   if (command === "reset") {
     yield* stopStack(runtime, { retainLease: true });
-    const { lease } = yield* upStack(runtime);
+    const { lease } = yield* upStack(runtime, { recreate: true, snapshot });
     return yield* printLease(lease, json);
   }
   return undefined;

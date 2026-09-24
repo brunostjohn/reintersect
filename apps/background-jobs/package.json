@@ -9,11 +9,16 @@
   "type": "module",
   "scripts": {
     "ai:devtools": "devtools",
+    "db:backfill:memory-subjects": "bun run src/backfills/memorySubjectsCli.ts",
+    "db:backfill:post-bindings": "bun run src/backfills/postBindingsCli.ts",
     "db:backfill:post-resolutions": "bun run src/backfills/postResolutionEventsCli.ts",
+    "db:backfill:provenance-resources": "bun run src/backfills/provenanceResourcesCli.ts",
+    "db:repair:write-back-bindings": "bun run src/backfills/writeBackBindingsCli.ts",
     "build": "bun run build.ts",
     "evals": "bun run src/evals/evalCli.ts",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
+    "search:rebuild": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/scripts/rebuildSearchIndexes.ts'",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --retry 2 --passWithNoTests",
     "dev": "APP_ENV=development AXIOM_DATASET=dev-reintersect-worker REINTERSECT_WORKER=1 APP_STAGE=local-dev MEMORY_FORCE_HYBRID=true infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env PORT=\"${STACK_WORKER_PORT:-3001}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-$DASHBOARD_URL}\" BACKEND_URL=\"${STACK_BACKEND_URL:-$BACKEND_URL}\" PREVIEW_PROXY_ROOT=\"${STACK_PREVIEW_PROXY_ROOT:-$PREVIEW_PROXY_ROOT}\" PREVIEW_PROXY_PUBLIC_PORT=\"${STACK_PREVIEW_PROXY_PUBLIC_PORT:-$PREVIEW_PROXY_PUBLIC_PORT}\" bun run --watch src/index.ts'",
@@ -44,6 +49,10 @@
     "./meilisearchDocuments": {
       "types": "./src/exports/meilisearchDocuments.ts",
       "default": "./src/exports/meilisearchDocuments.ts"
+    },
+    "./memory": {
+      "types": "./src/exports/memory.ts",
+      "default": "./src/exports/memory.ts"
     },
     "./test": {
       "types": "./src/testFixtures/index.ts",

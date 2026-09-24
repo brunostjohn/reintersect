@@ -139,6 +139,7 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
       !keywordCurrent &&
       (localRuntime || hybridFailed),
   );
+  const final = $derived(isFinalMode({ phase, hybridFailed, hybridDisabled: localRuntime }));
 
   const trackedSearches = new Set<string>();
 
@@ -146,7 +147,7 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
     const searchMode = phase;
 
     if (searchMode === "idle" || query.length < SEARCH_TRACK_MIN_QUERY_LENGTH) return;
-    if (!isFinalMode({ phase: searchMode, hybridFailed, hybridDisabled: localRuntime })) return;
+    if (!final) return;
 
     const filter = searchFilterOf(category);
     const key = `${options.auth().orgId}:${filter}:${query}`;
@@ -161,6 +162,7 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
         query_length: queryLength,
         result_count: count,
         search_mode: searchMode,
+        search_surface: "palette",
       });
 
       if (count > 0) return;
@@ -178,6 +180,9 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
   return {
     get phase() {
       return phase;
+    },
+    get final() {
+      return final;
     },
     get results() {
       return results;

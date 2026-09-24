@@ -13,6 +13,8 @@
   ],
   "mustNotExtract": [],
   "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["personal", "work_state"],
   "toolEvidenceAdmissible": false,

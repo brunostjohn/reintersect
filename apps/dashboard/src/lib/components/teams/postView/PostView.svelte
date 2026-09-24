@@ -49,6 +49,8 @@
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
+  import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
+  import { PostResources } from "$lib/components/teams/postView/resources";
   import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
@@ -118,6 +120,7 @@
   }));
 
   provideReadMarkQueue(() => post.id);
+  provideReplyComposerTarget();
 
   const titleEditKey = $derived(postTitleEditKey(post.id));
   const contentEditKey = $derived(postContentEditKey(post.id));
@@ -307,6 +310,7 @@
           />
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
+          <PostResources postId={post.id} />
           <ConversationNudge {nudges} kind="execute" />
         {/if}
 

@@ -21,6 +21,7 @@ const source = {
     { handle: "m2", name: "Zoë Carter", isOwner: false },
   ],
   peopleProfiles: [],
+  members: [{ handle: "m3", name: "Austin Fell" }],
   circles: [],
   repositories: [],
   existingMemories: [],
@@ -43,6 +44,7 @@ const source = {
     members: [
       { handle: "m1", memberId: "member_1" },
       { handle: "m2", memberId: "member_2" },
+      { handle: "m3", memberId: "member_3" },
     ],
     circleIds: [],
     repositoryIds: [],
@@ -264,6 +266,16 @@ describe("resolveMemoryGraph", () => {
         aliases: [],
       },
     ]);
+  });
+
+  it("names a workspace member who wrote nothing in the source", () => {
+    const graph = resolve({
+      text: "Austin Fell writes the weekly investor update for Reintersect.",
+      entities: [entity({ name: "Austin Fell", type: "person", memberHandle: "m3" })],
+    });
+
+    expect(graph.issues).toStrictEqual([]);
+    expect(graph.entities[0]).toMatchObject({ name: "Austin Fell", memberId: "member_3" });
   });
 
   it("keeps an entity whose handle is not a person in this source", () => {

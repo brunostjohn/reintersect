@@ -38,6 +38,8 @@ model Team {
   postDrafts               PostDraft[]
   agentMemories            AgentMemory[]
   agentMemoryProfiles      AgentMemoryScopeProfile[]
+  integrationCircleLinks   WorkspaceIntegrationCircleLink[]
+  connectorImports         ConnectorImport[]
   latestActivityId         String?
 
   @@index([slug, orgId])
@@ -70,6 +72,8 @@ model TeamMessageBoardPost {
   decisions                TeamMessageBoardPostDecision[]     @relation("PostDecisionHistory")
   decisionRuns             TeamMessageBoardPostDecisionRun[]  @relation("PostDecisionRunHistory")
   comments                 TeamMessageBoardPostComment[]
+  resources                PostResource[]
+  replyHints               PostReplyHint[]
   subscribers              TeamMessageBoardPostSubscriber[]
   reactions                TeamMessageBoardPostReaction[]
   topCommenters            TeamMessageBoardPostTopCommenter[]
@@ -82,9 +86,45 @@ model TeamMessageBoardPost {
   nudgeDismissals          MemberConversationNudgeDismissal[]
   agentMemoryCursor        AgentMemoryPostCursor?
   agentMemoryProvenance    AgentMemoryProvenance[]
+  mentions                 PostLink[]                         @relation("PostLinkFrom")
+  mentionedIn              PostLink[]                         @relation("PostLinkTo")
 
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
+}
+
+enum PostLinkKind {
+  mention
+  memory
+  similar
+}
+
+enum PostLinkSource {
+  post
+  reply
+}
+
+model PostLink {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fromPostId     String
+  fromPost       TeamMessageBoardPost @relation("PostLinkFrom", fields: [fromPostId], references: [id], onDelete: Cascade)
+  toPostId       String
+  toPost         TeamMessageBoardPost @relation("PostLinkTo", fields: [toPostId], references: [id], onDelete: Cascade)
+  kind           PostLinkKind
+  source         PostLinkSource?
+  score          Float?
+  reason         String?
+  dismissedAt    DateTime?
+  dismissedById  String?
+  dismissedBy    Member?              @relation(fields: [dismissedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime             @default(now())
+
+  @@unique([fromPostId, toPostId, kind])
+  @@index([toPostId])
+  @@index([organizationId])
+  @@index([dismissedById])
 }
 
 enum DecisionGenerationStatus {
@@ -243,6 +283,7 @@ model TeamMessageBoardPostComment {
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
   agentMemoryProvenance       AgentMemoryProvenance[]
+  hint                        PostReplyHint?
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])

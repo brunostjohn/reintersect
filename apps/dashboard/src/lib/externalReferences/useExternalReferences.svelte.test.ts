@@ -14,10 +14,17 @@ import { flushSync } from "svelte";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useExternalReferences } from "./useExternalReferences";
 
+interface RefreshAnswer {
+  status: "scheduled" | "fresh" | "cooling" | "resolved";
+  syncedAt: Date | null;
+  retryAt: Date | null;
+}
+
 const mocks = vi.hoisted(() => ({
   provide: vi.fn<(adapter: ExternalReferenceAdapter) => void>(),
   capture: vi.fn(),
   read: vi.fn(),
+  refresh: vi.fn<(input: unknown, signal: AbortSignal) => Promise<RefreshAnswer>>(),
   dispose: async () => {},
 }));
 
@@ -67,7 +74,10 @@ vi.mock("$lib/components/zero", () => ({
 }));
 vi.mock("$lib/hooks", () => ({ useOrgPermissions: () => ({ hasRole: () => connections.admin }) }));
 
-vi.mock("@reintersect/tiptap-svelte", () => ({ setExternalReferenceAdapter: mocks.provide }));
+vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/tiptap-svelte")>()),
+  setExternalReferenceAdapter: mocks.provide,
+}));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 vi.mock("$lib/components/authGuard/context", () => ({ useAuthContext: () => auth }));
 vi.mock("$lib/effect", async () => {
@@ -78,25 +88,43 @@ vi.mock("$lib/effect", async () => {
     ResolveExternalReference: (
       input: unknown,
     ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
+    RefreshExternalReference: (
+      input: unknown,
+    ) => import("effect").Effect.Effect<RefreshAnswer, typeof ExternalReferenceError.Type>;
     SearchLinearIssues: (
       input: unknown,
     ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
+    SearchGithub: (
+      input: unknown,
+    ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
   }>("TestIntegrationsClient");
+  const domainFailure = (error: unknown) => {
+    if (Schema.is(ExternalReferenceError)(error)) return error;
+    throw error;
+  };
   const read = (input: unknown) =>
     Effect.tryPromise({
       try: (signal) => mocks.read(input, signal),
-      catch: (error) => {
-        if (Schema.is(ExternalReferenceError)(error)) return error;
-        throw error;
-      },
+      catch: domainFailure,
+    });
+  const refresh = (input: unknown) =>
+    Effect.tryPromise({
+      try: (signal) => mocks.refresh(input, signal),
+      catch: domainFailure,
     });
   const runtime = ManagedRuntime.make(
-    Layer.succeed(client, { ResolveExternalReference: read, SearchLinearIssues: read }),
+    Layer.succeed(client, {
+      ResolveExternalReference: read,
+      RefreshExternalReference: refresh,
+      SearchLinearIssues: read,
+      SearchGithub: read,
+    }),
   );
   mocks.dispose = () => runtime.dispose();
 
   return {
     IntegrationsRPCClient: client,
+    ReintersectClientRuntime: runtime,
     eq: createEffectQueryFromManagedRuntime(runtime),
   };
 });
@@ -131,12 +159,21 @@ const requireSearch = (adapter: ExternalReferenceAdapter) => {
   return search;
 };
 
+const requireGithubSearch = (adapter: ExternalReferenceAdapter) => {
+  const search = adapter.searchGithubQueryOptions;
+  if (!search) throw new Error("GitHub search was not provided");
+  return search;
+};
+
 beforeEach(() => {
   auth.orgId = "workspace-1";
   auth.memberId = "member-1";
   mocks.provide.mockClear();
   mocks.capture.mockReset();
   mocks.read.mockReset().mockResolvedValue(details);
+  mocks.refresh
+    .mockReset()
+    .mockResolvedValue({ status: "scheduled", syncedAt: new Date(), retryAt: null });
   githubConnection.updatedAt = 1;
   githubConnection.status = "Active";
   sharedConnection.updatedAt = 1;
@@ -148,51 +185,189 @@ beforeEach(() => {
 afterEach(() => queryClient.clear());
 afterAll(() => mocks.dispose());
 
-describe("workspace external reference cache", () => {
-  it.each([0, 31_000])("refreshes persisted data only when stale (age %s)", async (age) => {
-    const defaults = queryClient.getDefaultOptions();
-    queryClient.setDefaultOptions({
-      ...defaults,
-      queries: { ...defaults.queries, refetchOnMount: false },
-    });
+describe("the reference miss path", () => {
+  it("reads nothing on setup and asks the provider once per resolution", async () => {
     const adapter = setup();
-    const options = adapter.queryOptions(target);
-    queryClient.setQueryData(options.queryKey, details, { updatedAt: Date.now() - age });
-    const dispose = $effect.root(() => {
-      createQuery(
-        () => adapter.queryOptions(target),
-        () => queryClient,
-      );
-    });
-    try {
-      flushSync();
-      if (age > 30_000) {
-        await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
-      } else {
-        expect(mocks.read).not.toHaveBeenCalled();
-      }
-    } finally {
-      dispose();
-      queryClient.setDefaultOptions(defaults);
-    }
-  });
+    expect(mocks.read).not.toHaveBeenCalled();
 
-  it("offers workspace recovery only to admins and owners", () => {
-    const adapter = setup();
-    expect(adapter.linearWorkspaceSettingsHref).toBe("/settings/workspace/integrations");
-    connections.admin = false;
-    expect(adapter.linearWorkspaceSettingsHref).toBeUndefined();
-  });
-
-  it("captures insertion usage with only a provider and closed source", () => {
-    const adapter = setup();
-    adapter.onReferenceInserted?.({ provider: "linear", source: "search" });
-    expect(mocks.capture.mock.calls).toEqual([
-      ["external_reference_inserted", { provider: "linear", source: "search" }],
+    expect(await Promise.all([adapter.resolve(target), adapter.resolve(target)])).toEqual([
+      details,
+      details,
     ]);
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+
+    await adapter.resolve(target);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(mocks.read.mock.calls.map(([input]) => input)).toEqual([{ target }, { target }]);
   });
 
-  it("shares cooldown across searches and previews and allows retry after the deadline", async () => {
+  it("keeps no reference details in the browser cache once a resolution settles", async () => {
+    const adapter = setup();
+    await adapter.resolve(target);
+
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryCache().findAll({ queryKey: ["externalReferenceResolve"] }),
+      ).toEqual([]),
+    );
+  });
+
+  it("preserves each caller's fragment on the persisted details", async () => {
+    const adapter = setup();
+    const first = await adapter.resolve({
+      ...target,
+      url: `${details.url}/old-title?source=copy#comment-one`,
+    });
+    const second = await adapter.resolve({
+      ...target,
+      url: `${details.url}/new-title#comment-two`,
+    });
+
+    expect(first.url).toBe(`${details.url}#comment-one`);
+    expect(second.url).toBe(`${details.url}#comment-two`);
+  });
+
+  it("refuses a resolution whose answer lands after the workspace changed", async () => {
+    const adapter = setup();
+    mocks.read.mockImplementationOnce(() => {
+      auth.orgId = "workspace-2";
+      return Promise.resolve(details);
+    });
+
+    await expect(adapter.resolve(target)).rejects.toThrow("Workspace changed");
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses details that come back for another provider", async () => {
+    const adapter = setup();
+    mocks.read.mockResolvedValueOnce({ ...details, provider: "github" });
+
+    await expect(adapter.resolve(target)).rejects.toMatchObject({
+      _tag: "ExternalReferenceUnavailable",
+    });
+  });
+
+  it.each([
+    new ExternalReferenceDisconnected({ message: "Reconnect" }),
+    new ExternalReferenceNotFound({ message: "Unavailable" }),
+    new ExternalReferenceWorkspaceMismatch({ message: "Different workspace" }),
+    new ExternalReferenceUnavailable({ message: "Temporary failure" }),
+    new LinearAccountWorkspaceMismatch({ message: "Reconnect the matching Linear account" }),
+  ])(
+    "preserves $_tag through the real Effect query wrapper for reads and searches",
+    async (failure) => {
+      const adapter = setup();
+      mocks.read.mockRejectedValue(failure);
+      await expect(adapter.resolve(target)).rejects.toMatchObject({
+        _tag: failure._tag,
+        message: failure.message,
+      });
+      await expect(queryClient.fetchQuery(requireSearch(adapter)("retry"))).rejects.toMatchObject({
+        _tag: failure._tag,
+        message: failure.message,
+      });
+    },
+  );
+
+  it("does not disguise unexpected defects as domain failures", async () => {
+    const adapter = setup();
+    mocks.read.mockRejectedValue(new Error("Unexpected defect"));
+
+    await expect(adapter.resolve(target)).rejects.toMatchObject({ _tag: "EffectQueryDefect" });
+  });
+});
+
+const requireRefresh = (adapter: ExternalReferenceAdapter) => {
+  const request = adapter.requestRefresh;
+  if (!request) throw new Error("Reference refresh was not provided");
+  return request;
+};
+
+describe("viewer refreshes", () => {
+  it("asks the backend for one scheduled refresh and records no cooldown", async () => {
+    const adapter = setup();
+
+    expect(await requireRefresh(adapter)(target)).toBeUndefined();
+    expect(mocks.refresh.mock.calls.map(([input]) => input)).toEqual([{ target }]);
+    expect(queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey()])).toBe(
+      undefined,
+    );
+  });
+
+  it("records a cooling answer's deadline and keeps resolutions off the provider until it passes", async () => {
+    const adapter = setup();
+    const retryAt = new Date(Date.now() + 60_000);
+    mocks.refresh.mockResolvedValueOnce({ status: "cooling", syncedAt: null, retryAt });
+
+    await requireRefresh(adapter)(target);
+
+    expect(
+      queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey()]),
+    ).toMatchObject({ _tag: "ExternalReferenceRateLimited", retryAt: retryAt.getTime() });
+    await expect(adapter.resolve(target)).rejects.toMatchObject({
+      _tag: "ExternalReferenceRateLimited",
+      retryAt: retryAt.getTime(),
+    });
+    expect(mocks.read).not.toHaveBeenCalled();
+
+    await requireRefresh(adapter)(target);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a rate-limited refusal and never rejects into the store", async () => {
+    const adapter = setup();
+    const failure = new ExternalReferenceRateLimited({
+      message: "Linear is temporarily rate limited",
+      retryAt: Date.now() + 45_000,
+    });
+    mocks.refresh.mockRejectedValueOnce(failure);
+
+    expect(await requireRefresh(adapter)(target)).toBeUndefined();
+    expect(queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey()])).toEqual(
+      failure,
+    );
+  });
+
+  it.each([
+    new ExternalReferenceUnavailable({ message: "Temporary failure" }),
+    new ExternalReferenceDisconnected({ message: "Reconnect" }),
+    new Error("Unexpected defect"),
+  ])("swallows $message rather than failing the chip", async (failure) => {
+    const adapter = setup();
+    mocks.refresh.mockRejectedValueOnce(failure);
+
+    expect(await requireRefresh(adapter)(target)).toBeUndefined();
+    expect(queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey()])).toBe(
+      undefined,
+    );
+  });
+
+  it("sends one request for concurrent refreshes of the same reference", async () => {
+    const adapter = setup();
+    const request = requireRefresh(adapter);
+    const other = { provider: "linear" as const, identifier: "REI-456" };
+    const pending = Promise.withResolvers<RefreshAnswer>();
+    mocks.refresh.mockReturnValueOnce(pending.promise);
+
+    const first = request(target);
+    const second = request(target);
+    expect(second).toBe(first);
+    void request(other);
+
+    expect(mocks.refresh.mock.calls.map(([input]) => input)).toEqual([
+      { target },
+      { target: other },
+    ]);
+    pending.resolve({ status: "scheduled", syncedAt: null, retryAt: null });
+    expect(await Promise.all([first, second])).toEqual([undefined, undefined]);
+
+    await request(target);
+    expect(mocks.refresh).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("provider cooldowns", () => {
+  it("shares one cooldown across searches and resolutions and clears it at the deadline", async () => {
     const adapter = setup();
     const failure = new ExternalReferenceRateLimited({
       message: "Linear is temporarily rate limited",
@@ -226,22 +401,7 @@ describe("workspace external reference cache", () => {
       _tag: "ExternalReferenceRateLimited",
     });
     sharedConnection.updatedAt = 2;
-    expect(await adapter.resolve(target)).toEqual(details);
-    expect(mocks.read).toHaveBeenCalledTimes(2);
-  });
 
-  it("continues serving fresh cached details during a provider cooldown", async () => {
-    const adapter = setup();
-    await adapter.resolve(target);
-    mocks.read.mockRejectedValueOnce(
-      new ExternalReferenceRateLimited({
-        message: "Linear is temporarily rate limited",
-        retryAt: Date.now() + 60_000,
-      }),
-    );
-    await expect(queryClient.fetchQuery(requireSearch(adapter)("retry"))).rejects.toMatchObject({
-      _tag: "ExternalReferenceRateLimited",
-    });
     expect(await adapter.resolve(target)).toEqual(details);
     expect(mocks.read).toHaveBeenCalledTimes(2);
   });
@@ -269,50 +429,63 @@ describe("workspace external reference cache", () => {
     expect(await adapter.resolve(target)).toEqual(details);
   });
 
-  it("shares valid URL variants while preserving each comment destination", async () => {
-    const adapter = setup();
-    await adapter.resolve({ ...target, url: `${details.url}/old-title?source=copy#comment-one` });
-    const result = await adapter.resolve({
-      ...target,
-      url: `${details.url}/new-title#comment-two`,
-    });
-    expect(mocks.read).toHaveBeenCalledTimes(1);
-    expect(result.url).toBe(`${details.url}#comment-two`);
-  });
-
-  it("seeds hover and bare-ID entries from search without bypassing workspace URL checks", async () => {
-    const adapter = setup();
-    mocks.read.mockResolvedValueOnce({ issues: [details], nextCursor: null });
-    await queryClient.fetchQuery(requireSearch(adapter)("Fix"));
-    expect(await adapter.resolve(target)).toEqual(details);
-    expect(await adapter.resolve({ ...target, url: `${details.url}/any-title` })).toEqual(details);
-    expect(mocks.read).toHaveBeenCalledTimes(1);
-    mocks.read.mockRejectedValueOnce(
-      new ExternalReferenceWorkspaceMismatch({ message: "Wrong workspace" }),
+  it("separates provider rate limits and recovers from a GitHub reconnection", async () => {
+    const github = parseGithubReferenceUrl(
+      "https://github.com/acme/repo/actions/workflows/ci.yml#first",
     );
-    await expect(
-      adapter.resolve({ ...target, url: "https://linear.app/other/issue/REI-123" }),
-    ).rejects.toMatchObject({ _tag: "ExternalReferenceWorkspaceMismatch" });
-    expect(mocks.read).toHaveBeenCalledTimes(2);
-    expect(
-      queryClient.getQueryCache().find({ queryKey: adapter.queryOptions(target).queryKey })?.gcTime,
-    ).toBe(120_000);
-  });
-
-  it("invalidates on reconnect and linked personal identity updates", async () => {
+    if (!github) throw new Error("Invalid fixture URL");
+    const githubDetails = {
+      ...github,
+      title: "CI",
+      description: null,
+      state: "active",
+      path: ".github/workflows/ci.yml",
+    };
     const adapter = setup();
-    await adapter.resolve(target);
-    sharedConnection.updatedAt = 2;
-    await adapter.resolve(target);
-    sharedConnection.accountExternalId = "linear-2";
-    await adapter.resolve(target);
-    personalConnection.accountExternalId = "person-2";
-    await adapter.resolve(target);
-    personalConnection.updatedAt = 2;
-    await adapter.resolve(target);
-    expect(mocks.read).toHaveBeenCalledTimes(5);
+    mocks.read.mockRejectedValueOnce(
+      new ExternalReferenceRateLimited({ message: "GitHub limit", retryAt: Date.now() + 60_000 }),
+    );
+    await expect(adapter.resolve(github)).rejects.toMatchObject({
+      _tag: "ExternalReferenceRateLimited",
+    });
+    expect(await adapter.resolve(target)).toEqual(details);
+
+    mocks.read.mockResolvedValue(githubDetails);
+    githubConnection.updatedAt = 2;
+    expect((await adapter.resolve(github)).url).toBe(githubDetails.url);
+    expect(mocks.read).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("workspace settings destinations", () => {
+  it("offers workspace recovery only to admins and owners", () => {
+    const adapter = setup();
+    expect(adapter.settingsHref("linear")).toBe("/settings/workspace/integrations");
+    expect(adapter.settingsHref("github")).toBe("/settings/workspace/integrations");
+    connections.admin = false;
+    expect(adapter.settingsHref("linear")).toBeUndefined();
+    expect(adapter.settingsHref("github")).toBeUndefined();
   });
 
+  it("provides a personal connector destination for Linear and GitHub without starting a read", () => {
+    const adapter = setup();
+    expect(adapter.accountSettingsHref("linear")).toBe("/settings/agents/connectors");
+    expect(adapter.accountSettingsHref("github")).toBe("/settings/agents/connectors");
+    expect(adapter.accountSettingsHref("granola")).toBeUndefined();
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it("captures insertion usage with only a provider and closed source", () => {
+    const adapter = setup();
+    adapter.onReferenceInserted?.({ provider: "linear", source: "search" });
+
+    expect(mocks.capture.mock.calls).toEqual([
+      ["external_reference_inserted", { provider: "linear", source: "search" }],
+    ]);
+  });
+});
+
+describe("Linear issue search", () => {
   it("requests only the first page with the selected filter", async () => {
     const options = requireSearch(setup())("  retry  ", "assigned");
     const first = { issues: [details], nextCursor: "next-page" };
@@ -326,106 +499,9 @@ describe("workspace external reference cache", () => {
     ]);
   });
 
-  it("interrupts a canceled search without priming hover entries from its late response", async () => {
+  it("keeps searches separate and scopes normalized queries to the current member", () => {
     const adapter = setup();
-    const options = requireSearch(adapter)("retry");
-    const pending = Promise.withResolvers<{ issues: (typeof details)[]; nextCursor: null }>();
-    mocks.read.mockReturnValueOnce(pending.promise);
-    const result = queryClient.fetchQuery(options).catch((error: unknown) => error);
-
-    await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
-    await queryClient.cancelQueries({ queryKey: options.queryKey });
-    expect(mocks.read.mock.calls[0]?.[1].aborted).toBe(true);
-    pending.resolve({ issues: [details], nextCursor: null });
-
-    expect(await result).toMatchObject({ revert: true });
-    expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
-    expect(queryClient.getQueryData(adapter.queryOptions(target).queryKey)).toBeUndefined();
-  });
-
-  it("provides a personal connector settings destination without starting a read", () => {
-    expect(setup().linearAccountSettingsHref).toBe("/settings/agents/connectors");
-    expect(mocks.read).not.toHaveBeenCalled();
-  });
-
-  it("preserves the missing personal account failure through the real assigned-search wrapper", async () => {
-    const adapter = setup();
-    const failure = new LinearAccountRequired({ message: "Connect your personal Linear account." });
-    mocks.read.mockRejectedValue(failure);
-    const options = adapter.searchQueryOptions?.("", "assigned");
-    if (!options) throw new Error("Linear search was not provided");
-
-    await expect(queryClient.fetchQuery(options)).rejects.toMatchObject({
-      _tag: "LinearAccountRequired",
-      message: failure.message,
-    });
-  });
-  it.each([
-    new ExternalReferenceDisconnected({ message: "Reconnect" }),
-    new ExternalReferenceNotFound({ message: "Unavailable" }),
-    new ExternalReferenceWorkspaceMismatch({ message: "Different workspace" }),
-    new ExternalReferenceUnavailable({ message: "Temporary failure" }),
-    new LinearAccountWorkspaceMismatch({ message: "Reconnect the matching Linear account" }),
-  ])(
-    "preserves $_tag through the real Effect query wrapper for reads and searches",
-    async (failure) => {
-      const adapter = setup();
-      mocks.read.mockRejectedValue(failure);
-      await expect(adapter.resolve(target)).rejects.toMatchObject({
-        _tag: failure._tag,
-        message: failure.message,
-      });
-      await expect(queryClient.fetchQuery(requireSearch(adapter)("retry"))).rejects.toMatchObject({
-        _tag: failure._tag,
-        message: failure.message,
-      });
-    },
-  );
-
-  it("does not disguise unexpected defects as domain failures", async () => {
-    const adapter = setup();
-    mocks.read.mockRejectedValue(new Error("Unexpected defect"));
-    await expect(adapter.resolve(target)).rejects.toMatchObject({ _tag: "EffectQueryDefect" });
-  });
-  it("does not fetch on setup and deduplicates repeated resolutions", async () => {
-    const adapter = setup();
-    expect(mocks.read).not.toHaveBeenCalled();
-
-    expect(await Promise.all([adapter.resolve(target), adapter.resolve(target)])).toEqual([
-      details,
-      details,
-    ]);
-    await adapter.resolve(target);
-    expect(mocks.read).toHaveBeenCalledTimes(1);
-  });
-
-  it("partitions cache entries by workspace, member, and supplied URL", async () => {
-    const adapter = setup();
-    await adapter.resolve(target);
-    auth.orgId = "workspace-2";
-    await adapter.resolve(target);
-    auth.memberId = "member-2";
-    await adapter.resolve(target);
-    await adapter.resolve({ ...target, url: details.url });
-
-    expect(mocks.read).toHaveBeenCalledTimes(4);
-    expect(adapter.scopeKey()).toContain("workspace-2");
-  });
-
-  it("uses bounded ephemeral caching without automatic retries", () => {
-    const options = setup().queryOptions(target);
-    expect(options).toMatchObject({
-      staleTime: 30_000,
-      gcTime: 120_000,
-      retry: false,
-      refetchOnWindowFocus: false,
-    });
-  });
-
-  it("keeps Linear searches separate and scopes normalized queries to the current member", () => {
-    const adapter = setup();
-    const search = adapter.searchQueryOptions;
-    if (!search) throw new Error("Linear search was not provided");
+    const search = requireSearch(adapter);
 
     expect(search("  retry timeout  ")).toMatchObject({
       queryKey: ["linearIssueSearch", adapter.scopeKey(), "retry timeout", "all"],
@@ -454,8 +530,7 @@ describe("workspace external reference cache", () => {
   });
 
   it("rejects a search started for a previous workspace before calling Linear", async () => {
-    const options = setup().searchQueryOptions?.("retries");
-    if (!options) throw new Error("Linear search was not provided");
+    const options = requireSearch(setup())("retries");
 
     auth.orgId = "workspace-2";
     await expect(queryClient.fetchQuery(options)).rejects.toThrow("Workspace changed");
@@ -463,8 +538,7 @@ describe("workspace external reference cache", () => {
   });
 
   it("rejects an in-flight result after the workspace changes", async () => {
-    const options = setup().searchQueryOptions?.("retries");
-    if (!options) throw new Error("Linear search was not provided");
+    const options = requireSearch(setup())("retries");
 
     mocks.read.mockImplementationOnce(() => {
       auth.orgId = "workspace-2";
@@ -472,6 +546,36 @@ describe("workspace external reference cache", () => {
     });
     await expect(queryClient.fetchQuery(options)).rejects.toThrow("Workspace changed");
     expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
+  });
+
+  it("interrupts a canceled search and leaves no reference entries behind", async () => {
+    const adapter = setup();
+    const options = requireSearch(adapter)("retry");
+    const pending = Promise.withResolvers<{ issues: (typeof details)[]; nextCursor: null }>();
+    mocks.read.mockReturnValueOnce(pending.promise);
+    const result = queryClient.fetchQuery(options).catch((error: unknown) => error);
+
+    await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
+    await queryClient.cancelQueries({ queryKey: options.queryKey });
+    expect(mocks.read.mock.calls[0]?.[1].aborted).toBe(true);
+    pending.resolve({ issues: [details], nextCursor: null });
+
+    expect(await result).toMatchObject({ revert: true });
+    expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
+    expect(queryClient.getQueryCache().findAll({ queryKey: ["externalReferenceResolve"] })).toEqual(
+      [],
+    );
+  });
+
+  it("preserves the missing personal account failure through the real assigned-search wrapper", async () => {
+    const failure = new LinearAccountRequired({ message: "Connect your personal Linear account." });
+    mocks.read.mockRejectedValue(failure);
+    const options = requireSearch(setup())("", "assigned");
+
+    await expect(queryClient.fetchQuery(options)).rejects.toMatchObject({
+      _tag: "LinearAccountRequired",
+      message: failure.message,
+    });
   });
 
   it("refreshes a mounted query when connection, workspace, or member getters change", async () => {
@@ -518,58 +622,72 @@ describe("workspace external reference cache", () => {
   });
 });
 
-describe("GitHub reference cache", () => {
-  const github = parseGithubReferenceUrl(
-    "https://github.com/acme/repo/actions/workflows/ci.yml#first",
-  );
-  if (!github) throw new Error("Invalid fixture URL");
-  const githubDetails = {
-    ...github,
-    title: "CI",
-    description: null,
-    state: "active",
-    path: ".github/workflows/ci.yml",
+describe("GitHub search", () => {
+  const answer = {
+    repositories: [],
+    issues: [],
+    pullRequests: [],
+    code: { items: [], unavailable: null },
+    truncated: false,
   };
 
-  it("separates provider rate limits and recovers from GitHub reconnection", async () => {
+  it("sends the trimmed term with its filter and keys the entry by the GitHub scope", async () => {
     const adapter = setup();
-    mocks.read.mockRejectedValueOnce(
-      new ExternalReferenceRateLimited({ message: "GitHub limit", retryAt: Date.now() + 60_000 }),
-    );
-    await expect(adapter.resolve(github)).rejects.toMatchObject({
-      _tag: "ExternalReferenceRateLimited",
+    const options = requireGithubSearch(adapter)("  login  ", "issues");
+    mocks.read.mockResolvedValueOnce(answer);
+
+    expect(await queryClient.fetchQuery(options)).toEqual(answer);
+    expect(mocks.read.mock.calls.map(([input]) => input)).toEqual([
+      { query: "login", filter: "issues" },
+    ]);
+    expect(options).toMatchObject({
+      queryKey: ["githubSearch", adapter.scopeKey("github"), "login", "issues"],
+      enabled: true,
+      staleTime: 30_000,
+      gcTime: 120_000,
+      retry: false,
     });
-    mocks.read.mockResolvedValueOnce(details);
-    expect(await adapter.resolve(target)).toEqual(details);
-    mocks.read.mockResolvedValue(githubDetails);
-    githubConnection.updatedAt = 2;
-    expect(await adapter.resolve(github)).toEqual(githubDetails);
-    expect(mocks.read).toHaveBeenCalledTimes(3);
   });
 
-  it("shares fragment variants without conflating workflow filename case", async () => {
+  it("enables only the queries the search schema accepts", () => {
+    const search = requireGithubSearch(setup());
+
+    expect(search("l").enabled).toBe(false);
+    expect(search("a".repeat(201)).enabled).toBe(false);
+    expect(search("").enabled).toBe(true);
+    expect(search("login", "code").queryKey).not.toEqual(search("login", "repositories").queryKey);
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it("separates the GitHub scope from the Linear one and refuses a changed workspace", async () => {
     const adapter = setup();
-    mocks.read.mockResolvedValue(githubDetails);
-    await adapter.resolve(github);
-    const second = parseGithubReferenceUrl(github.url.replace("#first", "#second"));
-    const differentCase = parseGithubReferenceUrl(github.url.replace("ci.yml", "CI.yml"));
-    if (!(second && differentCase)) throw new Error("Invalid fixture URL");
-    expect((await adapter.resolve(second)).url).toBe(second.url);
-    expect(mocks.read).toHaveBeenCalledTimes(1);
-    expect(adapter.queryOptions(differentCase).queryKey).not.toEqual(
-      adapter.queryOptions(github).queryKey,
+    expect(requireGithubSearch(adapter)("login").queryKey[1]).not.toBe(
+      requireSearch(adapter)("login").queryKey[1],
     );
+
+    const options = requireGithubSearch(adapter)("login");
+    githubConnection.updatedAt = 2;
+    await expect(queryClient.fetchQuery(options)).rejects.toThrow("Workspace changed");
+    expect(mocks.read).not.toHaveBeenCalled();
   });
 
-  it("changes GitHub cache identity independently of the Linear connection", () => {
+  it("shares the GitHub cooldown with resolutions of the same installation", async () => {
     const adapter = setup();
-    const before = adapter.queryOptions(github).queryKey;
-    sharedConnection.updatedAt = 2;
-    expect(adapter.queryOptions(github).queryKey).toEqual(before);
-    githubConnection.status = "Disconnected";
-    expect(adapter.queryOptions(github).queryKey).not.toEqual(before);
-    expect(adapter.githubWorkspaceSettingsHref).toBe("/settings/workspace/integrations");
-    connections.admin = false;
-    expect(adapter.githubWorkspaceSettingsHref).toBeUndefined();
+    const failure = new ExternalReferenceRateLimited({
+      message: "GitHub is temporarily rate limited",
+      retryAt: Date.now() + 60_000,
+    });
+    mocks.read.mockRejectedValueOnce(failure);
+
+    await expect(queryClient.fetchQuery(requireGithubSearch(adapter)("login"))).rejects.toEqual(
+      failure,
+    );
+    await expect(queryClient.fetchQuery(requireGithubSearch(adapter)("other"))).rejects.toEqual(
+      failure,
+    );
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(
+      queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey("github")]),
+    ).toEqual(failure);
   });
 });

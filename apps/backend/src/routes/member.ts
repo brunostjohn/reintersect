@@ -716,6 +716,12 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const circleIdsFilter = JSON.stringify(circlesIds);
 
     const searchRules = {
+      agentConversations: {
+        filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
+      },
+      agentMessages: {
+        filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
+      },
       assets: {
         filter: `orgId = "${org.id}" AND (teamId IN ${circleIdsFilter} OR ownerMemberId = "${member.id}" OR sharedWithMembers = "${member.id}" OR sharedWithCircles IN ${circleIdsFilter})`,
       },

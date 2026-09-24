@@ -75,6 +75,7 @@ export type {
   Verification,
   Waitlist,
   WorkspaceGithubIntegrationAuth,
+  WorkspaceGranolaIntegrationAuth,
   WorkspaceIntegration,
   WorkspaceLinearIntegrationAuth,
 } from "../generatedClient/client";
@@ -92,7 +93,9 @@ export type {
   GithubInstallationState,
   IntegrationConnectionMetadataPayload,
   WorkspaceGithubIntegrationState,
+  WorkspaceGranolaIntegrationState,
   WorkspaceIntegrationMetadataPayload,
+  WorkspaceLinearIntegrationState,
 } from "./integrations";
 export {
   AgentCodingCommandMode,
@@ -119,6 +122,7 @@ export {
   WorkspaceIntegrationStatus,
 } from "../generatedClient/enums";
 export {
+  AGENT_INITIATION_SYSTEM_EVENT_KIND,
   COMPACTION_SYSTEM_EVENT_KIND,
   EXECUTE_SYSTEM_EVENT_KIND,
   MANUAL_COMPACTION_STALE_MS,

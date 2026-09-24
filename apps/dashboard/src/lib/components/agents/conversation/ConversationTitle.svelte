@@ -9,9 +9,10 @@
     core: ConversationCore;
     rename: ReturnType<typeof useInlineEdit>;
     surface?: "desktop" | "mobile";
+    class?: string;
   }
 
-  const { core, rename, surface = "desktop" }: Props = $props();
+  const { core, rename, surface = "desktop", class: className }: Props = $props();
 
   const conversation = $derived(core.convo.current);
   const title = $derived(conversation?.title ?? "New Chat");
@@ -19,7 +20,7 @@
   const showsEditHint = $derived(surface === "desktop" && canRename);
 </script>
 
-<div class={cn("flex min-w-0 flex-1 items-center", surface === "desktop" && "gap-2")}>
+<div class={cn("flex min-w-0 flex-1 items-center", surface === "desktop" && "gap-2", className)}>
   {#if conversation !== undefined}
     <AgentAvatar
       conversationId={conversation.id}

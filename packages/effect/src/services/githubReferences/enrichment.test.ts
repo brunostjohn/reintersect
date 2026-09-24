@@ -218,6 +218,7 @@ describe("GitHub supplemental reference details", () => {
                 id: 7,
                 name: "Continuous integration",
                 run_number: 50,
+                head_commit: { message: "Fix upload\nDetails" },
                 repository: { full_name: "acme/widget" },
               },
             };
@@ -225,7 +226,35 @@ describe("GitHub supplemental reference details", () => {
         ),
       );
 
-      expect(result).toEqual({ workflowName: "Continuous integration", runNumber: 50 });
+      expect(result).toEqual({
+        workflowName: "Continuous integration",
+        runNumber: 50,
+        headCommitMessage: "Fix upload\nDetails",
+      });
+    }),
+  );
+
+  it.effect("leaves the parent commit summary empty when the run omits it", () =>
+    Effect.gen(function* () {
+      const result = yield* readJobWorkflow(REPO_URL, 7).pipe(
+        Effect.provideService(
+          HttpClient.HttpClient,
+          client(() => ({
+            body: {
+              id: 7,
+              name: "Continuous integration",
+              run_number: 50,
+              repository: { full_name: "acme/widget" },
+            },
+          })),
+        ),
+      );
+
+      expect(result).toEqual({
+        workflowName: "Continuous integration",
+        runNumber: 50,
+        headCommitMessage: null,
+      });
     }),
   );
 
@@ -260,7 +289,11 @@ describe("GitHub supplemental reference details", () => {
               ),
             );
 
-            expect(result).toEqual({ workflowName: null, runNumber: null });
+            expect(result).toEqual({
+              workflowName: null,
+              runNumber: null,
+              headCommitMessage: null,
+            });
           }),
       );
     }),

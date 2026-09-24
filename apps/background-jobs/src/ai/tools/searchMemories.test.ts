@@ -33,6 +33,8 @@ const FACT: RetrievedMemory = {
   aboutMemberId: null,
   createdAt: new Date("2026-09-01T10:00:00Z"),
   validUntil: null,
+  dueAt: null,
+  tag: null,
   score: 1,
   hop: 0,
   sources: [{ kind: "conversation", label: "Deploy runbook", permalink: "https://app/agents/c1" }],

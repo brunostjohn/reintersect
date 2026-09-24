@@ -3,7 +3,7 @@ import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect } from "effect";
+import { Effect, Array as EffectArray } from "effect";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -12,6 +12,7 @@ import {
 } from "#notifications/notificationRecipientEligibility";
 import { loadMentionPeople } from "#notifications/personMentioned.shared";
 import { summarizePersonMention } from "#notifications/personMentioned.utils";
+import { scheduleNotificationRelevance } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
 
 interface ResolvePostMentionRecipientsOptions {
@@ -99,5 +100,16 @@ export const PersonMentionedInPostNotification = createNotification({
         teamSlug: post.team.slug,
       }),
     };
+  }),
+
+  afterCreate: Effect.fn("PersonMentionedInPostNotification.afterCreate")(function* (
+    rows,
+    { postId },
+  ) {
+    yield* scheduleNotificationRelevance({
+      notificationIds: EffectArray.map(rows, ({ id }) => id),
+      postId,
+      replyIds: [],
+    });
   }),
 });

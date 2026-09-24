@@ -12,7 +12,7 @@ import { useAuthContext } from "$lib/components/authGuard/context";
 import { useZeroMutation } from "$lib/components/zero";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import { LastAgentModelStore } from "$lib/preferences/agentModel.svelte";
-import { looksLikeQuestion } from "$lib/search/question";
+import { looksLikeQuestion } from "$lib/search/questionGate.svelte";
 import { usePendingSendContext } from "./pendingSendContext.svelte";
 import { buildStartGenerationArgs } from "./startGenerationArgs";
 

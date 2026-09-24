@@ -1,8 +1,12 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { documentNode, textParagraphNode } from "./contentBuilders";
+import { makeExternalReferenceNode } from "#isomorphic/externalReference/attrs.ts";
+import { documentNode, paragraphNode, textNode, textParagraphNode } from "./contentBuilders";
 import {
   getContentStatus,
+  getExternalReferenceAttrs,
+  getLinkHrefs,
+  getMentionedAgentConversations,
   getMentionedPersonIds,
   getMentionedPostIds,
   hasInteractiveNode,
@@ -11,6 +15,32 @@ import {
 } from "./contentHelpers";
 
 describe("contentHelpers", () => {
+  it("collects agent conversation mentions with their titles, once each", () => {
+    const mention = (id: string, text: string) => ({
+      type: "mention",
+      attrs: { itemType: "agentConversation", id, text, emoji: null, contextLabel: null },
+    });
+    const content: JSONContent = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            mention("conversation-1", "Pricing rethink"),
+            mention("conversation-1", "Pricing rethink"),
+            mention("conversation-2", "Churn review"),
+            { type: "mention", attrs: { itemType: "person", id: "member-1", text: "Fabia" } },
+          ],
+        },
+      ],
+    };
+
+    expect(getMentionedAgentConversations(content)).toStrictEqual([
+      { id: "conversation-1", title: "Pricing rethink" },
+      { id: "conversation-2", title: "Churn review" },
+    ]);
+  });
+
   it("extracts unique person mentions across nested content documents", () => {
     const content = {
       type: "doc",
@@ -83,6 +113,108 @@ describe("contentHelpers", () => {
     };
 
     expect(getMentionedPostIds(undefined, null, content)).toEqual(["post-3"]);
+  });
+
+  describe("getLinkHrefs", () => {
+    it("collects unique link hrefs across documents in first-seen order", () => {
+      const title = documentNode([
+        paragraphNode([textNode("docs", [{ type: "link", attrs: { href: "https://one.test" } }])]),
+      ]);
+      const content = documentNode([
+        paragraphNode([
+          textNode("again", [{ type: "link", attrs: { href: "https://one.test" } }]),
+          textNode("other", [{ type: "link", attrs: { href: "https://two.test" } }]),
+        ]),
+        {
+          type: "blockquote",
+          content: [
+            paragraphNode([
+              textNode("nested", [{ type: "link", attrs: { href: "https://three.test" } }]),
+            ]),
+          ],
+        },
+      ]);
+
+      expect(getLinkHrefs(title, content)).toEqual([
+        "https://one.test",
+        "https://two.test",
+        "https://three.test",
+      ]);
+    });
+
+    it("ignores text without link marks and links without a string href", () => {
+      const content = documentNode([
+        textParagraphNode("plain"),
+        paragraphNode([
+          textNode("bold", [{ type: "bold" }]),
+          textNode("numeric", [{ type: "link", attrs: { href: 42 } }]),
+          textNode("missing", [{ type: "link" }]),
+          textNode("kept", [{ type: "link", attrs: { href: "https://kept.test" } }]),
+        ]),
+      ]);
+
+      expect(getLinkHrefs(content)).toEqual(["https://kept.test"]);
+    });
+
+    it("tolerates null and undefined documents", () => {
+      const content = documentNode([
+        paragraphNode([textNode("docs", [{ type: "link", attrs: { href: "https://kept.test" } }])]),
+      ]);
+
+      expect(getLinkHrefs(null, undefined)).toEqual([]);
+      expect(getLinkHrefs(undefined, content, null)).toEqual(["https://kept.test"]);
+    });
+  });
+
+  describe("getExternalReferenceAttrs", () => {
+    const pullRequest = {
+      provider: "github" as const,
+      identifier: "acme/repo#123",
+      url: "https://github.com/acme/repo/pull/123",
+      title: "Cap the memory window",
+    };
+    const issue = {
+      provider: "linear" as const,
+      identifier: "REI-123",
+      url: "https://linear.app/acme/issue/REI-123/fix",
+      title: null,
+    };
+
+    it("collects reference nodes across documents, once per url, in first-seen order", () => {
+      const title = documentNode([paragraphNode([makeExternalReferenceNode(issue)])]);
+      const content = documentNode([
+        paragraphNode([makeExternalReferenceNode(pullRequest), makeExternalReferenceNode(issue)]),
+        {
+          type: "blockquote",
+          content: [
+            paragraphNode([makeExternalReferenceNode({ ...pullRequest, title: "Renamed later" })]),
+          ],
+        },
+      ]);
+
+      expect(getExternalReferenceAttrs(title, null, content, undefined)).toStrictEqual([
+        issue,
+        pullRequest,
+      ]);
+    });
+
+    it("drops nodes whose attrs do not decode and leaves other node types alone", () => {
+      const content = documentNode([
+        paragraphNode([
+          { type: "externalReference", attrs: { provider: "github", identifier: "acme/repo#123" } },
+          {
+            type: "externalReference",
+            attrs: { ...pullRequest, url: "https://github.com/acme/repo/pull/999" },
+          },
+          { type: "externalReference" },
+          { type: "mention", attrs: { id: "post-1", itemType: "post" } },
+          makeExternalReferenceNode(pullRequest),
+        ]),
+      ]);
+
+      expect(getExternalReferenceAttrs(content)).toStrictEqual([pullRequest]);
+      expect(getExternalReferenceAttrs()).toStrictEqual([]);
+    });
   });
 
   describe("hasInteractiveNode", () => {

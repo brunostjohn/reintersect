@@ -63,6 +63,8 @@ export const canonicalMemory = ({
   salience: consolidatedSalience({ members: group.memories, nowMillis: now.getTime() }),
   aboutMemberId: commonAboutMemberId(group.memories),
   validUntil: latestValidUntil(group.memories),
+  dueAt: null,
+  tag: null,
   entities: [],
   relations: [],
   provenance: [],

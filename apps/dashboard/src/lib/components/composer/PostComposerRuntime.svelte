@@ -6,6 +6,7 @@
   import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
   import { AlertDialog, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { BeforePostStrip, draftText, useBeforePost } from "$lib/components/composer/beforePost";
   import ComposerFrame from "$lib/components/composer/ComposerFrame.svelte";
   import {
     createComposerPersistence,
@@ -14,6 +15,8 @@
   import SimilarConversations from "$lib/components/composer/SimilarConversations.svelte";
   import { createSimilarConversationsSearch } from "$lib/components/composer/similarConversationsSearch.svelte";
   import { usePostComposerSession } from "$lib/components/composer/usePostComposerSession.svelte";
+  import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
+  import { useMemoryExtrasFeature } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -27,6 +30,7 @@
 
   const isPhone = new IsPhone();
   const auth = useAuthContext();
+  const extras = useMemoryExtrasFeature();
 
   // svelte-ignore state_referenced_locally
   const seed = getComposerSeed(source);
@@ -64,6 +68,14 @@
     enabled: () => !isPhone.current,
     auth,
   });
+  const draftTitle = titleEditor.derived(draftText);
+  const draftContent = contentEditor.derived(draftText);
+  const beforePost = useBeforePost({
+    enabled: () => extras.current,
+    title: () => draftTitle.current,
+    content: () => draftContent.current,
+    titleFocused: () => titleEditor.isFocused,
+  });
   const composer = usePostComposerSession({
     autoFocus: !isPhone.current,
     title: titleEditor,
@@ -87,7 +99,15 @@
     persistence.teamId = circleId;
     if (!isPhone.current) titleEditor.focus();
   };
-  const submit = () => void composer.submit();
+  const shareGate = useMentionShareGate({
+    audience: () =>
+      selectedCircle
+        ? { kind: "circle", teamId: selectedCircle.id, name: selectedCircle.name }
+        : undefined,
+    surface: "post",
+  });
+
+  const submit = () => shareGate.guard(contentEditor.getJSON(), () => void composer.submit());
   const saveDraft = () => void composer.saveDraft();
 
   export const handleCloseRequest = (intent: "explicit" | "passive" = "explicit") =>
@@ -109,12 +129,25 @@
   onPrimary={submit}
 >
   {#snippet belowEditors()}
-    <SimilarConversations
-      hits={similarConversations.hits}
-      refreshFailed={similarConversations.refreshFailed}
-      teamId={selectedCircle?.id}
-      onOpenConversation={(event) => composer.openSimilarConversation(event)}
-    />
+    <div
+      {...testIdProps("composerHints")}
+      class="flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden"
+    >
+      <BeforePostStrip
+        targetCircleId={selectedCircle?.id}
+        settled={beforePost.settled}
+        state={beforePost.state}
+        query={beforePost.query}
+        ondismiss={() => beforePost.dismiss()}
+      />
+
+      <SimilarConversations
+        hits={similarConversations.hits}
+        refreshFailed={similarConversations.refreshFailed}
+        teamId={selectedCircle?.id}
+        onOpenConversation={(event) => composer.openSimilarConversation(event)}
+      />
+    </div>
   {/snippet}
   {#snippet headerEnd()}
     {#if saveAsDraft && canSaveDraft}
@@ -129,6 +162,8 @@
     {/if}
   {/snippet}
 </ComposerFrame>
+
+<MentionShareGate gate={shareGate} />
 
 {#if saveAsDraft}
   <AlertDialog.Root bind:open={composer.promptOpen}>

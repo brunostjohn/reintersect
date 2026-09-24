@@ -58,7 +58,11 @@
         )}
       >
         {#if entries.length > 0 && convo.current}
-          <AvatarStack {entries} sharedWithCount={conversationSharedWithCount(convo.current)} />
+          <AvatarStack
+            {entries}
+            sharedWithCount={conversationSharedWithCount(convo.current)}
+            surface="pill"
+          />
         {:else}
           <Share />
         {/if}

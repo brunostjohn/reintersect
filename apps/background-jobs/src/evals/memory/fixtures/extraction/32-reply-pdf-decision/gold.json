@@ -1,0 +1,45 @@
+{
+  "memories": [
+    {
+      "id": "mobile-shell-rewrite-paused",
+      "text": "The Platform team pauses the mobile shell rewrite until Q1 2027.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Platform",
+          "type": "organisation"
+        },
+        {
+          "name": "mobile shell rewrite",
+          "type": "project"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "engineers-move-to-billing-reliability",
+      "text": "The Platform team moves two engineers to billing reliability from 1 October 2026.",
+      "kind": "work_state",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Platform",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

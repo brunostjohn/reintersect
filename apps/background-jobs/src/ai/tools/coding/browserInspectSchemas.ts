@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 import {
   BrowserActionResult,
   BrowserElement,
@@ -8,14 +9,11 @@ import {
 } from "./browserSchemas";
 
 export const BrowserScreenshotParameters = {
-  ref: Schema.optional(
-    BrowserRef.annotations({
-      description: "Capture only this element. Wins over fullPage. Omit for the viewport.",
-    }),
+  ref: optionalArgument(
+    BrowserRef,
+    "Capture only this element. Wins over fullPage. Omit for the viewport.",
   ),
-  element: Schema.optional(
-    BrowserElement.annotations({ description: "Description of the captured element." }),
-  ),
+  element: optionalArgument(BrowserElement, "Description of the captured element."),
   fullPage: Schema.optional(
     Schema.Boolean.pipe(
       Schema.annotations({ description: "Capture the whole scrollable page. Defaults to false." }),
@@ -88,11 +86,9 @@ export const BrowserConsoleMessagesResult = Schema.Struct({
 });
 
 export const BrowserNetworkRequestsParameters = {
-  filter: Schema.optional(
-    Schema.String.pipe(
-      Schema.maxLength(500),
-      Schema.annotations({ description: "Only list requests whose URL contains this text." }),
-    ),
+  filter: optionalArgument(
+    Schema.String.pipe(Schema.maxLength(500)),
+    "Only list requests whose URL contains this text.",
   ),
   static: Schema.optionalWith(
     Schema.Boolean.pipe(
@@ -192,12 +188,8 @@ export const BrowserEvaluateParameters = {
         "JavaScript function run in the page, such as () => document.title, or (element) => element.textContent with ref.",
     }),
   ),
-  ref: Schema.optional(
-    BrowserRef.annotations({ description: "Pass this element to the function. Omit for page." }),
-  ),
-  element: Schema.optional(
-    BrowserElement.annotations({ description: "Description of the element passed with ref." }),
-  ),
+  ref: optionalArgument(BrowserRef, "Pass this element to the function. Omit for page."),
+  element: optionalArgument(BrowserElement, "Description of the element passed with ref."),
 };
 
 export const BrowserEvaluateResult = Schema.Struct({
@@ -217,11 +209,9 @@ export const BrowserTabsParameters = {
       }),
     ),
   ),
-  url: Schema.optional(
-    Schema.String.pipe(
-      Schema.maxLength(2048),
-      Schema.annotations({ description: "URL to open in the new tab with action new." }),
-    ),
+  url: optionalArgument(
+    Schema.String.pipe(Schema.maxLength(2048)),
+    "URL to open in the new tab with action new.",
   ),
 };
 

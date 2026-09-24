@@ -3,7 +3,7 @@ import type { RepositorySetupStatus } from "#ai/tools/coding/schemas";
 import type { CodingWorkspaceCacheResult } from "./codingWorkspaceCache";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Ref, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Ref, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
 import { markAgentTaskTerminal, updateAgentTaskSummary } from "#exports/services/agentTasks";
@@ -14,6 +14,12 @@ import {
 } from "#services/codingWorkspaceSetup";
 import { captureSetupFailed } from "./codingWorkspaceCacheAnalytics";
 import { environmentFailure } from "./codingWorkspaceHelpers";
+import {
+  advanceSetupStepTimings,
+  emptySetupStepTimings,
+  setupProgressSummary,
+  setupStepSignature,
+} from "./codingWorkspaceSetupProgress";
 import { SETUP_STEP_RESULT_OUTPUT_LIMIT } from "./codingWorkspaceTypes";
 
 const SETUP_FAILURE_SUMMARY_OUTPUT_LIMIT = 2 * 1024;
@@ -75,9 +81,6 @@ export const settledSetupStep = ({ command, output, state }: WorkspaceSetupStep)
   state,
 });
 
-const stepSignature = (steps: ReadonlyArray<WorkspaceSetupStep>) =>
-  steps.map((step) => `${step.state}:${step.command}`).join("\n");
-
 const failureSummary = (error: CodingWorkspaceSetupError) => {
   const step = error.command ?? error.operation;
   const tail =
@@ -100,13 +103,20 @@ interface CompletedSummaryOptions {
   readonly cache: ReadonlyArray<CodingWorkspaceCacheResult>;
   readonly durationMilliseconds: number;
   readonly stepCount: number;
+  readonly warnings: ReadonlyArray<string>;
 }
 
-const completedSummary = ({ cache, durationMilliseconds, stepCount }: CompletedSummaryOptions) => {
+const completedSummary = ({
+  cache,
+  durationMilliseconds,
+  stepCount,
+  warnings,
+}: CompletedSummaryOptions) => {
   const elapsed = Duration.format(Duration.millis(durationMilliseconds));
   const caches = cache.length === 0 ? "" : `; caches: ${cacheSummary(cache)}`;
+  const noted = warnings.length === 0 ? "" : ` ${Array.dedupe(warnings).join(" ")}`;
 
-  return `${stepCount} setup steps completed in ${elapsed}${caches}. ${SETUP_READY_SUMMARY}`;
+  return `${stepCount} setup steps completed in ${elapsed}${caches}. ${SETUP_READY_SUMMARY}${noted}`;
 };
 
 export interface RepositorySetupTarget {
@@ -131,16 +141,26 @@ export const runRepositorySetup = Effect.fn("codingWorkspace.runRepositorySetup"
 
     const startedAt = yield* Clock.currentTimeMillis;
     const publishedSignature = yield* Ref.make("");
+    const stepTimings = yield* Ref.make(emptySetupStepTimings);
 
     const publishProgress = (steps: ReadonlyArray<WorkspaceSetupStep>) =>
       Effect.gen(function* () {
-        const signature = stepSignature(steps);
+        const signature = setupStepSignature(steps);
         const previous = yield* Ref.getAndSet(publishedSignature, signature);
         const now = yield* Clock.currentTimeMillis;
 
-        yield* updateAgentTaskSummary({ taskId, summary: signature }).pipe(
-          Effect.when(() => previous !== signature),
+        const timings = yield* Ref.updateAndGet(stepTimings, (current) =>
+          advanceSetupStepTimings({ now, steps, timings: current }),
         );
+
+        yield* updateAgentTaskSummary({
+          taskId,
+          summary: setupProgressSummary({
+            durationMilliseconds: now - startedAt,
+            steps,
+            timings,
+          }),
+        }).pipe(Effect.when(() => previous !== signature));
         yield* onProgress?.({
           taskId,
           state: "running",
@@ -185,6 +205,7 @@ export const runRepositorySetup = Effect.fn("codingWorkspace.runRepositorySetup"
         cache: result.cache,
         durationMilliseconds,
         stepCount: result.steps.length,
+        warnings: result.warnings,
       }),
     });
 

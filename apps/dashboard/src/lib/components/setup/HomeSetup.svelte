@@ -10,28 +10,26 @@
 
   const checklist = useSetupChecklist();
 
-  let sawOpenItems = $state(false);
   let shownCaptured = $state(false);
 
   watch(
-    () => checklist.openItems.length,
-    (open) => {
-      if (open > 0) sawOpenItems = true;
-      if (open === 0 && sawOpenItems)
-        analytics.capture("setup_checklist_completed", { checklist_surface: "home" });
-    },
-  );
-
-  watch(
-    () => checklist.ready && !checklist.dismissed,
-    (ready) => {
-      if (!ready || shownCaptured) return;
+    () => checklist.visible,
+    (visible) => {
+      if (!visible || shownCaptured) return;
 
       shownCaptured = true;
       analytics.capture("setup_checklist_shown", {
         checklist_surface: "home",
         open_items: checklist.openItems.length,
       });
+    },
+  );
+
+  watch(
+    () => (checklist.ready ? checklist.openItems.length : null),
+    (open, previous) => {
+      if (open === 0 && (previous ?? 0) > 0)
+        analytics.capture("setup_checklist_completed", { checklist_surface: "home" });
     },
   );
 
@@ -47,19 +45,9 @@
   const togglePart = (part: SetupPart) => {
     expandedPart = effectiveExpanded === part ? null : part;
   };
-
-  const remaining = $derived(checklist.openItems.length);
-  const complete = $derived(checklist.ready && remaining === 0);
-  const visible = $derived(
-    checklist.ready && !checklist.dismissed && (remaining > 0 || sawOpenItems),
-  );
-
-  const title = $derived(
-    complete ? `${checklist.workspaceName} is set up.` : `Set up ${checklist.workspaceName}`,
-  );
 </script>
 
-{#if visible}
+{#if checklist.visible}
   <section
     class="flex flex-col gap-4 rounded-xl border border-border/70 p-4 sm:gap-5 sm:p-5"
     aria-labelledby="home-setup-title"
@@ -68,7 +56,7 @@
     <header class="flex items-center justify-between gap-4">
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="home-setup-title" class="text-base font-semibold leading-tight tracking-[-0.01em]">
-          {title}
+          Set up {checklist.workspaceName}
         </h2>
         <span class="text-xs tabular-nums text-muted-foreground">
           {checklist.doneCount}

@@ -114,6 +114,20 @@ describe("stack reuse validation", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
+  it.effect("accepts database drift when the caller recreates the stack", () =>
+    Effect.gen(function* () {
+      const drifted = {
+        ...lease,
+        source: { databaseHash: "old", head: "head", workspaceHash: "workspace" },
+      };
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease: drifted }));
+
+      yield* upStack(runtime, { recreate: true });
+
+      expect(mocks.compose).toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it.effect("skips port probing when every published service is running", () =>
     Effect.gen(function* () {
       yield* upStack(runtime);
@@ -212,6 +226,50 @@ describe("stack creation cleanup", () => {
 
       expect(exit._tag).toBe("Failure");
       expect(mocks.releaseStack).toHaveBeenCalledWith(runtime.stateDirectory, runtime.cwd);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});
+
+describe("snapshot provisioning", () => {
+  it.effect("restores the archive, reattaches model auth, and rebuilds the search indexes", () =>
+    Effect.gen(function* () {
+      yield* upStack(runtime, { snapshot: "x" });
+
+      const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
+      expect(commands).toStrictEqual([
+        "--filter @reintersect/database exec prisma generate",
+        "--filter @reintersect/database exec prisma db push --accept-data-loss",
+        "--filter @reintersect/backend snapshot:restore -- --snapshot x",
+        "--filter @reintersect/database db:seed:model-auth",
+        "--filter @reintersect/backend meili:setup",
+        "--filter @reintersect/background-jobs search:rebuild",
+      ]);
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(
+        5,
+        expect.objectContaining({
+          environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
+        }),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("seeds the fixtures and leaves the search indexes to meili:setup by default", () =>
+    Effect.gen(function* () {
+      yield* upStack(runtime);
+
+      const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
+      expect(commands).toStrictEqual([
+        "--filter @reintersect/database exec prisma generate",
+        "--filter @reintersect/database exec prisma db push --accept-data-loss",
+        "--filter @reintersect/database exec prisma db seed",
+        "--filter @reintersect/backend meili:setup",
+      ]);
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(
+        4,
+        expect.not.objectContaining({
+          environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
+        }),
+      );
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

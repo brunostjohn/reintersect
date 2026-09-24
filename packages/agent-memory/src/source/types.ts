@@ -3,6 +3,7 @@ import type {
   MemoryExistingMemorySourceSchema,
   MemoryExtractionIdentitiesSchema,
   MemoryExtractionSourceSchema,
+  MemoryMemberDirectorySourceSchema,
   MemoryMessageIdentitySchema,
   MemoryNewMessageSourceSchema,
   MemoryPersonProfileSourceSchema,
@@ -19,6 +20,7 @@ export type MemorySourceMode = typeof MemorySourceModeSchema.Type;
 export type MemoryWorkspaceSource = typeof MemoryWorkspaceSourceSchema.Type;
 export type MemoryPersonSource = typeof MemoryPersonSourceSchema.Type;
 export type MemoryPersonProfileSource = typeof MemoryPersonProfileSourceSchema.Type;
+export type MemoryMemberDirectorySource = typeof MemoryMemberDirectorySourceSchema.Type;
 export type MemoryCircleSource = typeof MemoryCircleSourceSchema.Type;
 export type MemoryRepositorySource = typeof MemoryRepositorySourceSchema.Type;
 export type MemoryExistingMemorySource = typeof MemoryExistingMemorySourceSchema.Type;

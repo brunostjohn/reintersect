@@ -6,8 +6,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m2"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {
@@ -24,8 +24,8 @@
       "kind": "profile",
       "salience": "core",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m2"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {
@@ -104,8 +104,8 @@
       "kind": "profile",
       "salience": "detail",
       "scope": {
-        "kind": "member",
-        "memberHandle": "m3"
+        "kind": "circle",
+        "circleHandle": "c1"
       },
       "entities": [
         {

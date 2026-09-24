@@ -1,5 +1,5 @@
 import { agentConversationAccessibleBy, PrismaService } from "@reintersect/database";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Option, Ref, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
@@ -8,6 +8,10 @@ import { GithubCoding } from "./githubCoding";
 
 export const AGENT_GIT_NAME = "Reintersect Agent";
 
+const GITHUB_AVATAR_ORIGIN = "https://avatars.githubusercontent.com";
+const GITHUB_ACCOUNT_ID = /^\d+$/u;
+const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/iu;
+
 const GitIdentity = Schema.Struct({
   name: Schema.String.pipe(Schema.minLength(1), Schema.pattern(/^[^<>\p{Cc}\p{Zl}\p{Zp}]+$/u)),
   email: Schema.String.pipe(
@@ -15,9 +19,41 @@ const GitIdentity = Schema.Struct({
   ),
 });
 
+interface CommitIdentity {
+  readonly name: string;
+  readonly email: string;
+}
+
+interface CommitAttribution {
+  readonly author: CommitIdentity;
+  readonly committer: CommitIdentity;
+  readonly coAuthors: ReadonlyArray<CommitIdentity>;
+}
+
+interface AttributedCommitOptions {
+  readonly message: string;
+  readonly attribution: CommitAttribution;
+}
+
+interface GithubConnection {
+  readonly accountExternalId: string | null;
+  readonly accountLabel: string | null;
+}
+
+const githubAccount = (connection: GithubConnection | undefined) =>
+  Option.all({
+    id: Option.fromNullable(connection?.accountExternalId).pipe(
+      Option.filter((value) => GITHUB_ACCOUNT_ID.test(value)),
+    ),
+    login: Option.fromNullable(connection?.accountLabel).pipe(
+      Option.filter((value) => GITHUB_LOGIN.test(value)),
+    ),
+  });
+
 export const resolveCommitAttribution = Effect.gen(function* () {
   const db = yield* PrismaService;
   const github = yield* GithubCoding;
+  const { getFileIfKey } = yield* S3Service;
   const { orgId } = yield* CurrentUser;
   const context = yield* CodingConversationContext;
 
@@ -56,7 +92,7 @@ export const resolveCommitAttribution = Effect.gen(function* () {
     select: {
       id: true,
       userId: true,
-      user: { select: { name: true, email: true } },
+      user: { select: { name: true, email: true, image: true } },
       integrationConnections: {
         where: { provider: "Github", githubProviderSpecifics: { revokedAt: null } },
         select: { accountExternalId: true, accountLabel: true },
@@ -76,32 +112,40 @@ export const resolveCommitAttribution = Effect.gen(function* () {
       })
       .pipe(Effect.map((accessible) => accessible !== null)),
   );
-  const identities = yield* Effect.forEach(credited, (member) => {
-    const [github] = member.integrationConnections;
-    const githubId = github?.accountExternalId ?? "";
-    const githubLogin = github?.accountLabel ?? "";
-    const githubAvailable =
-      /^\d+$/.test(githubId) && /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(githubLogin);
-    const identity = githubAvailable
-      ? {
-          name: githubLogin,
-          email: `${githubId}+${githubLogin}@users.noreply.github.com`,
-        }
-      : { name: member.user.name.trim(), email: member.user.email.trim() };
+  const identities = yield* Effect.forEach(credited, (member) =>
+    Effect.gen(function* () {
+      const account = githubAccount(member.integrationConnections[0]);
+      const identity = Option.match(account, {
+        onNone: () => ({ name: member.user.name.trim(), email: member.user.email.trim() }),
+        onSome: ({ id, login }) => ({
+          name: login,
+          email: `${id}+${login}@users.noreply.github.com`,
+        }),
+      });
+      const profile = yield* Option.match(account, {
+        onNone: () =>
+          getFileIfKey({ key: member.user.image }).pipe(
+            Effect.map((avatarUrl) => ({ login: undefined, avatarUrl })),
+            Effect.orElseSucceed(() => ({ login: undefined, avatarUrl: undefined })),
+          ),
+        onSome: ({ id, login }) =>
+          Effect.succeed({ login, avatarUrl: `${GITHUB_AVATAR_ORIGIN}/u/${id}?v=4` }),
+      });
 
-    return Schema.decodeUnknown(GitIdentity)(identity).pipe(
-      Effect.map((value) => ({ ...value, memberId: member.id })),
-      Effect.catchTag(
-        "ParseError",
-        () =>
-          new CodingActionableError({
-            code: "GIT_IDENTITY_MISSING",
-            message: "A participant's name or email cannot be used for Git attribution.",
-            suggestedRecovery: "Update the participant's account name or email, then try again.",
-          }),
-      ),
-    );
-  });
+      return yield* Schema.decodeUnknown(GitIdentity)(identity).pipe(
+        Effect.map((value) => ({ ...value, ...profile, memberId: member.id })),
+        Effect.catchTag(
+          "ParseError",
+          () =>
+            new CodingActionableError({
+              code: "GIT_IDENTITY_MISSING",
+              message: "A participant's name or email cannot be used for Git attribution.",
+              suggestedRecovery: "Update the participant's account name or email, then try again.",
+            }),
+        ),
+      );
+    }),
+  );
   const author = yield* Array.findFirst(identities, ({ memberId }) => memberId === authorId).pipe(
     Effect.catchTag(
       "NoSuchElementException",
@@ -120,13 +164,19 @@ export const resolveCommitAttribution = Effect.gen(function* () {
     (left, right) => left.email.toLowerCase() === right.email.toLowerCase(),
   );
 
-  return { author: { name: author.name, email: author.email }, committer, coAuthors };
+  return {
+    author: {
+      name: author.name,
+      email: author.email,
+      login: author.login,
+      avatarUrl: author.avatarUrl,
+    },
+    committer,
+    coAuthors,
+  };
 });
 
-export const attributedCommitCommand = (options: {
-  readonly message: string;
-  readonly attribution: Effect.Effect.Success<typeof resolveCommitAttribution>;
-}) => {
+export const attributedCommitCommand = (options: AttributedCommitOptions) => {
   const message = options.message.trim();
   const trailers = options.attribution.coAuthors.map(
     ({ name, email }) => `Co-authored-by: ${name} <${email}>`,

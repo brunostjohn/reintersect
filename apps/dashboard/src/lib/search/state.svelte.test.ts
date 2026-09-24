@@ -261,6 +261,37 @@ describe("createPaletteEngine", () => {
     dispose();
   });
 
+  it("holds final once the last pass a query can reach has landed", () => {
+    const { engine, state, identity, dispose } = mount();
+
+    state.query = "me";
+    flushSync();
+
+    expect(engine.final).toBe(false);
+
+    state.keyword.current = [member("a", 0.9)];
+    state.keyword.identity = identity("keyword");
+    flushSync();
+
+    expect(engine.phase).toBe("keyword");
+    expect(engine.final).toBe(false);
+
+    state.hybrid.error = new Error("down");
+    flushSync();
+
+    expect(engine.final).toBe(true);
+
+    state.hybrid.error = undefined;
+    state.hybrid.current = [member("b", 0.8)];
+    state.hybrid.identity = identity("hybrid");
+    flushSync();
+
+    expect(engine.phase).toBe("hybrid");
+    expect(engine.final).toBe(true);
+
+    dispose();
+  });
+
   it("tracks a search once after dwelling in the final mode", () => {
     const { state, identity, dispose } = mount();
 
@@ -277,7 +308,13 @@ describe("createPaletteEngine", () => {
     expect(mocks.capture.mock.calls).toEqual([
       [
         "search_performed",
-        { filter: "everything", query_length: 7, result_count: 0, search_mode: "hybrid" },
+        {
+          filter: "everything",
+          query_length: 7,
+          result_count: 0,
+          search_mode: "hybrid",
+          search_surface: "palette",
+        },
       ],
       ["empty_state_shown", { filter: "everything", kind: "search_results", query_length: 7 }],
     ]);
@@ -307,6 +344,7 @@ describe("createPaletteEngine", () => {
       query_length: 2,
       result_count: 1,
       search_mode: "keyword",
+      search_surface: "palette",
     });
 
     dispose();

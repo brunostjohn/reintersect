@@ -120,7 +120,7 @@ export type SearchResult =
 
 export type PaletteIndex = Extract<
   MeiliIndexName,
-  "posts" | "comments" | "members" | "circles" | "decisions" | "assets"
+  "posts" | "comments" | "members" | "circles" | "decisions" | "assets" | "agentConversations"
 >;
 
 export interface RankedResult {

@@ -13,9 +13,15 @@ import {
   type StackRuntime,
 } from "#types";
 
+export interface ProvisionOptions {
+  readonly recreate?: boolean;
+  readonly snapshot?: string;
+}
+
 const prepareData = Effect.fn("devStack.prepareData")(function* (
   runtime: StackRuntime,
   lease: StackLease,
+  options: ProvisionOptions,
 ) {
   const environment = createPrismaEnvironment(lease, runtime.environment);
 
@@ -39,9 +45,31 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
     cwd: runtime.cwd,
     environment,
   });
+  if (!options.snapshot) {
+    return yield* runCommand({
+      command: "pnpm",
+      args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
+      cwd: runtime.cwd,
+      environment,
+    });
+  }
+
   yield* runCommand({
     command: "pnpm",
-    args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
+    args: [
+      "--filter",
+      "@reintersect/backend",
+      "snapshot:restore",
+      "--",
+      "--snapshot",
+      options.snapshot,
+    ],
+    cwd: runtime.cwd,
+    environment: createStackEnvironment(lease, runtime.environment),
+  });
+  yield* runCommand({
+    command: "pnpm",
+    args: ["--filter", "@reintersect/database", "db:seed:model-auth"],
     cwd: runtime.cwd,
     environment,
   });
@@ -50,6 +78,7 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
 const provisionStack = Effect.fn("devStack.provisionStack")(function* (
   runtime: StackRuntime,
   lease: StackLease,
+  options: ProvisionOptions,
 ) {
   yield* compose(runtime, lease, [
     "up",
@@ -65,14 +94,27 @@ const provisionStack = Effect.fn("devStack.provisionStack")(function* (
     `tcp:127.0.0.1:${lease.ports.dev.redis}`,
     `tcp:127.0.0.1:${lease.ports.dev.meilisearch}`,
   ]);
-  yield* prepareData(runtime, lease);
+  yield* prepareData(runtime, lease, options);
   yield* compose(runtime, lease, ["up", "-d", "--no-deps", "zero-cache"]);
+
+  const environment = createStackEnvironment(lease, runtime.environment);
   yield* runCommand({
     command: "pnpm",
     args: ["--filter", "@reintersect/backend", "meili:setup"],
     cwd: runtime.cwd,
-    environment: createStackEnvironment(lease, runtime.environment),
+    environment: options.snapshot
+      ? { ...environment, MEILISEARCH_SKIP_MIGRATE: "true" }
+      : environment,
   });
+  if (options.snapshot) {
+    yield* runCommand({
+      command: "pnpm",
+      args: ["--filter", "@reintersect/background-jobs", "search:rebuild"],
+      cwd: runtime.cwd,
+      environment,
+    });
+  }
+
   yield* waitFor(runtime, lease, [`http-get://127.0.0.1:${lease.ports.dev.zero}/keepalive`]);
   yield* registerAliases(runtime, lease);
 });
@@ -180,7 +222,10 @@ export const destroyStackResources = Effect.fn("devStack.destroyStackResources")
   yield* releaseStack(runtime.stateDirectory, lease.worktreePath);
 });
 
-export const upStack = Effect.fn("devStack.upStack")(function* (runtime: StackRuntime) {
+export const upStack = Effect.fn("devStack.upStack")(function* (
+  runtime: StackRuntime,
+  options: ProvisionOptions = {},
+) {
   const source = yield* currentStackSource(runtime);
   const preparationToken = `preparing-${runtime.pid}-${yield* Clock.currentTimeMillis}`;
 
@@ -192,7 +237,7 @@ export const upStack = Effect.fn("devStack.upStack")(function* (runtime: StackRu
     worktreePath: runtime.cwd,
   });
   const validateSource =
-    !result.created &&
+    !(result.created || options.recreate) &&
     result.lease.source &&
     result.lease.source.databaseHash !== source.databaseHash
       ? new StackConfigurationError({
@@ -201,7 +246,7 @@ export const upStack = Effect.fn("devStack.upStack")(function* (runtime: StackRu
       : Effect.void;
   const provision = validateSource.pipe(
     Effect.zipRight(result.created ? Effect.void : validateReusedPorts(runtime, result.lease)),
-    Effect.zipRight(provisionStack(runtime, result.lease)),
+    Effect.zipRight(provisionStack(runtime, result.lease, options)),
     Effect.zipRight(
       completeStackPreparation({
         ownershipToken: preparationToken,

@@ -168,7 +168,9 @@ const allDecisions = await prisma.teamMessageBoardPostDecision.findMany({
 console.log(`Found ${allDecisions.length} current decisions`);
 
 console.log("Adding decisions to MeiliSearch");
-const decisionsMapped = allDecisions.map(buildDecisionDocument);
+const decisionsMapped = await Promise.all(
+  allDecisions.map((decision) => Effect.runPromise(buildDecisionDocument(decision))),
+);
 indexingTaskUids.push(
   ...(await addDocumentsInBatches(decisionsMapped, (batch) =>
     decisionsIndex.addDocuments(batch, { primaryKey: "id" }),

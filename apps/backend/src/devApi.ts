@@ -25,6 +25,18 @@ export class DevQueueOperationError extends Schema.TaggedError<DevQueueOperation
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
 
+export class DevCronNotFoundError extends Schema.TaggedError<DevCronNotFoundError>()(
+  "DevCronNotFoundError",
+  { schedulerId: Schema.String },
+  HttpApiSchema.annotations({ status: 404 }),
+) {}
+
+export class DevCronOperationError extends Schema.TaggedError<DevCronOperationError>()(
+  "DevCronOperationError",
+  { message: Schema.String },
+  HttpApiSchema.annotations({ status: 500 }),
+) {}
+
 export class DevPostTargetNotFoundError extends Schema.TaggedError<DevPostTargetNotFoundError>()(
   "DevPostTargetNotFoundError",
   { message: Schema.String },
@@ -157,6 +169,43 @@ export const DevQueuesApi = HttpApi.make("DevQueuesApi").add(
         .addSuccess(Schema.Void)
         .addError(DevQueueNotFoundError)
         .addError(DevQueueOperationError),
+    ),
+);
+
+export const DevCronRunSchema = Schema.Struct({
+  id: Schema.String,
+  state: Schema.Literal("completed", "failed"),
+  finishedOn: Schema.Number,
+  failedReason: Schema.OptionFromUndefinedOr(Schema.String),
+});
+
+export type DevCronRun = typeof DevCronRunSchema.Type;
+
+export const DevCronSummarySchema = Schema.Struct({
+  schedulerId: Schema.String,
+  jobId: Schema.String,
+  pattern: Schema.String,
+  timeZone: Schema.String,
+  nextRunAt: Schema.Number,
+  hasScheduler: Schema.Boolean,
+  lastRun: Schema.OptionFromUndefinedOr(DevCronRunSchema),
+});
+
+export type DevCronSummary = typeof DevCronSummarySchema.Type;
+
+export const DevCronsApi = HttpApi.make("DevCronsApi").add(
+  HttpApiGroup.make("DevCrons")
+    .add(
+      HttpApiEndpoint.get("listCrons", "/dev/crons")
+        .addSuccess(Schema.Array(DevCronSummarySchema))
+        .addError(DevCronOperationError),
+    )
+    .add(
+      HttpApiEndpoint.post("runCron", "/dev/crons/:schedulerId/run")
+        .setPath(Schema.Struct({ schedulerId: Schema.String }))
+        .addSuccess(Schema.Struct({ id: Schema.String }))
+        .addError(DevCronNotFoundError)
+        .addError(DevCronOperationError),
     ),
 );
 

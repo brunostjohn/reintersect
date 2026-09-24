@@ -21,13 +21,13 @@
   class={cn("flex items-center gap-2 text-muted-foreground", superseded && "dark:text-[hsl(240_5%_50%)]")}
 >
   <Gavel class="size-3.5" />
-  <p class="text-xs font-semibold uppercase tracking-[0.09em]">Decision</p>
+  <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">Decision</p>
   {@render actions?.()}
 </div>
 
 <h2
   {...testIdProps("decisionTitle")}
-  class={cn("mt-3 text-[19px] font-semibold leading-[1.35] tracking-[-0.018em] text-foreground [text-wrap:pretty]", superseded && "text-foreground/75 dark:text-[hsl(240_5%_74%)]")}
+  class={cn("mt-2.5 text-[17px] font-semibold leading-[1.35] tracking-[-0.018em] text-foreground [text-wrap:pretty]", superseded && "text-foreground/75 dark:text-[hsl(240_5%_74%)]")}
 >
   {decision.titleText}
 </h2>
@@ -40,7 +40,7 @@
     memoKey={`${decision.id}:${decision.updatedAt}`}
     type="decisions"
     config={READ_ONLY_RICH_TEXT_CONFIG}
-    class="mt-2.5"
+    class="mt-2 text-[14.5px]"
   />
 </div>
 

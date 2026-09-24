@@ -41,6 +41,8 @@ const fact = (overrides: Partial<RetrievedMemory> = {}): RetrievedMemory => ({
   aboutMemberId: null,
   createdAt: new Date("2026-09-01T10:00:00Z"),
   validUntil: null,
+  dueAt: null,
+  tag: null,
   score: 1,
   hop: 0,
   sources: [],
@@ -79,6 +81,28 @@ describe("memoryMetadataBlock", () => {
 
     expect(Option.getOrNull(block)).toBe(
       `${SYSTEM_METADATA_OPEN_TAG}\nmemory:\n- Bruno reviews pull requests on Fridays. (preference, personal, 1 September 2026, learned in "Deploy runbook" https://app/agents/c1, id memory-1)\n- The e2e suite needs DOCKER_HOST set. (knowledge, Repository: reintersect/reintersect, 1 September 2026, id memory-2)\n${SYSTEM_METADATA_CLOSE_TAG}`,
+    );
+  });
+
+  it("names the connected tool a fact was learned from", () => {
+    const block = memoryMetadataBlock({
+      circleLabels: CIRCLE_LABELS,
+      facts: [
+        fact({
+          sources: [
+            {
+              kind: "connector",
+              label: "Pull request reintersect/reintersect#12",
+              permalink: "https://github.com/reintersect/reintersect/pull/12",
+            },
+          ],
+        }),
+      ],
+      sensitiveValues: [],
+    });
+
+    expect(Option.getOrNull(block)).toContain(
+      ", learned from Pull request reintersect/reintersect#12 https://github.com/reintersect/reintersect/pull/12 (connector)",
     );
   });
 

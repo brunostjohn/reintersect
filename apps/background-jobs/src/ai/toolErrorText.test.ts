@@ -1,6 +1,11 @@
-import { Effect, Runtime } from "effect";
+import { TypeValidationError } from "@ai-sdk/provider";
+import { InvalidToolInputError } from "ai";
+import { Effect, Runtime, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { CodingActionableError, CodingTurnIncompleteError } from "#ai/tools/coding/errors";
+import { ToolExecutionFailedError } from "#ai/tools/lib";
+import { MEMORY_POLICY_GUIDANCE } from "#ai/tools/memoryLib";
+import { Remember } from "#ai/tools/remember";
 import { GENERIC_STREAM_ERROR_TEXT, streamErrorMessage } from "./toolErrorText";
 
 const actionableWire = JSON.stringify({
@@ -14,6 +19,9 @@ const actionableWire = JSON.stringify({
   }).toJSON(),
 });
 
+const toolFailureWire = (failure: ToolExecutionFailedError) =>
+  JSON.stringify({ error: failure.toJSON() });
+
 const rejectionOf = (effect: Effect.Effect<never, unknown>) =>
   Effect.runPromise(effect).then(
     () => {
@@ -21,6 +29,18 @@ const rejectionOf = (effect: Effect.Effect<never, unknown>) =>
     },
     (error: unknown) => error,
   );
+
+const invalidRememberInput = async (input: unknown) => {
+  const validation = await Schema.standardSchemaV1(Remember.parametersSchema)["~standard"].validate(
+    input,
+  );
+
+  return new InvalidToolInputError({
+    toolName: "Remember",
+    toolInput: JSON.stringify(input),
+    cause: new TypeValidationError({ value: input, cause: validation.issues }),
+  });
+};
 
 describe("streamErrorMessage", () => {
   it("forwards a coding actionable failure verbatim", () => {
@@ -42,8 +62,44 @@ describe("streamErrorMessage", () => {
     expect(streamErrorMessage(rejection)).toBe("Commit before finishing.");
   });
 
-  it("stays generic for other tagged failures", () => {
-    const wire = JSON.stringify({ error: { _tag: "SomethingElse", message: "nope" } });
+  it("hands the model the guidance a refused memory tool wrote", async () => {
+    const refusal = new ToolExecutionFailedError({
+      guidance: MEMORY_POLICY_GUIDANCE.dueOnUnsupported,
+      message: MEMORY_POLICY_GUIDANCE.dueOnUnsupported,
+    });
+    const wire = toolFailureWire(refusal);
+
+    expect(streamErrorMessage(new Error(wire))).toBe(MEMORY_POLICY_GUIDANCE.dueOnUnsupported);
+    expect(streamErrorMessage(await rejectionOf(Effect.die(new Error(wire))))).toBe(
+      MEMORY_POLICY_GUIDANCE.dueOnUnsupported,
+    );
+  });
+
+  it("prefers guidance over the message and falls back to the message", () => {
+    const guided = JSON.stringify({
+      error: { _tag: "ToolExecutionFailedError", guidance: "Name the Circle.", message: "Failed." },
+    });
+    const messageOnly = JSON.stringify({
+      error: { _tag: "CodingRepositoryNotFoundError", message: "That repository isn't open." },
+    });
+
+    expect(streamErrorMessage(new Error(guided))).toBe("Name the Circle.");
+    expect(streamErrorMessage(new Error(messageOnly))).toBe("That repository isn't open.");
+  });
+
+  it("names the parameter a strict tool call got wrong", async () => {
+    const invalid = await invalidRememberInput({
+      text: "Bruno ships on Thursday.",
+      kind: "commitment",
+      scope: "everyone",
+    });
+
+    expect(streamErrorMessage(invalid)).toContain("Invalid input for Remember.");
+    expect(streamErrorMessage(invalid)).toContain("scope");
+  });
+
+  it("stays generic for a tagged failure with nothing to say", () => {
+    const wire = JSON.stringify({ error: { _tag: "SomethingElse" } });
 
     expect(streamErrorMessage(new Error(wire))).toBe(GENERIC_STREAM_ERROR_TEXT);
   });

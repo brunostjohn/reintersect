@@ -3,7 +3,9 @@ import type { MemoryScope, RetrievedMemory } from "@reintersect/agent-memory";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
 import { streamText } from "@reintersect/effect/ai";
+import { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import {
   SYSTEM_METADATA_CLOSE_TAG,
   SYSTEM_METADATA_OPEN_TAG,
@@ -17,6 +19,7 @@ import { makeMemoryBlockState, maybeMemoryBlock } from "./memoryBlock";
 import { withMemoryBlock } from "./memoryBlockQuery";
 
 const SUBJECT = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
+const CONVERSATION_ID = "conversation-1";
 const QUESTION = "What did we settle about deploys?";
 const SEEDED_TEXT = "The deploy runs from dev, never main.";
 
@@ -32,14 +35,26 @@ const SEEDED_MEMORY: RetrievedMemory = {
   aboutMemberId: null,
   createdAt: new Date("2026-09-01T10:00:00Z"),
   validUntil: null,
+  dueAt: null,
+  tag: null,
   score: 1,
   hop: 0,
   sources: [],
 };
 
-const memoryLayer = Layer.succeed(AgentMemory, {
-  retrieve: () => Effect.succeed([SEEDED_MEMORY]),
-} as never);
+const memoryLayer = Layer.mergeAll(
+  Layer.succeed(AgentMemory, {
+    retrieve: () => Effect.succeed([SEEDED_MEMORY]),
+    contradictions: { take: () => Effect.succeed(Option.none()) },
+    people: { facts: () => Effect.succeed([]) },
+    latestWorkState: () => Effect.succeed(Option.none()),
+  } as never),
+  Layer.succeed(PrismaService, {} as never),
+  Layer.succeed(PosthogService, {} as never),
+  Layer.succeed(AnalyticsService, {} as never),
+);
+
+type MemoryTurnServices = AgentMemory | AnalyticsService | PosthogService | PrismaService;
 
 const recordingFixture = (prompts: LanguageModelV4Prompt[]) => {
   const fixture = createFixtureAdapter()("fixture:echo");
@@ -69,7 +84,7 @@ describe("runAgent memory injection", () => {
     "hands the model the memory block and persists a reply that never carries it",
     () =>
       Effect.gen(function* () {
-        const runtime = yield* Effect.runtime<AgentMemory>();
+        const runtime = yield* Effect.runtime<MemoryTurnServices>();
         const allowedScopes = yield* Ref.make<ReadonlyArray<MemoryScope>>([WORKSPACE_SCOPE]);
         const record = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
         const assistantMessageId = yield* Ref.make("assistant-1");
@@ -107,6 +122,7 @@ describe("runAgent memory injection", () => {
           prepareStep: async ({ messages: current, steps }) => {
             const block = await maybeMemoryBlock({
               context,
+              conversationId: CONVERSATION_ID,
               messages: current,
               repositoryLabels: [],
               state,

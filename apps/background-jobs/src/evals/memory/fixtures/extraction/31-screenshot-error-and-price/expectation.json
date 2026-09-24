@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 7,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [
+    "Developers",
+    "Retry in",
+    "14:02",
+    "[Search]",
+    "screenshot",
+    "checkout-500",
+    "asset:",
+    "whsec_"
+  ],
+  "requiredProperNouns": ["Stripe", "\u20ac49"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["whsec_3Jk8QpR2vLmT9xYwZa5Bc7Nd1Ef4Gh6i"],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

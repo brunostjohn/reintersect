@@ -3,7 +3,7 @@ import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memor
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
 import { runMemoryExtraction } from "#memory/runExtraction";
@@ -50,7 +50,7 @@ const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* (post:
     sortPath: built.advanceTo.sortPath,
   });
 
-  yield* runMemoryExtraction({
+  const extracted = yield* runMemoryExtraction({
     advanceCursor: agentMemory.cursors.advancePost({
       expectedSortPath: window.expectedSortPath,
       extractedAt: now,
@@ -82,13 +82,32 @@ const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* (post:
     source: built.source,
   });
 
+  const windowRemains = built.truncated || eventsRemain;
+
+  yield* Effect.forEach(
+    extracted.clarifications,
+    ({ candidateMemberIds, newHolderMemberId, question, role, roleSlug }) =>
+      memoryScheduling.scheduleMemoryClarification({
+        candidateMemberIds,
+        newHolderMemberId,
+        postId: post.id,
+        question,
+        role,
+        roleSlug,
+      }),
+    { concurrency: 1, discard: true },
+  );
   yield* memoryScheduling
     .schedulePostExtraction({ delayMs: IMMEDIATE_RESCHEDULE_MS, postId: post.id })
-    .pipe(Effect.when(() => built.truncated || eventsRemain));
+    .pipe(Effect.when(() => windowRemains));
+  yield* memoryScheduling
+    .scheduleDerivedPostLinks({ postId: post.id })
+    .pipe(Effect.when(() => !windowRemains));
 });
 
 export const ExtractPostMemories = createJob({
   id: "extract-post-memories",
+  ...LONG_RUNNING_JOB_STALL_OPTIONS,
   payload: Schema.Struct({ postId: Schema.String }),
   concurrency: 2,
   run: Effect.fn("jobs.extractPostMemories")(function* ({ postId }) {

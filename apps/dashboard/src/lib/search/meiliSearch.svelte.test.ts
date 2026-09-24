@@ -48,7 +48,12 @@ const semanticRatios = () =>
   mocks.multiSearch.mock.calls.map(([request]) => request.queries[0]?.hybrid?.semanticRatio);
 
 const mount = () => {
-  const state = $state({ query: "", category: "people" as SearchCategory, enabled: true });
+  const state = $state({
+    query: "",
+    category: "people" as SearchCategory,
+    memoryExtras: true,
+    enabled: true,
+  });
   const created: { runner?: ReturnType<typeof createMeiliSearchRunner> } = {};
 
   const dispose = $effect.root(() => {
@@ -56,6 +61,7 @@ const mount = () => {
       auth: () => ({ meilisearchToken: "token-1", orgId: "org-1", userId: "user-1" }),
       query: () => state.query,
       category: () => state.category,
+      memoryExtras: () => state.memoryExtras,
       enabled: () => state.enabled,
     });
   });
@@ -180,6 +186,29 @@ describe("createMeiliSearchRunner", () => {
     expect(mocks.multiSearch).toHaveBeenCalledTimes(1);
     expect(mocks.multiSearch.mock.calls[0]?.[0].queries[0]?.hybrid).toBeUndefined();
     expect(runner.hybrid.current).toBeNull();
+
+    dispose();
+  });
+
+  it("re-runs and stops searching agent chats when memory extras go off", async () => {
+    mocks.localRuntime = true;
+    mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
+
+    const { runner, state, dispose } = mount();
+
+    state.category = "agentChats";
+    type(state, "ada");
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch.mock.calls[0]?.[0].queries[0]?.indexUid).toBe("agentConversations");
+    expect(runner.keyword.current?.map((result) => result.key)).toEqual(["member:a"]);
+
+    state.memoryExtras = false;
+    flushSync();
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(1);
+    expect(runner.keyword.current).toEqual([]);
 
     dispose();
   });

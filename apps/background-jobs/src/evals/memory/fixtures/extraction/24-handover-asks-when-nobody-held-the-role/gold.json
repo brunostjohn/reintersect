@@ -1,0 +1,27 @@
+{
+  "memories": [
+    {
+      "id": "austin-owns-investor-update",
+      "text": "Austin Fell writes the weekly investor update for Reintersect from 21 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Austin Fell",
+          "type": "person"
+        },
+        {
+          "name": "Reintersect",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

@@ -32,7 +32,7 @@
   <div
     {...testIdProps("decisionBlock")}
     class={cn(
-      "flex flex-col px-6 pt-5 transition-opacity motion-reduce:transition-none",
+      "flex flex-col px-4 pt-3.5 pb-1 transition-opacity motion-reduce:transition-none",
       !embedded && "rounded-xl border border-border bg-card",
       !embedded && view.dockedStatus && "rounded-t-none border-t-0",
       view.updating && "opacity-80",

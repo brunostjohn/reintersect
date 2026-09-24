@@ -67,6 +67,23 @@ This week he is rebuilding agent memory: the extraction pass, the scope profiles
     },
   ];
 
+  const LONG_BRANCH_SESSIONS: ReadonlyArray<CodingSessionRowData> = [
+    {
+      id: "session-long-1",
+      host: "claudeCode",
+      repositoryFullName: "reintersect/reintersect-agent-plugins-monorepo",
+      branch: "bruno/agent-memory/coding-session-row-separator-spacing",
+      lastEventAt: Date.now() - 12 * 60 * 1000,
+    },
+    {
+      id: "session-long-2",
+      host: "other",
+      repositoryFullName: "reintersect/reintersect",
+      branch: "renovate/all-minor-and-patch-dependencies-week-39",
+      lastEventAt: Date.now() - 20 * HOUR_MS,
+    },
+  ];
+
   const CIRCLE_SUMMARY = {
     summary: `Design systems owns the component library, the settings surfaces, and the motion work behind both.
 The circle settled on shipping the settings rewrite before the mobile shell, and on keeping every new surface reviewable in Storybook before it reaches the app.`,
@@ -142,6 +159,8 @@ The circle settled on shipping the settings rewrite before the mobile shell, and
 <Story name="Coding agents none yet">{@render codingAgents([])}</Story>
 
 <Story name="Coding agents with sessions">{@render codingAgents(SESSIONS)}</Story>
+
+<Story name="Coding agents with long branches">{@render codingAgents(LONG_BRANCH_SESSIONS)}</Story>
 
 <Story name="Settings page">
   <MemoryProfilePlayground

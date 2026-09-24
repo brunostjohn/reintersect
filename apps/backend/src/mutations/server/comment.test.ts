@@ -30,6 +30,13 @@ import { commentServerMutators } from "#mutations/server/comment";
 
 const EVENT_TEST_TIME = Date.now();
 
+const questionContent = {
+  type: "doc" as const,
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "How long is the digest window?" }] },
+  ],
+};
+
 describe("[zero.server] comment.create", () => {
   it.effect(
     "records replies and sub-replies in the author's recent activity",
@@ -936,6 +943,87 @@ describe("[zero.server] comment.create — activation milestones", () => {
             extend: true,
             replace: true,
           },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "should bind the tool links of the post a reply belongs to and leave a statement unhinted",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: createId(),
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const scheduled = yield* bgJobs.getScheduledJobs;
+        const binding = scheduled.filter((job) => job.jobId === "bind-post-resources");
+
+        expect(binding).toHaveLength(1);
+        expect(binding[0]?.payload).toEqual({ postId: testPostId(0) });
+        expect(scheduled.filter((job) => job.jobId === "answer-reply-question")).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "should schedule the private hint for a reply that asks a question",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+        const id = createId();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id,
+            postId: testPostId(0),
+            content: questionContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const hints = (yield* bgJobs.getScheduledJobs).filter(
+          (job) => job.jobId === "answer-reply-question",
+        );
+        const reply = yield* runZQL(
+          builder.teamMessageBoardPostComment.where("id", "=", id).one(),
+        ).pipe(Effect.andThen(Option.fromNullable));
+
+        expect(hints).toHaveLength(1);
+        expect(hints[0]?.payload).toEqual({ replyId: id });
+        expect(hints[0]?.idempotencyKey).toBe(`reply-hint-${id}-${reply.createdAt}`);
+        expect(hints[0]?.options).toMatchObject({
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
         });
       },
       Effect.provide(createServerTestLayer({ seed: true })),

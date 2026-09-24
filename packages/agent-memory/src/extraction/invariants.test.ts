@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 import {
   attributionIssues,
   dropsMemory,
+  dueOnIssues,
   kindScopeIssues,
   MEMORY_VALIDATION_SEVERITIES,
   memoryValidationIssue,
   supersedeIssues,
+  tagIssues,
   textIssues,
   toolEvidenceIssues,
   validUntilIssues,
@@ -15,6 +17,8 @@ import {
 import { MEMORY_TEXT_MAX_WORDS } from "./schemas";
 
 const PATH = ["memories", 0] as const;
+
+const CLARIFICATION_PATH = ["clarifications", 0] as const;
 
 interface CodeCase {
   readonly code: MemoryValidationCode;
@@ -72,7 +76,15 @@ const codeCases: ReadonlyArray<CodeCase> = [
   },
   { code: "valid_until_unsupported", severity: "normalisable", path: [...PATH, "validUntil"] },
   { code: "valid_until_past", severity: "normalisable", path: [...PATH, "validUntil"] },
+  { code: "ended_standing_valid_until", severity: "normalisable", path: [...PATH, "validUntil"] },
+  { code: "due_on_unsupported", severity: "normalisable", path: [...PATH, "dueOn"] },
+  { code: "tag_unsupported", severity: "normalisable", path: [...PATH, "tag"] },
   { code: "about_member_mismatch", severity: "normalisable", path: [...PATH, "aboutMember"] },
+  {
+    code: "unknown_about_member_handle",
+    severity: "normalisable",
+    path: [...PATH, "aboutMember"],
+  },
   { code: "repository_about_member", severity: "normalisable", path: [...PATH, "aboutMember"] },
   { code: "duplicate_in_batch", severity: "normalisable", path: [...PATH, "text"] },
   { code: "duplicate_of_existing", severity: "normalisable", path: [...PATH, "text"] },
@@ -109,6 +121,24 @@ const codeCases: ReadonlyArray<CodeCase> = [
   { code: "relation_entity_unknown", severity: "normalisable", path: [...PATH, "relations", 0] },
   { code: "relations_cap", severity: "normalisable", path: [...PATH, "relations"] },
   { code: "memory_contains_secret_shape", severity: "critical", path: [...PATH, "text"] },
+  { code: "clarification_text", severity: "normalisable", path: [...CLARIFICATION_PATH, "role"] },
+  {
+    code: "clarification_unknown_new_holder",
+    severity: "normalisable",
+    path: [...CLARIFICATION_PATH, "newHolder"],
+  },
+  {
+    code: "clarification_unknown_candidate",
+    severity: "normalisable",
+    path: [...CLARIFICATION_PATH, "candidates"],
+  },
+  { code: "clarification_duplicate", severity: "normalisable", path: [...CLARIFICATION_PATH] },
+  { code: "clarification_run_cap", severity: "normalisable", path: [...CLARIFICATION_PATH] },
+  {
+    code: "clarification_contains_secret_shape",
+    severity: "critical",
+    path: [...CLARIFICATION_PATH, "question"],
+  },
 ];
 
 const message = {
@@ -152,7 +182,11 @@ describe("dropsMemory", () => {
       "quote_not_verbatim",
       "quote_contains_secret",
       "valid_until_unsupported",
+      "ended_standing_valid_until",
+      "due_on_unsupported",
+      "tag_unsupported",
       "about_member_mismatch",
+      "unknown_about_member_handle",
       "repository_about_member",
       "supersede_target_missing",
       "supersede_target_on_add",
@@ -301,14 +335,45 @@ describe("attributionIssues", () => {
       }),
     ).toStrictEqual([]);
   });
+
+  it("accepts circle and workspace knowledge about one person the author is not", () => {
+    for (const scopeKind of ["circle", "workspace"] as const) {
+      expect(
+        attributionIssues({
+          path: PATH,
+          kind: "knowledge",
+          scopeKind,
+          aboutMemberHandle: "m2",
+          scopeMemberHandle: null,
+          authorHandles: ["m1"],
+        }),
+      ).toStrictEqual([]);
+    }
+  });
+
+  it("keeps knowledge about someone else out of their member scope", () => {
+    const issues = attributionIssues({
+      path: PATH,
+      kind: "knowledge",
+      scopeKind: "member",
+      aboutMemberHandle: "m2",
+      scopeMemberHandle: "m2",
+      authorHandles: ["m1"],
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["third_party_kind"]);
+  });
 });
 
 describe("validUntilIssues", () => {
+  const STANDING_TEXT = "Devin Alvarez owns the billing service at Reintersect.";
+
   it("allows an expiry on a work state", () => {
     expect(
       validUntilIssues({
         path: PATH,
         kind: "work_state",
+        text: "Bruno St John is out of office next week.",
         validUntil: "2026-10-01",
         currentDate: "2026-09-14",
       }),
@@ -319,6 +384,7 @@ describe("validUntilIssues", () => {
     const issues = validUntilIssues({
       path: PATH,
       kind: "knowledge",
+      text: STANDING_TEXT,
       validUntil: "2026-10-01",
       currentDate: "2026-09-14",
     });
@@ -330,11 +396,114 @@ describe("validUntilIssues", () => {
     const issues = validUntilIssues({
       path: PATH,
       kind: "commitment",
+      text: "Bruno St John finishes the Meilisearch reindex job by 13 September 2026.",
       validUntil: "2026-09-13",
       currentDate: "2026-09-14",
     });
 
     expect(issues.map((issue) => issue.code)).toStrictEqual(["valid_until_past"]);
+  });
+
+  it.each([
+    "Devin Alvarez no longer owns the billing service as of 13 September 2026.",
+    "Devin Alvarez stepped down from the billing service on 13 September 2026.",
+    "Priya Natarajan hands over billing service ownership during the week of 7 September 2026.",
+    "Devin Alvarez stopped owning the billing service on 13 September 2026.",
+    "Devin Alvarez owned the billing service until 13 September 2026.",
+  ])("keeps the end of a standing as a durable fact: %s", (text) => {
+    const issues = validUntilIssues({
+      path: PATH,
+      kind: "profile",
+      text,
+      validUntil: "2026-09-13",
+      currentDate: "2026-09-14",
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["ended_standing_valid_until"]);
+  });
+
+  it("still rejects a past expiry on a fact that states no ended standing", () => {
+    const issues = validUntilIssues({
+      path: PATH,
+      kind: "work_state",
+      text: "Bruno St John is out of office until 13 September 2026.",
+      validUntil: "2026-09-13",
+      currentDate: "2026-09-14",
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["valid_until_past"]);
+  });
+
+  it("still rejects a past expiry on a kind that carries no standing", () => {
+    const issues = validUntilIssues({
+      path: PATH,
+      kind: "commitment",
+      text: "Devin Alvarez no longer owns the billing service as of 13 September 2026.",
+      validUntil: "2026-09-13",
+      currentDate: "2026-09-14",
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["valid_until_past"]);
+  });
+
+  it("leaves a standing that has not ended alone", () => {
+    const issues = validUntilIssues({
+      path: PATH,
+      kind: "profile",
+      text: STANDING_TEXT,
+      validUntil: "2026-09-13",
+      currentDate: "2026-09-14",
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual([
+      "valid_until_unsupported",
+      "valid_until_past",
+    ]);
+  });
+});
+
+describe("dueOnIssues", () => {
+  it.each(["commitment", "work_state"] as const)(
+    "allows a due date on %s, past ones and none included",
+    (kind) => {
+      expect(dueOnIssues({ path: PATH, kind, dueOn: "2026-10-01" })).toStrictEqual([]);
+      expect(dueOnIssues({ path: PATH, kind, dueOn: "2020-01-01" })).toStrictEqual([]);
+      expect(dueOnIssues({ path: PATH, kind, dueOn: null })).toStrictEqual([]);
+    },
+  );
+
+  it("records a due date on a kind that never carries one", () => {
+    const issues = dueOnIssues({ path: PATH, kind: "knowledge", dueOn: "2026-10-01" });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["due_on_unsupported"]);
+    expect(issues[0]?.path).toStrictEqual([...PATH, "dueOn"]);
+    expect(dueOnIssues({ path: PATH, kind: "knowledge", dueOn: null })).toStrictEqual([]);
+  });
+});
+
+describe("tagIssues", () => {
+  it("keeps the answer_style tag on a preference in the owner's member scope", () => {
+    expect(
+      tagIssues({ path: PATH, kind: "preference", ownerMemberScope: true, tag: "answer_style" }),
+    ).toStrictEqual([]);
+    expect(
+      tagIssues({ path: PATH, kind: "knowledge", ownerMemberScope: false, tag: null }),
+    ).toStrictEqual([]);
+  });
+
+  it("records a tag outside a preference in the owner's own member scope", () => {
+    const issues = tagIssues({
+      path: PATH,
+      kind: "knowledge",
+      ownerMemberScope: true,
+      tag: "answer_style",
+    });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["tag_unsupported"]);
+    expect(issues[0]?.path).toStrictEqual([...PATH, "tag"]);
+    expect(
+      tagIssues({ path: PATH, kind: "preference", ownerMemberScope: false, tag: "answer_style" }),
+    ).toStrictEqual(issues);
   });
 });
 

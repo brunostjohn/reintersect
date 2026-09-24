@@ -1,5 +1,5 @@
 import type { ContinuityRow } from "./engine";
-import { Array, Duration, Option } from "effect";
+import { relativeAge } from "@reintersect/ui/relativeAge";
 import { pluralize } from "$lib/components/agents/parts/sentence";
 
 export interface ContinuityReasonLine {
@@ -12,27 +12,6 @@ export interface ContinuityReasonOptions {
   readonly row: ContinuityRow;
   readonly now: number;
 }
-
-const RELATIVE_FORMAT = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
-  ["year", Duration.toMillis(Duration.days(365))],
-  ["month", Duration.toMillis(Duration.days(30))],
-  ["week", Duration.toMillis(Duration.weeks(1))],
-  ["day", Duration.toMillis(Duration.days(1))],
-  ["hour", Duration.toMillis(Duration.hours(1))],
-  ["minute", Duration.toMillis(Duration.minutes(1))],
-];
-
-const relativeTime = (at: number, now: number) => {
-  const elapsed = Math.max(now - at, 0);
-  const unit = Array.findFirst(RELATIVE_UNITS, ([, size]) => elapsed >= size);
-
-  return Option.match(unit, {
-    onNone: () => RELATIVE_FORMAT.format(0, "second"),
-    onSome: ([name, size]) => RELATIVE_FORMAT.format(-Math.floor(elapsed / size), name),
-  });
-};
 
 const todoLabel = (row: ContinuityRow) => {
   if (row.nextTodo !== null) return `Next · ${row.nextTodo}`;
@@ -61,7 +40,7 @@ export const continuityReason = ({ row, now }: ContinuityReasonOptions): Continu
     return { label: "Replied while you were away", mono: pullRequestRef(row), shimmer: false };
   }
   if (row.reason === "recent") {
-    const relative = relativeTime(row.lastMessageAt, now);
+    const relative = relativeAge(row.lastMessageAt, now);
 
     return { label: `Last active ${relative}`, mono: null, shimmer: false };
   }

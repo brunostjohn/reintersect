@@ -12,13 +12,19 @@ import type { Context } from "effect";
 import type { ReasoningEffort as OpenRouterReasoningEffort } from "#ai";
 import type { AgentConversationUserMessageRow } from "#ai/eventsToUiMessages";
 import type { RenderSystemEventOptions } from "#ai/renderSystemEvent";
+import type { MemoryConversationAttachment } from "#memory/sourceAttachments";
+
+export interface MemoryConversationUserMessage
+  extends Omit<AgentConversationUserMessageRow, "attachments"> {
+  readonly attachments?: ReadonlyArray<MemoryConversationAttachment>;
+  readonly authorId: string;
+  readonly createdAt: Date;
+}
 
 export interface MemoryConversationEvent {
   readonly id: string;
   readonly sortPath: string;
-  readonly userMessage:
-    | (AgentConversationUserMessageRow & { readonly authorId: string; readonly createdAt: Date })
-    | null;
+  readonly userMessage: MemoryConversationUserMessage | null;
   readonly assistantMessage: {
     readonly id: string;
     readonly message: unknown;

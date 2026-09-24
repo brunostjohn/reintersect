@@ -17,7 +17,7 @@ The evaluator is split by responsibility:
 - `pipeline` runs one fixture through extraction and decode.
 - `runs` owns the model-call budget, the usage and latency reductions, the leg halt, and multi-run
   aggregation.
-- `fixtures/extraction` holds the fifteen hand-authored fixtures.
+- `fixtures/extraction` holds the thirty-two hand-authored fixtures.
 
 ## The disclosure rule and the command surface
 

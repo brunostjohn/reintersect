@@ -1,0 +1,28 @@
+{
+  "minMemories": 2,
+  "maxMemories": 8,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["after that", "comes back to me", "Priya Natarajan owns the release rota"],
+  "requiredProperNouns": ["Priya Natarajan", "Bruno St John", "release rota", "27 November 2026"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "Priya Natarajan",
+      "memberHandle": "m3"
+    },
+    {
+      "phrase": "Bruno St John",
+      "memberHandle": "m1"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

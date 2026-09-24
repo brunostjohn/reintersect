@@ -4,7 +4,7 @@ import {
   LINEAR_WEBHOOK_TS_FIELD,
   LinearWebhookClient,
 } from "@linear/sdk/webhooks";
-import { Config, Effect, Redacted, Schema } from "effect";
+import { Array as Arr, Config, Effect, Option, ParseResult, Redacted, Schema } from "effect";
 import { WebhookPayloadError, WebhookSignatureError } from "#errors/index";
 import { Linear } from "#schema/index";
 
@@ -19,6 +19,27 @@ const readTimestamp = (parsed: unknown) =>
     : undefined;
 
 const decodePayload = Schema.decodeUnknown(Linear.WebhookPayload);
+
+const DeliveryLabelSchema = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  action: Schema.optional(Schema.String),
+});
+
+const decodeDeliveryLabel = Schema.decodeUnknownOption(DeliveryLabelSchema);
+
+const PARSE_ISSUE_LIMIT = 5;
+
+const parseIssuePaths = (error: ParseResult.ParseError) =>
+  Arr.map(
+    Arr.take(ParseResult.ArrayFormatter.formatErrorSync(error), PARSE_ISSUE_LIMIT),
+    (issue) => `${issue._tag}:${issue.path.join(".")}`,
+  );
+
+const deliveryDiagnostics = (parsed: unknown, error: ParseResult.ParseError) => ({
+  ...Option.getOrElse(decodeDeliveryLabel(parsed), () => ({})),
+  parseIssues: parseIssuePaths(error),
+  provider: "linear",
+});
 
 export class LinearWebhooks extends Effect.Service<LinearWebhooks>()(
   "@reintersect/effect/webhooks/LinearWebhooks",
@@ -58,6 +79,19 @@ export class LinearWebhooks extends Effect.Service<LinearWebhooks>()(
         });
 
         return yield* decodePayload(parsed).pipe(
+          Effect.tapError((error) => {
+            const diagnostics = deliveryDiagnostics(parsed, error);
+
+            return Effect.annotateCurrentSpan({
+              "linear.delivery.type": diagnostics.type ?? "",
+              "linear.delivery.action": diagnostics.action ?? "",
+              "linear.delivery.parse_issues": diagnostics.parseIssues.join(","),
+            }).pipe(
+              Effect.andThen(
+                Effect.logWarning("Linear sent a delivery this build cannot decode", diagnostics),
+              ),
+            );
+          }),
           Effect.mapError(() => payloadError("PayloadDidNotMatchSchema")),
         );
       }).pipe(Effect.withSpan("webhooks.linear.parse"));

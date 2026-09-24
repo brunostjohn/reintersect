@@ -493,6 +493,7 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
             draft: pullRequest.draft,
             state: pullRequest.state,
             branch: pullRequest.branch,
+            author: pullRequest.author,
             status: pullRequest.status,
             previousNumber: pullRequest.previousNumber,
           },

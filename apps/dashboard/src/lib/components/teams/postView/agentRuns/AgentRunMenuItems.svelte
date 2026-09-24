@@ -5,6 +5,7 @@
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Link from "@lucide/svelte/icons/link";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Reply from "@lucide/svelte/icons/reply";
   import Square from "@lucide/svelte/icons/square";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { createId } from "@paralleldrive/cuid2";
@@ -13,8 +14,10 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { analytics } from "$lib/analytics";
   import { useModelProviderGate } from "$lib/components/agents/hooks";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useExecutePost } from "$lib/hooks";
@@ -36,6 +39,7 @@
   const agentNoun = useAgentNoun();
   const z = useZero();
   const executePost = useExecutePost();
+  const replyComposer = useReplyComposerTarget();
   const providerGate = useModelProviderGate(() => ({ requiredProvider: run.modelProvider }));
   const conversation = useZeroQuery(() => queries.ai.conversation({ id: run.id }));
   const myCircles = useZeroQuery(() => queries.circles.myCircles());
@@ -44,6 +48,7 @@
   const isMuted = $derived(run.mutes != null);
   const runPath = $derived(resolve(`/agents/${run.id}`));
   const terminal = $derived(isTerminalRunPhase(phase));
+  const canInsertIntoReply = $derived(replyComposer?.available === true);
 
   const viewerTeamIds = $derived(
     new Set((myCircles.current ?? []).map(({ teamId: circleTeamId }) => circleTeamId)),
@@ -69,6 +74,18 @@
         }
       : undefined,
   );
+
+  const insertIntoReply = () => {
+    const inserted = replyComposer?.insertMention({
+      itemType: "agentConversation",
+      id: run.id,
+      text: run.title ?? `${agentNoun.title} run`,
+      contextLabel: null,
+    });
+    if (inserted !== true) return;
+
+    analytics.capture("post_link_inserted", { kind: "agent_conversation", source: "agent_runs" });
+  };
 
   const copyLink = async () => {
     try {
@@ -126,6 +143,12 @@
   {/if}
 
   <DropdownContextMenu.Separator />
+  {#if canInsertIntoReply}
+    <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
+      <Reply class="mr-2 size-4" />
+      Insert into reply
+    </DropdownContextMenu.Item>
+  {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
     <Link class="mr-2 size-4" />
     Copy link

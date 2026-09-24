@@ -4,9 +4,14 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import StaticMentionHarness from "./StaticMention.test.svelte";
 
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-}));
+vi.mock("@reintersect/ui", async () => {
+  const { default: BlobatarAvatar } = await import("./BlobatarAvatarStub.test.svelte");
+
+  return {
+    BlobatarAvatar,
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+  };
+});
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
@@ -78,5 +83,19 @@ describe("StaticMention", () => {
     );
     expect(chip?.dataset.mentionContext).toBe("Product Circle");
     expect(chip?.dataset.text).toBe(title);
+  });
+
+  it("seeds the agent conversation blobatar with the conversation id", () => {
+    mountMention({
+      mentionId: "conversation-1",
+      text: "Pricing rethink",
+      itemType: "agentConversation",
+    });
+
+    const blobatar = document.querySelector<HTMLElement>("[data-testid='blobatar']");
+
+    expect(blobatar?.dataset.blobatarSeed).toBe("conversation-1");
+    expect(blobatar?.className).toContain("size-3.5");
+    expect(document.querySelector(".mention-chip")?.textContent).toContain("Pricing rethink");
   });
 });

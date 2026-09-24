@@ -4,6 +4,7 @@ import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { SlashMenuItem } from "./types";
 import Code from "@lucide/svelte/icons/code";
 import { EditorIdExtension } from "@reintersect/tiptap/isomorphic";
+import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, expect, it, vi } from "vitest";
@@ -53,11 +54,15 @@ afterEach(() => {
   }
 });
 
-const suggestionItems = (items: SlashMenuItem[]) => {
+const suggestionItems = (items: SlashMenuItem[], contexts = new Map<unknown, unknown>()) => {
   const editor = new Editor({
     content: "<p></p>",
     element: document.createElement("div"),
-    extensions: [StarterKit, EditorIdExtension, SlashCommandExtension.configure({ items })],
+    extensions: [
+      StarterKit,
+      EditorIdExtension,
+      SlashCommandExtension.configure({ contexts, items }),
+    ],
   });
   editors.push(editor);
 
@@ -102,4 +107,44 @@ it("re-evaluates the availability predicate on every menu computation", async ()
 
   expect(await titles(menuItems(""))).toEqual(["Always"]);
   expect(available).toHaveBeenCalledTimes(2);
+});
+
+const ADAPTER_KEY = Symbol.for("@reintersect/tiptap/external-reference-adapter");
+
+const referenceContexts = ({ search = false, zero = false }) => {
+  const contexts = new Map<unknown, unknown>([
+    [
+      ADAPTER_KEY,
+      {
+        resolve: async () => undefined,
+        scopeKey: () => "workspace-1",
+        settingsHref: () => undefined,
+        accountSettingsHref: () => undefined,
+        ...(search ? { searchQueryOptions: () => ({ queryKey: ["search"] }) } : {}),
+      },
+    ],
+  ]);
+  if (zero) contexts.set(ZERO_CONTEXT_KEY, {});
+
+  return contexts;
+};
+
+it("offers no provider search without an adapter", async () => {
+  expect(await titles(suggestionItems([])(""))).toEqual([]);
+});
+
+it("offers the Linear search once the adapter can search", async () => {
+  expect(await titles(suggestionItems([], referenceContexts({}))(""))).toEqual([]);
+  expect(await titles(suggestionItems([], referenceContexts({ search: true }))(""))).toEqual([
+    "Linear",
+  ]);
+});
+
+it("offers the Granola search once a Zero provider is above the editor", async () => {
+  expect(await titles(suggestionItems([], referenceContexts({ zero: true }))(""))).toEqual([
+    "Granola",
+  ]);
+  expect(
+    await titles(suggestionItems([], referenceContexts({ search: true, zero: true }))("")),
+  ).toEqual(["Granola", "Linear"]);
 });

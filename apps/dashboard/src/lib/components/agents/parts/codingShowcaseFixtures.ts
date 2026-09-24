@@ -1,4 +1,14 @@
 import type { CodingToolName, CodingToolPart } from "./codingActivity";
+import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
+
+export const LIVE_SETUP_CONVERSATION_IDS = {
+  running: "conversation-setup-running",
+  failed: "conversation-setup-failed",
+} as const;
+
+const LIVE_SETUP_TASK_ID = "task-setup-live";
+
+const LIVE_SETUP_STARTED_AT = Date.now() - 41_900;
 
 interface ToolPartOptions {
   name: CodingToolName;
@@ -235,6 +245,55 @@ const asyncSetupRepositoryOutput = {
     warnings: [],
   },
 };
+
+const liveSetupRepositoryOutput = {
+  ...openedRepositoryOutput,
+  setup: {
+    taskId: LIVE_SETUP_TASK_ID,
+    state: "running",
+    durationMilliseconds: 0,
+    steps: [],
+    warnings: [],
+  },
+};
+
+export const liveSetupPart = toolPart({
+  name: "OpenRepository",
+  output: liveSetupRepositoryOutput,
+});
+
+export const liveSetupTasks = {
+  [LIVE_SETUP_CONVERSATION_IDS.running]: [
+    {
+      id: LIVE_SETUP_TASK_ID,
+      state: "Running",
+      startedAt: LIVE_SETUP_STARTED_AT,
+      summary: encodeRepositorySetupProgress({
+        durationMilliseconds: 41_900,
+        steps: [
+          { command: "corepack enable", state: "completed", durationMilliseconds: 1100 },
+          {
+            command: "pnpm install --frozen-lockfile",
+            state: "completed",
+            durationMilliseconds: 33_400,
+          },
+          { command: "docker pull postgres:17-alpine", state: "running" },
+        ],
+      }),
+    },
+  ],
+  [LIVE_SETUP_CONVERSATION_IDS.failed]: [
+    {
+      id: LIVE_SETUP_TASK_ID,
+      state: "Failed",
+      startedAt: LIVE_SETUP_STARTED_AT,
+      finishedAt: LIVE_SETUP_STARTED_AT + 74_300,
+      summary:
+        'Setup failed at step "pnpm install --frozen-lockfile". Last output:\n' +
+        ' ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json\n',
+    },
+  ],
+} as const;
 
 const publishedPreviewsOutput = {
   previews: [{ previewId: "preview-dashboard" }, { previewId: "preview-storybook" }],
@@ -793,7 +852,7 @@ export const codingShowcaseGroups: ReadonlyArray<CodingShowcaseGroup> = [
       },
       {
         label: "Opened, setup still running",
-        note: "Async setup settles the call and finishes as a background task",
+        note: "Async setup settles the call; the live steps need the conversation, see its own story",
         part: toolPart({ name: "OpenRepository", output: asyncSetupRepositoryOutput }),
       },
       {

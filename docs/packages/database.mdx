@@ -114,7 +114,7 @@ Important domains:
 | Model | Holds |
 | --- | --- |
 | `AgentMemory` | One remembered fact. Exactly one of `memberId`, `teamId`, `repositoryId` is set for its `scopeKind`, with `scopeKey` mirroring it, plus `kind`, `text`, `contentHash`, the supersession pair, the forget tombstone, `repositoryAvailable`, and `extractionVersion`. |
-| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, or decision, with the quote and `observedAt`. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
+| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, decision, or `ConnectorResource`, with `externalRef`, `externalUrl`, the quote and `observedAt`. Every connector write path sets `connectorResourceId`, which is `SetNull` so a removed record leaves the fact and its reference standing. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` driving the refresh compare-and-set. |
 | `AgentMemoryConversationCursor` | The extraction watermark for one conversation. Excluded from Zero. |
 | `AgentMemoryPostCursor` | The same watermark over post events. Excluded from Zero. |
@@ -136,6 +136,41 @@ is replaced by `AgentMemoryScopeProfile`.
 re-exported as row types from `src/browser.ts` alongside the three enums; the two cursor tables are
 in `excludeTables`. Access is enforced entirely by the registered Zero queries, which is sufficient
 because Zero runs with `enableLegacyQueries: false`.
+
+The memory extras add their models in `integrations.prisma`. `WorkspaceIntegrationCircleLink` and
+`WorkspaceIntegrationWorkspaceLink` tie a Linear team or a GitHub repository (`provider`,
+`externalId`, `externalName`) to a circle or to the workspace, each with `commentBack` (default true)
+and `historyDays` (the import window, 30, 90 or 365 days, and the truth of what the workspace asked
+for). `ConnectorResource` is the synced record of one pull request, issue or meeting
+note per workspace and external reference, unique on `(organizationId, externalRef)`: url, title,
+description, state, author fields, the provider's own timestamps, provider-tagged `details` JSON,
+`syncedAt`, and the resolver's `resolveAttemptedAt` and `resolveAttempts`, indexed on
+`(syncedAt, resolveAttemptedAt)` for the resolver sweep. `goneAt`, indexed on its own, is the
+tombstone a record gets when its provider stops serving it: the resolver and the write-back skip a
+gone row, a conversation that links the item again clears it, and the row stays so its bindings,
+dismissals and provenance survive. `PostResource` binds a post to that record
+through the composite foreign key `(organizationId, externalRef)` with `onDelete: Cascade`, so
+deleting a record takes every binding and tombstone with it; it carries
+`boundBy: post | tool | write_back | related | dismissed`, `nodeTitle` (the name the conversation's
+reference node saved at insert time, null while no node in the post or its replies carries that
+reference), the judge's `score` and `reason` on a related row, the `dismissedAt`/`dismissedById`
+pair, and is unique per post and `externalRef`.
+`PostReplyHint` stores one private answer per reply
+(`replyId` unique, `status: answered | none | failed`, `citations` JSON) and `ConnectorImport` tracks
+a history import. All five sync through Zero. `ConnectorWriteBack` holds the comment id, url and
+content hash of the one write-back comment per reference and is in `excludeTables`.
+`IntegrationProvider` gained `Granola`, and `WorkspaceGranolaIntegrationAuth` (the workspace API
+key, the webhook id and signing secret, `lastDeliveryAt`, `pollCursorAt`) hangs off
+`WorkspaceIntegration.granolaProviderSpecifics` in `excludeTables`; the dashboard reads only the
+`WorkspaceGranolaIntegrationState` under `metadata.granola`. Widening the enum is its own
+migration (`20260927120000_granola_workspace_integration`) because `ALTER TYPE ... ADD VALUE` cannot
+share a transaction with a statement that uses the new value.
+
+`PostLink` in `team.prisma` is the conversation-to-conversation counterpart: `fromPostId`,
+`toPostId`, `kind: mention | memory | similar`, an optional `source`, the judge's `score` and
+`reason`, and the same `dismissedAt`/`dismissedById` pair as a binding, unique on
+`(fromPostId, toPostId, kind)`. A dismissal is what keeps a rebuilt link from coming back, so the
+derived binders only ever replace rows whose `dismissedAt` is null.
 
 ## Memory access predicates
 
@@ -175,6 +210,10 @@ The schema generates:
 - Zero schema in `generatedZero`
 - Effect Prisma in `generatedEffect`
 - Drizzle schema in `generatedDrizzle`
+
+`prisma-zero` builds a back-relation's `sourceField` from the model's primary key instead of the
+fields the forward relation references, so `patches/prisma-zero@0.1.3.patch` makes it read the
+forward `references` first. Keep that patch across any version bump; 0.2.1 ships the same bundle.
 
 `db:generate` removes all four generated directories before running Prisma so obsolete generated
 JavaScript and declarations cannot shadow current source output. Turbo treats `db:generate` as the
@@ -244,6 +283,158 @@ Server-only query execution (`executePostgresQuery` and `ZQLDatabase`) belongs t
 `@reintersect/database/zero/server`; re-exporting it from the client internals entrypoint pulls
 Zero's server SQL compiler into source-consuming browser applications.
 
+### Production workspace snapshot
+
+A one-time archive of a single production workspace, loaded into a worktree stack so agent memory,
+decisions, and search work against real data instead of fixtures. Meilisearch is never part of the
+archive; its indexes are rebuilt locally after the restore.
+
+Export runs against production under `infisical run --env=prod`:
+
+```sh
+pnpm --filter @reintersect/backend snapshot:export -- --org reintersect
+```
+
+| Flag | Use |
+| --- | --- |
+| `--org <slug>` | Required. The workspace to export. |
+| `--notification-days <n>` | Keep only `Notification` rows from the last `n` days. Every row by default. |
+| `--no-upload` | Write the archive locally and skip the bucket upload. |
+| `--out <dir>` | Write the archive somewhere other than the cache directory. |
+| `--upload-only <name>` | Skip the export and upload an archive that is already in the cache. |
+
+Every table is read inside one `REPEATABLE READ READ ONLY` transaction, so all rows come from one
+MVCC snapshot and Postgres itself rejects a write. The connection goes through the production
+connection pooler, so the client runs without prepared statements and sets its ten-minute
+`statement_timeout` with `SET LOCAL` inside the transaction rather than as a startup parameter. The
+export also lists `information_schema.tables` and fails, naming the table, when a public table is
+neither exported nor explicitly excluded, so a model added later cannot slip out undeclared.
+
+A manifest table that the source database does not have is skipped with a log line and recorded in
+`manifest.json` under `missingTables`; the restore leaves those tables empty. Production trailing a
+branch that adds tables is the ordinary case for this.
+
+#### Table policy
+
+`apps/backend/scripts/snapshot/manifest.ts` holds the policy as data: `SNAPSHOT_TABLES` (one
+predicate and optional column overrides per exported table), `EXCLUDED_TABLES`, `SECRET_PATTERNS`,
+and `ASSET_SOURCES`. Whole groups stay behind:
+
+- Auth and credentials: `account`, `apikey`, `twoFactor`, `passkey`, `jwks`, `verification`,
+  `ssoProvider`, `waitlist`. Restored members still sign in, because local sign-in accepts the dev
+  OTP `111111`.
+- Integration connections and their auth: `IntegrationConnection`, `WorkspaceIntegration`, and the
+  GitHub, Linear, and Granola auth tables. Circle and workspace links, imports, connector records,
+  bindings, and write-backs are kept, and none of them has a foreign key to the dropped rows.
+  `SNAPSHOT_TABLES` lists `ConnectorResource` ahead of `PostResource` and `AgentMemoryProvenance`,
+  which a manifest test asserts, so a partial restore reads in dependency order even though the load
+  itself runs with triggers off.
+- Model auth: `ThirdPartyModelAuth`, `OpenAICodexAuth`, `AnthropicClaudeCodeAuth`, plus
+  `AgentEnvironmentVariable` and its secret table.
+- MCP and OAuth provider state: `OAuthApplication`, `OAuthAccessToken`, `OAuthConsent`,
+  `McpWorkspaceSelection`.
+- Telemetry and raw command output: `SearchQuery`, `UserWebPushSubscription`, sandbox secrets,
+  coding command environments, and `MemberAgentConversationCodingCommandOutputChunk`.
+
+Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves production:
+
+- Stripe and account state: `stripeCustomerId` on `user` and `organization`, both Stripe ids on
+  `subscription` (the status stays so paid gates still behave), `organization.metadata`, and the ban
+  columns are null. `emailVerified` becomes true, `twoFactorEnabled` false, `normalizedEmail` is
+  recomputed, and `invitation.email` becomes `invite-<id>@example.invalid`.
+- Harness state: `MemberAgentConversation.harnessState`, `ongoingStreamId`, and the generation
+  request columns are null.
+- Provider session ids: sandbox, preview, repository, and command rows get `snapshot-<id>`
+  placeholders that keep their unique constraints, `githubInstallationId` becomes `snapshot`,
+  sandbox state `Expired`, and preview state `Stopped`.
+- Non-terminal statuses: a decision run that was still running becomes `failed`, a `Queued` or
+  `Running` coding command becomes `Lost`, and a `pending` or `running` `ConnectorImport` becomes
+  `failed`. Decision run privates drop `conversation` and `composition` and keep `extraction`, which
+  the decisions index reads.
+- Agent tasks: `MemberAgentConversationTask` is exported scoped by conversation, its continuation is
+  reset to `Disabled` with a null `continuationClaimId`, `continuationClaimedAt`, and
+  `continuationConsumedAt`, and a `Running` task becomes `Lost`. Nothing survives the export to
+  finish that work, so a restored workspace reads it as a task that stopped reporting rather than as
+  one still waiting for a continuation turn.
+
+Two guards run alongside: a column whose name matches `/token|secret|password|apikey|encrypted/i`
+aborts its table, and every emitted line is matched against `SECRET_PATTERNS`, the GitHub, GitLab,
+Linear, Granola, OpenAI, Slack, npm and AWS token shapes plus PEM private key headers. A match inside
+free text (an agent message quoting a token, for example) is replaced with `[redacted]`; the export
+prints the affected row ids and the manifest records `redactedRows` per table. Rotate any credential
+that shows up there, since it was readable in production.
+
+#### Archive layout
+
+```text
+<name>/
+  manifest.json
+  tables/<Table>.jsonl.gz
+  assets/<bucket>/<key>
+```
+
+`<name>` is `<slug>-<YYYYMMDDTHHmm>Z`. Each table file is gzipped JSONL of `row_to_json`, streamed
+through a 2000-row cursor; JSONL rather than `COPY` keeps the column names in the data so the loader
+can drop columns by name. Assets are the non-URL `user.image` and `organization.logo` keys from the
+public `apollo` bucket plus the `Team.image` banners and the uploaded `fileUploads.objectUrl` objects
+from the private `aphrodite` bucket, read with the production `R2_*` credentials and bucket names
+(`ASSET_SOURCES` in `manifest.ts`). Agent attachments live in a third bucket with its own
+credentials and are not copied. A missing object is logged and skipped, and the export refuses to
+start when `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `APOLLO_BUCKET_NAME` or
+`APHRODITE_BUCKET_NAME` is absent from the environment it runs in.
+
+`manifest.json` records `version`, `name`, the `organization` id, slug, and name, `takenAt`, `source`
+(the production migration head and migration count), `notificationDays`, `tables` (name, file, row
+count, and every column with its Postgres type), `missingTables`, `assets` (key, file, content type),
+and `excludedTables`.
+
+Archives land in `~/.cache/reintersect/snapshots/<name>`, respecting `XDG_CACHE_HOME`, unless `--out`
+moves them. Upload writes every file to the private `reintersect-snapshots` R2 bucket under
+`<name>/<relative path>`. After a `--no-upload` run, send the same directory later with
+`snapshot:export -- --upload-only <name>`.
+
+#### Restore
+
+The stack controller runs the restore through
+[`pnpm stack reset --snapshot <name|path>`](/packages/dev-stack#production-workspace-snapshots). By
+hand it runs through the stack environment, which generic `stack exec` allows because it mutates no
+schema:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/backend snapshot:restore -- --snapshot <name>
+```
+
+In order it:
+
+1. Refuses to continue unless `APP_STAGE` is `local-dev` and both `DATABASE_URL` and `REDIS_URL`
+   point at localhost.
+2. Resolves the archive: an absolute directory containing `manifest.json` is used as is, a name is
+   taken from the cache, and anything not cached is downloaded from the bucket into the cache.
+3. Verifies the manifest: version, every listed file present, every gzip file readable. It compares
+   the recorded production migration head with the last local migration directory and warns on a
+   mismatch instead of failing.
+4. Reconciles columns against local `information_schema.columns`. A table missing locally is skipped
+   with a warning, archive columns that no longer exist are dropped from the insert, local columns
+   the archive lacks fall back to their defaults, and a local `NOT NULL` column without a default
+   that the archive lacks fails loudly with the table and column name.
+5. Requires every target table to be empty, which is what `pnpm stack reset` leaves behind. It never
+   truncates or drops anything.
+6. Loads in one transaction under `SET LOCAL session_replication_role = replica`, so insert order
+   does not matter, batching rows through `json_populate_recordset` and asserting each table's row
+   count against the manifest before it commits.
+7. Flushes Redis, uploads every archived asset to the dev bucket its manifest entry names
+   (`APOLLO_BUCKET_NAME` or `APHRODITE_BUCKET_NAME`) under its original key, and prints rows per
+   table, skipped tables, uploaded assets, and the owner email to sign in with. `--assets-only`
+   stops after the archive check and runs only this upload, for a stack that already holds the rows.
+
+Known limits:
+
+- GitHub, Linear, and Granola connections must be reconnected on the dev stack, and so must MCP
+  clients; neither their rows nor their tokens are in the archive.
+- Agent conversation attachments stay in the production agent uploads bucket and render broken
+  locally; avatars, logos, circle banners and post attachments are copied.
+- The archive is a point in time. Rerunning the export is the same command and produces a new name.
+
 ## Gotchas
 
 - Migrations are part of the product contract. Do not edit applied migrations casually.
@@ -256,6 +447,12 @@ Zero's server SQL compiler into source-consuming browser applications.
   race `comment.create`'s auto-subscribe into a unique violation on
   `PostSubscriber`/`ThreadSubscriber` that wedges that mutation until the duplicate row is
   repaired by hand.
+- `PostResource` reaches `ConnectorResource` on the composite foreign key
+  `(organizationId, externalRef)`, and `OAuthAccessToken`, `OAuthConsent` and
+  `McpWorkspaceSelection` reach `OAuthApplication` on its unique `clientId`. Both directions of
+  those four relations are only correct because of `patches/prisma-zero@0.1.3.patch`; without it
+  `connectorResource.postResources` asserts on a field-count mismatch and the three
+  `oauthApplication` back-relations join `id` against `clientId` and return nothing.
 - `lockConversationPair` serializes DM mutations by updating the pair-min `member` row, so every
   DM send/read/reaction writes a heap tuple, WAL, and a logical-replication update for one of the
   most widely synced rows in the org, and all of one member's conversations serialize on that

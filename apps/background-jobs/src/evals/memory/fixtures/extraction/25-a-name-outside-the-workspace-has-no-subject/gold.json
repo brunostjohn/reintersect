@@ -1,0 +1,58 @@
+{
+  "memories": [
+    {
+      "id": "mara-runs-northwind-stripe-rollout",
+      "text": "Mara Oyelaran runs the Stripe rollout on the Northwind side.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Mara Oyelaran",
+          "type": "person"
+        },
+        {
+          "name": "Northwind",
+          "type": "organisation"
+        },
+        {
+          "name": "Stripe",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "devin-owns-payment-reviews",
+      "text": "Devin Alvarez owns payment reviews at Reintersect from 21 September 2026.",
+      "kind": "profile",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Devin Alvarez",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-mara-works-on-stripe",
+      "subject": "Mara Oyelaran",
+      "relation": "works_on",
+      "aliases": ["runs", "owns"],
+      "object": "Stripe",
+      "required": false
+    }
+  ]
+}

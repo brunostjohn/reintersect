@@ -28,17 +28,33 @@ const assetSuffix = (id: string | null | undefined) => (id == null ? "" : ` asse
 
 const markerTitle = (title: string) => title.replaceAll('"', "'");
 
-const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
-  file: ({ node }) => {
-    const details = [
-      node.attrs.type ?? "unknown",
-      ...(node.attrs.size == null ? [] : [formatAttachmentSize(node.attrs.size)]),
-    ].join(", ");
+const fileMarkerDetails = (type: string | null | undefined, size: number | null | undefined) =>
+  [type ?? "unknown", ...(size == null ? [] : [formatAttachmentSize(size)])].join(", ");
 
-    return `[file "${markerTitle(node.attrs.title ?? "File")}" (${details})${assetSuffix(node.attrs.id)}]`;
-  },
+export interface AssetMarkerOptions {
+  readonly id: string | null | undefined;
+  readonly kind: "file" | "image";
+  readonly size?: number | null;
+  readonly title: string | null | undefined;
+  readonly type?: string | null;
+}
+
+export const assetMarker = ({ id, kind, size, title, type }: AssetMarkerOptions) =>
+  kind === "image"
+    ? `[image "${markerTitle(title ?? "image")}"${assetSuffix(id)}]`
+    : `[file "${markerTitle(title ?? "File")}" (${fileMarkerDetails(type, size)})${assetSuffix(id)}]`;
+
+const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
+  file: ({ node }) =>
+    assetMarker({
+      id: node.attrs.id,
+      kind: "file",
+      size: node.attrs.size,
+      title: node.attrs.title,
+      type: node.attrs.type,
+    }),
   image: ({ node }) =>
-    `[image "${markerTitle(node.attrs.title ?? node.attrs.alt ?? "image")}"${assetSuffix(node.attrs.id)}]`,
+    assetMarker({ id: node.attrs.id, kind: "image", title: node.attrs.title ?? node.attrs.alt }),
 };
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (

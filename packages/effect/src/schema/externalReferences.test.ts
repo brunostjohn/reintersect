@@ -60,13 +60,30 @@ describe("external reference recognition", () => {
     expect(parseExternalReferenceIdentifier(url)).toBeUndefined();
   });
 
-  it("does not invent a target for unsupported resources or non-issue links", () => {
-    expect(parseExternalReferenceUrl("https://github.com/acme/repo/issues/123")).toBeUndefined();
+  it("does not invent a target for unsupported resources", () => {
+    expect(parseExternalReferenceUrl("https://github.com/acme/repo/issues")).toBeUndefined();
+    expect(
+      parseExternalReferenceUrl("https://github.com/acme/repo/releases/tag/v1"),
+    ).toBeUndefined();
     expect(parseExternalReferenceUrl("https://linear.app/acme/settings")).toBeUndefined();
     expect(Schema.is(ExternalReferenceTarget)({ provider: "github", identifier: "REI-123" })).toBe(
       false,
     );
   });
+  it("reads a GitHub issue and a GitHub file into the shared target union", () => {
+    const issue = parseExternalReferenceUrl("https://github.com/acme/repo/issues/123");
+    const file = parseExternalReferenceUrl("https://github.com/acme/repo/blob/dev/src/index.ts");
+
+    expect(issue).toMatchObject({ provider: "github", kind: "issue", identifier: "acme/repo#123" });
+    expect(file).toMatchObject({
+      provider: "github",
+      kind: "file",
+      identifier: "acme/repo:src/index.ts",
+    });
+    expect(Schema.is(ExternalReferenceTarget)(issue)).toBe(true);
+    expect(Schema.is(ExternalReferenceTarget)(file)).toBe(true);
+  });
+
   it("normalizes a standalone Linear identifier", () => {
     expect(parseExternalReferenceIdentifier("rei-123")).toEqual({
       provider: "linear",

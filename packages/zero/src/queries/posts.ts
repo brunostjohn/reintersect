@@ -5,6 +5,7 @@ import { defineQuery } from "#effect/query";
 import {
   executeConversationsChip,
   hasAccess,
+  inAccessibleTeam,
   inAccessibleTeamBySession,
   isActiveTeamMemberBySession,
   myPostSub,
@@ -18,6 +19,8 @@ export const MY_ACTION_OWNER_DECISIONS_LIMIT = 20;
 const AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT = 2;
 
 const SEARCH_TITLES_DEFAULT_LIMIT = 8;
+
+const POST_LINKS_LIMIT = 20;
 
 export const postQueries = {
   recent: defineQuery(
@@ -44,7 +47,7 @@ export const postQueries = {
     }),
     ({ args: { postId }, ctx }) =>
       builder.teamMessageBoardPost
-        .whereExists("team", hasAccess(ctx), { scalar: true })
+        .whereExists("team", hasAccess(ctx))
         .where("id", "=", postId)
         .related("reactions", postReactions)
         .related("author", (q) => q.related("user").one())
@@ -65,6 +68,38 @@ export const postQueries = {
           q.related("requestedByMember", (mq) => mq.related("user").one()).one(),
         )
         .related("memberAgentConversations", executeConversationsChip(ctx))
+        .related("resources", (q) =>
+          q.where("dismissedAt", "IS", null).related("resource").orderBy("createdAt", "asc"),
+        )
+        .related("mentions", (q) =>
+          q
+            .where("dismissedAt", "IS", null)
+            .whereExists("toPost", inAccessibleTeam(ctx))
+            .related("toPost", (post) => post.related("team"))
+            .orderBy("createdAt", "desc")
+            .limit(POST_LINKS_LIMIT),
+        )
+        .related("mentionedIn", (q) =>
+          q
+            .where("dismissedAt", "IS", null)
+            .whereExists("fromPost", inAccessibleTeam(ctx))
+            .related("fromPost", (post) => post.related("team"))
+            .orderBy("createdAt", "desc")
+            .limit(POST_LINKS_LIMIT),
+        )
+        .one(),
+  ),
+  replyHint: defineQuery(
+    Schema.Struct({ postId: Schema.String, replyId: Schema.String }),
+    ({ args: { postId, replyId }, ctx }) =>
+      builder.postReplyHint
+        .where("replyId", "=", replyId)
+        .where("postId", "=", postId)
+        .whereExists(
+          "post",
+          (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
+          { scalar: true },
+        )
         .one(),
   ),
   isSubscribed: defineQuery(

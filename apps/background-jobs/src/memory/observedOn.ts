@@ -1,9 +1,9 @@
 import { PrismaService } from "@reintersect/database";
+import { memberLocalDay } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
-const DATE_LENGTH = 10;
 
 const wallClock = (date: Date, timeZone: string) =>
   Object.fromEntries(
@@ -49,7 +49,7 @@ export const observedOnFor = (date: Date, timeZone: string | undefined) => {
 };
 
 export const localDateFor = (date: Date, timeZone: string | undefined) =>
-  observedOnFor(date, timeZone).slice(0, DATE_LENGTH);
+  memberLocalDay({ now: date, timeZone });
 
 export interface MemberTimeZonesOptions {
   readonly memberIds: ReadonlyArray<string | null>;

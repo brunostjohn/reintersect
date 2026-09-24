@@ -1,4 +1,5 @@
 import type { RedisClientService, WebPush } from "@reintersect/effect/services";
+import type { CreatedNotificationEpisodeWindow, CreatedNotificationRow } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import {
@@ -26,7 +27,17 @@ interface NotificationContentOptions {
   throughActivityId: string;
 }
 
+interface EpisodeFollowUpCall {
+  notificationIds: ReadonlyArray<string>;
+  window: CreatedNotificationEpisodeWindow;
+}
+
 interface MakeDefinitionOptions {
+  onAfterCreate?: (
+    rows: ReadonlyArray<CreatedNotificationRow>,
+    payload: unknown,
+    window: CreatedNotificationEpisodeWindow,
+  ) => Effect.Effect<void, string>;
   onCreateFirst?: (eventId: string) => Effect.Effect<void>;
   selectAlertMembers?: (memberIds: string[]) => Effect.Effect<string[], string>;
   selectCreationMembers?: (memberIds: string[]) => Effect.Effect<string[]>;
@@ -66,11 +77,13 @@ const makeQueueLayer = () => {
 };
 
 const makeDefinition = ({
+  onAfterCreate,
   onCreateFirst = () => Effect.void,
   selectAlertMembers,
   selectCreationMembers,
 }: MakeDefinitionOptions = {}) =>
   createNotificationEpisode({
+    ...(onAfterCreate ? { afterCreate: onAfterCreate } : {}),
     id: "episode-test",
     payload: Schema.Struct({
       eventAt: Schema.Number,
@@ -267,6 +280,102 @@ describe("notification episodes", () => {
       const queue = makeQueueLayer();
       const definition = makeDefinition({
         selectAlertMembers: () => Effect.fail("alert preparation failed"),
+      });
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* runFirst(definition, {
+          eventAt: 1000,
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          groupId: "post-1",
+        });
+
+        expect(
+          yield* db.notification.count({
+            where: { memberId: BRUNO_MEMBER_ID, notificationType: "episode-test" },
+          }),
+        ).toBe(1);
+        expect(queue.jobs).toHaveLength(1);
+      }).pipe(Effect.provide(TestServices(queue.layer)));
+    },
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hands the committed row to the follow-up when it opens and after it digests",
+    () => {
+      const queue = makeQueueLayer();
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const followUps = yield* Ref.make<ReadonlyArray<EpisodeFollowUpCall>>([]);
+
+        const definition = makeDefinition({
+          onAfterCreate: (rows, _payload, window) =>
+            Ref.update(
+              followUps,
+              Array.append({
+                notificationIds: rows.map(({ id }) => id),
+                window,
+              }),
+            ),
+        });
+
+        yield* TestClock.setTime(1000);
+        yield* runFirst(definition, {
+          eventAt: 1000,
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          groupId: "post-1",
+        });
+
+        const episode = yield* db.notification.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, notificationType: "episode-test" },
+        });
+
+        yield* TestClock.setTime(61_000);
+        yield* runFirst(definition, {
+          eventAt: 61_000,
+          eventId: "activity-2",
+          excludedMemberIds: [],
+          groupId: "post-1",
+        });
+
+        const digestJob = yield* Option.fromNullable(queue.jobs[1]);
+        yield* TestClock.setTime(151_000);
+        yield* runDigest(definition, yield* parseDigestJob(definition, digestJob));
+
+        expect(yield* Ref.get(followUps)).toEqual([
+          {
+            notificationIds: [episode.id],
+            window: {
+              firstActivityId: "activity-1",
+              groupId: "post-1",
+              throughActivityId: "activity-1",
+            },
+          },
+          {
+            notificationIds: [episode.id],
+            window: {
+              firstActivityId: "activity-1",
+              groupId: "post-1",
+              throughActivityId: "activity-2",
+            },
+          },
+        ]);
+      }).pipe(Effect.provide(TestServices(queue.layer)));
+    },
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps the episode and its alert when the follow-up fails",
+    () => {
+      const queue = makeQueueLayer();
+      const definition = makeDefinition({
+        onAfterCreate: () => Effect.fail("follow-up failed"),
       });
 
       return Effect.gen(function* () {

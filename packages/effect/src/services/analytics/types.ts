@@ -47,8 +47,8 @@ export interface PreviewOutcomeProperties {
 
 export interface BackendAnalyticsEventProperties {
   external_reference_request_completed: {
-    provider: "linear" | "github";
-    operation: "resolve" | "search";
+    provider: "linear" | "github" | "granola";
+    operation: "refresh" | "resolve" | "search";
     outcome: "success" | "failure";
     failure_category:
       | "none"
@@ -64,7 +64,14 @@ export interface BackendAnalyticsEventProperties {
       | "unexpected";
     duration_ms: number;
     result_count: number;
-    search_filter?: "all" | "assigned" | "active";
+    search_filter?:
+      | "all"
+      | "assigned"
+      | "active"
+      | "repositories"
+      | "issues"
+      | "pull_requests"
+      | "code";
   };
   agent_attachment_upload_completed: {
     attachment_id: string;
@@ -149,6 +156,8 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     post_id: string;
     target_circle_id: string;
+    resource_count: number;
+    linked_post_count: number;
   };
   agent_conversation_unshared: {
     conversation_id: string;
@@ -285,6 +294,9 @@ export interface BackendAnalyticsEventProperties {
     memory_searched_count?: number;
     memory_remembered_count?: number;
     memory_reinforced_count?: number;
+    memory_people_count?: number;
+    memory_contradiction?: boolean;
+    memory_last_time?: boolean;
   };
   agent_turn_failed: {
     conversation_id: string;
@@ -296,6 +308,27 @@ export interface BackendAnalyticsEventProperties {
     provider_cause?: AgentProviderFailureCause;
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
+  };
+  agent_conversation_initiated: {
+    conversation_id: string;
+    initiation_id: string;
+    trigger: AgentInitiationTrigger;
+    memory_count: number;
+    model_provider: string;
+    model_id: string;
+  };
+  agent_initiation_skipped: {
+    trigger: AgentInitiationTrigger;
+    reason:
+      | "weekend"
+      | "had_conversation"
+      | "inactive"
+      | "flag_off"
+      | "no_model"
+      | "disabled_by_member";
+  };
+  agent_initiations_toggled: {
+    enabled: boolean;
   };
   connection_created: {
     toolkit_slug: string;
@@ -515,6 +548,7 @@ export interface BackendAnalyticsEventProperties {
     salience_detail: number;
     entity_count: number;
     relation_count: number;
+    due_on_count?: number;
     member_scope_count: number;
     circle_scope_count: number;
     workspace_scope_count: number;
@@ -567,6 +601,13 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id?: string;
     repository_id?: string;
   };
+  agent_memory_knowhow_refreshed: {
+    fact_count: number;
+    narrative_length: number;
+    rejected_reason?: string;
+    model_id: string;
+    duration_ms: number;
+  };
   agent_memory_forgotten: {
     forget_surface: AgentMemoryForgetSurface;
     scope_kind: AgentMemoryScopeKind;
@@ -581,6 +622,12 @@ export interface BackendAnalyticsEventProperties {
     has_subject_member: boolean;
     target_circle_id?: string;
     repository_id?: string;
+  };
+  memory_promoted: {
+    kind: AgentMemoryKind;
+    from_scope: "member";
+    to_scope: "circle" | "workspace";
+    source: "agent";
   };
   coding_session_recalled: {
     host: AgentCodingSessionHost;
@@ -608,6 +655,35 @@ export interface BackendAnalyticsEventProperties {
     skipped_duplicate: number;
     dropped_invalid: number;
     duration_ms: number;
+  };
+  post_hint_generated: {
+    post_id: string;
+    reply_id: string;
+    status: "answered" | "none" | "failed";
+    citation_count: number;
+    latency_ms: number;
+  };
+  post_resource_dismissed: {
+    post_id: string;
+    provider: string;
+    group: "linked" | "related";
+  };
+  post_link_dismissed: {
+    post_id: string;
+    linked_post_id: string;
+    kind: "mention" | "memory" | "similar";
+  };
+  agent_memory_contradiction_surfaced: {
+    conversation_id: string;
+    previous_memory_id: string;
+    new_memory_id: string;
+  };
+  agent_answer_style_learned: {
+    source: "extraction" | "feedback";
+    conversation_id: string;
+    message_id: string | null;
+    recorded: boolean;
+    superseded: number;
   };
   decision_published: {
     post_id: string;
@@ -663,6 +739,59 @@ export interface BackendAnalyticsEventProperties {
     scope: ConnectionScope;
     reason: "reauthentication_required" | "provider_unavailable";
   };
+  integration_emoji_provisioned: {
+    toolkit_slug: string;
+    scope: ConnectionScope;
+    outcome: "created" | "already_present" | "failed";
+    source: "connect" | "settings";
+  };
+  circle_connector_linked: {
+    target_circle_id: string;
+    provider: string;
+    external_id: string;
+    linked: boolean;
+    history_days?: 30 | 90 | 365;
+  };
+  connector_write_back_posted: {
+    provider: string;
+    target_kind: "issue" | "pull_request";
+    context_count: number;
+    mentioned_count: number;
+    trigger: "post_link" | "provider_event";
+    edited: boolean;
+  };
+  connector_backfill_completed: {
+    provider: string;
+    imported: number;
+    total: number | null;
+    duration_ms: number;
+    window_days: number;
+    clamped: boolean;
+    skipped_reason?: "unpaid" | "not_connected";
+  };
+  integration_history_changed: {
+    provider: string;
+    scope: "default" | "link";
+    days: 30 | 90 | 365;
+    links: number;
+    reimport: boolean;
+  };
+  granola_webhook_registered: {
+    registered: boolean;
+    reason?: "plan" | "scope";
+  };
+  workspace_connector_linked: {
+    provider: string;
+    external_id: string;
+    linked: boolean;
+    history_days?: 30 | 90 | 365;
+  };
+  connector_comment_back_set: {
+    provider: string;
+    external_id: string;
+    scope: "circle" | "workspace";
+    enabled: boolean;
+  };
   model_provider_connect_started: {
     model_provider: string;
     flow_kind: string;
@@ -706,6 +835,14 @@ export interface BackendAnalyticsEventProperties {
     notification_type: NotificationAnalyticsType;
     ephemeral: boolean;
     channel: "web_push";
+  };
+  notification_relevance_scored: {
+    notification_type: string;
+    post_id: string;
+    reply_count: number;
+    recipient_count: number;
+    scored_count: number;
+    relevant_count: number;
   };
   search_result_opened: {
     query_length: number;
@@ -811,7 +948,8 @@ export type AgentMemorySourceKind =
   | "post"
   | "reply"
   | "decision"
-  | "manual";
+  | "manual"
+  | "connector";
 
 export type AgentMemoryExtractionMode = "personal" | "work";
 
@@ -821,7 +959,8 @@ export type AgentMemoryExtractionTrigger =
   | "reply"
   | "decision"
   | "backfill"
-  | "coding_session";
+  | "coding_session"
+  | "connector";
 
 export type AgentCodingSessionHost = "claudeCode" | "cursor" | "codex" | "opencode" | "other";
 
@@ -841,6 +980,7 @@ interface AgentMemoryKindCounts {
   kind_knowledge: number;
   kind_commitment: number;
   kind_decision: number;
+  kind_answer_style?: number;
 }
 
 export type AgentConversationPurpose = "chat" | "execute";
@@ -849,7 +989,14 @@ export type AgentTurnTrigger =
   | "user"
   | "client_tool_result"
   | "queued_message"
-  | "coding_continuation";
+  | "coding_continuation"
+  | "agent_initiation";
+
+export type AgentInitiationTrigger =
+  | "commitment_due"
+  | "work_fact_conflict"
+  | "core_fact_expiring"
+  | "memory_clarification";
 
 export type AgentTurnResult = "answered" | "declined";
 

@@ -50,5 +50,6 @@ export { isMoreAdvanced, selectStreamTailMessage } from "./messageProgress";
 export { pendingAttachmentPreviews } from "./pendingAttachmentPreviews.svelte";
 export { isRunTriggeredByMe } from "./runOwnership";
 export { getSendRevealDelayMs, markSendReveal } from "./sendReveal";
+export { continuationHeadMessageIds } from "./turnContinuation";
 export { getTurnPhase } from "./turnState";
 export { getMessageText } from "./utils";

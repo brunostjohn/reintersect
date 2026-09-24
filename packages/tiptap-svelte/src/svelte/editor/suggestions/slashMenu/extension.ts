@@ -1,6 +1,7 @@
 import type { ComponentProps } from "svelte";
 import type { SlashCommandOptions, SlashMenuItem } from "./types";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
+import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
@@ -12,9 +13,12 @@ import {
   updateFloatingPosition,
 } from "#svelte/editor/suggestions/floatingPosition.ts";
 import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import {
+  referenceSearchFor,
+  referenceSlashCommands,
+} from "#svelte/nodes/externalReference/providers/index.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import { blocks } from "./blocks";
-import { linearSearchCommand, linearSearchQuery } from "./linear";
 import SlashSuggestion from "./SlashSuggestion.svelte";
 
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
@@ -47,9 +51,12 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
         },
         editor: this.editor,
         items: ({ query }) => {
+          const availability = { adapter, zero: contexts.has(ZERO_CONTEXT_KEY) };
           const availableItems = [
             ...this.options.items,
-            ...(adapter?.searchQueryOptions ? [linearSearchCommand] : []),
+            ...referenceSlashCommands
+              .filter((command) => command.available(availability))
+              .map(({ item }) => item),
           ].filter(({ available }) => available?.() !== false);
 
           return query.trim() === ""
@@ -124,7 +131,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               suggestionState.attachSuggestion(suggestionId, true);
 
               if (
-                linearSearchQuery(props.query) === undefined &&
+                referenceSearchFor(props.query) === undefined &&
                 props.items.length === 0 &&
                 (dismissWhenEmpty || props.query.includes(" "))
               ) {
@@ -158,7 +165,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               }
 
               if (
-                linearSearchQuery(props.query) === undefined &&
+                referenceSearchFor(props.query) === undefined &&
                 props.items.length === 0 &&
                 (dismissWhenEmpty || props.query.includes(" "))
               ) {

@@ -1,5 +1,12 @@
-import type { FederatedMultiSearchParams, MultiSearchParams, RecordAny } from "meilisearch";
 import type {
+  FederatedMultiSearchParams,
+  MultiSearchParams,
+  RecordAny,
+  SearchSimilarDocumentsParams,
+} from "meilisearch";
+import type {
+  AgentConversationsIndexDocument,
+  AgentMessagesIndexDocument,
   AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -51,6 +58,9 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const memoriesIndex = meilisearch.index<MemoriesIndexDocument>("memories");
       const entitiesIndex = meilisearch.index<EntitiesIndexDocument>("entities");
       const assetsIndex = meilisearch.index<AssetsIndexDocument>("assets");
+      const agentMessagesIndex = meilisearch.index<AgentMessagesIndexDocument>("agentMessages");
+      const agentConversationsIndex =
+        meilisearch.index<AgentConversationsIndexDocument>("agentConversations");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -84,6 +94,15 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         assetsIndex,
         "assets",
       );
+      const agentMessagesIndexEffects = createMeilisearchIndexEffects<AgentMessagesIndexDocument>(
+        agentMessagesIndex,
+        "agentMessages",
+      );
+      const agentConversationsIndexEffects =
+        createMeilisearchIndexEffects<AgentConversationsIndexDocument>(
+          agentConversationsIndex,
+          "agentConversations",
+        );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
           Effect.tryPromise({
@@ -109,6 +128,17 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
                 }),
               }),
           }).pipe(Effect.withSpan("meilisearch.multiSearch")),
+        similarPosts: (params: SearchSimilarDocumentsParams) =>
+          Effect.tryPromise({
+            try: async () => await postsIndex.searchSimilarDocuments<PostsIndexDocument>(params),
+            catch: (error) =>
+              new MeilisearchError({
+                cause: new MeilisearchSearchCause({
+                  originalError: Option.some(error),
+                  message: "Failed to search similar posts in Meilisearch",
+                }),
+              }),
+          }).pipe(Effect.withSpan("meilisearch.similarPosts")),
         getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
           return yield* Effect.tryPromise({
             try: async () => await meilisearch.getKeys(params),
@@ -181,6 +211,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         memories: memoriesIndexEffects,
         entities: entitiesIndexEffects,
         assets: assetsIndexEffects,
+        agentMessages: agentMessagesIndexEffects,
+        agentConversations: agentConversationsIndexEffects,
       };
     }),
   },

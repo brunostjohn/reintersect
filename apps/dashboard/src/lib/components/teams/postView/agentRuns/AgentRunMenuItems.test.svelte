@@ -1,16 +1,36 @@
 <script lang="ts">
+  import type { ReplyComposerMention } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import type { ExecuteRun, RunPhase } from "./types";
   import { DropdownContextMenu } from "@reintersect/ui";
+  import { untrack } from "svelte";
+  import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import AgentRunMenuItems from "./AgentRunMenuItems.svelte";
 
   interface Props {
     run: ExecuteRun;
     phase: RunPhase;
+    composer?: boolean;
     onStop?: () => void;
     onDelete?: () => void;
   }
 
-  const { run, phase, onStop = () => {}, onDelete = () => {} }: Props = $props();
+  const { run, phase, composer = false, onStop = () => {}, onDelete = () => {} }: Props = $props();
+
+  const target = provideReplyComposerTarget();
+  const mentions: ReplyComposerMention[] = [];
+
+  if (untrack(() => composer)) {
+    target.register({
+      controller: { isAttached: true } as never,
+      element: document.createElement("div"),
+    });
+    target.insertMention = (mention) => {
+      mentions.push(mention);
+      return true;
+    };
+  }
+
+  export const insertedMentions = () => mentions;
 </script>
 
 <DropdownContextMenu.Root dropdownOpen={true}>

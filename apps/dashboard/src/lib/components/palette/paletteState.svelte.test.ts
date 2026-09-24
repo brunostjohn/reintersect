@@ -3,10 +3,14 @@ import { paletteState } from "$lib/components/palette/paletteState.svelte";
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
+  loadQuestionGate: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("$lib/analytics", () => ({
   analytics: { capture: mocks.capture },
+}));
+vi.mock("$lib/search/questionGate.svelte", () => ({
+  loadQuestionGate: mocks.loadQuestionGate,
 }));
 
 describe("paletteState", () => {
@@ -57,6 +61,20 @@ describe("paletteState", () => {
 
     expect(paletteState.open).toBe(false);
     expect(paletteState.everOpened).toBe(true);
+  });
+
+  it("starts the question grammar load whenever it opens", () => {
+    paletteState.openFrom({ entrypoint: "sidebar" });
+
+    expect(mocks.loadQuestionGate).toHaveBeenCalledOnce();
+
+    paletteState.close();
+
+    expect(mocks.loadQuestionGate).toHaveBeenCalledOnce();
+
+    paletteState.open = true;
+
+    expect(mocks.loadQuestionGate).toHaveBeenCalledTimes(2);
   });
 
   it("switches category without reopening", () => {

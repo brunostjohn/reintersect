@@ -2,6 +2,7 @@
   import type { PullRequestOutput, PullRequestStatusOutput } from "./codingActivity";
   import ArrowUpRightIcon from "@lucide/svelte/icons/arrow-up-right";
   import GitPullRequestIcon from "@lucide/svelte/icons/git-pull-request";
+  import CodingAuthorAvatar from "./CodingAuthorAvatar.svelte";
   import { describePullRequestChecks, describePullRequestReviews } from "./codingActivity";
 
   interface Props {
@@ -38,6 +39,7 @@
   const details = $derived<PullRequestOutput | PullRequestStatusOutput | undefined>(
     pullRequest ?? status,
   );
+  const author = $derived(details?.author?.name ? details.author : undefined);
   const stateLabel = $derived.by(() => {
     if (pullRequest) {
       return pullRequest.draft ? "Draft" : PULL_REQUEST_STATES[pullRequest.state ?? "open"];
@@ -57,7 +59,11 @@
     onclick={onLinkClick}
     class="group/pull-request bg-muted/30 hover:bg-muted/60 block rounded-md border px-3 py-2 text-xs transition-colors"
   >
-    <span class="flex items-center gap-2">
+    <div class="flex items-center gap-2">
+      {#if author}
+        <CodingAuthorAvatar name={author.name} imageUrl={author.avatarUrl} />
+      {/if}
+
       <span
         class="text-foreground min-w-0 flex-1 truncate text-[13px] font-medium"
         title={details.title}
@@ -74,7 +80,7 @@
       <ArrowUpRightIcon
         class="text-muted-foreground group-hover/pull-request:text-foreground size-3.5 shrink-0 transition-colors"
       />
-    </span>
+    </div>
 
     <span class="text-muted-foreground mt-1 flex items-center gap-1.5 text-[11px] [&_svg]:shrink-0">
       <GitPullRequestIcon class="size-3" />

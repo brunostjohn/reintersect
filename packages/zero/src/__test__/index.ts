@@ -7,4 +7,5 @@ export * from "./pgliteZero";
 export * from "./runMutator";
 export * from "./runTransaction";
 export * from "./runZql";
+export * from "./sessions";
 export * from "./tiptapContent";

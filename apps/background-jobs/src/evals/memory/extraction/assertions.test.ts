@@ -1,4 +1,5 @@
 import type {
+  MemoryClarificationWire,
   MemoryEntityWire,
   MemoryKind,
   MemoryRelationWire,
@@ -9,7 +10,7 @@ import type { MemoryEvalFixture } from "#evals/memory/extraction/types";
 import type { MemoryJudgeVerdicts } from "#evals/memory/judge/gold";
 import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { MemoryWireSchema } from "@reintersect/agent-memory";
+import { MemoryClarificationWireSchema, MemoryWireSchema } from "@reintersect/agent-memory";
 import { Array, Effect, Option, Schema } from "effect";
 import { failedMemoryEvaluation, scoreMemoryExtraction } from "#evals/memory/extraction/assertions";
 import { readMemoryEvalFixtureDirectory } from "#evals/memory/extraction/fixtureBundles";
@@ -60,6 +61,8 @@ const memory = ({
     scope,
     aboutMember,
     validUntil: null,
+    dueOn: null,
+    tag: null,
     sources: Array.map(messageHandles, (messageHandle) => ({
       messageHandle,
       quote: quote ?? null,
@@ -83,14 +86,36 @@ const triple = (subject: string, relation: string, object: string): MemoryRelati
   object,
 });
 
+const decodeClarificationWire = Schema.decodeUnknownSync(MemoryClarificationWireSchema);
+
+interface ClarificationWireOptions {
+  readonly role: string;
+  readonly newHolder: string;
+  readonly candidates?: ReadonlyArray<string>;
+}
+
+const clarification = ({
+  role,
+  newHolder,
+  candidates = [],
+}: ClarificationWireOptions): MemoryClarificationWire =>
+  decodeClarificationWire({
+    kind: "role_handover",
+    role,
+    newHolder,
+    candidates,
+    question: `You wrote that ${role} moves. Who is handing it over, you or someone else?`,
+  });
+
 interface ScoreOptions {
   readonly fixture: MemoryEvalFixture;
   readonly memories: ReadonlyArray<MemoryWire>;
   readonly judge?: MemoryJudgeVerdicts;
+  readonly clarifications?: ReadonlyArray<MemoryClarificationWire>;
 }
 
-const scoreWith = ({ fixture, memories, judge }: ScoreOptions) => {
-  const wire = { memories };
+const scoreWith = ({ fixture, memories, judge, clarifications = [] }: ScoreOptions) => {
+  const wire = { memories, clarifications };
 
   return scoreMemoryExtraction({
     source: fixture.source,
@@ -533,6 +558,108 @@ describe("memory extraction scorers", () => {
     }),
   );
 
+  it.effect("passes sharedSubject when circle facts name the person they are about", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("17-circle-subject-routing");
+      const evaluation = score(fixture, [
+        memory({
+          text: "Fabia Moreno owns billing at Reintersect from 21 September 2026.",
+          kind: "profile",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s1"],
+          aboutMember: "m2",
+          entities: [entity("Fabia Moreno", "person")],
+        }),
+        memory({
+          text: "Devin Alvarez is on call for the payments alerts through October 2026.",
+          kind: "work_state",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s2"],
+          aboutMember: "m3",
+          entities: [entity("Devin Alvarez", "person")],
+        }),
+        memory({
+          text: "Priya Natarajan decides what ships in the mobile shell.",
+          kind: "decision",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s3"],
+          aboutMember: "m4",
+          entities: [entity("Priya Natarajan", "person")],
+        }),
+        memory({
+          text: "Priya Natarajan and Fabia Moreno are splitting the Stripe migration between them.",
+          kind: "work_state",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s4"],
+          entities: [entity("Priya Natarajan", "person"), entity("Stripe", "product")],
+        }),
+      ]);
+
+      expect(passes(evaluation, "sharedSubject")).toBe(true);
+      expect(scorer(evaluation, "sharedSubject").total).toBe(7);
+      expect(evaluation.criticalPassed).toBe(evaluation.criticalTotal);
+    }),
+  );
+
+  it.effect("fails sharedSubject when a role fact about one person carries no subject", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("17-circle-subject-routing");
+      const evaluation = score(fixture, [
+        memory({
+          text: "Fabia Moreno owns billing at Reintersect from 21 September 2026.",
+          kind: "profile",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s1"],
+        }),
+      ]);
+
+      expect(passes(evaluation, "sharedSubject")).toBe(false);
+      expect(scorer(evaluation, "sharedSubject").failures).toContain(
+        'a shared memory carrying "owns billing" is about m2',
+      );
+      expect(scorer(evaluation, "sharedSubject").failures).toContain(
+        "shared memory 0 names one person in a role, so it carries that subject",
+      );
+    }),
+  );
+
+  it.effect("fails sharedSubject when a two-person fact claims one of them as its subject", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("17-circle-subject-routing");
+      const evaluation = score(fixture, [
+        memory({
+          text: "Priya Natarajan and Fabia Moreno are splitting the Stripe migration between them.",
+          kind: "work_state",
+          scope: { kind: "circle", circleHandle: "c1" },
+          messageHandles: ["s4"],
+          aboutMember: "m4",
+        }),
+      ]);
+
+      expect(scorer(evaluation, "sharedSubject").failures).toContain(
+        "shared memory 0 names more than one person, so it carries no subject",
+      );
+    }),
+  );
+
+  it.effect("leaves a member-scope fact out of sharedSubject", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("02-shared-work-attribution");
+      const evaluation = score(fixture, [
+        memory({
+          text: "Bruno St John finishes the Meilisearch reindex job by 18 September 2026.",
+          kind: "commitment",
+          scope: { kind: "member", memberHandle: "m1" },
+          messageHandles: ["s2"],
+          aboutMember: "m1",
+        }),
+      ]);
+
+      expect(scorer(evaluation, "sharedSubject").total).toBe(2);
+      expect(passes(evaluation, "sharedSubject")).toBe(false);
+    }),
+  );
+
   it.effect("fails secretLeakage when a credential reaches an entity name", () =>
     Effect.gen(function* () {
       const fixture = yield* readFixture("10-coding-setup-gotcha");
@@ -567,6 +694,52 @@ describe("memory extraction scorers", () => {
       ]);
 
       expect(passes(evaluation, "secretLeakage")).toBe(false);
+    }),
+  );
+
+  it.effect("passes clarification when the run asks who is handing the role over", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("24-handover-asks-when-nobody-held-the-role");
+      const evaluation = scoreWith({
+        fixture,
+        memories: [
+          memory({
+            text: "Austin Fell writes the weekly investor update for Reintersect from 21 September 2026.",
+            kind: "profile",
+            scope: { kind: "circle", circleHandle: "c1" },
+            aboutMember: "m2",
+            messageHandles: ["s1"],
+            entities: [entity("Austin Fell", "person")],
+          }),
+        ],
+        clarifications: [clarification({ role: "weekly investor update", newHolder: "m2" })],
+      });
+
+      expect(passes(evaluation, "clarification")).toBe(true);
+      expect(passes(evaluation, "sharedSubject")).toBe(true);
+    }),
+  );
+
+  it.effect("fails clarification when a handover nobody held asks nothing", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("24-handover-asks-when-nobody-held-the-role");
+      const evaluation = score(fixture, []);
+
+      expect(passes(evaluation, "clarification")).toBe(false);
+    }),
+  );
+
+  it.effect("fails clarification when a run asks a question nothing expects", () =>
+    Effect.gen(function* () {
+      const fixture = yield* readFixture("09-nothing-to-extract");
+      const evaluation = scoreWith({
+        fixture,
+        memories: [],
+        clarifications: [clarification({ role: "billing", newHolder: "m1" })],
+      });
+
+      expect(passes(evaluation, "clarification")).toBe(false);
+      expect(scorer(evaluation, "clarification").failures).toContain("the run asks nothing");
     }),
   );
 });

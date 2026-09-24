@@ -1,4 +1,10 @@
-import type { MemoryKind, MemorySalience, MemoryScope, MemoryStatus } from "#schema/index";
+import type {
+  MemoryKind,
+  MemorySalience,
+  MemoryScope,
+  MemoryStatus,
+  MemoryTag,
+} from "#schema/index";
 import { Schema } from "effect";
 import {
   MemoryKindSchema,
@@ -54,7 +60,8 @@ export type MemorySourceLinkKind =
   | "reply"
   | "decision"
   | "command"
-  | "codingSession";
+  | "codingSession"
+  | "connector";
 
 export interface RetrievedMemorySource {
   readonly kind: MemorySourceLinkKind;
@@ -72,6 +79,8 @@ export interface RetrievedMemory {
   readonly aboutMemberId: string | null;
   readonly createdAt: Date;
   readonly validUntil: Date | null;
+  readonly dueAt: Date | null;
+  readonly tag: MemoryTag | null;
   readonly score: number;
   readonly hop: MemoryHop;
   readonly sources: ReadonlyArray<RetrievedMemorySource>;

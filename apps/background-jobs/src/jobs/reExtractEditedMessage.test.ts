@@ -35,6 +35,7 @@ vi.mock("#memory/flag", async () => {
 
 const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,

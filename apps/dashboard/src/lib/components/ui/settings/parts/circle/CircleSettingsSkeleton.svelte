@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IsPhone, Skeleton } from "@reintersect/ui";
   import MembersTableLoading from "$lib/components/teams/membersTable/MembersTableLoading.svelte";
+  import { useAgentMemoryFeature, useMemoryExtrasFeature } from "$lib/hooks";
 
   interface Props {
     variant: "overview" | "general" | "access" | "members" | "memory";
@@ -9,10 +10,24 @@
   const { variant }: Props = $props();
 
   const isPhone = new IsPhone();
+  const memoryFeature = useAgentMemoryFeature();
+  const extrasFeature = useMemoryExtrasFeature();
 
-  const overviewRows = ["general", "access", "members"];
   const memorySummaryLines = ["w-full", "w-11/12", "w-2/3"];
+  const overviewRows = $derived([
+    { key: "general", subtitle: "w-36" },
+    { key: "access", subtitle: "w-44" },
+    { key: "members", subtitle: "w-40", counted: true },
+    ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
+    ...(extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
+  ]);
 </script>
+
+{#snippet textLine(typeClass: string, barClass: string)}
+  <span class="block {typeClass}">
+    <Skeleton class="inline-block align-middle {barClass}" />
+  </span>
+{/snippet}
 
 {#if variant === "overview"}
   <section
@@ -21,25 +36,25 @@
     aria-busy="true"
   >
     <header class="mb-8 flex items-start justify-between gap-4">
-      <div class="min-w-0 space-y-2">
-        <div class="flex items-center gap-2.5">
-          <Skeleton class="size-5 rounded-md" />
-          <Skeleton class="h-5 w-36 max-w-[45vw]" />
+      <div class="min-w-0 space-y-1">
+        <div class="flex min-w-0 items-center gap-2.5">
+          {@render textLine("shrink-0 text-[22px] leading-none", "size-5 rounded-md")}
+          {@render textLine("min-w-0 text-xl", "h-5 w-36 max-w-[45vw]")}
         </div>
-        <Skeleton class="h-3 w-48 max-w-[60vw]" />
+        {@render textLine("text-[13px] sm:text-[13.5px]", "h-3 w-48 max-w-[60vw]")}
       </div>
       <Skeleton class="mt-1 h-4 w-20 shrink-0" />
     </header>
 
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-      {#each overviewRows as row, index (row)}
-        <div class="flex min-h-[73px] items-center gap-3.5 px-4 py-4 sm:px-5">
+      {#each overviewRows as row, index (row.key)}
+        <div class="flex items-center gap-3.5 px-4 py-4 sm:px-5">
           <Skeleton class="size-4 shrink-0 rounded" />
-          <div class="min-w-0 flex-1 space-y-2">
-            <Skeleton class="h-4 w-24" />
-            <Skeleton class="h-3 w-40 max-w-[55vw]" />
+          <div class="min-w-0 flex-1">
+            {@render textLine("text-sm", "h-3.5 w-24")}
+            {@render textLine("mt-px text-[13px]", `h-3 ${row.subtitle} max-w-[55vw]`)}
           </div>
-          {#if row === "members"}
+          {#if row.counted}
             <Skeleton class="h-3 w-6 shrink-0" />
           {/if}
           <Skeleton class="size-3.5 shrink-0 rounded" />
@@ -51,12 +66,12 @@
     </div>
 
     <div class="mt-12">
-      <Skeleton class="mb-2.5 h-4 w-24" />
+      {@render textLine("mb-2.5 text-[13px] font-semibold", "h-3 w-24")}
       <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-        <div class="flex min-h-[73px] items-center justify-between gap-4 px-4 py-4 sm:px-5">
-          <div class="min-w-0 flex-1 space-y-2">
-            <Skeleton class="h-4 w-24" />
-            <Skeleton class="h-3 w-56 max-w-[60vw]" />
+        <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
+          <div class="min-w-0 flex-1">
+            {@render textLine("text-sm", "h-3.5 w-24")}
+            {@render textLine("mt-px text-[13px]", "h-3 w-56 max-w-[60vw]")}
           </div>
           <Skeleton class="h-8 w-24 shrink-0 rounded-md" />
         </div>

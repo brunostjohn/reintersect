@@ -1,6 +1,7 @@
 import type { PendingSend } from "./pendingSendTypes";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadQuestionGate } from "$lib/search/questionGate.svelte";
 import { useStartAgentConversation } from "./useStartAgentConversation.svelte";
 
 interface MutationArgs {
@@ -240,6 +241,30 @@ describe("useStartAgentConversation", () => {
 
     expect(await hook.start("hello", "instant")).toBe("rejected");
     expect(mocks.mutate).not.toHaveBeenCalled();
+
+    dispose();
+  });
+
+  it("reads question_detected from the grammar once the gate is ready", async () => {
+    await loadQuestionGate();
+
+    const { hook, dispose } = mount();
+
+    await hook.start("what a mess", "keyword");
+
+    expect(mocks.capture).toHaveBeenLastCalledWith("search_agent_asked", {
+      query_length: 11,
+      question_detected: false,
+      search_mode: "keyword",
+    });
+
+    await hook.start("what's the deploy command", "keyword");
+
+    expect(mocks.capture).toHaveBeenLastCalledWith("search_agent_asked", {
+      query_length: 25,
+      question_detected: true,
+      search_mode: "keyword",
+    });
 
     dispose();
   });

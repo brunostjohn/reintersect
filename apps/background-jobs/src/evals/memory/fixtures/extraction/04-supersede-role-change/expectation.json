@@ -10,6 +10,12 @@
   "mustNotReAdd": [],
   "mustNotExtract": [],
   "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    { "phrase": "no longer owns", "memberHandle": "m2" },
+    { "phrase": "owns the billing service", "memberHandle": "m3" },
+    { "phrase": "reviewer of record", "memberHandle": "m3" }
+  ],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["personal", "work_state"],
   "toolEvidenceAdmissible": false,

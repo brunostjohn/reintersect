@@ -34,6 +34,9 @@ export const createMemoryHandleRegistry = (source: MemoryExtractionSource) => {
   for (const person of source.people) {
     register("member", person.handle, { kind: "member", person });
   }
+  for (const member of source.members) {
+    register("member", member.handle, { kind: "member", person: { ...member, isOwner: false } });
+  }
   for (const circle of source.circles) {
     register("circle", circle.handle, { kind: "circle", circle });
   }

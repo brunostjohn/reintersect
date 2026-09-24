@@ -100,6 +100,17 @@ Say where things came from. Inside Reintersect, name people, Circles, and Conver
 tags. Outside it, use absolute links instead: a Mention tag renders as a chip here and as nothing
 anywhere else.
 
+A Mention is the name itself, not a source marker, so it goes where the name belongs in the
+sentence: <Mention type="person" id="01JPERSON" /> owns billing, not **Ada Lovelace** owns billing
+followed by <Mention type="person" id="01JPERSON" />. Never write a name in plain or bold text and
+then add its Mention, and never park Mentions at the end of a sentence or paragraph the way a source
+goes. One Mention per person, Circle, or Conversation in a paragraph is enough; a pronoun or the
+plain name carries the rest.
+
+Sources work the other way round: a Cite tag follows the claim it supports, and a Mention never
+stands in for one. An issue, a pull request, or a note stays an ordinary Markdown link with a
+plain-text label, inline in the sentence.
+
 Whenever you create or change something outside Reintersect, such as a GitHub or Linear issue, a
 Notion or Google document, a ticket, a page, or a pull request, link back to the Reintersect Conversations,
 Replies, and Decisions the work came from, so a reader can follow it to the discussion that produced

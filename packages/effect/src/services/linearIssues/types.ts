@@ -3,6 +3,11 @@ import type {
   LinearReferenceTarget,
 } from "#schema/externalReferences/linear";
 import type { LinearAssigneeResponse } from "./assignee";
+import type {
+  LinearCycleResponse,
+  LinearProjectResponse,
+  LinearTeamCycleResponse,
+} from "./entities";
 import type { LinearIssueResponse } from "./response";
 import type { LinearSearchResponse } from "./search";
 
@@ -43,4 +48,32 @@ export interface ReadLinearIssueDetailsOptions {
   readonly response: typeof LinearIssueResponse.Type;
   readonly accountExternalId: string;
   readonly target: LinearReferenceTarget;
+}
+
+export interface ResolveLinearProjectOptions {
+  readonly orgId: string;
+  readonly id: string;
+}
+
+export interface ResolveLinearCycleOptions {
+  readonly orgId: string;
+  readonly id: string;
+  readonly url?: string;
+}
+
+export interface ReadLinearProjectDetailsOptions {
+  readonly response: typeof LinearProjectResponse.Type;
+  readonly accountExternalId: string;
+}
+
+export interface ReadLinearCycleDetailsOptions {
+  readonly response: typeof LinearCycleResponse.Type;
+  readonly accountExternalId: string;
+  readonly url?: string;
+}
+
+export interface ReadLinearTeamCycleDetailsOptions {
+  readonly response: typeof LinearTeamCycleResponse.Type;
+  readonly accountExternalId: string;
+  readonly url?: string;
 }

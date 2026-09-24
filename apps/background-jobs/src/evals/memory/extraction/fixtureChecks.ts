@@ -7,7 +7,7 @@ import {
   scopeHandleKey,
 } from "@reintersect/agent-memory";
 import { Array, Option, pipe } from "effect";
-import { toolNameOf } from "#evals/memory/extraction/assertionSupport";
+import { memoryRoster, toolNameOf } from "#evals/memory/extraction/assertionSupport";
 import { goldEntities, requiredGoldMemories } from "#evals/memory/judge/gold";
 
 const missing = (values: ReadonlyArray<string>, known: ReadonlyArray<string>) =>
@@ -20,6 +20,8 @@ const scopeHandlesOf = (scopeKey: string) => scopeKey.split(":");
 
 export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFixture) => {
   const memberHandles = Array.map(source.people, (person) => person.handle);
+  const directoryHandles = Array.map(source.members, (member) => member.handle);
+  const rosterHandles = [...memberHandles, ...directoryHandles];
   const circleHandles = Array.map(source.circles, (circle) => circle.handle);
   const repositoryHandles = Array.map(source.repositories, (repository) => repository.handle);
   const memoryHandles = Array.map(source.existingMemories, (memory) => memory.handle);
@@ -38,7 +40,7 @@ export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFix
     messageTexts,
     Array.map(source.priorMessages, (message) => message.text),
     Array.map(source.existingMemories, (memory) => memory.text),
-    Array.map(source.people, (person) => person.name),
+    Array.map(memoryRoster(source), (person) => person.name),
     Array.map(source.circles, (circle) => circle.name),
     Array.map(source.repositories, (repository) => repository.label),
     [source.workspace.name],
@@ -63,7 +65,7 @@ export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFix
     issuesFor(
       "identities do not cover every person",
       missing(
-        memberHandles,
+        rosterHandles,
         Array.map(source.identities.members, (entry) => entry.handle),
       ),
     ),
@@ -180,6 +182,25 @@ export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFix
     issuesFor(
       "requiredRepositoryScopes names an unknown repository",
       missing(expectation.requiredRepositoryScopes, repositoryHandles),
+    ),
+    issuesFor(
+      "requiredSubjects names a person who is in neither people nor members",
+      missing(
+        Array.filterMap(expectation.requiredSubjects, ({ memberHandle }) =>
+          Option.fromNullable(memberHandle),
+        ),
+        rosterHandles,
+      ),
+    ),
+    issuesFor(
+      "requiredClarifications names a person who is in neither people nor members",
+      missing(
+        Array.flatMap(expectation.requiredClarifications, ({ candidates, newHolder }) => [
+          newHolder,
+          ...candidates,
+        ]),
+        rosterHandles,
+      ),
     ),
     issuesFor(
       "excludedToolNames names a tool that never appears in the messages",

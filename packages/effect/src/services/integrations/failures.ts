@@ -1,3 +1,4 @@
+import type { IntegrationProvider } from "@reintersect/database";
 import type { RedisError } from "#errors/index";
 import { Effect, Option } from "effect";
 import {
@@ -14,6 +15,7 @@ import {
   IntegrationRefreshRejectedCause,
   IntegrationSetupStateNotFoundCause,
 } from "#errors/index";
+import { memberIntegrationProvider } from "#services/integrations/utils";
 import { generateState } from "#utils/pkce";
 
 export const dbFailure = (error: unknown) =>
@@ -45,6 +47,13 @@ export const misconfigured = (error: unknown) =>
   new IntegrationAdapterError({
     cause: new IntegrationAdapterMisconfiguredCause({ originalError: Option.some(error) }),
   });
+
+export const requireMemberProvider = (provider: IntegrationProvider) =>
+  memberIntegrationProvider(provider).pipe(
+    Effect.mapError(() =>
+      misconfigured(new Error(`${provider} does not connect for a single member`)),
+    ),
+  );
 
 export const providerMisconfigured = (error: unknown) =>
   new IntegrationProviderError({

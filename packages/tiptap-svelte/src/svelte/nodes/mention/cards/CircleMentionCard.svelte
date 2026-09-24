@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import { useIsPhone } from "@reintersect/ui";
+  import MentionMemoryFacts from "./MentionMemoryFacts.svelte";
 
   interface Props {
     name: string;
@@ -8,9 +10,21 @@
     description?: string | null;
     hasAccess: boolean;
     href?: string;
+    memoryFacts?: readonly MentionMemoryFact[];
+    memoryFactsNoun?: string;
+    memoryFactsShown?: (factCount: number) => void;
   }
 
-  const { name, emoji, description, hasAccess, href }: Props = $props();
+  const {
+    name,
+    emoji,
+    description,
+    hasAccess,
+    href,
+    memoryFacts,
+    memoryFactsNoun,
+    memoryFactsShown,
+  }: Props = $props();
 
   const isPhone = useIsPhone();
 </script>
@@ -40,6 +54,8 @@
           Open circle
         </a>
       {/if}
+
+      {@render memoryFactsBlock("-mx-3 mt-3 px-4 pt-3")}
     </div>
   {:else}
     <div class="select-none p-1.5">
@@ -59,6 +75,8 @@
           <p class="text-[13px] leading-[1.5] text-muted-foreground">{description}</p>
         {/if}
       </a>
+
+      {@render memoryFactsBlock("-mx-1.5 mt-1 px-4 pb-1 pt-2")}
     </div>
   {/if}
 {:else}
@@ -74,3 +92,12 @@
     </div>
   </div>
 {/if}
+
+{#snippet memoryFactsBlock(className: string)}
+  <MentionMemoryFacts
+    noun={memoryFactsNoun}
+    facts={memoryFacts}
+    onShown={memoryFactsShown}
+    class={className}
+  />
+{/snippet}

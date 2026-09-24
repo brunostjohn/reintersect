@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
@@ -7,6 +8,8 @@
   import { cn, FacehashAvatar, useIsPhone } from "@reintersect/ui";
   import { MediaQuery } from "svelte/reactivity";
   import { fly } from "svelte/transition";
+  import LocalTime from "./LocalTime.svelte";
+  import MentionMemoryFacts from "./MentionMemoryFacts.svelte";
 
   interface SharedCircle {
     emoji: string;
@@ -19,13 +22,30 @@
     name: string;
     role?: string | null;
     subtitle?: string | null;
+    timeZone?: string | null;
     imageUrl?: string;
     isSelf: boolean;
     sharedCircles?: readonly SharedCircle[];
     href?: string;
+    memoryFacts?: readonly MentionMemoryFact[];
+    memoryFactsNoun?: string;
+    memoryFactsShown?: (factCount: number) => void;
   }
 
-  const { id, name, role, subtitle, imageUrl, isSelf, sharedCircles = [], href }: Props = $props();
+  const {
+    id,
+    name,
+    role,
+    subtitle,
+    timeZone,
+    imageUrl,
+    isSelf,
+    sharedCircles = [],
+    href,
+    memoryFacts,
+    memoryFactsNoun,
+    memoryFactsShown,
+  }: Props = $props();
 
   const isPhone = useIsPhone();
   const reducedMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
@@ -61,6 +81,9 @@
     </div>
     {#if subtitle}
       <p class="mt-0.5 truncate text-xs text-muted-foreground/80">{subtitle}</p>
+    {/if}
+    {#if !isSelf}
+      <LocalTime {timeZone} class="mt-0.5 text-xs text-muted-foreground/80" />
     {/if}
   </div>
 {/snippet}
@@ -103,6 +126,8 @@
               <MessageCircle class="size-4" aria-hidden="true" />
             </a>
           {/if}
+
+          {@render memoryFactsBlock("-mx-3 mt-3 px-4 pt-3")}
         {:else}
           <div class="flex min-h-11 items-center gap-2 border-b border-border/70">
             <button
@@ -183,8 +208,19 @@
         </div>
       </div>
     {/if}
+
+    {@render memoryFactsBlock("-mx-1.5 mt-1 px-4 pb-1 pt-2")}
   </div>
 {/if}
+
+{#snippet memoryFactsBlock(className: string)}
+  <MentionMemoryFacts
+    noun={memoryFactsNoun}
+    facts={memoryFacts}
+    onShown={memoryFactsShown}
+    class={className}
+  />
+{/snippet}
 
 {#snippet sharedCircleList()}
   <div class="flex flex-col">

@@ -29,6 +29,7 @@
   const reactionsEnabled = $derived(core.reactionsEnabled);
 
   let reactionPickerOpen = $state(false);
+  let feedbackReasonOpen = $state(false);
 
   const isPhone = useIsPhone();
 
@@ -60,7 +61,7 @@
   {...testIdProps("assistantMessageActions")}
   class={cn(
     "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
-    (reactionPickerOpen || (isLastMessage && turnSettled)) && "opacity-100",
+    (reactionPickerOpen || feedbackReasonOpen || (isLastMessage && turnSettled)) && "opacity-100",
     (message.parts.length === 0 ||
       isPlaceholder ||
       isAwaitingUser ||
@@ -75,6 +76,7 @@
     feedback={meta?.feedback}
     api={feedbackApi}
     {interactive}
+    bind:open={feedbackReasonOpen}
   />
 
   {#if addReactionConversationId !== undefined}

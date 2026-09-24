@@ -215,6 +215,16 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   takes the conversation mutex, inserts the assistant placeholder worker-side, and schedules the
   next `run-generation`; stale claims are reclaimed after ten minutes by the
   `sweep-stale-queued-messages` cron, which also runs locally so hot-reload kills self-heal.
+- A `Pending` row is the one queue state no sweep recovers, so nothing may end a `run-generation`
+  and leave one behind without arranging another drain. The drain waits for a task continuation
+  only while one is due (`Pending`) or claimed inside the stale window, never while a task is
+  merely `AwaitingCompletion`: that command outlives the turn and can run for hours, and its
+  continuation was the only thing that would have drained the queue again. Both early returns that
+  end a run without a turn, the consumed continuation with nothing new
+  (`continuationHasNewContext` false) and the withdrawn generation, call `scheduleQueueDrain`
+  before returning. A steer never reaches the nothing-new guard, because its user event is clamped
+  after the assistant placeholder and therefore sorts after the reply the turn settles into it; a
+  `Queued` row has no event until delivery and would otherwise be stranded.
 - A claimed row is consumed inside the same transaction that writes its user message into the
   transcript (consume at delivery), so the panel row disappears the moment the message lands; the
   run-end `consumeQueuedMessage` stays as a no-op backstop. When `ongoingStreamId` is set but the

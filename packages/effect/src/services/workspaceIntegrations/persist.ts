@@ -5,17 +5,24 @@ import type {
 import type { IntegrationAccountIdentity } from "#types/integrations";
 import type { WorkspaceSpecificsWithoutDBKeys } from "#types/workspaceIntegrations";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 import { integrationToolkitSlug } from "#schema/integrations";
 import { AnalyticsService } from "#services/analytics/index";
 import { dbFailure } from "#services/integrations/failures";
 import { tokenExpiryOf } from "#services/integrations/utils";
 import { WORKSPACE_GITHUB_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/github/constants";
+import { WORKSPACE_GRANOLA_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/granola/constants";
 import { WORKSPACE_LINEAR_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/linear/constants";
 import {
   workspaceSpecificsCreate,
   workspaceSpecificsUpsert,
 } from "#services/workspaceIntegrations/specificsWrite";
+
+const WORKSPACE_SPECIFICS_INCLUDE = {
+  githubProviderSpecifics: { select: WORKSPACE_GITHUB_SPECIFICS_SELECT },
+  linearProviderSpecifics: { select: WORKSPACE_LINEAR_SPECIFICS_SELECT },
+  granolaProviderSpecifics: { select: WORKSPACE_GRANOLA_SPECIFICS_SELECT },
+} as const;
 
 export interface ReadWorkspaceIntegrationOptions {
   readonly orgId: string;
@@ -31,15 +38,24 @@ export const readWorkspaceIntegration = Effect.fn("workspaceIntegrations.persist
   const row = yield* db.workspaceIntegration
     .findUnique({
       where: { organizationId_provider: { organizationId: orgId, provider } },
-      include: {
-        githubProviderSpecifics: { select: WORKSPACE_GITHUB_SPECIFICS_SELECT },
-        linearProviderSpecifics: { select: WORKSPACE_LINEAR_SPECIFICS_SELECT },
-      },
+      include: WORKSPACE_SPECIFICS_INCLUDE,
     })
     .pipe(Effect.mapError(dbFailure));
 
   return Option.fromNullable(row);
 });
+
+export const readWorkspaceIntegrationById = Effect.fn("workspaceIntegrations.persist.readById")(
+  function* (integrationId: string) {
+    const db = yield* PrismaService;
+
+    const row = yield* db.workspaceIntegration
+      .findUnique({ where: { id: integrationId }, include: WORKSPACE_SPECIFICS_INCLUDE })
+      .pipe(Effect.mapError(dbFailure));
+
+    return Option.fromNullable(row);
+  },
+);
 
 export interface UpsertWorkspaceIntegrationOptions<P extends IntegrationProvider> {
   readonly orgId: string;
@@ -117,6 +133,13 @@ export const updateWorkspaceSpecifics = Effect.fn("workspaceIntegrations.persist
   },
 );
 
+export const UNAUTHENTICATED_REFRESH_REASON = "unauthenticated";
+
+const REAUTHENTICATION_REASONS: ReadonlyArray<string> = [
+  "IntegrationProviderRejectedGrantCause",
+  UNAUTHENTICATED_REFRESH_REASON,
+];
+
 export interface RecordWorkspaceRefreshFailureOptions {
   readonly orgId: string;
   readonly provider: IntegrationProvider;
@@ -156,12 +179,29 @@ export const recordWorkspaceRefreshFailure = Effect.fn(
         .capture("connection_refresh_failed", {
           toolkit_slug: integrationToolkitSlug(provider),
           scope: "workspace",
-          reason:
-            reason === "IntegrationRefreshRejectedCause"
-              ? "reauthentication_required"
-              : "provider_unavailable",
+          reason: Array.contains(REAUTHENTICATION_REASONS, reason)
+            ? "reauthentication_required"
+            : "provider_unavailable",
         }),
   });
+});
+
+export interface ClearWorkspaceRefreshFailureOptions {
+  readonly orgId: string;
+  readonly provider: IntegrationProvider;
+}
+
+export const clearWorkspaceRefreshFailure = Effect.fn(
+  "workspaceIntegrations.persist.clearRefreshFailure",
+)(function* ({ orgId, provider }: ClearWorkspaceRefreshFailureOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.workspaceIntegration
+    .updateMany({
+      where: { organizationId: orgId, provider, refreshFailedAt: { not: null } },
+      data: { refreshFailedAt: null },
+    })
+    .pipe(Effect.mapError(dbFailure));
 });
 
 export interface RecordWorkspaceComposioAccountOptions {

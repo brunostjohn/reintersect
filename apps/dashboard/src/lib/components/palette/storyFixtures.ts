@@ -277,6 +277,14 @@ export const STORY_HITS = [
     conversationId: STORY_AGENT_CHAT.id,
     ...federation("assets", 0.6),
   },
+  {
+    id: STORY_AGENT_CHAT.id,
+    title: STORY_AGENT_CHAT.title,
+    summary: "How should the palette rank a chat Zero and Meilisearch both return?",
+    updatedAt: Math.floor((STORY_AGENT_CHAT.lastMessageAt ?? STORY_NOW) / 1000),
+    _matchesPosition: { summary: [{ start: 15, length: 7 }] },
+    ...federation("agentConversations", 0.58),
+  },
 ];
 
 export const STORY_ZERO_POSTS = [
@@ -287,6 +295,20 @@ export const STORY_ZERO_POSTS = [
     author: { user: { name: "Ada Lovelace", image: null } },
   },
 ];
+
+export const STORY_ZERO_MENTION_POST = {
+  id: STORY_POST.id,
+  teamId: PRODUCT_CIRCLE.id,
+  title: {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: STORY_POST.title }] }],
+  },
+  content: { type: "doc", content: [] },
+  commentCount: 6,
+  createdAt: STORY_NOW - HOUR_MS,
+  team: PRODUCT_CIRCLE,
+  author: { id: STORY_MEMBER.id, user: { id: "user-ada", name: "Ada Lovelace", image: null } },
+};
 
 export const STORY_ZERO_AGENT_CHATS = [
   {

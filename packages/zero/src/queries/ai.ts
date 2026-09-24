@@ -21,6 +21,8 @@ import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/sea
 
 export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
 
+export const CONVERSATION_TASKS_QUERY_LIMIT = 50;
+
 const EXECUTED_BY_ME_DEFAULT_LIMIT = 1;
 
 const ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT = 1;
@@ -52,6 +54,15 @@ export const aiQueries = {
           id,
         )(builder.memberAgentConversation).where("parentId", "IS", null),
       ).one(),
+  ),
+  conversationsByIds: defineQuery(
+    Schema.Struct({ ids: Schema.Array(Schema.String) }),
+    ({ args: { ids }, ctx }) =>
+      withConversationRelated(ctx)(
+        accessibleAgentConversation(ctx)(builder.memberAgentConversation)
+          .where("parentId", "IS", null)
+          .where("id", "IN", [...ids]),
+      ),
   ),
   conversationsForPost: defineQuery(
     Schema.Struct({
@@ -137,16 +148,7 @@ export const aiQueries = {
           .whereExists("conversation", (conversation) =>
             accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
           )
-          .related("conversation", (conversation) =>
-            conversation
-              .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
-              .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
-              .related("member", (member) => member.related("user"))
-              .related("sharedWithMembers", (share) =>
-                share.related("member", (member) => member.related("user")),
-              )
-              .related("sharedWithCircles", (share) => share.related("team")),
-          ),
+          .related("conversation", withConversationRelated(ctx)),
         {
           limit,
           dir,
@@ -277,6 +279,20 @@ export const aiQueries = {
           scalar: true,
         })
         .one(),
+  ),
+  conversationTasks: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.memberAgentConversationTask
+        .where("conversationId", "=", conversationId)
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .orderBy("startedAt", "desc")
+        .orderBy("id", "desc")
+        .limit(CONVERSATION_TASKS_QUERY_LIMIT),
   ),
 };
 

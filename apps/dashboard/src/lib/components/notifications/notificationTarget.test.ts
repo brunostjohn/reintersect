@@ -76,6 +76,13 @@ describe("resolveNotificationPrefetchTarget", () => {
     ).toEqual({ kind: "agent", conversationId: "conversation-5" });
   });
 
+  it("resolves the conversation an agent started for itself", () => {
+    expect(resolveNotificationPrefetchTarget("/agents/conversation-6", APP_URL)).toEqual({
+      kind: "agent",
+      conversationId: "conversation-6",
+    });
+  });
+
   it("does not treat the agent conversation list as a conversation", () => {
     expect(resolveNotificationPrefetchTarget("/agents/all", APP_URL)).toBeUndefined();
   });

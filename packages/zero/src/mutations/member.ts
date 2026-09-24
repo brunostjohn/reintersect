@@ -1,3 +1,4 @@
+import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { profileName } from "@reintersect/effect/clientUtils";
 import { Array, Effect, Option, Schema } from "effect";
@@ -22,6 +23,21 @@ export const TimeZoneSchema = Schema.String.pipe(
   Schema.maxLength(64),
 );
 
+const requireSelfMember = (ctx: SessionCtx) =>
+  Effect.gen(function* () {
+    const tx = yield* TransactionService;
+
+    return yield* tx
+      .run(
+        builder.member
+          .where("id", "=", ctx.memberId)
+          .where("userId", "=", ctx.userId)
+          .where("organizationId", "=", ctx.orgId)
+          .one(),
+      )
+      .pipe(Effect.andThen(Option.fromNullable));
+  });
+
 export const memberClientMutators = {
   setTimeZone: defineEffectMutator(
     Schema.Struct({ timeZone: TimeZoneSchema }),
@@ -29,6 +45,16 @@ export const memberClientMutators = {
       const tx = yield* TransactionService;
 
       yield* tx.mutate.member.update({ id: memberId, timeZone });
+    }),
+  ),
+  setAgentInitiationsEnabled: defineEffectMutator(
+    Schema.Struct({ enabled: Schema.Boolean }),
+    Effect.fn("member.setAgentInitiationsEnabled.client")(function* ({ args: { enabled }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+
+      yield* tx.mutate.member.update({ id: ctx.memberId, agentInitiationsEnabled: enabled });
     }),
   ),
   updateProfile: defineEffectMutator(
@@ -95,47 +121,26 @@ export const memberClientMutators = {
     Schema.Struct({
       dismissedAt: Schema.Int,
     }),
-    Effect.fn("member.dismissSetupChecklist.client")(function* ({
-      args: { dismissedAt },
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("member.dismissSetupChecklist.client")(function* ({ args: { dismissedAt }, ctx }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.member
-            .where("id", "=", memberId)
-            .where("userId", "=", userId)
-            .where("organizationId", "=", orgId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* requireSelfMember(ctx);
 
       yield* tx.mutate.member.update({
-        id: memberId,
+        id: ctx.memberId,
         setupChecklistDismissedAt: dismissedAt,
       });
     }),
   ),
   restoreSetupChecklist: defineEffectMutator(
     Schema.Struct({}),
-    Effect.fn("member.restoreSetupChecklist.client")(function* ({
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("member.restoreSetupChecklist.client")(function* ({ ctx }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.member
-            .where("id", "=", memberId)
-            .where("userId", "=", userId)
-            .where("organizationId", "=", orgId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* requireSelfMember(ctx);
 
       yield* tx.mutate.member.update({
-        id: memberId,
+        id: ctx.memberId,
         setupChecklistDismissedAt: null,
       });
     }),
@@ -144,26 +149,15 @@ export const memberClientMutators = {
     Schema.Struct({
       slug: SetupItemSlugSchema,
     }),
-    Effect.fn("member.skipSetupItem.client")(function* ({
-      args: { slug },
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("member.skipSetupItem.client")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;
 
-      const member = yield* tx
-        .run(
-          builder.member
-            .where("id", "=", memberId)
-            .where("userId", "=", userId)
-            .where("organizationId", "=", orgId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const member = yield* requireSelfMember(ctx);
 
       if (Array.contains(member.setupSkippedItems, slug)) return;
 
       yield* tx.mutate.member.update({
-        id: memberId,
+        id: ctx.memberId,
         setupSkippedItems: Array.append(member.setupSkippedItems, slug),
       });
     }),
@@ -172,26 +166,15 @@ export const memberClientMutators = {
     Schema.Struct({
       slug: SetupItemSlugSchema,
     }),
-    Effect.fn("member.unskipSetupItem.client")(function* ({
-      args: { slug },
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("member.unskipSetupItem.client")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;
 
-      const member = yield* tx
-        .run(
-          builder.member
-            .where("id", "=", memberId)
-            .where("userId", "=", userId)
-            .where("organizationId", "=", orgId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const member = yield* requireSelfMember(ctx);
 
       if (!Array.contains(member.setupSkippedItems, slug)) return;
 
       yield* tx.mutate.member.update({
-        id: memberId,
+        id: ctx.memberId,
         setupSkippedItems: Array.filter(member.setupSkippedItems, (item) => item !== slug),
       });
     }),

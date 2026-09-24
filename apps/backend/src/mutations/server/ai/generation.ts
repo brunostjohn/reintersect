@@ -15,9 +15,11 @@ import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   assistantPlaceholderMessage,
+  bumpSharedParticipants,
   ContinueGenerationArgsSchema,
   isGenerationActive,
   StartGenerationArgsSchema,
+  stampSharedReply,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
@@ -259,6 +261,9 @@ export const aiGenerationServerMutators = {
             updatedAt: now,
           }),
       });
+
+      yield* stampSharedReply({ conversationId, memberId, now });
+      yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
 
       const existingMessage = yield* tx
         .run(builder.memberAgentConversationUserMessage.where("id", "=", userMessage.id).one())

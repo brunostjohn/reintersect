@@ -22,6 +22,7 @@
   import AgentConversationRowDayHeader from "./AgentConversationRowDayHeader.svelte";
   import AgentConversationRowMeta from "./AgentConversationRowMeta.svelte";
   import AvatarStack from "./AvatarStack.svelte";
+  import { conversationIsAgentInitiated } from "./agentInitiated";
   import ConversationMenuItems from "./ConversationMenuItems.svelte";
   import ConversationStatusIcon from "./ConversationStatusIcon.svelte";
   import { conversationDayGroupLabel } from "./conversationDayGroup";
@@ -66,6 +67,7 @@
   const dayGroupLabel = $derived(conversationDayGroupLabel(conversation, previousConversation));
 
   const isGenerating = $derived(isConversationGenerating(conversation));
+  const isAgentInitiated = $derived(conversationIsAgentInitiated(conversation));
 
   const guardEditingClick = (event: MouseEvent) => {
     if (rename.isEditing) event.preventDefault();
@@ -162,6 +164,7 @@
             {#if readState.hasUnread}
               <UnreadDot
                 {readState}
+                accent={isAgentInitiated}
                 selfClass="size-2 rounded-full bg-brand-600 dark:bg-brand-300"
               />
             {/if}

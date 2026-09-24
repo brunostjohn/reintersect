@@ -23,6 +23,7 @@ interface EnsureFreshArgs {
 }
 
 interface DueQuery {
+  readonly provider: { readonly not: string };
   readonly refreshFailedAt: null;
   readonly OR: readonly [{ tokenExpiresAt: null }, { tokenExpiresAt: { lte: Date } }];
 }
@@ -223,6 +224,21 @@ describe("RefreshIntegrationTokens", () => {
       const where = workspaceQuery?.where as { status?: string; refreshFailedAt?: null };
       expect(where?.status).toBe("Active");
       expect(where?.refreshFailedAt).toBeNull();
+    }),
+  );
+
+  it.effect(
+    "leaves the key-only provider out of both sweeps because it has no token to refresh",
+    Effect.fn(function* () {
+      const { layer, queries, workspaceQueries } = harness();
+
+      yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
+
+      const [workspaceQuery] = workspaceQueries;
+      const workspaceWhere = workspaceQuery?.where as { provider?: { not?: string } };
+
+      expect(dueQuery(queries)?.provider).toStrictEqual({ not: "Granola" });
+      expect(workspaceWhere?.provider).toStrictEqual({ not: "Granola" });
     }),
   );
 

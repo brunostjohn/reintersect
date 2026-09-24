@@ -87,3 +87,15 @@ export const scheduleConversationAssetsSync = Effect.fn("search.scheduleConversa
     ]);
   },
 );
+
+export const scheduleAgentConversationMessagesSync = Effect.fn(
+  "search.scheduleAgentConversationMessagesSync",
+)(function* (conversationId: string) {
+  yield* scheduleSearchSync("agent message", [
+    "sync-agent-conversation-messages-to-meilisearch",
+    {
+      payload: { conversationId },
+      ...searchSyncOptions(`agent-messages:${conversationId}`),
+    },
+  ]);
+});

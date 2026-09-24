@@ -35,9 +35,15 @@ interface BrokenBundleOptions {
   readonly expectation?: Record<string, unknown>;
   readonly gold?: Record<string, unknown>;
   readonly issue: string;
+  readonly source?: Record<string, unknown>;
 }
 
-const brokenBundleRejection = ({ expectation = {}, gold = {}, issue }: BrokenBundleOptions) =>
+const brokenBundleRejection = ({
+  expectation = {},
+  gold = {},
+  issue,
+  source: sourcePatch = {},
+}: BrokenBundleOptions) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
 
@@ -49,7 +55,10 @@ const brokenBundleRejection = ({ expectation = {}, gold = {}, issue }: BrokenBun
     );
 
     yield* fileSystem.makeDirectory(directory);
-    yield* fileSystem.writeFileString(`${directory}/source.json`, source);
+    yield* fileSystem.writeFileString(
+      `${directory}/source.json`,
+      JSON.stringify({ ...(JSON.parse(source) as Record<string, unknown>), ...sourcePatch }),
+    );
     yield* fileSystem.writeFileString(
       `${directory}/expectation.json`,
       JSON.stringify({ ...(JSON.parse(authored) as Record<string, unknown>), ...expectation }),
@@ -87,6 +96,22 @@ describe("memory eval fixture bundles", () => {
         "14-circle-instruction-not-knowledge",
         "15-preference-framings",
         "16-coding-session-command-fix",
+        "17-circle-subject-routing",
+        "18-handover-names-the-previous-holder",
+        "19-handover-retires-the-writer",
+        "20-handover-retires-the-current-holder",
+        "21-handover-retires-nobody-when-unclear",
+        "22-handover-answered-in-the-clarification-chat",
+        "23-subject-never-wrote-in-the-source",
+        "24-handover-asks-when-nobody-held-the-role",
+        "25-a-name-outside-the-workspace-has-no-subject",
+        "26-ended-standing-is-durable",
+        "27-standing-keeps-org-and-date",
+        "28-one-off-instruction-versus-standing-preference",
+        "29-future-dated-standing-change",
+        "30-coding-session-narrative-is-not-memory",
+        "31-screenshot-error-and-price",
+        "32-reply-pdf-decision",
       ]);
       expect(memoryEvalCorpusHash(fixtures)).toBe(memoryEvalCorpusHash(fixtures));
     }).pipe(Effect.provide(BunContext.layer)),
@@ -130,6 +155,29 @@ describe("memory eval fixture bundles", () => {
     brokenBundleRejection({
       expectation: { forbiddenScopePromotions: ["s99"] },
       issue: "forbiddenScopePromotions names an unknown message",
+    }),
+  );
+
+  it.scoped("rejects a required subject who is in neither people nor members", () =>
+    brokenBundleRejection({
+      expectation: { requiredSubjects: [{ phrase: "owns billing", memberHandle: "m9" }] },
+      issue: "requiredSubjects names a person who is in neither people nor members",
+    }),
+  );
+
+  it.scoped("rejects a clarification whose new holder answers to nobody", () =>
+    brokenBundleRejection({
+      expectation: {
+        requiredClarifications: [{ role: "billing", newHolder: "m9", candidates: [] }],
+      },
+      issue: "requiredClarifications names a person who is in neither people nor members",
+    }),
+  );
+
+  it.scoped("rejects a workspace member who reuses a person's handle", () =>
+    brokenBundleRejection({
+      source: { members: [{ handle: "m1", name: "Bruno St John" }] },
+      issue: "handles do not resolve",
     }),
   );
 

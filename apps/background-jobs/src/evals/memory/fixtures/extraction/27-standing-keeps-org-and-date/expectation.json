@@ -1,0 +1,24 @@
+{
+  "minMemories": 2,
+  "maxMemories": 6,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Sam Okafor", "Reintersect", "21 September 2026"],
+  "mustSupersede": [],
+  "mustNotSupersede": ["e1"],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [
+    {
+      "phrase": "incident rota",
+      "memberHandle": "m2"
+    }
+  ],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

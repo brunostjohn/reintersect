@@ -67,6 +67,77 @@ describe("collectRepositoryToolEvidence", () => {
     expect(entry?.text).toContain("is DOCKER_HOST set?");
   });
 
+  it("keeps the setup task result that names the failing command", () => {
+    const [entry] = collect([
+      event("a1", [
+        toolPart(
+          "AwaitTasks",
+          { taskIds: ["task-1"], waitMilliseconds: 600_000 },
+          {
+            tasks: [
+              {
+                taskId: "task-1",
+                kind: "repositorySetup",
+                description: "Set up reintersect/reintersect",
+                state: "failed",
+                summary: "pnpm install exited 1: ERR_PNPM_NO_LOCKFILE",
+                repositoryId: REPOSITORY_ID,
+                startedAt: "2026-09-14T09:00:00.000Z",
+                finishedAt: "2026-09-14T09:02:00.000Z",
+              },
+            ],
+            allDone: true,
+          },
+        ),
+      ]),
+    ]);
+
+    expect(entry).toMatchObject({ evidenceFor: "repository", repositoryHandle: "r1" });
+    expect(entry?.text).toContain("[tool] AwaitTasks");
+    expect(entry?.text).toContain("pnpm install exited 1: ERR_PNPM_NO_LOCKFILE");
+  });
+
+  it("keeps a CheckTasks snapshot of a background command", () => {
+    const [entry] = collect([
+      event("a1", [
+        toolPart(
+          "CheckTasks",
+          { taskIds: ["task-2"] },
+          {
+            tasks: [
+              {
+                taskId: "task-2",
+                kind: "command",
+                description: "pnpm test",
+                state: "running",
+                commandId: "command-2",
+                startedAt: "2026-09-14T09:00:00.000Z",
+              },
+            ],
+            allDone: false,
+          },
+        ),
+      ]),
+    ]);
+
+    expect(entry?.text).toContain("[tool] CheckTasks");
+    expect(entry?.text).toContain("pnpm test");
+  });
+
+  it("leaves the screenshot tool out of the repository evidence", () => {
+    const entries = collect([
+      event("a1", [
+        toolPart(
+          "CaptureScreenshot",
+          { url: "http://localhost:5173", repositoryId: REPOSITORY_ID },
+          { screenshots: [{ url: "https://assets.example/shot.png" }] },
+        ),
+      ]),
+    ]);
+
+    expect(entries).toHaveLength(0);
+  });
+
   it("excludes file tools whose payload is the repository itself", () => {
     const entries = collect([
       event("a1", [

@@ -24,6 +24,7 @@ export const createNotification = <
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
   Digest extends DigestDuration | undefined,
+  AfterCreateDependencies = never,
 >(
   opts: CreateNotificationJobOptions<
     Id,
@@ -40,7 +41,8 @@ export const createNotification = <
     ExtractGroupIdDependencies,
     ExtractIdErrors,
     ExtractIdDependencies,
-    Digest
+    Digest,
+    AfterCreateDependencies
   >,
 ) => {
   if (opts.digest !== undefined) {
@@ -56,7 +58,8 @@ export const createNotification = <
       ExtractGroupIdErrors,
       ExtractGroupIdDependencies,
       ExtractIdErrors,
-      ExtractIdDependencies
+      ExtractIdDependencies,
+      AfterCreateDependencies
     >(
       opts as CreateDigestedNotificationJobOptions<
         Id,
@@ -70,7 +73,8 @@ export const createNotification = <
         ExtractGroupIdErrors,
         ExtractGroupIdDependencies,
         ExtractIdErrors,
-        ExtractIdDependencies
+        ExtractIdDependencies,
+        AfterCreateDependencies
       >,
     );
   }
@@ -81,6 +85,7 @@ export const createNotification = <
     MembersErrors,
     MembersDependencies,
     Errors,
-    Dependencies
+    Dependencies,
+    AfterCreateDependencies
   >(opts);
 };

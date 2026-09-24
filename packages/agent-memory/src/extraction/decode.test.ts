@@ -28,6 +28,7 @@ const source = {
     { handle: "m2", name: "Devin", isOwner: false },
   ],
   peopleProfiles: [],
+  members: [],
   circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
   repositories: [
     {
@@ -180,11 +181,15 @@ const source = {
 interface DecodeOptions {
   readonly source?: MemoryExtractionSource;
   readonly mode?: MemorySourceMode;
+  readonly clarifications?: ReadonlyArray<unknown>;
 }
 
 const decode = (memories: ReadonlyArray<unknown>, options: DecodeOptions = {}) => {
   const decodedSource = options.source ?? source;
-  const wire = Schema.decodeUnknownSync(MemoryExtractionWireSchema)({ memories });
+  const wire = Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
+    memories,
+    clarifications: options.clarifications ?? [],
+  });
   const { registry, identities } = projectMemorySource(decodedSource);
 
   return decodeMemoryExtraction({
@@ -204,6 +209,8 @@ const memory = (overrides: Record<string, unknown> = {}) => ({
   scope: { kind: "member", memberHandle: "m1" },
   aboutMember: "m1",
   validUntil: null,
+  dueOn: null,
+  tag: null,
   operation: "add",
   supersedes: null,
   sources: [{ messageHandle: "s1", quote: null }],
@@ -251,6 +258,8 @@ describe("decodeMemoryExtraction", () => {
         text: "Bruno keeps PRs under 750 lines of source and splits them otherwise.",
         aboutMemberId: "member_1",
         validUntil: null,
+        dueAt: null,
+        tag: null,
         salience: "detail",
         entities: [],
         relations: [],
@@ -316,6 +325,55 @@ describe("decodeMemoryExtraction", () => {
         ],
       },
     });
+  });
+
+  it("records a circle knowledge memory about one person as its subject", () => {
+    const result = decode([
+      memory({
+        text: "Devin owns the Reintersect billing service and reviews every payment change.",
+        kind: "knowledge",
+        scope: { kind: "circle", circleHandle: "c1" },
+        aboutMember: "m2",
+        entities: [{ name: "Devin", type: "person", memberHandle: "m2", aliases: [] }],
+      }),
+    ]);
+
+    expect(result.issues).toStrictEqual([]);
+    expect(result.repairable).toBe(false);
+    expect(result.operations[0]).toMatchObject({
+      operation: "add",
+      memory: {
+        scope: { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+        kind: "knowledge",
+        aboutMemberId: "member_2",
+        entities: [{ name: "Devin", type: "person", memberId: "member_2" }],
+      },
+    });
+  });
+
+  it("keeps a circle memory whose subject handle names nobody and records no subject", () => {
+    const result = decode([
+      memory({
+        text: "The Reintersect billing service is reviewed before every release.",
+        kind: "knowledge",
+        scope: { kind: "circle", circleHandle: "c1" },
+        aboutMember: "m9",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual(["unknown_about_member_handle"]);
+    expect(result.repairable).toBe(false);
+    expect(result.dropped).toStrictEqual({
+      secret: 0,
+      invalid: 0,
+      duplicate: 0,
+      blockedByForget: 0,
+    });
+    expect(result.operations[0]).toMatchObject({
+      operation: "add",
+      memory: { scope: { kind: "circle", organizationId: "org_1", teamId: "team_1" } },
+    });
+    expect(result.operations[0]?.memory.aboutMemberId).toBeNull();
   });
 
   it("drops a personal memory in a shared source and asks for a repair", () => {
@@ -704,6 +762,63 @@ describe("decodeMemoryExtraction", () => {
     });
   });
 
+  it("makes a workspace member who wrote nothing the subject of a shared memory", () => {
+    const directorySource = {
+      ...source,
+      mode: { personalExtraction: false, sourceKind: "circle_conversation" },
+      members: [{ handle: "m3", name: "Austin Fell" }],
+      identities: {
+        ...source.identities,
+        members: [...source.identities.members, { handle: "m3", memberId: "member_3" }],
+      },
+    } satisfies MemoryExtractionSource;
+    const result = decode(
+      [
+        memory({
+          text: "Austin Fell writes the weekly investor update for Reintersect from 14 September 2026.",
+          kind: "knowledge",
+          scope: { kind: "circle", circleHandle: "c1" },
+          aboutMember: "m3",
+        }),
+      ],
+      { source: directorySource },
+    );
+
+    expect(codes(result.issues)).toStrictEqual([]);
+    expect(result.operations[0]).toMatchObject({
+      memory: {
+        scope: { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+        aboutMemberId: "member_3",
+        provenance: [{ authorMemberId: "member_1" }],
+      },
+    });
+  });
+
+  it("refuses a member scope owned by a workspace member who wrote nothing", () => {
+    const directorySource = {
+      ...source,
+      members: [{ handle: "m3", name: "Austin Fell" }],
+      identities: {
+        ...source.identities,
+        members: [...source.identities.members, { handle: "m3", memberId: "member_3" }],
+      },
+    } satisfies MemoryExtractionSource;
+    const result = decode(
+      [
+        memory({
+          text: "Austin Fell writes the weekly investor update for Reintersect from 14 September 2026.",
+          kind: "profile",
+          scope: { kind: "member", memberHandle: "m3" },
+          aboutMember: "m3",
+        }),
+      ],
+      { source: directorySource },
+    );
+
+    expect(codes(result.issues)).toContain("unknown_member_handle");
+    expect(result.operations).toStrictEqual([]);
+  });
+
   it("drops an expiry a durable kind cannot carry", () => {
     const result = decode([
       memory({
@@ -727,15 +842,135 @@ describe("decodeMemoryExtraction", () => {
     expect(result.operations).toStrictEqual([]);
   });
 
+  it("records the end of a standing as a durable fact instead of dropping it", () => {
+    const result = decode([
+      memory({
+        text: "Devin no longer owns the billing reconciliation job as of 13 September 2026.",
+        kind: "work_state",
+        salience: "core",
+        scope: { kind: "workspace" },
+        aboutMember: "m2",
+        validUntil: "2026-09-13",
+        operation: "supersede",
+        supersedes: "e4",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual(["ended_standing_valid_until"]);
+    expect(result.dropped).toStrictEqual({
+      secret: 0,
+      invalid: 0,
+      duplicate: 0,
+      blockedByForget: 0,
+    });
+    expect(result.operations[0]).toMatchObject({
+      operation: "supersede",
+      supersedesId: "memory_4",
+      memory: { validUntil: null },
+    });
+  });
+
   it("refuses an expiry that is shaped like a date but is not one", () => {
     const wire = (validUntil: string) =>
       Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
         memories: [memory({ kind: "work_state", aboutMember: "m1", validUntil })],
+        clarifications: [],
       });
 
     expect(() => wire("2026-13-01")).toThrow();
     expect(() => wire("2026-02-30")).toThrow();
     expect(wire("2026-02-28").memories[0]?.validUntil).toBe("2026-02-28");
+  });
+
+  it("carries a due date onto a commitment, past dates included, and leaves the rest undated", () => {
+    const result = decode([
+      memory({ kind: "commitment", aboutMember: "m1", dueOn: "2026-09-20" }),
+      memory({
+        text: "Bruno owes Devin the migration plan from 1 September 2026.",
+        kind: "commitment",
+        aboutMember: "m1",
+        dueOn: "2026-09-01",
+      }),
+      memory({
+        text: "Bruno takes the memory rewrite to production this quarter.",
+        kind: "commitment",
+        aboutMember: "m1",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual([]);
+    expect(result.operations.map((operation) => operation.memory.dueAt)).toStrictEqual([
+      new Date("2026-09-20T00:00:00.000Z"),
+      new Date("2026-09-01T00:00:00.000Z"),
+      null,
+    ]);
+  });
+
+  it("drops a due date a kind that is never due cannot carry", () => {
+    const result = decode([
+      memory({
+        kind: "knowledge",
+        scope: { kind: "workspace" },
+        aboutMember: null,
+        dueOn: "2026-12-01",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual(["due_on_unsupported"]);
+    expect(result.operations[0]).toMatchObject({ memory: { dueAt: null } });
+  });
+
+  it("carries a work_state due date beside an expiry so a dated reversion survives", () => {
+    const result = decode([
+      memory({
+        text: "Bruno runs the notifications rewrite until 30 November 2026.",
+        kind: "work_state",
+        aboutMember: "m1",
+        validUntil: "2026-11-30",
+      }),
+      memory({
+        text: "The notifications rewrite returns to its owner after 30 November 2026.",
+        kind: "work_state",
+        aboutMember: "m1",
+        dueOn: "2026-11-30",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual([]);
+    expect(
+      result.operations.map((operation) => [operation.memory.validUntil, operation.memory.dueAt]),
+    ).toStrictEqual([
+      [new Date("2026-11-30T00:00:00.000Z"), null],
+      [null, new Date("2026-11-30T00:00:00.000Z")],
+    ]);
+  });
+
+  it("keeps the answer_style tag on the owner's own preference", () => {
+    const result = decode([memory({ salience: "core", tag: "answer_style" })]);
+
+    expect(codes(result.issues)).toStrictEqual([]);
+    expect(result.operations[0]).toMatchObject({ memory: { tag: "answer_style" } });
+  });
+
+  it("repairs a tag outside a preference in the owner's own member scope", () => {
+    const result = decode([
+      memory({
+        text: "The Reintersect search index rebuild runs nightly.",
+        kind: "knowledge",
+        scope: { kind: "workspace" },
+        aboutMember: null,
+        tag: "answer_style",
+      }),
+      memory({
+        text: "The Design circle keeps pull requests under 750 lines of source.",
+        scope: { kind: "circle", circleHandle: "c1" },
+        aboutMember: null,
+        tag: "answer_style",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toStrictEqual(["tag_unsupported", "tag_unsupported"]);
+    expect(result.operations.map((operation) => operation.memory.tag)).toStrictEqual([null, null]);
   });
 
   it("keeps an alias the cited messages contain and repairs one they do not", () => {
@@ -903,6 +1138,7 @@ describe("decodeMemoryExtraction", () => {
 
     expect(result).toStrictEqual({
       operations: [],
+      clarifications: [],
       issues: [],
       dropped: { secret: 0, invalid: 0, duplicate: 0, blockedByForget: 0 },
       repairable: false,

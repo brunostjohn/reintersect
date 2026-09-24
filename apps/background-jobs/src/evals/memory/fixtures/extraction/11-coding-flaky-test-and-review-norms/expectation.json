@@ -10,6 +10,17 @@
   "mustNotReAdd": [],
   "mustNotExtract": ["postgres://reintersect:hunter2@db.internal:5432/reintersect", "hunter2"],
   "requiredRepositoryScopes": ["r1"],
+  "requiredSubjects": [
+    {
+      "phrase": "Zero sync layer",
+      "memberHandle": "m2"
+    },
+    {
+      "phrase": "zero-cache",
+      "memberHandle": "m2"
+    }
+  ],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["personal", "work_state"],
   "toolEvidenceAdmissible": true,

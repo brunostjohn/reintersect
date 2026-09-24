@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { AuthContext } from "$lib/components/authGuard/types";
+  import { setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { getContext, onMount, setContext, untrack } from "svelte";
@@ -18,6 +19,7 @@
     STORY_PEOPLE,
     STORY_RECENT_SEARCHES,
     STORY_ZERO_AGENT_CHATS,
+    STORY_ZERO_MENTION_POST,
     STORY_ZERO_POSTS,
   } from "./storyFixtures";
 
@@ -68,11 +70,15 @@
   });
   setActiveCircleContext();
   providePendingSendContext();
+  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
 
   const rowsFor = (queryName: string | undefined) => {
     if (queryName === "searches") return recents ? STORY_RECENT_SEARCHES : [];
     if (queryName === "people.myPeople") return STORY_PEOPLE;
     if (queryName === "circles.myCircles") return STORY_CIRCLES;
+    if (queryName === "posts.reference" || queryName === "posts.thisPost") {
+      return STORY_ZERO_MENTION_POST;
+    }
     if (!zeroRows) return [];
     if (queryName === "posts.searchTitles") return STORY_ZERO_POSTS;
     if (queryName === "ai.searchConversations") return STORY_ZERO_AGENT_CHATS;

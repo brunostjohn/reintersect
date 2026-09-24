@@ -1,0 +1,19 @@
+{
+  "minMemories": 2,
+  "maxMemories": 6,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["Page 3", "board-pack", "attached", "asset:"],
+  "requiredProperNouns": ["mobile shell rewrite", "billing reliability", "Q1 2027"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

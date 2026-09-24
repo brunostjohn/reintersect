@@ -1,7 +1,38 @@
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
+import { memoryExtrasOn } from "#memory/extrasFlag";
+import { filterEquals } from "./filters";
 import { loadPostDocument } from "./postDocuments";
+import { loadPostMessageDocument, postMessageDocumentId } from "./postMessageDocuments";
+
+const SYNC_POST_JOB_ID = "sync-post-to-meilisearch";
+
+interface SyncPostAgentMessageOptions {
+  readonly orgId: string;
+  readonly postId: string;
+}
+
+const syncPostAgentMessage = Effect.fn("SyncPostToMeilisearchJob.agentMessage")(function* ({
+  orgId,
+  postId,
+}: SyncPostAgentMessageOptions) {
+  const meilisearch = yield* MeilisearchService;
+
+  const enabled = yield* memoryExtrasOn({
+    job: SYNC_POST_JOB_ID,
+    organizationId: orgId,
+  });
+
+  if (!enabled) return;
+
+  const document = yield* loadPostMessageDocument(postId);
+  const task = yield* Option.match(document, {
+    onNone: () => meilisearch.agentMessages.deleteDocument(postMessageDocumentId(postId)),
+    onSome: (value) => meilisearch.agentMessages.addDocument(value),
+  });
+  yield* meilisearch.waitForTask(task.taskUid);
+});
 
 export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(function* ({
   postId,
@@ -29,17 +60,22 @@ export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(f
           filter: `postId = "${postId}"`,
         });
         yield* meilisearch.waitForTask(assetsTask.taskUid);
+        const agentMessagesTask = yield* meilisearch.agentMessages.deleteDocuments({
+          filter: filterEquals("conversationId", postId),
+        });
+        yield* meilisearch.waitForTask(agentMessagesTask.taskUid);
       }),
     onSome: (document) =>
       Effect.gen(function* () {
         const postTask = yield* meilisearch.posts.addDocument(document);
         yield* meilisearch.waitForTask(postTask.taskUid);
+        yield* syncPostAgentMessage({ orgId: document.orgId, postId });
       }),
   });
 });
 
 export const SyncPostToMeilisearch = createJob({
-  id: "sync-post-to-meilisearch",
+  id: SYNC_POST_JOB_ID,
   payload: Schema.Struct({ postId: Schema.String }),
   run: syncPostToMeilisearch,
   concurrency: 1,

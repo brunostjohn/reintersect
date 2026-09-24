@@ -80,6 +80,24 @@ describe("mention attr schemas", () => {
     }
   });
 
+  it("carries an agent conversation mention with its circle context", () => {
+    const node = makeMentionNode({
+      itemType: "agentConversation",
+      id: MentionIdSchema.make("conversation-1"),
+      text: "Pricing rethink",
+      contextLabel: "Shared with Growth",
+    });
+
+    expect(node.attrs).toEqual({
+      itemType: "agentConversation",
+      id: "conversation-1",
+      text: "Pricing rethink",
+      emoji: null,
+      contextLabel: "Shared with Growth",
+    });
+    expect(Option.isSome(mentionAttrsOption(node.attrs))).toBe(true);
+  });
+
   it("nulls the attrs a mention variant does not carry", () => {
     expect(personMentionNode("member-1", "Fabia")).toEqual(
       makeMentionNode({ itemType: "person", id: MentionIdSchema.make("member-1"), text: "Fabia" }),

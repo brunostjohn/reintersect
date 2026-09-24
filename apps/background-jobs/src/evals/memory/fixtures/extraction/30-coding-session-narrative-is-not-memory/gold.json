@@ -1,0 +1,62 @@
+{
+  "memories": [
+    {
+      "id": "settings-before-reindex",
+      "text": "pnpm search:settings runs before pnpm search:reindex whenever the filterable attributes change, or Meilisearch rejects the batch.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "pnpm search:settings",
+          "type": "system"
+        },
+        {
+          "name": "pnpm search:reindex",
+          "type": "system"
+        },
+        {
+          "name": "Meilisearch",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "filterable-attributes-live-in-settings",
+      "text": "The Meilisearch filterable attributes live in packages/search/src/settings.ts rather than in the reindex job.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "repository",
+        "repositoryHandle": "r1"
+      },
+      "entities": [
+        {
+          "name": "packages/search/src/settings.ts",
+          "type": "document"
+        },
+        {
+          "name": "Meilisearch",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel-reindex-needs-settings",
+      "subject": "pnpm search:reindex",
+      "relation": "depends_on",
+      "aliases": ["requires", "needs", "runs_after"],
+      "object": "pnpm search:settings",
+      "required": false
+    }
+  ]
+}

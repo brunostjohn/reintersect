@@ -8,6 +8,7 @@ export const MemorySourceKindSchema = Schema.Literal(
   "reply",
   "decision",
   "manual",
+  "connector",
 );
 
 export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
@@ -58,6 +59,14 @@ export interface MemorySourceManual {
   readonly nonce: string;
 }
 
+export interface MemorySourceConnector {
+  readonly sourceKind: "connector";
+  readonly externalRef: string;
+  readonly eventId: string;
+  readonly externalUrl: string;
+  readonly connectorResourceId?: string;
+}
+
 export type MemorySource =
   | MemorySourceAgentConversation
   | MemorySourceCodingCommand
@@ -65,7 +74,8 @@ export type MemorySource =
   | MemorySourcePost
   | MemorySourceReply
   | MemorySourceDecision
-  | MemorySourceManual;
+  | MemorySourceManual
+  | MemorySourceConnector;
 
 export interface MemoryProvenanceInput {
   readonly source: MemorySource;
@@ -89,6 +99,8 @@ export interface MemoryProvenanceRow {
   readonly postId: string | null;
   readonly replyId: string | null;
   readonly decisionId: string | null;
+  readonly externalRef: string | null;
+  readonly externalUrl: string | null;
   readonly quote: string | null;
   readonly observedAt: Date;
   readonly createdAt: Date;
@@ -117,5 +129,6 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     reply: (source) => `reply:${source.replyId}`,
     decision: (source) => `decision:${source.decisionId}`,
     manual: (source) => `manual:${source.memberId}:${source.nonce}`,
+    connector: (source) => `connector:${source.externalRef}:${source.eventId}`,
   }),
 );

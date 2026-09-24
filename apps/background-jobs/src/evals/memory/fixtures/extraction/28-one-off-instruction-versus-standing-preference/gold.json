@@ -1,0 +1,23 @@
+{
+  "memories": [
+    {
+      "id": "file-before-diff",
+      "text": "Bruno St John wants the file that changed named before the diff is shown.",
+      "kind": "preference",
+      "salience": "core",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m1"
+      },
+      "entities": [
+        {
+          "name": "Bruno St John",
+          "type": "person"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

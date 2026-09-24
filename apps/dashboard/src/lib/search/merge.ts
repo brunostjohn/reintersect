@@ -6,7 +6,7 @@ import type {
   SearchResult,
 } from "./types";
 import { createMatchIndex, type MatchIndex } from "./fuzzyMatch";
-import { looksLikeQuestion } from "./question";
+import { looksLikeQuestion } from "./questionGate.svelte";
 import {
   actionScore,
   baseScore,

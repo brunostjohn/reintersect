@@ -1,4 +1,9 @@
-import type { ResolveLinearIssueOptions, SearchLinearIssuesOptions } from "./types";
+import type {
+  ResolveLinearCycleOptions,
+  ResolveLinearIssueOptions,
+  ResolveLinearProjectOptions,
+  SearchLinearIssuesOptions,
+} from "./types";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Option, Redacted, Schema } from "effect";
@@ -19,6 +24,18 @@ import {
   readLinearAssigneeId,
   readLinearAssigneeMembership,
 } from "./assignee";
+import {
+  LINEAR_CYCLE_QUERY,
+  LINEAR_PROJECT_QUERY,
+  LINEAR_TEAM_CYCLE_QUERY,
+  LinearCycleResponse,
+  LinearProjectResponse,
+  LinearTeamCycleResponse,
+  parseLinearCycleIdentity,
+  readLinearCycleDetails,
+  readLinearProjectDetails,
+  readLinearTeamCycleDetails,
+} from "./entities";
 import { readLinearHttpResponse } from "./http";
 import { LinearIssueResponse, parseLinearIssueUrl, readLinearIssueDetails } from "./response";
 import {
@@ -26,11 +43,16 @@ import {
   readLinearExactSearchResults,
   readLinearSearchResults,
 } from "./search";
+import { LINEAR_LABEL_LIMIT, LinearEntityIdInput } from "./values";
 
-const ISSUE_FIELDS = `identifier previousIdentifiers url title description priorityLabel priority updatedAt archivedAt trashed
+const ISSUE_FIELDS = `identifier previousIdentifiers url title description priorityLabel priority createdAt updatedAt archivedAt trashed estimate dueDate
   state { id name type color }
   assignee { id name }
-  project { name }
+  creator { id name avatarUrl }
+  parent { identifier }
+  project { id name url }
+  cycle { id name number startsAt endsAt }
+  labels(first: ${LINEAR_LABEL_LIMIT}) { nodes { id name color } }
   team { name }
   `;
 
@@ -121,8 +143,74 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
       };
     });
 
+    const readEntityId = Effect.fn("LinearIssues.readEntityId")(function* (value: string) {
+      return yield* Schema.decodeUnknown(LinearEntityIdInput)(value).pipe(
+        Effect.catchTag("ParseError", () =>
+          Effect.fail(new ExternalReferenceInvalidTarget({ message: "Invalid Linear identifier" })),
+        ),
+      );
+    });
+
+    const resolveProject = Effect.fn("LinearIssues.resolveProject")(
+      function* ({ orgId, id }: ResolveLinearProjectOptions) {
+        const projectId = yield* readEntityId(id);
+        const { token, accountExternalId } = yield* readConnection(orgId);
+        const request = HttpClientRequest.post(LINEAR_GRAPHQL_URL).pipe(
+          HttpClientRequest.bearerToken(token),
+          HttpClientRequest.bodyUnsafeJson({
+            query: LINEAR_PROJECT_QUERY,
+            variables: { id: projectId },
+          }),
+        );
+        const body = yield* client
+          .execute(request)
+          .pipe(Effect.andThen(HttpClientResponse.schemaBodyJson(LinearProjectResponse)));
+
+        return yield* readLinearProjectDetails({ response: body, accountExternalId });
+      },
+      Effect.timeout("10 seconds"),
+      Effect.catchTags(linearReadErrors),
+    );
+
+    const resolveCycle = Effect.fn("LinearIssues.resolveCycle")(
+      function* ({ orgId, id, url }: ResolveLinearCycleOptions) {
+        const identity = parseLinearCycleIdentity(id);
+        const cycleId = identity ? id : yield* readEntityId(id);
+        const { token, accountExternalId } = yield* readConnection(orgId);
+        const post = HttpClientRequest.post(LINEAR_GRAPHQL_URL).pipe(
+          HttpClientRequest.bearerToken(token),
+        );
+        const send = <A, I>(schema: Schema.Schema<A, I>, payload: unknown) =>
+          client
+            .execute(post.pipe(HttpClientRequest.bodyUnsafeJson(payload)))
+            .pipe(Effect.andThen(HttpClientResponse.schemaBodyJson(schema)));
+
+        if (identity) {
+          const body = yield* send(LinearTeamCycleResponse, {
+            query: LINEAR_TEAM_CYCLE_QUERY,
+            variables: { team: identity.team, number: identity.number },
+          });
+
+          return yield* readLinearTeamCycleDetails({ response: body, accountExternalId, url });
+        }
+
+        const body = yield* send(LinearCycleResponse, {
+          query: LINEAR_CYCLE_QUERY,
+          variables: { id: cycleId },
+        });
+
+        return yield* readLinearCycleDetails({ response: body, accountExternalId, url });
+      },
+      Effect.timeout("10 seconds"),
+      Effect.catchTags(linearReadErrors),
+    );
+
     const resolve = Effect.fn("LinearIssues.resolve")(
       function* ({ orgId, target }: ResolveLinearIssueOptions) {
+        if (target.kind === "project") return yield* resolveProject({ orgId, id: target.id });
+        if (target.kind === "cycle")
+          return yield* resolveCycle({ orgId, id: target.id, url: target.url });
+
         const requestedUrl = target.url ? yield* parseLinearIssueUrl(target.url) : null;
         const identifier = target.identifier.toUpperCase();
 
@@ -153,6 +241,8 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
 
     return {
       resolve,
+      resolveProject,
+      resolveCycle,
       search: Effect.fn("LinearIssues.search")(
         function* ({ orgId, query, filter, memberId, cursor }: SearchLinearIssuesOptions) {
           const term = yield* Schema.decodeUnknown(LinearIssueSearchQuery)(query);

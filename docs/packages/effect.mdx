@@ -52,11 +52,21 @@ credentials. Cache transfers themselves use operational spans rather than produc
 ### External issue reference reads
 
 Provider recognition and schemas live under `schema/externalReferences/`. `linear.ts` owns
-Linear URL/identifier parsing, metadata, and search contracts. Each provider exposes a typed
-`parseUrl` returning a target or `undefined`, not separate test/parse passes. `index.ts` owns the
-static provider list and explicit schema unions discriminated by `provider`. Add future providers
-as modules and register their parsers and schemas there; do not add Linear-only fields to the
-shared display fields in `common.ts`. Recognition remains synchronous and performs no fetching.
+Linear URL/identifier parsing, metadata, and search contracts for issues, projects and cycles;
+`granola.ts` owns the `granola.ai` hosts, note and share paths, and the canonical note URL
+builders every other module imports. Each provider exposes a typed `parseUrl` returning a target
+or `undefined`, not separate test/parse passes. `index.ts` owns the static provider list and
+explicit schema unions discriminated by `provider`. Add future providers as modules and register
+their parsers and schemas there; do not add Linear-only fields to the shared display fields in
+`common.ts`. Recognition remains synchronous and performs no fetching.
+
+A Linear target carries `kind`, which is optional on the issue target so stored issue targets
+without one still decode. A project URL is `linear.app/<workspace>/project/<slug>-<slugId>` with an
+optional view segment, and its `id` is the slug id Linear answers to, so a rename keeps the
+reference. A cycle has no API URL or slug of its own: its page is
+`linear.app/<workspace>/team/<TEAM>/cycle/<number>`, and the target's `id` and `identifier` are
+both `TEAM-number`. A Granola target is a `note` (a note id or a document UUID) or a paste-only
+`share` (a bare share token); a share never becomes an editor node and resolves to a note first.
 
 `ExternalReferenceTarget`, `ExternalReferenceDetails`, the `ExternalReferenceError` union, and
 pure URL/identifier parsers are exported from `schema/externalReferences` and re-exported from
@@ -64,15 +74,26 @@ pure URL/identifier parsers are exported from `schema/externalReferences` and re
 unrelated AI and database schemas. The existing unbundled schema build emits this module and its
 declarations alongside the schema barrel. `LinearIssues` is exported from `services`
 and accepts an authenticated caller's organization plus a Linear target. The backend exposes it
-through the paid-member `Integrations.ResolveExternalReference` RPC.
+through the `Integrations.ResolveExternalReference` RPC, which is free for every workspace.
 
 ### GitHub reference resolution
 
 `GithubReferenceTarget`, `GithubReferenceDetails`, `GITHUB_REFERENCE_PROVIDER`, and
 `parseGithubReferenceUrl` are exported alongside the Linear schemas. Targets distinguish
-repositories, pull requests, workflow pages, workflow runs (including explicit attempts), and
-jobs. Each target must match its canonical HTTPS `github.com` URL and resource identity.
-Enterprise hosts, arbitrary API URLs, and identifier-only lookup are unsupported.
+repositories, pull requests, issues, files, workflow pages, workflow runs (including explicit
+attempts), and jobs. Each target must match its canonical HTTPS `github.com` URL and resource
+identity. Enterprise hosts, arbitrary API URLs, and identifier-only lookup are unsupported.
+
+An issue is `https://github.com/<owner>/<repo>/issues/<n>` and keeps its hash the way a pull
+request does, so its identifier is `owner/repo#n`. That is unambiguous because GitHub numbers
+issues and pull requests out of one sequence per repository, so a number is one or the other and
+never both. A file is `https://github.com/<owner>/<repo>/blob/<ref>/<path>`, keeps a line fragment
+such as `#L10-L20` as the url hash, and its identifier is `owner/repo:path`, so two line ranges of
+the same file at the same ref are one record with two urls. Only the first segment after `/blob/`
+is read as the ref, because nothing in the url says where a branch name ends and a path begins:
+a branch with a slash in it, `release/1.2`, parses as the ref `release` and the path
+`1.2/...` and is therefore unsupported. A `/tree/` url is a directory and is not recognised, and a
+path carrying a percent escape is refused like every other GitHub url.
 
 `GithubReferences.resolve({ orgId, target })` refreshes and rereads the workspace GitHub App
 installation. Missing, revoked, suspended, inactive, or expired credentials cannot authorize a
@@ -82,10 +103,14 @@ and have a ten-second total deadline. There is no personal-token or anonymous fa
 Secondary throttling signaled by a GitHub 403 message uses the same cooldown error as header-based
 rate limits. The primary quota reset only extends that cooldown when the primary quota is exhausted.
 The existing GitHub App requires Metadata read, Pull requests read, Actions read, Checks read,
-Commit statuses read, and Contents read for the complete cards.
+Commit statuses read, Contents read, and Issues read for the complete cards, and it must subscribe
+to the `issues` and `issue_comment` webhook events for issue records to stay fresh.
 
 Repository details include a README excerpt (at most 4,000 characters from files at most 100 KB)
-and an open-PR count from a one-item paginated response. PR details include a combined check-run
+and an open-PR count from a one-item paginated response, plus the repository's `topics` (at most
+50), `stargazers`, `visibility`, `htmlUrl` and the owner's `ownerAvatarUrl` read from the same
+repository response. PR details
+include a combined check-run
 and legacy-status summary; incomplete pages return `checks: null` rather than partial counts.
 `checks.runUrl` points to the newest created Actions run for the exact head SHA and repository
 whose check suite is represented in the displayed check summary. Runs absent from that summary are excluded; workflow purpose is not inferred from its trigger.
@@ -94,19 +119,84 @@ Run details include at most 100 jobs from the resolved run attempt and the total
 failed-step names and timestamps. Missing supplemental resources return nullable fields or
 `jobsUnavailable`; other provider failures retain the typed error boundary. Run completion time
 uses the completed run's `updated_at`; duration is derived from that and `run_started_at`.
-Job durations use the job's actual start/completion timestamps. Single-job details also include
+Job durations use the job's actual start/completion timestamps. Run and job details also carry the
+resolved `attempt` and the run's `headCommitMessage` (at most 1,000 characters); a job reads both
+from the parent run request it already makes, and leaves them null when that run is inaccessible.
+A run's `actor` and `actorAvatarUrl` come from the run's `actor`, falling back to its
+`triggering_actor` when GitHub omits the first, and a job names no actor of its own.
+Single-job details also include
 ordered steps with their status, conclusion, and elapsed duration; absent step metadata is null.
 Step timestamps may be omitted by GitHub, in which case their duration is unknown. Run titles
 prefer GitHub's display title, preserving custom run names, with the commit summary as a fallback.
 Parent workflow name and run number are nullable and verified against the job’s repository and run.
 No logs or artifacts are fetched.
 
+Issue details come from `GET /repos/{owner}/{repo}/issues/{number}` and carry the state
+(`open` or `closed`), `stateReason` (`completed`, `not_planned`, `duplicate` or `reopened`, null
+otherwise), the author login and avatar, labels, assignee logins, milestone, comment count, and the
+created, updated and closed timestamps. The body becomes the record's description, bounded to 1,000
+characters. GitHub answers every pull request from the issue endpoint too, so a response carrying a
+`pull_request` key fails with `ExternalReferenceInvalidTarget` pointing at the pull request kind
+rather than quietly returning a pull request as an issue. Identity is verified against
+`repository_url`, falling back to `html_url`, and against the number.
+
+File details come from `GET /repos/{owner}/{repo}/contents/{path}?ref=<ref>` and carry the path,
+ref, blob sha, size, the language guessed from the extension through `githubFileLanguage` (a small
+table, null for anything it does not know) and `htmlUrl`. The response's base64 `content` is never
+decoded and never stored. A response whose `type` is not `file`, or whose path is not the one the
+reference names, is `ExternalReferenceNotFound`. `lastCommitAt` is one extra bounded read of
+`GET /repos/{owner}/{repo}/commits?path=&sha=&per_page=1`; a refusal or a shape that does not
+decode leaves it null rather than failing the card.
+
+PR details also carry `createdAt`, `mergedAt`, `closedAt`, `labels` (name and six-digit hex colour,
+at most 50), `requestedReviewers`, `mergeableState`, `milestone`, `headSha`, `commentCount` and the
+author's `authorAvatarUrl` from the same pull-request response. `reviewers` and `reviewDecision` come from one extra bounded read of
+`GET /repos/{owner}/{repo}/pulls/{number}/reviews` (100 per page). Each reviewer keeps the latest
+state that changes a decision (approved, changes requested or dismissed) and otherwise `commented`;
+pending drafts and reviews without a user are ignored. The decision is `changes_requested` when any
+reviewer requests changes, `approved` when any reviewer approves and none do, `review_required` when
+only requested reviewers remain, and `null` otherwise. It is derived from REST, not GitHub's
+branch-protection answer, so it does not know a repository's required-review policy. A refused,
+malformed or paginated reviews response logs a warning and leaves both fields absent rather than
+failing the resolve, the way `jobsUnavailable` does for run jobs.
+
 The paid `Integrations.ResolveExternalReference` RPC accepts both provider contracts and uses an
 exhaustive provider resolver map. `external_reference_request_completed` records the provider,
 outcome, and bounded failure category, never repository names, URLs, titles, or content.
 The editor's `ExternalReferenceTarget`/`ExternalReferenceDetails` unions and recognition registry
-include both providers. GitHub URLs become inline references with type-specific hover cards;
-there is no GitHub search endpoint.
+include both providers. GitHub URLs become inline references with type-specific hover cards.
+
+### GitHub search
+
+`GithubReferences.search({ orgId, memberId, query, filter, repositories })` is the GitHub sibling of
+`LinearIssues.search`, free for every workspace and reached through the backend's `SearchGithub`
+RPC. `filter` is `all`, `repositories`, `issues`, `pull_requests` or `code`, `query` is
+`GithubSearchQuery` (trimmed, either empty or two to two hundred characters), and `repositories` is
+the workspace's accessible repository list, which the caller reads from the same
+`readCodingRepositories` cache the repositories page uses. The answer is `GithubSearchResults`:
+one array per kind, each capped at ten, plus `code.unavailable` and one `truncated` flag. Every
+item is a reference target plus the display fields a chip needs, so the editor never has to parse a
+url itself.
+
+Repositories are filtered in process by a case-insensitive substring of the full name or the name,
+so that filter costs no GitHub call at all. Issues and pull requests are two `GET /search/issues`
+reads, one qualified `is:issue` and one `is:pr`, because GitHub answers 422 to an app token that
+asks for both in one query. Code is one `GET /search/code`. The scope qualifier is the linked
+repositories as `repo:owner/name` while that qualifier string stays within 256 characters,
+otherwise `org:<installation account login>` from the workspace integration's `accountLabel`; the
+results are filtered back to the linked set either way, and a workspace with neither a linked
+repository nor an account login answers empty without asking GitHub. An empty query answers the
+repository matches alone and makes no request.
+
+GitHub documents the search quota as thirty requests per minute for every search endpoint except
+code search, which is ten per minute, and documents that code search indexes only the default
+branch. The documentation does not state whether an installation access token may call code search,
+so the read prefers the member's personal GitHub connection when they have one and falls back to
+the installation token, and a refusal degrades to
+`code: { items: [], unavailable: "personal_connection_required" }` rather than failing the search.
+The rest of the leaves are the shared ones: a 403 secondary limit or a 429 becomes
+`ExternalReferenceRateLimited` with the `retry-after` value or a sixty second floor, and the whole
+search carries the same ten second deadline `resolve` does.
 
 ### Linear reference resolution
 
@@ -125,7 +215,7 @@ and permission failures take precedence over mixed rate-limit errors; throttling
 a reconnect prompt. The service does not automatically retry or coordinate quotas across callers.
 
 `Integrations.SearchLinearIssues` accepts an empty query, a trimmed title/identifier query of
-2–200 characters, or a recognized Linear issue URL of up to 4096 characters, plus an `all`,
+2 to 200 characters, or a recognized Linear issue URL of up to 4096 characters, plus an `all`,
 `assigned`, or `active` filter and optional `cursor`. It returns up to 20 reference details per
 page, ordered by recent update, and a nullable `nextCursor`. The cursor is Linear's native opaque
 cursor, bounded to 1024 characters. Exact identifiers and recognized URLs use `issue(id:)` so
@@ -145,6 +235,38 @@ lookup checks that identity through the workspace credential and verifies the re
 Only a successful, correctly scoped lookup without that user returns `LinearAccountWorkspaceMismatch`.
 Provider failures remain their own errors, not false account mismatches. This filter does not
 establish a new personal-access or shared-chat policy.
+Issue details also carry `createdAt`, `archivedAt`, `trashed`, `estimate`, `dueDate`,
+`parentIdentifier`, `previousIdentifiers` (at most 20), `projectId`, `projectUrl`, `assigneeId`,
+`creatorId`, `creatorName`, `creatorAvatarUrl`, `cycle` (id, name, number and bounds) and `labels`
+(id, name and colour, at most 50). One issue
+selection serves both the resolve and the search query. Timestamps are normalized to ISO strings and
+due dates to `YYYY-MM-DD`; unusable colours, estimates, timestamps, and labels without an id are
+dropped rather than failing the read, so one malformed issue never empties a search page.
+
+`LinearIssues.resolve({ orgId, target })` narrows on the target's `kind` before it reads anything: a
+`project` target goes to `resolveProject`, a `cycle` target to `resolveCycle` with the URL the
+reference carried, and everything else runs the issue query it always ran. The three answers share
+one widened Linear details union, so a caller holds one resolver per provider rather than one per
+kind.
+
+`LinearIssues.resolveProject({ orgId, id })` and `LinearIssues.resolveCycle({ orgId, id, url })` read
+a project or cycle by its Linear identifier through the same workspace credential, organization
+check, ten-second deadline and error mapping as issues. Identifiers are bounded and must be
+alphanumeric with dashes or underscores before any provider IO. `resolveCycle` picks its query from
+the identity it is handed: a `TEAM-n` identity, the only thing a cycle URL carries, runs
+`cycles(filter: { team: { key: { eqIgnoreCase } }, number: { eq } }, first: 1)` because Linear's
+`cycle(id:)` query takes the cycle uuid and never matches `TEAM-n`; an empty node list is the same
+`ExternalReferenceNotFound` a missing cycle always was. A caller that already holds the uuid keeps
+the `cycle(id:)` path. `LinearProjectDetails` carries the
+project's name, canonical URL, description excerpt, status name, progress, lead, the lead's
+`leadAvatarUrl`, start and target dates, team names (at most 20) and the latest entry of its
+issue-count history.
+`LinearCycleDetails` carries the cycle's name, number, bounds, progress, team name and the latest
+total and completed issue counts, and its `id` is the cycle uuid Linear returns. The Linear API
+exposes no URL on a cycle, so `url` echoes the URL the caller's reference carried and is otherwise
+null; the stored ref stays `linear:cycle:<TEAM-n>`, which readers derive from that URL rather than
+from `id`.
+
 Active includes triage, unstarted, and started states. Exact identifiers and recent issues obey
 the selected filter too. Every data response checks the returned organization, even for empty results.
 A null-data exact lookup returns no matches only when all GraphQL errors identify the issue root
@@ -172,6 +294,266 @@ unknown value through unchanged, so an ordinary app tool slug such as `LINEAR_LI
 untouched. The vendor's name must not reach the model, so add a rename here rather than
 special-casing a call site.
 
+### Connector import windows
+
+`schema/importWindows.ts` is the one plan rule for how far back a connector import may read.
+`ConnectorHistoryDaysSchema` closes the window at 30, 90 or 365 days, `FREE_IMPORT_WINDOW_DAYS` is
+the free-plan ceiling, `importWindowForPlan(paid)` returns `[30]` or `[30, 90, 365]`, and
+`importWindowAllowed` and `clampImportWindow` answer from that list. The Zero mutator schema, the
+backend override that rejects a disallowed window, the worker that clamps an unpaid import, and the
+dashboard select that greys out the paid options all read this module, so the rule cannot drift
+between them.
+
+### Granola
+
+`@reintersect/effect/schema` models three integration providers: `IntegrationProviderSchema` carries
+`Granola` next to `Github` and `Linear`, while `memberIntegrationProviderFromSlug` keeps the OAuth
+pair a member can connect, and the `MemberIntegrationProvider` type narrows every member-side
+service so a workspace-only provider cannot reach an OAuth flow, Composio or the token refresh
+sweep. The workspace side adds
+`WorkspaceGranolaFolderSchema`, `WorkspaceGranolaIntegrationStateSchema` (`metadata.granola`:
+`webhookRegistered`, `webhookReason`, `lastDeliveryAt`, `rateLimitedUntil`),
+`GranolaWebhookEventTypeSchema`,
+`GRANOLA_WORKSPACE_FOLDER_ID` (the `externalId` a workspace link carries for "every note"),
+`WORKSPACE_GRANOLA_SPECIFICS_SELECT`, `readWorkspaceIntegrationById`, and a
+`GranolaWorkspaceAdapter` whose OAuth entry points fail with the misconfigured cause and which never
+refreshes. The HTTP calls belong to [`GranolaClient`](#granola-client); the adapter under
+`services/workspaceIntegrations/adapters/granola` is now the thin layer above it:
+`granolaAdapterError` translates a client error into an `IntegrationAdapterError`,
+`granolaNoteSnapshot` and `getGranolaNoteSnapshot` map a note into a `ConnectorResourceSnapshot`
+and `granolaNoteReferenceDetails` maps the same note into `GranolaReferenceDetails` (title from the
+note or its calendar event, description from the summary only, bounded at 2000 characters, url from
+`web_url` or the note permalink, and the meeting fields both shapes share: note id, document id,
+folder ids and names, attendees, calendar title, start, duration and transcript availability). One
+mapping feeds both, so the card a reference renders and the record the resolver writes can never
+drift.
+
+The description keeps the summary's own line structure, because `summary_markdown` carries headings,
+bullets and nested bullets that a card renders as headings, bullets and nested bullets. The mapper
+normalises CRLF to LF, collapses runs of spaces and tabs inside a line while leaving the leading
+indent that marks a nested bullet, trims line ends, folds three or more newlines into one blank
+line, and cuts at 2000 characters on the last line boundary that fits, or on the last word when the
+first 2000 characters hold no newline. Everything reading that description on one line collapses it
+itself with `singleLineText` from `#schema/singleLineText` (whitespace to single spaces, trimmed,
+bounded, 2000 characters by default): the Resources ledger row and its chip, the execution brief's
+indented line under each resource, and the ledger ReadConversation returns. Never assume the stored
+description is one line. `state.ts` holds `writeGranolaState` and `stampGranolaDelivery`. The webhook verifier in `services/webhooks/granola.ts`
+is a pure `verifyGranolaSignature({ secret, webhookId, timestamp, signatures, body, nowMs })` plus
+`parseGranolaWebhook(secret)`, because the signing secret is stored per integration rather than read
+from `Config`; it checks the Standard Webhooks HMAC-SHA256 inside a five minute tolerance and decodes
+`GranolaWebhookEventSchema`. `services/connectors/granolaNoteMapper.ts` exports `mapGranolaNote` and
+`coalesceTranscript`, which turn a note and its transcript into one connector event whose comments
+are the coalesced speaker turns.
+
+### Connector events, links and reply hints
+
+`services/connectors/githubWebhookMapper.ts` turns four GitHub deliveries into connector events:
+`pull_request` (opened, closed, merged), `pull_request_review`, `issue_comment` on a pull request
+conversation, and `pull_request_review_comment`; a comment on a plain issue and a deleted comment
+map to none. A created comment is `comment:<id>`, an edited one `comment:<id>:edited:<updated_at>`,
+so a link added to a comment after the fact still arrives as a fresh event, and comment links are
+read from the comment body only. `linearWebhookMapper.ts` does the same for Linear comments:
+`create` and `update` both map to a commented event (`comment:<id>` and
+`comment:<id>:updated:<updatedAt>`), `remove` maps to none. The job deduplication id and the
+write-back key both include the event id, so an edit is a new job while the write-back comment row
+stays one per resource.
+
+`connectorEvents.ts` owns `ConnectorMemoryEventSchema`, whose `reintersectLinks` field defaults to an
+empty array so payloads queued before it existed still decode. It also owns the reference grammar:
+`github:repo:owner/repo`, `github:pr:owner/repo#n`, `github:issue:owner/repo#n`,
+`github:file:owner/repo:<ref>:<path>`, `github:workflow:owner/repo:<id|file.yml>`,
+`github:run:owner/repo:<runId>[:<attempt>]`, `github:job:owner/repo:<runId>:<jobId>`,
+`linear:issue:KEY-n`, `linear:project:<slugId>`, `linear:cycle:<TEAM-n>`,
+`linear:comment:KEY-n:<commentId>` and the Granola forms below, each with a builder and an
+`Option`-returning parser. Every reference keeps its provider in the first segment and its kind in
+the second, so `connectorProviderOfRef(ref)` reads the provider back off a reference and prefix
+matching stays stable as tails grow.
+
+`connectorReferences.ts` is the bridge between a parsed target and a stored record.
+`externalRefOfTarget(target)` names the one reference a target maps to, `connectorLinkOfTarget`
+wraps it as `{ provider, externalRef, url }`, `parseConnectorResourceUrl(url)` delegates to
+`parseExternalReferenceUrl` and returns that link, and `targetOfConnectorResource` goes back from a
+record to a target by parsing its stored url and asserting the reference it derives is the one the
+record carries. The exception is Granola, where a record canonicalised onto a note reference still
+matches the document url a node carries. A Granola URL matches on a
+`granola.ai` host with a `/d/` or `/t/` path: a real API note id (`not_` plus fourteen
+alphanumerics) yields `granola:note:<id>`, a document UUID yields a transient `granola:doc:<uuid>`
+reference (`granolaDocumentRef`, `parseGranolaDocumentRef`), and a bare `/t/<uuid>` yields a
+transient `granola:share:<uuid>` reference (`granolaShareRef`, `parseGranolaShareRef`) whose url
+stays the share link, because that UUID is a share token and names no document on its own. A
+`/t/<uuid>-<suffix>` link is the document its UUID names. The API cannot look a note up by a
+document UUID, so `GranolaClient.findNoteByDocumentId` walks the note list and reads details until
+one's `web_url` matches, and the bind path canonicalises the result to the note reference before any
+row is written; only an unlistable note keeps a `granola:doc:` placeholder for the resolver to
+migrate later. A share token is resolved one step earlier, by `GranolaClient.resolveShareToken`
+asking the share page where it redirects (`parseGranolaDocumentUrl` reads the document id off the
+`Location`), after which the link is an ordinary `granola:doc:` one. `ConnectorProviderSchema` includes
+`granola`, an event may carry `ConnectorGranolaDetailsSchema { noteId?, folderIds }`,
+`granolaMeetingRef({ noteId, createdAt })` names a meeting
+`granola:meeting:<noteId>:<yyyy-mm-dd>`, and `ConnectorMemoryJobEventSchema` unions a mapped event
+with a `granolaNotePointer` that the webhook, the poller and the import enqueue and a
+`connectorResourceRemoved` that a Linear issue removal enqueues, all keyed by
+`connectorMemoryDeduplicationId`. `connectorResources.ts` owns the record side:
+`ConnectorResourceSnapshot` is what every provider fetch returns and the resolver writes,
+`ConnectorResourceDetailsSchema` is the tagged GitHub, Linear and Granola `details` union described
+under [record details](#connector-record-details-and-the-reference-projection),
+`connectorResourceRefDetails` builds the minimal details of a placeholder, and
+`connectorResourceLabel` renders a reference as its fallback title. `reintersectLinks.ts` exports
+`extractReintersectLinks({ origin, texts })`, which keeps only conversation permalinks on the
+dashboard origin, strips trailing punctuation and dedupes, and `reintersectLinkPostId(link)`.
+`postReplyHints.ts` exports `PostReplyHintCitationsSchema` and `PostReplyHintStatusSchema`, the
+browser-safe shape of the `PostReplyHint.citations` column that the worker writes and the dashboard
+decodes. `looksLikeQuestion` and `questionText` in `@reintersect/effect/questionGrammar` are the
+shared question detector. Both strip mention chips, bare links and reference chips through
+`replyQuestionParts`, reject anything under two words or over 400 characters, accept a question mark
+anywhere in what is left, and otherwise read the part of speech tags compromise 14 gives each
+sentence. A sentence qualifies three ways, each needing three words after any leading `#Expression`
+greeting: a first term tagged `#QuestionWord` with a `#Verb` after it ("who owns billing", "how to
+deploy", but not "what a mess", where compromise tags "what" `#Preposition`); an inversion opener
+(am, are, can, could, did, do, does, had, has, have, is, may, might, must, should, was, were, will,
+would) tagged `#Verb` and followed by a subject tagged `#Noun`, `#Pronoun`, `#Determiner` or
+`#There` ("is there a runbook", "can austin review this"); or one of the `QUESTION_OPENER_PHRASES`
+(any idea, anyone know) followed by a verb or a noun. Three guards keep statements out: a `#Copula`
+opener followed by "a" or "an", a `#Gerund` subject, and an opener compromise tags `#Imperative`
+each need a verb later in the sentence, so "is a great idea", "will ping you tomorrow" and "have a
+look at this" stay lookups while "does billing have an owner" and "do the tests pass" ask. The last
+decision is memoised by text, so a keystroke that only moves the caret never reparses.
+
+compromise is 355 KB minified with no runtime dependencies, so the grammar sits behind its own
+`./questionGrammar` subpath and never joins the `./utils` or `./clientUtils` barrels. The hand
+written opener rule stays in `questionText.ts` under the same two names: it imports nothing but
+`effect`, so `@reintersect/effect/clientUtils` re-exports it for the browser bundles that must not
+pull the server-only `utils` barrel, and it is what the dashboard answers with until the grammar
+module lands.
+
+### Connector resource signals
+
+`services/connectors/resourceSignals.ts` is the second, record-only reading of the same webhook
+deliveries: `githubResourceSignals({ event, payload })` and `linearResourceSignals(payload)` are pure
+functions from one delivery to a bounded array of `ConnectorResourceSignal`, capped at
+`CONNECTOR_RESOURCE_SIGNAL_LIMIT` (twenty) per delivery and deduplicated inside that cap. They never
+widen the memory event; a delivery that carries no memory still names the records it changed.
+
+`ConnectorResourceSignalSchema` is the tagged union the worker decodes:
+`refresh { externalRef }`, `refreshByHeadSha { repositoryFullName, headSha }`,
+`refreshByLinearLabel { labelId }`, `refreshByLinearProject { projectId }`,
+`refreshByLinearCycle { cycleId }`, `tombstone { externalRef }`,
+`tombstonePrefix { provider, refPrefix, urlPrefix }` and
+`rename { provider, fromRefPrefix, toRefPrefix, fromUrlPrefix, toUrlPrefix }`. Every field is
+bounded, and the payload fields the mappers read are bounded too: a repository full name must match
+`owner/repo` over alphanumerics, dot, dash and underscore, a head sha must be seven to sixty four
+lowercase hex characters, and a Linear identifier must match `KEY-n`. A payload that fails any of
+those decodes to no signals at all, which is how a reference a delivery could never legitimately
+name never reaches a prefix query. Urls are built from the grammar, never read off the payload:
+`https://github.com/<full name>` is derived from the repository the delivery names.
+
+`connectorResourcePrefixMatches(value, prefix)` is the matching rule both prefix signals carry:
+a prefix matches only when the remainder is empty or starts with `/`, `#`, `:` or `?`, so
+`acme/rei` never reaches `acme/reindeer`. `connectorResourceRewritePrefix({ from, to, value })`
+applies that same rule and returns the value unchanged when it does not match.
+
+GitHub: every `pull_request` action refreshes the pull request, as do `pull_request_review` and
+`pull_request_review_comment`; every `issues` action refreshes the issue except `deleted` and
+`transferred`, which tombstone it (a transfer tombstones the reference the delivery names, which is
+the one at the old repository, and the new issue appears when someone links it); an `issue_comment`
+refreshes the pull request when the payload's issue carries a `pull_request` key and the issue
+otherwise; `workflow_run` refreshes the run with its attempt, the run without
+one and the workflow; `workflow_job` refreshes the job and its run; `check_run` and `check_suite`
+answer `refreshByHeadSha`, because the payload names a commit rather than a pull request;
+`repository` answers a tombstone prefix when deleted, a refresh when archived, unarchived or edited,
+and seven renames (one per reference kind) when renamed or transferred; `installation` deleted and
+`installation_repositories` answer one tombstone prefix per repository the workspace lost.
+
+Linear: an `Issue` refreshes unless it was removed or carries `trashed`, in which case it is
+tombstoned; a `Project` refreshes or tombstones its own `linear:project:<slugId>` reference and
+always answers `refreshByLinearProject`, which reaches both its own row and its issues; a `Cycle`
+answers `refreshByLinearCycle` alone, because the webhook payload carries the cycle's team id but
+not the team key that `linear:cycle:<TEAM-n>` needs; an `IssueLabel` answers `refreshByLinearLabel`
+on update and remove; a `Comment` stays a memory event and additionally refreshes its parent issue.
+
+### Connector record details and the reference projection
+
+`connectorResources.ts` keeps one `details` blob per `ConnectorResource` row, and that blob is a
+union of one member per kind: GitHub `repository`, `pull_request`, `issue`, `file`, `workflow`,
+`run` and `job`,
+Linear `issue`, `project`, `cycle` and `comment`, and one Granola member. Every member is tagged
+with its provider (`_tag`) and carries a `kind`, except that the GitHub pull request and the Linear
+issue default theirs when it is missing, so every row written before the kinds existed still decodes
+and lands on the member it always meant. A row whose `kind` names another member can never fall back
+into those two, because the other members require their own literal. Every member also carries an
+optional `version`; `CONNECTOR_RESOURCE_DETAILS_VERSION` is `2` and every writer that read a
+provider or a webhook stamps it. The placeholder details `connectorResourceRefDetails` derives from
+a reference alone carry the kind but no version, because nothing was read; those rows have a null
+`syncedAt` and the projection below refuses them.
+
+A member carries what the matching `Github*ReferenceDetails`, `LinearReferenceDetails`,
+`LinearProjectDetails`, `LinearCycleDetails` or `GranolaReferenceDetails` carries, minus the four
+display fields (`identifier`, `url`, `title`, `description`) that are record columns, minus the
+owner and repo that the reference already names, and minus the human state name, which is the
+record's `state` column. Sub-schemas are reused rather than restated: a pull request's `checks`,
+`labels`, `reviewers` and `reviewDecision`, a run's bounded `jobs`, a job's bounded `steps`, a
+Linear label, cycle and date are the same schemas the reference details use, so a stored blob is
+always projectable. The Linear issue member keeps its old `labels` name list next to the new
+`issueLabels` (id, name and colour) and both are written; the comment member carries `commentId`,
+the identifier, a 1000 character body excerpt and the author name; the Granola member adds
+`documentId`, `folderNames`, up to fifty `attendees`, `calendarTitle`, `startedAt`,
+`durationMinutes` and `transcriptAvailable` to the note id and folder ids it already held.
+
+`connectorResourceProjection.ts` is the bridge in both directions.
+`referenceDetailsOfRecord(record)` answers `None` for a record that was never synced, for details
+that do not decode, for a kind that has no card yet (a Linear comment), and for a record whose
+reference cannot name the kind it claims; otherwise it answers the exact
+`ExternalReferenceDetails` the editor chips and cards already render, decoded through that union so
+an invalid projection is `None` rather than a broken card. The identifier comes from the reference
+(`acme/repo`, `acme/repo#12`, `acme/repo/actions/workflows/ci.yml`,
+`acme/repo/actions/runs/123[/attempts/2]`, `acme/repo/actions/runs/123/job/456`,
+`acme/repo:src/index.ts` for a file, the Linear
+identifier, the Granola note id), and url, title and description come from the columns, where an
+empty description or url reads back as `null`. `snapshotOfReferenceDetails(details)` is the
+inverse, the one shape the next phase's single upsert writes. It mirrors what the adapters write
+today so the ledger's pills keep working:
+
+| Kind | `state` column | Author columns | `externalCreatedAt` / `externalUpdatedAt` |
+| --- | --- | --- | --- |
+| GitHub pull request | `state` (`open`, `closed`, `merged`) | `authorLogin` from `author`, `authorAvatarUrl` from `authorAvatarUrl` | `createdAt` / `updatedAt` |
+| GitHub issue | `state` (`open`, `closed`) | `authorLogin` from `author`, `authorAvatarUrl` from `authorAvatarUrl` | `createdAt` / `updatedAt` |
+| GitHub file | null | null | null / `lastCommitAt` |
+| GitHub repository | `archived` ? `archived` : `active` | `authorLogin` from `owner`, `authorAvatarUrl` from `ownerAvatarUrl` | null / `updatedAt` |
+| GitHub workflow | `state` | null | null / null |
+| GitHub run | `conclusion` else `status` | `authorLogin` from `actor`, `authorAvatarUrl` from `actorAvatarUrl` | `startedAt` / `updatedAt` else `completedAt` |
+| GitHub job | `conclusion` else `status` | null | `startedAt` / `completedAt` |
+| Linear issue | `status` (the workflow state name) | `authorName` from `creatorName`, `authorAvatarUrl` from `creatorAvatarUrl` | `createdAt` / `updatedAt` |
+| Linear project | `state` | `authorName` from `lead`, `authorAvatarUrl` from `leadAvatarUrl` | null / null |
+| Linear cycle | null | null | `startsAt` / `endsAt` |
+| Granola note | null | `authorName` from `ownerName` | `startedAt` / null |
+
+`authorName` is null on every GitHub kind, because the REST responses these reads use name a login
+and an avatar but no display name, and `authorLogin` is null on every Linear and Granola kind,
+because a Linear creator id and a Granola owner are not logins. A workflow and a job name nobody at
+all: a workflow page has no author and a job carries only the run's actor, which the run row already
+holds. `referenceDetailsOfRecord` reads each of those fields back off the column rather than the
+details blob, so the projection round trips exactly and a row the resolver refreshed keeps the
+author a webhook first wrote.
+
+`connectorResourceStateOf(record, now?)` reads one pill out of a record: a `tone`
+(`neutral`, `info`, `success`, `warning`, `danger`, `muted`), a `label` and whether the record is
+`terminal`. It decodes the details first and falls back to the state column alone when they do not
+decode, which is what rows written before the kinds existed rely on.
+
+| Kind | States |
+| --- | --- |
+| Pull request | merged (terminal), closed (terminal), draft, open |
+| Issue | open, then closed by reason: not planned and duplicate are muted, every other closed issue reads Closed; terminal once closed |
+| File | one neutral pill, never terminal |
+| Repository | archived (terminal), active |
+| Workflow | active, disabled, never terminal |
+| Run and job | queued, in progress, then the conclusion (succeeded, failed, cancelled, skipped, timed out, action required), terminal once a conclusion exists |
+| Linear issue | by state type: triage, backlog, todo, in progress, done (terminal), canceled (terminal), duplicate; the label prefers the record's state name |
+| Linear project | by state name: completed and canceled are terminal, paused warns, in progress is live |
+| Linear cycle | completed when `completedAt` is set or `endsAt` has passed (terminal), upcoming before `startsAt`, active in between |
+| Linear comment | one neutral pill, never terminal |
+| Granola note | one neutral pill, never terminal |
+
 ### Linear webhook payloads
 
 `schema/linear` is the one namespaced export in that barrel (`export * as Linear from "./linear"`),
@@ -185,12 +567,19 @@ mirrors. `CoversEveryLinearEventType` compares the union's `type` literals again
 the typecheck. Linear's own `parseData` only casts, so this package owns the only runtime
 validation of these payloads.
 
-`WebhookPayload` is a closed union of twenty members, every one discriminated by a `type` literal,
-so `payload.type === "Issue"` narrows `data` normally. Do not add an open-`type` member: the SDK's
-`EntityWebhookPayloadWithUnknownEntityData` exists so *their* handler can always return something,
-but `Release`, `ProjectLabel` and `AgentSession` are `data` shapes rather than webhook event types,
-so it has no wire case here. Including it both breaks narrowing and lets a malformed known entity
-decode as something else.
+`ModelledWebhookPayload` is a closed union of twenty members, every one discriminated by a `type`
+literal, so `payload.type === "Issue"` narrows `data` normally. Do not add an open-`type` member: the
+SDK's `EntityWebhookPayloadWithUnknownEntityData` exists so *their* handler can always return
+something, but `Release`, `ProjectLabel` and `AgentSession` are `data` shapes rather than webhook
+event types, so it has no wire case here. Including it both breaks narrowing and lets a malformed
+known entity decode as something else.
+
+`WebhookPayload` unions that with `IgnoredEvent`, whose `type` is filtered to the strings that are
+*not* in `MODELLED_LINEAR_EVENT_TYPES` and which carries the `_tag: "ignoredLinearEvent"` default. An
+event type Linear adds therefore decodes as an ignored event rather than failing the webhook, and the
+mapper drops anything carrying `_tag`. The filter reads from the same list
+`CoversEveryLinearEventType` checks against `ModelledWebhookPayload["type"]` and the SDK's
+`LinearWebhookEventType`, so a modelled type can never fall into the ignored branch.
 
 ### API key metadata
 
@@ -235,8 +624,8 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Drizzle, Expo,
-logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe, Vercel
-Sandbox, WaitTokens, and Web Push.
+Granola, logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe,
+Vercel Sandbox, WaitTokens, and Web Push.
 
 ### File access and object reads
 
@@ -280,6 +669,21 @@ coding `ListRepositories` tool serve a ten-minute-old list when GitHub is unreac
 results into one list and drops the per-query `_rankingScore`, which hybrid memory retrieval ranks
 on. `multiSearch` wraps `meilisearch.multiSearch` with the same `MeilisearchSearchCause` mapping and
 a `meilisearch.multiSearch` span, and returns the per-query result arrays untouched.
+
+### Agent messages search
+
+`src/services/agentMessagesSearch.ts` is the shared read primitive over the `agentMessages` index.
+`agentMessagesAccessFilter({ orgId, memberId, circleIds })` builds the same filter the tenant token
+carries, so a caller running with the master key stays inside what the member may read; values are
+escaped with `JSON.stringify`, and a member in no circle gets the member arm alone.
+`searchAgentMessages` runs one hybrid search on `agentMessages-text` with a semantic ratio of
+`0.5`, crops `text` to 40 words, over-fetches three times the requested limit and then keeps the
+best ranked hit per `conversationId`, so one conversation cannot fill the result list. `keywordOnly`
+drops the hybrid leg; `kind`, `circleId`, `fromEpoch` and `toEpoch` (epoch seconds, the unit stored
+in the document) narrow the filter. `agentMessagePermalink` turns a hit into a dashboard link: an
+agent chat links to `/agents/<conversationId>`, a post document to the post, and a `reply_` document
+to its reply anchor. Post links need the circle slug, which the index does not store, so the caller
+passes `teamSlug` and gets `Option.none()` without it.
 
 ### Vercel Sandbox service
 
@@ -351,9 +755,9 @@ carry tokens, URLs, commands or terminal output.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the eight stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, and `AssetsIndexDocument`), the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
+`src/types/meilisearch.ts` owns the ten stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AgentMessagesIndexDocument`, and `AgentConversationsIndexDocument`), the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
-`src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the seven text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
+`src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the nine text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
 
 `AssetsIndexDocument.thumbnailUrl` is optional, and a builder must leave the key out when there is no thumbnail. The multimodal embedder renders the image fragment for any present value, so a null or empty string fails the embedding, and an unreachable URL fails the whole Meilisearch batch.
 
@@ -865,6 +1269,130 @@ meta tools are wrapped by `apps/background-jobs/src/ai/dualComposio`: search res
 scopes without an explicit `auth`, or one that mixes scopes, is rejected with instructions rather
 than merged, because the per-item response shapes are not merge-safe across two backends.
 
+### Granola client
+
+`src/services/granola` is the only place that speaks HTTP to Granola. `GranolaClient` is an
+`Effect.Service` over `@effect/platform`'s `HttpClient`, built from four modules: `request.ts` owns
+the shared plumbing, `reads.ts` the read endpoints, `share.ts` the public share page, and
+`webhooks.ts` the endpoint lifecycle. The service composes them and nothing else. Every API call
+takes the workspace key as a `Redacted.Redacted<string>`; `resolveShareToken` is the only call that
+takes none, because the page it reads is public and must never see the key.
+
+| Call | Endpoint |
+| --- | --- |
+| `listNotes` | `GET /v1/notes`, paged with `cursor`, filtered by folder and the created or updated window. |
+| `getNote` | `GET /v1/notes/{note_id}?include=transcript`, falling back to the note alone plus `getTranscript` when Granola answers 413. |
+| `getTranscript` | `GET /v1/notes/{note_id}/transcript`, walked to at most 20 pages of 100. |
+| `listFolders` | `GET /v1/folders`, walked to at most 20 pages of 30. |
+| `verifyApiKey` | One `listNotes` of page size 1. |
+| `resolveShareToken` | `GET https://notes.granola.ai/t/{share_token}` with redirects unfollowed, reading the document id out of the `Location` header. |
+| `createWebhookEndpoint` | `POST /v1/webhook-endpoints`, expecting 201. |
+| `deleteWebhookEndpoint` | `DELETE /v1/webhook-endpoints/{webhook_endpoint_id}`, treating 200, 204 and 404 as deleted. |
+
+The shapes in `schema.ts` are derived from the published OpenAPI document
+(`GRANOLA_OPENAPI_SPEC_URL`, version `GRANOLA_OPENAPI_SPEC_VERSION`): list envelopes are
+`{ notes | folders | transcript, hasMore, cursor }`, a note's link is `web_url`, transcript
+`start_time` and `end_time` are ISO timestamps, there is no identity endpoint, and only notes with a
+generated summary are listed. `signing_secret` on a created endpoint decodes as `Schema.Redacted`, so
+the one value worth protecting cannot be logged by accident.
+
+The API knows nothing about share tokens: no note field carries one, no endpoint takes one, and the
+audit stream reports only whether a note `hasShareableLink`. The web app does know. `/t/{token}`
+answers 302 to `/d/{documentId}` while the link is live and 302 to the site root once it is not, so
+`resolveShareToken` asks the page and reads the answer off the header. It sends `Accept: text/html`
+with no credentials, provides `FetchHttpClient.RequestInit` with `redirect: "manual"` so the body is
+never fetched, gives up after `GRANOLA_SHARE_REDIRECT_TIMEOUT`, maps a non-redirect status through
+the same `Match` ladder as every other call, and returns `Option.none()` for a redirect that names no
+document. The token stays out of the error, which carries only the endpoint template
+`GET /t/{share_token}` and the status.
+
+A status maps to one of seven `Schema.TaggedError`s through a `Match` ladder:
+`GranolaBadRequestError`, `GranolaUnauthorizedError`, `GranolaForbiddenError`,
+`GranolaNotFoundError`, `GranolaRateLimitedError`, `GranolaUnavailableError` (also the transport
+failure, where the status is absent) and `GranolaInvalidResponseError`. Each carries the endpoint
+template and the status and nothing else, so no response body, url or key can reach a log through an
+error. `GranolaErrorSchema` unions them for a runtime boundary; callers still catch the leaf tag they care
+about, which is how the backend's webhook registration reads a 404 as the plan having no webhooks
+and a 403 as the scope being disabled, and how `granolaConnectError` turns a 401 or 403 on connect
+into a rejected grant. A 429 is retried on GET requests only, twice, on a jittered exponential
+schedule from one second; a write executes once.
+
+### Granola references
+
+`GranolaReferences.resolve({ orgId, target })` is the third fetcher, next to `GithubReferences` and
+`LinearIssues`, and it answers `{ details, target }` rather than details alone. It refreshes the
+workspace Granola connection, rereads it, and refuses a missing, inactive or revoked one as
+disconnected; Granola workspace keys do not expire, so there is no refreshing leaf. A note target
+whose identifier is a note id reads that note (with its transcript) in one call; a note target that
+carries a document UUID, and a share target once `granolaShare` has followed its redirect to that
+UUID, walk the note pages to find the note whose `web_url` names the document. Every answer carries
+the canonical note target, so a caller replaces the share or document reference it asked
+for with the note it names. The details carry the note owner's `ownerName` (at most 256
+characters) next to the meeting fields, where the note card shows it as a muted `by <name>`; the
+owner's email stays out of the reference, because nothing renders it and it is personal data. Client failures map onto the shared reference leaves: not found for a removed note or
+a share that names no document, disconnected for a refused key, invalid target for a rejected
+request, rate limited with a thirty second deadline, and unavailable for everything else. The whole
+read has the same ten second deadline as the other two fetchers.
+
+### Connector resources
+
+`ConnectorResources` is the one service that turns a reference into a row.
+`resolveExternalReference({ orgId, target })` is exhaustive over the three fetchers and returns
+`{ details, target }`, with the Granola target replaced by the note it names. Before a Granola
+document target reaches the provider it is upgraded to the note target a stored record already
+names, so a workspace that has read the meeting once never walks the note pages again.
+
+`writeConnectorResourceSnapshot({ organizationId, target, details, now, from })` is the one upsert
+path for a resolved reference. It derives the link through `connectorLinkOfTarget`, the row through
+`snapshotOfReferenceDetails`, and canonicalises a Granola document or share reference onto the note
+reference through `canonical.ts` (`canonicalResolvedRef`, `storedGranolaNote`,
+`knownConnectorLink`, `migrateConnectorResourceRef`), moving the stored row and its bindings when
+`from` names a reference the note replaced. It writes `syncedAt: now`, `goneAt: null`,
+`resolveAttemptedAt: null`, `resolveAttempts: 0` and the stamped `details.version`, and carries
+forward the provider identifiers a reference cannot express (`repositoryId` on GitHub,
+`issueId`, `teamId` and `teamKey` on a Linear issue) from the row a webhook wrote, so a resolver
+refresh never costs the write-back path its handle on the item. It carries the three author columns
+forward the same way: a null `authorLogin`, `authorName` or `authorAvatarUrl` in the new snapshot
+keeps whatever the stored row holds, and only a value the read actually names overwrites one, so a
+refresh of a kind whose provider response has no author never blanks the ledger. It answers
+`{ externalRef, previous, next }`, where `previous` and `next` are the `{ details, state }` pair
+`connectorResourceStateOf` reads, so each caller decides for itself what a terminal transition
+means: the worker records the change, the backend queues consolidation.
+
+`resolutionOfReferenceError(error)` is the one table from a reference failure to what the resolver
+should do with the row.
+
+| Failure | Resolution |
+| --- | --- |
+| `ExternalReferenceNotFound` | `gone` |
+| `ExternalReferenceDisconnected` | `unauthenticated` |
+| `LinearAccountRequired` | `unauthenticated` |
+| `LinearAccountWorkspaceMismatch` | `unauthenticated` |
+| `ExternalReferenceRateLimited` | `deferred` carrying `retryAt` |
+| `ExternalReferenceInvalidTarget` | `failed` |
+| `ExternalReferenceUnavailable` | `failed` |
+| `ExternalReferenceWorkspaceMismatch` | `failed` |
+
+A workspace mismatch is `failed` rather than `gone`: the item exists, this workspace simply cannot
+read it, and tombstoning a row over a mis-bound reference would retract memories that are still
+true.
+
+### Provider cooldowns
+
+Every provider state in `WorkspaceIntegrationMetadataSchema` carries an optional
+`rateLimitedUntil` (`metadata.github`, `metadata.granola`, `metadata.linear`): the ISO instant the
+workspace may read that provider again. It is optional so metadata stored before it existed still
+decodes, and `EMPTY_WORKSPACE_GITHUB_STATE`, `EMPTY_WORKSPACE_GRANOLA_STATE` and
+`EMPTY_WORKSPACE_LINEAR_STATE` are the defaults a writer merges a patch onto, so stamping a
+cooldown never drops a field another flow owns.
+
+Two readers sit on top of it. `workspaceIntegrationRateLimitedUntil({ metadata, provider })`
+answers the stored instant, and `workspaceIntegrationCooldown({ metadata, now, provider })` answers
+only a cooldown that is still in the future and ignores a value that is not a date. The worker
+stamps it from a `deferred` resolution and clears it on the next successful one; the sync job, the
+periodic resolver and the backend refresh RPC all decide with the same reader, so a throttled
+provider is refused the same way everywhere.
+
 ### Integrations
 
 `src/services/integrations` owns the OAuth flow for providers whose raw tokens we need, GitHub and
@@ -989,8 +1517,9 @@ and write, Issues read and write, Metadata read, Pull requests read and write, a
 read: the full token needs all of them, and a narrowed request may only ask for a subset of that
 grant. Requesting a permission beyond it returns 422, and the sandbox then runs without a
 credential. The function is exported at `@reintersect/effect/services/githubApp`, beside
-`@reintersect/effect/services/githubRepositories`, because the services barrel does not re-export
-the GitHub adapter internals.
+`@reintersect/effect/services/githubRepositories` and `@reintersect/effect/services/githubPullRequests`
+(the merged pull request history reader), because the services barrel does not re-export the GitHub
+adapter internals.
 
 Differences from the member tier that are not obvious from the code:
 
@@ -1025,6 +1554,33 @@ Differences from the member tier that are not obvious from the code:
   `AnalyticsService` into its internal adapter layer instead of widening the public tag. The
   handler is inert until the GitHub App subscribes to pull request events, and an unmatched
   payload, the common case on a public endpoint, silently reconciles nothing.
+- **History is read through the same adapters as the webhooks.** `adapters/linear/history.ts` pages
+  `issues(filter: { team, updatedAt gte }, first: 50, after)` with nested comments and returns
+  `{ issues, pageInfo }`; `adapters/github/pullRequests.ts` walks
+  `GET /repos/{fullName}/pulls?state=closed&sort=updated`, keeps the pull requests merged inside the
+  window and flags a page `exhausted` once it is short or its newest update predates the window, with
+  `listPullRequestReviews` for each merged pull request. `services/connectors/{linearHistoryMapper,
+  githubHistoryMapper}.ts` turn those rows into `ConnectorMemoryEvent`s with `action: "imported"` and
+  `eventId: backfill:<updatedAt or mergedAt>`, shaped like the webhook events but dropping bodiless
+  reviews.
+- **Linear comments are written through the app adapter.** `createLinearComment` and
+  `updateLinearComment` in `adapters/linear/app.ts` send `commentCreate` and `commentUpdate` and fail
+  with `IntegrationGraphqlRejectedCause { operation, messages }` when Linear answers 200 with an
+  `errors` body, a null `data` or `success: false`.
+- **`refreshFailedAt` answers a refused call here, not only a refused refresh.**
+  `recordWorkspaceRefreshFailure({ orgId, provider, reason })` stamps the column where it is still
+  null, so the first refusal reports and later ones are silent, then captures
+  `connection_refresh_failed` for the workspace's oldest active owner. `REAUTHENTICATION_REASONS`
+  decides that event's `reason`: `IntegrationProviderRejectedGrantCause` (what the workspace Linear
+  refresh passes through `isRejectedGrant`), `IntegrationRefreshRejectedCause`, and the
+  `UNAUTHENTICATED_REFRESH_REASON` literal all report `reauthentication_required`; anything else
+  reports `provider_unavailable`. `isUnauthenticatedRejection` in
+  `services/integrations/adapters/utils.ts` is the predicate a caller outside the refresh path uses:
+  an `IntegrationGraphqlRejectedCause` whose messages read as not authenticated, authentication
+  required, or invalid token. The worker's connector write-back, connector history import, and
+  sandbox credential mint stamp through it or through the GitHub request helper's `unauthorized`
+  rejection. `upsertWorkspaceIntegration` and `updateWorkspaceSpecifics` both write
+  `refreshFailedAt: null`, so reconnecting or a successful refresh retires the warning.
 - **The satellites are off Zero** (`WorkspaceGithubIntegrationAuth`,
   `WorkspaceLinearIntegrationAuth` in `excludeTables`) for the same no-column-projection reason as
   the member tier.
@@ -1148,8 +1704,10 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 
 `PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures; `getCapturedAiEvents` holds the `$ai_generation` lane separately from `getCapturedEvents`. `AnalyticsTestLayer` and `AiObservabilityTestLayer` are backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service; `provideTestAiTrace(overrides)` supplies an ambient AI trace for a test effect.
 
-The Meilisearch fixture covers the `memories` index like the other five: `MeilisearchTest.getMemories`
-returns the documents written to it, `getDocumentIds("memories")` and `setDocumentIds` drive the
+The Meilisearch fixture covers every index in the registry the same way, `memories`,
+`agentMessages` and `agentConversations` included: `MeilisearchTest.getMemories`,
+`MeilisearchTest.getAgentMessages` and `MeilisearchTest.getAgentConversations`
+return the documents written to each, `getDocumentIds(indexName)` and `setDocumentIds` drive the
 reindex orphan scan, and the index effects are wired the same way. It also scripts multi-search:
 `setSearchResponses(responses)` queues one hit array per query in position order and
 `getSearchRequests` returns every `MultiSearchQuery` the code under test sent, so retrieval and

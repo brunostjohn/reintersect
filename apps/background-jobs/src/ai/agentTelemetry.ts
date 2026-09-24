@@ -47,22 +47,28 @@ export type AgentTurnTrigger =
   | "user"
   | "client_tool_result"
   | "queued_message"
-  | "coding_continuation";
+  | "coding_continuation"
+  | "agent_initiation";
 
 export interface AgentTurnTriggerSource {
   readonly clientToolResult?: unknown;
   readonly queuedMessageId?: string | undefined;
   readonly continuationTaskIds?: ReadonlyArray<string> | undefined;
+  readonly initiationId?: string | undefined;
 }
 
 export const agentTurnTrigger = ({
   clientToolResult,
   queuedMessageId,
   continuationTaskIds,
+  initiationId,
 }: AgentTurnTriggerSource): AgentTurnTrigger =>
   pipe(
-    Option.fromNullable(continuationTaskIds),
-    Option.as("coding_continuation" as const),
+    Option.fromNullable(initiationId),
+    Option.as("agent_initiation" as const),
+    Option.orElse(() =>
+      Option.fromNullable(continuationTaskIds).pipe(Option.as("coding_continuation" as const)),
+    ),
     Option.orElse(() =>
       Option.fromNullable(queuedMessageId).pipe(Option.as("queued_message" as const)),
     ),
@@ -95,6 +101,7 @@ export interface AgentTurnTraceOptions {
   readonly trigger: AgentTurnTrigger;
   readonly queuedMessageId?: string | undefined;
   readonly continuationTaskIds?: ReadonlyArray<string> | undefined;
+  readonly initiationId?: string | undefined;
 }
 
 export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit => ({
@@ -122,6 +129,7 @@ export const agentTurnTraceInit = (options: AgentTurnTraceOptions): AiTraceInit 
     turn_trigger: options.trigger,
     queued_message_id: options.queuedMessageId,
     continuation_task_ids: options.continuationTaskIds?.join(","),
+    initiation_id: options.initiationId,
   },
 });
 

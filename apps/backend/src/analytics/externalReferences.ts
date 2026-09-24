@@ -1,12 +1,15 @@
 import type { ExternalReferenceError } from "@reintersect/effect/schema";
-import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
+import type {
+  BackendAnalyticsEventProperties,
+  CurrentAuthLike,
+} from "@reintersect/effect/services";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Effect, Exit, Match, Option } from "effect";
-import { CurrentPaid } from "#middleware/paid/definition";
 
 type RequestProperties = BackendAnalyticsEventProperties["external_reference_request_completed"];
 
 interface ObserveExternalReferenceRequestOptions<A> {
+  auth: CurrentAuthLike;
   provider: RequestProperties["provider"];
   operation: RequestProperties["operation"];
   searchFilter?: RequestProperties["search_filter"];
@@ -32,7 +35,6 @@ export const observeExternalReferenceRequest = Effect.fn("analytics.externalRefe
     options: ObserveExternalReferenceRequestOptions<A>,
   ) {
     const analytics = yield* AnalyticsService;
-    const auth = yield* CurrentPaid;
 
     const startedAt = yield* Clock.currentTimeMillis;
 
@@ -64,7 +66,7 @@ export const observeExternalReferenceRequest = Effect.fn("analytics.externalRefe
 
           yield* Effect.annotateCurrentSpan(properties);
           yield* analytics
-            .sessionFromAuth(auth)
+            .sessionFromAuth(options.auth)
             .capture("external_reference_request_completed", properties)
             .pipe(Effect.catchAllCause(() => Effect.void));
         }),

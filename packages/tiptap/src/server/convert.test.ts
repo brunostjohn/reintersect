@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { convertToMarkdown, convertToPlainText } from "./convert";
+import { assetMarker, convertToMarkdown, convertToPlainText } from "./convert";
 
 const contentWithMentions: JSONContent = {
   type: "doc",
@@ -255,6 +255,65 @@ describe("convertToPlainText asset markers", () => {
 
       expect(markdown).not.toContain("asset:");
       expect(markdown).toContain("Attached below.");
+    }),
+  );
+});
+
+describe("assetMarker", () => {
+  it.effect("writes the same file marker the serializer writes", () =>
+    Effect.gen(function* () {
+      const marker = assetMarker({
+        id: fileNode.attrs?.id,
+        kind: "file",
+        size: fileNode.attrs?.size,
+        title: fileNode.attrs?.title,
+        type: fileNode.attrs?.type,
+      });
+
+      expect(marker).toBe(FILE_MARKER);
+      expect(
+        yield* convertToPlainText(
+          "posts",
+          { type: "doc", content: [fileNode] },
+          {
+            assetMarkers: true,
+          },
+        ),
+      ).toBe(marker);
+    }),
+  );
+
+  it.effect("writes the same image marker the serializer writes", () =>
+    Effect.gen(function* () {
+      const marker = assetMarker({
+        id: imageNode.attrs?.id,
+        kind: "image",
+        title: imageNode.attrs?.title ?? imageNode.attrs?.alt,
+      });
+
+      expect(marker).toBe(IMAGE_MARKER);
+      expect(
+        yield* convertToPlainText(
+          "posts",
+          { type: "doc", content: [imageNode] },
+          {
+            assetMarkers: true,
+          },
+        ),
+      ).toBe(marker);
+    }),
+  );
+
+  it.effect("falls back for missing attributes the way the serializer does", () =>
+    Effect.gen(function* () {
+      const markers = [
+        assetMarker({ id: null, kind: "file", size: null, title: null, type: null }),
+        assetMarker({ id: null, kind: "image", title: null }),
+      ].join("\n\n");
+
+      expect(yield* convertToPlainText("posts", nullAttributeContent, { assetMarkers: true })).toBe(
+        markers,
+      );
     }),
   );
 });

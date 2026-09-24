@@ -1,6 +1,6 @@
 <script lang="ts">
   import CircleHelp from "@lucide/svelte/icons/circle-help";
-  import { cn } from "@reintersect/ui";
+  import { BlobatarAvatar, cn } from "@reintersect/ui";
   import { useZero } from "@reintersect/zero-svelte";
   import { normalizeMentionType } from "./mentionType";
   import PostMentionChip from "./PostMentionChip.svelte";
@@ -22,6 +22,7 @@
   const glyph = $derived(emoji ?? "#");
   const isSelf = $derived(type === "person" && id === z.context?.memberId);
   const accessibleLabel = $derived.by(() => {
+    if (type === "agentConversation") return `Agent conversation mention: ${label}`;
     if (type !== "post") return;
     if (contextLabel) return `Post mention: ${contextLabel}, ${label}`;
     return `Post mention: ${label}`;
@@ -57,6 +58,8 @@
     >
   {:else if type === "post"}
     <PostMentionChip emoji={glyph} title={label} accessibleLabel={accessibleLabel ?? label} />
+  {:else if type === "agentConversation"}
+    <BlobatarAvatar id={id ?? ""} class="size-3.5 shrink-0" />
   {:else}
     <span
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"

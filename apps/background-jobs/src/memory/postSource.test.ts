@@ -1,6 +1,8 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
-import { AgentMemory } from "@reintersect/agent-memory";
+import { AgentMemory, SUBJECT_ROLE_MEMORY_KINDS } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
@@ -11,6 +13,7 @@ import {
 } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
+import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { memoryWindowHash } from "#memory/watermark";
 
 const FIRST_RUN_POST_ID = "memory-post-source-first";
@@ -19,6 +22,13 @@ const SECRET_POST_ID = "memory-post-source-secret";
 const EDITED_REPLY_POST_ID = "memory-post-source-edited-reply";
 const EDITED_BODY_POST_ID = "memory-post-source-edited-body";
 const SETTLED_POST_ID = "memory-post-source-settled";
+const ATTACHMENT_POST_ID = "memory-post-source-attachment";
+const FOREIGN_ATTACHMENT_POST_ID = "memory-post-source-attachment-foreign";
+const SECRET_OCR_POST_ID = "memory-post-source-attachment-secret";
+const PENDING_ATTACHMENT_POST_ID = "memory-post-source-attachment-pending";
+const BODYLESS_ATTACHMENT_POST_ID = "memory-post-source-attachment-bodyless";
+const OTHER_ORG_USER_ID = "memory-post-source-other-org-user";
+const OTHER_ORG_MEMBER_ID = "memory-post-source-other-org-member";
 const CURRENT_DATE = "2026-09-14";
 const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
@@ -35,21 +45,26 @@ const doc = (text: string) => ({
 
 interface SeedReply {
   readonly authorId: string;
+  readonly content?: JSONContent;
   readonly sortPath: string;
   readonly text: string;
 }
 
-const seedPost = Effect.fn("test.seedPost")(function* (options: {
+interface SeedPost {
+  readonly content?: JSONContent;
   readonly postId: string;
   readonly replies: ReadonlyArray<SeedReply>;
-}) {
+}
+
+const seedPost = Effect.fn("test.seedPost")(function* (options: SeedPost) {
   const db = yield* PrismaService;
 
   yield* db.teamMessageBoardPost.create({
     data: {
       id: options.postId,
       authorId: BRUNO_MEMBER_ID,
-      content: doc("We ship the search rewrite on the last Thursday of September."),
+      content:
+        options.content ?? doc("We ship the search rewrite on the last Thursday of September."),
       createdAt: WRITTEN_AT,
       teamId: ALL_HANDS_TEAM_ID,
       title: doc("Search rewrite ship date"),
@@ -67,7 +82,7 @@ const seedPost = Effect.fn("test.seedPost")(function* (options: {
           data: {
             id: commentId,
             authorId: reply.authorId,
-            content: doc(reply.text),
+            content: reply.content ?? doc(reply.text),
             createdAt: WRITTEN_AT,
             postId: options.postId,
             updatedAt: WRITTEN_AT,
@@ -91,9 +106,105 @@ const seedPost = Effect.fn("test.seedPost")(function* (options: {
   });
 });
 
+const imageNode = (assetId: string, fileName: string): JSONContent => ({
+  type: "image",
+  attrs: { id: assetId, src: `https://cdn.test/${fileName}`, title: fileName },
+});
+
+const bodyWithImage = (assetId: string, fileName: string, text: string): JSONContent => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }, imageNode(assetId, fileName)],
+});
+
+interface SeedUpload {
+  readonly caption?: string;
+  readonly derivationRevision?: number;
+  readonly extractedText?: string;
+  readonly fileName: string;
+  readonly id: string;
+  readonly locationId: string;
+  readonly memberId?: string;
+  readonly mimeType?: string;
+  readonly ocrText?: string;
+  readonly uploadLocation: "Comment" | "Post";
+  readonly withDerivative?: boolean;
+}
+
+const seedUpload = Effect.fn("test.seedUpload")(function* (options: SeedUpload) {
+  const db = yield* PrismaService;
+
+  yield* db.fileUpload.create({
+    data: {
+      id: options.id,
+      bucket: "aphrodite",
+      fileName: options.fileName,
+      fileSize: 2048,
+      locationId: options.locationId,
+      memberId: options.memberId ?? BRUNO_MEMBER_ID,
+      mimeType: options.mimeType ?? "image/png",
+      objectUrl: `${REINTERSECT_ORG_ID}/uploads/${options.id}`,
+      status: "Uploaded",
+      uploadLocation: options.uploadLocation,
+      ...(options.withDerivative === false
+        ? {}
+        : {
+            derivative: {
+              create: {
+                caption: options.caption ?? "",
+                derivationRevision: options.derivationRevision ?? 1,
+                embeddingText: "",
+                extractedText: options.extractedText ?? "",
+                ocrText: options.ocrText ?? "",
+              },
+            },
+          }),
+    },
+  });
+});
+
+const seedOtherOrgMember = Effect.fn("test.seedOtherOrgMember")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.user.create({
+    data: {
+      id: OTHER_ORG_USER_ID,
+      email: "outsider@example.test",
+      emailVerified: true,
+      firstName: "Out",
+      lastName: "Sider",
+      name: "Out Sider",
+    },
+  });
+  yield* db.member.create({
+    data: {
+      id: OTHER_ORG_MEMBER_ID,
+      organizationId: SANDBOX_ORG_ID,
+      role: "member",
+      userId: OTHER_ORG_USER_ID,
+    },
+  });
+});
+
+const buildFirstWindow = Effect.fn("test.buildFirstWindow")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    where: { id: postId },
+    select: POST_SELECT,
+  });
+  const window = yield* loadPostMemoryWindow(postId);
+
+  return yield* buildPostMemorySource({
+    currentDate: CURRENT_DATE,
+    events: window.events,
+    includePost: window.includePost,
+    post,
+  });
+});
+
 describe("buildPostMemorySource", () => {
   it.effect(
-    "never reads a replier's member profile or memories into the post source",
+    "reads a person's own role facts from member scope and nothing else private",
     () =>
       Effect.gen(function* () {
         const agentMemory = yield* AgentMemory;
@@ -127,7 +238,20 @@ describe("buildPostMemorySource", () => {
           organizationId: REINTERSECT_ORG_ID,
           memberId: FABIA_MEMBER_ID,
         });
-        expect(built.source.existingMemories.some((memory) => memory.scope.kind === "member")).toBe(
+        const memberHandles = built.source.people.map(({ handle }) => handle);
+        const memberMemories = built.source.existingMemories.filter(
+          (memory) => memory.scope.kind === "member",
+        );
+
+        expect(
+          memberMemories.every(
+            (memory) =>
+              memory.scope.kind === "member" &&
+              memberHandles.includes(memory.scope.memberHandle) &&
+              SUBJECT_ROLE_MEMORY_KINDS.some((kind) => kind === memory.kind),
+          ),
+        ).toBe(true);
+        expect(built.source.existingMemories.some((memory) => memory.kind === "preference")).toBe(
           false,
         );
       }).pipe(Effect.provide(testLayer)),
@@ -190,6 +314,13 @@ describe("buildPostMemorySource", () => {
         expect(built.source.people.map(({ handle, isOwner }) => ({ handle, isOwner }))).toEqual([
           { handle: "m1", isOwner: true },
           { handle: "m2", isOwner: false },
+        ]);
+        expect(built.source.members[0]?.handle).toBe("m3");
+        expect(built.source.members.map(({ handle }) => handle)).not.toContain("m1");
+        expect(built.source.identities.members.map(({ handle }) => handle)).toEqual([
+          "m1",
+          "m2",
+          ...built.source.members.map(({ handle }) => handle),
         ]);
         expect(built.scopes).toEqual([
           { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
@@ -422,6 +553,206 @@ describe("loadPostMemoryWindow", () => {
         expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2"]);
         expect(window.includePost).toBe(false);
         expect(window.unchanged).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("buildPostMemorySource attachments", () => {
+  it.effect(
+    "appends the caption and the image text the derivative holds",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          content: bodyWithImage(
+            "memory-post-asset-image",
+            "checkout-500.png",
+            "Checkout failed again this morning.",
+          ),
+          postId: ATTACHMENT_POST_ID,
+          replies: [],
+        });
+        yield* seedUpload({
+          caption: "A screenshot of the Stripe webhooks page showing a failed delivery.",
+          fileName: "checkout-500.png",
+          id: "memory-post-asset-image",
+          locationId: ATTACHMENT_POST_ID,
+          ocrText: "Failed delivery\n500 from the endpoint",
+          uploadLocation: "Post",
+        });
+
+        const built = yield* buildFirstWindow(ATTACHMENT_POST_ID);
+        const text = built.source.newMessages[0]?.text ?? "";
+
+        expect(text).toContain("Checkout failed again this morning.");
+        expect(text).toContain(MEMORY_ATTACHMENT_BLOCK_HEADER);
+        expect(text).toContain('[image "checkout-500.png" asset:memory-post-asset-image]');
+        expect(text).toContain(
+          "caption: A screenshot of the Stripe webhooks page showing a failed delivery.",
+        );
+        expect(text).toContain("text in image: Failed delivery\n500 from the endpoint");
+        expect(text).not.toContain("document text:");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "ignores an upload bound to another location or another workspace",
+    () =>
+      Effect.gen(function* () {
+        yield* seedOtherOrgMember();
+        yield* seedPost({
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Two attachments here." }] },
+              imageNode("memory-post-asset-elsewhere", "elsewhere.png"),
+              imageNode("memory-post-asset-foreign", "foreign.png"),
+            ],
+          },
+          postId: FOREIGN_ATTACHMENT_POST_ID,
+          replies: [],
+        });
+        yield* seedUpload({
+          caption: "Bound to a comment that is not this post.",
+          fileName: "elsewhere.png",
+          id: "memory-post-asset-elsewhere",
+          locationId: "memory-post-source-other-comment",
+          uploadLocation: "Comment",
+        });
+        yield* seedUpload({
+          caption: "Uploaded by someone in another workspace.",
+          fileName: "foreign.png",
+          id: "memory-post-asset-foreign",
+          locationId: FOREIGN_ATTACHMENT_POST_ID,
+          memberId: OTHER_ORG_MEMBER_ID,
+          uploadLocation: "Post",
+        });
+
+        const built = yield* buildFirstWindow(FOREIGN_ATTACHMENT_POST_ID);
+        const text = built.source.newMessages[0]?.text ?? "";
+
+        expect(text).toContain("Two attachments here.");
+        expect(text).not.toContain(MEMORY_ATTACHMENT_BLOCK_HEADER);
+        expect(text).not.toContain("asset:memory-post-asset-elsewhere");
+        expect(text).not.toContain("asset:memory-post-asset-foreign");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "scrubs a secret the image text carries before the model reads it",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          content: bodyWithImage(
+            "memory-post-asset-secret",
+            "connection.png",
+            "Here is the staging connection screen.",
+          ),
+          postId: SECRET_OCR_POST_ID,
+          replies: [],
+        });
+        yield* seedUpload({
+          caption: "A terminal window.",
+          fileName: "connection.png",
+          id: "memory-post-asset-secret",
+          locationId: SECRET_OCR_POST_ID,
+          ocrText: "postgres://app:S3cr3tP4ss@db.internal:5432/staging",
+          uploadLocation: "Post",
+        });
+
+        const built = yield* buildFirstWindow(SECRET_OCR_POST_ID);
+        const text = built.source.newMessages[0]?.text ?? "";
+
+        expect(text).toContain("text in image:");
+        expect(text).not.toContain("S3cr3tP4ss");
+        expect(text).toContain("postgres://[value omitted]@");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "renders the marker alone while the derivative is still pending",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "The charts are attached." }] },
+              imageNode("memory-post-asset-pending", "pending.png"),
+              imageNode("memory-post-asset-underived", "underived.png"),
+            ],
+          },
+          postId: PENDING_ATTACHMENT_POST_ID,
+          replies: [],
+        });
+        yield* seedUpload({
+          caption: "Not derived yet.",
+          derivationRevision: 0,
+          fileName: "pending.png",
+          id: "memory-post-asset-pending",
+          locationId: PENDING_ATTACHMENT_POST_ID,
+          ocrText: "Not derived yet either.",
+          uploadLocation: "Post",
+        });
+        yield* seedUpload({
+          fileName: "underived.png",
+          id: "memory-post-asset-underived",
+          locationId: PENDING_ATTACHMENT_POST_ID,
+          uploadLocation: "Post",
+          withDerivative: false,
+        });
+
+        const built = yield* buildFirstWindow(PENDING_ATTACHMENT_POST_ID);
+        const text = built.source.newMessages[0]?.text ?? "";
+
+        expect(text).toContain('[image "pending.png" asset:memory-post-asset-pending]');
+        expect(text).toContain('[image "underived.png" asset:memory-post-asset-underived]');
+        expect(text).not.toContain("caption:");
+        expect(text).not.toContain("text in image:");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "still yields an entry for a reply whose body is only an attachment",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          postId: BODYLESS_ATTACHMENT_POST_ID,
+          replies: [
+            {
+              authorId: FABIA_MEMBER_ID,
+              content: {
+                type: "doc",
+                content: [{ type: "image", attrs: { id: "memory-post-asset-bodyless" } }],
+              },
+              sortPath: "a1",
+              text: "",
+            },
+          ],
+        });
+        yield* seedUpload({
+          caption: "The burndown chart for the week.",
+          fileName: "burndown.png",
+          id: "memory-post-asset-bodyless",
+          locationId: `${BODYLESS_ATTACHMENT_POST_ID}-comment-a1`,
+          uploadLocation: "Comment",
+        });
+
+        const built = yield* buildFirstWindow(BODYLESS_ATTACHMENT_POST_ID);
+        const [, reply] = built.source.newMessages;
+
+        expect(built.source.newMessages).toHaveLength(2);
+        expect(reply?.text).toBe(
+          [
+            MEMORY_ATTACHMENT_BLOCK_HEADER,
+            '[image "burndown.png" asset:memory-post-asset-bodyless]',
+            "caption: The burndown chart for the week.",
+          ].join("\n"),
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

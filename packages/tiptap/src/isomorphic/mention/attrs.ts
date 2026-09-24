@@ -33,10 +33,16 @@ export const PostMentionAttrsSchema = Schema.Struct({
   ...mentionAttrFields,
 });
 
+export const AgentConversationMentionAttrsSchema = Schema.Struct({
+  itemType: Schema.Literal("agentConversation"),
+  ...mentionAttrFields,
+});
+
 export const MentionAttrsSchema = Schema.Union(
   PersonMentionAttrsSchema,
   CircleMentionAttrsSchema,
   PostMentionAttrsSchema,
+  AgentConversationMentionAttrsSchema,
 );
 
 export const MentionNodeSchema = Schema.Struct({
@@ -47,6 +53,7 @@ export const MentionNodeSchema = Schema.Struct({
 export type PersonMentionAttrs = typeof PersonMentionAttrsSchema.Type;
 export type CircleMentionAttrs = typeof CircleMentionAttrsSchema.Type;
 export type PostMentionAttrs = typeof PostMentionAttrsSchema.Type;
+export type AgentConversationMentionAttrs = typeof AgentConversationMentionAttrsSchema.Type;
 export type MentionAttrs = typeof MentionAttrsSchema.Type;
 export type Mentionable = MentionAttrs["itemType"];
 
@@ -75,13 +82,21 @@ interface PostMentionNodeOptions {
   contextLabel: string | null;
 }
 
+interface AgentConversationMentionNodeOptions {
+  itemType: "agentConversation";
+  id: MentionId;
+  text: string;
+  contextLabel: string | null;
+}
+
 type MentionNodeOptions =
   | PersonMentionNodeOptions
   | CircleMentionNodeOptions
-  | PostMentionNodeOptions;
+  | PostMentionNodeOptions
+  | AgentConversationMentionNodeOptions;
 
 const MentionNodeAttrsSchema = Schema.Struct({
-  itemType: Schema.Literal("person", "circle", "post"),
+  itemType: Schema.Literal("person", "circle", "post", "agentConversation"),
   ...mentionAttrFields,
 });
 
@@ -93,8 +108,11 @@ export const makeMentionNode = (options: MentionNodeOptions): JSONContent => ({
     itemType: options.itemType,
     id: options.id,
     text: options.text,
-    emoji: options.itemType === "person" ? null : options.emoji,
-    contextLabel: options.itemType === "post" ? options.contextLabel : null,
+    emoji: options.itemType === "circle" || options.itemType === "post" ? options.emoji : null,
+    contextLabel:
+      options.itemType === "post" || options.itemType === "agentConversation"
+        ? options.contextLabel
+        : null,
   }),
 });
 

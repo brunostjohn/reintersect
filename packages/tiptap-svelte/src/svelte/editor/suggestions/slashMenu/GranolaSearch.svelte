@@ -1,0 +1,180 @@
+<script lang="ts">
+  import type { Editor, Range } from "@tiptap/core";
+  import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
+  import type { GranolaNoteResult } from "./useGranolaNoteSearch.svelte.ts";
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import Folder from "@lucide/svelte/icons/folder";
+  import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
+  import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
+  import { Array, Option } from "effect";
+  import { untrack } from "svelte";
+  import GranolaAvatarStack from "#svelte/nodes/externalReference/GranolaAvatarStack.svelte";
+  import { useGranolaMembers } from "#svelte/nodes/externalReference/granolaMembers.svelte.ts";
+  import { REFERENCE_CARD_CHIP_CLASS } from "#svelte/nodes/externalReference/visual.ts";
+  import { highlightSubsequence } from "#svelte/nodes/mention/suggestionState.svelte.ts";
+  import { recordReferencePick } from "./referenceFrecency";
+  import { granolaSearchQuery } from "./searchQueries";
+  import { useGranolaNoteSearch } from "./useGranolaNoteSearch.svelte.ts";
+  import { useReferenceSearchSelection } from "./useReferenceSearchSelection.svelte.ts";
+
+  interface Props {
+    editor: Editor;
+    range: Range;
+    adapter: ExternalReferenceAdapter;
+    query: string;
+    dismiss: () => void;
+  }
+
+  const { editor, range, adapter, query, dismiss }: Props = $props();
+
+  const scope = untrack(() => adapter.scopeKey("granola"));
+  const menuId = $props.id();
+  const search = useGranolaNoteSearch({
+    query: () => query,
+    scope: () => adapter.scopeKey("granola"),
+  });
+  const { normalizedQuery, notes, waiting } = $derived(search.current);
+  const settingsHref = $derived(adapter.settingsHref("granola"));
+  const showSettings = $derived(
+    !waiting && notes.length === 0 && normalizedQuery === "" && settingsHref !== undefined,
+  );
+  const identity = $derived(`${adapter.scopeKey("granola")}:${normalizedQuery}`);
+  const directory = useGranolaMembers(() =>
+    notes.flatMap(({ meta }) =>
+      Array.filterMap(meta.people, ({ email }) => Option.fromNullable(email)),
+    ),
+  );
+  const noteId = (note: GranolaNoteResult) => `${menuId}-note-${note.attrs.identifier}`;
+  const actionIds = $derived([
+    ...notes.map(noteId),
+    ...(showSettings ? [`${menuId}-connect`] : []),
+  ]);
+  const selection = useReferenceSearchSelection({
+    editor: () => editor,
+    menuId,
+    identity: () => identity,
+    actionIds: () => actionIds,
+    fallbackId: () => actionIds[0] ?? `${menuId}-empty`,
+    dismiss: () => dismiss(),
+  });
+
+  const selectNote = (note: GranolaNoteResult) => {
+    if (editor.isDestroyed || adapter.scopeKey("granola") !== scope) return;
+    if (range.to > editor.state.doc.content.size || range.from < 0) return;
+    if (granolaSearchQuery(editor.state.doc.textBetween(range.from, range.to).slice(1)) !== query)
+      return;
+
+    const inserted = editor
+      .chain()
+      .focus()
+      .insertContentAt(range, [makeExternalReferenceNode(note.attrs), { type: "text", text: " " }])
+      .run();
+    if (!inserted) return;
+
+    recordReferencePick({
+      provider: "granola",
+      scope,
+      term: normalizedQuery,
+      externalRef: note.externalRef,
+    });
+    adapter.onReferenceInserted?.({ provider: "granola", source: "search" });
+    dismiss();
+  };
+
+  const { onKeyDown: handleMenuKey } = selection;
+
+  export const onKeyDown = handleMenuKey;
+</script>
+
+<div
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-[min(22rem,calc(100vw-1rem))]")}
+  role="menu"
+  id={menuId}
+  aria-label="Granola notes"
+>
+  {#if notes.length > 0}
+    <div
+      class="max-h-72 overflow-y-auto overscroll-contain p-0.5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {#each notes as note (note.attrs.identifier)}
+        {@const id = noteId(note)}
+        <button
+          type="button"
+          role="menuitem"
+          {id}
+          tabindex="-1"
+          {@attach (element) => { if (id === selection.selectedId) element.scrollIntoView?.({ block: "nearest" }); }}
+          class={cn("group flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", id === selection.selectedId && "bg-muted/50")}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => selectNote(note)}
+          onmouseenter={() => selection.select(id)}
+        >
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium leading-tight">
+              {#each highlightSubsequence(note.title, normalizedQuery) as part, index (index)}
+                <span class:text-foreground={part.matched} class:font-bold={part.matched}
+                  >{part.character}</span
+                >
+              {/each}
+            </span>
+            {#if note.meta.date || note.meta.folders.length > 0 || note.meta.people.length > 0}
+              <span
+                class="mt-1 flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground"
+              >
+                {#if note.meta.date}
+                  <span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                    <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />{note.meta.date}
+                  </span>
+                {/if}
+                {#each note.meta.folders as folder (folder)}
+                  <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1" title={folder}>
+                    <Folder class="size-3 shrink-0" aria-hidden="true" />
+                    <span class="truncate">{folder}</span>
+                  </span>
+                {/each}
+                {#if note.meta.folderExtra > 0}
+                  <span class="shrink-0 tabular-nums">+{note.meta.folderExtra}</span>
+                {/if}
+                {#if note.meta.people.length > 0}
+                  <GranolaAvatarStack
+                    people={note.meta.people}
+                    {directory}
+                    max={3}
+                    size="size-4 text-[9px]"
+                  />
+                {/if}
+              </span>
+            {/if}
+          </span>
+        </button>
+      {/each}
+    </div>
+  {:else if waiting}
+    <p class="px-2 py-3 text-xs text-muted-foreground" role="status">
+      Searching your Granola notes
+    </p>
+  {:else}
+    <div class="px-2 py-3">
+      <p class="text-xs text-muted-foreground" role="status">
+        {normalizedQuery ? "no notes match" : "no notes yet"}
+      </p>
+      {#if showSettings}
+        <a
+          id={`${menuId}-connect`}
+          href={settingsHref}
+          tabindex="-1"
+          role="menuitem"
+          target="_blank"
+          rel="noopener noreferrer"
+          class={cn("mt-2 inline-flex min-h-11 items-center rounded-md px-1 text-xs underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring", selection.selectedId === `${menuId}-connect` && "bg-muted/50")}
+          onmousedown={(event) => event.preventDefault()}
+          onmouseenter={() => selection.select(`${menuId}-connect`)}
+          >Check Granola in workspace settings<span class="sr-only"> (opens in a new tab)</span></a
+        >
+      {/if}
+    </div>
+  {/if}
+  <span class="sr-only" role="status"
+    >{waiting ? "Searching Granola notes" : `${notes.length} notes loaded`}</span
+  >
+</div>

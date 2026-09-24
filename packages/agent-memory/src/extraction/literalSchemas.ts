@@ -4,6 +4,7 @@ export const MemorySourceKindLiteral = Schema.Literal(
   "agent_chat",
   "circle_conversation",
   "coding_session",
+  "connector",
 );
 
 export type MemoryExtractionSourceKind = typeof MemorySourceKindLiteral.Type;

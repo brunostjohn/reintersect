@@ -13,6 +13,7 @@ import { vi } from "vitest";
 import { notificationKey } from "#lib/notifications/util";
 import { PostReplyNotification } from "#notifications/postReply";
 import { PostSubReplyNotification } from "#notifications/postSubReply";
+import { NotificationsOnWorker } from "#services/index";
 import { createDigestedNotification } from "./createDigestedNotification";
 import { digestArrayKey, digestClaimKey, makeDigestScope } from "./digestCoordinator";
 import { tryPipeline } from "./redis";
@@ -74,6 +75,44 @@ const makePrismaLayer = () => {
 
   return { layer, notifications };
 };
+
+const makeQueueLayer = () =>
+  Layer.succeed(NotificationsOnWorker, {
+    _tag: "@reintersect/worker/notificationsOnWorker",
+    addBulk: () => Effect.succeed([]),
+  } as never);
+
+interface FollowUpCall {
+  readonly eventIds: ReadonlyArray<string>;
+  readonly payload: unknown;
+  readonly rows: ReadonlyArray<{ readonly id: string; readonly memberId: string }>;
+}
+
+const makeFollowUpDigest = (id: string, afterCreate: (call: FollowUpCall) => Effect.Effect<void>) =>
+  createDigestedNotification<
+    string,
+    { eventId: typeof Schema.String },
+    never,
+    never,
+    never,
+    never,
+    never,
+    never,
+    never,
+    never,
+    never,
+    never
+  >({
+    id,
+    payload: Schema.Struct({ eventId: Schema.String }),
+    membersToNotify: () => Effect.succeed(["member-1"]),
+    digest: Duration.minutes(5),
+    afterCreate: (rows, payload, eventIds) => afterCreate({ eventIds, payload, rows }),
+    createFirst: () => Effect.succeed(notification),
+    createDigested: () => Effect.succeed(notification),
+    extractGroupId: () => Effect.succeed("group-1"),
+    extractId: ({ eventId }) => Effect.succeed(eventId),
+  });
 
 describe("createDigestedNotification", () => {
   it.effect("persists a muted digest without realtime or Push delivery", () => {
@@ -333,6 +372,110 @@ describe("createDigestedNotification", () => {
     }).pipe(
       Effect.provide(
         Layer.mergeAll(AnalyticsTestLayer, RedisTestLayer, WebPushTestLayer, prismaLayer),
+      ),
+    );
+  });
+
+  it.effect("hands the rows opening a digest to the follow-up", () => {
+    const prisma = makePrismaLayer();
+    const calls: FollowUpCall[] = [];
+    const digestNotification = makeFollowUpDigest("follow-up-first", (call) =>
+      Effect.sync(() => {
+        calls.push(call);
+      }),
+    );
+    const runFirst = digestNotification.first.run({ eventId: "event-1" }, {}) as Effect.Effect<
+      void,
+      unknown,
+      PrismaService | RedisClientService
+    >;
+
+    return Effect.gen(function* () {
+      yield* runFirst;
+
+      expect(calls).toStrictEqual([
+        {
+          eventIds: ["event-1"],
+          payload: { eventId: "event-1" },
+          rows: [expect.objectContaining({ id: "notification-1", memberId: "member-1" })],
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          makeQueueLayer(),
+          prisma.layer,
+        ),
+      ),
+    );
+  });
+
+  it.effect("hands the digested row and its events to the follow-up", () => {
+    const prisma = makePrismaLayer();
+    const calls: FollowUpCall[] = [];
+    const digestNotification = makeFollowUpDigest("follow-up-digested", (call) =>
+      Effect.sync(() => {
+        calls.push(call);
+      }),
+    );
+    const scope = makeDigestScope("follow-up-digested", "group-1");
+    const memberId = "member-1";
+    const runDigest = digestNotification.digested.run({
+      memberId,
+      groupId: "group-1",
+      payload: { eventId: "event-1" },
+    }) as Effect.Effect<void, unknown, PrismaService | RedisClientService>;
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+
+      const pipeline = redis.getConnection.pipeline();
+      pipeline.set(digestClaimKey(scope, memberId), Date.now(), "NX");
+      pipeline.lpush(digestArrayKey(scope, memberId), "event-2");
+      yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+
+      yield* runDigest;
+
+      expect(calls).toStrictEqual([
+        {
+          eventIds: ["event-2"],
+          payload: { eventId: "event-1" },
+          rows: [expect.objectContaining({ id: "notification-1", memberId })],
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, RedisTestLayer, WebPushTestLayer, prisma.layer),
+      ),
+    );
+  });
+
+  it.effect("keeps the created row when the follow-up fails", () => {
+    const prisma = makePrismaLayer();
+    const digestNotification = makeFollowUpDigest("follow-up-failing", () =>
+      Effect.die(new Error("follow-up exploded")),
+    );
+    const runFirst = digestNotification.first.run({ eventId: "event-1" }, {}) as Effect.Effect<
+      void,
+      unknown,
+      PrismaService | RedisClientService
+    >;
+
+    return Effect.gen(function* () {
+      expect(Exit.isSuccess(yield* runFirst.pipe(Effect.exit))).toBe(true);
+      expect(prisma.notifications).toHaveLength(1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          AnalyticsTestLayer,
+          RedisTestLayer,
+          WebPushTestLayer,
+          makeQueueLayer(),
+          prisma.layer,
+        ),
       ),
     );
   });

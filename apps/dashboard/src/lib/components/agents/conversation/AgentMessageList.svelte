@@ -20,6 +20,7 @@
     agentEventKey,
     agentEventStartRow,
     chatOverridesByMessageId,
+    continuationHeadMessageIds,
     isCompactionRowVisible,
     nextPendingCompactionExpiry,
     toAgentRow,
@@ -66,6 +67,10 @@
   });
 
   const chatOverrides = $derived(chatOverridesByMessageId(core.tail.tailRows));
+  const continuationHeads = $derived(
+    continuationHeadMessageIds({ loaded: controller?.loadedRows ?? [], tail: core.tail.tailRows }),
+  );
+
   const listContextParams = $derived({ conversationId });
 
   let compactionNowMs = $state(Date.now());
@@ -143,6 +148,7 @@
 
       {#if row !== null}
         {@const isAssistant = row.message.role === "assistant"}
+        {@const continuesBelow = isAssistant && continuationHeads.has(row.messageId)}
         {@const nextCompaction = nextEvent ? toCompactionRow(nextEvent) : null}
         {@const compactSpacing = isCompactionRowVisible({ row: nextCompaction, working, nowMs })}
 
@@ -151,7 +157,7 @@
           class={cn(
             "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 md:px-6",
             isAssistant ? "items-start" : "items-end",
-            compactSpacing ? "pb-2" : "pb-12",
+            compactSpacing || continuesBelow ? "pb-2" : "pb-12",
           )}
         >
           {#if isAssistant}
@@ -160,6 +166,7 @@
               message={row.message}
               renderedFrom={row.source}
               meta={row.meta}
+              {continuesBelow}
             />
           {:else}
             <UserMessage {core} message={row.message} meta={row.meta} />

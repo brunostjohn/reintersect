@@ -3,7 +3,7 @@ import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { withSafeToolFailure } from "#ai/tools/lib";
+import { optionalArgument, withSafeToolFailure } from "#ai/tools/lib";
 import { ReintersectSearch, ReintersectSearchKind } from "#services/reintersectSearch/index";
 
 const CircleContext = Schema.Struct({
@@ -76,6 +76,11 @@ const SearchResult = Schema.Union(
   }),
 );
 
+const QUERY_MAX_CHARS = 500;
+
+const QUERY_DESCRIPTION =
+  "What to find in Reintersect. Natural-language topics, names, phrases, and questions are accepted.";
+
 const CIRCLE_ID_DESCRIPTION =
   "Circle ID returned by GetCircles, or the circle id carried on a result from this tool.";
 
@@ -90,12 +95,14 @@ const CircleId = Schema.Trim.pipe(
 
 export const SearchReintersect = Tool.make("SearchReintersect", {
   parameters: {
-    query: Schema.propertySignature(
-      Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(500)),
-    ).annotations({
-      description:
-        "What to find in Reintersect. Natural-language topics, names, phrases, and questions are accepted.",
-    }),
+    query: Schema.Trim.pipe(
+      Schema.nonEmptyString(),
+      Schema.maxLength(QUERY_MAX_CHARS),
+      Schema.annotations({
+        description: QUERY_DESCRIPTION,
+        jsonSchema: { type: "string", description: QUERY_DESCRIPTION },
+      }),
+    ),
     kinds: Schema.Array(
       ReintersectSearchKind.pipe(
         Schema.annotations({
@@ -119,13 +126,9 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       }),
       Schema.optional,
     ),
-    cursor: Schema.String.pipe(
-      Schema.pattern(/^\d+$/),
-      Schema.annotations({
-        description:
-          "Pagination cursor returned as nextCursor by the previous identical search. Omit for the first page.",
-      }),
-      Schema.optional,
+    cursor: optionalArgument(
+      Schema.String.pipe(Schema.pattern(/^\d+$/)),
+      "Pagination cursor returned as nextCursor by the previous identical search. Omit for the first page.",
     ),
     limit: Schema.Int.pipe(
       Schema.between(1, 50),

@@ -1,0 +1,57 @@
+<script module lang="ts">
+  const MENTION_MEMORY_FACT_LIMIT = 3;
+</script>
+
+<script lang="ts">
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import { cn, relativeAge } from "@reintersect/ui";
+
+  interface Props {
+    noun?: string;
+    facts?: readonly MentionMemoryFact[];
+    onShown?: (factCount: number) => void;
+    class?: string;
+  }
+
+  const { noun, facts = [], onShown, class: className }: Props = $props();
+
+  const now = Date.now();
+  const lines = $derived(
+    facts.slice(0, MENTION_MEMORY_FACT_LIMIT).map((fact) => ({
+      id: fact.id,
+      text: fact.text,
+      datetime: new Date(fact.createdAt).toISOString(),
+      age: relativeAge(fact.createdAt, now, "narrow"),
+    })),
+  );
+  let reported = false;
+
+  $effect(() => {
+    if (!noun || reported || lines.length === 0) return;
+
+    reported = true;
+    onShown?.(lines.length);
+  });
+</script>
+
+{#if noun && lines.length > 0}
+  <section class={cn("border-t border-border/60", className)} aria-label="What your {noun} know">
+    <p class="text-[11px] font-medium leading-[1.3] text-muted-foreground/70">
+      What your {noun} know
+    </p>
+    <ul class="mt-1.5 flex flex-col gap-1">
+      {#each lines as line (line.id)}
+        <li class="flex items-baseline gap-2">
+          <span class="line-clamp-2 min-w-0 flex-1 text-[13px] leading-[1.4] text-foreground/80">
+            {line.text}
+          </span>
+          <time
+            class="shrink-0 select-none whitespace-nowrap text-[11px] leading-[1.3] text-muted-foreground/60"
+            datetime={line.datetime}
+            >{line.age}</time
+          >
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}

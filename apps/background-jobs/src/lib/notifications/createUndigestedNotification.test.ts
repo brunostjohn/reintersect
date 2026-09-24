@@ -95,4 +95,56 @@ describe("createUndigestedNotification", () => {
       });
     }).pipe(Effect.provide(Layer.merge(prismaLayer, AnalyticsTestLayer)));
   });
+
+  it.effect("hands the committed rows to the follow-up and survives its failure", () => {
+    const afterCreate = vi.fn(() => Effect.die(new Error("queue unreachable")));
+    const createManyAndReturn = vi.fn(({ data }: { data: Record<string, unknown>[] }) =>
+      Effect.succeed(
+        data.map((row, index) => ({
+          ...row,
+          id: `notification-${index}`,
+          createdAt: new Date("2026-08-24T12:00:00.000Z"),
+          updatedAt: new Date("2026-08-24T12:00:00.000Z"),
+        })),
+      ),
+    );
+    const prismaLayer = Layer.succeed(PrismaService, {
+      member: {
+        findMany: () =>
+          Effect.succeed([
+            { id: "reader-member", userId: "reader-user", organizationId: "organization-id" },
+          ]),
+      },
+      notification: { createManyAndReturn },
+    } as never);
+    const notification = createUndigestedNotification({
+      id: "durable-after-create",
+      payload: Schema.Struct({}),
+      membersToNotify: () => Effect.succeed(["reader-member"]),
+      filterAlertRecipients: () => Effect.succeed([]),
+      afterCreate,
+      create: () =>
+        Effect.succeed({
+          body: "Durable body",
+          data: {},
+          deleteKeys: [],
+          readKeys: [],
+          subject: "Durable subject",
+          tags: [],
+        }),
+    });
+    const runnable = notification as unknown as RunnableDurableNotification;
+
+    return Effect.gen(function* () {
+      const exit = yield* runnable.run({}, {}).pipe(Effect.exit);
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(afterCreate).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: "notification-0", memberId: "reader-member" })],
+        {},
+        {},
+      );
+      expect(createManyAndReturn).toHaveBeenCalledOnce();
+    }).pipe(Effect.provide(Layer.merge(prismaLayer, AnalyticsTestLayer)));
+  });
 });

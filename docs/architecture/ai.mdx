@@ -246,6 +246,34 @@ The column is non-null by design. `toStartRow` in `packages/zero/src/helpers/pag
 null cursor fields, so a nullable sort key would silently degrade cursor pagination to an id-only
 start row.
 
+The sidebar itself is `queries.ai.sidebarConversations`, which orders the member's
+`MemberAgentConversationParticipant` rows by `lastParticipatedAt`. A conversation shared with a
+member arrives there once: `addMemberShare`'s server override seeds their participant row with
+`lastParticipatedAt` and `sharedAt` both set to the share time. `sharedAt` is what makes a
+share-created row legible, and it is what the rule hangs off. From there the row sits still,
+whatever anyone else posts and whatever the agent does, until that member writes in the
+conversation themselves. Their own first user message stamps `sharedReplyAt` beside `sharedAt`
+through `stampSharedReply` and raises the row, and from then on the row is opted in: any person's
+user message raises it through `bumpSharedParticipants`, which only touches rows where both
+`sharedAt` and `sharedReplyAt` are set. Both run in `startGeneration` and `enqueueMessage`
+alongside the author's own `upsertParticipant`, and `recordChatParticipation` does the same three
+writes in Prisma for the `/chat` route. Assistant messages, streaming updates, compaction and
+system events never call either one, so an agent replying in a shared chat leaves the sidebar order
+alone. Execute conversations are shared and noisy for exactly this reason: being added to one never
+moves it until you have answered in it. A row the member created by writing carries a null
+`sharedAt` and keeps the old behaviour: it moves only when that member acts. So does the owner's
+row. Circle shares seed nothing, because a circle share can reach hundreds of members and the
+shared list is already where those conversations are found.
+
+A conversation the agent opened for itself is detected from its `agent_initiation` system event.
+`withAgentInitiation` relates that one row, filtered on
+`AGENT_INITIATION_SYSTEM_EVENT_KIND`, onto every conversation query that feeds a row, and
+`conversationIsAgentInitiated` reads it. It is the only signal both openers share: a morning
+conversation has no `initiatedFromPostId` and both carry the ordinary `chat` purpose. When such a
+conversation is unread, `UnreadDot` renders the brand accent dot the circle rows use rather than
+the white teammate dot, so an agent-opened conversation is never mistaken for someone else's reply.
+Opening the conversation writes the read state and the dot clears with every other unread dot.
+
 `queries.ai.conversations` also accepts an optional `filter: "running" | "failed"` arg mapping to
 `ongoingStreamId IS NOT NULL OR generationRequestedAt IS NOT NULL` / `hasError = true`; `/agents/all` drives it from a `filter` URL
 param and shows live counts in its All / Running / Failed filter tabs through
@@ -255,8 +283,20 @@ deliberately absent: unread derives from comparing `lastRespondedAt` against the
 `readStates.lastReadAt`, a cross-table column comparison ZQL cannot express. Deletion is the
 `ai.deleteConversation` client mutator writing `deletedAt` (soft delete, no server override: the
 shared mutator's `accessibleAgentConversationById` scope is the authoritative check, matching the
-title and read-state mutators); the list and single queries already filter `deletedAt IS NULL`, so
-the optimistic write removes the row everywhere at once.
+read-state mutator); the list and single queries already filter `deletedAt IS NULL`, so
+the optimistic write removes the row everywhere at once. `ai.conversationTitle` does carry a server
+override, for one reason: it runs the shared client mutator and then defers
+`scheduleAgentConversationMessagesSync`, so a rename reaches the `agentConversations` search
+document. The scope check is still the client mutator's.
+
+Above the filter tabs, `/agents/all` carries a search box. It debounces 200 ms, asks Meilisearch for
+`agentConversations` ids through `searchAgentConversationIds` (30 hits, hybrid on
+`agentConversations-text` at a `0.4` semantic ratio outside the local runtime and keyword only
+inside it), and hands them to `AgentConversationSearchResults`, which reads
+`queries.ai.conversationsByIds` and renders the Zero rows in the order the search returned, dropping
+an id the member can no longer read. A non-empty term replaces the virtualized list entirely, so the
+filter tabs apply to the browse list only. A failed search shows a Try again that bumps the same
+retry epoch the list uses.
 
 Both conversation lists (the `/agents/all` row and the sidebar item) identify a conversation with
 a blobatar seeded on `conversation.id`, rendered through
@@ -527,6 +567,41 @@ and per-turn facts are not.
    each clipped to `MEMORY_RELATION_CHAR_CAP` (64) characters, read inside the same two-second
    timeout and the same catch-all as the facts.
 
+One more entry rides in that first channel. When the `memoryExtras` flag is on for the workspace and
+the workspace profile row carries a narrative, `buildProfiles` adds a `Workspace know-how` entry
+after the workspace profile, so the block reads `Workspace know-how: {workspace}` followed by the
+narrative the nightly consolidation pass wrote (see the
+[package page](/packages/agent-memory)). It is the same standing context as a profile, written from
+impersonal member-scope knowledge and decisions with every member name replaced, and it reaches
+every member and every conversation type because it says nothing about a person.
+
+A second extras entry rides beside it. With the same flag on, `loadMemoryContext` calls
+`timeline.upcoming` with the member's own time zone and carries a `today` object on the context: the
+member's local date, the accessible `commitment` and `work_state` facts whose `dueAt` falls within
+three days of that date, and the core-salience facts whose `validUntil` falls within seven.
+`memorySuffix` renders them with `todaySection` (`ai/prompts/todaySection.ts`) as a `## Today` block
+after the profiles, one `- text (due 2026-09-18, id <memoryId>)` line per entry under `Due soon:` and
+one `- text (until 2026-09-22, id <memoryId>)` line under `Expiring soon:`, with an empty subsection
+omitted and the whole section omitted when both are empty. The section tells the agent to raise one
+only when it bears on what is being discussed and never to list them unprompted or say they were
+stored. `memory.extras.today_lines` on the `memoryContext.load` span carries the line count.
+
+A third extras entry lands in the step-0 block itself. With the same flag on, `maybeMemoryBlock`
+calls `loadMemoryBlockExtras` (`ai/memoryBlockExtras.ts`) before it retrieves, and
+`ai/memoryBlockExtrasRender.ts` writes what comes back after `relations:`. A private conversation
+can carry `contradiction:`, one line naming what the person said earlier and what they said later,
+drawn from the `AgentMemoryContradiction` rows the extraction pass writes whenever a private
+conversation supersedes a core member-scope fact; taking a row marks it consumed in the same pass,
+so it is surfaced once and captures `agent_memory_contradiction_surfaced`. On the first turn only it
+can also carry `last time:`, the newest current member-scope `work_state` fact recorded in the past
+seven days, and only when that fact's entities intersect the entities the question names. A shared
+conversation carries `people here:` instead: at most two circle or workspace facts about each of at
+most six people, the participants plus anyone the message mentions, and never a member-scope fact.
+Those lines come out of the shared budget, so retrieval asks for `MEMORY_TURN_FACT_LIMIT_SHARED`
+minus the lines that section added, with a floor of two. `MEMORY_EXTRAS_SECTION` teaches the three
+keys, and `agent_turn_completed` reports `memory_contradiction`, `memory_last_time`, and
+`memory_people_count`.
+
 The step-0 block is never persisted. `prepareStep` returns a modified message array to the provider
 and nothing else reads it: `persistAssistantResponse` writes the response, not the request. That is
 the whole reason the facts travel as an ephemeral block rather than as a stored system event. A
@@ -607,9 +682,9 @@ swallowed.
 Memory also fills from outside the dashboard, through the `IngestCodingSession` MCP tool and the
 `extract-coding-session-memories` job; see [Coding agents](/architecture/coding-agents).
 
-#### The four tools
+#### The five tools
 
-`SearchMemories`, `ExploreRelations`, `Remember`, and `Forget` live on
+`SearchMemories`, `ExploreRelations`, `Remember`, `Forget`, and `PromoteMemory` live on
 `AgentOnlyReintersectToolkit`, so they never reach the public MCP surface. There is no slash command.
 They stay on that toolkit so `AllTools` keeps resolving their UI part types; the per-turn gate is
 `MEMORY_TOOL_NAMES`, which `runAgent` omits from the built toolset when `memoryAvailable` is false,
@@ -619,10 +694,14 @@ so a turn without memory never sees them offered.
 | --- | --- |
 | `SearchMemories({ query, entity?, scope?, circleId?, repositoryId?, limit?, depth? })` | Narrows within the grant the turn already has. `depth` defaults to `1`, which follows the names in the first results one step through their relations (`hops: 1` on `retrieve`), so a question that joins two facts often lands both in one call; `0` returns direct matches only. An unopened repository is verified against the cached installation list rather than GitHub. `entity` (80 characters) filters to facts carrying that name: `resolveExplicitEntity` matches a first name or a short form to the full names the scopes actually store, and a name that resolves to nothing falls back to the plain query rather than serving nothing. An entity that normalises to nothing still returns no facts, so a filter the caller asked for is never silently dropped. The success carries `facts`, each with its `memoryId`, and the `relations` recorded on them, read under the caller's own access predicate and best effort, so a relations read that fails still answers with the facts. Read-only, no chain row. |
 | `ExploreRelations({ entity, limit?, depth? })` | Reads the connections around one name across every scope the turn can read, current triples only, at most 50 by default. `depth: 2` also follows each connected name one step further through `relations.walk`, and every triple carries `hop` so the model can tell a direct connection from a neighbour's. `MEMORY_SECTION` teaches the model to answer two-fact questions in hops: search or explore, take the name that came back, and search again with it, or walk two steps at once. It writes nothing to `searchedIds`, so it never reinforces a fact it did not return. Read-only and idempotent, no chain row. |
-| `Remember({ text, kind, scope, circleId?, repositoryId?, aboutMemberId? })` | Writes one fact with `manual` provenance to the triggering user and assistant messages. With no `aboutMemberId`, a personal fact in a private conversation is about the person being helped and anything else keeps a null subject. A value that is not a member id is matched against the workspace's active members by display name, or by its first token when that is unique; an ambiguous or unmatched value writes the fact with a null subject and no failure, because the text names the person anyway. Chain row reads "Remembered something" and never the text. |
+| `Remember({ text, kind, scope, circleId?, repositoryId?, aboutMemberId?, dueOn?, share? })` | Writes one fact with `manual` provenance to the triggering user and assistant messages. `dueOn` (YYYY-MM-DD) sets the due date of a commitment or work_state and is refused on any other kind. In a private conversation a `circle` or `workspace` scope is read as `personal` unless `share` is true, so what someone says in their own chat stays in their own memory until they ask for it to be shared; `repository` is untouched and a shared conversation writes where the model asked. The success carries `storedScope`, which is where the fact actually landed. With no `aboutMemberId`, a personal fact in a private conversation is about the person being helped, a circle or workspace fact that states their standing in the team and names them is about them too, and anything else keeps a null subject. A value that is not a member id is matched against the workspace's active members by display name, or by its first token when that is unique; an ambiguous or unmatched value writes the fact with a null subject and no failure, because the text names the person anyway. A fact that lands in member scope inside a conversation and is shared-shaped comes back with `promotable`, which carries the new memory's id, the Circles the member is in (at most five, alphabetical) and a `suggestedScope` of `circle` when that is their only Circle and `workspace` otherwise. Shared-shaped is `ai/tools/memoryPromotion.ts`: kind `profile`, `decision` or `knowledge` plus one of a bounded list of standing phrases (owns, maintains, on call, reviews, approves, responsible for, leads, runs) or team phrases (we decided, the team, the convention, the release). A call with no conversation, such as one from MCP, never carries the offer, because the multiChoice prompt that answers it needs one. Chain row reads "Remembered something" and never the text. |
 | `Forget({ memoryId, reason? })` | Tombstones one visible fact. Without a usable id it returns the guidance "Give the id shown with the fact, or search for it first." rather than a silent `{ forgotten: false }`. A real id the caller cannot delete still returns `{ forgotten: false }` as a success with no echo, so the tool never confirms that a fact it may not touch exists. |
+| `PromoteMemory({ memoryId, scope, circleId? })` | Moves one of the caller's own current member-scope facts into a Circle they are in or into the workspace, after they picked where it should go in a `multiChoice` prompt. The target must be in the turn's granted scopes, the row must still be the caller's own member-scope row, and a `personal` fact is refused outright because a personal memory never leaves member scope. The write is `AgentMemory.rescope`, so the id, text, kind, salience and provenance survive and only the scope columns and the subject move. A target scope that already holds the same content hash is refused with the id it is already there as. It captures `memory_promoted` and schedules the same `sync-memory-to-meilisearch` job every other memory write does. Chain row: none. |
 
-`memoryLib.ts` holds the shared gate. `resolveScope` rejects `personal` outside a private
+`memoryLib.ts` holds the shared gate. `Remember` decides its effective scope before it calls in: a
+private conversation turns `circle` and `workspace` into `personal` unless `share` says the person
+asked for it, so the grant checks below never see a scope the fact was not going to use anyway.
+`resolveScope` rejects `personal` outside a private
 conversation, a circle outside the conversation's intersection, and a repository that is neither
 open in the sandbox nor reachable through `github.accessRepository`; `requireConfidentialityRule`
 rejects `personal` and `profile` in any non-member scope; `requireNoSentinel` rejects text carrying
@@ -644,6 +723,37 @@ Memory is not shown to a person anywhere outside Settings > Agents > Memory and 
 tab, which narrate a profile and never list a fact: the transcript names nothing it learned, and the
 memory tools raise no chain-of-thought step. A person who wants something forgotten asks the agent,
 and `Forget` does it under the deletable predicate above.
+
+`SearchConversations` and `ReadConversation` sit on the same toolkit and answer what was actually
+said rather than what was learned from it. `SearchConversations` queries the `agentMessages` index
+through `searchAgentMessages` under `agentMessagesAccessFilter`, built from the caller's
+organisation, member id, and the Circles they are actively in, so a hit is always a message they can
+already open; `from` and `to` arrive as `YYYY-MM-DD` and become epoch bounds on the member's own day
+through `Member.timeZone`. Every hit carries the conversation, the date, the matching passage, and a
+permalink, which for a Circle conversation needs the Circle slug the index does not store and is
+resolved through Prisma under `activeCircleWhere`. `ReadConversation` opens one conversation and
+returns a window of its messages, centred on `aroundMessageId` when a hit names one: an agent chat
+is readable by its owner, a participant, a member share, or a Circle share the member can read, and
+an id that is none of those falls through to the post reader, whose replies come back through the
+same `resolveReply` `GetConversation` uses. Message text goes through the `safeMessageText`
+redaction the indexer applies, and both tools are read-only with no chain row. Their per-turn gate
+is `MEMORY_EXTRAS_TOOL_NAMES`, which `runAgent` omits whenever `memoryExtrasAvailable` is false,
+and that is false whenever memory itself is off; `MEMORY_CONVERSATION_SEARCH_LINES` joins the
+memory section in exactly the same case, so the prompt never teaches a tool the turn was not
+offered.
+
+`FindPeople({ topic })` is another extras tool and answers who rather than what: it hands the topic
+to `entities.findPeople` over the scopes the turn already holds and returns at most five people,
+each with the work facts that connect them to it and their `owns`, `works_on` and `maintains`
+triples. A name that is not a workspace member still comes back, flagged `member: false`, because in
+a pilot most names in the graph belong to nobody here yet. The ids it surfaces go into
+`searchedIds`, so what it showed ages from this use the way a `SearchMemories` result does. It sits
+in the same `MEMORY_EXTRAS_TOOL_NAMES` gate as the conversation search tools. The same pages feed a
+decision: `gatherRelatedMemories` reads an
+`entities.page` for every person mentioned in the conversation and for the Circle itself, and
+prepends a short `Background from memory` block, capped at 1200 characters, to the post the model
+reads. It checks both flags itself and never fails the gather, so a memory read that breaks costs
+the decision nothing.
 
 #### What a shared conversation gets
 
@@ -694,14 +804,93 @@ fast back-and-forth extracts once when the exchange settles instead of once per 
 A lost cursor CAS logs and stops rather than retrying, because losing it means another run already
 covered the window.
 
+**What a person shared with the message.** Extraction is no longer text alone. Every attachment on a
+post, a reply or a person's chat message reaches the model as a labelled block one blank line under
+their own words, built from the `FileUploadDerivative` row `sync-asset-to-meilisearch` writes: the
+marker line, `[image "name" asset:id]` or `[file "name" (type, size) asset:id]`, then `caption:`,
+then `text in image:` for an image or `document text:` for anything else. It is admissible as the
+person's own content, because they chose to share it with the people reading. Files the agent
+produced stay out, and a prior message keeps the person's words alone. The caps are 400 characters
+for the caption, 1024 for the image text, 2560 for the document text, six attachments per message
+and 8000 characters for the block, each marked ` [truncated]` where it clips, and the block is
+appended before the secret and sentinel scrubbers run, so derived text is redacted like anything
+else. Derivation is asynchronous, so a window that still holds an attachment whose
+`derivationRevision` is `0` renders that marker line alone; a conversation reschedules itself once,
+30 seconds out with `attachmentsWaited: true` on the payload, and the run after that extracts
+whatever is there rather than waiting again. Post extraction already waits five minutes after
+publish and never reschedules. See
+[Memory attachments](/apps/background-jobs#memory-attachments) for the job mechanics.
+
 Mode is decided at extraction time: personal extraction runs only for a private, non-execute
 conversation whose whole window was written by the owner. Everything else runs the six work kinds.
 In that private mode a personal fact about anyone the owner talks about is a memory, not only a fact
-about the owner, and it is stored in the owner's own member scope. The roster the extractor is given
-holds the owner alone, so a fact about anyone else keeps a null `aboutMemberId` even when that person
-is a member of the workspace. Personal memories
+about the owner, and it is stored in the owner's own member scope. The `people` roster holds the
+owner alone, so a fact about anyone else carries the handle the workspace directory gives them, or a
+null `aboutMemberId` when they are outside the workspace. Personal memories
 never leave member scope, a shared conversation still yields work kinds only, and an opinion or a
 judgement about another person is still never a memory.
+
+**The subject of a memory.** `aboutMemberId` names the one person a memory is about, and the rule is
+per scope. A member memory is about its own member, except a `personal` memory, which may be about
+anyone the owner talks about. A circle or workspace memory carries a subject when it states one
+named person's standing in the team: ownership, maintenance, being on call, review responsibility,
+being the lead or the contact for something, being the decision maker on a topic. The extractor is
+given two rosters, `people`, who wrote here, and `members`, the rest of the workspace by handle and
+name alone, capped at 150 and most recently updated first, so a person the messages name but who
+never wrote is still a subject. It carries none when the person is in neither roster, when the fact
+is about a system, a term or the circle's own work, or when it names two or more people. A repository memory is never about a person.
+Routing follows the same split: a person's role that the team relies on is circle or workspace
+knowledge with them as its subject, while their way of working, their habits, their preferences and
+their commitments stay in their own member scope. A subject never widens what may be promoted, so
+the confidentiality guard decides the scope first and the subject only labels what is left.
+The `Remember` tool follows the same rule from the other side: on a circle or workspace write with
+no `aboutMemberId`, it stamps the person being helped when the kind is one of the four subject-role
+kinds, the text carries one of the standing phrases in
+`ai/tools/memoryPromotion.ts`, and the text names that person, and it leaves the subject null
+otherwise, so a fact about a system never picks one up. `PromoteMemory` applies the same test when it
+moves a fact out of member scope, keeping whatever subject the row already carried.
+`unknown_about_member_handle` is normalisable, so a subject handle that names nobody is dropped and
+the fact is still recorded. Only a `people` handle may own a member scope, and a message's author is
+always someone who wrote here, so the wider roster widens what a memory may be about and nothing
+else. The subject is also what lets a shared memory retire the row it replaces:
+a circle or workspace memory that names a subject may supersede that person's own member-scope role
+fact, `profile`, `knowledge`, `decision` or `work_state`, the one supersede that crosses scopes, and
+an extraction whose target scopes include a circle or the workspace is shown those member-scope role
+facts so it can name them. A role moving between people is therefore two shared memories, the new
+holder's standing and the end of the previous holder's, each about one person, so the person leaving
+the role is the one whose stale fact is superseded.
+
+**A handover that never names who held the role.** "Fabia takes over billing" is the common shape,
+and the prompt resolves the previous holder in order, stopping at the first step that answers: the
+text says who; the writer, when the sentence reads as first person or one of the writer's own
+current facts holds that role; the one other person a current role fact names for that role in the
+same circle or workspace; otherwise nobody. At the last step only the new holder's memory is
+written, and the extraction returns one `clarification` instead of a guess. A handover never retires
+a role two people are recorded as sharing unless the text says whose standing ends, and that case
+asks as well. A clarification is
+`{ kind: "role_handover", role, newHolder, candidates, question }`, at most two per run, one per
+role, with the question capped at 200 characters and scanned for credential shapes like every other
+string the pipeline writes. `extraction/clarifications.ts` drops one whose `newHolder` is not a
+person in the source and leaves out a candidate who is not, and every clarification validation code
+is normalisable or critical, never repairable, so a clarification never buys a second model call.
+
+**The clarification chat.** When post extraction returns a clarification, `memory-clarification`
+opens one agent conversation for the post's author, shared with the post's circle, with
+`initiatedFromPostId` pointing at the post and the initiation trigger `memory_clarification`. Its
+first assistant message is written by the job rather than by a turn, because the ping and the
+question are both known: it mentions the author with a `Mention` tag, quotes the handover line from
+the post, and asks the one question the extraction wrote. The `agent_initiation` system event beside
+it carries the post, the role, the new holder and the candidates as background, so the turn that
+answers the reply knows what was asked and the conversation extraction reads the post as context.
+The author's reply lands in a shared agent conversation, so `extract-conversation-memories` already
+runs on it, and "it was me" resolves through the writer step above and writes the previous holder's
+"no longer" memory superseding the stale fact.
+
+The clarification conversation sets `lastRespondedAt` and `lastRespondedById` to the author on the
+create, because the opener is an assistant message the job wrote rather than one a turn produced.
+Without it the row would read as fully read the moment it appeared. It also queues one
+`agent-conversation-initiated` notification with the question as its body and no delay, since its
+opener is already on the row.
 
 #### What one extraction call returns
 
@@ -810,10 +999,12 @@ scopes have no single member to bill.
 Coding conversations are the highest-yield source and the largest attack surface, because command
 output is where secrets appear. Tool output is admissible evidence for repository scope only, and
 only from the command and repository tools (`RunCommand`, `GitStatus`, `CheckPullRequest`, and
-their siblings). File tools are excluded outright: their payload is the repository itself, so
-extracting from them would copy source into memory. Evidence is bounded at 12 parts, 1200 characters
-each, 10 000 characters total, clipped tail-first because exit codes and the line that explains a
-failure sit at the end.
+their siblings). `AwaitTasks` and `CheckTasks` count too, because a task summary carries the setup
+or background command that failed and the output that explains it, which is exactly what repository
+memory is for; `CaptureScreenshot` stays out. File tools are excluded outright: their payload is the
+repository itself, so extracting from them would copy source into memory. Evidence is bounded at 12
+parts, 1200 characters each, 10 000 characters total, clipped tail-first because exit codes and the
+line that explains a failure sit at the end.
 
 Four layers stand between command output and a stored fact:
 
@@ -865,8 +1056,246 @@ edit, on a five minute debounce with its own cursor over post events. The post s
 the flag before scheduling; the comment mutators in `apps/backend` schedule unconditionally,
 because the backend evaluates no flags, and the job handler's own check is what stops the work.
 
-**Consolidation.** `consolidate-agent-memory {}` runs nightly at 22:45 over every workspace that
-holds a memory, one workspace at a time, behind the same `agent-memory` flag. It skips a workspace
+**Connectors.** Behind `memoryExtras`, a pull request or a Linear issue becomes a memory through
+`extract-connector-memories { organizationId, event }` (concurrency 2). Links decide where it lands.
+`WorkspaceIntegrationCircleLink` ties a Linear team or a GitHub repository (`provider`, `externalId`,
+`externalName`) to one circle, `WorkspaceIntegrationWorkspaceLink` ties it to the whole workspace,
+and `connectorMemoryTargets` in `jobs/connectorTargets.ts` reads both tables. A GitHub event writes
+into the repository scope, but only after `accessibleRepositoryIds` proves the installation still
+reaches that repository, and its memories are mirrored into every linked circle and, under a
+workspace link, into workspace scope. A Linear event is extracted once with the earliest linked
+circle as `c1`, or with the workspace as its target when only a workspace link exists, and is
+mirrored the same way: identical text and content hash, a supersede lands on each scope's own twin,
+and `preferSharedCopies` together with the timeline, people and entity readers collapses the twins
+for a member who reads more than one of them. An event with no link is logged and skipped. An owner
+or admin sets circle links in `/settings/circle/[slug]/connectors` and workspace links in the
+workspace integrations settings; `linkCircle`, `unlinkCircle`, `linkWorkspace`, `unlinkWorkspace` and
+`setCommentBack` are Zero mutators, each idempotent for its provider and `externalId`, and their
+server overrides capture `circle_connector_linked`, `workspace_connector_linked` and
+`connector_comment_back_set`. Circle settings list the workspace's Linear teams through the backend
+RPC `ListWorkspaceLinearTeams`, which an owner or admin calls against a refreshed Linear token, each
+team a row with Linear's own color and icon and a switch. Connector extraction runs on
+`AI_MEMORY_CONNECTOR_EXTRACTION_MODEL` (default `openai/gpt-5.6-luna`) through OpenRouter
+(`connectorMemoryRoute` in `memory/model.ts`); conversations and posts keep the default route.
+`buildConnectorMemorySource` renders the title and body as `s1` and each comment as its own message
+with its own date, maps a GitHub login or a Linear email onto the member who connected that account,
+and prefixes `Author: <name>` on a message whose author is nobody in the workspace. The mode is
+`personalExtraction: false, sourceKind: "connector"`, the prompt carries the connector source block,
+and the source declares no member scope at all, so nothing from a connected tool can land in a
+person's private memory. Provenance carries `externalRef`, `externalUrl` and `connectorResourceId`,
+so a retrieved fact reads `, learned from Pull request owner/repo#12 <url> (connector)`, and a
+citation whose record is synced takes its label and permalink from that record instead, showing the
+current title with its state in brackets.
+
+**Resources.** One `ConnectorResource` row per workspace and external reference is the synced record
+of a pull request, an issue or a meeting note: its url, title, description, state, author, provider
+timestamps and provider-tagged `details`, with `syncedAt` null until a provider answer fills it.
+`PostResource` points at that record through the composite foreign key
+`(organizationId, externalRef)`, so deleting the record takes every binding and tombstone with it,
+and carries `boundBy: post | tool | write_back | related | dismissed` plus the judge's `score` and
+`reason` on a related row, unique per post and `externalRef`.
+
+`bind-post-resources { postId }` runs two seconds after a post or a reply is created, edited or
+deleted, debounced by one BullMQ deduplication id per post. It unions the reference nodes the
+conversation carries, read with `getExternalReferenceAttrs`, with every link mark read by
+`getLinkHrefs`, keeps the GitHub pull request, Linear issue and Granola note URLs that
+`parseConnectorResourceUrl` recognises, fetches the record from the provider on the workspace token
+for every reference that is not already synced, upserts them as `post` rows and deletes the `post`
+rows whose link is gone. A reference a node carries also writes that node's `title` attribute onto
+the binding as `nodeTitle`, the name the document saved when the node was inserted: a node wins over
+a plain link for the same reference, a renamed node moves the saved name on the next run, and a
+reference no node carries any more has its saved name cleared while the binding survives on its
+link. A provider that does not answer leaves a create-only placeholder carrying
+the link's own url and a label built from the reference, warns, and schedules the resolver, so a
+title a webhook already wrote survives a failed read. A Granola link binds every shape it comes in: a path with the
+API note id binds directly, and a document UUID is resolved through `findNoteByDocumentId`
+(a bounded walk of the workspace's notes matching `web_url`, once, cached as the record's
+`details.noteId`) and bound to the existing `granola:note:` record, so one note never has two
+identities; a share link the workspace cannot list stays a placeholder until the resolver finds it.
+A bare `notes.granola.ai/t/<uuid>` carries a share token rather than a document, so it binds as a
+transient `granola:share:<uuid>` and `knownConnectorLink` asks the public share page where it
+redirects before anything else runs: a live link answers `/d/<documentId>` and the reference becomes
+the ordinary document one, a revoked or unknown link answers the site root and the reference stays a
+placeholder the resolver retries on its usual backoff. That request carries no credentials and never
+follows the redirect, so the note body is not read and no token reaches a log.
+
+In the other direction the webhook mappers collect dashboard conversation links from the pull
+request, review, issue and comment bodies into `event.reintersectLinks`, and
+`syncConnectorResources` upserts the record and binds those posts as `tool` rows. A webhook delivery
+or a history page refreshes the record for the reference it describes, and a comment event refreshes
+the title alone, so a stored state is never nulled by an event that carries none. A review carries no
+state and leaves the stored one alone, and a closed unmerged pull request syncs its state and is
+never extracted. A Linear issue removal retracts the memories that reference was the only source of,
+then deletes the record with every binding and tombstone.
+
+**Resolving records.** `resolve-connector-resources { organizationId? }` runs every ten minutes, and
+once more the moment a bind writes a placeholder. It takes 100 candidates ordered by the oldest
+attempt: records that were never synced, records synced more than seven days ago, and records that
+carry provenance or a binding and were synced more than 24 hours ago. Each due candidate is refetched
+on the workspace token, with a backoff of ten minutes per attempt capped at a day. A snapshot clears
+`resolveAttemptedAt` and `resolveAttempts`. A provider that answers 410, or Linear that answers
+entity not found, is confirmed on a second attempt before the record and its bindings are deleted; a
+GitHub 404 counts an attempt rather than a deletion, because a lost repository grant reads as not
+found. A 401 or 403 stamps `recordWorkspaceRefreshFailure` for that workspace and provider and skips
+the rest of that provider for the run. The run logs its outcome counts with `reconciledAt`.
+
+A record that reaches a terminal state on a refresh, a merged or closed pull request or a Linear
+issue whose state type is completed or canceled, touches the current memories that reference it and
+enqueues `consolidate-agent-memory { organizationId }` once for that workspace, so a settled item's
+facts merge on the next pass instead of waiting for the nightly sweep.
+
+**Related resources.** Related rows are stored, not computed per read. After the derived post links
+run, `bindRelatedResources` scores the connector references that share a current memory or a
+distinctive entity with the memories learned from the post, reading only the memories that circle can
+read, drops the references the post already holds or has dismissed, takes at most ten candidates that
+have a synced record, and sends them to the shared post-link judge with each candidate's kind.
+Verdicts at or above 0.8 confidence become at most three `related` `PostResource` rows carrying the
+judge's score and one-sentence reason, replacing the previous related rows in one transaction while
+every dismissal tombstone is preserved. A post whose title and body are both empty clears its related
+rows, and a judge that does not answer keeps the last run's rows.
+
+**Post links.** `bind-post-links { postId, derived }` keeps `PostLink` rows between conversations:
+`mention` rows from the post ids a post or its replies link or mention, and, behind `memoryExtras`,
+derived `memory` rows for conversations that share a current memory and `similar` rows the same judge
+confirmed from the search index. Deriving replaces its own undismissed rows per kind and never links
+a pair that is already linked. A member who can manage either post dismisses a link with
+`mutators.post.dismissLink`, which stamps `dismissedAt` and `dismissedById` so the next run does not
+bring it back, and captures `post_link_dismissed`. The dashboard reads resources and links together
+off the post row: `queries.posts.thisPost` carries the bindings and both link directions as related
+legs, so the ledger arrives in the same paint as the conversation.
+
+**Write-back.** When connector extraction finishes, the worker schedules
+`write-back-connector-context { organizationId, event, memoryIds }` with the deduplication id
+`write-back:<externalRef>:<eventId>`. The job posts one "Reintersect context" comment on the pull
+request or issue and edits that same comment in place whenever the context changes, guarded by a
+redis mutex, the stored `ConnectorWriteBack` row and a content hash. The context is the posts bound
+to the reference, or, when none are bound, the posts and decisions behind the memories the run
+touched. It carries decision and thread titles with their permalinks and never memory text. It runs
+only where a link keeps `commentBack` on: a circle link covers its own circle, and a workspace link
+covers the workspace's public circles only, so a private circle's thread title reaches a tool only
+through that circle's own link. It never opens a comment on an item that is already merged or
+closed, skips Linear quietly when the stored scope lacks `comments:create`, binds each listed thread
+back as a `write_back` `PostResource`, and captures `connector_write_back_posted` for the member who
+installed the integration. GitHub comments go out on the per-repository token from
+`sandboxCredential`, Linear comments on the refreshed workspace token.
+
+**The Reintersect mark before the heading.** `writeBackTitlePrefix` in `memory/writeBackEmoji.ts`
+resolves one prefix per provider before the body renders, and `renderWriteBackComment` puts it in
+front of the context heading only, never in front of "Mentioned in".
+
+Linear is the only connector with a custom-emoji API, so it is the only one that gets a real emoji.
+Completing the Linear OAuth flow runs `provisionLinearEmoji` in
+`services/workspaceIntegrations/adapters/linear/provision.ts`: it lists the workspace's emojis,
+creates one named `reintersect` from the served dashboard asset when none carries that name, and
+stores `{ emojiId, emojiProvisionedAt }` under `metadata.linear` on the `WorkspaceIntegration` row.
+The whole step is idempotent and cannot fail a connect: a refusal is logged, the row keeps no emoji
+id, and `integration_emoji_provisioned { toolkit_slug, scope, outcome, source }` records `created`,
+`already_present` or `failed`. Owners and admins re-run it from the Linear integration page through
+the `ProvisionWorkspaceLinearEmoji` RPC, whose sibling `ReadWorkspaceLinearEmoji` is what the
+"Custom emoji" row reads to tell present from deleted. A Linear write-back with no stored emoji id
+never calls Linear at all; one that has an id lists the emojis once per run and returns
+`:reintersect:` only while the name is still there, so deleting the emoji in Linear drops the prefix
+from the next edit and adding it again restores it. A lookup that fails keeps the stored answer, so
+a Linear hiccup never churns the comment body.
+
+GitHub has no custom emoji: its REST API exposes `GET /emojis` read-only and custom emoji exist only
+on Enterprise-hosted instances. GitHub comments carry an inline image instead,
+`<img src="<served asset>" height="16" alt="" align="absmiddle">`, which GFM keeps inside the same
+paragraph as the bold heading; `height` without `width` is deliberate, because giving both makes
+GitHub add a muted rounded placeholder behind a transparent PNG. There is no lifecycle here: the
+asset is ours, so the mark is always on, no lookup runs, and the GitHub integration page has no
+emoji row. `emojiAsset.ts` resolves the origin per stage, production in local development, so a
+developer's machine is never the host a provider tries to fetch.
+
+The prefix is part of the rendered body, so it moves the content hash. The first write-back run
+after this shipped edits each existing comment once through `editWriteBackComment`, because
+`publishWriteBack` finds the stored `ConnectorWriteBack` row, sees a different hash, and takes the
+edit branch rather than opening a second comment.
+
+A provider that refuses the write-back on authentication grounds marks the connection lost rather
+than failing quietly. `memory/connectorAuthHealth.ts` holds the three taps: a Linear GraphQL
+rejection whose messages read as unauthenticated, a GitHub answer the request helper classified as
+`unauthorized`, and the same unauthenticated shape from the GitHub adapter. Each one stamps
+`recordWorkspaceRefreshFailure` for that workspace and provider with the reason `unauthenticated`,
+so `/settings/workspace/integrations/<provider>` reports lost access instead of an active connection
+every call refuses. The taps are attached to both write-back comment calls per provider, to the
+Linear and GitHub pages of the history import, and to the sandbox GitHub credential mint. Stamping
+is best effort: a failure to write it is logged
+and dropped, it never replaces the original error, and `recordWorkspaceRefreshFailure` only writes
+where `refreshFailedAt` is still null, so a repeated refusal does not re-report. Reconnecting clears
+the stamp.
+
+**Answer hints.** A reply earns a hint only when it asks something memory could settle.
+`looksLikeQuestion` (`@reintersect/effect/questionGrammar`) first removes what a chip renders as
+plain text, mention chips such as `@Austin Powers`, bare links, and `REI-123 (<url>)` reference
+chips, then qualifies what is left: a question mark, or a sentence whose part of speech tags read as
+a question. There are three shapes, each needing three words: a `#QuestionWord` opener with a verb
+after it, an inverted auxiliary, modal or copula with a subject after it, or one of the two word
+openers (any idea, anyone know) with a verb or a noun after it. Anything shorter than two words is
+rejected, so a mention only reply, a greeting, and a bare "Shipped" never qualify, and neither do
+the statements the old word list let through, "have a look at this" and "is a known issue" among
+them. The rule is not reply specific: the search palette and its answer card reach the same
+predicate through `$lib/search/questionGate.svelte`, which loads it when the palette first opens and
+answers with the opener rule in `@reintersect/effect/clientUtils` until then. The comment overrides
+schedule `answer-reply-question { replyId }` behind it, so a reply that asks nothing never reaches
+the queue.
+
+The job retrieves up to eight memories from the post's circle and the workspace only, never a
+member scope, and keeps only the ones grounded in what was asked. `groundedReplyMemories`
+(`apps/background-jobs/src/memory/replyHints.ts`) tokenises the reply without its chips, drops
+stopwords and every token that spells one of the names the reply mentions, folds plurals, and keeps
+a memory only when the memory's own text shares one of the remaining tokens. Nothing surviving is
+status `none` with no model call, which is what a reply that merely names people now gets. What
+survives goes to `buildReplyHintPrompt`, versioned as `REPLY_HINT_PROMPT_VERSION` apart from
+`SEARCH_ANSWER_PROMPT_VERSION` so old rows stay legible, which labels the text `Reply:` and tells
+the model to answer only when the facts settle what the reply asks and to emit the sentinel
+`NO_ANSWER` (`ANSWER_DECLINED`) and nothing else otherwise. Luna answers in one sentence from those
+facts alone inside five seconds and the job upserts a private `PostReplyHint` with its citations in
+the `PostReplyHintCitationsSchema` shape. The hint is never posted and never notified, an empty
+retrieval, an ungrounded retrieval, or the sentinel (`isAnswerDeclined`) stores `none` without an
+answer, a reply that stops qualifying leaves its existing row alone, and each run captures
+`post_hint_generated` with its `status`.
+
+**Granola meetings.** Behind `memoryExtras`, a workspace connects Granola with an API key instead
+of OAuth. Meetings reach memory as a note pointer: a webhook delivery or the ten minute poll
+enqueues `extract-connector-memories` with `{ _tag: "granolaNotePointer", noteId, eventId,
+eventType }`, the job hydrates it with the workspace's stored key (`memory/granolaNote.ts`), maps
+the note and its transcript through `mapGranolaNote` into an ordinary connector event whose
+comments are the transcript turns with speakers matched to members by email, and routes it like
+any other event. A meeting lands in every circle whose Granola folder link matches one of the
+note's folders, or in workspace scope when the workspace link carries one of those folder ids or
+the `workspace` sentinel, and nothing is ever written back to a meeting. Every Granola call, from
+key verification and folder listing to note polling, history paging and webhook registration, goes
+through the `GranolaClient` service in `@reintersect/effect`; see
+[Granola client](/packages/effect#granola-client). A bound note's `ConnectorResource` snapshot
+carries the note's summary only, bounded at 2000 characters, never its transcript.
+
+**Before you post and the repository card.** `POST /search/settled` backs the composer strip: no
+model runs, `AgentMemory.retrieve` (limit 8, no hops) keeps the memories whose provenance carries a
+decision the member can read, `findPeople` adds up to two owners, and a 204 answers the flag being
+off or nothing matching. `AgentsRPC.RepositoryMemoryCard({ repositoryId })` backs the card at the
+start of a coding conversation: the repository scope's narrated profile, its three newest current
+facts and the newest change learned from a connector, refused with `UnauthorizedError` when
+`accessibleRepositoryIds` does not include the repository.
+
+**The workspace coding overview.** `AgentsRPC.WorkspaceCodingMemory` backs the Memory section on
+Settings > Workspace > Agents, because Zero cannot aggregate. Behind `memoryExtras` and open to any
+member of the paid workspace, `workspaceCodingMemory` (`apps/backend/src/workspaceCodingMemory.ts`)
+runs five bounded Prisma `groupBy` reads concurrently over `AgentCodingSession` and
+`AgentMemoryProvenance`, all scoped to the caller's organization: repository x name x host with
+`_count` and `_max(lastEventAt)`, repository x branch, repository x member, member, and provenance
+author. It folds those into one row per named repository (`branchCount`, `sessionCount`,
+`contributorCount`, `lastActivityAt`, and a host breakdown that leaves out the hosts with no
+sessions), keeps the newest name of a renamed repository, sorts by last activity and returns at
+most twenty rows. `totals` carries the distinct members who ran a coding session or authored a
+memory, the real repository count and every coding session in the workspace. Apart from the
+repository id and full name, which are workspace-level facts, the response is counts only: no
+branch name, session title or member identity leaves the endpoint.
+
+**Consolidation.** `consolidate-agent-memory { organizationId? }` runs nightly at 22:45 over every
+workspace that holds a memory, one workspace at a time, behind the same `agent-memory` flag. With an
+`organizationId` it runs that workspace alone, which is how a connector record reaching a terminal
+state asks for an early pass. It skips a workspace
 where no memory row was written, updated, or superseded since the `consolidatedAt` on its workspace
 profile row, judged by `updatedAt` because a backfilled row's `createdAt` is its evidence date, so
 an idle workspace costs one query. For each scope that did move it groups the newest current rows by
@@ -884,6 +1313,74 @@ the caller asked for them. Each job handles one page (100 decisions, 25 conversa
 most one page and nothing caps how far a run walks. Each conversation still takes its own mutex and
 cursor, so a backfill and live extraction cannot double-write.
 
+`backfill-provenance-resources { organizationId }` is the one-shot repair for connector provenance
+written before the records existed. It walks every page of 500 connector provenance rows that carry
+an `externalRef` and no `connectorResourceId`, upserts a placeholder record per distinct reference,
+points those rows at it, and schedules the resolver once for the workspace when it linked anything.
+`pnpm --filter @reintersect/background-jobs db:backfill:provenance-resources` enqueues it:
+`--org=<workspace-slug>` names one workspace and `--all` names every workspace, and neither queues
+anything without `--apply`.
+
+`pnpm --filter @reintersect/background-jobs db:backfill:memory-subjects -- --org=<workspace-slug>`
+is the one-shot repair for the rows written before shared memories carried a subject. It reads every
+current circle and workspace memory of kind `knowledge`, `decision` or `work_state` whose
+`aboutMemberId` is null, keeps the ones whose stored person entities name exactly one person that
+resolves to exactly one active member of that workspace, by the entity's own `memberId` or by an
+unambiguous normalised full name, and never by a first name alone. A dry run prints one line per
+candidate and the counts it left alone; `--apply` writes the subjects and bumps `factsRevision` once
+per touched scope, the way every other memory write does. Nothing is reindexed, because the
+`memories` index carries no subject field.
+
+#### Agent opened conversations
+
+Behind `memoryExtras`, `scan-agent-initiations` runs every hour on the hour and only considers the
+members whose own local time is inside the 08:00 hour, so everyone is opened at 08:00 where they
+live rather than at 08:00 Pacific. `membersDueForMorning` is that gate: it reads the member's
+`timeZone` and falls back to `America/Los_Angeles` when the column is null or holds a zone
+`Intl` rejects, since there is no workspace-level timezone. A member in a half-hour offset such as
+`Asia/Kolkata` is opened at 08:30 local, because the ticks land on the UTC hour. Triggers are
+computed at that moment, so "due today" and "expiring today" are read on the member's own day, and
+the scan picks at most one trigger per person per local day, in the order `commitment_due` (a
+current commitment whose `dueAt` falls inside the member's local day), `core_fact_expiring` (a core
+fact whose `validUntil` is inside seven days), then `work_fact_conflict` (a row the nightly
+consolidation filed through `nextMorningDay` for whichever local day the member's next 08:00 falls
+in). The `(memberId, dayLocal)` unique index on `MemberAgentInitiation` is what enforces the daily
+cap and what makes the hourly scan idempotent: a repeated tick inside the same local hour hits
+`skipDuplicates` and finds no pending row left to open. Weekends are skipped on the member's own
+local day unless `AGENT_INITIATIONS_WEEKENDS_ENABLED` is true. The job payload carries
+`forceAllHours`, which the scheduled runs set to `false` and the cron devtools force-run sets to
+`true` through the registry's `manualRunPayload`, so a local run can be tested at any hour.
+`open-agent-initiated-conversation` then re-checks the row, skips with `weekend`,
+`had_conversation`, `inactive`, `disabled_by_member`, `flag_off`, or `no_model`, and otherwise
+creates the conversation, its participant row, and one `agent_initiation` system event carrying the
+opener brief in a single transaction before taking the generation lock and scheduling
+`run-generation` with the initiation id.
+The model is the one on the member's newest conversation, or `resolveSubscriptionRoute`, because an
+agent turn cannot bill OpenRouter. `runGeneration` leaves the title alone when the payload carries an
+`initiationId`, since the trigger already named the conversation, and reports the turn as
+`agent_initiation`. `agentTurnTrigger` resolves that trigger ahead of `coding_continuation`, so an
+opened conversation is never filed as a continuation, and `agentTurnTraceInit` puts `initiation_id`
+on the trace beside `turn_trigger`. An initiation is never a `MemberAgentConversationTask`: it
+carries no task ids, so the continuation paths are all inert for it, including the guard that skips
+a continuation whose tasks brought nothing new. No read state is written, so the owner's `lastReadAt`
+stays at zero and the conversation is unread from the moment `lastRespondedAt` lands. The opener
+also queues one `agent-conversation-initiated` notification, delayed two minutes so the turn has
+written the opening message by the time the row is built. The committed outcome is
+`agent_conversation_initiated`, and every skip is an `agent_initiation_skipped` with its closed
+reason.
+
+The `had_conversation` skip reads the member's participant rows with `sharedAt: null`. A
+conversation someone shared with them today seeds a participant row too, and counting it would
+silently cancel the morning conversation for anyone who was added to a chat that day.
+
+`memory_clarification` is the fourth `AgentInitiationTrigger` and the one the morning scan never
+sees. Its rows carry a null `dayLocal` and a `subjectKey` of `role_handover:<postId>:<roleSlug>`,
+so the `(memberId, dayLocal)` unique index that caps the morning at one a day leaves them alone and
+the new `(memberId, subjectKey)` unique index caps them at one per post and role. The pending scan
+reads `dayLocal >= <lookback>`, which excludes a null, so a clarification is never opened as a
+morning conversation and a morning conversation is never displaced by one. `initiationBody` returns
+`None` for the trigger for the same reason: the clarification writes its own opener.
+
 #### Prompt republish and the kill switch
 
 `SYSTEM_METADATA_SECTION` in `ai/prompts/sections.ts` gained a paragraph telling the model that a
@@ -900,9 +1397,17 @@ sentence that explains it, which reads as a degraded but harmless turn.
 `preparePromptsAndUserData` warns when the compiled prompt lacks the sentence, the same way it
 warns about a dropped sentinel.
 
+Only two files move that pin: the section constants in `ai/prompts/sections.ts` and the assembly in
+`ai/prompts/devPrompt.ts`. Editing a shared section moves it, as the coding harness rework did; the
+runtime suffix never does. `MEMORY_SECTION`, `MEMORY_CONVERSATION_SEARCH_LINES`,
+`MEMORY_REPOSITORY_LINES`, `MEMORY_EXTRAS_SECTION`, the profiles block, and the `## Execution brief`
+section are appended to `promptSuffix` on every turn; cases in `devPrompt.test.ts` and
+`memorySection.test.ts` assert those sections and their headings stay out of both published prompts,
+so editing them needs no republish.
+
 `AGENT_MEMORY_PROCESSING_ENABLED` (default true) is the operations kill switch. Like
 `DECISION_PROCESSING_ENABLED`, it removes the memory jobs (extraction, profiles, the Decisions
-mirror, posts, backfill, reinforcement, the nightly consolidation, and the nightly repository availability sweep; the two
+mirror, posts, the bind and backfill jobs, reinforcement, the connector record resolver, the nightly consolidation, and the nightly repository availability sweep; the two
 Meilisearch index jobs stay in the search group) from the worker's consumption list at startup, so work queues up instead of being dropped and resumes when the worker restarts with it
 back on. It is not a product toggle: memory itself is always on, with no member, workspace, or
 rollout flag.
@@ -1048,7 +1553,11 @@ row as a single statement outside any transaction, then run the short bookkeepin
 transaction timeout, and when bookkeeping fails the reply stays visible through its placeholder
 event while the job's failure path clears the lifecycle with `hasError`. On reload mid-turn the
 dashboard seeds `attachToStream` with the in-flight reply reduced to its placeholder, because the
-resumable stream replays from offset 0 and would otherwise duplicate the checkpointed parts.
+resumable stream replays from offset 0 and would otherwise duplicate the checkpointed parts. The
+SDK's `resume-stream` trigger builds its streaming state from an empty assistant message rather than
+the current tail, so the rendered reply carries no parts at all between the stream's `start` chunk
+and its first `start-step`; `withPendingChainSegment` keeps the working line on screen across that
+gap, under the same `chain-0` key, so the row never unmounts and remounts.
 
 `scheduleContinuations` is gated on `queuePausedAt`: a failed or cancelled turn sets it, so pending
 task continuations stay `Pending` instead of starting a new generation from a turn that never
@@ -1163,6 +1672,63 @@ post's runs through `queries.ai.conversationsForPost` (owner or circle grant, ne
 last assistant message for the settled summary) and the origin post through
 `initiatedFromPostId` on `queries.ai.conversation` (the chip resolves it with `posts.thisPost`);
 `executeConversationsChip` feeds the feed card's count chip.
+
+#### The Execution brief carries the Conversation's Resources ledger
+
+An Execute run starts from a Conversation that usually already has a Resources ledger beside it: the
+connector items bound to it through `PostResource` and the Conversations linked to it through
+`PostLink`. `loadExecutionResources` (`apps/background-jobs/src/ai/executionResources.ts`) reads both
+with the requesting member's circle access (`teamAccessibleBy` on the source post and on **both** ends
+of every link, so a link never leaks a post from a circle the member cannot read), drops dismissed
+rows, and returns at most `EXECUTION_RESOURCE_LIMIT` connector items and
+`EXECUTION_LINKED_POST_LIMIT` linked Conversations, strongest relationship first: linked, links here,
+commented, related for connector items; mentions, mentioned in, related for Conversations. A pair of
+posts linked twice collapses to its strongest relationship. Every title, state, author, reason, and
+description goes through `promptContextValue`, so the ledger is single-line, markup-escaped, capped,
+and free of the system sentinel; a url that is not `http(s)` is dropped rather than printed.
+
+Every connected item also says what it is and how it stands. `kind` is a short noun (repository,
+pull request, workflow, run, job, issue, project, cycle, comment, note) read off the decoded
+`ConnectorResourceDetails` and, when the record has never synced, off `connectorResourceRefDetails`
+for the `externalRef`, so the ledger and the record grammar cannot drift apart. `status` is
+`connectorResourceStateOf({ details, state }).label`, null only for a placeholder that has neither
+synced details nor a state word. `gone` is `ConnectorResource.goneAt`, set by the resolver round when
+the provider stops serving the record; a gone row is kept and ranked behind every live item rather
+than dropped, so the agent learns the item disappeared. A resource line reads
+`- pull request "Rewrite onboarding" (Github, linked, Open, by ada, removed at the provider) <url>`
+with the description indented under it: the kind, the quoted title, then provider, relationship and
+reason, the status when known, the author, and `removed at the provider` last on a gone row.
+
+`executionBriefContext` renders that ledger as the `## Execution brief` section and
+`loadAgentTurnContext` appends it to `promptSuffix`, gated on `purpose === "execute"` and a non-null
+`initiatedFromPostId` from the conversation row (`runGeneration` already reads both and passes them
+through `runAgent`). A chat conversation and an execute run whose Conversation has an empty ledger
+both get nothing. The suffix is rebuilt from the live database on every turn, so the section survives
+compaction and reaches the model on the first turn without occupying a message.
+
+The section ends with `EXECUTION_BRIEF_INSTRUCTION`: open every url with the tools, read every listed
+Conversation with `ReadConversation`, note what is decided and what is still open, settle the task in
+one short paragraph before acting and write that paragraph as the "task you inferred" part of the
+report, and reach for `multiChoice` only for what the resources cannot answer. A resource marked
+removed at the provider is never opened or worked from and is reported as a finding of its own.
+Because the section is a runtime suffix like `MEMORY_SECTION` rather than part of the published
+prompt, changing it needs no PostHog republish and does not move `REINTERSECT_AGENT_PROMPT_SHA256`;
+`DEV_PROMPT`, `DEV_EXECUTE_PROMPT`, and `EXECUTE_RUNS_SECTION` are untouched by it.
+
+Nothing the brief asks for needs a checkout. The urls are read with the connector and web tools and
+the Conversations with `ReadConversation`, so the instruction stays task-unaware: an execute run can
+work through the whole ledger while a `RepositorySetup` task is still running, and it never has to
+wait on one. `executionBriefSection.test.ts` holds it to that, asserting the instruction never names
+`AwaitTasks`, `OpenRepository`, or setup.
+
+The same ledger rides along on `ReadConversation`: a post result carries an optional `resources`
+array (`kind` one of those connector nouns or `conversation`, provider, title, url, state, status,
+gone, author, description, relationship, reason) built from `executionLedgerEntries`, with `status`
+null and `gone` false on a Conversation entry, omitted when empty and absent on an agent
+conversation, so any agent reading a Conversation sees what it is connected to. A failed ledger read
+degrades to no section and no `resources` rather than failing the turn or the tool.
+`agent_execute_started` carries `resource_count` and `linked_post_count`, counted in the server
+override with the same dismissal and circle-access rules and capped at `EXECUTE_LEDGER_COUNT_LIMIT`.
 
 #### The outcome tools, and the progress tool beside them
 
@@ -1473,6 +2039,17 @@ the same part id. That rewrite is what clears the card in the client's local cop
 outranks the persisted copy, and lets `endedInFailure` clear `hasError` on persist. While the
 continuation runs, the trailing message hides its `failed` card; a second failure replaces the part
 again. The server override captures `agent_reply_continued` after the transaction commits.
+
+A worker that dies mid-turn continues the same reply without anyone pressing anything.
+`run-generation` refreshes a Redis heartbeat for its stream while it runs, and
+`force-release-stuck-generations` sweeps every minute and once at worker startup for conversations
+whose `ongoingStreamId` is set but whose heartbeat has lapsed. It releases the lifecycle without
+`hasError`, then enqueues exactly the payload `continueGeneration` sends: the conversation's stored
+model, a fresh `streamId`, no user message and no placeholder id, so `prepareReplyMessage` picks up
+the partial reply under its own id. The resume is recorded as `metadata.recovery` on that assistant
+message, so a second death, a reply that already finished, or a conversation with nothing to
+continue falls through to `hasError` with the queue paused and the error card with Try again.
+See [Generation heartbeat and recovery](/apps/background-jobs#generation-heartbeat-and-recovery).
 
 Pre-flight failures are typed too: `validateModelSelection` fails with
 `ModelCredentialsMissingError`, `ModelNotAvailableError`, or `ReasoningEffortUnsupportedError`

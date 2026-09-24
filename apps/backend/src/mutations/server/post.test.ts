@@ -148,6 +148,49 @@ describe("[zero.server] post.create", () => {
   );
 
   it.effect(
+    "schedules the tool link binding for the new post",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const binding = (yield* backgroundJobs.getScheduledJobs).filter(
+          (job) => job.jobId === "bind-post-resources",
+        );
+
+        expect(binding).toHaveLength(1);
+        expect(binding[0]?.payload).toEqual({ postId: TEST_POST_ID });
+        expect(binding[0]?.options).toMatchObject({
+          delay: 2000,
+          deduplication: {
+            id: `bind-post-resources:${TEST_POST_ID}`,
+            ttl: 2000,
+            extend: true,
+            replace: true,
+          },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "orders activity after the locked circle head",
     Effect.fn(
       function* () {
@@ -680,6 +723,195 @@ describe("[zero.server] post.delete", () => {
         const updatedComment = yield* db.fileUpload.findUnique({ where: { id: commentUpload.id } });
         expect(updatedPost?.status).toBe("MarkedForDeletion");
         expect(updatedComment?.status).toBe("MarkedForDeletion");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const DISMISS_LINKED_REF = "linear:issue:PLT-418";
+const DISMISS_LINKED_URL = "https://linear.app/reintersect/issue/PLT-418";
+const DISMISS_RELATED_REF = "github:pr:reintersect/dashboard#1612";
+const DISMISS_RELATED_URL = "https://github.com/reintersect/dashboard/pull/1612";
+
+const brunoResourceCtx = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const dismissResource = (externalRef: string, provider: "Github" | "Linear", url: string) =>
+  runMutator(postServerMutators.dismissResource, {
+    args: {
+      id: createId(),
+      postId: testPostId(0),
+      provider,
+      externalRef,
+      url,
+      title: "Ledger the resources block",
+    },
+    ctx: brunoResourceCtx,
+  });
+
+describe("[zero.server] post.dismissResource", () => {
+  it.effect(
+    "captures the dismissal of a linked resource against the circle of the conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* db.connectorResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Linear",
+            externalRef: DISMISS_LINKED_REF,
+            url: DISMISS_LINKED_URL,
+            title: "Ledger the resources block",
+            description: "",
+            details: { _tag: "linear", identifier: "PLT-418" },
+          },
+        });
+        yield* db.postResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: testPostId(0),
+            provider: "Linear",
+            externalRef: DISMISS_LINKED_REF,
+            boundBy: "post",
+          },
+        });
+
+        yield* dismissResource(DISMISS_LINKED_REF, "Linear", DISMISS_LINKED_URL);
+
+        const events = yield* posthog.getCapturedEvents;
+
+        expect(events.find(({ event }) => event === "post_resource_dismissed")).toMatchObject({
+          groups: { team: FRENS_TEAM_ID },
+          properties: {
+            circle_id: FRENS_TEAM_ID,
+            post_id: testPostId(0),
+            provider: "Linear",
+            group: "linked",
+          },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures the dismissal of a related resource that only leaves a tombstone",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* dismissResource(DISMISS_RELATED_REF, "Github", DISMISS_RELATED_URL);
+
+        const events = yield* posthog.getCapturedEvents;
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: testPostId(0), externalRef: DISMISS_RELATED_REF },
+        });
+
+        const record = yield* db.connectorResource.findFirstOrThrow({
+          where: { organizationId: REINTERSECT_ORG_ID, externalRef: DISMISS_RELATED_REF },
+        });
+
+        expect(events.find(({ event }) => event === "post_resource_dismissed")).toMatchObject({
+          properties: { provider: "Github", group: "related" },
+        });
+        expect(resource.boundBy).toBe("dismissed");
+        expect(record).toMatchObject({
+          provider: "Github",
+          title: "Ledger the resources block",
+          url: DISMISS_RELATED_URL,
+          syncedAt: null,
+          details: { _tag: "github", repositoryFullName: "reintersect/dashboard", number: 1612 },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "dismisses the resource even when the analytics capture fails",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* posthog.failCaptures;
+
+        const result = yield* dismissResource(
+          DISMISS_RELATED_REF,
+          "Github",
+          DISMISS_RELATED_URL,
+        ).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+        expect(
+          yield* db.postResource.count({
+            where: { postId: testPostId(0), externalRef: DISMISS_RELATED_REF },
+          }),
+        ).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "asks the connector comment to drop the mention the dismissal removed",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        yield* dismissResource(DISMISS_RELATED_REF, "Github", DISMISS_RELATED_URL);
+
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "write-back-connector-context",
+            payload: {
+              organizationId: REINTERSECT_ORG_ID,
+              trigger: { _tag: "postLink", provider: "github", externalRef: DISMISS_RELATED_REF },
+              memoryIds: [],
+            },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] post.restoreResource", () => {
+  it.effect(
+    "removes the tombstone a dismissal left behind",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* dismissResource(DISMISS_RELATED_REF, "Github", DISMISS_RELATED_URL);
+
+        yield* runMutator(postServerMutators.restoreResource, {
+          args: {
+            postId: testPostId(0),
+            provider: "Github",
+            externalRef: DISMISS_RELATED_REF,
+          },
+          ctx: brunoResourceCtx,
+        });
+
+        expect(
+          yield* db.postResource.count({
+            where: { postId: testPostId(0), externalRef: DISMISS_RELATED_REF },
+          }),
+        ).toBe(0);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

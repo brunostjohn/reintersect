@@ -16,7 +16,7 @@ import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
 import { categoryIncludesKind } from "./categories";
 import { compareMatches, createMatchIndex, type MatchIndex } from "./fuzzyMatch";
-import { AGENT_CHAT_CONTEXT } from "./hitAdapters";
+import { AGENT_CHAT_CONTEXT, UNTITLED_AGENT_CONVERSATION } from "./hitAdapters";
 import { KEYWORD_DEBOUNCE_MS } from "./meiliQueries";
 import { resultKey } from "./types";
 
@@ -87,7 +87,6 @@ export const ZERO_LOCAL_LIMIT = 8;
 export const ZERO_TITLE_QUERY_OPTIONS = { ttl: "5s" } as const;
 
 const UNTITLED_POST = "Untitled conversation";
-const UNTITLED_AGENT_CONVERSATION = "Untitled chat";
 
 export const postResultOf = (post: PostSource): PostSearchResult => ({
   key: resultKey("post", post.id),

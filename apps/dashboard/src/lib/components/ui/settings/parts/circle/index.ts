@@ -1,3 +1,5 @@
+export { default as CircleIntegrationPage } from "./CircleIntegrationPage.svelte";
+export { default as CircleIntegrationsDirectory } from "./CircleIntegrationsDirectory.svelte";
 export { default as CircleSettingsAccess } from "./CircleSettingsAccess.svelte";
 export { default as CircleSettingsGeneral } from "./CircleSettingsGeneral.svelte";
 export { default as CircleSettingsMembers } from "./CircleSettingsMembers.svelte";

@@ -23,9 +23,11 @@
   import { DASHBOARD_URL } from "$lib/constants";
   import { APIClient, eq } from "$lib/effect";
   import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
+  import { useMemoryExtrasFeature } from "$lib/hooks";
   import { getDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
   import { parseMentionLink, resolveCachedOrComplete } from "$lib/mentions/mentionLinks";
   import { createMentionInstant, createMentionSearch } from "$lib/mentions/searchMentions";
+  import { useAgentNoun } from "$lib/preferences";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { wrapApollo } from "$lib/utils";
@@ -121,6 +123,8 @@
     queries.searchHistory({ limit: FRECENCY_RECENT_LIMIT, surface: "mentions" }),
   );
   const mentionFrecency = createFrecencyAdapter(() => mentionSearches.current ?? []);
+  const memoryExtras = useMemoryExtrasFeature();
+  const agentNoun = useAgentNoun();
 
   const mentionSearchOptions = {
     auth: authContext,
@@ -128,6 +132,7 @@
     circles: () => circlesQuery.current ?? [],
     frecency: mentionFrecency,
     imageResolver: wrapApollo,
+    agentConversationsEnabled: () => memoryExtras.current,
   };
 
   const resolveLink: MentionLinkResolver = (url) => {
@@ -169,6 +174,23 @@
       });
     }
 
+    if (target.kind === "agentConversation") {
+      const query = queries.ai.conversation({ id: target.conversationId });
+      return resolveCachedOrComplete({
+        read: (options) => zero.run(query, options),
+        resolve: (conversation) => {
+          if (!conversation) return;
+
+          return makeMentionNode({
+            id: MentionIdSchema.make(conversation.id),
+            itemType: "agentConversation",
+            text: conversation.title ?? "Untitled conversation",
+            contextLabel: null,
+          });
+        },
+      });
+    }
+
     const query = queries.posts.reference({ postId: target.postId });
     return resolveCachedOrComplete({
       read: (options) => zero.run(query, options),
@@ -190,6 +212,11 @@
   };
 
   setMentionAdapter({
+    conversationMentions: {
+      get enabled() {
+        return memoryExtras.current;
+      },
+    },
     getDefaultItems: () => {
       if (
         !(circlesQuery.details && peopleQuery.details) ||
@@ -210,6 +237,24 @@
         loading: false,
       };
     },
+    memoryFacts: {
+      get enabled() {
+        return memoryExtras.current;
+      },
+      get noun() {
+        return agentNoun.lowerPlural;
+      },
+      onShown: ({ entityKind, factCount }) =>
+        analytics.capture("mention_memory_facts_shown", {
+          entity_kind: entityKind,
+          fact_count: factCount,
+        }),
+    },
+    onMentionInserted: (itemType) => {
+      if (itemType !== "agentConversation") return;
+
+      analytics.capture("agent_conversation_mention_inserted");
+    },
     resolveLink,
     search: createMentionSearch(mentionSearchOptions),
     instant: createMentionInstant(mentionSearchOptions),
@@ -225,6 +270,10 @@
             Match.when("person", () => ({ type: "member" as const, memberId: item.id })),
             Match.when("circle", () => ({ type: "circle" as const, circleId: item.id })),
             Match.when("post", () => ({ type: "post" as const, postId: item.id })),
+            Match.when("agentConversation", () => ({
+              type: "agent_conversation" as const,
+              agentConversationId: item.id,
+            })),
             Match.exhaustive,
           ),
         }),

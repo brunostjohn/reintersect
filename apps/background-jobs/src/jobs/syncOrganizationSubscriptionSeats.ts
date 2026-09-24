@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Stripe } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
+import { currentBillableSubscriptionWhere } from "#billing/subscriptions";
 import { createJob } from "#lib/jobs/index";
 
 class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStripeSubscriptionItemError>()(
@@ -11,16 +12,6 @@ class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStrip
     stripeSubscriptionId: Schema.String,
   },
 ) {}
-
-const BILLABLE_SUBSCRIPTION_STATUSES = ["active", "past_due"] as const;
-
-const currentBillableSubscriptionWhere = (orgId: string, now = new Date()) => ({
-  referenceId: orgId,
-  OR: [
-    { status: { in: [...BILLABLE_SUBSCRIPTION_STATUSES] } },
-    { status: "trialing", trialEnd: { gt: now } },
-  ],
-});
 
 const countActiveOrganizationMembers = Effect.fn(
   "SyncOrganizationSubscriptionSeats.countActiveOrganizationMembers",

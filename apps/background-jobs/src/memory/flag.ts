@@ -1,3 +1,4 @@
+import type { FeatureFlagNames } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { PosthogService } from "@reintersect/effect/services";
@@ -12,10 +13,15 @@ export interface MemoryEnabledOptions {
   readonly userId?: string;
 }
 
-const evaluateMemoryFlag = Effect.fn("memory.flag.evaluate")(function* ({
+export interface OrganizationFlagOptions extends MemoryEnabledOptions {
+  readonly flag: FeatureFlagNames;
+}
+
+const evaluateForOrganization = Effect.fn("memory.flag.evaluate")(function* ({
+  flag,
   organizationId,
   userId,
-}: MemoryEnabledOptions) {
+}: OrganizationFlagOptions) {
   const db = yield* PrismaService;
   const posthog = yield* PosthogService;
 
@@ -38,7 +44,7 @@ const evaluateMemoryFlag = Effect.fn("memory.flag.evaluate")(function* ({
     .findUnique({ where: { id: distinctId }, select: { email: true } })
     .pipe(Effect.map(Option.fromNullable));
 
-  return yield* posthog.isFeatureEnabled(AGENT_MEMORY_FLAG, {
+  return yield* posthog.isFeatureEnabled(flag, {
     distinctId,
     groups: { organization: organizationId },
     personProperties: Option.match(person, {
@@ -48,21 +54,27 @@ const evaluateMemoryFlag = Effect.fn("memory.flag.evaluate")(function* ({
   });
 });
 
-export const memoryEnabled = Effect.fn("memory.flag")(function* (options: MemoryEnabledOptions) {
+export const evaluateOrganizationFlag = Effect.fn("memory.flag.organization")(function* (
+  options: OrganizationFlagOptions,
+) {
   if (yield* inPlaywright) return false;
 
   return yield* Effect.if(dev, {
     onTrue: () => Effect.succeed(true),
     onFalse: () =>
-      evaluateMemoryFlag(options).pipe(
+      evaluateForOrganization(options).pipe(
         Effect.catchAllCause((cause) =>
-          Effect.logWarning("Could not evaluate the agent memory flag", cause).pipe(
+          Effect.logWarning(`Could not evaluate the ${options.flag} flag`, cause).pipe(
             Effect.as(false),
           ),
         ),
       ),
   });
 });
+
+export const memoryEnabled = Effect.fn("memory.flag")((options: MemoryEnabledOptions) =>
+  evaluateOrganizationFlag({ flag: AGENT_MEMORY_FLAG, ...options }),
+);
 
 export interface MemoryOffSkipOptions {
   readonly job: string;

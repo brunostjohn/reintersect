@@ -118,6 +118,7 @@ export const mintInstallationToken = Effect.fn(
   const minted = yield* client
     .execute(request)
     .pipe(
+      Effect.andThen(HttpClientResponse.filterStatusOk),
       Effect.andThen(HttpClientResponse.schemaBodyJson(GithubInstallationTokenSchema)),
       wrapRequestEffectErrors,
     );

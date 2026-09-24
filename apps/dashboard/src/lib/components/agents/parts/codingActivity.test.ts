@@ -1,5 +1,6 @@
 import type { CodingToolPart, CommandOutput, RepositorySetupStep } from "./codingActivity";
 import type { AllParts } from "./types";
+import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
 import {
   displayPath,
@@ -10,6 +11,7 @@ import {
   isHiddenCodingTool,
   isOngoingCodingCommand,
   resolveCommandOutput,
+  resolveRepositorySetup,
   visibleSetupSteps,
 } from "./codingActivity";
 import {
@@ -774,6 +776,157 @@ describe("coding activity", () => {
       output: "Ready\n",
     });
     expect(resolveCommandOutput(runningCommand, undefined)).toBe(runningCommand);
+  });
+});
+
+const asyncSetup = {
+  taskId: "task-setup",
+  state: "running" as const,
+  durationMilliseconds: 0,
+  steps: [],
+  warnings: [],
+};
+
+const setupTask = {
+  id: "task-setup",
+  state: "Running" as const,
+  startedAt: Date.UTC(2026, 7, 28, 12, 0),
+  summary: encodeRepositorySetupProgress({
+    durationMilliseconds: 41_900,
+    steps: [
+      { command: "corepack enable", state: "completed", durationMilliseconds: 1200 },
+      { command: "command -v 'node' >/dev/null && node --version", state: "completed" },
+      { command: "pnpm install --frozen-lockfile", state: "running" },
+    ],
+  }),
+};
+
+describe("resolveRepositorySetup", () => {
+  it("keeps the streamed inline setup while the tool call is still preliminary", () => {
+    const streaming = {
+      ...asyncSetup,
+      durationMilliseconds: 4200,
+      steps: [{ command: "pnpm install", output: "resolving…", state: "running" as const }],
+    };
+
+    expect(resolveRepositorySetup({ setup: streaming, settled: false, task: undefined })).toEqual({
+      ...streaming,
+    });
+  });
+
+  it("keeps an inline setup that already completed without any task row", () => {
+    const inline = {
+      ...asyncSetup,
+      state: "completed" as const,
+      durationMilliseconds: 41_900,
+      warnings: ["The saved cache couldn't be restored, so setup ran without it."],
+    };
+
+    expect(resolveRepositorySetup({ setup: inline, settled: true, task: undefined })).toEqual({
+      ...inline,
+    });
+  });
+
+  it("renders nothing for an async setup until its task row is known", () => {
+    expect(
+      resolveRepositorySetup({ setup: asyncSetup, settled: true, task: undefined }),
+    ).toBeUndefined();
+    expect(
+      resolveRepositorySetup({ setup: undefined, settled: true, task: setupTask }),
+    ).toBeUndefined();
+  });
+
+  it("merges a running task's published steps and anchors the duration to its start", () => {
+    const resolved = resolveRepositorySetup({
+      setup: asyncSetup,
+      settled: true,
+      task: setupTask,
+    });
+
+    expect(resolved?.state).toBe("running");
+    expect(resolved?.durationMilliseconds).toBe(41_900);
+    expect(resolved?.startedAtMs).toBe(setupTask.startedAt);
+    expect(resolved?.message).toBeUndefined();
+    expect(resolved?.steps).toStrictEqual([
+      {
+        command: "corepack enable",
+        output: "",
+        state: "completed",
+        durationMilliseconds: 1200,
+      },
+      {
+        command: "command -v 'node' >/dev/null && node --version",
+        output: "",
+        state: "completed",
+        durationMilliseconds: undefined,
+      },
+      {
+        command: "pnpm install --frozen-lockfile",
+        output: "",
+        state: "running",
+        durationMilliseconds: undefined,
+      },
+    ]);
+  });
+
+  it("settles a completed task on its recorded duration and outcome summary", () => {
+    const resolved = resolveRepositorySetup({
+      setup: asyncSetup,
+      settled: true,
+      task: {
+        ...setupTask,
+        state: "Completed",
+        finishedAt: setupTask.startedAt + 136_200,
+        summary: "12 setup steps completed in 2m 16s. Toolchain and dependencies are ready.",
+      },
+    });
+
+    expect(resolved?.state).toBe("completed");
+    expect(resolved?.durationMilliseconds).toBe(136_200);
+    expect(resolved?.startedAtMs).toBeUndefined();
+    expect(resolved?.steps).toStrictEqual([]);
+    expect(resolved?.message).toBe(
+      "12 setup steps completed in 2m 16s. Toolchain and dependencies are ready.",
+    );
+  });
+
+  it("names the failing step and its output excerpt when the task failed", () => {
+    const resolved = resolveRepositorySetup({
+      setup: asyncSetup,
+      settled: true,
+      task: {
+        ...setupTask,
+        state: "Failed",
+        finishedAt: setupTask.startedAt + 12_000,
+        summary: 'Setup failed at step "pnpm install". Last output:\nENOENT lockfile\n',
+      },
+    });
+
+    expect(resolved?.state).toBe("failed");
+    expect(resolved?.durationMilliseconds).toBe(12_000);
+    expect(resolved?.message).toContain("pnpm install");
+    expect(resolved?.message).toContain("ENOENT lockfile");
+  });
+
+  it("reports a cancelled and a lost task honestly", () => {
+    const terminal = (state: "Cancelled" | "Lost", summary: string) =>
+      resolveRepositorySetup({
+        setup: asyncSetup,
+        settled: true,
+        task: { ...setupTask, state, finishedAt: setupTask.startedAt + 900, summary },
+      });
+
+    expect(
+      terminal("Cancelled", "Setup was interrupted when the turn was cancelled."),
+    ).toMatchObject({
+      state: "cancelled",
+      durationMilliseconds: 900,
+      message: "Setup was interrupted when the turn was cancelled.",
+    });
+    expect(terminal("Lost", "The setup job stopped unexpectedly.")).toMatchObject({
+      state: "lost",
+      message: "The setup job stopped unexpectedly.",
+    });
   });
 });
 

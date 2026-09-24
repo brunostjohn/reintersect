@@ -44,6 +44,8 @@ vi.mock("#memory/extractionGeneration", async () => {
                 scope: { kind: "member" as const, memberHandle: "m1" },
                 aboutMember: "m1",
                 validUntil: null,
+                dueOn: null,
+                tag: null,
                 operation: "add" as const,
                 supersedes: null,
                 sources: [{ messageHandle: "s1", quote: null }],
@@ -52,6 +54,7 @@ vi.mock("#memory/extractionGeneration", async () => {
                 relations: [],
               },
             ],
+            clarifications: [],
           },
           calls: [
             {

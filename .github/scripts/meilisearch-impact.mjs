@@ -9,6 +9,8 @@ import {
 
 const DEFINITION_PATH = "packages/effect/src/types/meilisearch-index-definitions.json";
 const DOCUMENT_BUILDER_PATHS = {
+  agentConversations: "apps/background-jobs/src/jobs/meilisearch/agentConversationDocuments.ts",
+  agentMessages: "apps/background-jobs/src/jobs/meilisearch/agentConversationMessageDocuments.ts",
   assets: "apps/background-jobs/src/jobs/meilisearch/assetDocuments.ts",
   circles: "apps/background-jobs/src/jobs/meilisearch/circleDocuments.ts",
   comments: "apps/background-jobs/src/jobs/meilisearch/commentDocuments.ts",

@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { stashLocalEditorDraft, useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { pastedTextFileName } from "./attachmentNames";
@@ -43,11 +44,11 @@
     placeholder: "Ask anything",
     editorClass:
       "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain px-4 pt-3 pb-2",
-    onSend: () => void handleSubmit(),
+    onSend: () => handleSubmit(),
     onModSend: () => {
       if (!core.composerSend.canSteer) return false;
 
-      void handleSteerSubmit();
+      handleSteerSubmit();
       return true;
     },
     onContentChangeSync: () => {
@@ -165,17 +166,36 @@
     });
   };
 
+  const shareGate = useMentionShareGate({
+    audience: () => {
+      const conversation = core.convo.current;
+      if (!conversation) return;
+
+      return {
+        kind: "conversation",
+        memberIds: [
+          conversation.memberId,
+          ...(conversation.sharedWithMembers ?? []).map(({ memberId }) => memberId),
+        ],
+        teamIds: (conversation.sharedWithCircles ?? []).map(({ teamId }) => teamId),
+        name: "everyone in this conversation",
+      };
+    },
+    surface: "agent",
+  });
+
   let submitOnceReady = $state(false);
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (!conversationReady) {
       submitOnceReady = true;
       return;
     }
+
     if (disablePromptSubmit) return;
     if (!core.composerSend.canSend) return;
 
-    await submitWith(core.composerSend.send);
+    shareGate.guard(tiptap.getJSON(), () => void submitWith(core.composerSend.send));
   };
 
   watch(
@@ -184,15 +204,15 @@
       if (!(ready && submitOnceReady)) return;
 
       submitOnceReady = false;
-      void handleSubmit();
+      handleSubmit();
     },
   );
 
-  const handleSteerSubmit = async () => {
+  const handleSteerSubmit = () => {
     if (disablePromptSubmit) return;
     if (!core.composerSend.canSteer) return;
 
-    await submitWith(core.composerSend.steer);
+    shareGate.guard(tiptap.getJSON(), () => void submitWith(core.composerSend.steer));
   };
 
   const addClipboardAttachments = (event: ClipboardEvent) => {
@@ -240,6 +260,8 @@
   ondrop={addDroppedAttachments}
 >
   <div class="mx-auto max-w-3xl">
+    <MentionShareGate gate={shareGate} />
+
     <QueuePanel {core} />
 
     <TypersWrapper
@@ -252,7 +274,7 @@
       {tiptap}
       {attachments}
       {dropActive}
-      onSubmit={() => void handleSubmit()}
+      onSubmit={() => handleSubmit()}
       {disablePromptSubmit}
     />
   </div>

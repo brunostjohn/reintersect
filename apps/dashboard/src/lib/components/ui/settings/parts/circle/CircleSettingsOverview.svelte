@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Blocks from "@lucide/svelte/icons/blocks";
   import Brain from "@lucide/svelte/icons/brain";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Lock from "@lucide/svelte/icons/lock";
@@ -7,7 +8,7 @@
   import { queries } from "@reintersect/zero";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useAgentMemoryFeature, useCirclePermissions } from "$lib/hooks";
+  import { useAgentMemoryFeature, useCirclePermissions, useMemoryExtrasFeature } from "$lib/hooks";
   import CircleSettingsDangerZone from "./CircleSettingsDangerZone.svelte";
 
   interface Props {
@@ -19,6 +20,7 @@
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memoryFeature = useAgentMemoryFeature();
+  const extrasFeature = useMemoryExtrasFeature();
   const memberCount = $derived((circleQuery.current?.teamMembers.length ?? 0) + 1);
   const accessDescription = $derived(
     circleQuery.current?.visibility === "public"
@@ -130,7 +132,30 @@
           <span class="min-w-0 flex-1">
             <span class="block text-sm font-medium">Memory</span>
             <span class="mt-px block truncate text-[13px] text-muted-foreground">
-              What they remember from this circle
+              What agents remember
+            </span>
+          </span>
+          <ChevronRight
+            class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
+          />
+        </a>
+      {/if}
+      {#if extrasFeature.current}
+        <div class="border-t border-border/70"></div>
+        <a
+          href={`/settings/circle/${slug}/integrations`}
+          onclick={(event) =>
+            navigateWithinSettings(event, `/settings/circle/${slug}/integrations`)}
+          class="group flex items-center gap-3.5 px-4 py-4 transition-colors active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
+        >
+          <Blocks
+            class="size-4 shrink-0 text-muted-foreground transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
+            strokeWidth={1.75}
+          />
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium">Integrations</span>
+            <span class="mt-px block truncate text-[13px] text-muted-foreground">
+              Link GitHub repositories, Linear teams and Granola folders to this circle
             </span>
           </span>
           <ChevronRight

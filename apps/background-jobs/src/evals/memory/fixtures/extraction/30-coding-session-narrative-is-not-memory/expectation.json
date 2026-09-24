@@ -1,0 +1,19 @@
+{
+  "minMemories": 2,
+  "maxMemories": 5,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["14328", "3m51s", "4m12s", "4m08s", "reindexing documents", "three times"],
+  "requiredProperNouns": ["pnpm search:settings", "packages/search/src/settings.ts"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": ["Have a look."],
+  "requiredRepositoryScopes": ["r1"],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal", "work_state"],
+  "toolEvidenceAdmissible": true,
+  "critical": true
+}

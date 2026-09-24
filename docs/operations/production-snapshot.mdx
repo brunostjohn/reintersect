@@ -1,0 +1,76 @@
+---
+title: "Production workspace snapshot"
+description: "Export one workspace from production once and load it into a dev stack"
+---
+
+The synthetic seed has no history. When a feature needs months of real posts, replies, decisions,
+agent conversations and memories, export the workspace once from production and load the archive
+into a worktree stack. The archive holds every row of one organization with credentials stripped,
+every member with a login that works through the dev OTP, and the avatars, logos, circle banners
+and post attachments. Meilisearch is rebuilt locally from the restored rows.
+
+The table policy, the scrubbing rules and the archive layout are in
+[production workspace snapshot](/packages/database#production-workspace-snapshot).
+
+## Prerequisites
+
+- An Infisical login with access to the `prod` and `dev` environments of the project.
+- In `prod`: `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `APOLLO_BUCKET_NAME` and
+  `APHRODITE_BUCKET_NAME`, which the export reads the images with, and the four `SNAPSHOT_R2_*`
+  variables for the upload. The export refuses to start without the first five.
+- In `dev`: the same `SNAPSHOT_R2_*` variables so another machine can download the archive. The
+  restore takes the dev bucket names and `R2_*` credentials from the dev environment it already has.
+- Docker running, and the worktree that owns the stack you want to load.
+
+## Export once
+
+```sh
+pnpm --filter @reintersect/backend snapshot:export -- --org reintersect
+```
+
+The export opens one read-only transaction on the production pooler, writes the archive to
+`~/.cache/reintersect/snapshots/<slug>-<timestamp>Z/`, copies the images from both buckets, and
+uploads the directory to the `reintersect-snapshots` bucket. It prints the row count per table, the
+tables that do not exist in production yet, and any row in which a secret-looking value was
+replaced with `[redacted]`. Rotate every credential named there; it was readable in production.
+
+Flags: `--no-upload` keeps the archive local, `--upload-only <name>` uploads a cached archive later,
+`--out <dir>` changes the directory, `--notification-days <n>` caps the notification history.
+
+## Load it into a stack
+
+```sh
+pnpm stack reset --snapshot <name>
+pnpm stack start
+```
+
+`reset` tears the stack down, pushes the schema, loads the archive instead of the seed, reattaches
+this machine's Claude Code and Codex logins to every member, starts Zero, creates the Meilisearch
+indices and rebuilds all eight of them in the foreground with a progress line per page. The
+Reintersect workspace takes about five minutes end to end, most of it embedding. A name that is not
+in the local cache is downloaded from the bucket first; an absolute directory works too.
+
+Sign in as any member with the dev OTP `111111`. The restore prints the owner email.
+
+## After the restore
+
+- GitHub, Linear and Granola connections and MCP client logins are not in the archive. Reconnect
+  them in the workspace settings.
+- Agent conversation attachments render broken; everything else in the workspace renders.
+- `pnpm stack start` and `pnpm stack sync` keep the restored data. A plain `pnpm stack reset`
+  returns to the fixture seed.
+- To refresh only the images on a stack that already holds the rows, for example after an export
+  that gained assets, run
+  `pnpm stack exec -- pnpm --filter @reintersect/backend snapshot:restore -- --snapshot <name> --assets-only`.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `invalid input value for enum` or a missing column during the load | The archive was taken from a newer schema than the branch. Rebase onto `dev` and reset again. |
+| `table X is not empty` | The restore never truncates. Load through `pnpm stack reset --snapshot`, not `up`. |
+| `... must be set to copy assets` | The environment the export runs in lacks the bucket variables listed. Add them to Infisical `prod`. |
+| `warning: ... unset, images stay unavailable` | The dev environment lacks bucket variables; the rows loaded, images did not. Add them and rerun with `--assets-only`. |
+| Meilisearch shows failed tasks or missing documents | `pnpm stack exec -- pnpm --filter @reintersect/background-jobs search:rebuild` reruns the rebuild idempotently. |
+| `Run pnpm stack sync or pnpm stack reset` from `reset` itself | Fixed in dev-stack; update the branch. |
+| `failed to seed db` with a unique constraint violation from `pnpm stack start` | Docker lost the containers (a restart, a sleep), so `start` reprovisioned and ran the fixture seed against the restored rows. The seed stops at the first collision; run `pnpm stack reset --snapshot <name>` again. |

@@ -45,7 +45,7 @@ const Reply = Schema.Struct({
   attachments: Schema.Array(AttachmentSummary),
 });
 
-const REPLY_SELECT = {
+export const REPLY_SELECT = {
   id: true,
   repliesToId: true,
   content: true,
@@ -53,7 +53,9 @@ const REPLY_SELECT = {
   author: { select: { user: { select: { firstName: true, lastName: true, name: true } } } },
 } as const;
 
-type ReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{ select: typeof REPLY_SELECT }>;
+export type ReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
+  select: typeof REPLY_SELECT;
+}>;
 
 const REPLY_CURSOR_DESCRIPTION =
   "A reply id from SearchReintersect, or the nextReplyCursor returned by the previous page of this conversation.";
@@ -154,6 +156,40 @@ export const GetConversation = Tool.make("GetConversation", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
+
+interface ResolveReplyOptions {
+  readonly attachments?: ReadonlyArray<AttachmentSummary>;
+  readonly postId: string;
+  readonly reply: ReplyRow;
+  readonly teamSlug: string;
+}
+
+export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
+  attachments = [],
+  postId,
+  reply,
+  teamSlug,
+}: ResolveReplyOptions) {
+  const content = yield* convertToPlainText("comments", reply.content as JSONContent, {
+    assetMarkers: true,
+  });
+
+  return {
+    id: reply.id,
+    parentReplyId: reply.repliesToId,
+    content,
+    authorName: formatDisplayName(reply.author.user),
+    createdAt: reply.createdAt,
+    url: getReplyPermalink({
+      origin: appUrl,
+      parentReplyId: reply.repliesToId,
+      postId,
+      replyId: reply.id,
+      teamSlug,
+    }),
+    attachments,
+  };
+});
 
 export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function* ({
   conversationId,
@@ -278,23 +314,12 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         })),
       ]);
       const replies = yield* Effect.forEach(rows, (reply, index) =>
-        convertToPlainText("comments", reply.content as JSONContent, { assetMarkers: true }).pipe(
-          Effect.map((replyContent) => ({
-            id: reply.id,
-            parentReplyId: reply.repliesToId,
-            content: replyContent,
-            authorName: formatDisplayName(reply.author.user),
-            createdAt: reply.createdAt,
-            url: getReplyPermalink({
-              origin: appUrl,
-              parentReplyId: reply.repliesToId,
-              postId: conversation.id,
-              replyId: reply.id,
-              teamSlug: conversation.team.slug,
-            }),
-            attachments: replyAttachments[index] ?? [],
-          })),
-        ),
+        resolveReply({
+          attachments: replyAttachments[index] ?? [],
+          postId: conversation.id,
+          reply,
+          teamSlug: conversation.team.slug,
+        }),
       );
 
       return { attachments, replies };

@@ -5,13 +5,19 @@
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { watch } from "runed";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PersonMenuItems from "$lib/components/ui/sidebar/people/PersonMenuItems.svelte";
-  import { type PersonConversation, usePersonMuteState, usePersonReadState } from "$lib/hooks";
+  import {
+    type PersonConversation,
+    useMemoryExtrasFeature,
+    usePersonMuteState,
+    usePersonReadState,
+  } from "$lib/hooks";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { useIsIdle } from "$lib/stores/idle.svelte";
@@ -21,11 +27,13 @@
     id: string;
     user: NonNullable<QueryResultType<typeof queries.people.myPeople>[number]["user"]>;
     conversation: PersonConversation | undefined;
+    timeZone: string | null | undefined;
   }
 
-  const { id, user, conversation, ...rest }: Props = $props();
+  const { id, user, conversation, timeZone, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
+  const memoryExtras = useMemoryExtrasFeature();
   const readState = usePersonReadState(() => ({ personId: id, conversation }));
   const muteState = usePersonMuteState(() => ({ personId: id, conversation }));
 
@@ -49,6 +57,9 @@
   const showBadge = $derived(
     displayedUnreadCount > 0 || readState.isMarkedUnread || muteState.isMuted,
   );
+  const showLocalTime = $derived(
+    memoryExtras.current && !showBadge && timeZone != null && !isViewerTimeZone(timeZone),
+  );
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -67,7 +78,7 @@
       <Sidebar.MenuButton
         isActive={page.url.pathname === `/people/${id}`}
         {...testIdProps("personButton")}
-        class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+        class="group-has-[[data-local-time]]/menu-item:md:pr-24 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
       >
         {#snippet child({ props })}
           <a
@@ -81,6 +92,14 @@
           </a>
         {/snippet}
       </Sidebar.MenuButton>
+      {#if showLocalTime}
+        <Sidebar.MenuBadge
+          data-local-time=""
+          class="text-[11px] text-muted-foreground/60 transition-opacity max-md:hidden group-hover/menu-item:lg:opacity-0"
+        >
+          <LocalTime {timeZone} />
+        </Sidebar.MenuBadge>
+      {/if}
       {#if showBadge}
         <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
           {#if muteState.isMuted}

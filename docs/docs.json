@@ -52,6 +52,7 @@
               "architecture/zero",
               "architecture/frontend",
               "architecture/local-editor-drafts",
+              "architecture/external-references",
               "architecture/realtime",
               "architecture/rivet"
             ]
@@ -180,6 +181,7 @@
               "operations/migrations-playbook",
               "operations/incidents",
               "operations/secrets",
+              "operations/production-snapshot",
               "operations/observability",
               "operations/mobile-eas",
               "operations/desktop-release"

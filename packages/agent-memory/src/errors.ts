@@ -16,6 +16,16 @@ export class MemoryNotFoundError extends Schema.TaggedError<MemoryNotFoundError>
   },
 ) {}
 
+export class MemoryAlreadyInScopeError extends Schema.TaggedError<MemoryAlreadyInScopeError>()(
+  "MemoryAlreadyInScopeError",
+  {
+    existingMemoryId: Schema.String,
+    memoryId: Schema.String,
+    scopeKey: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
 export class MemoryScopeForbiddenError extends Schema.TaggedError<MemoryScopeForbiddenError>()(
   "MemoryScopeForbiddenError",
   {

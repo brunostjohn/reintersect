@@ -153,6 +153,37 @@ export interface AssetsIndexDocument {
   thumbnailUrl?: string;
 }
 
+export interface AgentMessagesIndexDocument {
+  id: string;
+  orgId: string;
+  conversationKind: "agent" | "post";
+  conversationId: string;
+  memberIds: ReadonlyArray<string>;
+  circleIds: ReadonlyArray<string>;
+  authorMemberId: string | null;
+  role: "person" | "agent";
+  text: string;
+  createdAt: number;
+  title: string;
+  parentReplyId: string | null;
+}
+
+export interface AgentConversationsIndexDocument {
+  id: string;
+  orgId: string;
+  ownerMemberId: string;
+  title: string;
+  summary: string;
+  memberIds: ReadonlyArray<string>;
+  circleIds: ReadonlyArray<string>;
+  messageIds: ReadonlyArray<string>;
+  messageCount: number;
+  agentKind: "reintersect" | "claudeCode" | "codex";
+  purpose: "chat" | "execute";
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author: MembersIndexDocument;
@@ -174,13 +205,16 @@ export type MeiliIndexDocument =
   | DecisionsIndexDocument
   | MemoriesIndexDocument
   | EntitiesIndexDocument
-  | AssetsIndexDocument;
+  | AssetsIndexDocument
+  | AgentMessagesIndexDocument
+  | AgentConversationsIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
   | CirclesIndexDocument
   | PostsSearchDocument
-  | CommentsSearchDocument;
+  | CommentsSearchDocument
+  | AgentConversationsIndexDocument;
 
 export type MeiliIndexByName = {
   members: MembersIndexDocument;
@@ -191,6 +225,8 @@ export type MeiliIndexByName = {
   memories: MemoriesIndexDocument;
   entities: EntitiesIndexDocument;
   assets: AssetsIndexDocument;
+  agentMessages: AgentMessagesIndexDocument;
+  agentConversations: AgentConversationsIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -204,8 +240,18 @@ type MeiliEmbedderNameByIndex = {
   readonly [Definition in MeiliIndexDefinition as Definition["name"]]: Definition["embedder"]["name"];
 };
 
-const [members, circles, posts, comments, decisions, entities, memories, assets] =
-  MEILISEARCH_INDEX_DEFINITIONS;
+const [
+  members,
+  circles,
+  posts,
+  comments,
+  decisions,
+  entities,
+  memories,
+  assets,
+  agentMessages,
+  agentConversations,
+] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
   members: members.embedder.name,
@@ -216,4 +262,6 @@ export const EMBEDDER_NAME_BY_INDEX = {
   entities: entities.embedder.name,
   memories: memories.embedder.name,
   assets: assets.embedder.name,
+  agentMessages: agentMessages.embedder.name,
+  agentConversations: agentConversations.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

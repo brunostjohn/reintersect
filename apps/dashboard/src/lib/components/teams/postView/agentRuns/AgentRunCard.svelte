@@ -192,7 +192,7 @@
       HOVER_UNLESS_MENU,
       turnActive
         ? "bg-card"
-        : "bg-card/60 group-data-[runs-active]/runs:bg-card/60 group-data-[runs-active]/runs:backdrop-blur-md",
+        : "group-data-[runs-active]/runs:bg-card/60 group-data-[runs-active]/runs:backdrop-blur-md",
     ),
   );
 </script>

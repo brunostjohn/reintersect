@@ -3,7 +3,7 @@ import { decodeUlidTime } from "@reintersect/database/ulid";
 import { getReplyPermalink, UlidSchema } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Duration, Effect, Schema } from "effect";
+import { Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
 import { createNotificationEpisode } from "#lib/notifications/index";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
@@ -15,6 +15,10 @@ import {
   resolvePostActivityEpisodeCreatorsAtInsert,
   resolvePostActivityRecipients,
 } from "#notifications/postNotificationRecipients";
+import {
+  NotificationRelevanceScheduling,
+  relevanceScoringEnabledForPost,
+} from "#notifications/relevance";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -138,6 +142,30 @@ export const PostActivityNotification = createNotificationEpisode({
       ...episode,
       ...stableContent,
       postId,
+    });
+  }),
+  afterCreate: Effect.fn("PostActivityNotification.afterCreate")(function* (
+    rows,
+    { postId },
+    { firstActivityId, throughActivityId },
+  ) {
+    const db = yield* PrismaService;
+    const relevance = yield* NotificationRelevanceScheduling;
+
+    const enabled = yield* relevanceScoringEnabledForPost(postId);
+
+    if (!enabled) return;
+
+    const events = yield* db.teamMessageBoardPostEvent.findMany({
+      where: { id: { gte: firstActivityId, lte: throughActivityId }, rootPostId: postId },
+      select: { replyId: true },
+      orderBy: { id: "asc" },
+    });
+
+    yield* relevance.schedule({
+      notificationIds: EffectArray.map(rows, ({ id }) => id),
+      postId,
+      replyIds: EffectArray.filterMap(events, ({ replyId }) => Option.fromNullable(replyId)),
     });
   }),
 });

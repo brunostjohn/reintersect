@@ -10,7 +10,12 @@ import {
 } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import {
+  IntegrationAdapterError,
+  IntegrationFailedToExecuteRequestCause,
+} from "@reintersect/effect/errors";
 import { RedisClientService, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, type Context, Effect, Either, Layer, Option } from "effect";
 import {
   GithubCoding,
@@ -46,7 +51,11 @@ const pullRequest = (overrides: Record<string, unknown> = {}) => ({
   html_url: "https://github.com/acme/widget/pull/42",
   draft: true,
   state: "open",
-  user: { id: 515_151, login: "reintersect-dev[bot]" },
+  user: {
+    id: 515_151,
+    login: "reintersect-dev[bot]",
+    avatar_url: "https://avatars.githubusercontent.com/in/515151?v=4",
+  },
   head: { ref: "reintersect/fix-command-streaming", sha: "previous-remote-head" },
   base: { ref: "main" },
   ...overrides,
@@ -111,6 +120,9 @@ interface TestLayerOptions extends GithubResponseOptions {
   readonly integrationStatus?: string;
   readonly refreshFails?: boolean;
   readonly refreshCalls?: Array<Record<string, unknown>>;
+  readonly refreshFailures?: Array<unknown>;
+  readonly refreshRefusedWith?: number;
+  readonly refreshRejectedWith?: number;
 }
 
 const isPost = (method: string, suffix: string) => (request: HttpClientRequest.HttpClientRequest) =>
@@ -122,6 +134,7 @@ const PULL_REQUEST_DETAIL = {
   html_url: "https://github.com/acme/widget/pull/42",
   draft: true,
   state: "open",
+  user: { id: 4, login: "octocat", avatar_url: "https://avatars.githubusercontent.com/u/4?v=4" },
   mergeable: true,
   mergeable_state: "clean",
   updated_at: "2026-09-10T12:00:00Z",
@@ -357,22 +370,58 @@ const testLayer = (
                       revokedAt: null,
                     },
                   }),
+            updateMany: (call: unknown) => {
+              options.refreshFailures?.push(call);
+
+              return Effect.succeed({ count: 0 });
+            },
           },
+          member: { findFirst: () => Effect.succeed(null) },
         } as unknown as PrismaService),
         Layer.succeed(WorkspaceIntegrations, {
           ensureFreshForOrg: (input: Record<string, unknown>) =>
-            Effect.sync(() => {
+            Effect.suspend(() => {
               options.refreshCalls?.push(input);
 
-              return options.refreshFails === true
-                ? [{ provider: "Github", outcome: Either.left({ _tag: "IntegrationsError" }) }]
-                : [];
+              if (options.refreshRejectedWith !== undefined) {
+                return Effect.fail(
+                  new IntegrationAdapterError({
+                    cause: new IntegrationFailedToExecuteRequestCause({
+                      originalError: Option.none(),
+                      status: options.refreshRejectedWith,
+                    }),
+                  }),
+                );
+              }
+
+              if (options.refreshRefusedWith !== undefined) {
+                return Effect.succeed([
+                  {
+                    provider: "Github",
+                    outcome: Either.left(
+                      new IntegrationAdapterError({
+                        cause: new IntegrationFailedToExecuteRequestCause({
+                          originalError: Option.none(),
+                          status: options.refreshRefusedWith,
+                        }),
+                      }),
+                    ),
+                  },
+                ]);
+              }
+
+              return Effect.succeed(
+                options.refreshFails === true
+                  ? [{ provider: "Github", outcome: Either.left({ _tag: "IntegrationsError" }) }]
+                  : [],
+              );
             }),
         } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
         KeyValueStore.layerMemory,
         Layer.succeed(RedisClientService, {
           expire: () => Effect.void,
         } as unknown as RedisClientService),
+        AnalyticsTestLayer,
       ),
     ),
     Layer.provide(
@@ -808,6 +857,11 @@ describe("GithubCoding", () => {
       });
 
       expect(result).toMatchObject({ number: 42, status: "created", draft: true, state: "open" });
+      expect(result.author).toStrictEqual({
+        login: "reintersect-dev[bot]",
+        name: "Reintersect-dev",
+        avatarUrl: "https://avatars.githubusercontent.com/in/515151?v=4",
+      });
       expect(requests.some(isPost("POST", "/pulls"))).toBe(true);
       expect(
         requests.some(
@@ -1258,6 +1312,20 @@ const reviewComment = (index: number) => ({
 });
 
 describe("readPullRequest", () => {
+  it.effect("names the pull request author from the GitHub user", () =>
+    readPullRequest({}).pipe(
+      Effect.tap((status) =>
+        Effect.sync(() => {
+          expect(status.author).toStrictEqual({
+            login: "octocat",
+            name: "octocat",
+            avatarUrl: "https://avatars.githubusercontent.com/u/4?v=4",
+          });
+        }),
+      ),
+    ),
+  );
+
   it.effect("carries check-run summaries and annotations for failing checks", () => {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
 
@@ -1438,8 +1506,10 @@ describe("sandboxCredential", () => {
     }).pipe(Effect.provide(testLayer(pullRequest(), [], { integrationMissing: true }))),
   );
 
-  it.effect("returns no credential when GitHub rejects the requested permissions", () =>
-    Effect.gen(function* () {
+  it.effect("returns no credential when GitHub rejects the requested permissions", () => {
+    const refreshFailures: Array<unknown> = [];
+
+    return Effect.gen(function* () {
       const github = yield* GithubCoding;
       const credential = yield* github.sandboxCredential({
         orgId: "org-1",
@@ -1447,8 +1517,46 @@ describe("sandboxCredential", () => {
       });
 
       expect(Option.isNone(credential)).toBe(true);
-    }).pipe(Effect.provide(testLayer(pullRequest(), [], { mintStatus: 422 }))),
-  );
+      expect(refreshFailures).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { mintStatus: 422, refreshFailures })));
+  });
+
+  it.effect("marks the connection as lost when GitHub refuses the workspace token", () => {
+    const refreshFailures: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({
+        orgId: "org-1",
+        repositoryIds: ["123"],
+      });
+
+      expect(Option.isNone(credential)).toBe(true);
+      expect(refreshFailures).toHaveLength(1);
+      expect(refreshFailures[0]).toMatchObject({
+        where: { organizationId: "org-1", provider: "Github", refreshFailedAt: null },
+      });
+    }).pipe(
+      Effect.provide(testLayer(pullRequest(), [], { refreshRejectedWith: 401, refreshFailures })),
+    );
+  });
+
+  it.effect("keeps quiet when GitHub is only having a bad day", () => {
+    const refreshFailures: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.sandboxCredential({
+        orgId: "org-1",
+        repositoryIds: ["123"],
+      });
+
+      expect(Option.isNone(credential)).toBe(true);
+      expect(refreshFailures).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(testLayer(pullRequest(), [], { refreshRejectedWith: 503, refreshFailures })),
+    );
+  });
 });
 
 const listRepositoryRequests = (requests: ReadonlyArray<HttpClientRequest.HttpClientRequest>) =>
@@ -1545,5 +1653,46 @@ describe("listRepositories", () => {
       expect(error.code).toBeUndefined();
       expect(refreshCalls).toStrictEqual([{ orgId: "org-1", providers: ["Github"] }]);
     }).pipe(Effect.provide(testLayer(pullRequest(), [], { refreshFails: true, refreshCalls })));
+  });
+
+  it.effect("marks the connection as lost when the workspace refresh is refused", () => {
+    const refreshFailures: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        code: "GITHUB_NOT_CONNECTED",
+        operation: "refresh this workspace's GitHub connection",
+        rejection: "unauthorized",
+      });
+      expect(refreshFailures).toHaveLength(1);
+      expect(refreshFailures[0]).toMatchObject({
+        where: { organizationId: "org-1", provider: "Github", refreshFailedAt: null },
+      });
+    }).pipe(
+      Effect.provide(testLayer(pullRequest(), [], { refreshRefusedWith: 401, refreshFailures })),
+    );
+  });
+
+  it.effect("keeps the connection when the refused refresh only found GitHub down", () => {
+    const refreshFailures: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github.listRepositories("org-1").pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "refresh this workspace's GitHub connection",
+        rejection: "unavailable",
+      });
+      expect(error.code).toBeUndefined();
+      expect(refreshFailures).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(testLayer(pullRequest(), [], { refreshRefusedWith: 503, refreshFailures })),
+    );
   });
 });

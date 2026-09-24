@@ -31,11 +31,13 @@ import {
   CustomerNeedEvent,
   CycleEvent,
   DocumentEvent,
+  IgnoredEvent,
   InitiativeEvent,
   InitiativeUpdateEvent,
   IssueEvent,
   IssueLabelEvent,
   IssueSlaEvent,
+  type MODELLED_LINEAR_EVENT_TYPES,
   NotificationEvent,
   OAuthAppEvent,
   ProjectEvent,
@@ -53,7 +55,7 @@ export * from "./notifications";
 export * from "./projects";
 export * from "./workspace";
 
-export const WebhookPayload = Schema.Union(
+export const ModelledWebhookPayload = Schema.Union(
   AttachmentEvent,
   AuditEntryEvent,
   CommentEvent,
@@ -75,6 +77,9 @@ export const WebhookPayload = Schema.Union(
   TeamAccessChangedEvent,
   AgentSessionEvent,
 );
+export type ModelledWebhookPayload = Schema.Schema.Type<typeof ModelledWebhookPayload>;
+
+export const WebhookPayload = Schema.Union(ModelledWebhookPayload, IgnoredEvent);
 export type WebhookPayload = Schema.Schema.Type<typeof WebhookPayload>;
 
 type Conforms<Actual, Expected> = Actual extends Expected
@@ -115,5 +120,8 @@ type Covers<Ours, Theirs> = [Ours] extends [Theirs]
   : { readonly notAnEventType: Exclude<Ours, Theirs> };
 
 export type CoversEveryLinearEventType = AllConform<
-  [Covers<WebhookPayload["type"], LinearWebhookEventType>]
+  [
+    Covers<ModelledWebhookPayload["type"], LinearWebhookEventType>,
+    Covers<(typeof MODELLED_LINEAR_EVENT_TYPES)[number], ModelledWebhookPayload["type"]>,
+  ]
 >;

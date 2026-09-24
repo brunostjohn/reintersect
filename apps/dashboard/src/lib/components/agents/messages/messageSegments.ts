@@ -213,6 +213,26 @@ export const dropDanglingChainSegment = (segments: AssistantMessageSegment[]) =>
   return segments.slice(0, -1);
 };
 
+const FIRST_CHAIN_SEGMENT_KEY = "chain-0";
+
+export const withPendingChainSegment = (
+  segments: AssistantMessageSegment[],
+  startedAt?: number,
+): AssistantMessageSegment[] =>
+  segments.length > 0
+    ? segments
+    : [
+        {
+          key: FIRST_CHAIN_SEGMENT_KEY,
+          type: "chain",
+          complete: false,
+          parts: [],
+          startedAt,
+          firstStepIndex: 0,
+          lastStepIndex: 0,
+        },
+      ];
+
 export const getAssistantMessageSegments = (parts: AllParts[]) => {
   const stepIndexes = getStepIndexes(parts);
   const segments: AssistantMessageSegment[] = [];

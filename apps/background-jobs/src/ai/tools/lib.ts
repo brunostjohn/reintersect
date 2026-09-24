@@ -1,9 +1,31 @@
 import { userDisplayName } from "@reintersect/effect/utils";
-import { Effect, Schema } from "effect";
+import { Effect, HashSet, Option, Schema } from "effect";
 
 export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
 
 export const SentenceText = Schema.Trim.pipe(Schema.nonEmptyString());
+
+const ABSENT_ARGUMENTS = HashSet.make("none", "null", "unknown", "n/a", "undefined");
+
+export const presentArgument = (value: string | null | undefined) => {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed.length === 0 || HashSet.has(ABSENT_ARGUMENTS, trimmed.toLowerCase())
+    ? undefined
+    : trimmed;
+};
+
+export const optionalArgument = (schema: Schema.Schema<string, string>, description: string) =>
+  Schema.optionalToOptional(
+    Schema.NullishOr(
+      Schema.String.annotations({ description, jsonSchema: { type: "string", description } }),
+    ),
+    schema,
+    {
+      decode: (value) => Option.flatMapNullable(value, presentArgument),
+      encode: (value) => value,
+    },
+  ).annotations({ description });
 
 export class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
   "ToolExecutionFailedError",

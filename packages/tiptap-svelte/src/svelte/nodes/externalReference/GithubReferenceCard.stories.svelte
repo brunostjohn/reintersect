@@ -2,6 +2,8 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import GithubCardStoryHarness from "./GithubCardStoryHarness.svelte";
   import {
+    GITHUB_STORY_FILE,
+    GITHUB_STORY_ISSUE,
     GITHUB_STORY_JOB,
     GITHUB_STORY_PR,
     GITHUB_STORY_REPOSITORY,
@@ -17,6 +19,32 @@
 
 <Story name="Pull request" args={{ details: GITHUB_STORY_PR }} />
 <Story name="Merged pull request" args={{ details: { ...GITHUB_STORY_PR, state: "merged" } }} />
+<Story
+  name="Approved pull request"
+  args={{ details: { ...GITHUB_STORY_PR, reviewDecision: "approved" } }}
+/>
+<Story
+  name="Pull request without labels or avatar"
+  args={{ details: { ...GITHUB_STORY_PR, labels: [], reviewDecision: null, authorAvatarUrl: null } }}
+/>
+<Story name="Issue" args={{ details: GITHUB_STORY_ISSUE }} />
+<Story
+  name="Closed issue"
+  args={{ details: { ...GITHUB_STORY_ISSUE, state: "closed", stateReason: "completed", closedAt: "2026-09-22T08:10:00Z" } }}
+/>
+<Story
+  name="Issue closed as not planned"
+  args={{ details: { ...GITHUB_STORY_ISSUE, state: "closed", stateReason: "not_planned", closedAt: "2026-09-22T08:10:00Z" } }}
+/>
+<Story
+  name="Issue without optional metadata"
+  args={{ details: { ...GITHUB_STORY_ISSUE, description: null, author: null, authorAvatarUrl: null, labels: [], assignees: [], milestone: null, commentCount: 0 } }}
+/>
+<Story name="File" args={{ details: GITHUB_STORY_FILE }} />
+<Story
+  name="File without optional metadata"
+  args={{ details: { ...GITHUB_STORY_FILE, language: null, size: null, lastCommitAt: null } }}
+/>
 <Story name="Repository" args={{ details: GITHUB_STORY_REPOSITORY }} />
 <Story
   name="Repository without optional metadata"

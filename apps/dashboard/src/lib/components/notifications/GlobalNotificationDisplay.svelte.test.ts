@@ -43,6 +43,7 @@ const setup = () => {
       deleteKeys: [],
       readKeys: [],
       activeEpisodeGroupId: null,
+      relevance: null,
     },
   });
   const link = view.getByRole("link");

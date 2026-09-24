@@ -141,6 +141,7 @@
       isSubReply
       onDelete={() => (deleteDialogOpen = true)}
       onEdit={handleEdit}
+      {onReplySelect}
       {teamSlug}
     />
   {/if}

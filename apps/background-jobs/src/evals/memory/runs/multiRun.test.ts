@@ -101,7 +101,7 @@ const completedResult = ({ fixture, durations, fallbackReason }: CompletedResult
     repairAttempted: durations.length > 1,
     usage: MEMORY_EVAL_ZERO_USAGE,
     evaluation: EVALUATION,
-    wire: { memories: [] },
+    wire: { memories: [], clarifications: [] },
     produced: [],
     dropped: { secret: 0, invalid: 0, duplicate: 0, blockedByForget: 0 },
     issues: [],

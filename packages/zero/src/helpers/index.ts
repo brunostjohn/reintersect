@@ -18,12 +18,19 @@ export {
   EXECUTE_CONVERSATIONS_FOR_POST_LIMIT,
   executeConversations,
   executeConversationsChip,
+  withAgentInitiation,
   withCodingRelated,
   withConversationFilter,
   withConversationRelated,
   withEventMessageRelated,
 } from "./agentConversationQuery";
-export { readableScopeProfile } from "./agentMemory";
+export {
+  activeWorkspace,
+  currentMemory,
+  readableMemory,
+  readableScopeProfile,
+  uniqueMemoryTexts,
+} from "./agentMemory";
 export {
   commentReactions,
   inAccessiblePost,

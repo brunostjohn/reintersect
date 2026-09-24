@@ -9,6 +9,7 @@ import * as conversationPanelDrawer from "$lib/components/agents/panel/Conversat
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
 import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalKeyBar.stories.svelte";
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
+import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
@@ -62,6 +63,7 @@ const modules = {
   terminalKeyBar,
   terminalTab,
   sharedAccessDialog,
+  shareConversationPopover,
   reactionChip,
   commandPalette,
   paletteRow,

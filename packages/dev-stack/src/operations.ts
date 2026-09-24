@@ -94,7 +94,7 @@ export const tunnelStack = Effect.fn("devStack.tunnelStack")(function* (
 
   yield* runCommand({
     command: "ngrok",
-    args: ["http", lease.urls.api],
+    args: ["http", lease.urls.api, "--host-header=rewrite"],
     cwd: runtime.cwd,
     environment: createStackEnvironment(lease, runtime.environment),
   });

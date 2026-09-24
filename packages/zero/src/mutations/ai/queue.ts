@@ -18,7 +18,9 @@ import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiGenerationClientMutators,
   assistantPlaceholderMessage,
+  bumpSharedParticipants,
   isGenerationActive,
+  stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
 import {
@@ -211,6 +213,8 @@ export const aiQueueClientMutators = {
       });
 
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
+      yield* stampSharedReply({ conversationId, memberId, now });
+      yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
     }),
   ),
 

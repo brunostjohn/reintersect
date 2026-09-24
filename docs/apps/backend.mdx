@@ -140,8 +140,11 @@ asserts the pairing and `resolveClientToolCall` scopes its own lookup by convers
 
 ## Integrations RPC
 
-`IntegrationsRPC` on `/rpc/integrations` behind `PaidRpcMiddleware` owns the providers whose OAuth we
-run ourselves. `src/routes/integrations.ts` implements it against the `Integrations` service in
+`IntegrationsRPC` on `/rpc/integrations` owns the providers whose OAuth we run ourselves. Every
+workspace command sits behind `PaidRpcMiddleware`; the four reference commands,
+`ResolveExternalReference`, `RefreshExternalReference`, `SearchLinearIssues` and `SearchGithub`,
+declare `OrgRpcMiddleware` instead, because reading a reference a conversation already carries is
+free for every workspace. `src/routes/integrations.ts` implements it against the `Integrations` service in
 `@reintersect/effect/services`.
 
 | Command | Purpose |
@@ -150,12 +153,54 @@ run ourselves. `src/routes/integrations.ts` implements it against the `Integrati
 | `BeginIntegration` | Stores state and PKCE in Redis and returns the provider's authorize URL. |
 | `ReconcileGithubInstallation` | Reports whether the GitHub App is installed anywhere and where to install it. |
 
-`ResolveExternalReference` resolves Linear issues and GitHub repository, pull-request, workflow,
-run, and job URLs for the authenticated workspace. Its exhaustive provider map delegates to
-`LinearIssues` or `GithubReferences`; request analytics wrap both paths. GitHub resolution uses
-the workspace App installation and returns bounded display metadata for inline hover cards.
+`ResolveExternalReference` resolves Linear issues, projects and cycles, GitHub repository,
+pull-request, workflow, run and job URLs, and Granola notes and share links for the authenticated
+workspace. It delegates to `ConnectorResources.resolveExternalReference`, which owns the exhaustive
+provider map, and then persists what it read with `writeConnectorResourceSnapshot` before it
+answers, so the ledger and the agent see the same record the card shows. A Granola share answers
+with the note it names. Persistence failures are logged and swallowed: a reference still renders
+when the row cannot be written. When the write flips a record from live to settled the handler
+queues one memory consolidation for the workspace. Request analytics wrap both paths and take the
+caller's identity as an argument rather than reading the paid session.
 `SearchLinearIssues` remains Linear-only. See [Effect package reference resolution](/packages/effect)
 for contracts, credential boundaries, and supplemental-data limits.
+
+`SearchGithub({ query, filter })` is the GitHub search the slash menu reads. `filter` is `all`,
+`repositories`, `issues`, `pull_requests` or `code`, and the answer is `GithubSearchResults`: one
+array per kind capped at ten, `code.unavailable`, and a `truncated` flag. The handler reads the
+workspace's linked repositories from `readCodingRepositories`, the same cache the repositories page
+reads, and hands them to `GithubReferences.search` together with the caller's organization and
+member; a cold cache passes an empty list, which makes the search fall back to the installation
+account's `org:` qualifier rather than costing a GitHub repository listing. Repository matches are
+filtered in process and cost no GitHub call. Code search is the one leaf that can answer
+unavailable: GitHub's documentation does not say whether an installation access token may call it,
+so the service prefers the member's personal GitHub connection and a refusal answers
+`code: { items: [], unavailable: "personal_connection_required" }` instead of an error, which is
+what lets the UI say the member needs to connect GitHub personally. Code search is also the one
+endpoint GitHub limits to ten requests per minute and indexes only on the default branch. Request
+analytics record the filter as `search_filter` and the sum of the four arrays as `result_count`,
+never a query, a repository name, a title or a url.
+
+`RefreshExternalReference({ target })` is what a viewer's refresh costs, and it almost never costs a
+provider read. It derives the reference through `connectorLinkOfTarget` and answers
+`{ status, syncedAt, retryAt }` with one of four statuses:
+
+| Status | When |
+| --- | --- |
+| `resolved` | the ledger has no row for the reference, so the handler resolves and persists it exactly as `ResolveExternalReference` does and answers with the instant it wrote |
+| `fresh` | the row was read inside the last thirty seconds, so nothing is queued |
+| `cooling` | the provider carries a `rateLimitedUntil` in the future on the workspace integration metadata; `retryAt` is that deadline |
+| `scheduled` | one `sync-connector-resource` job with reason `viewer` is queued for that one record |
+
+The thirty second floor and the deduplication id come from the worker
+(`CONNECTOR_RESOURCE_SYNC_FLOOR_MS`, `connectorResourceSyncDeduplication`), so twenty chips of one
+pull request, and a card reopened twice in a minute, get one run rather than one per ask. The
+caller is the dashboard adapter's `requestRefresh` (see [the dashboard](/apps/dashboard) and
+[the external references architecture](/architecture/external-references)): the browser dedupes
+refreshes per target and caches a `cooling` deadline itself, so a `cooling` answer costs that tab
+nothing further. Failures are `ExternalReferenceError`, the same leaves the resolve path uses. Request analytics wrap it with the `refresh` operation, next to
+`resolve` and `search`. Reading the record or the integration is best effort: a database failure is
+logged and the handler falls through to scheduling rather than failing a refresh over it.
 
 Disconnecting an owned provider is not an RPC. It is the `integrations.disconnect` Zero mutator, so
 the dashboard row disappears optimistically and Zero rolls it back if the server rejects. The server
@@ -300,6 +345,100 @@ row to `Provisioning` with a compare-and-set, clears `wakeFailedAt`, and enqueue
 `wake-coding-sandbox` attempt. A failed enqueue reverts the row to `Stopped` with `wakeFailedAt`.
 `Running` and `Provisioning` rows answer their state; other states fail with `GenericError`.
 
+## Search answer
+
+`src/routes/searchAnswer.ts` serves `POST /search/answer` behind the paid middleware. It backs the
+dashboard search box's one sentence answer and stays silent with a 204 whenever it cannot answer:
+the `memoryExtras` flag is off for the person, subscription routing is off, the member has no
+subscription model route, retrieval returned neither a fact nor a passage, or the model failed, ran
+past its eight second timeout, or replied `NO_ANSWER`. Every other failure is logged and answered
+the same way, so the search box never sees a 500 from this route. The budget is eight seconds
+because a subscription model answers this prompt in roughly one and a half to four seconds, and the
+earlier three second cap dropped the slow tail as silently as a real `NO_ANSWER`.
+
+`src/searchAnswer/retrieval.ts` owns the evidence: `searchAnswerRetrieval` reads the circle ids the
+member belongs to, then runs three sources concurrently over the member, circle, and workspace
+scopes: `AgentMemory.retrieve`, `searchAgentMessages` over the `agentMessages` index with the
+member's access filter, and `AgentMemory.entities.findPeople` for the topic. Person work lives in
+the relation graph rather than in a sentence, so without that third source a question such as "who
+works on notifications" reached the model as unrelated facts and came back `NO_ANSWER`. Each found
+person contributes their first two facts, which become ordinary citable facts, and a `People:` line
+naming their first three `owns`, `works_on`, and `maintains` relations. The prompt,
+`SEARCH_ANSWER_PROMPT_VERSION` and the citation marker parser live in
+`@reintersect/agent-memory/prompts` (`prompts/answer.ts`) so the worker's reply hints share the
+fact lines, the citation rule, and the marker parser; the people block and the instruction sentence
+that explains it appear only when a person was found. The reply hint carries its own instructions
+and version, `buildReplyHintPrompt` and `REPLY_HINT_PROMPT_VERSION`, so tightening the hint never
+moves `SEARCH_ANSWER_PROMPT_VERSION`. `src/searchAnswer/generation.ts` owns the answer
+budget, the prompt reference and the `NO_ANSWER` check.
+
+`src/searchAnswer/citations.ts` turns the retrieved facts, people and passages into citation
+candidates, keeps only the `[m:<id>]` and `[c:<id>]` markers that name one of them, and strips the
+markers from the answer. Post permalinks need the circle slug, which the index does not store, so
+retrieval resolves it from the post's team. A fact whose provenance carries a `decisionId` inside
+the circles the member reads becomes a `decision` citation instead of a `memory` one, carrying the
+decision id, post id, circle slug, title, and permalink the dashboard needs to show the decision
+card, while the prompt still marks it `[m:<id>]`. The answer is generated on the member's own
+subscription model through the worker's `@reintersect/background-jobs/memory` export.
+
+`scripts/searchAnswerReplay.ts` replays that pipeline outside HTTP for one member and a list of
+queries, printing the route kind, the fact, passage and people counts, and whether an answer came
+back. The `search:answer:replay` script gives it the stack's database, Redis and Meilisearch, and it
+falls back to the default queries when none are given:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/backend search:answer:replay you@example.com "who works on notifications"
+```
+
+It calls that member's subscription model once per query, so treat it as a model-backed run.
+
+### Settled decisions for the composer
+
+`src/routes/searchSettled.ts` serves `POST /search/settled` behind the same paid middleware for the
+composer's before you post strip. No model runs: `AgentMemory.retrieve` (limit 8, no hops) keeps the
+memories whose provenance carries a decision inside the circles the member reads and maps them
+through the decision citation builder, and `findPeople` adds up to two owners with the fact that
+names them. A 204 answers the flag being off or nothing matching.
+
+### Connector history imports
+
+When a `linkCircle` or `linkWorkspace` mutation actually inserts the link row and a history window
+was chosen (`historyDays` of 30, 90 or 365), the server override creates the `ConnectorImport` row
+in the same transaction with `sinceAt` set that many days back, then `src/connectorImportSync.ts`
+defers the `backfill-connector-memories` job under the idempotency key
+`backfill-connector-memories-<importId>-start`; a scheduling failure is logged and swallowed so the
+link still stands.
+
+Every override that takes a window first runs `requireAllowedWindow`, which reads the workspace's
+`BILLABLE_SUBSCRIPTION_STATUSES` subscription rows through the Zero transaction and checks the
+window against `importWindowForPlan` from `@reintersect/effect/schema`. A window the plan does not
+allow fails with `ImportWindowNotAllowedError` carrying the allowed set; nothing is clamped
+silently. `setHistoryDays { provider, externalId, teamId, historyDays }` is the reimport mutation:
+`externalId: null` moves every link of that provider in scope, a concrete one moves that link,
+`teamId: null` means the workspace links and a circle id that circle's. It persists the new window
+and starts one import per affected link. `startConnectorImport` is deduplicated on workspace,
+provider, external id, circle and window: it inserts nothing when a `pending` or `running` import
+for that link already has a `sinceAt` at or before the new one, so repeating a change or narrowing
+it never queues a second import. The override captures one `integration_history_changed`. The
+worker still decides how wide an unpaid workspace may actually read.
+
+### Granola
+
+Granola connects with a workspace API key instead of OAuth. `IntegrationsRPC` exposes
+`ConnectGranolaWorkspace` (verifies the key against Granola, stores it in the workspace
+integration's Granola specifics with `accountExternalId` set to the integration id because Granola
+has no identity endpoint, and keeps an already registered webhook across reconnects),
+`ListGranolaFolders`, and `RegisterGranolaWebhook`, which points Granola at
+`${BACKEND_URL}/integrations/granola/webhook/{integrationId}`, stores the webhook id and signing
+secret together with the metadata state in one write, is idempotent once a webhook exists, and
+records the outcome as `granola_webhook_registered` (with `plan` or `scope` when Granola refused).
+`src/routes/integrationsGranola.ts` holds the handlers. Every call to Granola goes through the
+`GranolaClient` service, which the live layers provide, so the route owns the workspace rules and the
+client owns the transport and its errors. The signing secret arrives from the client as a
+`Redacted`. Disconnecting a Granola workspace reads the key and webhook id inside the transaction
+(the auth row cascades away with the integration) and deletes the webhook best effort afterwards
+through the same client. The key and the secret never leave `WorkspaceGranolaIntegrationAuth`.
+
 ## Integration webhooks
 
 `src/routes/integrationsWebhook.ts` serves `POST /integrations/{composio,github,linear}/webhook`.
@@ -322,16 +461,76 @@ fail: `WebhookSignatureError` is 401 and `WebhookPayloadError` is 400, both from
 caller, so the route turns it into a defect.
 
 Linear payloads are decoded against `Linear.WebhookPayload`, a closed union of twenty members each
-discriminated by a `type` literal, with no open-`type` fallback, so a malformed `Issue` cannot slide
-into some other variant and skip the 400. `ConformsToLinearSdk` proves each member against
-`@linear/sdk`'s generated types, and `CoversEveryLinearEventType` proves the twenty literals are
-exactly `LinearWebhookEventType`; if Linear adds an event type, the typecheck fails rather than
-production. `Schema.Struct` ignores excess properties, so a field Linear *adds* to an existing
-entity is a non-event. That matters, because Linear retries a failed delivery only three times
-before it may disable the webhook.
+discriminated by a `type` literal, with no open-`type` fallback, so a malformed `Issue` cannot
+slide into some other variant and be reconciled as one. `ConformsToLinearSdk` proves each member
+against `@linear/sdk`'s generated types, and `CoversEveryLinearEventType` proves the twenty
+literals are exactly `LinearWebhookEventType`; if Linear adds an event type, the typecheck fails
+rather than production. `Schema.Struct` ignores excess properties, so a field Linear *adds* to an
+existing entity is a non-event.
+
+A delivery whose shape this build does not model is accepted rather than rejected.
+`acceptUnmodelledPayload` wraps the GitHub and Linear handlers and answers `{ status: "ok" }` for a
+`WebhookPayloadError` whose reason is `PayloadDidNotMatchSchema`, because Linear retries a failed
+delivery only three times before it may disable the webhook, and a new Linear event type would
+otherwise take the endpoint down. The Linear decoder logs one warning carrying the delivery's
+`type` and `action` before it fails, so an unmodelled shape is visible rather than silent. Only the
+Linear decoder raises that reason today; the GitHub handler shares the wrapper. Every other failure
+keeps its status: a bad signature is still 401, and an unreadable body or invalid JSON is still 400.
+The Granola handler is not wrapped, so an unmodelled Granola payload still answers 400.
 
 GitHub deliveries are deliberately not schema-checked past the envelope: 261 event/action shapes
 with no discriminated union to anchor them.
+
+After reconciliation each of the two provider handlers calls `#connectorMemorySync`, which maps the
+delivery through `mapGithubConnectorEvent` or `mapLinearConnectorEvent` (`packages/effect`,
+`services/connectors`), resolves the owning workspace from the GitHub installation id or the Linear
+`organizationId`, and enqueues `extract-connector-memories { organizationId, event }` with the
+deduplication key `connector:<externalRef>:<eventId>`. Only an opened, merged or closed pull request, a
+submitted review, a created or updated Linear issue, and a created Linear comment map to anything;
+everything else returns `Option.none` and queues nothing. The scheduling effect swallows its own
+failures, so a queue outage logs a warning and the webhook still answers accepted, which is what
+keeps Linear from disabling the endpoint after three failed deliveries. Composio trigger
+deliveries are not mapped yet; that mapper and `apps/backend/scripts/composioSetupTriggers.ts` are a
+follow-up.
+
+### Resource signals
+
+Every accepted GitHub and Linear delivery also runs the pure mappers `githubResourceSignals({ event,
+payload })` and `linearResourceSignals(payload)` from `packages/effect`, and the signals they answer
+go to the worker as one `apply-connector-resource-signals { organizationId, provider, signals }` job.
+This is the path that keeps the connector ledger fresh, and it is separate from the memory path: an
+event that maps to no memory event still dispatches signals, and the two jobs are queued
+independently so a failure in one never starves the other.
+
+| Provider | Deliveries that produce signals |
+| --- | --- |
+| GitHub | `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issues`, `issue_comment`, `workflow_run`, `workflow_job`, `check_run`, `check_suite`, `repository`, `installation`, `installation_repositories` |
+| Linear | `Issue`, `Project`, `Cycle`, `IssueLabel`, `Comment` |
+
+The GitHub App must subscribe to the `issues` and `issue_comment` events for the issue rows to stay
+fresh; until it does the two names simply never arrive and every issue record waits for the ten
+minute sweep. None of these is an error. GitHub deliveries were never schema-checked past the
+envelope, and the
+Linear types are already members of the closed `Linear.WebhookPayload` union, so the new names cost
+the route nothing: an event that maps to no signals returns an empty array and queues nothing.
+
+The deduplication id is the delivery's own id, `apply-connector-resource-signals:github:<X-GitHub-Delivery>`
+or `apply-connector-resource-signals:linear:<webhookId>:<webhookTimestamp>`, so a provider retry of
+the same delivery collapses onto the one job. A GitHub delivery with no `X-GitHub-Delivery` header
+queues with no deduplication id rather than sharing one with an unrelated delivery.
+`scheduleGithubConnectorSignals` and `scheduleLinearConnectorSignals` in `src/connectorMemorySync.ts`
+resolve the workspace exactly the way the memory schedulers do, share
+`githubInstallationOrganization` and `linearAccountOrganization` with them, and swallow their own
+failures for the same reason: a queue outage must not make a webhook answer anything but accepted.
+
+`POST /integrations/granola/webhook/:integrationId` takes Granola deliveries the same way, without
+auth middleware: the path id resolves the workspace integration, and an unknown, non-Granola,
+inactive or secretless integration answers the same 401 as a failed Standard Webhooks signature
+while an unmodelled payload answers 400. An accepted delivery enqueues one
+`extract-connector-memories` job holding a Granola note pointer under the
+`connector:granola:note:<noteId>:<eventId>` deduplication key and stamps `lastDeliveryAt` on the
+integration; an enqueue failure is logged and still answers accepted so Granola does not disable
+the endpoint.
 
 ## Realtime activity RPC
 

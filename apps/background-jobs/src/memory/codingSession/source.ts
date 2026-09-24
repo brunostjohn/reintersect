@@ -12,13 +12,42 @@ import { totalChars } from "#memory/conversationSource";
 import { observedOnFor } from "#memory/observedOn";
 import { buildMemoryScopeInputs } from "#memory/scopes";
 import { assembleMemorySource } from "#memory/sourceMessages";
+import { MEMORY_EVIDENCE_PART_MAX_CHARS } from "#memory/toolEvidenceText";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 
 const SEQ_SORT_WIDTH = 9;
 
+export const EVIDENCE_LABEL = "[evidence] command output from this coding session";
+
+const EVIDENCE_HEAD_CHARS = 400;
+const EVIDENCE_TRUNCATION_MARKER = "[truncated]";
+
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
+
+export const renderCodingSessionEvidence = (text: string) => {
+  const labelled = text.startsWith("[") ? text : `${EVIDENCE_LABEL}\n${text}`;
+
+  if (labelled.length <= MEMORY_EVIDENCE_PART_MAX_CHARS) return labelled;
+
+  const tailChars =
+    MEMORY_EVIDENCE_PART_MAX_CHARS - EVIDENCE_HEAD_CHARS - EVIDENCE_TRUNCATION_MARKER.length - 2;
+
+  return `${labelled.slice(0, EVIDENCE_HEAD_CHARS)}\n${EVIDENCE_TRUNCATION_MARKER}\n${labelled.slice(labelled.length - tailChars)}`;
+};
+
+interface CodingSessionEntryTextOptions {
+  readonly placement: MemoryEntryPlacement;
+  readonly role: MemoryCodingSessionEvent["role"];
+  readonly text: string;
+}
+
+const codingSessionEntryText = ({ placement, role, text }: CodingSessionEntryTextOptions) => {
+  if (placement === "prior") return clip(text, PRIOR_MESSAGE_MAX_CHARS);
+
+  return role === "evidence" ? renderCodingSessionEvidence(text) : text;
+};
 
 interface CodingSessionEntryOptions {
   readonly event: MemoryCodingSessionEvent;
@@ -55,7 +84,7 @@ const codingSessionEntry = ({
         eventId: event.id,
         sortPath: String(event.seq).padStart(SEQ_SORT_WIDTH, "0"),
         observedOn: observedOnFor(event.observedAt, timeZone),
-        text: placement === "prior" ? clip(text, PRIOR_MESSAGE_MAX_CHARS) : text,
+        text: codingSessionEntryText({ placement, role: event.role, text }),
         identity: {
           kind: "codingSession",
           codingSessionId: session.id,

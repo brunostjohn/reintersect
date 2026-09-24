@@ -14,13 +14,26 @@ export interface MemoryCodingSessionLink {
   readonly repositoryFullName: string | null;
 }
 
+export interface MemoryConnectorResourceLink {
+  readonly state: string | null;
+  readonly syncedAt: Date | null;
+  readonly title: string;
+  readonly url: string;
+}
+
 export interface MemoryProvenanceLink {
   readonly sourceKind: MemorySourceKind;
   readonly codingSession: MemoryCodingSessionLink | null;
+  readonly connectorResource?: MemoryConnectorResourceLink | null;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
   readonly post: { readonly id: string; readonly team: { readonly slug: string } } | null;
   readonly reply: { readonly id: string; readonly repliesToId: string | null } | null;
+  readonly externalRef?: string | null;
+  readonly externalUrl?: string | null;
 }
+
+const syncedResource = (resource: MemoryConnectorResourceLink | null | undefined) =>
+  Option.filter(Option.fromNullable(resource), ({ syncedAt }) => syncedAt !== null);
 
 const CODING_SESSION_HOST_LABEL = {
   claudeCode: "Claude Code",
@@ -35,6 +48,34 @@ const memoryCodingSessionLabel = ({ host, repositoryFullName }: MemoryCodingSess
 
 const DEFAULT_CONVERSATION_LABEL = "Conversation";
 
+const DEFAULT_CONNECTOR_LABEL = "Connector";
+
+const GITHUB_PULL_REQUEST_PREFIX = "github:pr:";
+
+const LINEAR_ISSUE_PREFIX = "linear:issue:";
+
+const GRANOLA_PREFIX = "granola:";
+
+const MEETING_DAY_PATTERN = /:(\d{4}-\d{2}-\d{2})$/u;
+
+const connectorLabel = (externalRef: string | null | undefined) => {
+  if (externalRef === null || externalRef === undefined) return DEFAULT_CONNECTOR_LABEL;
+
+  if (externalRef.startsWith(GITHUB_PULL_REQUEST_PREFIX)) {
+    return `Pull request ${externalRef.slice(GITHUB_PULL_REQUEST_PREFIX.length)}`;
+  }
+
+  if (externalRef.startsWith(LINEAR_ISSUE_PREFIX)) {
+    return `Linear issue ${externalRef.slice(LINEAR_ISSUE_PREFIX.length)}`;
+  }
+
+  if (!externalRef.startsWith(GRANOLA_PREFIX)) return DEFAULT_CONNECTOR_LABEL;
+
+  const day = MEETING_DAY_PATTERN.exec(externalRef);
+
+  return day === null ? "Meeting notes" : `Meeting on ${day[1]}`;
+};
+
 interface MemorySourceView {
   readonly link: MemorySourceLinkKind;
   readonly label: string | null;
@@ -48,11 +89,24 @@ const SOURCE_VIEW = {
   post: { link: "post", label: DEFAULT_CONVERSATION_LABEL },
   reply: { link: "reply", label: "Reply" },
   decision: { link: "decision", label: "Decision" },
+  connector: { link: "connector", label: null },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;
 
-export const memorySourcePermalink = ({ conversation, post, reply }: MemoryProvenanceLink) => {
+export const memorySourcePermalink = ({
+  connectorResource,
+  conversation,
+  externalUrl,
+  post,
+  reply,
+}: MemoryProvenanceLink) => {
+  const synced = syncedResource(connectorResource);
+
+  if (Option.isSome(synced)) return Option.some(synced.value.url);
+
+  if (externalUrl !== null && externalUrl !== undefined) return Option.some(externalUrl);
+
   if (conversation !== null)
     return Option.some(
       getAgentConversationPermalink({ origin: appUrl, conversationId: conversation.id }),
@@ -81,5 +135,13 @@ const fallbackLabel = ({ codingSession, conversation, sourceKind }: MemoryProven
     : DEFAULT_CONVERSATION_LABEL;
 };
 
+const connectorResourceLabel = (resource: MemoryConnectorResourceLink) =>
+  resource.state === null ? resource.title : `${resource.title} (${resource.state})`;
+
 export const memorySourceLabel = (link: MemoryProvenanceLink) =>
-  SOURCE_VIEW[link.sourceKind].label ?? link.conversation?.title ?? fallbackLabel(link);
+  link.sourceKind === "connector"
+    ? Option.match(syncedResource(link.connectorResource), {
+        onNone: () => connectorLabel(link.externalRef),
+        onSome: connectorResourceLabel,
+      })
+    : (SOURCE_VIEW[link.sourceKind].label ?? link.conversation?.title ?? fallbackLabel(link));

@@ -13,6 +13,7 @@ import {
   projectDocumentSegments,
 } from "@reintersect/tiptap/isomorphic/projection";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { gatherRelatedMemories } from "#decisions/gatherMemories";
 import { loadDecisionObjectReferences } from "#decisions/gatherReferences";
 
 const DECISION_CONVERSATION_MAX_LENGTH = 200_000;
@@ -104,18 +105,21 @@ const decisionSegments = ({ memberIds, references, segments }: DecisionSegmentsO
           : Option.none();
       }
 
+      const objectKind = segment.attrs.itemType;
+
+      if (objectKind !== "circle" && objectKind !== "post") {
+        return Option.some({ type: "text" as const, text: `@${segment.attrs.text ?? "mention"}` });
+      }
+
       const reference = HashMap.get(
         references,
-        decisionObjectReferenceKey({
-          kind: segment.attrs.itemType,
-          referenceId: segment.attrs.id,
-        }),
+        decisionObjectReferenceKey({ kind: objectKind, referenceId: segment.attrs.id }),
       );
 
       if (Option.isSome(reference)) {
         return Option.some({
           type: "reference",
-          kind: segment.attrs.itemType,
+          kind: objectKind,
           referenceId: segment.attrs.id,
         } as const);
       }
@@ -215,6 +219,12 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     projectedSegments,
     requestedByMemberId,
   });
+  const memoryBackground = yield* gatherRelatedMemories({
+    organizationId: post.team.orgId,
+    projectedSegments,
+    requestedBy: requestedByMemberId,
+    teamId: post.teamId,
+  });
 
   const resolutionNoteMessages = pipe(
     projectedResolutionNote,
@@ -240,11 +250,14 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       authorMemberId: post.author.id,
       parentMessageId: null,
       createdAt: post.createdAt.toISOString(),
-      content: decisionSegments({
-        memberIds,
-        references: objectReferences.byKey,
-        segments: projectedPost,
-      }),
+      content: [
+        ...memoryBackground,
+        ...decisionSegments({
+          memberIds,
+          references: objectReferences.byKey,
+          segments: projectedPost,
+        }),
+      ],
     },
     ...Array.map(projectedComments, ({ comment, segments }) => ({
       messageId: comment.id,

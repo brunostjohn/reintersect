@@ -7,6 +7,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
@@ -164,6 +165,7 @@ const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
         identify: () => Effect.void,
       }),
     } as unknown as AnalyticsService),
+    S3TestLayer,
   );
 
 const baseRoute: CommandRouter = (command) => {

@@ -7,10 +7,9 @@ import { PrismaClient } from "@reintersect/database";
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 const prisma = new PrismaClient({ adapter });
 
-export interface AgentMemoryProvenanceSeed {
-  conversationId: string;
-  userMessageId?: string;
-}
+export type AgentMemoryProvenanceSeed =
+  | { conversationId: string; userMessageId?: string }
+  | { postId: string };
 
 export interface AgentMemoryScopeSeed {
   organizationId: string;
@@ -58,14 +57,25 @@ export const seedAgentMemory = async (seed: AgentMemorySeed) => {
 
   const observedAt = new Date();
 
+  const source =
+    "postId" in seed.provenance
+      ? {
+          sourceKind: "post" as const,
+          sourceKey: `post:${seed.provenance.postId}:${memory.id}`,
+          postId: seed.provenance.postId,
+        }
+      : {
+          sourceKind: "agentConversation" as const,
+          sourceKey: `agentConversation:${seed.provenance.conversationId}:${memory.id}`,
+          conversationId: seed.provenance.conversationId,
+          userMessageId: seed.provenance.userMessageId ?? null,
+        };
+
   await prisma.agentMemoryProvenance.create({
     data: {
       id: createId(),
       memoryId: memory.id,
-      sourceKind: "agentConversation",
-      sourceKey: `agentConversation:${seed.provenance.conversationId}:${memory.id}`,
-      conversationId: seed.provenance.conversationId,
-      userMessageId: seed.provenance.userMessageId ?? null,
+      ...source,
       observedAt,
       createdAt: observedAt,
     },

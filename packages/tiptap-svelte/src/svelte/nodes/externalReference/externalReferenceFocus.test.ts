@@ -5,6 +5,7 @@ import type { ExternalReferenceAdapter } from "./types";
 import { ExternalReferenceUnavailable } from "@reintersect/effect/schema";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { connectorRecordOf } from "./connectorRecordFixtures";
 import Harness from "./Harness.test.svelte";
 
 vi.hoisted(() => {
@@ -45,18 +46,43 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const fetchIssue = vi.fn<() => Promise<ExternalReferenceDetails>>(() =>
-  Promise.reject(new ExternalReferenceUnavailable({ message: "Fixture unavailable" })),
-);
+const recovered: ExternalReferenceDetails = {
+  provider: "linear",
+  identifier: "REI-123",
+  url: "https://linear.app/example/issue/REI-123",
+  title: "Recovered issue",
+  description: null,
+  status: null,
+  assignee: null,
+  priority: null,
+  project: null,
+  statusType: null,
+  statusColor: null,
+  priorityValue: null,
+  teamName: null,
+  updatedAt: null,
+};
 
-const adapter: ExternalReferenceAdapter = {
-  queryOptions: () => ({
-    queryKey: ["focus-fixture"],
-    retry: false,
-    queryFn: fetchIssue,
-  }),
-  resolve: fetchIssue,
-  scopeKey: () => "focus-fixture",
+let workspaces = 0;
+
+const nextWorkspace = () => {
+  workspaces += 1;
+
+  return `focus-workspace-${workspaces}`;
+};
+
+const createAdapter = () => {
+  const resolve = vi.fn<ExternalReferenceAdapter["resolve"]>(() =>
+    Promise.reject(new ExternalReferenceUnavailable({ message: "Fixture unavailable" })),
+  );
+  const adapter: ExternalReferenceAdapter = {
+    resolve,
+    settingsHref: () => "/settings/workspace/integrations",
+    accountSettingsHref: () => "/settings/agents/connectors",
+    scopeKey: () => "focus-fixture",
+  };
+
+  return { adapter, resolve };
 };
 
 const requiredElement = <Element extends HTMLElement>(selector: string) => {
@@ -69,14 +95,23 @@ const requiredElement = <Element extends HTMLElement>(selector: string) => {
 describe.each([false, true])(
   "external reference focus with real UI primitives, editable=%s",
   (editable) => {
-    it("keeps recovery controls open across trigger and card focus, then closes on departure", async () => {
-      mounted.push(
-        mount(Harness, { target: document.body, props: { adapter, interactive: true, editable } }),
-      );
+    const openFailedCard = () => {
+      const { adapter, resolve } = createAdapter();
+      const component = mount(Harness, {
+        target: document.body,
+        props: { adapter, orgId: nextWorkspace(), interactive: true, editable },
+      });
+      mounted.push(component);
       flushSync();
       const trigger = requiredElement<HTMLElement>('[data-type="externalReference"]');
       trigger.focus();
       flushSync();
+
+      return { component, resolve, trigger };
+    };
+
+    it("keeps recovery controls open across trigger and card focus, then closes on departure", async () => {
+      const { trigger } = openFailedCard();
       await vi.waitFor(() => expect(document.body.textContent).toContain("Try again"));
 
       vi.useFakeTimers();
@@ -89,11 +124,6 @@ describe.each([false, true])(
 
       expect(document.activeElement).toBe(retry);
       expect(document.contains(retry)).toBe(true);
-      expect(trigger.getAttribute("aria-expanded")).toBe("true");
-
-      retry.click();
-      await vi.advanceTimersByTimeAsync(200);
-      expect(fetchIssue).toHaveBeenCalledTimes(2);
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
       const link = requiredElement<HTMLAnchorElement>('div[role="dialog"] a');
@@ -121,15 +151,7 @@ describe.each([false, true])(
     it.each(["externalReference", "mention"])(
       "closes a focused card when hovering another %s",
       async (type) => {
-        mounted.push(
-          mount(Harness, {
-            target: document.body,
-            props: { adapter, interactive: true, editable },
-          }),
-        );
-        flushSync();
-        const trigger = requiredElement<HTMLElement>('[data-type="externalReference"]');
-        trigger.focus();
+        const { trigger } = openFailedCard();
         await vi.waitFor(() => expect(document.body.textContent).toContain("Try again"));
         const retry = requiredElement<HTMLButtonElement>('div[role="dialog"] button');
         retry.focus();
@@ -137,6 +159,7 @@ describe.each([false, true])(
         retry.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
         flushSync();
         expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
         const next = document.createElement("a");
         next.dataset.type = type;
         document.body.append(next);
@@ -148,13 +171,7 @@ describe.each([false, true])(
     );
 
     it("allows Escape to dismiss while a recovery control has focus", async () => {
-      mounted.push(
-        mount(Harness, { target: document.body, props: { adapter, interactive: true, editable } }),
-      );
-      flushSync();
-      const trigger = requiredElement<HTMLElement>('[data-type="externalReference"]');
-      trigger.focus();
-      flushSync();
+      const { trigger } = openFailedCard();
       await vi.waitFor(() => expect(document.body.textContent).toContain("Try again"));
 
       const retry = requiredElement<HTMLButtonElement>('div[role="dialog"] button');
@@ -172,34 +189,19 @@ describe.each([false, true])(
     });
 
     it("moves keyboard focus to the loaded issue after a successful retry", async () => {
-      mounted.push(
-        mount(Harness, { target: document.body, props: { adapter, interactive: true, editable } }),
-      );
-      flushSync();
-      const trigger = requiredElement<HTMLElement>('[data-type="externalReference"]');
-      trigger.focus();
+      const { component, resolve, trigger } = openFailedCard();
       await vi.waitFor(() => expect(document.body.textContent).toContain("Try again"));
 
-      fetchIssue.mockResolvedValueOnce({
-        provider: "linear",
-        identifier: "REI-123",
-        url: "https://linear.app/example/issue/REI-123",
-        title: "Recovered issue",
-        description: null,
-        status: null,
-        assignee: null,
-        priority: null,
-        project: null,
-        statusType: null,
-        statusColor: null,
-        priorityValue: null,
-        teamName: null,
-        updatedAt: null,
-      });
       const retry = requiredElement<HTMLButtonElement>('div[role="dialog"] button');
       retry.focus();
+      resolve.mockImplementation(() => {
+        component.deliver(connectorRecordOf(recovered));
+
+        return Promise.resolve(recovered);
+      });
       retry.click();
 
+      await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
       await vi.waitFor(() => expect(document.body.textContent).toContain("Recovered issue"));
       await vi.waitFor(() =>
         expect(document.activeElement).toBe(

@@ -5,7 +5,8 @@ import { PrismaService } from "@reintersect/database";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Layer } from "effect";
-import { buildCodingSessionMemorySource } from "./source";
+import { MEMORY_EVIDENCE_PART_MAX_CHARS } from "#memory/toolEvidenceText";
+import { buildCodingSessionMemorySource, EVIDENCE_LABEL } from "./source";
 import { CODING_SESSION_SELECT } from "./types";
 
 const SESSION_ID = "coding-session-source-1";
@@ -174,6 +175,57 @@ describe("buildCodingSessionMemorySource", { timeout: 60_000 }, () => {
       expect(built.source.priorMessages).toHaveLength(1);
       expect(built.source.priorMessages[0]?.text).toContain("[truncated]");
       expect(Array.map(built.source.priorMessages, ({ handle }) => handle)).toStrictEqual(["p1"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("bounds a long command result and keeps its head and its failing tail", () =>
+    Effect.gen(function* () {
+      const session = yield* seedSession(REPOSITORY_ID);
+      const output = [
+        "[tool] RunCommand",
+        "[command] pnpm --filter @reintersect/zero test",
+        "[exit 1]",
+        "collecting the suite. ".repeat(1500),
+        "Error: connect ECONNREFUSED",
+      ].join("\n");
+
+      const built = yield* buildCodingSessionMemorySource({
+        currentDate: CURRENT_DATE,
+        events: [event(8, "evidence", output)],
+        priorEvents: [],
+        session,
+      });
+      const rendered = built.source.newMessages[0]?.text ?? "";
+
+      expect(rendered.length).toBeLessThanOrEqual(MEMORY_EVIDENCE_PART_MAX_CHARS);
+      expect(rendered).toContain("[command] pnpm --filter @reintersect/zero test");
+      expect(rendered).toContain("[truncated]");
+      expect(rendered).toContain("Error: connect ECONNREFUSED");
+      expect(built.truncated).toBe(false);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("labels an unlabelled command result as evidence and leaves a short one alone", () =>
+    Effect.gen(function* () {
+      const session = yield* seedSession(REPOSITORY_ID);
+
+      const built = yield* buildCodingSessionMemorySource({
+        currentDate: CURRENT_DATE,
+        events: [
+          event(9, "evidence", "ELIFECYCLE Command failed with exit code 1."),
+          event(10, "evidence", "[tool] RunCommand\n[exit 0]"),
+          event(11, "person", "Sort it out."),
+        ],
+        priorEvents: [],
+        session,
+      });
+
+      expect(Array.map(built.source.newMessages, ({ text }) => text)).toStrictEqual([
+        `${EVIDENCE_LABEL}\nELIFECYCLE Command failed with exit code 1.`,
+        "[tool] RunCommand\n[exit 0]",
+        "Sort it out.",
+      ]);
+      expect(built.evidenceParts).toBe(2);
     }).pipe(Effect.provide(testLayer)),
   );
 

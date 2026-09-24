@@ -1,6 +1,5 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateDigestedNotificationJobOptions, CreateNotificationContext } from "./types";
-import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Effect, Schema } from "effect";
@@ -9,14 +8,10 @@ import {
   digestArrayKey,
   digestClaimKey,
   makeDigestScope,
+  redisPipelineResultError,
 } from "./digestCoordinator";
 import { tryPipeline } from "./redis";
-import { createNotifications, DigestPayloadSchema } from "./util";
-
-const digestRedisError = (message: string, originalError?: unknown) =>
-  new RedisError({
-    cause: new RedisGenericCause({ message, originalError }),
-  });
+import { createNotifications, DigestPayloadSchema, runNotificationFollowUp } from "./util";
 
 const readDigestEventIds = Effect.fn("notifications.readDigestEventIds")(function* (
   scope: ReturnType<typeof makeDigestScope>,
@@ -28,16 +23,16 @@ const readDigestEventIds = Effect.fn("notifications.readDigestEventIds")(functio
 
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results || results.length !== 1) {
-    return yield* digestRedisError("Redis returned an invalid digest events result");
+    return yield* redisPipelineResultError("Redis returned an invalid digest events result");
   }
 
   const [commandError, eventIds] = results[0] ?? [];
   if (commandError) {
     captureException(commandError);
-    return yield* digestRedisError("Failed to read digest events", commandError);
+    return yield* redisPipelineResultError("Failed to read digest events", commandError);
   }
   return yield* Schema.decodeUnknown(Schema.mutable(Schema.Array(Schema.String)))(eventIds).pipe(
-    Effect.mapError(() => digestRedisError("Redis returned invalid digest event IDs")),
+    Effect.mapError(() => redisPipelineResultError("Redis returned invalid digest event IDs")),
   );
 });
 
@@ -52,14 +47,14 @@ const deleteDigestState = Effect.fn("notifications.deleteDigestState")(function*
 
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results || results.length !== 2) {
-    return yield* digestRedisError("Redis returned an invalid digest cleanup result");
+    return yield* redisPipelineResultError("Redis returned an invalid digest cleanup result");
   }
 
   const failedResult = results.find(([commandError]) => commandError !== null);
   if (failedResult) {
     const [commandError] = failedResult;
     captureException(commandError);
-    return yield* digestRedisError("Failed to delete digest state", commandError);
+    return yield* redisPipelineResultError("Failed to delete digest state", commandError);
   }
 });
 
@@ -76,11 +71,13 @@ export const createDigestedNotification = <
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
+  AfterCreateDependencies = never,
 >({
   id,
   payload: payloadSchema,
   membersToNotify,
   digest,
+  afterCreate,
   createFirst,
   createDigested,
   extractGroupId,
@@ -99,7 +96,8 @@ export const createDigestedNotification = <
   ExtractGroupIdErrors,
   ExtractGroupIdDependencies,
   ExtractIdErrors,
-  ExtractIdDependencies
+  ExtractIdDependencies,
+  AfterCreateDependencies
 >) =>
   ({
     id,
@@ -120,14 +118,15 @@ export const createDigestedNotification = <
         const eventId = yield* extractId(payload);
 
         const scope = makeDigestScope(id, groupId);
-        const { membersStartingDigest, membersJoiningDigest } = yield* coordinateDigestEvent({
-          memberIds: members,
-          scope,
-          eventId,
-          digest,
-          payload,
-          createFirst: createFirst(payload),
-        });
+        const { createdRows, membersStartingDigest, membersJoiningDigest } =
+          yield* coordinateDigestEvent({
+            memberIds: members,
+            scope,
+            eventId,
+            digest,
+            payload,
+            createFirst: createFirst(payload),
+          });
 
         yield* Effect.log(
           {
@@ -140,6 +139,13 @@ export const createDigestedNotification = <
           },
           "First notification",
         );
+        yield* runNotificationFollowUp({
+          afterCreate,
+          context: [eventId],
+          notificationType: id,
+          payload,
+          rows: createdRows,
+        });
       }),
     },
 
@@ -191,11 +197,19 @@ export const createDigestedNotification = <
           ? yield* filterAlertRecipients([memberId], payload, eventIds)
           : [memberId];
 
-        yield* createNotifications(
+        const created = yield* createNotifications(
           [memberId],
           { ...notification, notificationType: id },
           { alertMemberIds },
         );
+
+        yield* runNotificationFollowUp({
+          afterCreate,
+          context: eventIds,
+          notificationType: id,
+          payload,
+          rows: created,
+        });
         yield* deleteDigestState(scope, memberId);
       }),
     },

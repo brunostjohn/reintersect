@@ -68,6 +68,11 @@
       "types": "./src/lib/components/ui/image-gallery/index.ts",
       "svelte": "./src/lib/components/ui/image-gallery/index.ts",
       "default": "./src/lib/components/ui/image-gallery/index.ts"
+    },
+    "./relativeAge": {
+      "types": "./src/lib/relativeAge.ts",
+      "svelte": "./src/lib/relativeAge.ts",
+      "default": "./src/lib/relativeAge.ts"
     }
   },
   "peerDependencies": {

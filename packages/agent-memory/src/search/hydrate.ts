@@ -8,7 +8,7 @@ import {
   teamAccessibleBy,
 } from "@reintersect/database";
 import { Effect, Array as EffectArray, HashMap, HashSet, Option, pipe } from "effect";
-import { MEMORY_ROW_SELECT, memoryRowScope } from "#store/rows";
+import { MEMORY_ROW_SELECT, memoryRowScope, memoryTag } from "#store/rows";
 import {
   MEMORY_CROSS_SCOPE_JACCARD,
   MEMORY_HOP_MAX_SHARE,
@@ -31,6 +31,9 @@ export interface HydrateMemoryHitsOptions {
 const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   sourceKind: true,
   codingSession: { select: { host: true, repositoryFullName: true } },
+  externalRef: true,
+  externalUrl: true,
+  connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },
   reply: { select: { id: true, repliesToId: true } },
@@ -149,6 +152,8 @@ export const hydrateMemoryHits = Effect.fn("agentMemory.hydrateHits")(function* 
                 aboutMemberId: row.aboutMemberId,
                 createdAt: row.createdAt,
                 validUntil: row.validUntil,
+                dueAt: row.dueAt,
+                tag: memoryTag(row.tag),
                 score,
                 hop: HashSet.has(hopOnlyIds, row.id) ? 1 : 0,
                 sources: row.provenance.map((link) => ({

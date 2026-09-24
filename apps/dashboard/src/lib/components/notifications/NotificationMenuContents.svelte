@@ -8,6 +8,7 @@
   import BellMinus from "@lucide/svelte/icons/bell-minus";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
+  import { notificationTouchesWork } from "$lib/components/notifications/notificationFilters";
   import { useZero } from "$lib/components/zero";
   import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
 
@@ -21,15 +22,27 @@
 
   const { variant, notification, onStatusChange }: Props = $props();
 
+  const touchesWork = $derived(notificationTouchesWork(notification.relevance));
+
   const markRead = () => {
     z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
     void closeBrowserNotificationsByIds([notification.id]);
-    onStatusChange?.({ id: notification.id, isRead: true, isArchived: notification.isArchived });
+    onStatusChange?.({
+      id: notification.id,
+      isRead: true,
+      isArchived: notification.isArchived,
+      touchesWork,
+    });
   };
 
   const markUnread = () => {
     z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: false }));
-    onStatusChange?.({ id: notification.id, isRead: false, isArchived: notification.isArchived });
+    onStatusChange?.({
+      id: notification.id,
+      isRead: false,
+      isArchived: notification.isArchived,
+      touchesWork,
+    });
   };
 
   const archive = () => {
@@ -40,7 +53,12 @@
       }),
     );
     void closeBrowserNotificationsByIds([notification.id]);
-    onStatusChange?.({ id: notification.id, isRead: notification.isRead, isArchived: true });
+    onStatusChange?.({
+      id: notification.id,
+      isRead: notification.isRead,
+      isArchived: true,
+      touchesWork,
+    });
   };
 
   const unarchive = () => {
@@ -50,7 +68,12 @@
         isArchived: false,
       }),
     );
-    onStatusChange?.({ id: notification.id, isRead: notification.isRead, isArchived: false });
+    onStatusChange?.({
+      id: notification.id,
+      isRead: notification.isRead,
+      isArchived: false,
+      touchesWork,
+    });
   };
 </script>
 

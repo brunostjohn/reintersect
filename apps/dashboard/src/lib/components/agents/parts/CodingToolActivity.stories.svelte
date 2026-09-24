@@ -16,6 +16,9 @@
     codingGroupShowcases,
     codingShowcaseGroups,
     commandControlsPart,
+    LIVE_SETUP_CONVERSATION_IDS,
+    liveSetupPart,
+    liveSetupTasks,
     standaloneDiff,
     standaloneTerminalOutput,
   } from "./codingShowcaseFixtures";
@@ -54,6 +57,33 @@
 </script>
 
 <script lang="ts">
+  import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
+  import { setContext } from "svelte";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { STORY_COMPLETE, STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+
+  const tasksFor = (args: unknown) => {
+    if (typeof args !== "object" || args === null || !("conversationId" in args)) return [];
+
+    return liveSetupTasks[String(args.conversationId) as keyof typeof liveSetupTasks] ?? [];
+  };
+
+  setQueryClientContext(new QueryClient());
+  setContext(AUTH_CTX_KEY, STORY_ZERO_SESSION);
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: STORY_ZERO_SESSION,
+    current: {},
+    destroyView: () => undefined,
+    materialize: (_query: unknown, _refetch: () => void, _options: unknown, args: unknown) => ({
+      current: tasksFor(args),
+      details: STORY_COMPLETE,
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+
   const demoSequence = [
     ...(codingGroupShowcases.find(({ title }) => title === "Read run")?.parts ?? []),
     ...(codingGroupShowcases.find(({ title }) => title === "Edit run")?.parts ?? []),
@@ -239,6 +269,52 @@
 
       <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
         {@render chainItems(demoParts)}
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Async setup streaming">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">Setup running in the background</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          The tool call returned the moment the checkout existed. Expand the row to watch the setup
+          task's own steps, their durations, and the elapsed time counting up from the task row.
+        </p>
+      </header>
+
+      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+        <CodingToolActivity
+          part={liveSetupPart}
+          isLast
+          shimmer={false}
+          conversationId={LIVE_SETUP_CONVERSATION_IDS.running}
+        />
+      </div>
+    </div>
+  </main>
+</Story>
+
+<Story name="Async setup failed">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <header class="mb-6">
+        <h1 class="text-base font-medium">Setup that failed after the call returned</h1>
+        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+          The same part once its background task failed: the label flips, the duration freezes at
+          the recorded run, and the card names the failing step with its output excerpt.
+        </p>
+      </header>
+
+      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+        <CodingToolActivity
+          part={liveSetupPart}
+          isLast
+          shimmer={false}
+          conversationId={LIVE_SETUP_CONVERSATION_IDS.failed}
+        />
       </div>
     </div>
   </main>

@@ -203,7 +203,12 @@ export const commit = Effect.fn("codingWorkspace.commit")(function* (
     repository: `${opened.repo.owner}/${opened.repo.name}`,
     sha: identity.sha,
     message: options.message,
-    author: identity.author,
+    author: {
+      name: identity.author.name,
+      email: identity.author.email,
+      login: attribution.author.login,
+      avatarUrl: attribution.author.avatarUrl,
+    },
     committedAt: identity.committedAt,
     filesChanged: changes.length,
     additions: totals.additions,

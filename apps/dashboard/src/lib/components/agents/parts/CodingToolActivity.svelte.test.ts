@@ -1,6 +1,8 @@
-import type { CodingToolPart } from "./codingActivity";
+import type { AgentTaskRow, CodingToolPart } from "./codingActivity";
+import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 import CodingToolActivity from "./CodingToolActivity.svelte";
 import { MAX_TERMINAL_ROWS, TERMINAL_FALLBACK_ROW_HEIGHT } from "./terminalSession.svelte";
 
@@ -24,6 +26,15 @@ const terminalMocks = vi.hoisted(() => ({
   scrollToBottom: vi.fn(),
   wheelHandlers: [] as Array<(event: WheelEvent) => boolean>,
   writes: [] as string[],
+}));
+
+const memoryCardQuery = vi.hoisted(() => ({
+  result: { data: undefined as unknown, isError: false },
+}));
+
+vi.mock("@tanstack/svelte-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/svelte-query")>()),
+  createQuery: () => memoryCardQuery.result,
 }));
 
 vi.mock("@xterm/addon-fit", () => ({
@@ -97,6 +108,55 @@ vi.mock("@xterm/xterm", () => ({
   },
 }));
 
+const UNREMEMBERED_CARD = { enabled: false, narrative: null, facts: [], lastChange: null };
+const REMEMBERED_CARD = {
+  enabled: true,
+  narrative: "The dashboard tests run through the stack Postgres, never a local one.",
+  facts: [],
+  lastChange: null,
+};
+
+const SETUP_STARTED_AT = Date.UTC(2026, 7, 28, 12, 0);
+
+const asyncSetupPart = {
+  type: "tool-OpenRepository",
+  state: "output-available",
+  toolCallId: "open",
+  output: {
+    repositoryId: "123",
+    fullName: "reintersect/reintersect",
+    defaultBranch: "dev",
+    branch: "reintersect/add-agent-names",
+    workDir: "/workspace/reintersect",
+    setup: {
+      taskId: "task-setup",
+      state: "running",
+      durationMilliseconds: 0,
+      steps: [],
+      warnings: [],
+    },
+  },
+} satisfies CodingToolPart;
+
+const zeroContext = (tasks: ReadonlyArray<AgentTaskRow> = []) =>
+  new Map<unknown, unknown>([
+    [
+      ZERO_CONTEXT_KEY,
+      {
+        clientID: "test",
+        context: { memberId: "member-1", orgId: "organization-1", userId: "user-1" },
+        current: {},
+        destroyView: vi.fn(),
+        materialize: () => ({
+          current: tasks,
+          details: { type: "complete" },
+          destroy: vi.fn(),
+          updateTTL: vi.fn(),
+        }),
+      },
+    ],
+  ]);
+
 class ResizeObserverMock {
   observe = vi.fn();
   unobserve = vi.fn();
@@ -116,6 +176,7 @@ class EventSourceMock {
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+  memoryCardQuery.result = { data: UNREMEMBERED_CARD, isError: false };
   EventSourceMock.instances.length = 0;
   terminalMocks.buffers.length = 0;
   terminalMocks.options.length = 0;
@@ -252,6 +313,7 @@ describe("CodingToolActivity", () => {
 
     const { container } = render(CodingToolActivity, {
       props: { part, isLast: true, shimmer: false },
+      context: zeroContext(),
     });
 
     const activity = screen.getByRole("button", { name: "Opened reintersect/reintersect." });
@@ -265,6 +327,71 @@ describe("CodingToolActivity", () => {
     expect(screen.getByText("reintersect/add-agent-names")).toBeTruthy();
     expect(screen.queryByText("dev")).toBeNull();
     expect(container.querySelectorAll("[data-repository-setup]")).toHaveLength(1);
+  });
+
+  it("renders the repository memory card under an opened repository while setup runs", async () => {
+    memoryCardQuery.result = { data: REMEMBERED_CARD, isError: false };
+    const part = {
+      type: "tool-OpenRepository",
+      state: "output-available",
+      toolCallId: "open",
+      output: {
+        repositoryId: "123",
+        fullName: "reintersect/reintersect",
+        defaultBranch: "dev",
+        branch: "reintersect/add-agent-names",
+        workDir: "/workspace/reintersect",
+        setup: {
+          taskId: "task-setup",
+          state: "running",
+          durationMilliseconds: 4200,
+          steps: [],
+          warnings: [],
+        },
+      },
+    } satisfies CodingToolPart;
+
+    const { container } = render(CodingToolActivity, {
+      props: { part, isLast: false, shimmer: false },
+      context: zeroContext(),
+    });
+
+    expect(screen.getByRole("button", { name: "Opened reintersect/reintersect." })).toBeTruthy();
+    expect(await screen.findByText(REMEMBERED_CARD.narrative)).toBeTruthy();
+    expect(container.querySelector("[data-repository-memory]")).toBeTruthy();
+    expect(container.querySelector('span[aria-hidden="true"].absolute')).toBeTruthy();
+  });
+
+  it("keeps the repository memory card once setup completed", async () => {
+    memoryCardQuery.result = { data: REMEMBERED_CARD, isError: false };
+    const part = {
+      type: "tool-OpenRepository",
+      state: "output-available",
+      toolCallId: "open",
+      output: {
+        repositoryId: "123",
+        fullName: "reintersect/reintersect",
+        defaultBranch: "dev",
+        branch: "reintersect/add-agent-names",
+        workDir: "/workspace/reintersect",
+        setup: {
+          taskId: "task-setup",
+          state: "completed",
+          durationMilliseconds: 41_900,
+          steps: [{ command: "pnpm install --frozen-lockfile", output: "Done in 24.1s\n" }],
+          warnings: [],
+        },
+      },
+    } satisfies CodingToolPart;
+
+    const { container } = render(CodingToolActivity, {
+      props: { part, isLast: true, shimmer: false },
+      context: zeroContext(),
+    });
+
+    expect(screen.getByRole("button", { name: "Set up reintersect/reintersect." })).toBeTruthy();
+    expect(await screen.findByText(REMEMBERED_CARD.narrative)).toBeTruthy();
+    expect(container.querySelector("[data-repository-memory]")).toBeTruthy();
   });
 
   it("renders duplicate repository setup warnings once", async () => {
@@ -293,6 +420,7 @@ describe("CodingToolActivity", () => {
 
     render(CodingToolActivity, {
       props: { part, isLast: true, shimmer: false },
+      context: zeroContext(),
     });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
 
@@ -324,7 +452,10 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivity, {
+      props: { part, isLast: true, shimmer: false },
+      context: zeroContext(),
+    });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -373,12 +504,159 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivity, {
+      props: { part, isLast: true, shimmer: false },
+      context: zeroContext(),
+    });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
 
     expect(await screen.findByRole("button", { name: /pnpm install/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /bun --version/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /node --version/ })).toBeNull();
+  });
+
+  it("streams a running setup task's steps into the card the tool call left empty", async () => {
+    render(CodingToolActivity, {
+      props: {
+        part: asyncSetupPart,
+        isLast: true,
+        shimmer: false,
+        conversationId: "conversation-1",
+      },
+      context: zeroContext([
+        {
+          id: "task-setup",
+          state: "Running",
+          startedAt: SETUP_STARTED_AT,
+          summary: encodeRepositorySetupProgress({
+            durationMilliseconds: 41_900,
+            steps: [
+              { command: "corepack enable", state: "completed", durationMilliseconds: 1200 },
+              { command: "pnpm install --frozen-lockfile", state: "running" },
+            ],
+          }),
+        },
+      ]),
+    });
+    screen.getByRole("button", { name: "Setting up reintersect/reintersect…" }).click();
+
+    expect(await screen.findByRole("button", { name: /corepack enable/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /pnpm install --frozen-lockfile/ })).toBeTruthy();
+    expect(screen.getByText("1s")).toBeTruthy();
+    expect(screen.getByText("Running")).toBeTruthy();
+  });
+
+  it("renders nothing for the setup section until the task row is known", async () => {
+    const { container } = render(CodingToolActivity, {
+      props: {
+        part: asyncSetupPart,
+        isLast: true,
+        shimmer: false,
+        conversationId: "conversation-1",
+      },
+      context: zeroContext(),
+    });
+    screen.getByRole("button", { name: "Opened reintersect/reintersect." }).click();
+
+    const card = await waitFor(() => {
+      const found = container.querySelector("[data-repository-setup]");
+      if (!found) throw new Error("expected the repository card");
+
+      return found;
+    });
+
+    expect(card.getAttribute("data-setup-state")).toBeNull();
+    expect(card.querySelector("[data-setup-message]")).toBeNull();
+    expect(card.querySelector("span.tabular-nums")).toBeNull();
+    expect(screen.queryByRole("button", { name: /pnpm/ })).toBeNull();
+  });
+
+  it("flips to the completed label with the outcome the task recorded", async () => {
+    render(CodingToolActivity, {
+      props: {
+        part: asyncSetupPart,
+        isLast: true,
+        shimmer: false,
+        conversationId: "conversation-1",
+      },
+      context: zeroContext([
+        {
+          id: "task-setup",
+          state: "Completed",
+          startedAt: SETUP_STARTED_AT,
+          finishedAt: SETUP_STARTED_AT + 136_200,
+          summary: "12 setup steps completed in 2m 16s. Toolchain and dependencies are ready.",
+        },
+      ]),
+    });
+    screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
+
+    expect(await screen.findByText("136.2s")).toBeTruthy();
+    expect(
+      screen.getByText("12 setup steps completed in 2m 16s. Toolchain and dependencies are ready."),
+    ).toBeTruthy();
+  });
+
+  it("names the failing step and its output when the setup task failed", async () => {
+    const { container } = render(CodingToolActivity, {
+      props: {
+        part: asyncSetupPart,
+        isLast: true,
+        shimmer: false,
+        conversationId: "conversation-1",
+      },
+      context: zeroContext([
+        {
+          id: "task-setup",
+          state: "Failed",
+          startedAt: SETUP_STARTED_AT,
+          finishedAt: SETUP_STARTED_AT + 12_000,
+          summary: 'Setup failed at step "pnpm install". Last output:\nENOENT lockfile\n',
+        },
+      ]),
+    });
+    screen.getByRole("button", { name: "Couldn't set up reintersect/reintersect." }).click();
+
+    const message = await waitFor(() => {
+      const found = container.querySelector("[data-setup-message]");
+      if (!found) throw new Error("expected a setup message");
+
+      return found;
+    });
+
+    expect(message.textContent).toContain("pnpm install");
+    expect(message.textContent).toContain("ENOENT lockfile");
+    expect(container.querySelector('[data-setup-state="failed"]')).toBeTruthy();
+  });
+
+  it("reports a lost setup task honestly instead of leaving it running", async () => {
+    render(CodingToolActivity, {
+      props: {
+        part: asyncSetupPart,
+        isLast: true,
+        shimmer: false,
+        conversationId: "conversation-1",
+      },
+      context: zeroContext([
+        {
+          id: "task-setup",
+          state: "Lost",
+          startedAt: SETUP_STARTED_AT,
+          finishedAt: SETUP_STARTED_AT + 900,
+          summary: "The setup job stopped unexpectedly. Call OpenRepository again to rerun setup.",
+        },
+      ]),
+    });
+    const activity = screen.getByRole("button", {
+      name: "Lost track of setting up reintersect/reintersect.",
+    });
+    activity.click();
+
+    expect(
+      await screen.findByText(
+        "The setup job stopped unexpectedly. Call OpenRepository again to rerun setup.",
+      ),
+    ).toBeTruthy();
   });
 
   it("keeps wheel scrolling inside the terminal at its edges", async () => {

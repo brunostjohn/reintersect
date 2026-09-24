@@ -10,6 +10,8 @@
   "mustNotReAdd": [],
   "mustNotExtract": ["Sort it out."],
   "requiredRepositoryScopes": ["r1"],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
   "excludedToolNames": [],
   "incidentalKinds": ["work_state", "decision"],
   "toolEvidenceAdmissible": true,

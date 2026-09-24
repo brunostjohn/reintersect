@@ -62,6 +62,7 @@ const SOURCE: MemoryExtractionSource = {
   workspace: { name: "Reintersect", profile: null },
   people: [{ handle: "m1", name: "Bruno", isOwner: true }],
   peopleProfiles: [],
+  members: [],
   circles: [],
   repositories: [],
   existingMemories: [],
@@ -118,8 +119,14 @@ const memory = (scope: WireScope) => ({
   relations: [],
 });
 
-const VALID_WIRE = { memories: [memory({ kind: "member", memberHandle: "m1" })] };
-const INVALID_WIRE = { memories: [memory({ kind: "circle", circleHandle: "c9" })] };
+const VALID_WIRE = {
+  memories: [memory({ kind: "member", memberHandle: "m1" })],
+  clarifications: [],
+};
+const INVALID_WIRE = {
+  memories: [memory({ kind: "circle", circleHandle: "c9" })],
+  clarifications: [],
+};
 
 const SUBSCRIPTION_ROUTE = {
   kind: "subscription",

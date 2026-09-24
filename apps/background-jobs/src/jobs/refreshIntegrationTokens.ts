@@ -1,8 +1,10 @@
-import { PrismaService } from "@reintersect/database";
+import { IntegrationProvider, PrismaService } from "@reintersect/database";
 import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Either, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
+
+const TOKENLESS_PROVIDER = IntegrationProvider.Granola;
 
 const SWEEP_HORIZON = Duration.hours(2);
 const REFRESH_CONCURRENCY = 8;
@@ -19,6 +21,7 @@ export const RefreshIntegrationTokens = createJob({
 
     const due = yield* db.integrationConnection.findMany({
       where: {
+        provider: { not: TOKENLESS_PROVIDER },
         refreshFailedAt: null,
         OR: [
           { tokenExpiresAt: null },
@@ -44,6 +47,7 @@ export const RefreshIntegrationTokens = createJob({
 
     const dueWorkspace = yield* db.workspaceIntegration.findMany({
       where: {
+        provider: { not: TOKENLESS_PROVIDER },
         status: "Active",
         refreshFailedAt: null,
         OR: [

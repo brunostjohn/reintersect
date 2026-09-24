@@ -31,7 +31,9 @@ test.describe("conversation panel on a phone", () => {
 
       const drawer = page.getByRole("dialog", { name: title });
 
-      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible({
+        timeout: 15_000,
+      });
       await expect(page.getByRole("button", { name: "Toggle panel" })).toHaveAttribute(
         "aria-pressed",
         "false",

@@ -1,21 +1,21 @@
 <script lang="ts">
   import type { LinearIssueSearchFilter, LinearReferenceDetails } from "@reintersect/effect/schema";
   import type { Editor, Range } from "@tiptap/core";
-  import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
   import SearchX from "@lucide/svelte/icons/search-x";
   import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
-  import {
-    buttonVariants,
-    COMPACT_MENU_CONTENT_CLASS,
-    cn,
-    syncShimmerPhase,
-  } from "@reintersect/ui";
+  import { buttonVariants, COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { untrack } from "svelte";
   import LinearIcon from "#svelte/nodes/externalReference/LinearIcon.svelte";
   import LinearSearchResults from "./LinearSearchResults.svelte";
-  import { linearSearchQuery } from "./linear";
+  import { linearReferenceId, recordReferencePick } from "./referenceFrecency";
+  import SearchShimmer from "./SearchShimmer.svelte";
+  import { linearSearchQuery } from "./searchQueries";
   import { useLinearIssueSearch } from "./useLinearIssueSearch.svelte.ts";
+  import {
+    cycleFilter,
+    useReferenceSearchSelection,
+  } from "./useReferenceSearchSelection.svelte.ts";
 
   interface Props {
     editor: Editor;
@@ -66,31 +66,17 @@
       ? [`${menuId}-retry`]
       : []),
   ]);
-  let active = $state({ identity: "", id: "" });
-  const selectedId = $derived(
-    active.identity === identity && actionIds.includes(active.id)
-      ? active.id
-      : (actionIds[filters.length] ?? `${menuId}-filter-${filter}`),
-  );
-
-  const selectAction = (id: string) => {
-    active = { identity, id };
-  };
-
-  $effect(() => {
-    const input = editor.view.dom;
-    const previousControls = input.getAttribute("aria-controls");
-    const previousActive = input.getAttribute("aria-activedescendant");
-    input.setAttribute("aria-controls", menuId);
-    input.setAttribute("aria-activedescendant", selectedId);
-
-    return () => {
-      if (previousControls) input.setAttribute("aria-controls", previousControls);
-      else input.removeAttribute("aria-controls");
-      if (previousActive) input.setAttribute("aria-activedescendant", previousActive);
-      else input.removeAttribute("aria-activedescendant");
-    };
+  const selection = useReferenceSearchSelection({
+    editor: () => editor,
+    menuId,
+    identity: () => identity,
+    actionIds: () => actionIds,
+    fallbackId: () => actionIds[filters.length] ?? `${menuId}-filter-${filter}`,
+    dismiss: () => dismiss(),
+    onTab: (event) => cycleFilter(filters, filter, event, selectFilter),
   });
+  const selectedId = $derived(selection.selectedId);
+  const selectAction = selection.select;
 
   const selectIssue = (issue: LinearReferenceDetails) => {
     if (editor.isDestroyed || adapter.scopeKey() !== scope || mismatchedQuery || denied) return;
@@ -105,6 +91,12 @@
       .run();
     if (!inserted) return;
 
+    recordReferencePick({
+      provider: "linear",
+      scope,
+      term: normalizedQuery,
+      externalRef: linearReferenceId(issue),
+    });
     adapter.onReferenceInserted?.({ provider: issue.provider, source: "search" });
     dismiss();
   };
@@ -113,40 +105,9 @@
     filter = value;
   };
 
-  export const onKeyDown = ({ event }: Pick<SuggestionKeyDownProps, "event">) => {
-    if (event.isComposing) return false;
-    switch (event.key) {
-      case "Tab": {
-        const direction = event.shiftKey ? -1 : 1;
-        const index = filters.findIndex((item) => item.value === filter);
-        const next = filters[(index + direction + filters.length) % filters.length];
-        if (next) selectFilter(next.value);
-        return true;
-      }
-      case "Escape":
-        dismiss();
-        return true;
-      case "ArrowDown":
-      case "ArrowUp": {
-        const direction = event.key === "ArrowDown" ? 1 : -1;
-        const index = actionIds.indexOf(selectedId);
-        const next = actionIds[(index + direction + actionIds.length) % actionIds.length];
-        if (next) selectAction(next);
-        return true;
-      }
-      case "Home":
-      case "End": {
-        const next = event.key === "Home" ? actionIds[0] : actionIds.at(-1);
-        if (next) selectAction(next);
-        return true;
-      }
-      case "Enter":
-        document.getElementById(selectedId)?.click();
-        return true;
-      default:
-        return false;
-    }
-  };
+  const { onKeyDown: handleMenuKey } = selection;
+
+  export const onKeyDown = handleMenuKey;
 </script>
 
 <div
@@ -190,18 +151,7 @@
       Search with up to 200 characters, or paste a full Linear issue URL.
     </p>
   {:else if waiting}
-    <div class="space-y-1 p-1.5" role="status" {@attach syncShimmerPhase}>
-      <span class="sr-only">Searching Linear…</span>
-      {#each [0, 1, 2] as index (index)}
-        <div
-          class="flex min-h-12 flex-col justify-center gap-2 rounded-lg px-2 py-2"
-          aria-hidden="true"
-        >
-          <span class="shimmer-block h-3.5 w-5/6 rounded bg-muted"></span>
-          <span class="shimmer-block h-3 w-1/2 rounded bg-muted"></span>
-        </div>
-      {/each}
-    </div>
+    <SearchShimmer label="Searching Linear…" />
   {:else if failure}
     <div class="px-4 py-6 text-center" role="status">
       {#if accountRequired}

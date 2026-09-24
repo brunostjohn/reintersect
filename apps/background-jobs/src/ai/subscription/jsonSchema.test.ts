@@ -1,9 +1,12 @@
 import { Tool } from "@effect/ai";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  CLARIFICATION_QUESTION_MAX_LENGTH,
+  MAX_CLARIFICATIONS_PER_RUN,
   MAX_MEMORIES_PER_RUN,
   MemoryExtractionWireSchema,
 } from "@reintersect/agent-memory/extraction";
+import { MEMORY_TEXT_MAX_CHARS } from "@reintersect/agent-memory/schema";
 import { Predicate } from "effect";
 import { subscriptionObjectSchema } from "./jsonSchema";
 
@@ -15,6 +18,8 @@ const MEMORY = {
   scope: { kind: "member", memberHandle: "m1" },
   aboutMember: "m1",
   validUntil: null,
+  dueOn: null,
+  tag: null,
   operation: "add",
   supersedes: null,
   sources: [{ messageHandle: "s1", quote: null }],
@@ -55,6 +60,8 @@ const providerSchemas = async () => [
 
 const memoriesPath = ["properties", "memories", "items"];
 
+const clarificationsPath = ["properties", "clarifications", "items"];
+
 describe("subscriptionObjectSchema", () => {
   it("inlines the wire schema without references", async () => {
     const emitted = await extractionSchema.jsonSchema;
@@ -82,7 +89,7 @@ describe("subscriptionObjectSchema", () => {
   });
 
   it("decodes a wire the model could return", async () => {
-    const result = await extractionSchema.validate?.({ memories: [MEMORY] });
+    const result = await extractionSchema.validate?.({ memories: [MEMORY], clarifications: [] });
 
     if (result?.success !== true) {
       return expect.unreachable("the fixture wire should decode");
@@ -95,13 +102,16 @@ describe("subscriptionObjectSchema", () => {
   it("accepts more memories than a run records, so the ceiling never strands a run", async () => {
     const memories = Array.from({ length: MAX_MEMORIES_PER_RUN + 1 }, () => MEMORY);
 
-    const result = await extractionSchema.validate?.({ memories });
+    const result = await extractionSchema.validate?.({ memories, clarifications: [] });
 
     expect(result?.success).toBe(true);
   });
 
   it("rejects a memory the wire rules forbid", async () => {
-    const result = await extractionSchema.validate?.({ memories: [{ ...MEMORY, sources: [] }] });
+    const result = await extractionSchema.validate?.({
+      memories: [{ ...MEMORY, sources: [] }],
+      clarifications: [],
+    });
 
     expect(result?.success).toBe(false);
   });
@@ -109,6 +119,7 @@ describe("subscriptionObjectSchema", () => {
   it("accepts a supersede whose target the resolver has to repair", async () => {
     const result = await extractionSchema.validate?.({
       memories: [{ ...MEMORY, operation: "supersede", supersedes: null }],
+      clarifications: [],
     });
 
     expect(result?.success).toBe(true);
@@ -135,6 +146,38 @@ describe("the memory extraction schema every provider compiles", () => {
         unionBranches(emitted).filter((branch) => !isNullablePair(branch)),
         route,
       ).toStrictEqual([scope]);
+    }
+  });
+
+  it("carries the clarification list beside the memories", async () => {
+    for (const { route, emitted } of await providerSchemas()) {
+      expect(
+        at(emitted, [...clarificationsPath, "properties", "kind", "enum"]),
+        route,
+      ).toStrictEqual(["role_handover"]);
+      expect(
+        at(emitted, [...clarificationsPath, "properties", "question", "maxLength"]),
+        route,
+      ).toBe(CLARIFICATION_QUESTION_MAX_LENGTH);
+      expect(at(emitted, ["properties", "clarifications", "maxItems"]), route).toBe(
+        MAX_CLARIFICATIONS_PER_RUN,
+      );
+    }
+  });
+
+  it("emits every bound without the generated filter prose", async () => {
+    for (const { route, emitted } of await providerSchemas()) {
+      const json = JSON.stringify(emitted);
+
+      expect(json, route).not.toContain("nonEmptyString");
+      expect(json, route).not.toContain("character(s) long");
+      expect(at(emitted, [...memoriesPath, "properties", "text", "maxLength"]), route).toBe(
+        MEMORY_TEXT_MAX_CHARS,
+      );
+      expect(at(emitted, [...memoriesPath, "properties", "text", "minLength"]), route).toBe(1);
+      expect(at(emitted, [...memoriesPath, "properties", "dueOn", "description"]), route).toBe(
+        "YYYY-MM-DD due date of a commitment or work_state, else null",
+      );
     }
   });
 

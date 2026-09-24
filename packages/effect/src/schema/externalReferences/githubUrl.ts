@@ -4,6 +4,8 @@ const GITHUB_REPOSITORY_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 const GITHUB_WORKFLOW_FILENAME_PATTERN = /^[A-Za-z0-9._-]{1,251}\.(?:yml|yaml)$/i;
 const GITHUB_WORKFLOW_ID_PATTERN = /^[1-9][0-9]*$/;
 const GITHUB_POSITIVE_INTEGER_PATTERN = /^[1-9][0-9]*$/;
+const GITHUB_FILE_REF_PATTERN = /^[A-Za-z0-9._-]{1,255}$/;
+const GITHUB_FILE_PATH_PATTERN = /^[A-Za-z0-9._\-/~!$&'()*+,;=:@]{1,1024}$/;
 
 const parsePositiveInteger = (value: string) => {
   if (!GITHUB_POSITIVE_INTEGER_PATTERN.test(value)) return;
@@ -37,6 +39,18 @@ const parseGithubRunPath = (path: string) => {
   return { kind: "job" as const, runId, jobId: detailId, suffix: `/${path}` };
 };
 
+const parseGithubFilePath = (path: string) => {
+  const match = /^blob\/([^/]+)\/(.+)$/.exec(path);
+  if (!match) return;
+
+  const [, ref, filePath] = match;
+  if (!(ref && filePath)) return;
+  if (!(GITHUB_FILE_REF_PATTERN.test(ref) && ref !== "." && ref !== "..")) return;
+  if (!GITHUB_FILE_PATH_PATTERN.test(filePath)) return;
+
+  return { kind: "file" as const, ref, path: filePath, suffix: `:${filePath}` };
+};
+
 const parseGithubResourcePath = (path: string) => {
   if (!path) return { kind: "repository" as const, suffix: "" };
 
@@ -48,6 +62,18 @@ const parseGithubResourcePath = (path: string) => {
 
     return { kind: "pull_request" as const, number, suffix: `#${number}` };
   }
+
+  const issue = /^issues\/([1-9][0-9]*)$/.exec(path);
+  if (issue) {
+    const [, numberText] = issue;
+    const number = parsePositiveInteger(numberText ?? "");
+    if (number === undefined) return;
+
+    return { kind: "issue" as const, number, suffix: `#${number}` };
+  }
+
+  const file = parseGithubFilePath(path);
+  if (file) return file;
 
   const workflow = /^actions\/workflows\/([^/]+)$/.exec(path);
   if (workflow) {

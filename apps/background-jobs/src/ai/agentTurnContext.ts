@@ -1,10 +1,11 @@
+import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type {
   FreshnessOutcome,
   IntegrationFreshness,
   WorkspaceIntegrationFreshness,
 } from "@reintersect/effect/services";
 import type { Context, Runtime } from "effect";
-import type { MemoryProfileEntry } from "#ai/prompts/index";
+import type { MemoryProfileEntry, MemoryTodayEntry } from "#ai/prompts/index";
 import type { MemoryContext } from "#services/memoryContext";
 import { createHash } from "node:crypto";
 import {
@@ -19,15 +20,21 @@ import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Either, Option, Order, pipe } from "effect";
 import { authTypesCacheKey } from "#ai/dualComposio/authTypesCache";
 import { buildDualComposioTools } from "#ai/dualComposio/wrap";
+import { executionBriefContext } from "#ai/executionResources";
 import {
+  answerStyleSection,
   favouritesSection,
+  MEMORY_CONVERSATION_SEARCH_LINES,
+  MEMORY_EXTRAS_SECTION,
   MEMORY_REPOSITORY_LINES,
   MEMORY_SECTION,
   memoryProfilesBlock,
   promptProfileText,
   RECENT_ACTIVITY_SECTION,
+  todaySection,
 } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
+import { memoryExtrasEnabled } from "#memory/extrasFlag";
 import { memoryEnabled } from "#memory/flag";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { loadConversationPrivacy } from "#services/conversationPrivacy";
@@ -168,11 +175,12 @@ const loadFavouritesContext = (privateConversation: boolean, user: TurnUser) =>
 
 interface MemorySuffixOptions {
   readonly codingEnabled: boolean;
+  readonly extras: boolean;
   readonly memory: MemoryContext;
   readonly sensitiveValues: ReadonlyArray<string>;
 }
 
-const memorySuffix = ({ codingEnabled, memory, sensitiveValues }: MemorySuffixOptions) => {
+const memorySuffix = ({ codingEnabled, extras, memory, sensitiveValues }: MemorySuffixOptions) => {
   const safeEntry = ({ name, summary }: MemoryProfileEntry) => ({
     name,
     summary: promptProfileText(redactSecrets(summary, sensitiveValues)),
@@ -182,11 +190,36 @@ const memorySuffix = ({ codingEnabled, memory, sensitiveValues }: MemorySuffixOp
     circles: Array.map(memory.profiles.circles, safeEntry),
     workspace:
       memory.profiles.workspace === undefined ? undefined : safeEntry(memory.profiles.workspace),
+    knowHow: memory.profiles.knowHow === undefined ? undefined : safeEntry(memory.profiles.knowHow),
     repositories: Array.map(memory.profiles.repositories, safeEntry),
   });
+  const conversationLines = extras ? `\n\n${MEMORY_CONVERSATION_SEARCH_LINES}` : "";
   const repositoryLines = codingEnabled ? `\n\n${MEMORY_REPOSITORY_LINES}` : "";
+  const extrasLines = extras ? `\n\n${MEMORY_EXTRAS_SECTION}` : "";
+  const safeDated = ({ id, text, date }: MemoryTodayEntry) => ({
+    id,
+    date,
+    text: redactSecrets(text, sensitiveValues),
+  });
+  const today =
+    memory.today === undefined
+      ? ""
+      : todaySection({
+          date: memory.today.date,
+          due: Array.map(memory.today.due, safeDated),
+          expiring: Array.map(memory.today.expiring, safeDated),
+        });
+  const answerStyle =
+    memory.answerStyle === undefined
+      ? ""
+      : answerStyleSection({
+          firstName: memory.answerStyle.firstName,
+          rules: Array.map(memory.answerStyle.rules, (rule) =>
+            redactSecrets(rule, sensitiveValues),
+          ),
+        });
 
-  return `\n\n${MEMORY_SECTION}${repositoryLines}${profiles === "" ? "" : `\n\n${profiles}`}`;
+  return `\n\n${MEMORY_SECTION}${conversationLines}${repositoryLines}${extrasLines}${profiles === "" ? "" : `\n\n${profiles}`}${today === "" ? "" : `\n\n${today}`}${answerStyle === "" ? "" : `\n\n${answerStyle}`}`;
 };
 
 const githubAccessContext = Effect.fn("ai.agentTurnContext.githubAccessContext")(function* (
@@ -252,7 +285,9 @@ const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(functio
 export interface AgentTurnContextOptions<R> {
   readonly codingEnabled: boolean;
   readonly chatId: string;
-  readonly continuationRepositoryId?: string;
+  readonly continuationRepositoryIds: ReadonlyArray<string>;
+  readonly initiatedFromPostId?: string | null;
+  readonly purpose: AgentConversationPurpose;
   readonly user: TurnUser;
   readonly runtime: Runtime.Runtime<R>;
 }
@@ -260,46 +295,55 @@ export interface AgentTurnContextOptions<R> {
 export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(function* <R>({
   codingEnabled,
   chatId,
-  continuationRepositoryId,
+  continuationRepositoryIds,
+  initiatedFromPostId,
+  purpose,
   user,
   runtime,
 }: AgentTurnContextOptions<R>) {
-  const [privateConversation, connectionFingerprint, memoryAvailable] = yield* Effect.all(
-    [
-      loadConversationPrivacy(chatId).pipe(Effect.provideService(CurrentUser, user)),
-      refreshIntegrations(user),
-      memoryEnabled({ organizationId: user.orgId, userId: user.userId }),
-    ],
-    { concurrency: "unbounded" },
-  );
+  const [privateConversation, connectionFingerprint, memoryAvailable, extrasEnabled] =
+    yield* Effect.all(
+      [
+        loadConversationPrivacy(chatId).pipe(Effect.provideService(CurrentUser, user)),
+        refreshIntegrations(user),
+        memoryEnabled({ organizationId: user.orgId, userId: user.userId }),
+        memoryExtrasEnabled({ organizationId: user.orgId, userId: user.userId }),
+      ],
+      { concurrency: "unbounded" },
+    );
 
-  const [environmentPolicy, favouritesContext, githubContext, memory, composio] = yield* Effect.all(
-    [
-      loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
-      loadFavouritesContext(privateConversation, user),
-      githubAccessContext(codingEnabled, user),
-      memoryAvailable
-        ? loadMemoryContext({
-            conversationId: chatId,
-            privateConversation,
-            codingEnabled,
-            continuationRepositoryId,
-            user,
-          })
-        : Effect.succeed(EMPTY_MEMORY_CONTEXT),
-      openComposioTools({
-        blockGithubMutations: codingEnabled,
-        connectionFingerprint,
-        runtime,
-        user,
-      }),
-    ],
-    { concurrency: "unbounded" },
-  );
+  const memoryExtrasAvailable = memoryAvailable && extrasEnabled;
+
+  const [environmentPolicy, executionBrief, favouritesContext, githubContext, memory, composio] =
+    yield* Effect.all(
+      [
+        loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
+        executionBriefContext({ initiatedFromPostId, purpose, user }),
+        loadFavouritesContext(privateConversation, user),
+        githubAccessContext(codingEnabled, user),
+        memoryAvailable
+          ? loadMemoryContext({
+              conversationId: chatId,
+              privateConversation,
+              codingEnabled,
+              continuationRepositoryIds,
+              user,
+            })
+          : Effect.succeed(EMPTY_MEMORY_CONTEXT),
+        openComposioTools({
+          blockGithubMutations: codingEnabled,
+          connectionFingerprint,
+          runtime,
+          user,
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
   const recentActivityContext = privateConversation ? `\n\n${RECENT_ACTIVITY_SECTION}` : "";
   const memoryContext = memoryAvailable
     ? memorySuffix({
         codingEnabled,
+        extras: memoryExtrasAvailable,
         memory,
         sensitiveValues: environmentPolicy.sensitiveValues,
       })
@@ -307,9 +351,10 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
 
   return {
     memoryAvailable,
+    memoryExtrasAvailable,
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${favouritesContext}${recentActivityContext}${memoryContext}${githubContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${favouritesContext}${recentActivityContext}${memoryContext}${githubContext}`,
     memory,
     sessions: composio.sessions,
     composioTools: composio.tools,

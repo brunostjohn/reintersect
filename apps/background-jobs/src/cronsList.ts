@@ -1,6 +1,7 @@
 import type { JobSchedulerTemplateOptions } from "bullmq";
 import type { Jobs } from "#jobsList";
-import { Cron, DateTime, type Schema } from "effect";
+import { GRANOLA_POLL_INTERVAL } from "@reintersect/effect/services";
+import { Cron, DateTime, Duration, type Schema } from "effect";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
 
 interface DailyAtOptions {
@@ -79,6 +80,7 @@ const dailyAt = ({ hour, minute, timeZone }: DailyAtOptions) => ({
 type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
   ? {
       readonly jobId: Job["id"];
+      readonly manualRunPayload?: Schema.Schema.Type<Job["payload"]>;
       readonly monitorInLocalDevelopment?: boolean;
       readonly opts?: CronJobOptions;
       readonly payload: Schema.Schema.Type<Job["payload"]>;
@@ -100,6 +102,14 @@ const NIGHTLY_CRON_OPTIONS = {
 const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
 
 const frequentCrons = [
+  {
+    jobId: "scan-agent-initiations",
+    manualRunPayload: { forceAllHours: true },
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { forceAllHours: false },
+    schedule: everyHours({ hours: 1, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "scan-agent-initiations-hourly",
+  },
   {
     jobId: "refresh-integration-tokens",
     opts: NIGHTLY_CRON_OPTIONS,
@@ -127,6 +137,30 @@ const frequentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-stale-generations-frequent",
+  },
+  {
+    jobId: "force-release-stuck-generations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "force-release-stuck-generations-frequent",
+  },
+  {
+    jobId: "poll-granola-notes",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({
+      minutes: Duration.toMinutes(GRANOLA_POLL_INTERVAL),
+      timeZone: NIGHTLY_TIME_ZONE,
+    }),
+    schedulerId: "poll-granola-notes-frequent",
+  },
+  {
+    jobId: "resolve-connector-resources",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "resolve-connector-resources-frequent",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
@@ -158,13 +192,6 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 21, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-posts-in-meilisearch-nightly",
-  },
-  {
-    jobId: "force-release-stuck-generations",
-    opts: NIGHTLY_CRON_OPTIONS,
-    payload: {},
-    schedule: dailyAt({ hour: 21, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
-    schedulerId: "force-release-stuck-generations-nightly",
   },
   {
     jobId: "reindex-comments-in-meilisearch",
@@ -207,6 +234,20 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 22, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-entities-in-meilisearch-nightly",
+  },
+  {
+    jobId: "reindex-agent-messages-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 25, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-agent-messages-in-meilisearch-nightly",
+  },
+  {
+    jobId: "reindex-agent-conversations-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 28, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-agent-conversations-in-meilisearch-nightly",
   },
   {
     jobId: "sweep-repository-memory-availability",
@@ -257,8 +298,15 @@ export const localDevelopmentCrons = [
     jobId: "force-release-stuck-generations",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
-    schedule: dailyAt({ hour: 21, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
-    schedulerId: "force-release-stuck-generations-nightly",
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "force-release-stuck-generations-frequent",
+  },
+  {
+    jobId: "resolve-connector-resources",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "resolve-connector-resources-frequent",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

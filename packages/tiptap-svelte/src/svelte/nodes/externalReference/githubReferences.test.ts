@@ -2,19 +2,20 @@
 
 import type { GithubReferenceDetails } from "@reintersect/effect/schema";
 import type { ExternalReferenceAdapter } from "./types";
-import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
-import { focusManager } from "@tanstack/query-core";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { connectorRecordOf } from "./connectorRecordFixtures";
 import GithubActionJobs from "./GithubActionJobs.svelte";
-import Harness from "./GithubHarness.test.svelte";
 import {
+  GITHUB_STORY_FILE,
+  GITHUB_STORY_ISSUE,
   GITHUB_STORY_JOB,
   GITHUB_STORY_PR,
   GITHUB_STORY_REPOSITORY,
   GITHUB_STORY_RUN,
   GITHUB_STORY_WORKFLOW,
 } from "./GithubStoryFixtures";
+import Harness from "./Harness.test.svelte";
 
 const device = vi.hoisted(() => ({ phone: false }));
 
@@ -24,46 +25,78 @@ vi.mock("runed", async (importOriginal) => ({
 }));
 
 vi.mock("@reintersect/ui", async () => {
-  const { default: Primitive } = await import("./Primitive.test.svelte");
+  const { referenceUiStub } = await import(
+    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+  );
 
-  return {
-    cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
-    Popover: { Root: Primitive, Trigger: Primitive, Content: Primitive },
-    Drawer: { Root: Primitive, Trigger: Primitive, Content: Primitive, Title: Primitive },
-    mergeProps: (...props: Array<Record<string, unknown>>) => Object.assign({}, ...props),
-    useIsPhone: () => ({ current: device.phone }),
-    useTimestamp: () => ({ time: "2h ago" }),
-    Skeleton: Primitive,
-  };
+  return referenceUiStub(() => device.phone);
 });
 
 const mounted: Array<ReturnType<typeof mount>> = [];
+
+const setVisibility = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
 
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
   device.phone = false;
-  focusManager.setFocused(undefined);
+  setVisibility("visible");
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-const createAdapter = (details: GithubReferenceDetails) => {
-  const fetchReference = vi.fn<() => Promise<GithubReferenceDetails>>().mockResolvedValue(details);
+let workspaces = 0;
+
+const nextWorkspace = () => {
+  workspaces += 1;
+
+  return `github-workspace-${workspaces}`;
+};
+
+const createAdapter = () => {
+  const resolve = vi.fn<ExternalReferenceAdapter["resolve"]>(async () => GITHUB_STORY_RUN);
+  const requestRefresh = vi.fn<NonNullable<ExternalReferenceAdapter["requestRefresh"]>>(
+    async () => undefined,
+  );
   const adapter: ExternalReferenceAdapter = {
-    githubWorkspaceSettingsHref: "/settings/workspace/integrations",
-    queryOptions: (target) => ({
-      queryKey: ["workspace-1", target.identifier],
-      queryFn: fetchReference,
-      gcTime: 120_000,
-      staleTime: 30_000,
-      retry: false,
-    }),
-    resolve: fetchReference,
+    resolve,
+    requestRefresh,
+    settingsHref: () => "/settings/workspace/integrations",
+    accountSettingsHref: () => "/settings/agents/connectors",
     scopeKey: () => "workspace-1",
   };
 
-  return { adapter, fetchReference };
+  return { adapter, requestRefresh, resolve };
+};
+
+interface MountOptions {
+  details: GithubReferenceDetails;
+  adapter: ExternalReferenceAdapter;
+  interactive?: boolean;
+  synced?: boolean;
+}
+
+const mountReference = ({ adapter, details, interactive = true, synced = true }: MountOptions) => {
+  const component = mount(Harness, {
+    target: document.body,
+    props: {
+      adapter,
+      orgId: nextWorkspace(),
+      row: synced ? connectorRecordOf(details) : undefined,
+      interactive,
+      provider: "github" as const,
+      identifier: details.identifier,
+      url: details.url,
+      title: details.title,
+    },
+  });
+  mounted.push(component);
+  flushSync();
+
+  return component;
 };
 
 const openPreview = () => {
@@ -78,6 +111,8 @@ const closePreview = async () => {
     expect(document.querySelector("a")?.getAttribute("aria-expanded")).toBe("false"),
   );
 };
+
+const RUNNING_RUN = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null } as const;
 
 describe("GitHub references", () => {
   it("prioritizes active, errored, successful, pending, then skipped jobs without reordering ties", () => {
@@ -131,27 +166,24 @@ describe("GitHub references", () => {
   it.each([
     GITHUB_STORY_REPOSITORY,
     GITHUB_STORY_PR,
+    GITHUB_STORY_ISSUE,
+    GITHUB_STORY_FILE,
     GITHUB_STORY_WORKFLOW,
     GITHUB_STORY_RUN,
     GITHUB_STORY_JOB,
   ])(
-    "warms mounted $kind metadata before hover and preserves its GitHub destination",
+    "renders a synchronised $kind record and preserves its GitHub destination",
     async (details) => {
-      const { adapter, fetchReference } = createAdapter(details);
-      const component = mount(Harness, { target: document.body, props: { adapter, details } });
-      mounted.push(component);
-      flushSync();
-      expect(fetchReference).not.toHaveBeenCalled();
-      component.activate();
-      flushSync();
-      await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(1));
+      const { adapter, resolve } = createAdapter();
+      mountReference({ adapter, details });
       openPreview();
+
       await vi.waitFor(() =>
         expect(
           document.querySelector(`a[aria-label="Open ${details.title} in GitHub"]`),
         ).not.toBeNull(),
       );
-      expect(fetchReference).toHaveBeenCalledTimes(1);
+      expect(resolve).not.toHaveBeenCalled();
       const link = Array.from(document.querySelectorAll("a")).find(
         (element) => element.getAttribute("aria-label") === `Open ${details.title} in GitHub`,
       );
@@ -183,272 +215,295 @@ describe("GitHub references", () => {
     },
   );
 
-  it("shows a finished timestamp for a successful job", async () => {
-    const details = { ...GITHUB_STORY_JOB, conclusion: "success" };
-    const { adapter } = createAdapter(details);
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-    );
-    flushSync();
+  it("paints a pull request with its author, labels and review decision", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: GITHUB_STORY_PR });
     openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Open"));
+    const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("changes requested");
+    expect(text).toContain("octocat");
+    expect(text).toContain("into dev");
+    expect(text).toContain("+312");
+    expect(
+      document.querySelector("[data-facehash-name]")?.getAttribute("data-facehash-image"),
+    ).toBe(GITHUB_STORY_PR.authorAvatarUrl);
+    const dots = Array.from(document.querySelectorAll("span.size-2.rounded-full"));
+    expect(dots.map((dot) => dot.parentElement?.getAttribute("title"))).toEqual(
+      GITHUB_STORY_PR.labels.map((label) => label.name),
+    );
+    expect(dots.map((dot) => dot.getAttribute("style"))).toEqual([
+      "background-color: rgb(29, 118, 219);",
+      "background-color: rgb(14, 138, 22);",
+      "background-color: currentcolor;",
+    ]);
+  });
+
+  it("keeps the review word off a merged pull request", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: { ...GITHUB_STORY_PR, state: "merged" } });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Merged"));
+    const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).not.toContain("changes requested");
+    expect(text).toContain("octocat");
+  });
+
+  it("seeds a facehash from the login and drops the label row when a pull request has neither", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: { ...GITHUB_STORY_PR, authorAvatarUrl: null, labels: [] } });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Open"));
+    const avatar = document.querySelector("[data-facehash-name]");
+    expect(avatar?.getAttribute("data-facehash-seed")).toBe("octocat");
+    expect(avatar?.getAttribute("data-facehash-name")).toBe("octocat");
+    expect(avatar?.getAttribute("data-facehash-image")).toBe("");
+    expect(document.querySelectorAll("span.size-2.rounded-full")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("needs review");
+  });
+
+  it("paints an issue with its people, labels and comment count", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: GITHUB_STORY_ISSUE });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Open"));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Reintersect/Reintersect");
+    expect(text).toContain("#1791");
+    expect(text).toContain("Updated 2h ago");
+    expect(text).toContain("octocat, hubot");
+    expect(text).toContain("Mobile reliability");
+    expect(text).toContain("7");
+    expect(
+      Array.from(document.querySelectorAll("[title]")).map((node) => node.getAttribute("title")),
+    ).toEqual(expect.arrayContaining(["bug", "composer", "needs repro"]));
+    expect(
+      document.querySelector("[data-facehash-name]")?.getAttribute("data-facehash-image"),
+    ).toBe(GITHUB_STORY_ISSUE.authorAvatarUrl);
+    expect(document.querySelector("svg.lucide-circle-dot")).not.toBeNull();
+  });
+
+  it("names why a closed issue is closed and dates it from the close", async () => {
+    const { adapter } = createAdapter();
+    mountReference({
+      adapter,
+      details: {
+        ...GITHUB_STORY_ISSUE,
+        state: "closed",
+        stateReason: "not_planned",
+        closedAt: "2026-09-22T08:10:00Z",
+      },
+    });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Not planned"));
+    expect(document.body.textContent).toContain("Closed 2h ago");
+    expect(document.querySelector("svg.lucide-circle-slash")).not.toBeNull();
+    expect(document.querySelector("svg.lucide-git-pull-request-closed")).toBeNull();
+  });
+
+  it("paints a file by name, path and commit without ever showing its content", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: GITHUB_STORY_FILE });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain(GITHUB_STORY_FILE.path));
+    const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("Editor.svelte");
+    expect(text).toContain("dev");
+    expect(text).toContain("Svelte · 12.4 KB");
+    expect(text).toContain("Last commit 2h ago");
+    expect(document.querySelector("svg.lucide-file-code")).not.toBeNull();
+  });
+
+  it("keeps a line range on the file card's GitHub destination", async () => {
+    const { adapter } = createAdapter();
+    const url = `${GITHUB_STORY_FILE.url}#L10-L24`;
+    mountReference({ adapter, details: { ...GITHUB_STORY_FILE, url } });
+    openPreview();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector(`a[aria-label="Open ${GITHUB_STORY_FILE.title} in GitHub"]`),
+      ).not.toBeNull(),
+    );
+    for (const link of document.querySelectorAll("a")) expect(link.href).toBe(url);
+  });
+
+  it("shows a finished timestamp for a successful job", async () => {
+    const { adapter } = createAdapter();
+    mountReference({ adapter, details: { ...GITHUB_STORY_JOB, conclusion: "success" } });
+    openPreview();
+
     await vi.waitFor(() => expect(document.body.textContent).toContain("Finished 2h ago"));
   });
 
-  it("ticks active durations locally without fetching and stops when the card closes", async () => {
+  it("ticks active durations locally without asking the provider again", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const startedAt = new Date(Date.now() - 10_000).toISOString();
-    const details = {
-      ...GITHUB_STORY_RUN,
-      status: "in_progress",
-      conclusion: null,
-      startedAt,
-      durationMs: null,
-      jobs: [
-        {
-          ...GITHUB_STORY_RUN.jobs[0]!,
-          status: "in_progress",
-          conclusion: null,
-          startedAt,
-          durationMs: null,
-        },
-      ],
-    };
-    const { adapter, fetchReference } = createAdapter(details);
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-    );
-    flushSync();
+    const { adapter, requestRefresh } = createAdapter();
+    mountReference({
+      adapter,
+      details: {
+        ...RUNNING_RUN,
+        startedAt,
+        durationMs: null,
+        jobs: [
+          {
+            ...GITHUB_STORY_RUN.jobs[0]!,
+            status: "in_progress",
+            conclusion: null,
+            startedAt,
+            durationMs: null,
+          },
+        ],
+      },
+    });
     openPreview();
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
+
     await vi.waitFor(() => expect(document.body.textContent).toContain("10s"));
     await vi.advanceTimersByTimeAsync(2000);
     flushSync();
     expect(document.body.textContent).toContain("12s");
-    expect(fetchReference).toHaveBeenCalledTimes(1);
-    await closePreview();
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(fetchReference).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).not.toContain("14s");
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    { open: true, state: "merged" },
-    { open: false, state: "merged" },
-    { open: true, state: "closed" },
-    { open: false, state: "closed" },
-  ] as const)("refreshes an open PR until $state (card open: $open)", async ({ open, state }) => {
+  it.each([true, false])("asks for a refresh on the open cadence (open: %s)", async (open) => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = { ...GITHUB_STORY_PR, state: "open" as const };
-    const { adapter, fetchReference } = createAdapter(details);
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-    );
-    flushSync();
+    const { adapter, requestRefresh } = createAdapter();
+    mountReference({ adapter, details: RUNNING_RUN });
     if (open) openPreview();
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(1));
-    fetchReference.mockResolvedValue({ ...details, state });
+    const atOpen = open ? 1 : 0;
+    expect(requestRefresh).toHaveBeenCalledTimes(atOpen);
+
     await vi.advanceTimersByTimeAsync(open ? 30_000 : 60_000);
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(2));
-    flushSync();
-    const icon = state === "merged" ? "lucide-git-merge" : "lucide-git-pull-request-closed";
-    expect(document.querySelector("a")?.querySelector("svg")?.classList.contains(icon)).toBe(true);
-    await vi.advanceTimersByTimeAsync(180_000);
-    expect(fetchReference).toHaveBeenCalledTimes(2);
+    expect(requestRefresh).toHaveBeenCalledTimes(atOpen + 1);
+    expect(requestRefresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: "github", kind: "run", runId: 4819 }),
+    );
+    await vi.advanceTimersByTimeAsync(open ? 29_000 : 59_000);
+    expect(requestRefresh).toHaveBeenCalledTimes(atOpen + 1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(requestRefresh).toHaveBeenCalledTimes(atOpen + 2);
   });
 
-  it.each([GITHUB_STORY_RUN, GITHUB_STORY_JOB])(
-    "refreshes active $kind while open, then stops at completion",
-    async (completed) => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-      const running = { ...completed, status: "in_progress", conclusion: null };
-      const { adapter, fetchReference } = createAdapter(running);
-      mounted.push(
-        mount(Harness, {
-          target: document.body,
-          props: { adapter, details: running, interactive: true },
-        }),
-      );
-      flushSync();
-      openPreview();
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Running"));
-      fetchReference.mockResolvedValue(completed);
-      await vi.advanceTimersByTimeAsync(30_000);
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Failed"));
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(90_000);
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-    },
-  );
-
-  it.each([GITHUB_STORY_RUN, GITHUB_STORY_JOB])(
-    "refreshes a cached active $kind while closed and stops after completion",
-    async (completed) => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-      const running = { ...completed, status: "in_progress", conclusion: null };
-      const { adapter, fetchReference } = createAdapter(running);
-      mounted.push(
-        mount(Harness, {
-          target: document.body,
-          props: { adapter, details: running, interactive: true },
-        }),
-      );
-      flushSync();
-      openPreview();
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Running"));
-      await closePreview();
-      const trigger = document.querySelector("a");
-      expect(trigger?.querySelector("svg")?.classList.contains("lucide-loader-circle")).toBe(true);
-      fetchReference.mockResolvedValue(completed);
-      await vi.advanceTimersByTimeAsync(60_000);
-      await vi.waitFor(() =>
-        expect(trigger?.querySelector("svg")?.classList.contains("lucide-circle-x")).toBe(true),
-      );
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(90_000);
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-    },
-  );
-
-  it("keeps static rows inactive and warms active rows before their first hover", async () => {
+  it("asks once when a card opens and once more on every reopen", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null };
-    const { adapter, fetchReference } = createAdapter(details);
-    const component = mount(Harness, { target: document.body, props: { adapter, details } });
-    mounted.push(component);
+    const { adapter, requestRefresh } = createAdapter();
+    mountReference({ adapter, details: RUNNING_RUN });
+    expect(requestRefresh).not.toHaveBeenCalled();
+
+    openPreview();
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
+    expect(requestRefresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: "github", kind: "run", runId: 4819 }),
+    );
+
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
+
+    await closePreview();
+    openPreview();
+    expect(requestRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([GITHUB_STORY_RUN, GITHUB_STORY_JOB, { ...GITHUB_STORY_PR, state: "merged" as const }])(
+    "never refreshes a $kind record that has finished",
+    async (details) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      const { adapter, requestRefresh } = createAdapter();
+      mountReference({ adapter, details });
+      openPreview();
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(requestRefresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("swaps the chip icon when the record finishes and stops refreshing", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { adapter, requestRefresh } = createAdapter();
+    const component = mountReference({ adapter, details: RUNNING_RUN });
+    const trigger = document.querySelector("a");
+    expect(trigger?.querySelector("svg")?.classList.contains("lucide-loader-circle")).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
+    component.deliver(connectorRecordOf(GITHUB_STORY_RUN));
     flushSync();
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchReference).not.toHaveBeenCalled();
+
+    await vi.waitFor(() =>
+      expect(trigger?.querySelector("svg")?.classList.contains("lucide-circle-x")).toBe(true),
+    );
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps static rows out of both reads and refreshes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { adapter, requestRefresh, resolve } = createAdapter();
+    const component = mountReference({
+      adapter,
+      details: RUNNING_RUN,
+      interactive: false,
+      synced: false,
+    });
+
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(requestRefresh).not.toHaveBeenCalled();
+
     component.activate();
     flushSync();
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(1));
-    expect(document.querySelector("a")?.getAttribute("aria-expanded")).toBe("false");
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses refreshes while the document is hidden and stops them on unmount", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { adapter, requestRefresh } = createAdapter();
+    const component = mountReference({ adapter, details: RUNNING_RUN });
+
+    setVisibility("hidden");
+    flushSync();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(requestRefresh).not.toHaveBeenCalled();
+
+    setVisibility("visible");
+    flushSync();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(fetchReference).toHaveBeenCalledTimes(2);
-  });
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
 
-  it("does not repeatedly retry a failed metadata warm-up", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = GITHUB_STORY_RUN;
-    const { adapter, fetchReference } = createAdapter(details);
-    fetchReference.mockRejectedValue(
-      Object.assign(new Error("Disconnected"), { _tag: "ExternalReferenceDisconnected" }),
-    );
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-    );
-    flushSync();
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(1));
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchReference).toHaveBeenCalledTimes(1);
-  });
-
-  it("pauses closed active polling when the window is hidden", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null };
-    const { adapter, fetchReference } = createAdapter(details);
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-    );
-    flushSync();
-    openPreview();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Running"));
-    await closePreview();
-    focusManager.setFocused(false);
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchReference).toHaveBeenCalledTimes(1);
-  });
-
-  it("removes active refreshes on unmount", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null };
-    const { adapter, fetchReference } = createAdapter(details);
-    const component = mount(Harness, {
-      target: document.body,
-      props: { adapter, details, interactive: true },
-    });
-    flushSync();
-    openPreview();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Running"));
-    await closePreview();
+    mounted.splice(mounted.indexOf(component), 1);
     await unmount(component);
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchReference).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(requestRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])("resumes after a provider cooldown (open: %s)", async (open) => {
+  it("stops after an inaccessible reference and keeps the failure private", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const details = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null };
-    const { adapter, fetchReference } = createAdapter(details);
-    mounted.push(
-      mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
+    const { adapter, requestRefresh, resolve } = createAdapter();
+    resolve.mockRejectedValue(
+      Object.assign(new Error("secret upstream details"), {
+        _tag: "ExternalReferenceDisconnected",
+      }),
     );
-    flushSync();
-    if (open) openPreview();
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(1));
-    fetchReference.mockRejectedValueOnce(
-      new ExternalReferenceRateLimited({ message: "Limited", retryAt: Date.now() + 120_000 }),
-    );
-    await vi.advanceTimersByTimeAsync(open ? 30_000 : 60_000);
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(2));
-    fetchReference.mockResolvedValue(GITHUB_STORY_RUN);
-    await vi.advanceTimersByTimeAsync(open ? 89_000 : 59_000);
-    expect(fetchReference).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(1000);
-    await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(3));
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(fetchReference).toHaveBeenCalledTimes(3);
+    mountReference({ adapter, details: GITHUB_STORY_RUN, synced: false });
+    openPreview();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Connect or reconnect"));
+    expect(document.body.textContent).not.toContain("secret upstream details");
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(requestRefresh).not.toHaveBeenCalled();
+    await closePreview();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(resolve).toHaveBeenCalledTimes(1);
   });
-
-  it.each([true, false])(
-    "recovers an initial transient failure with bounded retries (recovers: %s)",
-    async (recovers) => {
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
-      });
-      const details = GITHUB_STORY_REPOSITORY;
-      const { adapter, fetchReference } = createAdapter(details);
-      fetchReference.mockRejectedValue(
-        Object.assign(new Error("Temporary"), { _tag: "ExternalReferenceUnavailable" }),
-      );
-      mounted.push(
-        mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-      );
-      flushSync();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(fetchReference).toHaveBeenCalledTimes(1);
-      if (recovers) fetchReference.mockResolvedValue(details);
-      await vi.advanceTimersByTimeAsync(10_100);
-      expect(fetchReference).toHaveBeenCalledTimes(recovers ? 2 : 3);
-      await vi.advanceTimersByTimeAsync(90_000);
-      expect(fetchReference).toHaveBeenCalledTimes(recovers ? 2 : 3);
-    },
-  );
-
-  it.each(["ExternalReferenceDisconnected", "ExternalReferenceNotFound"])(
-    "stops active polling after %s",
-    async (_tag) => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-      const details = { ...GITHUB_STORY_RUN, status: "in_progress", conclusion: null };
-      const { adapter, fetchReference } = createAdapter(details);
-      mounted.push(
-        mount(Harness, { target: document.body, props: { adapter, details, interactive: true } }),
-      );
-      flushSync();
-      openPreview();
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Running"));
-      fetchReference.mockRejectedValue(
-        Object.assign(new Error("secret upstream details"), { _tag }),
-      );
-      await vi.advanceTimersByTimeAsync(30_000);
-      await vi.waitFor(() => expect(fetchReference).toHaveBeenCalledTimes(2));
-      await vi.advanceTimersByTimeAsync(90_000);
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-      expect(document.body.textContent).not.toContain("secret upstream details");
-      if (_tag === "ExternalReferenceDisconnected") {
-        expect(document.body.textContent).toContain("Connect or reconnect GitHub");
-      }
-      await closePreview();
-      await vi.advanceTimersByTimeAsync(90_000);
-      expect(fetchReference).toHaveBeenCalledTimes(2);
-    },
-  );
 });

@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { PaletteEngine } from "$lib/search/state.svelte";
   import type { SearchCategory, SearchCategoryDefinition, SearchResult } from "$lib/search/types";
+  import type { SearchAnswerStore } from "./answer";
   import { Command, cn } from "@reintersect/ui";
   import { Debounced } from "runed";
+  import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
   import { cycleCategory } from "$lib/search/categories";
   import { askRow } from "$lib/search/state.svelte";
+  import { SearchAnswerCard } from "./answer";
   import CategoryChips from "./CategoryChips.svelte";
   import PaletteInput from "./PaletteInput.svelte";
   import PaletteResults from "./PaletteResults.svelte";
@@ -16,12 +19,21 @@
     category: SearchCategory;
     agentsEnabled: boolean;
     askDisabled: boolean;
+    answer: Pick<SearchAnswerStore, "answer" | "state" | "retry">;
     phone: boolean;
     onSelect: (result: SearchResult) => void;
   }
 
-  const { engine, categories, category, agentsEnabled, askDisabled, phone, onSelect }: Props =
-    $props();
+  const {
+    engine,
+    categories,
+    category,
+    agentsEnabled,
+    askDisabled,
+    answer,
+    phone,
+    onSelect,
+  }: Props = $props();
 
   const query = $derived(paletteState.query.trim());
   const rows = $derived(query.length === 0 ? engine.emptyRows : engine.results);
@@ -72,6 +84,11 @@
     onSelect(askRow(query));
   };
 
+  const closePalette = () => {
+    dialogHandoff.settle();
+    paletteState.close();
+  };
+
   const handleKeydown = (event: KeyboardEvent) => {
     const mod = event.metaKey || event.ctrlKey;
 
@@ -110,6 +127,13 @@
     {categories}
     selected={category}
     onSelect={(next) => paletteState.setCategory(next)}
+  />
+  <SearchAnswerCard
+    answer={answer.answer}
+    {query}
+    retry={answer.retry}
+    state={answer.state}
+    onOpen={closePalette}
   />
   <PaletteResults
     {rows}

@@ -1,5 +1,6 @@
 import type { GithubReferenceDetails } from "@reintersect/effect/schema";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { deleteTestConnectorResource, writeTestConnectorResource } from "$e2e/fixtures";
 import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { getCurrentWorkspaceName } from "$e2e/fixtures/workspace";
 import { agentTest, openAgentComposer } from "./helpers";
@@ -131,6 +132,12 @@ const GITHUB_RUN = {
   jobsUnavailable: false,
 } satisfies GithubReferenceDetails;
 
+const GITHUB_RUNNING_RUN = {
+  ...GITHUB_RUN,
+  status: "in_progress",
+  conclusion: null,
+} satisfies GithubReferenceDetails;
+
 const GITHUB_WORKFLOW = {
   ...BASE,
   kind: "workflow",
@@ -193,6 +200,21 @@ const mockGithubRequests = (page: Page, response: () => GithubFixtureResponse) =
   page.route("**/rpc/integrations", async (route) => {
     const firstLine = (route.request().postData() ?? "").split("\n").find(Boolean) ?? "{}";
     const request = JSON.parse(firstLine) as GithubFixtureRequest;
+
+    if (request.tag === "RefreshExternalReference") {
+      await route.fulfill({
+        contentType: "application/ndjson",
+        body: `${JSON.stringify({
+          _tag: "Exit",
+          requestId: request.id,
+          exit: {
+            _tag: "Success",
+            value: { status: "fresh", syncedAt: null, retryAt: null },
+          },
+        })}\n`,
+      });
+      return;
+    }
     if (request.tag !== "ResolveExternalReference") {
       await route.fallback();
       return;
@@ -293,20 +315,23 @@ for (const details of [GITHUB_REPOSITORY, GITHUB_PR, GITHUB_WORKFLOW, GITHUB_RUN
   });
 }
 
-test("refreshes a running action card to completion", async ({ adminPage }) => {
-  const run = { completed: false };
-  await mockGithubRequests(adminPage, () => ({
-    value: run.completed ? GITHUB_RUN : { ...GITHUB_RUN, status: "in_progress", conclusion: null },
-  }));
+test("refreshes a running action card to completion", async ({ adminPage, workspaceActors }) => {
+  const organizationId = workspaceActors.workspace.id;
+  const externalRef = await writeTestConnectorResource({
+    details: GITHUB_RUNNING_RUN,
+    organizationId,
+  });
+  await mockGithubRequests(adminPage, () => ({ value: GITHUB_RUNNING_RUN }));
   const input = await openAgentComposer(adminPage);
   await input.click();
   await pasteReference(input, GITHUB_RUN.url);
   await referenceChip(input).hover();
   const card = adminPage.getByRole("dialog");
-  await expect(card.getByText("Running", { exact: true })).toBeVisible();
-  run.completed = true;
+  await expect(card.getByText("Running", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await writeTestConnectorResource({ details: GITHUB_RUN, organizationId });
   await expect(card.getByText("Failed", { exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(card.getByText("Unit tests", { exact: true })).toBeVisible();
+  await deleteTestConnectorResource({ externalRef, organizationId });
 });
 
 test("shows GitHub recovery while retaining the pasted reference", async ({
@@ -516,10 +541,11 @@ test("keyboard reaches and scrolls job stages, then returns focus on Escape", as
   await chip.focus();
   const card = adminPage.getByRole("dialog");
   await expect(card).toBeVisible();
-  await adminPage.keyboard.press("Tab");
-  await adminPage.keyboard.press("Tab");
-  await adminPage.keyboard.press("Tab");
   const stages = card.getByRole("region", { name: "Job stages" });
+  await expect(stages).toBeVisible({ timeout: 30_000 });
+  await adminPage.keyboard.press("Tab");
+  await adminPage.keyboard.press("Tab");
+  await adminPage.keyboard.press("Tab");
   await expect(stages).toBeFocused();
   await adminPage.keyboard.press("End");
   await expect(stages.getByText("Stage 20", { exact: true })).toBeInViewport({ ratio: 1 });

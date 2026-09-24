@@ -44,6 +44,8 @@ const write = ({ entity, nonce, text }: WriteOptions): MemoryWrite => ({
   salience: "useful",
   aboutMemberId: null,
   validUntil: null,
+  dueAt: null,
+  tag: null,
   entities:
     entity === undefined
       ? []

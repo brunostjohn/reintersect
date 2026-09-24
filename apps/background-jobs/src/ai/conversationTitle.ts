@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { withoutTypographicDashes } from "@reintersect/effect/schema";
 import { stripSystemMetadata } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe, Schedule, Schema, String } from "effect";
 
@@ -55,6 +56,7 @@ export const normalizeGeneratedTitle = (raw: string) => {
     (text) => text.replace(TITLE_PREFIX, ""),
     stripWrapping,
     collapseWhitespace,
+    withoutTypographicDashes,
   );
 
   if (title.length === 0) return Effect.fail(new ConversationTitleRejected({ reason: "empty" }));
@@ -78,7 +80,9 @@ export const fallbackTitle = (message: string) =>
       .replaceAll(MENTION_TAG, (_tag, label: string | undefined) => label ?? "")
       .replaceAll(EXTERNAL_REFERENCE_TAG, "$1"),
     String.split("\n"),
-    Array.map((line) => collapseWhitespace(line.replace(LEADING_MARKDOWN, ""))),
+    Array.map((line) =>
+      withoutTypographicDashes(collapseWhitespace(line.replace(LEADING_MARKDOWN, ""))),
+    ),
     Array.findFirst((line) => line.length > 0),
     Option.map((line) => (line.length <= FALLBACK_TITLE_MAX_LENGTH ? line : truncateAtWord(line))),
     Option.getOrElse(() => PLACEHOLDER_TITLE),

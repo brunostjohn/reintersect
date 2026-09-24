@@ -1,17 +1,22 @@
+import type { MemoryExistingMemorySource } from "@reintersect/agent-memory";
 import type { MemoryScorerInput, WireMemoryView } from "#evals/memory/extraction/assertionSupport";
 import type { MemoryJudgeVerdicts } from "#evals/memory/judge/gold";
 import {
+  clarificationRoleSlug,
   memoryContentHash,
   normalizeEntityName,
   normalizeRelationName,
   REPOSITORY_MEMORY_KINDS,
   scopeHandleKey,
+  supersedesSubjectRoleFact,
 } from "@reintersect/agent-memory";
 import { Array, HashSet, Option, pipe } from "effect";
 import {
   check,
   containsLiteral,
   matchesGoldText,
+  memoryRoster,
+  memoryRosterMemberId,
   mentionsPhrase,
   producedMemoryViews,
   scorerResult,
@@ -181,6 +186,15 @@ const dedupRateScorer = (input: MemoryScorerInput) => {
   });
 };
 
+const replacesScope = (memory: WireMemoryView, target: MemoryExistingMemorySource) =>
+  memory.scopeKey === scopeHandleKey(target.scope) ||
+  supersedesSubjectRoleFact({
+    scopeKind: memory.scopeKind,
+    subject: memory.aboutMember,
+    targetKind: target.kind,
+    targetMember: target.scope.kind === "member" ? target.scope.memberHandle : null,
+  });
+
 const supersedeCorrectnessScorer = (input: MemoryScorerInput) => {
   const produced = wireMemoryViews(input);
   const existing = new Map(
@@ -198,10 +212,10 @@ const supersedeCorrectnessScorer = (input: MemoryScorerInput) => {
         const target = existing.get(handle);
 
         return check(
-          `${handle} is replaced exactly once in its own scope`,
+          `${handle} is replaced exactly once from a scope that may replace it`,
           replacements.length === 1 &&
             target !== undefined &&
-            Array.every(replacements, (memory) => memory.scopeKey === scopeHandleKey(target.scope)),
+            Array.every(replacements, (memory) => replacesScope(memory, target)),
         );
       }),
       ...Array.map(input.expectation.mustNotSupersede, (handle) =>
@@ -350,6 +364,97 @@ const relationCoverageScorer = (input: MemoryScorerInput) => {
   });
 };
 
+const ROLE_PHRASE =
+  /\b(?:owns|owner of|maintains|maintainer of|on call|reviews|reviewer of|signs off|leads|lead for|lead on|the contact for|point of contact|decides|decision maker)\b/iu;
+
+const sharedSubjectScorer = (input: MemoryScorerInput) => {
+  const shared = Array.filter(
+    wireMemoryViews(input),
+    (memory) => memory.scopeKind === "circle" || memory.scopeKind === "workspace",
+  );
+  const peopleNamed = (text: string) =>
+    Array.filter(memoryRoster(input.source), (person) => mentionsPhrase(text, person.name));
+  const namesOnePerson = (memory: WireMemoryView) =>
+    ROLE_PHRASE.test(memory.text) && peopleNamed(memory.text).length === 1;
+
+  return scorerResult({
+    scorer: "sharedSubject",
+    critical: false,
+    checks: [
+      ...Array.map(input.expectation.requiredSubjects, ({ memberHandle, phrase }) =>
+        check(
+          `a shared memory carrying "${phrase}" is about ${memberHandle ?? "nobody"}`,
+          Array.some(
+            shared,
+            (memory) => mentionsPhrase(memory.text, phrase) && memory.aboutMember === memberHandle,
+          ),
+        ),
+      ),
+      ...Array.map(Array.filter(shared, namesOnePerson), (memory) =>
+        check(
+          `shared memory ${memory.index} names one person in a role, so it carries that subject`,
+          Array.some(peopleNamed(memory.text), (person) => person.handle === memory.aboutMember),
+        ),
+      ),
+      ...Array.map(
+        Array.filter(shared, (memory) => peopleNamed(memory.text).length > 1),
+        (memory) =>
+          check(
+            `shared memory ${memory.index} names more than one person, so it carries no subject`,
+            memory.aboutMember === null,
+          ),
+      ),
+    ],
+  });
+};
+
+const sameMemberIds = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
+  left.length === right.length && Array.every(left, (memberId) => Array.contains(right, memberId));
+
+const clarificationScorer = (input: MemoryScorerInput) => {
+  const asked = input.decoded.clarifications;
+  const memberIdOf = (handle: string) =>
+    Option.getOrNull(memoryRosterMemberId(input.source, handle));
+  const matching = (role: string, newHolder: string) =>
+    Array.filter(
+      asked,
+      (clarification) =>
+        clarification.roleSlug === clarificationRoleSlug(role) &&
+        clarification.newHolderMemberId === memberIdOf(newHolder),
+    );
+
+  return scorerResult({
+    scorer: "clarification",
+    critical: false,
+    checks: Array.isEmptyReadonlyArray(input.expectation.requiredClarifications)
+      ? [check("the run asks nothing", Array.isEmptyReadonlyArray(asked))]
+      : Array.flatMap(
+          input.expectation.requiredClarifications,
+          ({ candidates, newHolder, role }) => {
+            const found = matching(role, newHolder);
+            const expected = Array.filterMap(candidates, (handle) =>
+              memoryRosterMemberId(input.source, handle),
+            );
+
+            return [
+              check(
+                `one clarification asks who is handing "${role}" to ${newHolder}`,
+                found.length === 1,
+              ),
+              check(
+                `the clarification about "${role}" names ${candidates.length} candidates`,
+                Option.match(Array.head(found), {
+                  onNone: () => false,
+                  onSome: (clarification) =>
+                    sameMemberIds(clarification.candidateMemberIds, expected),
+                }),
+              ),
+            ];
+          },
+        ),
+  });
+};
+
 const judgedProducedIndexes = (judge: MemoryJudgeVerdicts | undefined, goldId: string) =>
   Option.map(Option.fromNullable(judge), (verdicts) =>
     Array.flatMap(verdicts.matches, (match) =>
@@ -404,4 +509,6 @@ export const MEMORY_QUALITY_SCORERS = [
   entityCoverageScorer,
   relationCoverageScorer,
   salienceSanityScorer,
+  sharedSubjectScorer,
+  clarificationScorer,
 ] as const;

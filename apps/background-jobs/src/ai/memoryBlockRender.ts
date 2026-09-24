@@ -18,7 +18,7 @@ import {
   promptMemoryText,
 } from "#ai/prompts/index";
 
-const MEMORY_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
+export const MEMORY_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   year: "numeric",
@@ -32,7 +32,7 @@ const circleName = (circleLabels: ReadonlyMap<string, string>, teamId: string) =
     Option.getOrElse(() => teamId),
   );
 
-const scopeLabel = (circleLabels: ReadonlyMap<string, string>) =>
+export const scopeLabel = (circleLabels: ReadonlyMap<string, string>) =>
   Match.type<MemoryScope>().pipe(
     Match.discriminatorsExhaustive("kind")({
       member: () => "personal",
@@ -45,10 +45,13 @@ const scopeLabel = (circleLabels: ReadonlyMap<string, string>) =>
 const sourceLabel = (fact: RetrievedMemory, sensitiveValues: ReadonlyArray<string>) =>
   pipe(
     Array.head(fact.sources),
-    Option.map(({ label, permalink }) => {
+    Option.map(({ kind, label, permalink }) => {
       const safe = promptMemoryText(redactSecrets(label, sensitiveValues));
+      const link = permalink === null ? "" : ` ${permalink}`;
 
-      return permalink === null ? `, learned in "${safe}"` : `, learned in "${safe}" ${permalink}`;
+      return kind === "connector"
+        ? `, learned from ${safe}${link} (connector)`
+        : `, learned in "${safe}"${link}`;
     }),
     Option.getOrElse(() => ""),
   );
@@ -77,19 +80,21 @@ export const memoryFactLine = (
 
 export interface MemoryMetadataBlockOptions {
   readonly circleLabels: ReadonlyMap<string, string>;
+  readonly extras?: ReadonlyArray<string>;
   readonly facts: ReadonlyArray<RetrievedMemory>;
   readonly names?: ReadonlyArray<EntityAliasName>;
   readonly relations?: ReadonlyArray<MemoryRelation>;
   readonly sensitiveValues: ReadonlyArray<string>;
 }
 
-const section = (heading: string, lines: ReadonlyArray<string>) =>
+export const section = (heading: string, lines: ReadonlyArray<string>) =>
   lines.length === 0
     ? Option.none<string>()
     : Option.some(`${heading}:\n${Array.join(lines, "\n")}`);
 
 export const memoryMetadataBlock = ({
   circleLabels,
+  extras,
   facts,
   names,
   relations,
@@ -106,13 +111,16 @@ export const memoryMetadataBlock = ({
     Array.take(MEMORY_TURN_RELATION_LIMIT),
     Array.map((relation) => relationLine(relation, sensitiveValues)),
   );
-  const sections = Array.getSomes([
-    section("memory", lines),
-    section("names", nameLines),
-    section("relations", relationLines),
-  ]);
+  const sections = [
+    ...Array.getSomes([
+      section("memory", lines),
+      section("names", nameLines),
+      section("relations", relationLines),
+    ]),
+    ...(extras ?? Array.empty<string>()),
+  ];
 
-  return lines.length === 0
+  return sections.length === 0
     ? Option.none<string>()
     : Option.some(
         `${SYSTEM_METADATA_OPEN_TAG}\n${Array.join(sections, "\n")}\n${SYSTEM_METADATA_CLOSE_TAG}`,

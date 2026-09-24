@@ -8,6 +8,8 @@ import type { IntegrationAdapterError, IntegrationProviderError, RedisError } fr
 
 export type IntegrationsError = IntegrationAdapterError | IntegrationProviderError | RedisError;
 
+export type MemberIntegrationProvider = Exclude<IntegrationProvider, "Granola">;
+
 export type AllIntegrationAuthTypes = {
   [IntegrationProvider.Github]: {
     type: GithubIntegrationAuth;
@@ -27,18 +29,18 @@ export type IntegrationAuthDBKeys =
   | "metadata"
   | "id";
 
-export type IntegrationSpecifics<P extends IntegrationProvider> =
+export type IntegrationSpecifics<P extends MemberIntegrationProvider> =
   AllIntegrationAuthTypes[P]["type"];
 
-export type IntegrationSpecificsWithoutDBKeys<P extends IntegrationProvider> = Omit<
+export type IntegrationSpecificsWithoutDBKeys<P extends MemberIntegrationProvider> = Omit<
   IntegrationSpecifics<P>,
   IntegrationAuthDBKeys
 >;
 
-export type IntegrationSpecificsKey<P extends IntegrationProvider> =
+export type IntegrationSpecificsKey<P extends MemberIntegrationProvider> =
   AllIntegrationAuthTypes[P]["specifics"];
 
-export type AnyIntegrationSpecificsKey = IntegrationSpecificsKey<IntegrationProvider>;
+export type AnyIntegrationSpecificsKey = IntegrationSpecificsKey<MemberIntegrationProvider>;
 
 export type AnyIntegrationSpecifics =
   | IntegrationSpecificsWithoutDBKeys<"Github">

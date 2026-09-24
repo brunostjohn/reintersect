@@ -1,0 +1,383 @@
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { CurrentUser } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
+import { Effect, Layer } from "effect";
+import { vi } from "vitest";
+import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { ReadConversationLive } from "./readConversation";
+
+const SUBJECT = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
+
+const textDocument = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+const author = (firstName: string, lastName: string) => ({ user: { firstName, lastName } });
+const at = (minute: number) => new Date(`2026-09-01T10:${String(minute).padStart(2, "0")}:00.000Z`);
+
+interface IdFilter {
+  readonly where: { readonly id: { readonly in: ReadonlyArray<string> } };
+}
+
+const withIds = <Row extends { readonly id: string }>(rows: ReadonlyArray<Row>) =>
+  vi.fn(({ where }: IdFilter) =>
+    Effect.succeed(rows.filter((row) => where.id.in.includes(row.id))),
+  );
+
+const USER_MESSAGES = [
+  { id: "message-1", createdAt: at(1), content: textDocument("What did we settle on?") },
+  { id: "message-3", createdAt: at(3), content: textDocument("And the rollback?") },
+  { id: "message-5", createdAt: at(5), content: textDocument("Thanks.") },
+].map((row) => ({ ...row, author: author("Ada", "Lovelace") }));
+
+const ASSISTANT_MESSAGES = [
+  {
+    id: "message-2",
+    createdAt: at(2),
+    message: { parts: [{ type: "text", text: "Deploy from dev." }] },
+  },
+  {
+    id: "message-4",
+    createdAt: at(4),
+    message: { parts: [{ type: "text", text: "Roll back with the previous tag." }] },
+  },
+];
+
+const agentLayer = (conversation: unknown) => {
+  const findConversation = vi.fn(() => Effect.succeed(conversation));
+  const layer = Layer.mergeAll(
+    Layer.succeed(CurrentUser, SUBJECT),
+    Layer.succeed(PrismaService, {
+      memberAgentConversation: { findFirst: findConversation },
+      memberAgentConversationAssistantMessage: { findMany: withIds(ASSISTANT_MESSAGES) },
+      memberAgentConversationUserMessage: { findMany: withIds(USER_MESSAGES) },
+      teamMessageBoardPost: { findFirst: () => Effect.succeed(null) },
+      teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
+    } as never),
+  );
+
+  return { findConversation, layer };
+};
+
+const AGENT_CONVERSATION = {
+  id: "conversation-1",
+  title: "Deploy plan",
+  assistantMessages: ASSISTANT_MESSAGES.map(({ createdAt, id }) => ({ createdAt, id })),
+  userMessages: USER_MESSAGES.map(({ createdAt, id }) => ({ createdAt, id })),
+};
+
+const POST = {
+  id: "post-1",
+  title: textDocument("Launch plan"),
+  content: textDocument("Here is the plan."),
+  createdAt: at(1),
+  author: author("Grace", "Hopper"),
+  team: { slug: "launch" },
+  comments: [
+    { id: "reply-1", createdAt: at(2) },
+    { id: "reply-2", createdAt: at(3) },
+  ],
+};
+
+const REPLIES = [
+  {
+    id: "reply-1",
+    repliesToId: null,
+    content: textDocument("The readiness review comes first."),
+    createdAt: at(2),
+    author: author("Ada", "Lovelace"),
+  },
+  {
+    id: "reply-2",
+    repliesToId: "reply-1",
+    content: textDocument("Agreed."),
+    createdAt: at(3),
+    author: author("Katherine", "Johnson"),
+  },
+];
+
+const POST_RESOURCES = [
+  {
+    boundBy: "post",
+    externalRef: "linear:issue:REI-42",
+    provider: "Linear",
+    reason: null,
+    resource: {
+      authorLogin: null,
+      authorName: "Fabia Costa",
+      description: "Onboarding drops members on step three.",
+      details: { _tag: "linear", kind: "issue", stateType: "started" },
+      goneAt: null,
+      state: "In Progress",
+      title: "REI-42 Onboarding drop-off",
+      url: "https://linear.app/reintersect/issue/REI-42",
+    },
+  },
+  {
+    boundBy: "post",
+    externalRef: "granola:note:note-1",
+    provider: "Granola",
+    reason: null,
+    resource: {
+      authorLogin: null,
+      authorName: null,
+      description: "## Rollout\n\n- Mobile drafts land first\n  - Desktop follows next week",
+      details: { _tag: "granola", folderIds: [] },
+      goneAt: new Date("2026-09-10T00:00:00.000Z"),
+      state: null,
+      title: "Launch retro",
+      url: "https://notes.granola.ai/note-1",
+    },
+  },
+];
+
+const POST_LINKS = [
+  {
+    fromPostId: "post-1",
+    toPostId: "post-2",
+    kind: "mention",
+    reason: null,
+    score: null,
+    fromPost: { id: "post-1", title: POST.title, team: { slug: "launch" } },
+    toPost: { id: "post-2", title: textDocument("Rollback plan"), team: { slug: "launch" } },
+  },
+];
+
+const POST_LAYER = Layer.mergeAll(
+  Layer.succeed(CurrentUser, SUBJECT),
+  Layer.succeed(PrismaService, {
+    memberAgentConversation: { findFirst: () => Effect.succeed(null) },
+    memberAgentConversationAssistantMessage: { findMany: () => Effect.succeed([]) },
+    memberAgentConversationUserMessage: { findMany: () => Effect.succeed([]) },
+    postLink: { findMany: () => Effect.succeed(POST_LINKS) },
+    postResource: { findMany: () => Effect.succeed(POST_RESOURCES) },
+    teamMessageBoardPost: { findFirst: () => Effect.succeed(POST) },
+    teamMessageBoardPostComment: { findMany: withIds(REPLIES) },
+  } as never),
+);
+
+describe("ReadConversation", () => {
+  it.effect("only opens a chat the member owns, takes part in, or was shared", () => {
+    const { findConversation, layer } = agentLayer(AGENT_CONVERSATION);
+
+    return ReadConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          expect(findConversation).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                id: "conversation-1",
+                deletedAt: null,
+                organizationId: SUBJECT.orgId,
+                OR: [
+                  { memberId: SUBJECT.memberId },
+                  { participants: { some: { memberId: SUBJECT.memberId } } },
+                  { sharedWithMembers: { some: { memberId: SUBJECT.memberId } } },
+                  { sharedWithCircles: { some: { team: activeCircleWhere(SUBJECT) } } },
+                ],
+              },
+            }),
+          );
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("reports a chat the member cannot read as not found", () => {
+    const { layer } = agentLayer(null);
+
+    return ReadConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.flip,
+      Effect.tap((error) =>
+        Effect.sync(() => {
+          expect(error._tag).toBe("ConversationNotFoundError");
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("centres the window on the message a hit points at", () => {
+    const { layer } = agentLayer(AGENT_CONVERSATION);
+
+    return ReadConversationLive({
+      conversationId: "conversation-1",
+      aroundMessageId: "agent_message-3",
+      limit: 2,
+    }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation).toMatchObject({
+            conversationId: "conversation-1",
+            kind: "agent",
+            title: "Deploy plan",
+            permalink: `${appUrl}/agents/conversation-1`,
+            hasEarlier: true,
+            hasLater: true,
+          });
+          expect(conversation.messages).toStrictEqual([
+            {
+              messageId: "agent_message-2",
+              role: "agent",
+              authorName: null,
+              createdAt: at(2),
+              text: "Deploy from dev.",
+            },
+            {
+              messageId: "agent_message-3",
+              role: "person",
+              authorName: "Ada Lovelace",
+              createdAt: at(3),
+              text: "And the rollback?",
+            },
+          ]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("reads the latest messages when no hit is named", () => {
+    const { layer } = agentLayer(AGENT_CONVERSATION);
+
+    return ReadConversationLive({ conversationId: "conversation-1", limit: 2 }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "agent_message-4",
+            "agent_message-5",
+          ]);
+          expect(conversation.hasEarlier).toBe(true);
+          expect(conversation.hasLater).toBe(false);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("falls through to a Circle conversation and its replies", () =>
+    ReadConversationLive({ conversationId: "post-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation).toMatchObject({
+            conversationId: "post-1",
+            kind: "post",
+            title: "Launch plan",
+            permalink: `${appUrl}/circles/launch/conversation/post-1`,
+            hasEarlier: false,
+            hasLater: false,
+          });
+          expect(conversation.messages).toStrictEqual([
+            {
+              messageId: "post_post-1",
+              role: "person",
+              authorName: "Grace Hopper",
+              createdAt: at(1),
+              text: "Here is the plan.",
+            },
+            {
+              messageId: "reply_reply-1",
+              role: "person",
+              authorName: "Ada Lovelace",
+              createdAt: at(2),
+              text: "The readiness review comes first.",
+            },
+            {
+              messageId: "reply_reply-2",
+              role: "person",
+              authorName: "Katherine Johnson",
+              createdAt: at(3),
+              text: "Agreed.",
+            },
+          ]);
+        }),
+      ),
+      Effect.provide(POST_LAYER),
+    ),
+  );
+
+  it.effect("centres a Circle conversation on the reply a hit points at", () =>
+    ReadConversationLive({
+      conversationId: "post-1",
+      aroundMessageId: "reply_reply-2",
+      limit: 1,
+    }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "reply_reply-2",
+          ]);
+          expect(conversation.hasEarlier).toBe(true);
+          expect(conversation.hasLater).toBe(false);
+        }),
+      ),
+      Effect.provide(POST_LAYER),
+    ),
+  );
+
+  it.effect("carries the ledger of everything the Circle conversation is connected to", () =>
+    ReadConversationLive({ conversationId: "post-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.resources).toStrictEqual([
+            {
+              kind: "issue",
+              provider: "Linear",
+              title: "REI-42 Onboarding drop-off",
+              url: "https://linear.app/reintersect/issue/REI-42",
+              state: "In Progress",
+              status: "In Progress",
+              gone: false,
+              author: "Fabia Costa",
+              description: "Onboarding drops members on step three.",
+              relationship: "linked",
+              reason: null,
+            },
+            {
+              kind: "note",
+              provider: "Granola",
+              title: "Launch retro",
+              url: "https://notes.granola.ai/note-1",
+              state: null,
+              status: "Notes",
+              gone: true,
+              author: null,
+              description: "## Rollout - Mobile drafts land first - Desktop follows next week",
+              relationship: "linked",
+              reason: null,
+            },
+            {
+              kind: "conversation",
+              provider: null,
+              title: "Rollback plan",
+              url: `${appUrl}/circles/launch/conversation/post-2`,
+              state: null,
+              status: null,
+              gone: false,
+              author: null,
+              description: null,
+              relationship: "mentions",
+              reason: null,
+            },
+          ]);
+        }),
+      ),
+      Effect.provide(POST_LAYER),
+    ),
+  );
+
+  it.effect("leaves the ledger off a chat conversation", () => {
+    const { layer } = agentLayer(AGENT_CONVERSATION);
+
+    return ReadConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.resources).toBeUndefined();
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+});

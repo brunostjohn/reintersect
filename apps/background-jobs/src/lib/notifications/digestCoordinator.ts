@@ -1,5 +1,5 @@
 import type { ChainableCommander } from "ioredis";
-import type { DigestDuration, Notification } from "./types";
+import type { CreatedNotificationRow, DigestDuration, Notification } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
@@ -56,7 +56,7 @@ export const digestArrayKey = (scope: DigestScope, memberId: string) =>
 export const digestClaimKey = (scope: DigestScope, memberId: string) =>
   `${digestRedisKey(scope, memberId)}::claim`;
 
-const redisPipelineResultError = (message: string, originalError?: unknown) =>
+export const redisPipelineResultError = (message: string, originalError?: unknown) =>
   new RedisError({
     cause: new RedisGenericCause({ message, originalError }),
   });
@@ -171,7 +171,7 @@ const initializeDigest = Effect.fn("notifications.initializeDigest")(function* <
   pipeline,
 }: InitializeDigestOptions<FirstError, FirstRequirements>) {
   const firstNotification = yield* createFirst;
-  yield* createNotifications(
+  const created = yield* createNotifications(
     memberIds,
     { ...firstNotification, notificationType: scope.notificationId },
     { txn: pipeline },
@@ -194,6 +194,8 @@ const initializeDigest = Effect.fn("notifications.initializeDigest")(function* <
       }),
     ),
   );
+
+  return created satisfies ReadonlyArray<CreatedNotificationRow>;
 });
 
 const saveEventIdxToAllMembers = (
@@ -238,28 +240,29 @@ export const coordinateDigestEvent = Effect.fn("notifications.coordinateDigestEv
   const pipeline = redis.getConnection.pipeline();
   const recipients = yield* claimDigestRecipients(scope, memberIds);
 
-  if (recipients.membersStartingDigest.length > 0) {
-    yield* initializeDigest({
-      memberIds: recipients.membersStartingDigest,
-      scope,
-      digest,
-      payload,
-      createFirst,
-      pipeline,
-    }).pipe(
-      Effect.onError(() =>
-        releaseDigestClaims(scope, recipients.membersStartingDigest).pipe(
-          logRollbackFailure("Failed to release digest claims after initialization failure", {
-            scope,
-            memberIds: recipients.membersStartingDigest,
-          }),
-        ),
-      ),
-    );
-  }
+  const createdRows: ReadonlyArray<CreatedNotificationRow> =
+    recipients.membersStartingDigest.length === 0
+      ? Array.empty<CreatedNotificationRow>()
+      : yield* initializeDigest({
+          memberIds: recipients.membersStartingDigest,
+          scope,
+          digest,
+          payload,
+          createFirst,
+          pipeline,
+        }).pipe(
+          Effect.onError(() =>
+            releaseDigestClaims(scope, recipients.membersStartingDigest).pipe(
+              logRollbackFailure("Failed to release digest claims after initialization failure", {
+                scope,
+                memberIds: recipients.membersStartingDigest,
+              }),
+            ),
+          ),
+        );
 
   saveEventIdxToAllMembers(eventId, recipients.membersJoiningDigest, scope, pipeline);
   yield* executeDigestPipeline(pipeline);
 
-  return recipients;
+  return { ...recipients, createdRows };
 });

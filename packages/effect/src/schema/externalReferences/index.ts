@@ -1,28 +1,44 @@
 import { Array, Option, Schema } from "effect";
 import { GITHUB_REFERENCE_PROVIDER, GithubReferenceDetails, GithubReferenceTarget } from "./github";
 import {
+  GRANOLA_REFERENCE_PROVIDER,
+  GranolaReferenceDetails,
+  GranolaReferenceTarget,
+} from "./granola";
+import {
   LINEAR_REFERENCE_PROVIDER,
   LinearAccountRequired,
   LinearAccountWorkspaceMismatch,
+  LinearCycleDetails,
+  LinearProjectDetails,
   LinearReferenceDetails,
   LinearReferenceTarget,
 } from "./linear";
 
 export * from "./github";
+export * from "./granola";
 export * from "./linear";
 
 export const EXTERNAL_REFERENCE_PROVIDERS = [
   LINEAR_REFERENCE_PROVIDER,
   GITHUB_REFERENCE_PROVIDER,
+  GRANOLA_REFERENCE_PROVIDER,
 ] as const;
 
-export const ExternalReferenceTarget = Schema.Union(LinearReferenceTarget, GithubReferenceTarget);
+export const ExternalReferenceTarget = Schema.Union(
+  LinearReferenceTarget,
+  GithubReferenceTarget,
+  GranolaReferenceTarget,
+);
 
 export type ExternalReferenceTarget = typeof ExternalReferenceTarget.Type;
 
 export const ExternalReferenceDetails = Schema.Union(
+  LinearProjectDetails,
+  LinearCycleDetails,
   LinearReferenceDetails,
   GithubReferenceDetails,
+  GranolaReferenceDetails,
 );
 
 export type ExternalReferenceDetails = typeof ExternalReferenceDetails.Type;

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { MeilisearchTest, MeilisearchTestLayer, S3TestLayer } from "@reintersect/effect/test";
+import {
+  MeilisearchTest,
+  MeilisearchTestLayer,
+  PosthogTestLayer,
+  S3TestLayer,
+} from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { syncCircleToMeilisearch } from "./syncCircleToMeilisearch";
@@ -15,7 +20,12 @@ const MissingRowsLayer = Layer.succeed(PrismaService, {
   teamMessageBoardPostDecision: { findFirst: vi.fn(() => Effect.succeed(null)) },
 } as never);
 
-const TestLayer = Layer.mergeAll(MissingRowsLayer, MeilisearchTestLayer, S3TestLayer);
+const TestLayer = Layer.mergeAll(
+  MissingRowsLayer,
+  MeilisearchTestLayer,
+  PosthogTestLayer,
+  S3TestLayer,
+);
 
 describe("Meilisearch deletion sync", () => {
   it.effect("updates a post without rewriting its comments", () => {
@@ -37,7 +47,7 @@ describe("Meilisearch deletion sync", () => {
             currentDecision: null,
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
             author: { user: { firstName: "Ada", lastName: "Lovelace" } },
-            team: { orgId: "org-1" },
+            team: { id: "circle-1", orgId: "org-1" },
           }),
         ),
       },
@@ -62,7 +72,21 @@ describe("Meilisearch deletion sync", () => {
         deletedByFilter: [],
         updated: [],
       });
-    }).pipe(Effect.provide(Layer.mergeAll(PostLayer, MeilisearchTestLayer)));
+      expect((yield* meilisearch.getAgentMessages).added).toEqual([
+        expect.objectContaining({
+          id: "post_post-1",
+          conversationKind: "post",
+          conversationId: "post-1",
+          circleIds: ["circle-1"],
+          memberIds: [],
+          authorMemberId: "member-1",
+          role: "person",
+          text: "Searchable text",
+          title: "Searchable text",
+          parentReplyId: null,
+        }),
+      ]);
+    }).pipe(Effect.provide(Layer.mergeAll(PostLayer, MeilisearchTestLayer, PosthogTestLayer)));
   });
 
   it.effect("updates a circle without rewriting its posts or comments", () => {
@@ -121,7 +145,9 @@ describe("Meilisearch deletion sync", () => {
                 image: null,
               },
             },
+            repliesToId: null,
             post: {
+              id: "post-new",
               title,
               aiGeneratedSummary: null,
               team: {
@@ -152,7 +178,19 @@ describe("Meilisearch deletion sync", () => {
           post: "post-new",
         }),
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer)));
+      expect((yield* meilisearch.getAgentMessages).added).toEqual([
+        expect.objectContaining({
+          id: "reply_comment-early",
+          conversationKind: "post",
+          conversationId: "post-new",
+          circleIds: ["circle-1"],
+          authorMemberId: "member-1",
+          text: "Early reply",
+          title: "New post",
+          parentReplyId: null,
+        }),
+      ]);
+    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer)));
   });
 
   it.effect("removes a comment that becomes hidden while its document is being added", () => {
@@ -178,7 +216,9 @@ describe("Meilisearch deletion sync", () => {
                 image: null,
               },
             },
+            repliesToId: null,
             post: {
+              id: "post-1",
               title: content,
               aiGeneratedSummary: null,
               team: {
@@ -204,8 +244,9 @@ describe("Meilisearch deletion sync", () => {
         expect.objectContaining({ id: "comment-race" }),
       ]);
       expect((yield* meilisearch.getComments).deleted).toEqual(["comment-race"]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
-    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer)));
+      expect((yield* meilisearch.getAgentMessages).deleted).toEqual(["reply_comment-race"]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0]);
+    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer)));
   });
 
   it.effect("removes a missing comment", () =>
@@ -215,7 +256,8 @@ describe("Meilisearch deletion sync", () => {
       yield* syncCommentToMeilisearch({ commentId: "comment-1" });
 
       expect((yield* meilisearch.getComments).deleted).toEqual(["comment-1"]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0]);
+      expect((yield* meilisearch.getAgentMessages).deleted).toEqual(["reply_comment-1"]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -232,7 +274,13 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getDecisions).deletedByFilter).toEqual([
         { filter: 'postId = "post-1"' },
       ]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0]);
+      expect((yield* meilisearch.getAssets).deletedByFilter).toEqual([
+        { filter: 'postId = "post-1"' },
+      ]);
+      expect((yield* meilisearch.getAgentMessages).deletedByFilter).toEqual([
+        { filter: 'conversationId = "post-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0, 0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

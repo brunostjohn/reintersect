@@ -24,3 +24,7 @@ export const BeginIntegrationPayloadSchema = Schema.Struct({
 export const BegunIntegrationSchema = Schema.Struct({
   authorizeUrl: Schema.String,
 });
+
+export const WorkspaceLinearEmojiSchema = Schema.Struct({
+  present: Schema.Boolean,
+});

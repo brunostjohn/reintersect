@@ -8,6 +8,7 @@ const fixture = {
   workspace: { name: "Reintersect", profile: null },
   people: [{ handle: "m1", name: "Bruno", isOwner: true }],
   peopleProfiles: [{ handle: "m1", profile: "Bruno runs the agent work." }],
+  members: [{ handle: "m2", name: "Fabia Moreno" }],
   circles: [{ handle: "c1", name: "Design", isPrimary: true, profile: null }],
   repositories: [
     {
@@ -77,6 +78,22 @@ describe("MemoryExtractionSourceSchema", () => {
     expect(decoded.identities.messageIds[0]).toMatchObject({ kind: "agentConversation" });
   });
 
+  it("carries the workspace directory beside the people who wrote here", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)(fixture);
+
+    expect(decoded.people.map(({ handle }) => handle)).toStrictEqual(["m1"]);
+    expect(decoded.members).toStrictEqual([{ handle: "m2", name: "Fabia Moreno" }]);
+  });
+
+  it("carries nothing but a handle and a name for a workspace member", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)({
+      ...fixture,
+      members: [{ handle: "m2", name: "Fabia Moreno", email: "fabia@example.com" }],
+    });
+
+    expect(decoded.members).toStrictEqual([{ handle: "m2", name: "Fabia Moreno" }]);
+  });
+
   it.each([
     { name: "a calendar date", value: "2026-09-14" },
     { name: "an instant", value: "2026-09-14T09:30:00.000Z" },
@@ -104,6 +121,8 @@ describe("MemoryExtractionSourceSchema", () => {
       patch: { newMessages: [{ ...fixture.newMessages[0], role: "bot" }] },
     },
     { name: "an optional field left out", patch: { newMessages: [{ handle: "s1", text: "hi" }] } },
+    { name: "a workspace member with no name", patch: { members: [{ handle: "m2" }] } },
+    { name: "the workspace directory left out", patch: { members: undefined } },
   ])("rejects $name", ({ patch }) => {
     expect(Either.isLeft(decode({ ...fixture, ...patch }))).toBe(true);
   });

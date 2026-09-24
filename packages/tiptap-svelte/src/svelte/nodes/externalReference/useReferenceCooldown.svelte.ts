@@ -2,6 +2,12 @@ import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { useInterval, watch } from "runed";
 
+export const REFERENCE_DENIED_TAGS: ReadonlySet<unknown> = new Set([
+  "ExternalReferenceInvalidTarget",
+  "ExternalReferenceNotFound",
+  "ExternalReferenceWorkspaceMismatch",
+]);
+
 export const useReferenceCooldown = (getError: () => unknown) => {
   const rateLimit = $derived.by(() => {
     const error = getError();

@@ -1,0 +1,345 @@
+export interface SnapshotTable {
+  readonly table: string;
+  readonly where: string;
+  readonly overrides?: Record<string, string>;
+}
+
+export type SnapshotBucket = "apollo" | "aphrodite";
+
+export interface SnapshotAssetSource {
+  readonly table: string;
+  readonly column: string;
+  readonly bucket: SnapshotBucket;
+  readonly where?: string;
+}
+
+export interface SnapshotAssetKey {
+  readonly key: string;
+  readonly bucket: SnapshotBucket;
+}
+
+export interface SnapshotColumn {
+  readonly name: string;
+  readonly type: string;
+}
+
+export interface SnapshotArchiveTable {
+  readonly name: string;
+  readonly file: string;
+  readonly rows: number;
+  readonly redactedRows: number;
+  readonly columns: ReadonlyArray<SnapshotColumn>;
+}
+
+export interface SnapshotAsset extends SnapshotAssetKey {
+  readonly file: string;
+  readonly contentType: string;
+}
+
+export interface SnapshotOrganization {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
+export interface SnapshotSource {
+  readonly migrationHead: string | null;
+  readonly migrationCount: number;
+}
+
+export interface SnapshotManifest {
+  readonly version: number;
+  readonly name: string;
+  readonly organization: SnapshotOrganization;
+  readonly takenAt: string;
+  readonly source: SnapshotSource;
+  readonly notificationDays: number | null;
+  readonly tables: ReadonlyArray<SnapshotArchiveTable>;
+  readonly missingTables: ReadonlyArray<string>;
+  readonly assets: ReadonlyArray<SnapshotAsset>;
+  readonly excludedTables: ReadonlyArray<string>;
+}
+
+export const SNAPSHOT_VERSION = 2;
+export const ENUM_CAST_TOKEN = "::TYPE";
+export const NOTIFICATION_TABLE = "Notification";
+export const MIGRATIONS_TABLE = "_prisma_migrations";
+const ORGANIZATION_OWNED = '"organizationId" = $1';
+const MEMBERS = 'SELECT id FROM member WHERE "organizationId" = $1';
+const MEMBER_USERS = 'SELECT "userId" FROM member WHERE "organizationId" = $1';
+const TEAMS = 'SELECT id FROM "Team" WHERE "orgId" = $1';
+const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
+const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
+const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
+const DECISION_RUNS = `SELECT id FROM "TeamMessageBoardPostDecisionRun" WHERE "postId" IN (${POSTS})`;
+const CHAT_MESSAGES = `SELECT id FROM "MemberChatMessage" WHERE "fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`;
+const CONVERSATIONS = 'SELECT id FROM "MemberAgentConversation" WHERE "organizationId" = $1';
+const USER_MESSAGES = `SELECT id FROM "MemberAgentConversationUserMessage" WHERE "conversationId" IN (${CONVERSATIONS})`;
+const ASSISTANT_MESSAGES = `SELECT id FROM "MemberAgentConversationAssistantMessage" WHERE "conversationId" IN (${CONVERSATIONS})`;
+const SANDBOXES = `SELECT id FROM "MemberAgentConversationCodingSandbox" WHERE "conversationId" IN (${CONVERSATIONS})`;
+const FILE_UPLOADS = `SELECT id FROM "fileUploads" WHERE "memberId" IN (${MEMBERS})`;
+const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
+const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
+
+export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
+  MIGRATIONS_TABLE,
+  "account",
+  "apikey",
+  "twoFactor",
+  "passkey",
+  "jwks",
+  "verification",
+  "ssoProvider",
+  "waitlist",
+  "SearchQuery",
+  "UserWebPushSubscription",
+  "OAuthApplication",
+  "OAuthAccessToken",
+  "OAuthConsent",
+  "McpWorkspaceSelection",
+  "IntegrationConnection",
+  "WorkspaceIntegration",
+  "WorkspaceGithubIntegrationAuth",
+  "WorkspaceLinearIntegrationAuth",
+  "WorkspaceGranolaIntegrationAuth",
+  "GithubIntegrationAuth",
+  "LinearIntegrationAuth",
+  "ThirdPartyModelAuth",
+  "OpenAICodexAuth",
+  "AnthropicClaudeCodeAuth",
+  "AgentEnvironmentVariable",
+  "AgentEnvironmentVariableSecret",
+  "MemberAgentConversationCodingSandboxSecret",
+  "MemberAgentConversationCodingCommandEnvironment",
+  "MemberAgentConversationCodingCommandOutputChunk",
+  "FileUploadDerivative",
+]);
+
+export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
+  {
+    table: "user",
+    where: `id IN (${MEMBER_USERS})`,
+    overrides: {
+      stripeCustomerId: "NULL",
+      banned: "NULL",
+      banReason: "NULL",
+      banExpires: "NULL",
+      emailVerified: "true",
+      twoFactorEnabled: "false",
+      normalizedEmail: 'lower("email")',
+    },
+  },
+  {
+    table: "organization",
+    where: "id = $1",
+    overrides: { stripeCustomerId: "NULL", metadata: "NULL" },
+  },
+  { table: "member", where: ORGANIZATION_OWNED },
+  {
+    table: "invitation",
+    where: ORGANIZATION_OWNED,
+    overrides: { email: `'invite-' || "id" || '@example.invalid'` },
+  },
+  { table: "workspace_domain_join_dismissal", where: ORGANIZATION_OWNED },
+  {
+    table: "subscription",
+    where: '"referenceId" = $1',
+    overrides: { stripeCustomerId: "NULL", stripeSubscriptionId: "NULL" },
+  },
+  { table: "Team", where: '"orgId" = $1' },
+  { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamPin", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamMessageBoardPost", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamMessageBoardEvent", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamMessageBoardActivity", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamMessageBoardPostComment", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostEvent", where: `"rootPostId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostReaction", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostSubscriber", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostTopCommenter", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostCommentReaction", where: `"commentId" IN (${COMMENTS})` },
+  { table: "TeamMessageBoardPostCommentThreadSubscriber", where: `"commentId" IN (${COMMENTS})` },
+  { table: "TeamMessageBoardPostDecision", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostDecisionParticipant", where: `"decisionId" IN (${DECISIONS})` },
+  {
+    table: "TeamMessageBoardPostDecisionRun",
+    where: `"postId" IN (${POSTS})`,
+    overrides: {
+      status: `(CASE WHEN "status"::text IN ('published', 'insufficient', 'failed', 'superseded') THEN "status"::text ELSE 'failed' END)${ENUM_CAST_TOKEN}`,
+    },
+  },
+  {
+    table: "TeamMessageBoardPostDecisionRunPrivate",
+    where: `"runId" IN (${DECISION_RUNS})`,
+    overrides: { conversation: "NULL", composition: "NULL" },
+  },
+  { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
+  { table: "ConnectorResource", where: ORGANIZATION_OWNED },
+  { table: "PostResource", where: ORGANIZATION_OWNED },
+  { table: "PostLink", where: ORGANIZATION_OWNED },
+  { table: "PostReplyHint", where: ORGANIZATION_OWNED },
+  {
+    table: "MemberChatConversation",
+    where: `"fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`,
+  },
+  {
+    table: "MemberChatMessage",
+    where: `"fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`,
+  },
+  { table: "MemberChatMessageReaction", where: `"messageId" IN (${CHAT_MESSAGES})` },
+  { table: "MemberFavourite", where: `"ownerId" IN (${MEMBERS})` },
+  { table: "MemberConversationNudgeDismissal", where: `"postId" IN (${POSTS})` },
+  { table: "Notification", where: `"memberId" IN (${MEMBERS})` },
+  { table: "fileUploads", where: `"memberId" IN (${MEMBERS})` },
+  {
+    table: "MemberAgentConversation",
+    where: ORGANIZATION_OWNED,
+    overrides: {
+      harnessState: "NULL",
+      ongoingStreamId: "NULL",
+      generationRequestedAt: "NULL",
+      generationRequestedById: "NULL",
+    },
+  },
+  { table: "MemberAgentConversationRead", where: `"conversationId" IN (${CONVERSATIONS})` },
+  { table: "MemberAgentConversationParticipant", where: `"conversationId" IN (${CONVERSATIONS})` },
+  { table: "MemberAgentConversationMute", where: `"conversationId" IN (${CONVERSATIONS})` },
+  { table: "MemberAgentConversationEvent", where: `"conversationId" IN (${CONVERSATIONS})` },
+  { table: "MemberAgentConversationUserMessage", where: `"conversationId" IN (${CONVERSATIONS})` },
+  {
+    table: "MemberAgentConversationAssistantMessage",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  { table: "MemberAgentConversationSystemEvent", where: `"conversationId" IN (${CONVERSATIONS})` },
+  {
+    table: "MemberAgentConversationQueuedMessage",
+    where: `"conversationId" IN (${CONVERSATIONS}) AND "status" = 'Consumed'`,
+  },
+  {
+    table: "MemberAgentConversationSummary",
+    where: `"memberAgentConversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationArtifact",
+    where: `"memberAgentConversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationMessageFeedback",
+    where: `"assistantMessageId" IN (${ASSISTANT_MESSAGES})`,
+  },
+  {
+    table: "MemberAgentConversationMessageReaction",
+    where: `("userMessageId" IN (${USER_MESSAGES}) OR "assistantMessageId" IN (${ASSISTANT_MESSAGES}))`,
+  },
+  { table: "MemberAgentConversationAttachment", where: `"fileUploadId" IN (${FILE_UPLOADS})` },
+  {
+    table: "SharedMemberToMemberAgentConversation",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "SharedCircleToMemberAgentConversation",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationPanelTab",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationCodingSandbox",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+    overrides: {
+      vercelSandboxName: `'snapshot-' || "id"`,
+      state: `'Expired'${ENUM_CAST_TOKEN}`,
+      runtimeSessionId: "NULL",
+      previewGatewayOrigin: "NULL",
+    },
+  },
+  {
+    table: "MemberAgentConversationCodingRepository",
+    where: `"sandboxId" IN (${SANDBOXES})`,
+    overrides: { githubInstallationId: "'snapshot'" },
+  },
+  {
+    table: "MemberAgentConversationCodingConfigurationPullRequest",
+    where: `"sandboxId" IN (${SANDBOXES})`,
+  },
+  {
+    table: "MemberAgentConversationCodingCommand",
+    where: `"sandboxId" IN (${SANDBOXES})`,
+    overrides: {
+      vercelSessionId: `'snapshot-' || "id"`,
+      vercelCommandId: `'snapshot-' || "id"`,
+      state: `(CASE WHEN "state"::text IN ('Queued', 'Running') THEN 'Lost' ELSE "state"::text END)${ENUM_CAST_TOKEN}`,
+      nextWatchAt: "NULL",
+    },
+  },
+  {
+    table: "MemberAgentConversationCodingPreview",
+    where: `"sandboxId" IN (${SANDBOXES})`,
+    overrides: {
+      hostname: `'snapshot-' || "id"`,
+      state: `'Stopped'${ENUM_CAST_TOKEN}`,
+      runtimeSessionId: "NULL",
+    },
+  },
+  {
+    table: "MemberAgentConversationTask",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+    overrides: {
+      state: `(CASE WHEN "state"::text = 'Running' THEN 'Lost' ELSE "state"::text END)${ENUM_CAST_TOKEN}`,
+      continuationState: `'Disabled'${ENUM_CAST_TOKEN}`,
+      continuationClaimId: "NULL",
+    },
+  },
+  { table: "AgentMemory", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryEntity", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryEntityAlias", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryRelation", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryScopeProfile", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryContradiction", where: ORGANIZATION_OWNED },
+  { table: "AgentMemoryProvenance", where: `"memoryId" IN (${MEMORIES})` },
+  { table: "AgentMemoryConversationCursor", where: `"conversationId" IN (${CONVERSATIONS})` },
+  { table: "AgentMemoryPostCursor", where: `"postId" IN (${POSTS})` },
+  { table: "AgentCodingSession", where: ORGANIZATION_OWNED },
+  { table: "AgentCodingSessionEvent", where: `"sessionId" IN (${CODING_SESSIONS})` },
+  { table: "MemberAgentInitiation", where: ORGANIZATION_OWNED },
+  { table: "WorkspaceIntegrationCircleLink", where: ORGANIZATION_OWNED },
+  { table: "WorkspaceIntegrationWorkspaceLink", where: ORGANIZATION_OWNED },
+  { table: "ConnectorWriteBack", where: ORGANIZATION_OWNED },
+  {
+    table: "ConnectorImport",
+    where: ORGANIZATION_OWNED,
+    overrides: {
+      status: `(CASE WHEN "status"::text IN ('pending', 'running') THEN 'failed' ELSE "status"::text END)${ENUM_CAST_TOKEN}`,
+    },
+  },
+];
+
+export const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
+  /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
+  /glpat-[A-Za-z0-9_-]{20,}/,
+  /lin_api_[A-Za-z0-9]{20,}/,
+  /grn_[A-Za-z0-9]{20,}/,
+  /\bsk-[A-Za-z0-9_-]{16,}/,
+  /xox[abp]-[A-Za-z0-9-]{10,}/,
+  /npm_[A-Za-z0-9]{30,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+];
+
+export const REDACTION_MARKER = "[redacted]";
+
+export const SECRET_COLUMN_PATTERN = /token|secret|password|apikey|encrypted/i;
+
+export const ASSET_SOURCES: ReadonlyArray<SnapshotAssetSource> = [
+  { table: "user", column: "image", bucket: "apollo" },
+  { table: "organization", column: "logo", bucket: "apollo" },
+  { table: "Team", column: "image", bucket: "aphrodite" },
+  {
+    table: "fileUploads",
+    column: "objectUrl",
+    bucket: "aphrodite",
+    where: `"bucket" = 'aphrodite' AND "status" = 'Uploaded'`,
+  },
+];

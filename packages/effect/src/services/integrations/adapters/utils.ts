@@ -3,12 +3,13 @@ import type { RequestError, ResponseError } from "@effect/platform/HttpClientErr
 import type { ConfigError } from "effect/ConfigError";
 import type { ParseError } from "effect/ParseResult";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
-import { Clock, Config, Duration, Effect, Option, Redacted } from "effect";
+import { Clock, Config, Duration, Effect, Match, Option, ParseResult, Redacted } from "effect";
 import {
   IntegrationAdapterError,
   IntegrationAdapterMisconfiguredCause,
   IntegrationFailedToExecuteRequestCause,
   IntegrationFailedToParseTokenResponseCause,
+  IntegrationGraphqlRejectedCause,
   IntegrationMissingCodeCause,
   IntegrationProviderRejectedGrantCause,
   IntegrationStateMismatchCause,
@@ -24,11 +25,19 @@ export const wrapRequestEffectErrors = <A, R>(
   effect.pipe(
     Effect.catchTags({
       ParseError: (e) =>
-        Effect.fail(
-          adapterFailure(
-            new IntegrationFailedToParseTokenResponseCause({
-              originalError: Option.some(projectRequestFailure(e)),
-            }),
+        Effect.logWarning("An integration response did not match its schema", {
+          issues: ParseResult.ArrayFormatter.formatErrorSync(e).map(
+            (issue) => `${issue.path.join(".")}: ${issue._tag}`,
+          ),
+        }).pipe(
+          Effect.andThen(
+            Effect.fail(
+              adapterFailure(
+                new IntegrationFailedToParseTokenResponseCause({
+                  originalError: Option.some(projectRequestFailure(e)),
+                }),
+              ),
+            ),
           ),
         ),
       RequestError: (e) =>
@@ -44,6 +53,7 @@ export const wrapRequestEffectErrors = <A, R>(
           adapterFailure(
             new IntegrationFailedToExecuteRequestCause({
               originalError: Option.some(projectRequestFailure(e)),
+              status: e.response.status,
             }),
           ),
         ),
@@ -80,6 +90,27 @@ export const readOAuthClient = (clientIdKey: string, clientSecretKey: string) =>
 export const rejectedGrant = (reason: string) =>
   adapterFailure(
     new IntegrationProviderRejectedGrantCause({ originalError: Option.some(new Error(reason)) }),
+  );
+
+export const graphqlRejected = (operation: string, messages: ReadonlyArray<string>) =>
+  adapterFailure(
+    new IntegrationGraphqlRejectedCause({ operation, messages, originalError: Option.none() }),
+  );
+
+const UNAUTHENTICATED_REJECTION = /not authenticated|authentication required|invalid token/iu;
+
+const UNAUTHENTICATED_STATUS = 401;
+
+export const isUnauthenticatedRejection = (error: IntegrationAdapterError) =>
+  Match.value(error.cause).pipe(
+    Match.tag("IntegrationGraphqlRejectedCause", ({ messages }) =>
+      messages.some((message) => UNAUTHENTICATED_REJECTION.test(message)),
+    ),
+    Match.tag(
+      "IntegrationFailedToExecuteRequestCause",
+      ({ status }) => status === UNAUTHENTICATED_STATUS,
+    ),
+    Match.orElse(() => false),
   );
 
 export interface ValidateGrantOptions {

@@ -1,5 +1,5 @@
 import type { ModelProvider } from "@reintersect/database";
-import type { ReasoningEffort } from "#schema/modelDetails";
+import type { ModelDetails, ReasoningEffort } from "#schema/modelDetails";
 import { Array, Effect, Option } from "effect";
 import { ModelNotAvailableError, ReasoningEffortUnsupportedError } from "#errors/index";
 import {
@@ -16,6 +16,21 @@ export interface ValidateModelSelectionOptions {
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;
 }
+
+const FALLBACK_REQUIRED_EFFORT: ReasoningEffort = "low";
+
+const defaultedEffort = (model: ModelDetails, requested: ReasoningEffort | undefined) =>
+  requested ??
+  Option.getOrUndefined(
+    Option.flatMap(Option.fromNullable(model.reasoningEfforts), (supported) =>
+      Array.findFirst(supported, (effort) => effort === model.defaultReasoningEffort).pipe(
+        Option.orElse(() =>
+          Array.findFirst(supported, (effort) => effort === FALLBACK_REQUIRED_EFFORT),
+        ),
+        Option.orElse(() => Array.head(supported)),
+      ),
+    ),
+  );
 
 /**
  * Both the chat request path and the generation worker must agree on whether a member may use a
@@ -37,7 +52,7 @@ export const validateModelSelection = Effect.fn(
     }
 
     return {
-      reasoningEffortToUse: reasoningEffort,
+      reasoningEffortToUse: defaultedEffort(fixture, reasoningEffort),
       contextWindow: fixture.contextWindow,
       cheapModel: fixture,
       model: fixture,
@@ -53,12 +68,11 @@ export const validateModelSelection = Effect.fn(
   );
 
   const { reasoningEfforts } = selected;
+  const effort = defaultedEffort(selected, reasoningEffort);
 
   const effortMismatch =
-    (reasoningEffort !== undefined) !== (reasoningEfforts !== undefined) ||
-    (reasoningEffort !== undefined &&
-      reasoningEfforts !== undefined &&
-      !reasoningEfforts.includes(reasoningEffort));
+    (effort !== undefined) !== (reasoningEfforts !== undefined) ||
+    (effort !== undefined && reasoningEfforts !== undefined && !reasoningEfforts.includes(effort));
 
   if (effortMismatch) {
     return yield* new ReasoningEffortUnsupportedError({
@@ -69,7 +83,7 @@ export const validateModelSelection = Effect.fn(
   }
 
   return {
-    reasoningEffortToUse: reasoningEffort,
+    reasoningEffortToUse: effort,
     contextWindow: selected.contextWindow,
     cheapModel: Option.getOrElse(resolveCheapModel(modelProvider, models), () => selected),
     model: selected,

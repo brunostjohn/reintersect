@@ -3,18 +3,33 @@ import {
   parseExternalReferenceIdentifier,
   parseExternalReferenceUrl as parseReferenceUrl,
 } from "@reintersect/effect/schema/externalReferences";
+import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
 import { Option, Schema } from "effect";
 
 export { parseExternalReferenceIdentifier };
 
+const parseNodeReferenceUrl = (value: string) => {
+  const target = parseReferenceUrl(value);
+
+  return target?.provider === "granola" && target.kind === "share" ? undefined : target;
+};
+
 export const ExternalReferenceAttrsSchema = Schema.Struct({
-  provider: Schema.Literal("linear", "github"),
+  provider: Schema.Literal("linear", "github", "granola"),
   identifier: Schema.String,
   url: Schema.String,
-  title: Schema.NullOr(Schema.String.pipe(Schema.maxLength(1024))),
+  title: Schema.transform(
+    Schema.NullOr(Schema.String.pipe(Schema.maxLength(1024))),
+    Schema.NullOr(Schema.String),
+    {
+      strict: true,
+      decode: (title) => (title === null ? null : withoutTypographicDashes(title)),
+      encode: (title) => title,
+    },
+  ),
 }).pipe(
   Schema.filter((attrs) => {
-    const target = parseReferenceUrl(attrs.url);
+    const target = parseNodeReferenceUrl(attrs.url);
 
     return (
       target?.provider === attrs.provider &&
@@ -27,15 +42,18 @@ export const ExternalReferenceAttrsSchema = Schema.Struct({
 export type ExternalReferenceAttrs = typeof ExternalReferenceAttrsSchema.Type;
 
 export const parseExternalReferenceUrl = (value: string) => {
-  const target = parseReferenceUrl(value);
+  const target = parseNodeReferenceUrl(value);
 
   return target
     ? { provider: target.provider, identifier: target.identifier, url: target.url, title: null }
     : undefined;
 };
 
-export const externalReferenceLabel = ({ identifier, title }: ExternalReferenceAttrs) =>
-  title ? `${identifier} · ${title}` : identifier;
+export const externalReferenceLabel = ({ identifier, provider, title }: ExternalReferenceAttrs) => {
+  if (provider === "granola") return title ?? identifier;
+
+  return title ? `${identifier} · ${title}` : identifier;
+};
 
 export const externalReferenceText = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {

@@ -108,7 +108,7 @@
       {@render children()}
     {:else}
       <div
-        class="mx-auto max-w-2xl rounded-xl border bg-card px-6 pt-5 [container-type:inline-size]"
+        class="mx-auto max-w-2xl rounded-xl border bg-card px-4 pt-3.5 pb-1 [container-type:inline-size]"
       >
         <DecisionContent
           decision={decisionStoryRecord(state) as unknown as PublishedDecisionRecord}

@@ -189,6 +189,19 @@ describe("installation API", () => {
     ),
   );
 
+  it.effect("reports a refused mint as a request failure that carries its status", () =>
+    withEnv(
+      Effect.gen(function* () {
+        jsonOnce({ message: "Bad credentials" }, 401);
+
+        const error = yield* mintInstallationToken("991122").pipe(Effect.flip);
+
+        expect(error.cause._tag).toBe("IntegrationFailedToExecuteRequestCause");
+        expect(error.cause).toMatchObject({ status: 401 });
+      }),
+    ),
+  );
+
   it.effect("reads an installation's account through the app JWT", () =>
     withEnv(
       Effect.gen(function* () {

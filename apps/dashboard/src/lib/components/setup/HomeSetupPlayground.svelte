@@ -1,0 +1,135 @@
+<script module lang="ts">
+  export type HomeSetupScenario = "loading" | "incomplete" | "complete" | "dismissed";
+</script>
+
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { setContext, untrack } from "svelte";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { connectionsQueryKey } from "$lib/components/connections";
+  import {
+    STORY_COMPLETE,
+    STORY_UNKNOWN,
+    STORY_ZERO_SESSION,
+  } from "$lib/components/zero/storyZero";
+
+  const MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
+  const SETTLED = { type: "success" as const };
+  const DISMISSED_AT = Date.parse("2026-09-20T10:00:00.000Z");
+  const STORY_ORG = {
+    id: "organization-story",
+    name: "Reintersect",
+    emailDomain: "reintersect.com",
+  };
+  const STORY_CIRCLES = [
+    {
+      team: {
+        id: "team-story",
+        emoji: "💬",
+        name: "General",
+        slug: "general",
+        visibility: "public",
+      },
+    },
+  ];
+  const STORY_PEOPLE = [{ id: "member-teammate" }];
+  const STORY_PROVIDERS = [{ provider: "anthropic", refreshFailedAt: null }];
+  const STORY_INTEGRATIONS = [{ provider: "Github", status: "Active", refreshFailedAt: null }];
+  const STORY_CONNECTIONS = [
+    { id: "connection-story", scope: "workspace", status: "ACTIVE", toolkitSlug: "notion" },
+  ];
+  const STORY_POSTS = [{ id: "post-story" }];
+  const STORY_DECISIONS = [{ id: "decision-story" }];
+
+  interface Props {
+    children: Snippet;
+    scenario?: HomeSetupScenario;
+  }
+
+  const { children, scenario = "incomplete" }: Props = $props();
+
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        staleTime: Number.POSITIVE_INFINITY,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+      },
+    },
+  });
+
+  const doneRows = (rows: readonly object[]) => (scenario === "complete" ? rows : []);
+
+  const rowsFor = (queryName: string | undefined) => {
+    if (queryName === "people.meMember")
+      return {
+        id: STORY_ZERO_SESSION.memberId,
+        role: "owner",
+        setupChecklistDismissedAt: scenario === "dismissed" ? DISMISSED_AT : null,
+        setupSkippedItems: [],
+      };
+    if (queryName === "orgs.current") return STORY_ORG;
+    if (queryName === "circles.myCircles") return STORY_CIRCLES;
+    if (queryName === "people.myPeople") return STORY_PEOPLE;
+    if (queryName === "ai.modelProviders") return STORY_PROVIDERS;
+    if (queryName === "integrations.workspaceIntegrations") return doneRows(STORY_INTEGRATIONS);
+    if (queryName === "posts.authoredByMe") return doneRows(STORY_POSTS);
+    if (queryName === "decisions.resolvedByMe") return doneRows(STORY_DECISIONS);
+
+    return [];
+  };
+
+  untrack(() => {
+    queryClient.setQueryData(
+      connectionsQueryKey(STORY_ZERO_SESSION.memberId),
+      scenario === "complete" ? STORY_CONNECTIONS : [],
+    );
+  });
+
+  setContext(AUTH_CTX_KEY, {
+    ...STORY_ZERO_SESSION,
+    featurebaseHash: undefined,
+    featurebaseToken: undefined,
+    intercomHash: undefined,
+    intercomToken: undefined,
+    meilisearchToken: undefined,
+    usesPublicEmailDomain: false,
+    activeSubscription: undefined,
+    subscriptions: [],
+  });
+  setContext(MUTATION_REPORTER_KEY, () => undefined);
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: STORY_ZERO_SESSION,
+    current: {},
+    destroyView: () => undefined,
+    mutate: () => ({ client: Promise.resolve(SETTLED), server: Promise.resolve(SETTLED) }),
+    mutateRaw: () => ({ client: Promise.resolve(SETTLED), server: Promise.resolve(SETTLED) }),
+    // biome-ignore lint/complexity/useMaxParams: matches Zero's materialize signature
+    materialize: (
+      _query: unknown,
+      _refetch: unknown,
+      _options: unknown,
+      _args: unknown,
+      queryName: string | undefined,
+    ) => ({
+      get current() {
+        return rowsFor(queryName);
+      },
+      get details() {
+        return scenario === "loading" ? STORY_UNKNOWN : STORY_COMPLETE;
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+</script>
+
+<QueryClientProvider client={queryClient}>
+  <div class="min-h-screen bg-background text-foreground">
+    {@render children()}
+  </div>
+</QueryClientProvider>

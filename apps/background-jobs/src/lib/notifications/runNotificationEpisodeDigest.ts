@@ -6,7 +6,7 @@ import type {
   NotificationEpisodeTiming,
 } from "./notificationEpisodeDelivery";
 import type { NotificationEpisodeWindow } from "./notificationEpisodeWindow";
-import type { Notification } from "./types";
+import type { Notification, NotificationEpisodeFollowUp } from "./types";
 import { Clock, Effect, Option } from "effect";
 import { NotificationEpisodeChangedError } from "./notificationEpisode";
 import {
@@ -23,6 +23,7 @@ import {
   deleteNotificationEpisodeWindow,
   readNotificationEpisodeWindow,
 } from "./notificationEpisodeWindow";
+import { runNotificationFollowUp } from "./util";
 
 export interface CreateEpisodeDigestContentOptions<Payload> {
   current: OpenNotificationEpisode;
@@ -30,7 +31,8 @@ export interface CreateEpisodeDigestContentOptions<Payload> {
   throughActivityId: string;
 }
 
-interface RunNotificationEpisodeDigestOptions<Payload> {
+interface RunNotificationEpisodeDigestOptions<Payload, AfterCreateDependencies> {
+  afterCreate?: NotificationEpisodeFollowUp<Payload, AfterCreateDependencies>;
   createDigested: (
     options: CreateEpisodeDigestContentOptions<Payload>,
   ) => Effect.Effect<Notification | undefined, unknown, LayersProvidedByMainLive>;
@@ -47,13 +49,13 @@ interface RunNotificationEpisodeDigestOptions<Payload> {
   schedule: NotificationEpisodeSchedule;
 }
 
-interface DigestNotificationEpisodeWindowOptions<Payload>
-  extends RunNotificationEpisodeDigestOptions<Payload> {
+interface DigestNotificationEpisodeWindowOptions<Payload, AfterCreateDependencies>
+  extends RunNotificationEpisodeDigestOptions<Payload, AfterCreateDependencies> {
   window: NotificationEpisodeWindow;
 }
 
-const completeDigestWindow = <Payload>(
-  context: DigestNotificationEpisodeWindowOptions<Payload>,
+const completeDigestWindow = <Payload, AfterCreateDependencies>(
+  context: DigestNotificationEpisodeWindowOptions<Payload, AfterCreateDependencies>,
   timing: NotificationEpisodeTiming,
 ) =>
   completeNotificationEpisodeDigestWindow({
@@ -65,8 +67,11 @@ const completeDigestWindow = <Payload>(
     window: { ...context.window, memberId: context.memberId },
   });
 
-const deliverUpdatedEpisode = Effect.fn("notifications.deliverUpdatedEpisode")(function* <Payload>(
-  context: DigestNotificationEpisodeWindowOptions<Payload>,
+const deliverUpdatedEpisode = Effect.fn("notifications.deliverUpdatedEpisode")(function* <
+  Payload,
+  AfterCreateDependencies,
+>(
+  context: DigestNotificationEpisodeWindowOptions<Payload, AfterCreateDependencies>,
   notification: NotificationEncoded,
 ) {
   const alertMemberIds = context.filterAlertRecipients
@@ -78,7 +83,8 @@ const deliverUpdatedEpisode = Effect.fn("notifications.deliverUpdatedEpisode")(f
 
 const digestNotificationEpisodeWindow = Effect.fn("notifications.digestEpisodeWindow")(function* <
   Payload,
->(context: DigestNotificationEpisodeWindowOptions<Payload>) {
+  AfterCreateDependencies,
+>(context: DigestNotificationEpisodeWindowOptions<Payload, AfterCreateDependencies>) {
   const episode = yield* findOpenNotificationEpisode({
     groupId: context.groupId,
     memberId: context.memberId,
@@ -108,6 +114,17 @@ const digestNotificationEpisodeWindow = Effect.fn("notifications.digestEpisodeWi
 
   const updated = yield* updateNotificationEpisode({ episode: current, notification });
   if (Option.isSome(updated)) {
+    yield* runNotificationFollowUp({
+      afterCreate: context.afterCreate,
+      context: {
+        firstActivityId: current.firstActivityId,
+        groupId: context.groupId,
+        throughActivityId: context.window.throughActivityId,
+      },
+      notificationType: context.notificationType,
+      payload: context.payload,
+      rows: [{ id: current.id, memberId: current.memberId }],
+    });
     yield* completeDigestWindow(context, context.schedule.subsequent);
     yield* deliverUpdatedEpisode(context, updated.value);
     return;
@@ -138,7 +155,8 @@ const digestNotificationEpisodeWindow = Effect.fn("notifications.digestEpisodeWi
 
 export const runNotificationEpisodeDigest = Effect.fn("notifications.runEpisodeDigest")(function* <
   Payload,
->(context: RunNotificationEpisodeDigestOptions<Payload>) {
+  AfterCreateDependencies,
+>(context: RunNotificationEpisodeDigestOptions<Payload, AfterCreateDependencies>) {
   const pendingWindow = yield* readNotificationEpisodeWindow(context.notificationId);
   if (Option.isNone(pendingWindow)) return;
 

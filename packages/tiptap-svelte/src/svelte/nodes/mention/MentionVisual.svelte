@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FacehashAvatar } from "@reintersect/ui";
+  import { BlobatarAvatar, FacehashAvatar } from "@reintersect/ui";
   import { normalizeMentionType } from "./mentionType";
 
   interface Props {
@@ -11,6 +11,7 @@
   }
 
   const { id, itemType, text, imageUrl, emoji }: Props = $props();
+
   const type = $derived(normalizeMentionType(itemType));
 </script>
 
@@ -26,6 +27,14 @@
     class="bg-muted flex size-6 shrink-0 select-none items-center justify-center rounded-md text-sm"
     >{emoji ?? "#"}</span
   >
+{:else if type === "agentConversation"}
+  <span class="flex size-6 shrink-0 items-center justify-center">
+    <BlobatarAvatar
+      {id}
+      animate="hover"
+      class="size-8 [@media(hover:hover)]:group-hover/mention:[&_.mo-root]:[--mo-amp:1]"
+    />
+  </span>
 {:else}
   <span
     class="bg-muted text-muted-foreground flex size-6 shrink-0 select-none items-center justify-center rounded-md text-xs font-semibold"

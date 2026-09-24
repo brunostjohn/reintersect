@@ -16,3 +16,6 @@ export const memoryContentHash = (text: string) =>
     .update(normalizeMemoryText(text).toLowerCase())
     .digest("hex")
     .slice(0, MEMORY_CONTENT_HASH_LENGTH);
+
+export const sameMemoryText = (left: { readonly text: string }, right: { readonly text: string }) =>
+  memoryContentHash(left.text) === memoryContentHash(right.text);

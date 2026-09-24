@@ -1,5 +1,5 @@
-import type { IntegrationProvider, PrismaService } from "@reintersect/database";
-import type { IntegrationsError } from "#types/integrations";
+import type { PrismaService } from "@reintersect/database";
+import type { IntegrationsError, MemberIntegrationProvider } from "#types/integrations";
 import { AuthScheme } from "@composio/core";
 import { Config, Effect, Match, Option } from "effect";
 import { Composio } from "#services/composio/index";
@@ -7,14 +7,14 @@ import { providerMisconfigured } from "#services/integrations/failures";
 import { recordComposioAccount } from "#services/integrations/persistCredentials";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
-const authConfigIdKey = Match.type<IntegrationProvider>().pipe(
+const authConfigIdKey = Match.type<MemberIntegrationProvider>().pipe(
   Match.when(Match.is("Github"), () => "COMPOSIO_GITHUB_AUTH_CONFIG_ID"),
   Match.when(Match.is("Linear"), () => "COMPOSIO_LINEAR_AUTH_CONFIG_ID"),
   Match.exhaustive,
 );
 
 export const readAuthConfigId = Effect.fn("integrations.composioSync.readAuthConfigId")(function* (
-  provider: IntegrationProvider,
+  provider: MemberIntegrationProvider,
 ) {
   return yield* Config.string(authConfigIdKey(provider)).pipe(
     Effect.mapError(providerMisconfigured),
@@ -25,7 +25,7 @@ export const composioWorkspaceUserId = (orgId: string) => `workspace-${orgId}`;
 
 export interface LinkComposioAccountOptions {
   readonly composioUserId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly accessToken: string;
 }
 
@@ -78,7 +78,7 @@ export const unlinkComposioAccount = Effect.fn("integrations.composioSync.unlink
 
 export interface LinkAndRecordOptions {
   readonly composioUserId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly accessToken: string;
   readonly record: (
     composioConnectedAccountId: string,
@@ -111,7 +111,7 @@ export const linkComposioAccountAndRecord = Effect.fn("integrations.composioSync
 
 export interface LinkConnectionOptions {
   readonly memberId: string;
-  readonly provider: IntegrationProvider;
+  readonly provider: MemberIntegrationProvider;
   readonly connectionId: string;
   readonly accessToken: string;
 }

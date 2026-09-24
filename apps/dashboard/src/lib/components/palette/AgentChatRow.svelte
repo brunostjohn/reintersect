@@ -3,6 +3,7 @@
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
   import { useAgentNoun } from "$lib/preferences";
   import PaletteRow from "./PaletteRow.svelte";
+  import SnippetText from "./SnippetText.svelte";
 
   interface Props {
     result: AgentConversationSearchResult;
@@ -30,5 +31,9 @@
   {#snippet context()}
     {agentNoun.title}
     chat
+    {#if result.snippet}
+      <span aria-hidden="true">·</span>
+      <SnippetText tokens={result.snippet} />
+    {/if}
   {/snippet}
 </PaletteRow>

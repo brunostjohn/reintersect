@@ -14,6 +14,7 @@
   } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
+  import { useMentionMemoryFacts } from "./memoryFacts.svelte";
   import { useMentionAdapter } from "./searchContext";
 
   interface Props {
@@ -28,7 +29,7 @@
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
 
   const z = useZero();
-  const { imageResolver } = useMentionAdapter();
+  const { imageResolver, memoryFacts } = useMentionAdapter();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
   const person = $derived(personQuery.current);
   let detailsActive = $state(false);
@@ -42,6 +43,9 @@
       name: team.name,
       slug: team.slug,
     })),
+  );
+  const memory = useMentionMemoryFacts(() =>
+    detailsActive && person ? { kind: "member", id } : undefined,
   );
   const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
   const imageUrl = $derived(imageResolver(person?.user?.image));
@@ -98,10 +102,14 @@
         name={displayLabel}
         role={person.role}
         subtitle={person.subtitle}
+        timeZone={memoryFacts?.enabled === true ? person.timeZone : null}
         {imageUrl}
         {isSelf}
         {sharedCircles}
         {href}
+        memoryFacts={memory.facts}
+        memoryFactsNoun={memory.noun}
+        memoryFactsShown={memory.report}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />

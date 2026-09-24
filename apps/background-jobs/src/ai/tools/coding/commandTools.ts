@@ -1,6 +1,7 @@
 import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
+import { optionalArgument } from "#ai/tools/lib";
 import {
   CodingToolDependencies,
   CodingToolFailure,
@@ -70,23 +71,13 @@ export const ReadCommandOutput = Tool.make("ReadCommandOutput", {
   dependencies: CodingToolDependencies,
   parameters: {
     ...ExistingCommandParameters,
-    cursor: Schema.optional(
-      Schema.String.pipe(
-        Schema.maxLength(512),
-        Schema.annotations({
-          description:
-            "Opaque continuation cursor from a previous ReadCommandOutput result. Omit to start from the beginning.",
-        }),
-      ),
+    cursor: optionalArgument(
+      Schema.String.pipe(Schema.maxLength(512)),
+      "Opaque continuation cursor from a previous ReadCommandOutput result. Omit to start from the beginning.",
     ),
-    query: Schema.optional(
-      Schema.String.pipe(
-        Schema.minLength(1),
-        Schema.maxLength(1000),
-        Schema.annotations({
-          description: "Text to search for in the complete output; returns the surrounding chunk.",
-        }),
-      ),
+    query: optionalArgument(
+      Schema.String.pipe(Schema.minLength(1), Schema.maxLength(1000)),
+      "Text to search for in the complete output; returns the surrounding chunk.",
     ),
   },
   description:

@@ -23,7 +23,18 @@ export const LinearGraphQLErrors = Schema.Array(
   }),
 );
 
-export const isLinearIssueNotFound = (errors: typeof LinearGraphQLErrors.Type) =>
+export type LinearEntityRoot = "issue" | "project" | "cycle";
+
+export const LINEAR_ENTITY_SUBJECTS = {
+  issue: "Issue",
+  project: "Project",
+  cycle: "Cycle",
+} as const satisfies Record<LinearEntityRoot, string>;
+
+export const isLinearEntityNotFound = (
+  errors: typeof LinearGraphQLErrors.Type,
+  root: LinearEntityRoot,
+) =>
   errors.length > 0 &&
   Array.every(
     errors,
@@ -32,10 +43,13 @@ export const isLinearIssueNotFound = (errors: typeof LinearGraphQLErrors.Type) =
       error.extensions.type !== "authentication error" &&
       error.extensions.type !== "forbidden" &&
       error.path?.length === 1 &&
-      error.path[0] === "issue",
+      error.path[0] === root,
   );
 
-export const linearGraphQLFailure = (errors: typeof LinearGraphQLErrors.Type) => {
+export const linearGraphQLFailure = (
+  errors: typeof LinearGraphQLErrors.Type,
+  root: LinearEntityRoot = "issue",
+) => {
   if (Array.some(errors, (error) => error.extensions?.type === "authentication error")) {
     return new ExternalReferenceDisconnected({
       message: "Linear access is unavailable; reconnect the workspace",
@@ -43,7 +57,7 @@ export const linearGraphQLFailure = (errors: typeof LinearGraphQLErrors.Type) =>
   }
   if (Array.some(errors, (error) => error.extensions?.type === "forbidden")) {
     return new ExternalReferenceNotFound({
-      message: "Issue was not found or is inaccessible",
+      message: `${LINEAR_ENTITY_SUBJECTS[root]} was not found or is inaccessible`,
     });
   }
 

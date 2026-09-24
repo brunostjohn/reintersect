@@ -1,15 +1,21 @@
-import { JSONSchema, Schema } from "effect";
+import { Either, JSONSchema, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { CODING_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { CodingToolkit } from "./tools";
 
 interface ToolJsonSchema {
   readonly required?: ReadonlyArray<string>;
-  readonly properties: Record<string, { readonly description?: string } | undefined>;
+  readonly properties: Record<
+    string,
+    { readonly description?: string; readonly anyOf?: ReadonlyArray<unknown> } | undefined
+  >;
 }
 
 const toolJsonSchema = (schema: Schema.Schema.AnyNoContext) =>
   JSONSchema.make(schema) as unknown as ToolJsonSchema;
+
+const decodeParameters = (tool: { readonly parametersSchema: Schema.Schema.AnyNoContext }) =>
+  Schema.decodeUnknownEither(tool.parametersSchema);
 
 describe("CodingToolkit", () => {
   it("exposes exactly the tool names the dashboard renders", () => {
@@ -123,6 +129,141 @@ describe("task tool contract", () => {
 
     expect(schema.properties.taskIds?.description).toMatch(/^Task ids from OpenRepository/);
     expect(schema.properties.waitMilliseconds?.description).toMatch(/250 to 600000/);
+  });
+});
+
+describe("placeholder arguments", () => {
+  it("accepts an empty taskIds list the handler resolves to every running task", () => {
+    expect(Schema.is(CodingToolkit.tools.AwaitTasks.parametersSchema)({ taskIds: [] })).toBe(true);
+    expect(Schema.is(CodingToolkit.tools.CheckTasks.parametersSchema)({ taskIds: [] })).toBe(true);
+  });
+
+  it("reads a placeholder snapshot ref or preview path on the navigation tools as absent", () => {
+    const snapshot = decodeParameters(CodingToolkit.tools.BrowserSnapshot);
+    const openPreview = decodeParameters(CodingToolkit.tools.BrowserOpenPreview);
+
+    expect(snapshot({ ref: "none" })).toStrictEqual(Either.right({}));
+    expect(snapshot({ ref: null })).toStrictEqual(Either.right({}));
+    expect(snapshot({ ref: "   " })).toStrictEqual(Either.right({}));
+    expect(snapshot({ ref: " e12 " })).toStrictEqual(Either.right({ ref: "e12" }));
+    expect(openPreview({ previewId: "preview-1", path: "n/a" })).toStrictEqual(
+      Either.right({ previewId: "preview-1", origin: "loopback" }),
+    );
+    expect(openPreview({ previewId: "preview-1", path: "/dashboard" })).toStrictEqual(
+      Either.right({ previewId: "preview-1", path: "/dashboard", origin: "loopback" }),
+    );
+  });
+
+  it("keeps the navigation bounds behind the placeholders", () => {
+    const snapshot = decodeParameters(CodingToolkit.tools.BrowserSnapshot);
+    const openPreview = decodeParameters(CodingToolkit.tools.BrowserOpenPreview);
+
+    expect(Either.isLeft(snapshot({ ref: "e".repeat(65) }))).toBe(true);
+    expect(Either.isLeft(snapshot({ depth: 51 }))).toBe(true);
+    expect(Either.isLeft(openPreview({ previewId: "preview-1", path: "/".repeat(2049) }))).toBe(
+      true,
+    );
+  });
+
+  it("reads a placeholder wait text or prompt text on the input tools as absent", () => {
+    const waitFor = decodeParameters(CodingToolkit.tools.BrowserWaitFor);
+    const handleDialog = decodeParameters(CodingToolkit.tools.BrowserHandleDialog);
+
+    expect(waitFor({ until: "time", text: "undefined", seconds: 2 })).toStrictEqual(
+      Either.right({ until: "time", seconds: 2 }),
+    );
+    expect(waitFor({ until: "textVisible", text: " Saved " })).toStrictEqual(
+      Either.right({ until: "textVisible", text: "Saved" }),
+    );
+    expect(handleDialog({ accept: true, promptText: "none" })).toStrictEqual(
+      Either.right({ accept: true }),
+    );
+    expect(handleDialog({ accept: true, promptText: null })).toStrictEqual(
+      Either.right({ accept: true }),
+    );
+  });
+
+  it("keeps the input bounds and literals behind the placeholders", () => {
+    const waitFor = decodeParameters(CodingToolkit.tools.BrowserWaitFor);
+    const click = decodeParameters(CodingToolkit.tools.BrowserClick);
+
+    expect(Either.isLeft(waitFor({ until: "time", text: "x".repeat(501) }))).toBe(true);
+    expect(Either.isLeft(waitFor({ until: "whenever" }))).toBe(true);
+    expect(Either.isLeft(click({ ref: "e1", element: "Save", button: "sideways" }))).toBe(true);
+  });
+
+  it("reads a placeholder ref, element, filter, or tab url on the inspect tools as absent", () => {
+    const screenshot = decodeParameters(CodingToolkit.tools.BrowserScreenshot);
+    const networkRequests = decodeParameters(CodingToolkit.tools.BrowserNetworkRequests);
+    const evaluate = decodeParameters(CodingToolkit.tools.BrowserEvaluate);
+    const tabs = decodeParameters(CodingToolkit.tools.BrowserTabs);
+
+    expect(screenshot({ ref: "null", element: "", fullPage: true })).toStrictEqual(
+      Either.right({ fullPage: true }),
+    );
+    expect(screenshot({ ref: " e7 ", element: " Save button " })).toStrictEqual(
+      Either.right({ ref: "e7", element: "Save button" }),
+    );
+    expect(networkRequests({ filter: "n/a" })).toStrictEqual(Either.right({ static: false }));
+    expect(evaluate({ function: "() => document.title", ref: null, element: "   " })).toStrictEqual(
+      Either.right({ function: "() => document.title" }),
+    );
+    expect(tabs({ action: "new", url: "undefined" })).toStrictEqual(
+      Either.right({ action: "new" }),
+    );
+  });
+
+  it("keeps the inspect bounds and literals behind the placeholders", () => {
+    const screenshot = decodeParameters(CodingToolkit.tools.BrowserScreenshot);
+    const networkRequests = decodeParameters(CodingToolkit.tools.BrowserNetworkRequests);
+    const tabs = decodeParameters(CodingToolkit.tools.BrowserTabs);
+
+    expect(Either.isLeft(screenshot({ ref: "e".repeat(65) }))).toBe(true);
+    expect(Either.isLeft(screenshot({ element: "e".repeat(257) }))).toBe(true);
+    expect(Either.isLeft(screenshot({ type: "gif" }))).toBe(true);
+    expect(Either.isLeft(networkRequests({ filter: "x".repeat(501) }))).toBe(true);
+    expect(Either.isLeft(tabs({ action: "new", url: "u".repeat(2049) }))).toBe(true);
+  });
+
+  it("keeps the script timeout strict, since it is an integer no placeholder layer guards", () => {
+    const evalScript = decodeParameters(CodingToolkit.tools.EvalPlaywrightScript);
+
+    expect(evalScript({ script: "async () => 1" })).toStrictEqual(
+      Either.right({ script: "async () => 1", timeoutSeconds: 60 }),
+    );
+    expect(evalScript({ script: "async () => 1", timeoutSeconds: 5 })).toStrictEqual(
+      Either.right({ script: "async () => 1", timeoutSeconds: 5 }),
+    );
+    expect(Either.isLeft(evalScript({ script: "async () => 1", timeoutSeconds: 121 }))).toBe(true);
+    expect(Either.isLeft(evalScript({ script: "", timeoutSeconds: 5 }))).toBe(true);
+  });
+
+  it("leaves the boolean, integer, literal, and array optionals typed for the model", () => {
+    const click = decodeParameters(CodingToolkit.tools.BrowserClick);
+    const screenshot = decodeParameters(CodingToolkit.tools.BrowserScreenshot);
+    const target = { ref: "e1", element: "Save button" };
+
+    expect(
+      click({ ...target, button: "right", doubleClick: true, modifiers: ["Shift"] }),
+    ).toStrictEqual(
+      Either.right({ ...target, button: "right", doubleClick: true, modifiers: ["Shift"] }),
+    );
+    expect(Either.isLeft(click({ ...target, doubleClick: "none" }))).toBe(true);
+    expect(Either.isLeft(click({ ...target, modifiers: "none" }))).toBe(true);
+    expect(Either.isLeft(screenshot({ fullPage: "none" }))).toBe(true);
+    expect(Either.isLeft(screenshot({ scale: "none" }))).toBe(true);
+  });
+
+  it("offers the captured element as a nullable string the model can always fill", () => {
+    const screenshot = toolJsonSchema(CodingToolkit.tools.BrowserScreenshot.parametersSchema);
+    const description = "Description of the captured element.";
+
+    expect(screenshot.required ?? []).not.toContain("element");
+    expect(screenshot.properties.element?.description).toBe(description);
+    expect(screenshot.properties.element?.anyOf).toStrictEqual([
+      { type: "string", description },
+      { type: "null" },
+    ]);
   });
 });
 

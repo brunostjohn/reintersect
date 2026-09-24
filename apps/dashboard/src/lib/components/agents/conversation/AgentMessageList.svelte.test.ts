@@ -24,6 +24,7 @@ vi.mock("$lib/components/agents/model", async () => {
   return {
     ...agentRow,
     ...(await import("$lib/components/agents/model/compactionRow")),
+    ...(await import("$lib/components/agents/model/turnContinuation")),
     toAgentRow: vi.fn(agentRow.toAgentRow),
   };
 });
@@ -162,6 +163,85 @@ describe("compaction spacing in AgentMessageList", () => {
     await tick();
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+const SPLIT_TURN_ROWS: AgentEventRow[] = [
+  {
+    id: "split-prompt-event",
+    sortPath: "01",
+    localMessage: { id: "split-prompt", role: "user", parts: [] },
+  },
+  {
+    id: "split-first-event",
+    sortPath: "02",
+    localMessage: { id: "split-first", role: "assistant", parts: [] },
+  },
+  {
+    id: "split-compaction-event",
+    sortPath: "03",
+    systemEvent: {
+      id: "split-compaction",
+      kind: "compaction",
+      actorId: null,
+      createdAt: NOW - 1000,
+      data: { status: "done", summary: "Summary", durationMs: 5400 },
+    },
+  },
+  {
+    id: "split-second-event",
+    sortPath: "04",
+    localMessage: { id: "split-second", role: "assistant", parts: [] },
+  },
+];
+
+const splitTurnCore = (rows: readonly AgentEventRow[]) =>
+  ({
+    conversationId: "fixture-conversation",
+    turnPhase: "settled",
+    tail: { tailRows: rows },
+  }) as unknown as ConversationCore;
+
+const messageRow = (messageId: string) =>
+  screen.getByTestId(messageId).closest("[data-permalink-ring]");
+
+describe("replies split by compaction in AgentMessageList", () => {
+  it("marks the half before the split as continuing and tightens its spacing", async () => {
+    render(AgentMessageList, {
+      core: splitTurnCore(SPLIT_TURN_ROWS),
+      scroller: null,
+      endInset: 0,
+    });
+    await tick();
+
+    expect(screen.getByTestId("split-first").dataset.continuesBelow).toBe("true");
+    expect(screen.getByTestId("split-second").dataset.continuesBelow).toBe("false");
+    expect(messageRow("split-first")?.classList.contains("pb-2")).toBe(true);
+    expect(messageRow("split-second")?.classList.contains("pb-12")).toBe(true);
+    expect(screen.getByText("Compacted context. (5s)").isConnected).toBe(true);
+  });
+
+  it("leaves a reply that never continued past the split intact", async () => {
+    render(AgentMessageList, {
+      core: splitTurnCore(SPLIT_TURN_ROWS.slice(0, 3)),
+      scroller: null,
+      endInset: 0,
+    });
+    await tick();
+
+    expect(screen.getByTestId("split-first").dataset.continuesBelow).toBe("false");
+  });
+
+  it("never marks a prompt as continuing into the reply that follows it", async () => {
+    render(AgentMessageList, {
+      core: splitTurnCore(SPLIT_TURN_ROWS),
+      scroller: null,
+      endInset: 0,
+    });
+    await tick();
+
+    expect(screen.getByTestId("split-prompt").dataset.continuesBelow).toBe("false");
+    expect(messageRow("split-prompt")?.classList.contains("pb-12")).toBe(true);
   });
 });
 

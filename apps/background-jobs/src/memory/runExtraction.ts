@@ -3,6 +3,7 @@ import type {
   MemoryKind,
   MemoryRecordOperation,
   MemorySalience,
+  MemoryScope,
   MemoryScopeKind,
   MemoryValidationIssue,
 } from "@reintersect/agent-memory";
@@ -18,7 +19,9 @@ import type {
 import { AgentMemory, EXTRACTION_PROMPT_VERSION, scopeKey } from "@reintersect/agent-memory";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
+import { recordExtractionContradictions } from "#memory/contradictions";
 import { attemptMemoryExtraction } from "#memory/extractionGeneration";
+import { mirrorScopeOperations } from "#memory/mirrorScopes";
 import { applyNearDuplicates } from "#memory/nearDuplicates";
 import { OPENROUTER_ROUTE } from "#memory/route";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -41,6 +44,12 @@ const entityCount = (operations: Operations) =>
 const relationCount = (operations: Operations) =>
   Array.reduce(operations, 0, (total, { memory }) => total + memory.relations.length);
 
+const dueOnCount = (operations: Operations) =>
+  Array.filter(operations, ({ memory }) => memory.dueAt !== null).length;
+
+const answerStyleCount = (operations: Operations) =>
+  Array.filter(operations, ({ memory }) => memory.tag === "answer_style").length;
+
 const coreSalienceCapCount = (issues: ReadonlyArray<MemoryValidationIssue>) =>
   Array.filter(issues, ({ code }) => code === "core_salience_cap").length;
 
@@ -59,6 +68,7 @@ export interface MemoryExtractionAnalyticsContext {
 export interface RunMemoryExtractionOptions<E, R> {
   readonly advanceCursor: Effect.Effect<void, E, R>;
   readonly analytics: MemoryExtractionAnalyticsContext;
+  readonly mirror?: { readonly from: MemoryScope; readonly to: ReadonlyArray<MemoryScope> };
   readonly now: Date;
   readonly organizationId: string;
   readonly owner: Option.Option<MemoryConversationOwner>;
@@ -70,6 +80,7 @@ export interface RunMemoryExtractionOptions<E, R> {
 export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <E, R>({
   advanceCursor,
   analytics,
+  mirror,
   now,
   organizationId,
   owner,
@@ -84,7 +95,15 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
 
   const startedAt = yield* Clock.currentTimeMillis;
   const attempt = yield* attemptMemoryExtraction({ now, source, route });
-  const { dropped, issues, operations } = attempt.decoded;
+  const { dropped, issues } = attempt.decoded;
+  const operations =
+    mirror === undefined
+      ? attempt.decoded.operations
+      : yield* mirrorScopeOperations({
+          ...mirror,
+          operations: attempt.decoded.operations,
+          organizationId,
+        });
   const near = yield* applyNearDuplicates({ operations, organizationId });
   const written = near.operations;
   const recorded = yield* agentMemory.record({
@@ -97,6 +116,18 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     ...recorded.superseded.map(({ previousId }) => previousId),
   ]);
 
+  yield* recordExtractionContradictions({
+    conversationId: analytics.conversationId,
+    owner,
+    privateConversation: source.mode.personalExtraction,
+    recorded,
+  }).pipe(
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Could not store the memory contradictions from this extraction", {
+        cause,
+      }),
+    ),
+  );
   yield* advanceCursor;
   yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
     concurrency: 1,
@@ -137,8 +168,10 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
           dedup_near_superseded: near.nearSuperseded,
           dropped_invalid: counters.droppedInvalid,
           dropped_secret: counters.droppedSecret,
+          due_on_count: dueOnCount(written),
           duration_ms: finishedAt - startedAt,
           entity_count: entityCount(written),
+          kind_answer_style: answerStyleCount(written),
           kind_commitment: kindCount(operations, "commitment"),
           kind_decision: kindCount(operations, "decision"),
           kind_knowledge: kindCount(operations, "knowledge"),
@@ -172,5 +205,5 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     }),
   );
 
-  return counters;
+  return { ...counters, clarifications: attempt.decoded.clarifications, memoryIds: syncIds };
 });

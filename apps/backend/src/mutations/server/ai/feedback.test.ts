@@ -155,7 +155,7 @@ describe("[zero.server] ai.setMessageFeedback", () => {
           $survey_id: SURVEY_ID,
           $survey_submission_id: args.id,
           $survey_completed: true,
-          $survey_response: 1,
+          $survey_response: "1",
           $ai_trace_id: "stream-1",
           $ai_session_id: turn.conversationId,
           conversation_id: turn.conversationId,
@@ -190,13 +190,13 @@ describe("[zero.server] ai.setMessageFeedback", () => {
       expect(surveys).toHaveLength(2);
       expect(surveys[0]?.properties).toMatchObject({
         $survey_submission_id: id,
-        $survey_response: 2,
+        $survey_response: "2",
         $survey_completed: true,
       });
       expect(surveys[0]?.properties).not.toHaveProperty("$survey_response_1");
       expect(surveys[1]?.properties).toMatchObject({
         $survey_submission_id: id,
-        $survey_response: 2,
+        $survey_response: "2",
         $survey_response_1: "Hallucinated the API",
         $survey_completed: true,
       });

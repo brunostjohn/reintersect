@@ -1,7 +1,9 @@
-import type { MemoryRecordOperation, MemoryScope, MemoryWrite } from "#schema/index";
+import type { MemoryRecordOperation, MemoryScope, MemoryTag, MemoryWrite } from "#schema/index";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
   FORGOTTEN_MEMORY_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -11,12 +13,15 @@ import {
 import { PENDING_CHOICE_CONVERSATION_ID } from "@reintersect/database/agentFixtures";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
+import { scopeKey } from "#schema/index";
 import { memoryContentHash } from "./contentHash";
 import { recordMemories } from "./record";
 
 const RECORDED_AT = new Date("2026-03-01T09:00:00.000Z");
 const EXTRACTION_VERSION = "2026-09-14.1";
 const USER_MESSAGE_ID = "ltkspendchoiceu1";
+const DUE_AT = new Date("2026-03-08T09:00:00.000Z");
+const ANSWER_STYLE_TAG: MemoryTag = "answer_style";
 
 const MEMBER_SCOPE: MemoryScope = {
   kind: "member",
@@ -29,7 +34,15 @@ const WORKSPACE_SCOPE: MemoryScope = {
   organizationId: REINTERSECT_ORG_ID,
 };
 
+const CIRCLE_SCOPE: MemoryScope = {
+  kind: "circle",
+  organizationId: REINTERSECT_ORG_ID,
+  teamId: ALL_HANDS_TEAM_ID,
+};
+
 const MEMBER_SCOPE_KEY = `member:${BRUNO_MEMBER_ID}`;
+
+const CIRCLE_SCOPE_KEY = `circle:${ALL_HANDS_TEAM_ID}`;
 
 const GRAPH_ENTITIES: MemoryWrite["entities"] = [
   {
@@ -65,6 +78,8 @@ const write = (scope: MemoryScope, text: string): MemoryWrite => ({
   salience: "useful",
   aboutMemberId: null,
   validUntil: null,
+  dueAt: null,
+  tag: null,
   entities: [],
   relations: [],
   provenance: [
@@ -82,6 +97,30 @@ const write = (scope: MemoryScope, text: string): MemoryWrite => ({
   extractionVersion: null,
   recordedAt: RECORDED_AT,
 });
+
+const roleFact = (scope: MemoryScope, text: string, aboutMemberId: string | null): MemoryWrite => ({
+  ...write(scope, text),
+  kind: "profile",
+  aboutMemberId,
+});
+
+const MEMBER_ROLE_FACT = roleFact(
+  MEMBER_SCOPE,
+  "Bruno St John owns the billing service.",
+  BRUNO_MEMBER_ID,
+);
+
+const CIRCLE_ROLE_FACT = roleFact(
+  CIRCLE_SCOPE,
+  "Bruno St John owns the search platform from 1 March 2026.",
+  BRUNO_MEMBER_ID,
+);
+
+const OTHER_SUBJECT_ROLE_FACT = roleFact(
+  CIRCLE_SCOPE,
+  "Fabia Moreno owns the billing service from 1 March 2026.",
+  FABIA_MEMBER_ID,
+);
 
 const ADD_PERSONAL = write(MEMBER_SCOPE, "Bruno runs the stack from a worktree.");
 const ADD_WORKSPACE = write(WORKSPACE_SCOPE, "The workspace deploys the dashboard to Vercel.");
@@ -121,6 +160,18 @@ const record = (operations: ReadonlyArray<MemoryRecordOperation>) =>
     operations,
     organizationId: REINTERSECT_ORG_ID,
   });
+
+const factsRevisionFor = (key: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.agentMemoryScopeProfile
+      .findUnique({
+        where: {
+          organizationId_scopeKey: { organizationId: REINTERSECT_ORG_ID, scopeKey: key },
+        },
+        select: { factsRevision: true },
+      })
+      .pipe(Effect.map((row) => row?.factsRevision ?? 0)),
+  );
 
 const memberFactsRevision = Effect.flatMap(PrismaService, (db) =>
   db.agentMemoryScopeProfile
@@ -227,6 +278,30 @@ describe("recordMemories", () => {
         expect(stale.added).toStrictEqual([]);
         expect(stale.skippedDuplicate).toBe(1);
         expect(fresh.added).toHaveLength(1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "round-trips the due date and the tag of a write through the recorded row",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* record([
+          { operation: "add", memory: { ...ADD_PERSONAL, dueAt: DUE_AT, tag: ANSWER_STYLE_TAG } },
+        ]);
+        const [added] = result.added;
+
+        expect(added?.dueAt).toStrictEqual(DUE_AT);
+        expect(added?.tag).toBe(ANSWER_STYLE_TAG);
+
+        const stored = yield* db.agentMemory.findUniqueOrThrow({
+          where: { id: added?.id ?? "" },
+          select: { dueAt: true, tag: true },
+        });
+
+        expect(stored).toStrictEqual({ dueAt: DUE_AT, tag: ANSWER_STYLE_TAG });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );
@@ -661,6 +736,73 @@ describe("recordMemories", () => {
         expect(yield* memoryCount).toBe(memories);
         expect(yield* provenanceCount).toBe(provenance);
         expect(yield* memberFactsRevision).toBe(revision);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+  it.effect(
+    "retires the subject's member scope role fact when a circle memory replaces it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const seeded = yield* record([{ operation: "add", memory: MEMBER_ROLE_FACT }]);
+        const targetId = seeded.added[0]?.id ?? "";
+        const memberRevision = yield* factsRevisionFor(MEMBER_SCOPE_KEY);
+        const circleRevision = yield* factsRevisionFor(CIRCLE_SCOPE_KEY);
+
+        const result = yield* record([
+          { operation: "supersede", supersedesId: targetId, memory: CIRCLE_ROLE_FACT },
+        ]);
+        const replacementId = result.added[0]?.id ?? "";
+
+        expect(result.added).toHaveLength(1);
+        expect(result.supersedeRaced).toBe(0);
+        expect(result.superseded).toStrictEqual([{ previousId: targetId, newId: replacementId }]);
+
+        const target = yield* db.agentMemory.findUniqueOrThrow({
+          where: { id: targetId },
+          select: { supersededAt: true, supersededById: true },
+        });
+
+        expect(target).toStrictEqual({
+          supersededAt: RECORDED_AT,
+          supersededById: replacementId,
+        });
+        expect([...result.touchedScopes.map(scopeKey)].sort()).toStrictEqual(
+          [CIRCLE_SCOPE_KEY, MEMBER_SCOPE_KEY].sort(),
+        );
+        expect(yield* factsRevisionFor(MEMBER_SCOPE_KEY)).toBe(memberRevision + 1);
+        expect(yield* factsRevisionFor(CIRCLE_SCOPE_KEY)).toBe(circleRevision + 1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a member scope role fact a circle memory about somebody else names",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const seeded = yield* record([{ operation: "add", memory: MEMBER_ROLE_FACT }]);
+        const targetId = seeded.added[0]?.id ?? "";
+        const memberRevision = yield* factsRevisionFor(MEMBER_SCOPE_KEY);
+
+        const result = yield* record([
+          { operation: "supersede", supersedesId: targetId, memory: OTHER_SUBJECT_ROLE_FACT },
+        ]);
+
+        expect(result.added).toHaveLength(1);
+        expect(result.superseded).toStrictEqual([]);
+        expect(result.supersedeRaced).toBe(1);
+        expect(result.touchedScopes.map(scopeKey)).toStrictEqual([CIRCLE_SCOPE_KEY]);
+        expect(yield* factsRevisionFor(MEMBER_SCOPE_KEY)).toBe(memberRevision);
+
+        const target = yield* db.agentMemory.findUniqueOrThrow({
+          where: { id: targetId },
+          select: { supersededAt: true, supersededById: true },
+        });
+
+        expect(target).toStrictEqual({ supersededAt: null, supersededById: null });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );

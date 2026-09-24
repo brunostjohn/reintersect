@@ -1,11 +1,15 @@
 import { dev } from "#utils/dev";
 
-export const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
-  const subdomain = process.env.APP_STAGE as string;
-  if (subdomain === "production")
+export type RootResource = "api" | "dashboard" | "panopticon";
+
+export const rootSubdomainFor = (resource: RootResource, stage: string) => {
+  if (stage === "production")
     return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
-  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+  return `https://${stage}.${resource}-internal.corp.reintersect.com`;
 };
+
+export const resolveRootSubdomain = (resource: RootResource) =>
+  rootSubdomainFor(resource, process.env.APP_STAGE as string);
 
 interface DevPorts {
   development: string;

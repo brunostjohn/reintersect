@@ -1,3 +1,5 @@
+export * from "./reindexAgentConversationsInMeilisearch";
+export * from "./reindexAgentMessagesInMeilisearch";
 export * from "./reindexAssetsInMeilisearch";
 export * from "./reindexCirclesInMeilisearch";
 export * from "./reindexCommentsInMeilisearch";
@@ -6,6 +8,7 @@ export * from "./reindexEntitiesInMeilisearch";
 export * from "./reindexMembersInMeilisearch";
 export * from "./reindexMemoriesInMeilisearch";
 export * from "./reindexPostsInMeilisearch";
+export * from "./syncAgentConversationMessagesToMeilisearch";
 export * from "./syncAssetToMeilisearch";
 export * from "./syncCircleToMeilisearch";
 export * from "./syncCommentToMeilisearch";

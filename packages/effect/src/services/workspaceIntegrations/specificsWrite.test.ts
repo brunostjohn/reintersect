@@ -28,6 +28,15 @@ const LINEAR_SPECIFICS: WorkspaceSpecificsWithoutDBKeys<"Linear"> = {
   revokedAt: null,
 };
 
+const GRANOLA_SPECIFICS: WorkspaceSpecificsWithoutDBKeys<"Granola"> = {
+  accessToken: "granola-workspace-key",
+  webhookId: "whe_1",
+  webhookSecret: "whsec_1",
+  lastDeliveryAt: null,
+  pollCursorAt: null,
+  revokedAt: null,
+};
+
 describe("workspaceSpecificsUpsert", () => {
   it("rewrites an existing GitHub row rather than merely connecting it", () => {
     expect(workspaceSpecificsUpsert("Github", GITHUB_SPECIFICS)).toStrictEqual({
@@ -41,6 +50,14 @@ describe("workspaceSpecificsUpsert", () => {
     expect(workspaceSpecificsUpsert("Linear", LINEAR_SPECIFICS)).toStrictEqual({
       linearProviderSpecifics: {
         upsert: { create: LINEAR_SPECIFICS, update: LINEAR_SPECIFICS },
+      },
+    });
+  });
+
+  it("wraps the Granola key under its own relation key", () => {
+    expect(workspaceSpecificsUpsert("Granola", GRANOLA_SPECIFICS)).toStrictEqual({
+      granolaProviderSpecifics: {
+        upsert: { create: GRANOLA_SPECIFICS, update: GRANOLA_SPECIFICS },
       },
     });
   });
@@ -66,6 +83,12 @@ describe("workspaceSpecificsPatch", () => {
   it("updates only the given Linear columns", () => {
     expect(workspaceSpecificsPatch("Linear", { revokedAt: EXPIRES_AT })).toStrictEqual({
       linearProviderSpecifics: { update: { revokedAt: EXPIRES_AT } },
+    });
+  });
+
+  it("stamps a Granola delivery without touching the stored key", () => {
+    expect(workspaceSpecificsPatch("Granola", { lastDeliveryAt: EXPIRES_AT })).toStrictEqual({
+      granolaProviderSpecifics: { update: { lastDeliveryAt: EXPIRES_AT } },
     });
   });
 });
@@ -94,6 +117,12 @@ describe("what Prisma accepts", () => {
 
   it("takes the Linear upsert payload", async () => {
     expect(await rejectedByValidation(workspaceSpecificsUpsert("Linear", LINEAR_SPECIFICS))).toBe(
+      false,
+    );
+  });
+
+  it("takes the Granola upsert payload", async () => {
+    expect(await rejectedByValidation(workspaceSpecificsUpsert("Granola", GRANOLA_SPECIFICS))).toBe(
       false,
     );
   });

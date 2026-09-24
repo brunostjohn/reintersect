@@ -38,6 +38,10 @@ const extractionReasoning = Config.literal(...REASONING_EFFORTS)(
   "AI_MEMORY_EXTRACTION_REASONING",
 ).pipe(Config.withDefault("low"));
 
+const connectorExtractionModel = Config.string("AI_MEMORY_CONNECTOR_EXTRACTION_MODEL").pipe(
+  Config.withDefault("openai/gpt-5.6-luna"),
+);
+
 const summaryModel = Config.string("AI_MEMORY_SUMMARY_MODEL").pipe(
   Config.orElse(() => decisionExtractionModel),
   Config.withDefault(DEFAULT_MEMORY_MODEL),
@@ -72,6 +76,11 @@ export const memorySummaryModelMetadata = Effect.all({
   model: summaryModel,
   reasoningEffort: summaryReasoning,
 });
+
+export const connectorMemoryRoute = Effect.map(
+  connectorExtractionModel,
+  (model): MemoryModelRoute => ({ kind: "openrouter", model }),
+);
 
 interface GenerateMemoryExtractionOptions {
   readonly call: MemoryGenerationCall;
