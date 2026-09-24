@@ -1,6 +1,6 @@
 import type { EntityOverlapCandidate, SharedMemoryCandidate } from "#memory/postLinkScoring";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Effect, HashSet, Option, pipe, Record } from "effect";
+import { Array, Effect, HashSet, Option, Order, pipe, Record } from "effect";
 import { groupByEntity } from "#memory/connectorRelated";
 import {
   entityDocumentFrequencyCap,
@@ -20,6 +20,37 @@ export interface PostLinkMemoryOptions {
   readonly organizationId: string;
   readonly postId: string;
 }
+
+interface EntitySpelling {
+  readonly name: string;
+  readonly normalizedName: string;
+}
+
+interface SpellingUse {
+  readonly name: string;
+  readonly uses: number;
+}
+
+const bySpellingUse = Order.combine(
+  Order.mapInput(Order.reverse(Order.number), ({ uses }: SpellingUse) => uses),
+  Order.mapInput(Order.string, ({ name }: SpellingUse) => name),
+);
+
+export const preferredSpellings = (rows: ReadonlyArray<EntitySpelling>) =>
+  pipe(
+    Array.groupBy(rows, ({ normalizedName }) => normalizedName),
+    Record.map((group, normalizedName) =>
+      pipe(
+        Array.groupBy(group, ({ name }) => name),
+        Record.toEntries,
+        Array.map(([name, uses]) => ({ name, uses: uses.length })),
+        Array.sort(bySpellingUse),
+        Array.head,
+        Option.map(({ name }) => name),
+        Option.getOrElse(() => normalizedName),
+      ),
+    ),
+  );
 
 const sharedMemories = Effect.fn("memory.postLinks.sharedMemories")(function* ({
   organizationId,
@@ -75,16 +106,13 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
       organizationId,
       memory: { ...AGENT_MEMORY_CURRENT_WHERE, provenance: { some: { postId } } },
     },
-    select: { name: true, normalizedName: true },
+    select: { normalizedName: true },
     distinct: ["normalizedName"],
     orderBy: { normalizedName: "asc" },
     take: POST_ENTITY_LIMIT,
   });
 
   const sourceNames = source.map(({ normalizedName }) => normalizedName);
-  const displayNames = Record.fromEntries(
-    Array.map(source, ({ name, normalizedName }) => [normalizedName, name] as const),
-  );
 
   if (sourceNames.length < SHARED_ENTITY_MIN) {
     return { overlaps: Array.empty<EntityOverlapCandidate>(), sourceEntityCount: 0 };
@@ -100,6 +128,7 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
       memory: { ...AGENT_MEMORY_CURRENT_WHERE },
     },
     select: {
+      name: true,
       normalizedName: true,
       memory: { select: { provenance: { select: { postId: true } } } },
     },
@@ -108,6 +137,7 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
   });
 
   const cap = entityDocumentFrequencyCap(memoryBearingPosts);
+  const displayNames = preferredSpellings(rows);
   const distinctive = pipe(
     groupByEntity(rows, ({ postId: owner }) => owner),
     Record.filter((posts) => HashSet.size(posts) <= cap),
