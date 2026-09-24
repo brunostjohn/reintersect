@@ -112,7 +112,7 @@
 </script>
 
 <div
-  class={cn(COMPACT_MENU_CONTENT_CLASS, "group flex max-h-[var(--suggestion-available-height,24rem)] w-[min(22rem,calc(100vw-1rem))] max-w-[var(--suggestion-available-width,calc(100vw-1rem))] flex-col overflow-hidden")}
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group flex max-h-[var(--suggestion-available-height,24rem)] w-[min(22rem,calc(100vw-1rem))] min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] flex-col overflow-hidden")}
   data-vaul-no-drag
   role="menu"
   id={menuId}
