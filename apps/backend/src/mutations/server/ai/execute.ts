@@ -55,7 +55,7 @@ export const aiExecuteServerMutators = {
       if (replay) return;
 
       const validatedNote = yield* Option.fromNullable(note).pipe(
-        Option.map((document) => validateTiptapDocument({ type: "comments", document })),
+        Option.map((document) => validateTiptapDocument({ type: "resolutionNote", document })),
         Effect.transposeOption,
         Effect.map(Option.getOrUndefined),
       );

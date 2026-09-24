@@ -31,10 +31,9 @@
   const gate = useModelProviderGate(() => ({ requiredProvider: selection?.provider ?? null }));
 
   const tiptap = createTiptap({
-    type: "comments",
+    type: "resolutionNote",
     placeholder: "Anything to add? (optional)",
     autofocus: true,
-    allowUploads: false,
     onSend: () => void handleExecute(),
   });
 

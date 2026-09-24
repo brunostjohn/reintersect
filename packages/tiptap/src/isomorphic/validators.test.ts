@@ -19,6 +19,20 @@ const detailsDocument = documentNode([
 ]);
 
 describe("Tiptap document validation", () => {
+  it.effect("rejects media in resolution notes at the validation boundary", () =>
+    Effect.forEach(
+      ["image", "file", "mediaPlaceholder", "imagePlaceholder", "filePlaceholder"],
+      (type) =>
+        validateTiptapDocument({
+          type: "resolutionNote",
+          document: documentNode([{ type, attrs: { src: "https://example.com/image.gif" } }]),
+        }).pipe(
+          Effect.either,
+          Effect.tap((result) => Effect.sync(() => expect(Either.isLeft(result)).toBe(true))),
+        ),
+    ),
+  );
+
   it.effect("accepts a canonical document for every content type", () =>
     Effect.forEach(TiptapContentTypeSchema.literals, (type) =>
       validateTiptapDocument({ type, document: documentWith([]) }),

@@ -25,7 +25,7 @@ export const decisionServerMutators = {
       const analytics = yield* AnalyticsService;
 
       const validatedResolutionNote = yield* Option.fromNullable(resolutionNote).pipe(
-        Option.map((document) => validateTiptapDocument({ type: "comments", document })),
+        Option.map((document) => validateTiptapDocument({ type: "resolutionNote", document })),
         Effect.transposeOption,
         Effect.map(Option.getOrNull),
       );

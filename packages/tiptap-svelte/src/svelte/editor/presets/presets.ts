@@ -3,7 +3,7 @@ import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
 import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { getAgentPromptPreset } from "./agentPrompt";
-import { getCommentsPreset } from "./comments";
+import { getCommentsPreset, getResolutionNotePreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
 import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";
@@ -40,6 +40,7 @@ const presetCallbacks = {
   messages: getMessagesPreset,
   posts: getPostsPreset,
   comments: getCommentsPreset,
+  resolutionNote: getResolutionNotePreset,
   title: getTitlePreset,
   agentPrompt: getAgentPromptPreset,
 } as const;

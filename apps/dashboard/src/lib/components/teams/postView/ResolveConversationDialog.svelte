@@ -19,10 +19,9 @@
   let submitting = $state(false);
 
   const tiptap = createTiptap({
-    type: "comments",
+    type: "resolutionNote",
     placeholder: "Anything to clarify? (optional)",
     autofocus: true,
-    allowUploads: false,
     onSend: () => void handleResolve(),
   });
 

@@ -712,3 +712,9 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 - Dashboard editor UI imports from `@reintersect/tiptap-svelte`; backend and worker code must never import this package.
 - Shared schemas, validators, and content helpers belong in `@reintersect/tiptap`, not here.
 - When enabling `linkWithKeyboardShortcut`, disable StarterKit's built-in link (`link: false`) to avoid duplicate registrations.
+
+## Resolution notes
+
+The `resolutionNote` preset supports text, formatting, mentions, links, and external references,
+but no images, files, or uploads. Resolution, update, and execution note dialogs use this preset.
+Image URLs remain ordinary links in these notes.

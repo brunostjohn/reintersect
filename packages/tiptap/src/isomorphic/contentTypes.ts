@@ -4,6 +4,7 @@ export const TiptapContentTypeSchema = Schema.Literal(
   "posts",
   "messages",
   "comments",
+  "resolutionNote",
   "title",
   "decisions",
   "agentPrompt",

@@ -35,12 +35,13 @@ export interface CommentsPresetConfig {
   contexts: Contexts;
 }
 
-export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
+export const getResolutionNotePreset = (
+  config: Omit<CommentsPresetConfig, "allowUploads">,
+): Extensions => {
   const {
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
     onSend,
-    allowUploads = true,
     contexts,
   } = config;
 
@@ -57,6 +58,22 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     richTextLink(),
     createCodeBlock(contexts),
     typography(),
+    Mention.configure({ contexts }),
+    ExternalReference.configure({ contexts }),
+    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
+    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
+    sharedEmoji(),
+    PasteCleanup,
+    collapseSelectionOnEscape,
+    sendBehavior.configure({ contexts, surface: "comments", onSend }),
+  ];
+};
+
+export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
+  const { contexts, allowUploads = true } = config;
+
+  return [
+    ...getResolutionNotePreset(config),
     ...(allowUploads
       ? [
           FileNode.configure({ contexts }),
@@ -78,13 +95,5 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
           }),
         ]
       : []),
-    Mention.configure({ contexts }),
-    ExternalReference.configure({ contexts }),
-    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
-    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
-    sharedEmoji(),
-    PasteCleanup,
-    collapseSelectionOnEscape,
-    sendBehavior.configure({ contexts, surface: "comments", onSend }),
   ];
 };

@@ -80,16 +80,15 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ];
   }
 
-  const richTextExtensions = [
+  const textExtensions = [
     starterKit,
-    File,
-    FilePlaceholder,
-    ImagePlaceholder,
-    Image,
     Mention().baseNodeCreate(),
     ExternalReference().baseNodeCreate(),
     Emoji.configure(),
   ];
+  if (options.type === "resolutionNote") return textExtensions;
+
+  const richTextExtensions = [...textExtensions, File, FilePlaceholder, ImagePlaceholder, Image];
 
   return options.type === "decisions"
     ? [...richTextExtensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]
