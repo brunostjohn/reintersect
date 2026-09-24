@@ -8,6 +8,7 @@ import {
   shortId,
   type TestCircle,
 } from "$e2e/fixtures";
+import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 interface MentionTarget {
   firstName: string;
@@ -212,6 +213,51 @@ const composePostWithMentionPair = async ({
 };
 
 test.describe("mentions", () => {
+  test("selects slash and mention suggestions with native touch taps", async ({
+    browser,
+    browserName,
+    workspaceActors,
+    circle,
+    mentionTarget,
+  }) => {
+    const context = await browser.newContext({
+      ...PHONE_CONTEXT_OPTIONS,
+      isMobile: browserName !== "firefox",
+      storageState: workspaceActors.adminStorageState,
+    });
+    const page = await context.newPage();
+
+    try {
+      await mockMention({ page, target: mentionTarget });
+      await circle.navigateTo({ page });
+      await page.getByRole("button", { name: "New post", exact: true }).tap();
+      const input = page.getByTestId("contentEditor").getByRole("textbox");
+      await input.tap();
+      await input.pressSequentially("/");
+      await page.getByRole("menuitem", { name: "Heading 1", exact: true }).tap();
+      await expect(input).toBeFocused();
+      await expect(input.locator("h1")).toBeAttached();
+      await expect(input).not.toContainText("/");
+
+      await input.pressSequentially("Touch heading");
+      await input.press("Enter");
+      await input.pressSequentially(`@${mentionTarget.firstName.toLowerCase()}`);
+      await page
+        .getByLabel("Mention suggestions")
+        .getByText(mentionTarget.name, { exact: true })
+        .tap();
+      await expect(input).toBeFocused();
+      await expect(
+        input.getByLabel(`Person mention: ${mentionTarget.name}`, { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Mention suggestions")).not.toBeVisible();
+      await input.pressSequentially(" after mention");
+      await expect(input).toContainText("after mention");
+    } finally {
+      await context.close();
+    }
+  });
+
   test("persists a post mention", async ({ adminPage, circle, mentionTarget }) => {
     await mockMention({ page: adminPage, target: mentionTarget });
     await circle.navigateTo({ page: adminPage });

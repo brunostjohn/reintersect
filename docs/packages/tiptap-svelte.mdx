@@ -425,6 +425,8 @@ The dashboard resolver accepts current and production Reintersect origins, rejec
 
 The suggestion popup gains an Agent tab after Posts, so its Tab cycle is All, People, Circles, Posts, Agent, and its empty states name agent conversations. `MentionAdapter` gains an optional `onMentionInserted(itemType)` that the popup calls immediately before inserting the node, whether the member picked with Enter or with the mouse; the dashboard uses it for one analytics event and it is safe to omit.
 
+Suggestion popups use Floating UI's visible-viewport collision bounds and safe-area padding. Its size middleware publishes `--suggestion-available-height` and `--suggestion-available-width`; each menu constrains its scrollable content to those values. `SuggestionScrollArea` uses the shared Bits UI scroll-area primitive in `auto` mode: its custom scrollbar stays visible while content overflows, including on platforms with transient native scrollbars, and disappears when content fits. Menu roots carry `data-vaul-no-drag` so swiping their rows, tabs, or padding cannot drag the enclosing composer drawer, whether or not the list overflows. Existing `autoUpdate` subscriptions track keyboard viewport changes. Suggestion items activate on click, preserve editor focus by cancelling mouse-down, and leave touch scrolling native. Keyboard navigation scrolls the selected row into view.
+
 Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
 
 File node views and their host share the typed `UploadProviderContext` through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts.
