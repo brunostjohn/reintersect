@@ -22,6 +22,7 @@ describe("normalizeResponsesBody", () => {
 
     expect(body).toMatchObject({
       store: false,
+      stream: true,
       instructions: DEFAULT_CODEX_INSTRUCTIONS,
       include: ["reasoning.encrypted_content"],
       reasoning: { effort: "medium", summary: "auto" },

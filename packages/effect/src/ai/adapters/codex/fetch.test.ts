@@ -21,12 +21,19 @@ interface HarnessOptions {
   contexts?: ReadonlyArray<CodexRequestContext>;
   options?: CreateCodexOptions;
   replies?: ReadonlyArray<HeadersInit>;
+  bodies?: ReadonlyArray<string>;
   cookies?: CodexCookieJar;
 }
 
 const JSON_REPLY: HeadersInit = { "content-type": "application/json" };
 
-const harness = ({ contexts = [CONTEXT], options, replies = [], cookies }: HarnessOptions = {}) => {
+const harness = ({
+  contexts = [CONTEXT],
+  options,
+  replies = [],
+  bodies = [],
+  cookies,
+}: HarnessOptions = {}) => {
   const seen: Request[] = [];
   const resolveRequestContext = vi.fn(() =>
     Promise.resolve(contexts[Math.min(seen.length, contexts.length - 1)] ?? CONTEXT),
@@ -38,7 +45,11 @@ const harness = ({ contexts = [CONTEXT], options, replies = [], cookies }: Harne
 
     seen.push(input);
 
-    return Promise.resolve(new Response("{}", { headers: replies[seen.length - 1] ?? JSON_REPLY }));
+    return Promise.resolve(
+      new Response(bodies[seen.length - 1] ?? "{}", {
+        headers: replies[seen.length - 1] ?? JSON_REPLY,
+      }),
+    );
   });
 
   return {
@@ -54,6 +65,71 @@ const harness = ({ contexts = [CONTEXT], options, replies = [], cookies }: Harne
 };
 
 describe("createCodexFetch", () => {
+  it("streams every responses call and folds the events into one reply for a non-streaming caller", async () => {
+    const completed = {
+      id: "resp_1",
+      output: [
+        { type: "message", role: "assistant", content: [{ type: "output_text", text: "Ada" }] },
+      ],
+      usage: { input_tokens: 3, output_tokens: 1 },
+    };
+    const events = [
+      'data: {"type":"response.created","response":{"id":"resp_1"}}',
+      "",
+      'data: {"type":"response.output_text.delta","delta":"Ada"}',
+      "",
+      `data: ${JSON.stringify({ type: "response.output_item.done", output_index: 0, item: completed.output[0] })}`,
+      "",
+      `data: ${JSON.stringify({ type: "response.completed", response: { ...completed, output: [] } })}`,
+      "",
+      "data: [DONE]",
+      "",
+    ].join("\n");
+    const { codexFetch, seen } = harness({ bodies: [events] });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(JSON.parse((await seen[0]?.text()) ?? "{}")).toMatchObject({ stream: true });
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(await response.json()).toStrictEqual(completed);
+  });
+
+  it("passes a plain JSON reply through for a non-streaming caller", async () => {
+    const { codexFetch } = harness({ bodies: ['{"id":"resp_3","output":[]}'] });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(await response.json()).toStrictEqual({ id: "resp_3", output: [] });
+  });
+
+  it("hands a streaming caller the event stream untouched", async () => {
+    const events = 'data: {"type":"response.completed","response":{"id":"resp_2"}}\n\n';
+    const { codexFetch } = harness({
+      replies: [{ "content-type": "text/event-stream" }],
+      bodies: [events],
+    });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit({ stream: true }));
+
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    expect(await response.text()).toBe(events);
+  });
+
+  it("turns a stream that never completes into a JSON error reply", async () => {
+    const events = 'data: {"type":"error","message":"rate limited"}\n\n';
+    const { codexFetch } = harness({
+      replies: [{ "content-type": "text/event-stream" }],
+      bodies: [events],
+    });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toStrictEqual({
+      error: { type: "error", message: "rate limited" },
+    });
+  });
+
   it("refuses to send ChatGPT credentials anywhere but the Codex backend", async () => {
     const { codexFetch, seen } = harness();
 
@@ -207,6 +283,7 @@ describe("createCodexFetch", () => {
         { type: "message", role: "user", content: [] },
       ],
       store: false,
+      stream: true,
       instructions: "Be brief.",
       reasoning: { effort: "max", summary: "detailed" },
       include: ["reasoning.encrypted_content"],

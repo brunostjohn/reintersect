@@ -69,6 +69,7 @@ export const normalizeResponsesBody = (body: ResponsesBody, options: CreateCodex
       ? body.instructions
       : (options.instructions ?? DEFAULT_CODEX_INSTRUCTIONS),
     store: false,
+    stream: true,
     reasoning: buildReasoning(body, options),
     include: buildInclude(body),
     ...(Array.isArray(body.input) ? { input: stripServerIds(body.input) } : {}),
