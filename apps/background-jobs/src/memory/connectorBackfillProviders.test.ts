@@ -6,6 +6,7 @@ import {
   MemoryRepositoryAccessDegraded,
 } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { GRANOLA_WORKSPACE_FOLDER_ID } from "@reintersect/effect/schema";
 import { GranolaClient, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
@@ -325,6 +326,28 @@ describe("readProviderPage", () => {
         ]);
         expect(page.cursor).toEqual(Option.some({ _tag: "granola", cursor: "cur_2" }));
         expect(JSON.stringify(page.events)).not.toContain(GRANOLA_API_KEY);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads every note the key can see when the link is the whole workspace",
+    () =>
+      Effect.gen(function* () {
+        const sent: Array<SentRequest> = [];
+
+        yield* seedGranolaIntegration();
+
+        const page = yield* readProviderPage({
+          ...granolaOptions,
+          externalId: GRANOLA_WORKSPACE_FOLDER_ID,
+          externalName: Option.some("Everything"),
+        }).pipe(Effect.provide(providerLayer({ reply: granolaReply, sent })));
+
+        expect(sent[0]?.url).toBe("https://public-api.granola.ai/v1/notes");
+        expect(sent[0]?.params).not.toHaveProperty("folder_id");
+        expect(sent[0]?.params).toMatchObject({ created_after: SINCE.toISOString() });
+        expect(page.events).toHaveLength(1);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

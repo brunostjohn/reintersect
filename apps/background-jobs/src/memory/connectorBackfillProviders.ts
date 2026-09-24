@@ -1,6 +1,7 @@
 import type { ConnectorMemoryJobEvent, IntegrationProviderValue } from "@reintersect/effect/schema";
 import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import {
+  GRANOLA_WORKSPACE_FOLDER_ID,
   GranolaNotePointerSchema,
   granolaNoteRef,
   IntegrationProviderSchema,
@@ -196,7 +197,7 @@ const granolaPage = Effect.fn("memory.connectorBackfill.granolaPage")(function* 
     cursor: Option.getOrUndefined(
       Option.map(cursorTagged(cursor, "granola"), (granola) => granola.cursor),
     ),
-    folderId: externalId,
+    folderId: externalId === GRANOLA_WORKSPACE_FOLDER_ID ? undefined : externalId,
   });
 
   const uncovered = uncoveredBy(covered);
