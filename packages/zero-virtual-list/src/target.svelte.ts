@@ -72,9 +72,17 @@ export class TargetFlow<TRow, TStartRow> {
       return () => options.lander.cancel();
     });
 
+    const loadedRestoreRow = $derived(
+      this.#pending?.kind === "restore"
+        ? (options.run.rows.find((item) => String(options.keyOf(item)) === this.restoreID) ?? null)
+        : null,
+    );
     const singleBuilt = $derived.by(() => {
       const pending = this.#pending;
-      return pending !== null && pending.kind !== "end" && pending.start === undefined
+      return pending !== null &&
+        pending.kind !== "end" &&
+        pending.start === undefined &&
+        loadedRestoreRow === null
         ? options.getSingleQuery()({ id: pending.id })
         : null;
     });
@@ -88,9 +96,10 @@ export class TargetFlow<TRow, TStartRow> {
       singleBuilt !== null && !single.stale && single.details?.type === "complete" && row === null,
     );
     const loadedRouteRow = $derived(
-      this.#pending?.kind !== "row" && row !== null && options.run.hasKey(options.keyOf(row))
-        ? row
-        : null,
+      loadedRestoreRow ??
+        (this.#pending?.kind !== "row" && row !== null && options.run.hasKey(options.keyOf(row))
+          ? row
+          : null),
     );
     const start = $derived.by(() => {
       if (this.#pending?.kind === "row" && this.#pending.start !== undefined)
@@ -205,6 +214,10 @@ export class TargetFlow<TRow, TStartRow> {
         for (const gesture of gestures) element?.removeEventListener(gesture, cancel);
       };
     });
+  }
+
+  get restoreID() {
+    return this.#pending?.kind === "restore" ? this.#pending.id : null;
   }
 
   get pending() {

@@ -41,6 +41,7 @@ export interface PagersOptions<TRow, TStartRow> {
   anchoredMutate: (mutate: () => void) => void;
   tailMutate: (mutate: () => void) => void;
   targetPending: () => boolean;
+  restoreID?: () => string | null;
   travelDirection: () => RunEdge | null;
   bracketOriginKey: () => RowKey | null;
   shouldHoldLiveRow?: (current: TRow | undefined, incoming: TRow) => boolean;
@@ -189,7 +190,7 @@ export class Pagers<TRow, TStartRow> {
 
       const window = this.#normalize(query.current, this.#entryEdge === "end");
       this.#liveWindowKeys = new Set(window.map(this.#options.keyOf));
-      if (this.#options.targetPending()) return;
+      void this.#options.targetPending();
 
       const { limit } = args;
       queueMicrotask(() => this.#applyLive(window, limit));
@@ -198,7 +199,15 @@ export class Pagers<TRow, TStartRow> {
 
   #applyLive(window: readonly TRow[], limit: number) {
     const { run } = this.#options;
-    if (this.#options.targetPending()) return;
+    if (this.#options.targetPending()) {
+      const restoreID = this.#options.restoreID?.();
+      if (
+        run.length !== 0 ||
+        restoreID == null ||
+        !window.some((row) => String(this.#options.keyOf(row)) === restoreID)
+      )
+        return;
+    }
 
     if (run.length === 0) {
       this.#clearDeferral();

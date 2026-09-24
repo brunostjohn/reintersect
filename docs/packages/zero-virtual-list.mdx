@@ -47,6 +47,9 @@ this window loads. Once complete, the list replaces its contiguous run and cente
 These temporary queries unsubscribe after completion or cancellation; idle navigation adds no
 queries. Permalinks and history restores use the same complete destination-window loader, with
 veiled centering or the saved offset instead of the in-page glide. A warm route target reuses its run.
+History restoration first reuses the complete live window when it contains the saved anchor,
+avoiding a separate single-row and bracket hydration. Unknown or stale live results cannot seed
+restoration, and anchors outside that window still use the complete destination loader.
 
 `navigateToKey(key, cursor)` skips the single-row lookup when a reference already identifies the
 cursor. The page factory must honor `inclusive` so the forward page includes the actual destination
@@ -104,7 +107,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | --- | --- | --- |
 | `getScrollElement` | yes | The overflow container. There is no window-scroll variant. |
 | `getPageQuery({ limit, start, dir })` | yes | Returns `{ query, options? }`; `options` forwards to `useZeroQuery` unchanged. |
-| `getSingleQuery({ id })` | yes | Resolves one row by **row key** — permalink and history restore both go through it. |
+| `getSingleQuery({ id })` | yes | Resolves one row by **row key** for permalinks and history anchors not already covered by the complete live window. |
 | `toStartRow(row)` | yes | The cursor shape the page query accepts. |
 | `getRowKey(row)` | yes | Stable unique key. |
 | `compareRows(a, b)` | no | Collection sort order. Required only for `refresh(key, { allowInsert: true })` to place a missing row. |

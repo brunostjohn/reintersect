@@ -422,6 +422,7 @@
     anchoredMutate,
     tailMutate,
     targetPending: () => target.pending,
+    restoreID: () => target.restoreID,
     travelDirection: () => travel.direction,
     bracketOriginKey: () => target.bracketOriginKey,
     shouldHoldLiveRow,

@@ -29,7 +29,7 @@ const settle = async () => {
 
 beforeEach(() => zeroQueryMock.reset());
 
-const mountOpening = (permalink: string | null) => {
+const mountOpening = (permalink: string | null, restoreIndex?: number) => {
   const state = $state({ permalink, startDistance: 100_000, endDistance: 100_000 });
   const landings: LandingRequest[] = [];
   const result: {
@@ -63,7 +63,16 @@ const mountOpening = (permalink: string | null) => {
           options: { ttl: "1m" },
         }),
       permalinkID: () => state.permalink,
-      initialSeed: null,
+      initialSeed:
+        restoreIndex === undefined
+          ? null
+          : {
+              anchorKey: rowAt(restoreIndex).id,
+              anchorStartRow: toStartRow(rowAt(restoreIndex)),
+              offsetWithinAnchor: 13,
+              contextHash: "ctx",
+              savedAt: 1,
+            },
       lander: { land: (request) => landings.push(request), cancel: () => {} },
       centerTargetOf: (index) => index * 100,
       offsetTargetOf: (index, offset) => index * 100 + offset,
@@ -88,6 +97,7 @@ const mountOpening = (permalink: string | null) => {
       anchoredMutate: (mutate) => mutate(),
       tailMutate: (mutate) => mutate(),
       targetPending: () => target.pending,
+      restoreID: () => target.restoreID,
       travelDirection: () => null,
       bracketOriginKey: () => target.bracketOriginKey,
     });
@@ -229,5 +239,42 @@ test("a permalink to a row already loaded by a normal opening preserves the live
   await settle();
   expect(mounted.run.rows.find((row) => row.id === "r25")?.kind).toBe("edited");
   expect(mounted.landings).toHaveLength(1);
+  mounted.dispose();
+});
+
+test("history restoration reuses a complete live window without waiting for destination queries", async () => {
+  const mounted = mountOpening(null, 25);
+  await settle();
+
+  expect(mounted.target.pending).toBe(true);
+  expect(mounted.run.length).toBe(0);
+  completePage("forward", 50, null);
+  await settle();
+
+  expect(mounted.target.pending).toBe(false);
+  expect(mounted.run.rows).toHaveLength(50);
+  expect(mounted.run.provenStart).toBe(true);
+  expect(mounted.run.provenEnd).toBe(false);
+  expect(mounted.target.bracketOriginKey).toBeNull();
+  expect(mounted.landings).toHaveLength(1);
+  expect(mounted.landings[0]?.target()).toBe(2513);
+  expect(activeQueryKeys()).not.toContain(key("backward", 25, toStartRow(rowAt(25))));
+  mounted.dispose();
+});
+
+test("history restoration outside the complete live window still waits for its destination", async () => {
+  completePage("forward", 50, null);
+  const mounted = mountOpening(null, 75);
+  await settle();
+
+  expect(mounted.target.pending).toBe(true);
+  expect(mounted.run.length).toBe(0);
+  expect(mounted.landings).toHaveLength(0);
+  completeSingle(75);
+  completePage("backward", 25, toStartRow(rowAt(75)));
+  completePage("forward", 25, toStartRow(rowAt(75)));
+  await settle();
+  expect(mounted.target.pending).toBe(false);
+  expect(mounted.landings[0]?.target()).toBe(2513);
   mounted.dispose();
 });
