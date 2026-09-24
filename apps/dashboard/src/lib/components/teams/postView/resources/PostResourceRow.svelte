@@ -42,7 +42,7 @@
   import { openUrlInNewContext, testIdProps } from "$lib/utils";
   import LinearStateIcon from "./LinearStateIcon.svelte";
   import ResourceChip from "./ResourceChip.svelte";
-  import { externalReference } from "./reference";
+  import { externalReference, githubFilePath } from "./reference";
 
   interface Props {
     row: ResourceRow;
@@ -65,6 +65,15 @@
   const KindIcon = $derived(kind === null ? null : KINDS[kind].icon);
   const unsynced = $derived(!row.synced);
   const identifier = $derived(reference.primary);
+  const file = $derived.by(() => {
+    const path = githubFilePath(row.externalRef);
+
+    if (path === null) return null;
+
+    const split = path.lastIndexOf("/") + 1;
+
+    return { directory: path.slice(0, split), name: path.slice(split), path };
+  });
   const leadUnsynced = $derived(unsynced && identifier === null);
   const stateLabel = $derived.by(() => {
     if (leadUnsynced) return null;
@@ -133,7 +142,12 @@
 
   <span class="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
     {#if identifier !== null}
-      <span class="shrink-0 text-[13px] leading-5 text-muted-foreground tabular-nums">
+      <span
+        class={cn(
+          "shrink-0 text-[13px] leading-5 text-muted-foreground tabular-nums",
+          file !== null && "font-mono",
+        )}
+      >
         {identifier}
       </span>
     {:else if leadUnsynced}
@@ -141,7 +155,14 @@
         {UNSYNCED_LABEL}
       </span>
     {/if}
-    {#if !unsynced}
+    {#if file !== null && !unsynced}
+      <span class="flex min-w-0 text-[13px] leading-5" title={file.path}>
+        <span class="min-w-0 truncate text-muted-foreground">{file.directory}</span>
+        <span class={cn("shrink-0", quiet ? "text-muted-foreground" : "text-foreground")}>
+          {file.name}
+        </span>
+      </span>
+    {:else if !unsynced}
       <span
         class={cn(
           "min-w-0 truncate text-[13px] leading-5",

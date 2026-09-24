@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { externalReference } from "./reference";
+import { externalReference, githubFilePath } from "./reference";
 
 describe("externalReference", () => {
   it("names a Granola meeting by the day it happened", () => {
@@ -75,14 +75,36 @@ describe("externalReference", () => {
     });
   });
 
-  it("keeps a GitHub run and job on the reference that addresses them", () => {
-    expect(externalReference("github:run:reintersect/dashboard:1612:2")).toStrictEqual({
-      primary: "reintersect/dashboard:1612:2",
-      repository: null,
+  it("shows a GitHub file by a short commit and its repository", () => {
+    expect(
+      externalReference(
+        "github:file:reintersect/reintersect:18b4a776e2a51d1cd7368cb73fc3510b4843a994:apps/background-jobs/src/memory/profile.ts",
+      ),
+    ).toStrictEqual({ primary: "18b4a77", repository: "reintersect/reintersect" });
+    expect(externalReference("github:file:reintersect/reintersect:main:README.md")).toStrictEqual({
+      primary: "main",
+      repository: "reintersect/reintersect",
     });
-    expect(externalReference("github:job:reintersect/dashboard:1612:987")).toStrictEqual({
-      primary: "reintersect/dashboard:1612:987",
-      repository: null,
-    });
+  });
+
+  it("hands the ledger the full path of a GitHub file and nothing else", () => {
+    expect(githubFilePath("github:file:reintersect/reintersect:main:apps/README.md")).toBe(
+      "apps/README.md",
+    );
+    expect(githubFilePath("github:pr:reintersect/dashboard#1612")).toBeNull();
+  });
+
+  it("leaves GitHub runs, jobs, workflows and repositories to their titles", () => {
+    for (const reference of [
+      "github:run:reintersect/dashboard:1612:2",
+      "github:job:reintersect/dashboard:1612:987",
+      "github:workflow:reintersect/dashboard:ci.yml",
+      "github:repo:reintersect/dashboard",
+    ]) {
+      expect(externalReference(reference)).toStrictEqual({
+        primary: null,
+        repository: "reintersect/dashboard",
+      });
+    }
   });
 });

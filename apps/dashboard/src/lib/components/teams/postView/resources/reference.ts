@@ -1,3 +1,10 @@
+import {
+  parseGithubFileRef,
+  parseGithubJobRef,
+  parseGithubRepositoryRef,
+  parseGithubRunRef,
+  parseGithubWorkflowRef,
+} from "@reintersect/effect/schema";
 import { Option } from "effect";
 
 const REFERENCE_PREFIX = /^[a-z]+:[a-z-]+:/u;
@@ -5,6 +12,8 @@ const GRANOLA_REFERENCE = /^granola:/u;
 const GRANOLA_MEETING_DAY = /^granola:meeting:[^:]+:(\d{4}-\d{2}-\d{2})$/u;
 const UNNAMEABLE_REFERENCE = /^linear:(?:project|cycle):/u;
 const LINEAR_COMMENT_REFERENCE = /^linear:comment:([^:]+):/u;
+const COMMIT_SHA = /^[0-9a-f]{40,64}$/iu;
+const SHORT_SHA_LENGTH = 7;
 
 export interface ResourceReference {
   readonly primary: string | null;
@@ -49,12 +58,42 @@ const linearCommentReference = (externalRef: string) =>
     (identifier) => ({ primary: identifier, repository: null }),
   );
 
+const shortRef = (ref: string) => (COMMIT_SHA.test(ref) ? ref.slice(0, SHORT_SHA_LENGTH) : ref);
+
+export const githubFilePath = (externalRef: string) =>
+  Option.getOrNull(Option.map(parseGithubFileRef(externalRef), ({ path }) => path));
+
+const repositoryOnly = (repository: string): ResourceReference => ({ primary: null, repository });
+
+const githubReference = (externalRef: string) =>
+  Option.firstSomeOf([
+    Option.map(
+      parseGithubFileRef(externalRef),
+      ({ ref, repositoryFullName }): ResourceReference => ({
+        primary: shortRef(ref),
+        repository: repositoryFullName,
+      }),
+    ),
+    Option.map(parseGithubRepositoryRef(externalRef), repositoryOnly),
+    Option.map(parseGithubWorkflowRef(externalRef), ({ repositoryFullName }) =>
+      repositoryOnly(repositoryFullName),
+    ),
+    Option.map(parseGithubRunRef(externalRef), ({ repositoryFullName }) =>
+      repositoryOnly(repositoryFullName),
+    ),
+    Option.map(parseGithubJobRef(externalRef), ({ repositoryFullName }) =>
+      repositoryOnly(repositoryFullName),
+    ),
+  ]);
+
 export const externalReference = (externalRef: string): ResourceReference =>
   UNNAMEABLE_REFERENCE.test(externalRef)
     ? { primary: null, repository: null }
-    : Option.getOrElse(linearCommentReference(externalRef), () =>
-        Option.match(granolaReference(externalRef), {
-          onNone: () => bareReference(externalRef),
-          onSome: (primary) => ({ primary, repository: null }),
-        }),
+    : Option.getOrElse(
+        Option.firstSomeOf([
+          linearCommentReference(externalRef),
+          Option.map(granolaReference(externalRef), (primary) => ({ primary, repository: null })),
+          githubReference(externalRef),
+        ]),
+        () => bareReference(externalRef),
       );

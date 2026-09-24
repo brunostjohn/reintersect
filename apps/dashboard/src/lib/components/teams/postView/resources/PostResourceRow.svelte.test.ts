@@ -32,6 +32,18 @@ const UNRESOLVABLE: ResourceRow = {
   title: "Keep the replica lag alarm under two minutes",
 };
 
+const FILE: ResourceRow = {
+  ...ISSUE,
+  provider: "Github",
+  externalRef:
+    "github:file:reintersect/reintersect:18b4a776e2a51d1cd7368cb73fc3510b4843a994:apps/background-jobs/src/memory/profile.ts",
+  url: "https://github.com/reintersect/reintersect/blob/18b4a776e2a51d1cd7368cb73fc3510b4843a994/apps/background-jobs/src/memory/profile.ts",
+  title: "profile.ts",
+  state: null,
+  stateType: null,
+  stateColor: null,
+};
+
 type Harness = { replyContent: () => JSONContent };
 
 const renderRow = async (props: { row?: ResourceRow; composer?: boolean } = {}) => {
@@ -51,6 +63,27 @@ const replyNodes = (content: JSONContent): readonly JSONContent[] =>
   content.content?.[0]?.content ?? [];
 
 afterEach(cleanup);
+
+describe("PostResourceRow GitHub file", () => {
+  it("shows a short commit, the path with its file name set apart, and the repository", async () => {
+    await renderRow({ row: FILE });
+
+    const link = screen.getByRole("link");
+    const text = link.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+
+    expect(text).toContain("18b4a77");
+    expect(text).not.toContain("18b4a776e2a51d1cd7368cb73fc3510b4843a994");
+    expect(text).toContain("apps/background-jobs/src/memory/");
+    expect(text).toContain("reintersect/reintersect");
+    expect(screen.getByText("profile.ts").classList.contains("text-foreground")).toBe(true);
+    expect(
+      screen
+        .getByText("apps/background-jobs/src/memory/")
+        .classList.contains("text-muted-foreground"),
+    ).toBe(true);
+    expect(screen.getByText("18b4a77").classList.contains("font-mono")).toBe(true);
+  });
+});
 
 describe("PostResourceRow insert into reply", () => {
   it("offers the insert above Copy link when the row resolves to a reference", async () => {
