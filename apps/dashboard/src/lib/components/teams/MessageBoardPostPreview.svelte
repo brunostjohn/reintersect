@@ -46,6 +46,7 @@
 
   interface Props {
     currentActivityId: string | null;
+    lastLookActivityId: string | null | undefined;
     feedEventId: string;
     post: CirclePost;
     teamSlug: string;
@@ -56,6 +57,7 @@
   const {
     feedEventId,
     currentActivityId,
+    lastLookActivityId,
     post,
     teamSlug,
     fetchNextPage = () => {},
@@ -71,7 +73,9 @@
   const ambientActivityLabel = $derived.by(() => {
     if (post.subscribers?.hasUnreadActivity) return "New activity";
     if (
+      lastLookActivityId === undefined ||
       latestAmbientActivityId === undefined ||
+      (lastLookActivityId !== null && latestAmbientActivityId <= lastLookActivityId) ||
       activityVisit.hasOpenedActivity(post.id, latestAmbientActivityId)
     ) {
       return null;

@@ -201,7 +201,13 @@ page size through `circleFeedPageSize`; resizing or rotating keeps that value un
 layout remounts. The feed, sidebar preloads, and notification-target preloads all consume it.
 
 `getInitialCircleFeedQuery` requires an explicit `limit` matching the mounted list's `pageSize`.
-Its canonical builder preserves the activity baseline and argument order. Reducing only the
+Dashboard feed and single-event callers omit `afterActivityId` to include the latest activity by
+another member. The existing server contract still accepts that argument for older clients. The
+visit's last-seen baseline is compared in the post preview, not included in query arguments or
+the list context key, so advancing it does not invalidate a warmed feed. Feed preloads start as
+soon as the target team ID is known; membership readiness only gates ambient activity labels.
+The visit hook freezes that baseline before advancing the persisted last-seen marker.
+The canonical builder preserves argument order. Reducing only the
 preload limit would warm a different query and leave the list waiting for its own result.
 Subsequent pages use the same size, including the virtual list's existing next-page prefetch.
 

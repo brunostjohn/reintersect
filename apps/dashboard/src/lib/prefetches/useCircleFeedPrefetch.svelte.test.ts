@@ -1,22 +1,17 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { useZeroQuery } from "$lib/components/zero";
 import { useCircleFeedPrefetch } from "./useCircleFeedPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
-  circleFeedQuery: vi.fn((args: { afterActivityId?: string; teamId: string }) => ({
+  circleFeedQuery: vi.fn((args: { teamId: string; limit: number }) => ({
     kind: "circleFeed",
     ...args,
   })),
-  memberQuery: vi.fn((args: { teamSlug: string }) => ({ kind: "meMember", ...args })),
-  nextMemberRow: undefined as unknown,
   pageSize: 25,
-  prefetchBaseline: vi.fn(() => "activity-entry"),
   prefetchOptions: [] as Array<() => { queries: unknown; ttl?: unknown }>,
 }));
 
 vi.mock("@reintersect/zero", () => ({
   getInitialCircleFeedQuery: mocks.circleFeedQuery,
-  queries: { circles: { meMember: mocks.memberQuery } },
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -26,70 +21,35 @@ vi.mock("@reintersect/zero-svelte", () => ({
   },
 }));
 
-vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: vi.fn((getQuery: () => unknown) => ({
-    get current() {
-      getQuery();
-      return mocks.nextMemberRow;
-    },
-  })),
-}));
-
-vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
-  useCircleActivityVisitContext: () => ({ prefetchBaseline: mocks.prefetchBaseline }),
-}));
-
 vi.mock("$lib/stores/circleFeedPageSize", () => ({
   useCircleFeedPageSize: () => mocks.pageSize,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.nextMemberRow = undefined;
   mocks.pageSize = 25;
   mocks.prefetchOptions.length = 0;
 });
 
-test("warms membership before the target circle row resolves", () => {
+test("does not preload without a target team ID", () => {
   useCircleFeedPrefetch({
     getTarget: () => ({ circleSlug: "all-hands" }),
     ttl: "1m",
   });
 
   expect(mocks.prefetchOptions[0]?.()).toEqual({ queries: undefined, ttl: "1m" });
-  expect(mocks.memberQuery).toHaveBeenCalledWith({ teamSlug: "all-hands" });
-  expect(useZeroQuery).toHaveBeenCalledWith(expect.any(Function), { ttl: "1m" });
+  expect(mocks.circleFeedQuery).not.toHaveBeenCalled();
 });
 
-test.each([15, 25])(
-  "warms the canonical %i-row feed from the active visit baseline",
-  (pageSize) => {
-    mocks.pageSize = pageSize;
-    mocks.nextMemberRow = {
-      lastSeenActivityId: "activity-persisted",
-      teamId: "team-9",
-    };
+test.each([15, 25])("warms the canonical %i-row feed without membership data", (pageSize) => {
+  mocks.pageSize = pageSize;
+  useCircleFeedPrefetch({
+    getTarget: () => ({ circleSlug: "all-hands", teamId: "team-9" }),
+    ttl: "1m",
+  });
 
-    useCircleFeedPrefetch({
-      getTarget: () => ({ circleSlug: "all-hands", teamId: "team-9" }),
-      ttl: "1m",
-    });
-
-    const feedPrefetch = mocks.prefetchOptions[0]?.();
-
-    expect(mocks.prefetchBaseline).toHaveBeenCalledWith({
-      circleSlug: "all-hands",
-      persistedActivityId: "activity-persisted",
-      teamId: "team-9",
-    });
-    expect(feedPrefetch).toEqual({
-      queries: {
-        afterActivityId: "activity-entry",
-        kind: "circleFeed",
-        limit: pageSize,
-        teamId: "team-9",
-      },
-      ttl: "1m",
-    });
-  },
-);
+  expect(mocks.prefetchOptions[0]?.()).toEqual({
+    queries: { kind: "circleFeed", limit: pageSize, teamId: "team-9" },
+    ttl: "1m",
+  });
+});

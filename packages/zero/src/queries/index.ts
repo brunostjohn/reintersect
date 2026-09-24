@@ -152,12 +152,11 @@ export const getInitialAgentSidebarConversationsPageQuery =
 export const getCircleFeedPageQuery = ({
   teamId,
   sort,
-  afterActivityId,
   dir,
   limit,
   start,
-}: Parameters<typeof queries.events.circleFeed>[0]) =>
-  queries.events.circleFeed({ teamId, sort, afterActivityId, dir, limit, start });
+}: Omit<Parameters<typeof queries.events.circleFeed>[0], "afterActivityId">) =>
+  queries.events.circleFeed({ teamId, sort, dir, limit, start });
 
 export const getDmMessagesPageQuery = ({
   personId,
@@ -179,7 +178,6 @@ export const getInitialConversationEventPageQuery = (options: {
   });
 
 interface InitialCircleFeedQueryOptions {
-  afterActivityId?: string;
   limit: number;
   teamId: string;
 }

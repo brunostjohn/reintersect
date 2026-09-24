@@ -9,7 +9,7 @@ type Visit = ReturnType<typeof createCircleActivityVisit>;
 
 interface PreloadRequest {
   query: { queryName: string };
-  args: { afterActivityId?: string; teamId?: string; limit?: number };
+  args: { teamId?: string; limit?: number };
 }
 
 const CIRCLE_A = { circleSlug: "circle-a", teamId: "team-a" };
@@ -36,6 +36,7 @@ const setup = async ({
     complete: Promise.resolve(),
   }));
   const destroyView = vi.fn();
+  const materialize = vi.fn(() => member);
   const onVisit = vi.fn((providedVisit: Visit) => {
     providedVisit.baseline({ ...CIRCLE_A, persistedActivityId: member.current.lastSeenActivityId });
     if (publishInitial) providedVisit.enterCircle(CIRCLE_A.circleSlug);
@@ -49,7 +50,7 @@ const setup = async ({
           clientID: "test",
           context: SESSION,
           current: { preload },
-          materialize: () => member,
+          materialize,
           destroyView,
         },
       ],
@@ -66,7 +67,7 @@ const setup = async ({
       .filter(({ request }) => request.query.queryName === "events.circleFeed");
   const activeFeed = () => feedHandles().filter((handle) => handle.cleanup.mock.calls.length === 0);
 
-  return { activeFeed, destroyView, feedHandles, member, preload, view, visit };
+  return { activeFeed, destroyView, feedHandles, materialize, member, preload, view, visit };
 };
 
 test.each([
@@ -74,15 +75,14 @@ test.each([
   { destination: "circle-b", initialBaseline: "activity-1", publishInitial: true },
   { destination: "home", initialBaseline: null, publishInitial: false },
 ])(
-  "refreshes a retained preload across A → $destination → A (baseline=$initialBaseline)",
+  "preserves a retained preload across A → $destination → A (baseline=$initialBaseline)",
   async ({ destination, initialBaseline, publishInitial }) => {
     const fixture = await setup({ initialBaseline, publishInitial });
     fixture.member.current = { teamId: CIRCLE_A.teamId, lastSeenActivityId: "activity-2" };
     await tick();
     expect(fixture.activeFeed()).toHaveLength(1);
-    expect(fixture.activeFeed()[0]?.request.args.afterActivityId).toBe(
-      initialBaseline ?? undefined,
-    );
+    expect(fixture.activeFeed()[0]?.request.args).not.toHaveProperty("afterActivityId");
+    expect(fixture.materialize).not.toHaveBeenCalled();
     const [beforeLeaving] = fixture.activeFeed();
 
     if (destination === "home") fixture.visit.leaveCircleArea();
@@ -108,8 +108,8 @@ test.each([
     await tick();
 
     expect(fixture.activeFeed()).toHaveLength(1);
-    expect(fixture.activeFeed()[0]?.request.args.afterActivityId).toBe("activity-2");
-    expect(beforeLeaving?.cleanup).toHaveBeenCalledOnce();
+    expect(beforeLeaving?.cleanup).not.toHaveBeenCalled();
+    expect(fixture.activeFeed()[0]).toBe(beforeLeaving);
     const [afterLeaving] = fixture.activeFeed();
 
     expect(fixture.visit.baseline({ ...CIRCLE_A, persistedActivityId: "activity-2" })).toBe(
@@ -118,13 +118,13 @@ test.each([
     fixture.visit.enterCircle(CIRCLE_A.circleSlug);
     await tick();
     expect(fixture.activeFeed()).toHaveLength(1);
-    expect(fixture.activeFeed()[0]?.request.args.afterActivityId).toBe("activity-2");
     expect(fixture.activeFeed()[0]).toBe(afterLeaving);
 
     fixture.view.unmount();
     await tick();
     expect(fixture.activeFeed()).toHaveLength(0);
-    expect(fixture.destroyView).toHaveBeenCalledOnce();
+    expect(fixture.destroyView).not.toHaveBeenCalled();
+    expect(fixture.feedHandles()).toHaveLength(1);
     for (const { value } of fixture.preload.mock.results) {
       expect(value.cleanup).toHaveBeenCalledOnce();
     }

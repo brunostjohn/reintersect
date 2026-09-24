@@ -12,15 +12,13 @@ import {
 
 describe("getInitialCircleFeedQuery", () => {
   it.each([CIRCLE_FEED_MOBILE_PAGE_SIZE, CIRCLE_FEED_PAGE_SIZE])(
-    "matches the mounted feed query with a %i-row page and activity baseline",
+    "matches the mounted feed query with a stable %i-row page",
     (limit) => {
       const prefetch = getInitialCircleFeedQuery({
-        afterActivityId: "activity-1",
         limit,
         teamId: "team-1",
       });
       expect(prefetch.args).toEqual({
-        afterActivityId: "activity-1",
         dir: "backward",
         limit,
         sort: "activity",
@@ -32,7 +30,6 @@ describe("getInitialCircleFeedQuery", () => {
           getCircleFeedPageQuery({
             teamId: "team-1",
             sort: "activity",
-            afterActivityId: "activity-1",
             limit,
             start: null,
             dir: "backward",

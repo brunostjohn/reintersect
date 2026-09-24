@@ -21,7 +21,15 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
     const member = memberQuery.current;
     if (currentCircle === undefined || member?.teamId !== currentCircle.id) return;
 
-    return { circle: currentCircle, member };
+    return {
+      circle: currentCircle,
+      member,
+      lastLookActivityId: visit.baseline({
+        circleSlug: currentCircle.slug,
+        persistedActivityId: member.lastSeenActivityId,
+        teamId: currentCircle.id,
+      }),
+    };
   });
 
   const pendingAdvance = $derived.by(() => {
@@ -58,22 +66,9 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
     );
   });
 
-  const lastLook = () => {
-    if (currentVisit === undefined) return undefined;
-
-    return visit.baseline({
-      circleSlug: currentVisit.circle.slug,
-      persistedActivityId: currentVisit.member.lastSeenActivityId,
-      teamId: currentVisit.circle.id,
-    });
-  };
-
   return {
-    get afterActivityId() {
-      return lastLook() ?? undefined;
-    },
     get lastLookActivityId() {
-      return lastLook();
+      return currentVisit?.lastLookActivityId;
     },
     get ready() {
       return currentVisit !== undefined;

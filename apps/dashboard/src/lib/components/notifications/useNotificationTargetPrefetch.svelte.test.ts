@@ -16,11 +16,10 @@ const mocks = vi.hoisted(() => ({
     kind: "agentQueuedMessages",
     ...args,
   })),
-  circleFeedQuery: vi.fn((args: { afterActivityId?: string; teamId: string }) => ({
+  circleFeedQuery: vi.fn((args: { teamId: string }) => ({
     kind: "circleFeed",
     ...args,
   })),
-  memberQuery: vi.fn((args: { teamSlug: string }) => ({ kind: "meMember", ...args })),
   thisCircleQuery: vi.fn((args: { circleSlug: string }) => ({ kind: "thisCircle", ...args })),
   watermarkQuery: vi.fn((args: { postId: string }) => ({ kind: "watermark", ...args })),
   dmConversationQuery: vi.fn((args: { fromMemberId: string }) => ({
@@ -35,13 +34,11 @@ const mocks = vi.hoisted(() => ({
   })),
   eventsQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "events", ...args })),
   nextCircleRow: undefined as unknown,
-  nextMemberRow: undefined as unknown,
   nextPostRow: undefined as unknown,
   nextSingleRow: undefined as unknown,
   pageQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "page", ...args })),
   personQuery: vi.fn((args: { memberId: string }) => ({ kind: "person", ...args })),
   postQuery: vi.fn((args: { postId: string }) => ({ kind: "post", ...args })),
-  prefetchBaseline: vi.fn(() => "activity-entry"),
   materializeOptions: vi.fn(),
   prefetchOptions: [] as Array<() => { queries: unknown }>,
 }));
@@ -60,7 +57,7 @@ vi.mock("@reintersect/zero", () => ({
       conversationsForPost: mocks.agentRunsQuery,
       queuedMessages: mocks.agentQueuedMessagesQuery,
     },
-    circles: { meMember: mocks.memberQuery, thisCircle: mocks.thisCircleQuery },
+    circles: { thisCircle: mocks.thisCircleQuery },
     events: { conversationEventByReplyId: mocks.eventByReplyIdQuery },
     people: { conversation: mocks.dmConversationQuery, person: mocks.personQuery },
     posts: { isSubscribed: mocks.watermarkQuery, thisPost: mocks.postQuery },
@@ -82,16 +79,11 @@ vi.mock("$lib/components/zero", () => ({
         const query = getQuery();
         if (query === undefined) return undefined;
         if (query.kind === "eventByReplyId") return mocks.nextSingleRow;
-        if (query.kind === "meMember") return mocks.nextMemberRow;
         if (query.kind === "thisCircle") return mocks.nextCircleRow;
         return mocks.nextPostRow;
       },
     };
   },
-}));
-
-vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
-  useCircleActivityVisitContext: () => ({ prefetchBaseline: mocks.prefetchBaseline }),
 }));
 
 vi.mock("$lib/stores/circleFeedPageSize", () => ({
@@ -109,7 +101,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
   mocks.nextCircleRow = undefined;
-  mocks.nextMemberRow = undefined;
   mocks.nextPostRow = undefined;
   mocks.nextSingleRow = undefined;
 });
@@ -122,7 +113,7 @@ test("prefetches post details before the reply target's team is known", () => {
     flushSync();
   });
 
-  expect(mocks.materializeOptions).toHaveBeenCalledTimes(4);
+  expect(mocks.materializeOptions).toHaveBeenCalledTimes(3);
   expect(mocks.materializeOptions.mock.calls.every(([options]) => options.ttl === "1m")).toBe(true);
   expect(activePrefetches()).toEqual(
     new Set([
@@ -245,7 +236,6 @@ test("skips the permalink prefetches for post targets without a reply hash", () 
 
 test("prefetches the circle and its feed for circle targets", () => {
   mocks.nextCircleRow = { id: "team-9" };
-  mocks.nextMemberRow = { lastSeenActivityId: "activity-persisted", teamId: "team-9" };
 
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/circles/all-hands");
@@ -257,7 +247,6 @@ test("prefetches the circle and its feed for circle targets", () => {
       { queries: { kind: "thisCircle", circleSlug: "all-hands" }, ttl: "1m" },
       {
         queries: {
-          afterActivityId: "activity-entry",
           kind: "circleFeed",
           limit: 25,
           teamId: "team-9",

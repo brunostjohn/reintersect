@@ -76,21 +76,19 @@
     query: getCircleFeedPageQuery({
       teamId: teamId ?? "",
       sort,
-      afterActivityId: visit.afterActivityId,
       limit,
       start,
       dir,
     }) as unknown as GetQueryReturnType<FeedEvent>,
-    options: { enabled: teamId !== null && visit.ready, ttl: "1m" },
+    options: { enabled: teamId !== null, ttl: "1m" },
   });
 
   const getSingleQuery: GetSingleQuery<FeedEvent> = ({ id }) => ({
     query: queries.events.circleEventByPostId({
       teamId: teamId ?? "",
       postId: id,
-      afterActivityId: visit.afterActivityId,
     }) as unknown as GetQueryReturnType<FeedEvent | undefined>,
-    options: { enabled: teamId !== null && visit.ready, ttl: "1m" },
+    options: { enabled: teamId !== null, ttl: "1m" },
   });
 
   const showNewActivity = () => {
@@ -146,7 +144,7 @@
     getScrollElement={() => appShell.mainContent}
     historyKey={`circle-${data.slug}`}
     permalinkID={permalink.id}
-    listContextParams={{ teamId, sort, afterActivityId: visit.afterActivityId }}
+    listContextParams={{ teamId, sort }}
     {getSingleQuery}
     {toStartRow}
     {getPageQuery}
@@ -160,6 +158,7 @@
     {#snippet children(item)}
       {#if item.post}
         <MessageBoardPostPreview
+          lastLookActivityId={visit.lastLookActivityId}
           currentActivityId={item.activitySortPath}
           feedEventId={item.id}
           post={item.post}
