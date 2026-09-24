@@ -28,8 +28,8 @@ const mocks = vi.hoisted(() => ({
   })),
   dmInitialQuery: vi.fn((args: { personId: string }) => ({ kind: "dmInitial", ...args })),
   dmMessagesQuery: vi.fn((args: { personId: string }) => ({ kind: "dmMessages", ...args })),
-  eventByReplyIdQuery: vi.fn((args: { postId: string; teamId: string; replyId: string }) => ({
-    kind: "eventByReplyId",
+  eventByRowKeyQuery: vi.fn((args: { postId: string; teamId: string; rowKey: string }) => ({
+    kind: "eventByRowKey",
     ...args,
   })),
   eventsQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "events", ...args })),
@@ -58,7 +58,7 @@ vi.mock("@reintersect/zero", () => ({
       queuedMessages: mocks.agentQueuedMessagesQuery,
     },
     circles: { thisCircle: mocks.thisCircleQuery },
-    events: { conversationEventByReplyId: mocks.eventByReplyIdQuery },
+    events: { conversationEventByRowKey: mocks.eventByRowKeyQuery },
     people: { conversation: mocks.dmConversationQuery, person: mocks.personQuery },
     posts: { isSubscribed: mocks.watermarkQuery, thisPost: mocks.postQuery },
   },
@@ -78,7 +78,7 @@ vi.mock("$lib/components/zero", () => ({
       get current() {
         const query = getQuery();
         if (query === undefined) return undefined;
-        if (query.kind === "eventByReplyId") return mocks.nextSingleRow;
+        if (query.kind === "eventByRowKey") return mocks.nextSingleRow;
         if (query.kind === "thisCircle") return mocks.nextCircleRow;
         return mocks.nextPostRow;
       },
@@ -185,10 +185,10 @@ test("prefetches the permalink single and its window halves for reply targets", 
 
   expect(mocks.prefetchOptions[3]?.()).toEqual({
     queries: {
-      kind: "eventByReplyId",
+      kind: "eventByRowKey",
       postId: "post-4",
       teamId: "team-4",
-      replyId: "child-4",
+      rowKey: "child-4",
     },
     ttl: "1m",
   });

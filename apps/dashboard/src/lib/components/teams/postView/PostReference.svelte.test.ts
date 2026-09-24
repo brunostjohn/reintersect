@@ -142,10 +142,10 @@ describe("PostReference", () => {
       );
       await fireEvent(view.getByRole("link"), new Event("pointerenter"));
       expect(options()[3]).toEqual({
-        queries: queries.events.conversationEventByReplyId({
+        queries: queries.events.conversationEventByRowKey({
           postId: "post-1",
           teamId: "circle-1",
-          replyId: "reply-1",
+          rowKey: "reply-1",
         }),
         ttl: "2m",
       });

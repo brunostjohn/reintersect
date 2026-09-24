@@ -187,9 +187,10 @@ activation and defaults to two-minute retention. It warms Zero data without expl
 The run query includes only the newest assistant message per run. Removing a wrapper component
 must preserve the caller's activation policy, query identities, and TTL rather than broaden them.
 
-When `replyId` is supplied, the same hook warms the
-authorized `conversationEventByReplyId` query and the canonical event windows around its returned
-`id` and `sortPath`: backward half-page plus one, forward half-page. Keep argument ordering,
+When `replyId` is supplied, the hook warms the
+same authorized `conversationEventByRowKey` query used by the destination (with the reply ID as
+`rowKey`) and the canonical event windows around its returned `id` and `sortPath`: a half-page
+in each direction. Keep argument ordering,
 cursor shape, and page limits identical to `PostView` and the virtual list's bracket queries.
 Legacy subreply links target the child reply, not the parent encoded in the hash; preload the
 child's single query and surrounding windows to match the permalink parser. Reference intent

@@ -50,10 +50,10 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
 
   const singleQuery = () =>
     eventTarget && options.replyId !== undefined
-      ? queries.events.conversationEventByReplyId({
+      ? queries.events.conversationEventByRowKey({
           postId: eventTarget.postId,
           teamId: eventTarget.teamId,
-          replyId: options.replyId,
+          rowKey: options.replyId,
         })
       : undefined;
   const _singlePrefetch = usePrefetch(() => ({ queries: singleQuery(), ttl: options.ttl }));

@@ -39,13 +39,16 @@ test("matches the destination query identities and warms windows from a cached t
   flushSync();
 
   const options = () => mocks.prefetch.mock.calls.map(([getOptions]) => getOptions());
-  const single = registeredQueries.events.conversationEventByReplyId({
+  const single = registeredQueries.events.conversationEventByRowKey({
     postId: "post-1",
     teamId: "team-1",
-    replyId: "reply-1",
+    rowKey: "reply-1",
   });
   expect(JSON.stringify(options()[3]?.queries)).toBe(JSON.stringify(single));
-  expect(JSON.stringify(single)).toContain("reply-1");
+  expect(options()[3]?.queries).toHaveProperty(
+    "query.queryName",
+    "events.conversationEventByRowKey",
+  );
   expect(mocks.read.mock.calls[1]?.[0]()).toEqual(single);
   expect(
     options()
