@@ -1,7 +1,7 @@
 import type { GranolaError } from "#services/granola/errors";
 import type { GranolaRequests } from "#services/granola/request";
 import type { GranolaNote, GranolaTranscriptItem } from "#services/granola/schema";
-import { Array, Effect, Option, type Redacted } from "effect";
+import { Array, Effect, HashMap, Option, pipe, type Redacted, Ref } from "effect";
 import {
   GRANOLA_FOLDER_PAGE_LIMIT,
   GRANOLA_FOLDER_PAGE_SIZE,
@@ -159,35 +159,78 @@ export const granolaReads = ({ decode, execute, json }: GranolaRequests) => {
     return { note, transcript };
   });
 
-  const findNoteByDocumentId = Effect.fn("granola.client.findNoteByDocumentId")(
-    ({ apiKey, documentId }: FindGranolaNoteByDocumentOptions) => {
-      const webUrl = `${GRANOLA_NOTE_WEB_URL_PREFIX}${documentId}`;
+  const documentIndex = Ref.unsafeMake(HashMap.empty<string, string>());
 
-      return Effect.iterate(
-        { cursor: Option.none<string>(), found: Option.none<GranolaNote>(), pages: 0 },
-        {
-          while: (state) =>
-            Option.isNone(state.found) &&
-            (state.pages === 0 ||
-              (Option.isSome(state.cursor) && state.pages < GRANOLA_NOTE_LOOKUP_PAGE_LIMIT)),
-          body: (state) =>
-            listNotes({ apiKey, cursor: Option.getOrUndefined(state.cursor) }).pipe(
-              Effect.flatMap((page) =>
-                Effect.forEach(page.notes, (note) => readNote({ apiKey, noteId: note.id }), {
-                  concurrency: GRANOLA_NOTE_LOOKUP_CONCURRENCY,
-                }).pipe(
-                  Effect.map((notes) => ({
-                    cursor: page.hasMore ? Option.fromNullable(page.cursor) : Option.none<string>(),
-                    found: Array.findFirst(notes, (note) => note.web_url === webUrl),
-                    pages: state.pages + 1,
-                  })),
-                ),
+  const documentIdOf = (note: GranolaNote) =>
+    pipe(
+      Option.fromNullable(note.web_url),
+      Option.filter((url) => url.startsWith(GRANOLA_NOTE_WEB_URL_PREFIX)),
+      Option.map((url) => url.slice(GRANOLA_NOTE_WEB_URL_PREFIX.length)),
+    );
+
+  const rememberNotes = (notes: ReadonlyArray<GranolaNote>) =>
+    Ref.update(documentIndex, (index) =>
+      Array.reduce(notes, index, (acc, note) =>
+        Option.match(documentIdOf(note), {
+          onNone: () => acc,
+          onSome: (documentId) => HashMap.set(acc, documentId, note.id),
+        }),
+      ),
+    );
+
+  const indexedNote = Effect.fn("granola.client.indexedNote")(function* ({
+    apiKey,
+    documentId,
+  }: FindGranolaNoteByDocumentOptions) {
+    const noteId = HashMap.get(yield* Ref.get(documentIndex), documentId);
+
+    if (Option.isNone(noteId)) return Option.none<GranolaNote>();
+
+    const current = yield* readNote({ apiKey, noteId: noteId.value }).pipe(
+      Effect.map(Option.liftPredicate((note) => Option.contains(documentIdOf(note), documentId))),
+      Effect.catchTag("GranolaNotFoundError", () => Effect.succeed(Option.none<GranolaNote>())),
+    );
+
+    if (Option.isNone(current)) yield* Ref.update(documentIndex, HashMap.remove(documentId));
+
+    return current;
+  });
+
+  const walkForDocument = ({ apiKey, documentId }: FindGranolaNoteByDocumentOptions) =>
+    Effect.iterate(
+      { cursor: Option.none<string>(), found: Option.none<GranolaNote>(), pages: 0 },
+      {
+        while: (state) =>
+          Option.isNone(state.found) &&
+          (state.pages === 0 ||
+            (Option.isSome(state.cursor) && state.pages < GRANOLA_NOTE_LOOKUP_PAGE_LIMIT)),
+        body: (state) =>
+          listNotes({ apiKey, cursor: Option.getOrUndefined(state.cursor) }).pipe(
+            Effect.flatMap((page) =>
+              Effect.forEach(page.notes, (note) => readNote({ apiKey, noteId: note.id }), {
+                concurrency: GRANOLA_NOTE_LOOKUP_CONCURRENCY,
+              }).pipe(
+                Effect.tap(rememberNotes),
+                Effect.map((notes) => ({
+                  cursor: page.hasMore ? Option.fromNullable(page.cursor) : Option.none<string>(),
+                  found: Array.findFirst(notes, (note) =>
+                    Option.contains(documentIdOf(note), documentId),
+                  ),
+                  pages: state.pages + 1,
+                })),
               ),
             ),
-        },
-      ).pipe(Effect.map((state) => state.found));
-    },
-  );
+          ),
+      },
+    ).pipe(Effect.map((state) => state.found));
+
+  const findNoteByDocumentId = Effect.fn("granola.client.findNoteByDocumentId")(function* (
+    options: FindGranolaNoteByDocumentOptions,
+  ) {
+    const indexed = yield* indexedNote(options);
+
+    return Option.isSome(indexed) ? indexed : yield* walkForDocument(options);
+  });
 
   const listFolders = Effect.fn("granola.client.listFolders")((apiKey: Redacted.Redacted<string>) =>
     readPages({

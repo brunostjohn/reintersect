@@ -5,7 +5,7 @@ import type {
 } from "#schema/externalReferences/index";
 import type { ResolvedExternalReference } from "./resolution";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Match, Option } from "effect";
+import { Array, type Duration, Effect, Match, Option } from "effect";
 import { connectorLinkOfTarget } from "#schema/connectorReferences";
 import { snapshotOfReferenceDetails } from "#schema/connectorResourceProjection";
 import { GithubReferences } from "#services/githubReferences/index";
@@ -18,6 +18,7 @@ export * from "./canonical";
 export * from "./resolution";
 
 export interface ResolveExternalReferenceOptions {
+  readonly budget?: Duration.DurationInput;
   readonly orgId: string;
   readonly target: ExternalReferenceTarget;
 }
@@ -53,7 +54,7 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
 
     return {
       resolveExternalReference: Effect.fn("ConnectorResources.resolveExternalReference")(
-        ({ orgId, target }: ResolveExternalReferenceOptions) =>
+        ({ budget, orgId, target }: ResolveExternalReferenceOptions) =>
           Match.value(target).pipe(
             Match.discriminatorsExhaustive("provider")({
               github: (githubTarget) =>
@@ -76,7 +77,13 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
                 knownGranolaTarget({ organizationId: orgId, target: granolaTarget }).pipe(
                   Effect.provideService(PrismaService, db),
                   Effect.orElseSucceed(() => granolaTarget),
-                  Effect.flatMap((known) => granola.resolve({ orgId, target: known })),
+                  Effect.flatMap((known) =>
+                    granola.resolve({
+                      orgId,
+                      target: known,
+                      ...(budget === undefined ? {} : { budget }),
+                    }),
+                  ),
                   Effect.map((resolved): ResolvedExternalReference => resolved),
                 ),
             }),

@@ -1,9 +1,11 @@
+import type { Duration } from "effect";
 import type {
   GranolaReferenceDetails,
   GranolaReferenceTarget,
 } from "#schema/externalReferences/granola";
 
 export interface ResolveGranolaReferenceOptions {
+  readonly budget?: Duration.DurationInput;
   readonly orgId: string;
   readonly target: GranolaReferenceTarget;
 }

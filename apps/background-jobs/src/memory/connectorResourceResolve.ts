@@ -30,6 +30,8 @@ const RESOLVE_BACKOFF_CAP = Duration.days(1);
 
 const GONE_CONFIRMATIONS = 2;
 
+export const CONNECTOR_RESOURCE_PROVIDER_BUDGET = Duration.seconds(60);
+
 export type ConnectorResourceOutcome =
   | "synced"
   | "gone"
@@ -294,7 +296,11 @@ export const resolveConnectorResource = Effect.fn("memory.connectorResourceResol
     }
 
     const resolution: ConnectorResourceResolution = yield* resources
-      .resolveExternalReference({ orgId: organizationId, target: target.value })
+      .resolveExternalReference({
+        budget: CONNECTOR_RESOURCE_PROVIDER_BUDGET,
+        orgId: organizationId,
+        target: target.value,
+      })
       .pipe(
         Effect.map((reference): ConnectorResourceResolution => ({ _tag: "synced", reference })),
         Effect.catchAll((error) => Effect.succeed(resolutionOfReferenceError(error))),

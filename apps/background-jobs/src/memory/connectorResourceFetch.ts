@@ -8,6 +8,7 @@ import {
 } from "@reintersect/effect/schema";
 import { ConnectorResources, knownConnectorLink } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
+import { CONNECTOR_RESOURCE_PROVIDER_BUDGET } from "#memory/connectorResourceResolve";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 
 const CONNECTOR_RESOURCE_FETCH_CONCURRENCY = 2;
@@ -36,7 +37,11 @@ const resolveConnectorLink = Effect.fn("memory.connectorResourceFetch.resolve")(
   }
 
   return yield* resources
-    .resolveExternalReference({ orgId: organizationId, target: target.value })
+    .resolveExternalReference({
+      budget: CONNECTOR_RESOURCE_PROVIDER_BUDGET,
+      orgId: organizationId,
+      target: target.value,
+    })
     .pipe(
       Effect.map(Option.some),
       Effect.catchAll((error) =>

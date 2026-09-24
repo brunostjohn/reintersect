@@ -319,6 +319,52 @@ describe("GranolaClient", () => {
   );
 
   const documentSent: Array<SentRequest> = [];
+  const indexSent: Array<SentRequest> = [];
+
+  it.effect("answers a repeated share link lookup from the document index", () =>
+    Effect.gen(function* () {
+      const granola = yield* GranolaClient;
+
+      const first = yield* granola.findNoteByDocumentId({
+        apiKey: API_KEY,
+        documentId: SHARED_DOCUMENT_ID,
+      });
+      const listed = indexSent.filter(({ url }) => url.endsWith("/v1/notes")).length;
+      const second = yield* granola.findNoteByDocumentId({
+        apiKey: API_KEY,
+        documentId: SHARED_DOCUMENT_ID,
+      });
+
+      expect(Option.map(first, (note) => note.id)).toStrictEqual(Option.some(SHARED_NOTE_ID));
+      expect(Option.map(second, (note) => note.id)).toStrictEqual(Option.some(SHARED_NOTE_ID));
+      expect(indexSent.filter(({ url }) => url.endsWith("/v1/notes"))).toHaveLength(listed);
+      expect(indexSent.at(-1)?.url).toBe(
+        `https://public-api.granola.ai/v1/notes/${SHARED_NOTE_ID}`,
+      );
+    }).pipe(
+      Effect.provide(
+        clientLayer({
+          sent: indexSent,
+          reply: (request) => {
+            if (request.url.endsWith(`/v1/notes/${SHARED_NOTE_ID}`)) return json(SHARED_NOTE);
+            if (request.url.endsWith(`/v1/notes/${NOTE_ID}`)) return json(NOTE);
+
+            return request.params.cursor === "page-two"
+              ? json({
+                  notes: [noteSummary({ id: SHARED_NOTE_ID, title: "Almond milk pivot" })],
+                  hasMore: false,
+                  cursor: null,
+                })
+              : json({
+                  notes: [noteSummary({ id: NOTE_ID, title: "Quarterly yoghurt budget review" })],
+                  hasMore: true,
+                  cursor: "page-two",
+                });
+          },
+        }),
+      ),
+    ),
+  );
 
   it.effect("finds the note a share link points at by reading every note page", () =>
     Effect.gen(function* () {
