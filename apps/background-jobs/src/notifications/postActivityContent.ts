@@ -5,8 +5,8 @@ import { getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { generateHeading, summarizeReplies } from "#notifications/postActivitySummary";
 import { filterPostActivityDigestEvents } from "#notifications/postDigestEvents";
-import { generateHeading, summarizeReplies } from "#notifications/postReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
 

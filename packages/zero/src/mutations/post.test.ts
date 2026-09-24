@@ -223,7 +223,6 @@ describe("[zero.client] post.markUnreadActivity", () => {
             postId,
             teamMemberId: teamMember.id,
             notificationPreference: "following",
-            receiveNotifications: true,
           },
         });
 
@@ -242,13 +241,11 @@ describe("[zero.client] post.markUnreadActivity", () => {
             select: {
               hasUnreadActivity: true,
               notificationPreference: true,
-              receiveNotifications: true,
             },
           }),
         ).toEqual({
           hasUnreadActivity: true,
           notificationPreference: "following",
-          receiveNotifications: true,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -288,13 +285,11 @@ describe("[zero.client] post.markUnreadActivity", () => {
             select: {
               hasUnreadActivity: true,
               notificationPreference: true,
-              receiveNotifications: true,
             },
           }),
         ).toEqual({
           hasUnreadActivity: true,
           notificationPreference: "default",
-          receiveNotifications: false,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -302,7 +297,7 @@ describe("[zero.client] post.markUnreadActivity", () => {
   );
 });
 
-describe("[zero.client] post.subscribeComments", () => {
+describe("[zero.client] post.setNotificationPreference", () => {
   it.effect(
     "should create a subscriber for a post",
     Effect.fn(
@@ -310,11 +305,11 @@ describe("[zero.client] post.subscribeComments", () => {
         const db = yield* PrismaService;
         const subscriberId = createId();
 
-        const mutatorResult = yield* runMutator(postClientMutators.subscribeComments, {
+        const mutatorResult = yield* runMutator(postClientMutators.setNotificationPreference, {
           args: {
             id: subscriberId,
             postId: testPostId(0),
-            receiveNotifications: true,
+            notificationPreference: "following",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -336,7 +331,6 @@ describe("[zero.client] post.subscribeComments", () => {
 
         expect(subscriber.postId).toBe(testPostId(0));
         expect(subscriber.notificationPreference).toBe("following");
-        expect(subscriber.receiveNotifications).toBe(true);
         expect(teamMember.teamId).toBe(FRENS_TEAM_ID);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -349,11 +343,11 @@ describe("[zero.client] post.subscribeComments", () => {
       function* () {
         const subscriberId = createId();
 
-        const result = yield* runMutator(postClientMutators.subscribeComments, {
+        const result = yield* runMutator(postClientMutators.setNotificationPreference, {
           args: {
             id: subscriberId,
             postId: testPostId(2),
-            receiveNotifications: true,
+            notificationPreference: "following",
           },
           ctx: {
             memberId: FABIA_MEMBER_ID,
@@ -381,11 +375,11 @@ describe("[zero.client] post.subscribeComments", () => {
           data: { disabled: true },
         });
 
-        const result = yield* runMutator(postClientMutators.subscribeComments, {
+        const result = yield* runMutator(postClientMutators.setNotificationPreference, {
           args: {
             id: createId(),
             postId: testPostId(3),
-            receiveNotifications: true,
+            notificationPreference: "following",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -421,15 +415,15 @@ describe("[zero.client] post.subscribeComments", () => {
           data: {
             postId: testPostId(1),
             teamMemberId: teamMember.id,
-            receiveNotifications: true,
+            notificationPreference: "following",
           },
         });
 
-        const mutatorResult = yield* runMutator(postClientMutators.subscribeComments, {
+        const mutatorResult = yield* runMutator(postClientMutators.setNotificationPreference, {
           args: {
             id: createId(), // This ID won't be used since we're updating
             postId: testPostId(1),
-            receiveNotifications: false,
+            notificationPreference: "muted",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -446,7 +440,6 @@ describe("[zero.client] post.subscribeComments", () => {
           })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(updatedSubscriber.receiveNotifications).toBe(false);
         expect(updatedSubscriber.notificationPreference).toBe("muted");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -471,7 +464,6 @@ describe("[zero.client] post.subscribeComments", () => {
             postId: testPostId(4),
             teamMemberId: teamMember.id,
             notificationPreference: "muted",
-            receiveNotifications: false,
           },
         });
 
@@ -492,10 +484,7 @@ describe("[zero.client] post.subscribeComments", () => {
         });
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
-        expect(updatedSubscriber).toMatchObject({
-          notificationPreference: "following",
-          receiveNotifications: true,
-        });
+        expect(updatedSubscriber.notificationPreference).toBe("following");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

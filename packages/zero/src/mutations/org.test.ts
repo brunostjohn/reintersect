@@ -139,7 +139,7 @@ describe("[zero.client] org.removeMember", () => {
         });
         yield* db.teamMember.updateMany({
           where: { memberId: FABIA_MEMBER_ID },
-          data: { notificationMode: "all", subscribed: true },
+          data: { notificationMode: "all" },
         });
 
         // Bruno is owner, remove Fabia
@@ -166,14 +166,14 @@ describe("[zero.client] org.removeMember", () => {
             memberId: FABIA_MEMBER_ID,
             role: { not: "owner" },
           },
-          select: { disabled: true, notificationMode: true, role: true, subscribed: true },
+          select: { disabled: true, notificationMode: true, role: true },
         });
 
         expect(removedOrdinaryMemberships.length).toBeGreaterThan(0);
         expect(
           removedOrdinaryMemberships.every(
-            ({ disabled, notificationMode, role, subscribed }) =>
-              disabled && notificationMode === "all" && role === "member" && subscribed,
+            ({ disabled, notificationMode, role }) =>
+              disabled && notificationMode === "all" && role === "member",
           ),
         ).toBe(true);
         expect(
@@ -182,20 +182,18 @@ describe("[zero.client] org.removeMember", () => {
               memberId: FABIA_MEMBER_ID,
               role: "owner",
             },
-            select: { disabled: true, notificationMode: true, subscribed: true, teamId: true },
+            select: { disabled: true, notificationMode: true, teamId: true },
           }),
         ).toEqual(
           expect.arrayContaining([
             {
               disabled: false,
               notificationMode: "all",
-              subscribed: true,
               teamId: transferableTeamId,
             },
             {
               disabled: false,
               notificationMode: "all",
-              subscribed: true,
               teamId: soleOwnerTeamId,
             },
           ]),

@@ -65,7 +65,6 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
           role: "member" as const,
           disabled: false,
           notificationMode: "all" as const,
-          subscribed: true,
           lastSeenActivityId: t.latestActivityId,
           createdAt: new Date(),
           updatedAt: new Date(),

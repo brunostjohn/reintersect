@@ -2,10 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Prisma as PrismaQuery } from "@reintersect/database/generatedClient";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
-import {
-  activeUnmutedNotificationTeamMemberWhere,
-  filterCircleNotificationAlertRecipients,
-} from "#notifications/notificationRecipientEligibility";
+import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
 
 interface GenericPostRecipientOptions {
   actorId: string | undefined;
@@ -81,10 +78,7 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
     postSubscriptions: {
       some: {
         post: postForComment,
-        OR: [
-          { notificationPreference: "following" },
-          { notificationPreference: null, receiveNotifications: true },
-        ],
+        notificationPreference: "following",
       },
     },
   } satisfies Prisma.TeamMemberWhereInput;
@@ -93,10 +87,7 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
       postSubscriptions: {
         some: {
           post: postForComment,
-          OR: [
-            { notificationPreference: "muted" },
-            { notificationPreference: null, receiveNotifications: false },
-          ],
+          notificationPreference: "muted",
         },
       },
     },
@@ -107,34 +98,17 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
           teamMessageBoardPostCommentThreadSubscribers: {
             some: {
               commentId: threadRootCommentId,
-              OR: [
-                { notificationsMuted: true },
-                { notificationsMuted: null, receiveNotifications: false },
-              ],
+              notificationsMuted: true,
             },
           },
         },
       } satisfies Prisma.TeamMemberWhereInput)
     : undefined;
-  const legacyThreadFollow = threadRootCommentId
-    ? ({
-        teamMessageBoardPostCommentThreadSubscribers: {
-          some: {
-            commentId: threadRootCommentId,
-            notificationsMuted: null,
-            receiveNotifications: true,
-          },
-        },
-      } satisfies Prisma.TeamMemberWhereInput)
-    : undefined;
-
   const members = yield* db.teamMember.findMany({
     where: {
       ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       team: { posts: { some: { comments: { some: { id: commentId } } } } },
-      OR: legacyThreadFollow
-        ? [{ notificationMode: "all" }, postFollow, legacyThreadFollow]
-        : [{ notificationMode: "all" }, postFollow],
+      OR: [{ notificationMode: "all" }, postFollow],
       AND: threadMute ? [postMute, threadMute] : [postMute],
     },
     select: { memberId: true },
@@ -153,12 +127,9 @@ export const resolveNewPostRecipients = Effect.fn("NewPostNotification.resolveRe
   },
 );
 
-interface ResolvePostReplyRecipientsOptions extends GenericPostRecipientOptions {
-  replyId: string;
-}
-
-interface ResolvePostActivityRecipientsOptions extends ResolvePostReplyRecipientsOptions {
+interface ResolvePostActivityRecipientsOptions extends GenericPostRecipientOptions {
   repliesToId: string | null;
+  replyId: string;
 }
 
 interface ResolvePostActivityEpisodeCreatorsOptions {
@@ -286,51 +257,4 @@ export const resolvePostActivityEpisodeCreatorsAtInsert = Effect.fn(
   );
 
   return yield* loadPostActivityEpisodeCreators({ candidates, eventId, postId });
-});
-
-export const resolvePostReplyRecipients = Effect.fn("PostReplyNotification.resolveRecipients")(
-  function* ({ actorId, excludedMemberIds, replyId }: ResolvePostReplyRecipientsOptions) {
-    return yield* getPostMembersToNotify({
-      actorId,
-      commentId: replyId,
-      excludedMemberIds,
-    });
-  },
-);
-
-interface ResolvePostSubReplyRecipientsOptions extends GenericPostRecipientOptions {
-  repliesToId: string;
-}
-
-interface FilterPostDigestAlertRecipientsOptions {
-  eventIds: readonly string[];
-  memberIds: string[];
-}
-
-export const filterPostDigestAlertRecipients = Effect.fn(
-  "PostNotification.filterDigestAlertRecipients",
-)(function* ({ eventIds, memberIds }: FilterPostDigestAlertRecipientsOptions) {
-  const db = yield* PrismaService;
-
-  const event = yield* db.teamMessageBoardPostComment.findFirst({
-    where: { id: { in: Array.fromIterable(eventIds) } },
-    select: { post: { select: { teamId: true } } },
-  });
-  if (!event) return [];
-
-  return yield* filterCircleNotificationAlertRecipients({
-    memberIds,
-    teamId: event.post.teamId,
-  });
-});
-
-export const resolvePostSubReplyRecipients = Effect.fn(
-  "PostSubReplyNotification.resolveRecipients",
-)(function* ({ actorId, excludedMemberIds, repliesToId }: ResolvePostSubReplyRecipientsOptions) {
-  return yield* getPostMembersToNotify({
-    actorId,
-    commentId: repliesToId,
-    excludedMemberIds,
-    threadRootCommentId: repliesToId,
-  });
 });

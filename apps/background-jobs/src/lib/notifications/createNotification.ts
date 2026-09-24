@@ -1,12 +1,8 @@
-import type { Schema } from "effect";
 import type { LayersProvidedByMainLive } from "#layers";
-import type {
-  CreateDigestedNotificationJobOptions,
-  CreateNotificationJobOptions,
-  DigestDuration,
-} from "./types";
-import { createDigestedNotification } from "#lib/notifications/createDigestedNotification";
-import { createUndigestedNotification } from "#lib/notifications/createUndigestedNotification";
+import type { CreateNotificationContext, CreateNotificationJobOptions } from "./types";
+import { Effect, Schema } from "effect";
+import { createNotifications, runNotificationFollowUp } from "#lib/notifications/util";
+import { createEphemeralNotifications } from "./createEphemeralNotifications";
 
 export const createNotification = <
   Id extends string,
@@ -15,77 +11,73 @@ export const createNotification = <
   MembersDependencies extends LayersProvidedByMainLive,
   Errors,
   Dependencies extends LayersProvidedByMainLive,
-  CreateFirstErrors,
-  CreateFirstDependencies extends LayersProvidedByMainLive,
-  CreateDigestedErrors,
-  CreateDigestedDependencies extends LayersProvidedByMainLive,
-  ExtractGroupIdErrors,
-  ExtractGroupIdDependencies extends LayersProvidedByMainLive,
-  ExtractIdErrors,
-  ExtractIdDependencies extends LayersProvidedByMainLive,
-  Digest extends DigestDuration | undefined,
   AfterCreateDependencies = never,
->(
-  opts: CreateNotificationJobOptions<
-    Id,
-    Fields,
-    MembersErrors,
-    MembersDependencies,
-    Errors,
-    Dependencies,
-    CreateFirstErrors,
-    CreateFirstDependencies,
-    CreateDigestedErrors,
-    CreateDigestedDependencies,
-    ExtractGroupIdErrors,
-    ExtractGroupIdDependencies,
-    ExtractIdErrors,
-    ExtractIdDependencies,
-    Digest,
-    AfterCreateDependencies
-  >,
-) => {
-  if (opts.digest !== undefined) {
-    return createDigestedNotification<
-      Id,
-      Fields,
-      MembersErrors,
-      MembersDependencies,
-      CreateFirstErrors,
-      CreateFirstDependencies,
-      CreateDigestedErrors,
-      CreateDigestedDependencies,
-      ExtractGroupIdErrors,
-      ExtractGroupIdDependencies,
-      ExtractIdErrors,
-      ExtractIdDependencies,
-      AfterCreateDependencies
-    >(
-      opts as CreateDigestedNotificationJobOptions<
-        Id,
-        Fields,
-        MembersErrors,
-        MembersDependencies,
-        CreateFirstErrors,
-        CreateFirstDependencies,
-        CreateDigestedErrors,
-        CreateDigestedDependencies,
-        ExtractGroupIdErrors,
-        ExtractGroupIdDependencies,
-        ExtractIdErrors,
-        ExtractIdDependencies,
-        AfterCreateDependencies
-      >,
-    );
-  }
+>({
+  id,
+  payload: payloadSchema,
+  membersToNotify,
+  create,
+  afterCreate,
+  ephemeral = false,
+  filterAlertRecipients,
+}: CreateNotificationJobOptions<
+  Id,
+  Fields,
+  MembersErrors,
+  MembersDependencies,
+  Errors,
+  Dependencies,
+  AfterCreateDependencies
+>) =>
+  ({
+    id,
+    payload: payloadSchema,
+    isDigested: false,
+    membersToNotify,
+    run: Effect.fn(`notifications.${id}.run`)(function* (
+      payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+      context: CreateNotificationContext,
+    ) {
+      const members = yield* membersToNotify(payload, context);
+      if (members.length === 0) return;
+      const notification = yield* create(payload, context);
+      if (!notification) {
+        yield* Effect.annotateCurrentSpan({
+          skipped: true,
+          skippedReason: "Notification no longer applies",
+        });
+        return;
+      }
+      const notificationWithType = { ...notification, notificationType: id };
+      const alertMemberIds = filterAlertRecipients
+        ? yield* filterAlertRecipients(members, payload, context)
+        : members;
+      if (ephemeral) {
+        if (alertMemberIds.length === 0) return;
+        if (!notificationWithType.ephemeralId) {
+          return yield* Effect.dieMessage(
+            `Ephemeral notification "${id}" must return a stable ephemeralId`,
+          );
+        }
+        yield* createEphemeralNotifications(alertMemberIds, {
+          ...notificationWithType,
+          ephemeralId: notificationWithType.ephemeralId,
+        });
+        return;
+      }
+      const created = yield* createNotifications(members, notificationWithType, { alertMemberIds });
 
-  return createUndigestedNotification<
-    Id,
-    Fields,
-    MembersErrors,
-    MembersDependencies,
-    Errors,
-    Dependencies,
-    AfterCreateDependencies
-  >(opts);
-};
+      yield* runNotificationFollowUp({
+        afterCreate,
+        context,
+        notificationType: id,
+        payload,
+        rows: created,
+      });
+    }),
+    isJob: (jobId: string) => jobId.startsWith(id),
+    parsePayload: (payloadUnknown: unknown) =>
+      Schema.decodeUnknown(payloadSchema)(payloadUnknown).pipe(
+        Effect.withSpan(`notifications.${id}.parsePayload`),
+      ),
+  }) as const;

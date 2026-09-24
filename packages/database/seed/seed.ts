@@ -63,7 +63,6 @@ export * from "./ids";
 
 const defaultTeamMemberNotificationPreferences = {
   notificationMode: "all" as const,
-  subscribed: true,
 };
 
 const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => {
@@ -1143,7 +1142,7 @@ export const seed = async (db: PrismaClient) => {
     { firstName: "Austin", lastName: "Powers", memberId: AUSTIN_MEMBER_ID },
   ];
 
-  const notifTypes = ["new-circle-post", "new-post-reply", "added-to-circle", "new-post-subreply"];
+  const notifTypes = ["new-circle-post", "new-post-activity", "added-to-circle"];
   const notifRecipients = [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID];
 
   const notificationData = [];
@@ -1157,7 +1156,6 @@ export const seed = async (db: PrismaClient) => {
     const notifType = notifTypes[Math.floor(seededRandom(i * 37 + 10_000) * notifTypes.length)];
     const circle = notifCircles[Math.floor(seededRandom(i * 43 + 11_000) * notifCircles.length)];
     const postId = notifPostIds[Math.floor(seededRandom(i * 47 + 12_000) * notifPostIds.length)];
-    const commentId = commentIds[Math.floor(seededRandom(i * 53 + 13_000) * commentIds.length)];
     const isRead = seededRandom(i * 59 + 14_000) > 0.4;
 
     const availableActors = notifActors.filter((a) => a.memberId !== recipientId);
@@ -1189,7 +1187,7 @@ export const seed = async (db: PrismaClient) => {
         };
         redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
         break;
-      case "new-post-reply":
+      case "new-post-activity":
         subject = `${actor.firstName} replied to "Post ${i % 10}".`;
         body = `${actor.firstName}: Notification ${i} reply content.`;
         tags = ["circles", "posts"];
@@ -1197,15 +1195,17 @@ export const seed = async (db: PrismaClient) => {
         readKeys = [`post::${postId}`];
         data = {
           circleId: circle.id,
-          workflow: "new-post-reply",
+          workflow: "new-post-activity",
           workflowVariant: "single",
           tags,
           postId,
-          replyAuthor: {
-            firstName: actor.firstName,
-            lastName: actor.lastName,
-            id: actor.memberId,
-          },
+          replyAuthors: [
+            {
+              firstName: actor.firstName,
+              lastName: actor.lastName,
+              id: actor.memberId,
+            },
+          ],
         };
         redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
         break;
@@ -1224,26 +1224,8 @@ export const seed = async (db: PrismaClient) => {
         };
         redirectUrl = `/circles/${circle.slug}`;
         break;
-      default: // new-post-subreply
-        subject = `${actor.firstName} replied to your comment on "Post ${i % 10}".`;
-        body = `Notification ${i}: sub-reply content.`;
-        tags = ["circles", "posts"];
-        deleteKeys = [`team::${circle.id}`, `post::${postId}`, `reply::${commentId}`];
-        readKeys = [`post::${postId}`];
-        data = {
-          circleId: circle.id,
-          workflow: "new-post-subreply",
-          workflowVariant: "single",
-          tags,
-          postId,
-          replyAuthor: {
-            firstName: actor.firstName,
-            lastName: actor.lastName,
-            id: actor.memberId,
-          },
-        };
-        redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
-        break;
+      default:
+        throw new Error(`Unknown notification type: ${notifType}`);
     }
 
     notificationData.push({
@@ -1339,7 +1321,7 @@ export const seed = async (db: PrismaClient) => {
         const hash = parentCommentId
           ? `#reply-${parentCommentId}-subreply-${commentId}`
           : `#reply-${commentId}`;
-        const notificationType = parentCommentId ? "new-post-subreply" : "new-post-reply";
+        const notificationType = "new-post-activity";
 
         return {
           id: createId(),

@@ -21,7 +21,7 @@ const setup = () => {
       memberId: "member-1",
       subject: "New reply",
       body: "A reply arrived",
-      notificationType: "new-post-reply",
+      notificationType: "new-post-activity",
       redirectUrl: "/circles/engineering/conversation/post-1#reply-reply-1",
       avatar: null,
       data: {},

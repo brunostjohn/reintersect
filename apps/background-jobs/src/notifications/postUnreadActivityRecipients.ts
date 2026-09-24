@@ -15,10 +15,7 @@ const followsPost = (postId: string) =>
     postSubscriptions: {
       some: {
         postId,
-        OR: [
-          { notificationPreference: "following" },
-          { notificationPreference: null, receiveNotifications: true },
-        ],
+        notificationPreference: "following",
       },
     },
   }) satisfies Prisma.TeamMemberWhereInput;

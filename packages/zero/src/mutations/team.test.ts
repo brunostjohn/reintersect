@@ -61,7 +61,6 @@ describe("[zero.client] team.create", () => {
         expect(createdTeam.teamMembers[0].memberId).toBe(BRUNO_MEMBER_ID);
         expect(createdTeam.teamMembers[0].role).toBe("owner");
         expect(createdTeam.teamMembers[0].notificationMode).toBe("all");
-        expect(createdTeam.teamMembers[0].subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -381,7 +380,7 @@ describe("[zero.client] team.transitionToPrivate", () => {
             memberId: FABIA_MEMBER_ID,
             teamId: ALL_HANDS_TEAM_ID,
           },
-          data: { notificationMode: "all", subscribed: true },
+          data: { notificationMode: "all" },
         });
 
         // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
@@ -416,7 +415,6 @@ describe("[zero.client] team.transitionToPrivate", () => {
         const fabiaTm = team.teamMembers.find((tm) => tm.memberId === FABIA_MEMBER_ID);
         expect(fabiaTm?.disabled).toBe(true);
         expect(fabiaTm?.notificationMode).toBe("all");
-        expect(fabiaTm?.subscribed).toBe(true);
 
         // Only 2 active members remain
         const activeMembers = team.teamMembers.filter((tm) => !tm.disabled);
@@ -482,7 +480,6 @@ describe("[zero.client] team.transitionToPublic", () => {
             notificationMode: "relevant",
             notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
             notificationsMutedUntil: new Date("2030-01-08T00:00:00.000Z"),
-            subscribed: false,
           },
         });
 
@@ -517,7 +514,6 @@ describe("[zero.client] team.transitionToPublic", () => {
         expect(fabiaTm?.notificationMode).toBe("relevant");
         expect(fabiaTm?.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
         expect(fabiaTm?.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
-        expect(fabiaTm?.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

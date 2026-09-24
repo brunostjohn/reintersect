@@ -12,7 +12,7 @@
     teamId: string;
     isOwner: boolean;
     circleMute: CircleNotificationMute;
-    notificationMode: TeamNotificationMode | null | undefined;
+    notificationMode: TeamNotificationMode | undefined;
     slug: string;
   }
 

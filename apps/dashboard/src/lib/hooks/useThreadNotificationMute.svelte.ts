@@ -1,6 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
 import { mutators, queries, type Schema } from "@reintersect/zero";
-import { resolveThreadNotificationMute } from "@reintersect/zero/mutations";
 import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
 import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
 import { invariant, standardErrorHandler } from "$lib/utils";
@@ -41,10 +40,7 @@ class ThreadNotificationMuteStore {
   }
 
   get isMuted() {
-    const subscriber = this.#subscriber();
-    if (!subscriber) return false;
-
-    return resolveThreadNotificationMute(subscriber);
+    return this.#subscriber()?.notificationsMuted ?? false;
   }
 
   get isPending() {

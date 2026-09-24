@@ -71,9 +71,8 @@ describe("replies.threadNotificationMute", () => {
               commentId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
               teamMemberId: brunoTeamMember.id,
               notificationsMuted: true,
-              receiveNotifications: false,
             },
-            update: { notificationsMuted: true, receiveNotifications: false },
+            update: { notificationsMuted: true },
           }),
           db.teamMessageBoardPostCommentThreadSubscriber.upsert({
             where: {
@@ -87,9 +86,8 @@ describe("replies.threadNotificationMute", () => {
               commentId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
               teamMemberId: austinTeamMember.id,
               notificationsMuted: false,
-              receiveNotifications: true,
             },
-            update: { notificationsMuted: false, receiveNotifications: true },
+            update: { notificationsMuted: false },
           }),
         ]);
 

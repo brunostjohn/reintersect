@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useThreadNotificationMute } from "./useThreadNotificationMute.svelte";
 
 interface SubscriberState {
-  notificationsMuted: boolean | null;
-  receiveNotifications: boolean;
+  notificationsMuted: boolean;
 }
 
 const notificationMock = vi.hoisted(() => ({
@@ -91,21 +90,19 @@ afterEach(() => {
 });
 
 describe("useThreadNotificationMute", () => {
-  it("reads canonical mute state with legacy fallback", () => {
+  it("reads the canonical mute state", () => {
     const { cleanup, mute } = createMute();
 
     expect(mute.isMuted).toBe(false);
 
     notificationMock.setSharedSubscriber({
-      notificationsMuted: null,
-      receiveNotifications: false,
+      notificationsMuted: true,
     });
     flushSync();
     expect(mute.isMuted).toBe(true);
 
     notificationMock.setSharedSubscriber({
       notificationsMuted: false,
-      receiveNotifications: false,
     });
     flushSync();
     expect(mute.isMuted).toBe(false);
@@ -115,7 +112,7 @@ describe("useThreadNotificationMute", () => {
   it("loads a missing root subscriber for a cold subreply", () => {
     notificationMock.setSharedSubscriber(undefined);
     notificationMock.setQueryState({
-      current: { notificationsMuted: true, receiveNotifications: false },
+      current: { notificationsMuted: true },
       details: { type: "complete" },
     });
     const { cleanup, mute } = createMute();
@@ -145,7 +142,6 @@ describe("useThreadNotificationMute", () => {
 
     notificationMock.setSharedSubscriber({
       notificationsMuted: true,
-      receiveNotifications: false,
     });
     flushSync();
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { generateHeading } from "#notifications/postReply.utils";
+import { generateHeading } from "#notifications/postActivitySummary";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 
 describe("resolveReplyNotificationAuthors", () => {

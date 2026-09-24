@@ -9,8 +9,6 @@ import { type RenderItemProps, ZeroList } from "@/components/zero";
 const workflowIdToIconMap = {
   "new-circle-post": MessageCircle,
   "new-post-activity": MessageCircleReply,
-  "new-post-reply": MessageCircleReply,
-  "new-post-subreply": MessageCircleReply,
 } as Record<string, LucideIcon>;
 
 const NotificationItem = memo(

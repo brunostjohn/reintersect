@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import { Effect } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, runZQL } from "#__test__/index";
 import { notificationQueries } from "#queries/notifications";
@@ -199,5 +206,80 @@ describe("notifications.paginated", () => {
         expect(seededOrder(rest, [leading, unscored])).toStrictEqual([unscored]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
+  );
+});
+
+describe("notifications.badge", () => {
+  it.effect("returns only the member's active unread notifications", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.notification.deleteMany({
+        where: { memberId: { in: [BRUNO_MEMBER_ID, FABIA_MEMBER_ID] } },
+      });
+      yield* db.notification.createMany({
+        data: [
+          ...Array.from({ length: 101 }, (_, index) => ({
+            body: `Visible ${index}`,
+            createdAt: new Date(index * 1000),
+            data: {},
+            id: `notification-visible-${index.toString().padStart(3, "0")}`,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+            tags: [],
+          })),
+          {
+            body: "Read",
+            data: {},
+            id: "notification-read",
+            isRead: true,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+            tags: [],
+          },
+          {
+            body: "Archived",
+            data: {},
+            id: "notification-archived",
+            isArchived: true,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+            tags: [],
+          },
+          {
+            body: "Snoozed",
+            data: {},
+            id: "notification-snoozed",
+            isSnoozed: true,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+            tags: [],
+          },
+          {
+            body: "Another member",
+            data: {},
+            id: "notification-other-member",
+            memberId: FABIA_MEMBER_ID,
+            notificationType: "test",
+            tags: [],
+          },
+        ],
+      });
+
+      const notifications = yield* runZQL(
+        notificationQueries.badge.fn({
+          args: { isArchived: false },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }),
+      );
+
+      expect(notifications).toHaveLength(100);
+      expect(notifications[0]?.id).toBe("notification-visible-100");
+      expect(notifications.at(-1)?.id).toBe("notification-visible-001");
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

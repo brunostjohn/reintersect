@@ -264,7 +264,6 @@ export const auth = betterAuth({
               role: "owner",
               disabled: false,
               notificationMode: "all",
-              subscribed: true,
               createdAt: new Date(),
               updatedAt: new Date(),
             });

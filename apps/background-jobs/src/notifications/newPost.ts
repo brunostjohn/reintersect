@@ -14,7 +14,7 @@ import { NotificationKeys } from "#notifications/utils";
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
   payload: Schema.Struct({
-    excludedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+    excludedMemberIds: Schema.Array(Schema.String),
     postId: Schema.String,
   }),
   membersToNotify: (payload, { actorId }) => resolveNewPostRecipients({ ...payload, actorId }),

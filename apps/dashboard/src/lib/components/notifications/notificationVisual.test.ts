@@ -30,13 +30,13 @@ describe("getNotificationVisual", () => {
     });
   });
 
-  it("uses a digested sub-reply author's avatar", () => {
+  it("uses a digested reply author's avatar", () => {
     expect(
       getNotificationVisual({
         avatar: null,
         data: {
-          workflow: "new-post-subreply",
-          replyAuthor: [
+          workflow: "new-post-activity",
+          replyAuthors: [
             {
               id: "member-1",
               firstName: "Bruno",
@@ -54,23 +54,25 @@ describe("getNotificationVisual", () => {
           avatar: "https://example.com/avatar.png",
         },
       ],
-      workflow: "new-post-subreply",
+      workflow: "new-post-activity",
       workflowVariant: undefined,
     });
   });
 
-  it("normalizes the single-notification author object", () => {
+  it("normalizes a single activity author", () => {
     expect(
       getNotificationVisual({
         avatar: null,
         data: {
-          workflow: "new-post-reply",
-          replyAuthor: {
-            id: "member-1",
-            firstName: "James",
-            lastName: "Example",
-            avatar: "https://example.com/avatar.png",
-          },
+          workflow: "new-post-activity",
+          replyAuthors: [
+            {
+              id: "member-1",
+              firstName: "James",
+              lastName: "Example",
+              avatar: "https://example.com/avatar.png",
+            },
+          ],
         },
       }).replyAuthors,
     ).toEqual([
@@ -87,14 +89,14 @@ describe("getNotificationVisual", () => {
       getNotificationVisual({
         avatar: null,
         data: {
-          workflow: "new-post-reply",
-          replyAuthor: [{ id: "member-1", firstName: "James", avatar: null }],
+          workflow: "new-post-activity",
+          replyAuthors: [{ id: "member-1", firstName: "James", avatar: null }],
         },
       }),
     ).toEqual({
       notificationAvatar: undefined,
       replyAuthors: [{ id: "member-1", name: "James", avatar: undefined }],
-      workflow: "new-post-reply",
+      workflow: "new-post-activity",
       workflowVariant: undefined,
     });
   });
@@ -104,8 +106,8 @@ describe("getNotificationVisual", () => {
       getNotificationVisual({
         avatar: null,
         data: {
-          workflow: "new-post-reply",
-          replyAuthor: [
+          workflow: "new-post-activity",
+          replyAuthors: [
             { id: "member-1", firstName: "James", avatar: null },
             {
               id: "member-2",
@@ -121,7 +123,7 @@ describe("getNotificationVisual", () => {
         { id: "member-1", name: "James", avatar: undefined },
         { id: "member-2", name: "Brendan", avatar: "https://example.com/avatar.png" },
       ],
-      workflow: "new-post-reply",
+      workflow: "new-post-activity",
       workflowVariant: undefined,
     });
   });
@@ -131,8 +133,8 @@ describe("getNotificationVisual", () => {
       getNotificationVisual({
         avatar: null,
         data: {
-          workflow: "new-post-subreply",
-          replyAuthor: [{ id: "member-1", firstName: "Bruno", avatar: "" }],
+          workflow: "new-post-activity",
+          replyAuthors: [{ id: "member-1", firstName: "Bruno", avatar: "" }],
         },
       }).replyAuthors,
     ).toEqual([{ id: "member-1", name: "Bruno", avatar: undefined }]);

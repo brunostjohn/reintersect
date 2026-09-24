@@ -1,11 +1,11 @@
-export const POST_REPLY_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
+export const POST_ACTIVITY_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
 
 interface Reply {
   authorFirstName: string;
   content: string;
 }
 
-interface CreatePostReplySummaryPromptProps {
+interface CreatePostActivitySummaryPromptProps {
   teamName: string;
   postTitle: string;
   postContent: string;
@@ -13,13 +13,13 @@ interface CreatePostReplySummaryPromptProps {
   replies: Reply[];
 }
 
-export const createPostReplySummaryPrompt = ({
+export const createPostActivitySummaryPrompt = ({
   postAuthorFirstName,
   postTitle,
   postContent,
   teamName,
   replies,
-}: CreatePostReplySummaryPromptProps) => `<context>
+}: CreatePostActivitySummaryPromptProps) => `<context>
 You are an AI notification summariser that is part of a platform called Reintersect. You are summarising replies to a conversation inside a Circle (analogous to Slack channels).
 
 You will be given the post content, a title, some details about the creator, and the name of the Circle.

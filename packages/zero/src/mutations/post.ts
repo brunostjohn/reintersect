@@ -22,7 +22,6 @@ import {
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { lockPostRow } from "#mutations/locking";
-import { canonicalPostNotificationFields } from "#mutations/notificationPreferences";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
@@ -72,20 +71,13 @@ const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.
   function* ({ ctx, id, notificationPreference, postId }: SetPostNotificationPreferenceOptions) {
     const tx = yield* TransactionService;
     const { subscriber, teamMemberId } = yield* findPostSubscriber({ ctx, postId });
-    const notificationFields = canonicalPostNotificationFields(notificationPreference);
-
     yield* Option.match(subscriber, {
       onSome: (existing) => {
-        if (
-          existing.notificationPreference === notificationFields.notificationPreference &&
-          existing.receiveNotifications === notificationFields.receiveNotifications
-        ) {
-          return Effect.void;
-        }
+        if (existing.notificationPreference === notificationPreference) return Effect.void;
 
         return tx.mutate.teamMessageBoardPostSubscriber.update({
           id: existing.id,
-          ...notificationFields,
+          notificationPreference,
         });
       },
       onNone: () =>
@@ -93,7 +85,7 @@ const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.
           id,
           postId,
           teamMemberId,
-          ...notificationFields,
+          notificationPreference,
           hasUnreadActivity: false,
         }),
     });
@@ -132,7 +124,7 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
         id,
         postId,
         teamMemberId,
-        ...canonicalPostNotificationFields("default"),
+        notificationPreference: "default",
         hasUnreadActivity: false,
         lastSeenActivityId: currentActivityId,
       }),
@@ -172,7 +164,7 @@ const markPostUnreadActivity = Effect.fn("post.markUnreadActivity.client")(funct
         id,
         postId,
         teamMemberId,
-        ...canonicalPostNotificationFields("default"),
+        notificationPreference: "default",
         hasUnreadActivity: true,
       }),
     onSome: (existing) =>
@@ -292,24 +284,6 @@ export const postClientMutators = {
     }),
     Effect.fn("post.setNotificationPreference.clientMutator")(function* ({ args, ctx }) {
       yield* setPostNotificationPreference({ ...args, ctx });
-    }),
-  ),
-  subscribeComments: defineEffectMutator(
-    Schema.Struct({
-      postId: Schema.String,
-      id: Schema.String,
-      receiveNotifications: Schema.Boolean,
-    }),
-    Effect.fn("post.subscribeComments.client")(function* ({
-      args: { postId, id, receiveNotifications },
-      ctx,
-    }) {
-      yield* setPostNotificationPreference({
-        ctx,
-        id,
-        postId,
-        notificationPreference: receiveNotifications ? "following" : "muted",
-      });
     }),
   ),
   create: defineEffectMutator(

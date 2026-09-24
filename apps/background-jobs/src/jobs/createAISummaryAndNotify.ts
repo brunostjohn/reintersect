@@ -16,7 +16,7 @@ export const CreateAISummaryAndNotify = createJob({
     postId: Schema.String,
     userId: Schema.String,
     orgId: Schema.String,
-    mentionedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
+    mentionedMemberIds: Schema.Array(Schema.String),
   }),
   run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({
     mentionedMemberIds,

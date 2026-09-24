@@ -4,29 +4,36 @@ Open this reference when events must be batched or intentionally omitted from th
 
 ## Digested notifications
 
-Use a digest when several related events should produce an immediate first notification followed
-by a grouped summary.
+Use `createNotificationEpisode` when several related activities should produce an immediate durable
+notification followed by updates to that same unread row.
 
-- `digest` sets the bounded collection window.
-- `extractGroupId` identifies the domain group whose events combine.
-- `extractId` identifies one event within that group.
+- `digest.initial` sets the quiet period and maximum duration before the first summary update.
+- `digest.subsequent` sets the window for later updates while the notification remains unread.
+- `extractGroupId` identifies the domain group whose activities join one episode.
+- `extractActivity` provides the stable activity ID and occurrence time used by the window.
+- `membersToCreate` decides which recipients may open an episode for the activity.
+- `membersToCreateAtInsert` optionally revalidates episode creation inside the insert transaction
+  when the decision must serialize with another write.
 - `createFirst` produces the initial durable notification.
-- `createDigested` reloads the surviving event IDs and may return `undefined` when nothing valid
-  remains.
-- `filterDigestedEvents` is optional and removes events no longer authorized or relevant for one
-  recipient before summary creation.
+- `createDigested` reloads current activity through the requested boundary and may return
+  `undefined` when nothing renderable remains.
 
-Group IDs and event IDs must be stable domain IDs. Do not group by display text or retry-dependent
-values. Preserve the shared coordinator, claim, cleanup, and retry behavior; do not add a second
-timer or Redis protocol inside a definition.
+The durable notification row owns the first and last successfully rendered activity IDs. Redis
+owns the episode receipt state and pending timing window. Read or archive actions close the durable episode by clearing
+its active group ID; a delayed digest for a closed episode becomes a no-op.
+
+Group IDs and activity IDs must be stable domain IDs. Do not group by display text or
+retry-dependent values. Use the shared episode receipt, window, scheduling, and reconciliation
+paths rather than adding definition-specific coordination.
 
 Test at least:
 
-- first event versus joined event;
+- first activity versus joined activity;
 - independent recipients and groups;
-- events removed before digest execution;
-- empty filtered digest cleanup;
-- retry behavior around stored digest state.
+- activity that was read before episode creation;
+- an episode closed before digest execution;
+- activity removed before digest execution;
+- retry behavior around receipt and window state.
 
 ## Ephemeral notifications
 

@@ -363,7 +363,6 @@ describe("[zero.server] post.create", () => {
         expect(subscribers).toHaveLength(1);
         expect(subscribers[0]).toMatchObject({
           notificationPreference: "following",
-          receiveNotifications: true,
           lastSeenReplyId: null,
           lastSeenReplyTime: null,
         });

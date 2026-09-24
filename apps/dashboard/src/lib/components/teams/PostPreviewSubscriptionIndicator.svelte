@@ -8,8 +8,7 @@
   interface Props {
     postId: string;
     subscriber: {
-      notificationPreference: PostNotificationPreference | null;
-      receiveNotifications: boolean;
+      notificationPreference: PostNotificationPreference;
     } | null;
     live?: boolean;
   }

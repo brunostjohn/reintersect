@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { Cause, Effect, Exit, Layer, Schema } from "effect";
 import { vi } from "vitest";
-import { createUndigestedNotification } from "./createUndigestedNotification";
+import { createNotification } from "./createNotification";
 
 interface RunnableNotification {
   run: (payload: object, context: object) => Effect.Effect<void>;
@@ -13,10 +13,10 @@ interface RunnableDurableNotification {
   run: (payload: object, context: object) => Effect.Effect<void, unknown, PrismaService>;
 }
 
-describe("createUndigestedNotification", () => {
+describe("createNotification", () => {
   it.effect("requires a stable id for ephemeral delivery", () =>
     Effect.gen(function* () {
-      const notification = createUndigestedNotification({
+      const notification = createNotification({
         id: "ephemeral-without-id",
         payload: Schema.Struct({}),
         ephemeral: true,
@@ -33,9 +33,6 @@ describe("createUndigestedNotification", () => {
           }),
       });
 
-      // The invariant defects before transport services are acquired. Narrow
-      // the generic worker environment so this test exercises that boundary
-      // without constructing the entire background-jobs application layer.
       const runnable = notification as unknown as RunnableNotification;
       const exit = yield* runnable.run({}, {}).pipe(Effect.exit);
 
@@ -69,7 +66,7 @@ describe("createUndigestedNotification", () => {
       },
       notification: { createManyAndReturn },
     } as never);
-    const notification = createUndigestedNotification({
+    const notification = createNotification({
       id: "durable-filtered-alert",
       payload: Schema.Struct({}),
       membersToNotify: () => Effect.succeed(["muted-member"]),
@@ -117,7 +114,7 @@ describe("createUndigestedNotification", () => {
       },
       notification: { createManyAndReturn },
     } as never);
-    const notification = createUndigestedNotification({
+    const notification = createNotification({
       id: "durable-after-create",
       payload: Schema.Struct({}),
       membersToNotify: () => Effect.succeed(["reader-member"]),

@@ -84,7 +84,6 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 postId: id,
                 teamMemberId: teamMember.id,
                 notificationPreference: "following",
-                receiveNotifications: true,
               },
             });
             yield* db.team.update({

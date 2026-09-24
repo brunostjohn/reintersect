@@ -93,13 +93,13 @@ describe("[zero.client] comment.markManyAsRead", () => {
         const notificationId = "comment-watermark-notification";
 
         yield* db.teamMessageBoardPostSubscriber.create({
-          data: { postId, teamMemberId, receiveNotifications: true },
+          data: { postId, teamMemberId, notificationPreference: "following" },
         });
         yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
-          data: { commentId: rootA.id, teamMemberId, receiveNotifications: true },
+          data: { commentId: rootA.id, teamMemberId, notificationsMuted: false },
         });
         yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
-          data: { commentId: rootB.id, teamMemberId, receiveNotifications: false },
+          data: { commentId: rootB.id, teamMemberId, notificationsMuted: true },
         });
         yield* db.notification.create({
           data: {
@@ -133,23 +133,20 @@ describe("[zero.client] comment.markManyAsRead", () => {
         expect(postSub.lastSeenReplyId).toBe(rootB.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(3000);
         expect(postSub.lastSeenActivityId).toBe(subB.eventId);
-        expect(postSub.notificationPreference).toBeNull();
-        expect(postSub.receiveNotifications).toBe(true);
+        expect(postSub.notificationPreference).toBe("following");
 
         const threadSubA = yield* db.teamMessageBoardPostCommentThreadSubscriber
           .findFirst({ where: { commentId: rootA.id, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubA.lastSeenSubreplyId).toBe(subA.id);
         expect(threadSubA.lastSeenSubreplyTime?.getTime()).toBe(2000);
-        expect(threadSubA.notificationsMuted).toBeNull();
-        expect(threadSubA.receiveNotifications).toBe(true);
+        expect(threadSubA.notificationsMuted).toBe(false);
 
         const threadSubB = yield* db.teamMessageBoardPostCommentThreadSubscriber
           .findFirst({ where: { commentId: rootB.id, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubB.lastSeenSubreplyId).toBe(subB.id);
-        expect(threadSubB.notificationsMuted).toBeNull();
-        expect(threadSubB.receiveNotifications).toBe(false);
+        expect(threadSubB.notificationsMuted).toBe(true);
 
         expect(
           yield* db.notification.findUniqueOrThrow({
@@ -174,7 +171,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
         const notificationId = "newer-comment-watermark-notification";
 
         yield* db.teamMessageBoardPostSubscriber.create({
-          data: { postId, teamMemberId, receiveNotifications: true },
+          data: { postId, teamMemberId, notificationPreference: "following" },
         });
         yield* db.notification.create({
           data: {
@@ -245,7 +242,6 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(postSub.id).toBe(postSubscriberId);
         expect(postSub.notificationPreference).toBe("default");
-        expect(postSub.receiveNotifications).toBe(false);
         expect(postSub.lastSeenReplyId).toBe(root.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(1000);
         expect(postSub.lastSeenActivityId).toBe(sub.eventId);
@@ -255,7 +251,6 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSub.id).toBe(threadSubscriberId);
         expect(threadSub.notificationsMuted).toBe(false);
-        expect(threadSub.receiveNotifications).toBe(true);
         expect(threadSub.lastSeenSubreplyId).toBe(sub.id);
         expect(threadSub.lastSeenSubreplyTime?.getTime()).toBe(2000);
       },
@@ -326,7 +321,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           data: {
             postId,
             teamMemberId,
-            receiveNotifications: true,
+            notificationPreference: "following",
             lastSeenReplyId: newRoot.id,
             lastSeenReplyTime: new Date(5000),
           },

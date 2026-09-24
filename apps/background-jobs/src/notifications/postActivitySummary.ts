@@ -1,11 +1,11 @@
 import type { Prisma } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
-import { Config, Effect } from "effect";
+import { Array, Config, Effect } from "effect";
 import { generateText } from "#ai";
 import {
-  createPostReplySummaryPrompt,
-  POST_REPLY_SUMMARY_PROMPT_VERSION,
-} from "#notifications/postReply.prompt";
+  createPostActivitySummaryPrompt,
+  POST_ACTIVITY_SUMMARY_PROMPT_VERSION,
+} from "#notifications/postActivitySummary.prompt";
 
 interface SummarizeRepliesContext {
   post: Prisma.TeamMessageBoardPostGetPayload<{
@@ -29,7 +29,7 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
 
     const { text } = yield* generateText({
       model,
-      prompt: createPostReplySummaryPrompt({
+      prompt: createPostActivitySummaryPrompt({
         postAuthorFirstName: post.author.user.firstName ?? "",
         postTitle: titleMarkdown,
         postContent: contentMarkdown,
@@ -40,8 +40,8 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
         })),
       }),
       observability: {
-        spanName: "post_reply_copy",
-        prompt: { name: "post-reply-summary", version: POST_REPLY_SUMMARY_PROMPT_VERSION },
+        spanName: "post_activity_copy",
+        prompt: { name: "post-activity-summary", version: POST_ACTIVITY_SUMMARY_PROMPT_VERSION },
       },
     });
 
@@ -50,12 +50,12 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
   (effect, { post, replies }) =>
     effect.pipe(
       withAiTrace({
-        name: "post_reply_digest",
+        name: "post_activity_digest",
         sessionId: post.id,
         groups: { organization: post.team.orgId, team: post.team.id },
         properties: {
           feature: "notification_copy",
-          notification: "new-post-reply",
+          notification: "new-post-activity",
           reply_count: replies.length,
           post_id: post.id,
           team_id: post.team.id,
@@ -70,9 +70,7 @@ interface GenerateHeadingAuthors {
 }
 
 export const generateHeading = (authors: GenerateHeadingAuthors[]) => {
-  const uniqueAuthors = authors.filter(
-    (author, index, self) => self.findIndex((t) => t.id === author.id) === index,
-  );
+  const uniqueAuthors = Array.dedupeWith(authors, (author, other) => author.id === other.id);
 
   if (uniqueAuthors.length === 1) {
     return uniqueAuthors[0].firstName;

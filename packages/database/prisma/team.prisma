@@ -232,8 +232,8 @@ model TeamMessageBoardPostSubscriber {
   post                   TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
   teamMemberId           String
   teamMember             TeamMember                   @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
-  notificationPreference PostNotificationPreference?
-  receiveNotifications   Boolean                      @default(true)
+  notificationPreference PostNotificationPreference   @default(default)
+  receiveNotifications   Boolean                      @default(true) @ignore
   hasUnreadActivity      Boolean                      @default(false)
   lastSeenActivityId     String?
   lastSeenReplyId        String?
@@ -363,8 +363,8 @@ model TeamMessageBoardPostCommentThreadSubscriber {
   comment              TeamMessageBoardPostComment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
   teamMemberId         String
   teamMember           TeamMember                   @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
-  notificationsMuted   Boolean?
-  receiveNotifications Boolean                      @default(true)
+  notificationsMuted   Boolean                      @default(false)
+  receiveNotifications Boolean                      @default(true) @ignore
   lastSeenSubreplyId   String?
   lastSeenSubreply     TeamMessageBoardPostComment? @relation("LastSeenSubreply", fields: [lastSeenSubreplyId], references: [id], onDelete: SetNull)
   lastSeenSubreplyTime DateTime?
@@ -394,10 +394,10 @@ model TeamMember {
   memberId                                     String
   member                                       Member                                        @relation(fields: [memberId], references: [id], onDelete: Cascade)
   role                                         TeamRole
-  notificationMode                             TeamNotificationMode?
+  notificationMode                             TeamNotificationMode                          @default(all)
+  subscribed                                   Boolean                                       @default(true) @ignore
   notificationsMutedAt                         DateTime?
   notificationsMutedUntil                      DateTime?
-  subscribed                                   Boolean                                       @default(true)
   lastSeenActivityId                           String?
   commentReactions                             TeamMessageBoardPostCommentReaction[]
   postSubscriptions                            TeamMessageBoardPostSubscriber[]

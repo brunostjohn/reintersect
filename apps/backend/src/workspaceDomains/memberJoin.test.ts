@@ -76,7 +76,6 @@ describe("completeMemberJoin", () => {
             role: true,
             disabled: true,
             notificationMode: true,
-            subscribed: true,
           },
         });
         const waitlist = yield* db.waitlist.findUniqueOrThrow({
@@ -90,7 +89,6 @@ describe("completeMemberJoin", () => {
             role: "member",
             disabled: false,
             notificationMode: "all",
-            subscribed: true,
           },
         ]);
         expect(waitlist.accepted).toBe(true);
@@ -120,14 +118,13 @@ describe("completeMemberJoin", () => {
 
         const teamMembers = yield* db.teamMember.findMany({
           where: { memberId },
-          select: { teamId: true, notificationMode: true, subscribed: true },
+          select: { teamId: true, notificationMode: true },
         });
 
         expect(teamMembers.map((teamMember) => teamMember.teamId).sort()).toEqual(
           [privateTeamId, publicTeamId].sort(),
         );
         expect(teamMembers.every((teamMember) => teamMember.notificationMode === "all")).toBe(true);
-        expect(teamMembers.every((teamMember) => teamMember.subscribed)).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),
@@ -219,7 +216,6 @@ describe("completeMemberJoin", () => {
             role: "member",
             disabled: true,
             notificationMode: "relevant",
-            subscribed: false,
             notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
             notificationsMutedUntil: new Date("2030-01-08T00:00:00.000Z"),
           },
@@ -233,7 +229,6 @@ describe("completeMemberJoin", () => {
 
         expect(reactivated.disabled).toBe(false);
         expect(reactivated.notificationMode).toBe("relevant");
-        expect(reactivated.subscribed).toBe(false);
         expect(reactivated.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
         expect(reactivated.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
       },

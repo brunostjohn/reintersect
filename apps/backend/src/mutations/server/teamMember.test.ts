@@ -85,7 +85,6 @@ describe("[zero.server] teamMember.markAllActivityRead", () => {
             postId,
             teamMemberId: teamMember.id,
             notificationPreference: "default" as const,
-            receiveNotifications: false,
             hasUnreadActivity: true,
           })),
         });

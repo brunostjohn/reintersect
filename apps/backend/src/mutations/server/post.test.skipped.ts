@@ -1,41 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import {
-  BRUNO_MEMBER_ID,
-  BRUNO_USER_ID,
-  REINTERSECT_ORG_ID,
-  testPostId,
-} from "@reintersect/database";
+import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { IdError } from "@reintersect/effect/errors";
 import { AssertPostIdValidError } from "@reintersect/tiptap/errors";
 import { Effect, Exit } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { postServerMutators } from "#mutations/server/post";
-
-describe("[zero.server] post.subscribeComments", () => {
-  it.effect(
-    "should fail with invalid CUID for id",
-    Effect.fn(
-      function* () {
-        const mutatorResult = yield* runMutator(postServerMutators.subscribeComments, {
-          args: {
-            id: "not-a-valid-cuid",
-            postId: testPostId(0),
-            receiveNotifications: true,
-          },
-          ctx: {
-            memberId: BRUNO_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
-          },
-        }).pipe(Effect.exit);
-
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-});
 
 describe("[zero.server] post.delete", () => {
   it.effect(

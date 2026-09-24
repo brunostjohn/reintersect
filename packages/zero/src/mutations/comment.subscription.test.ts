@@ -18,59 +18,9 @@ const ctx = {
   userId: BRUNO_USER_ID,
 };
 
-describe("[zero.client] comment.subscribeThread", () => {
+describe("[zero.client] comment.setNotificationMute", () => {
   it.effect(
-    "should subscribe an active circle member to a live reply",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const comment = yield* db.teamMessageBoardPostComment.create({
-          data: {
-            postId: testPostId(7),
-            authorId: BRUNO_MEMBER_ID,
-            content: { type: "doc", content: [] },
-          },
-        });
-        const teamMember = yield* db.teamMember.findFirstOrThrow({
-          where: { memberId: BRUNO_MEMBER_ID, team: { posts: { some: { id: comment.postId } } } },
-        });
-        yield* db.teamMessageBoardPostSubscriber.deleteMany({
-          where: { postId: comment.postId, teamMemberId: teamMember.id },
-        });
-        const subscriberId = createId();
-
-        const result = yield* runMutator(commentClientMutators.subscribeThread, {
-          args: {
-            commentId: comment.id,
-            id: subscriberId,
-            receiveNotifications: true,
-          },
-          ctx,
-        }).pipe(Effect.exit);
-        const subscriber = yield* db.teamMessageBoardPostCommentThreadSubscriber.findUnique({
-          where: { id: subscriberId },
-        });
-        const postSubscriber = yield* db.teamMessageBoardPostSubscriber.findUnique({
-          where: {
-            postId_teamMemberId: { postId: comment.postId, teamMemberId: teamMember.id },
-          },
-        });
-
-        expect(result).toStrictEqual(Exit.succeed(undefined));
-        expect(subscriber?.commentId).toBe(comment.id);
-        expect(subscriber?.notificationsMuted).toBe(false);
-        expect(subscriber?.receiveNotifications).toBe(true);
-        expect(postSubscriber).toMatchObject({
-          notificationPreference: "following",
-          receiveNotifications: true,
-        });
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-
-  it.effect(
-    "should set and clear a thread notification mute",
+    "sets and clears a thread notification mute",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -95,10 +45,7 @@ describe("[zero.client] comment.subscribeThread", () => {
           where: { id: subscriberId },
         });
 
-        expect(muted).toMatchObject({
-          notificationsMuted: true,
-          receiveNotifications: false,
-        });
+        expect(muted.notificationsMuted).toBe(true);
 
         yield* runMutator(commentClientMutators.setNotificationMute, {
           args: {
@@ -112,17 +59,14 @@ describe("[zero.client] comment.subscribeThread", () => {
           where: { id: subscriberId },
         });
 
-        expect(unmuted).toMatchObject({
-          notificationsMuted: false,
-          receiveNotifications: true,
-        });
+        expect(unmuted.notificationsMuted).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
 
   it.effect(
-    "should reject subscribing to a deleted reply",
+    "rejects a deleted reply",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -136,11 +80,11 @@ describe("[zero.client] comment.subscribeThread", () => {
 
         yield* db.teamMessageBoardPostComment.delete({ where: { id: comment.id } });
 
-        const result = yield* runMutator(commentClientMutators.subscribeThread, {
+        const result = yield* runMutator(commentClientMutators.setNotificationMute, {
           args: {
             commentId: comment.id,
             id: createId(),
-            receiveNotifications: true,
+            notificationsMuted: true,
           },
           ctx,
         }).pipe(Effect.exit);

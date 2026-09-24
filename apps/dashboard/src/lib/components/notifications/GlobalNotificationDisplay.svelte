@@ -13,7 +13,7 @@
 
   interface Props {
     notification: Omit<
-      QueryResultType<typeof queries.notifications.list>[number],
+      NonNullable<QueryResultType<typeof queries.notifications.byId>>,
       "primaryActionIsCompleted" | "secondaryActionIsCompleted"
     >;
     organizationId?: string;

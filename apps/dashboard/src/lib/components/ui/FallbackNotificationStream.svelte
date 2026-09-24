@@ -32,9 +32,9 @@
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         organizationId: delivery.organizationId,
-        notification: delivery as unknown as QueryResultType<
-          typeof queries.notifications.list
-        >[number],
+        notification: delivery as unknown as NonNullable<
+          QueryResultType<typeof queries.notifications.byId>
+        >,
       },
       duration: 5000,
       classes: {

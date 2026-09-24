@@ -97,10 +97,6 @@ import {
 import { messageCoreClientMutators } from "#mutations/message";
 import { messageReadStateClientMutators } from "#mutations/message.readState";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
-import {
-  resolvePostNotificationPreference,
-  resolveThreadNotificationMute,
-} from "#mutations/notificationPreferences";
 import { notificationsClientMutators } from "#mutations/notifications";
 import { orgClientMutators } from "#mutations/org";
 import {
@@ -296,8 +292,6 @@ export {
   ResumeQueueArgsSchema,
   resolveAppendPosition,
   resolveBetweenPosition,
-  resolvePostNotificationPreference,
-  resolveThreadNotificationMute,
   SETUP_ITEM_SLUGS,
   SendQueuedMessageNowArgsSchema,
   SetConnectorCommentBackArgsSchema,

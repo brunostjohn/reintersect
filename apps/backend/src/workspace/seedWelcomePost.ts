@@ -97,7 +97,6 @@ export const seedWelcomePost = Effect.fn("workspace.seedWelcomePost")(
             postId,
             teamMemberId: ownerTeamMember.id,
             notificationPreference: "following",
-            receiveNotifications: true,
             hasUnreadActivity: false,
           },
         });

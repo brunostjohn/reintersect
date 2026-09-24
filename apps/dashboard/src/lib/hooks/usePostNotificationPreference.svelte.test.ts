@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { usePostNotificationPreference } from "./usePostNotificationPreference.svelte";
 
 interface SubscriberState {
-  notificationPreference: PostNotificationPreference | null;
-  receiveNotifications: boolean;
+  notificationPreference: PostNotificationPreference;
 }
 
 const notificationMock = vi.hoisted(() => ({
@@ -70,21 +69,19 @@ afterEach(() => {
 });
 
 describe("usePostNotificationPreference", () => {
-  it("prefers the canonical value and falls back to the legacy boolean", () => {
+  it("reads the canonical preference", () => {
     const { cleanup, preference, setSubscriber } = createPreference();
 
     expect(preference.preference).toBe("default");
 
     setSubscriber({
-      notificationPreference: null,
-      receiveNotifications: true,
+      notificationPreference: "following",
     });
     flushSync();
     expect(preference.preference).toBe("following");
 
     setSubscriber({
       notificationPreference: "muted",
-      receiveNotifications: true,
     });
     flushSync();
     expect(preference.preference).toBe("muted");
@@ -96,7 +93,6 @@ describe("usePostNotificationPreference", () => {
     const { cleanup, preference, setSubscriber } = createPreference();
     setSubscriber({
       notificationPreference: "following",
-      receiveNotifications: true,
     });
     flushSync();
     notificationMock.mutate.mockReturnValue({
@@ -113,7 +109,6 @@ describe("usePostNotificationPreference", () => {
 
     setSubscriber({
       notificationPreference: "muted",
-      receiveNotifications: false,
     });
     flushSync();
 

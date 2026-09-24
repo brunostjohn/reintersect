@@ -29,7 +29,7 @@ flowchart LR
 
 ## Circle membership defaults
 
-Application membership creation paths explicitly set `notificationMode: "all"` and `subscribed: true`
+Application membership creation paths explicitly set `notificationMode: "all"`
 for both public and private circles. This applies when a circle is created, when a member joins or is
 added, and when public-circle memberships are provisioned. Existing preferences remain unchanged when a
 disabled membership is reactivated or when a member rejoins a workspace.
@@ -45,8 +45,7 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | `NewDirectMessageNotification` | Ephemeral stream/Web Push alert for the other DM participant. |
 | `PersonMentionedInPostNotification` | Person mentioned in a newly created post. |
 | `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
-| `PostReplyNotification` | Reply to a post. |
-| `PostSubReplyNotification` | Reply to a subscribed post. |
+| `PostActivityNotification` | Top-level and nested replies, grouped by post in durable episodes. |
 | `AgentConversationInitiatedNotification` | The agent opened a conversation for the member. |
 
 The `Notifications` service in `apps/background-jobs/src/exports/services/notifications.ts` enqueues jobs on `background-jobs#{notifications}`. Realtime fanout publishes through Redis channels shaped as `reintersect::notifications::{memberId}`.
@@ -238,18 +237,13 @@ For each recipient, a person mention supersedes the generic new-post, reply, or 
 notification for that same source event. Generic notification payloads call this creation-time set
 `excludedMemberIds` so recipient selection knows only that a higher-priority route owns those
 members, not why. It never infers exclusions by re-reading editable source content.
-Payload decoding temporarily treats a missing `excludedMemberIds` or `mentionedMemberIds` as an
-empty set so jobs enqueued before those fields shipped can drain. Those legacy producers scheduled
-mention jobs independently, so deployment crossover can retain the old double-notification
-behavior for their already-enqueued events. Notifications maintainers own this compatibility path;
-remove the defaults after every production producer and worker runs the new contract and the queues
-have remained free of legacy payloads for longer than their retry windows.
+Payloads require explicit `excludedMemberIds` and `mentionedMemberIds` arrays, including empty
+arrays. Current producers capture these values when scheduling the source event.
 
-Reply and sub-reply digests store their unique event authors in `data.replyAuthor`. Notification
-feed and in-app toast surfaces render that array as an avatar group. Browser notifications use the
-first author's top-level avatar because the platform accepts one icon. Since each digest event
-excludes its actor from its own recipients, the recipient cannot appear in the digest's author
-array.
+Post-activity episodes store unique event authors in `data.replyAuthors`. Notification feed and
+in-app toast surfaces render that array as an avatar group. Browser notifications use the first
+author's top-level avatar because the platform accepts one icon. Historical reply and sub-reply
+rows are migrated to `new-post-activity`, preserving their body and normalizing author data.
 
 ## Relevance
 
@@ -282,22 +276,10 @@ from the job worker's scheduler layers.
 
 ## Digest concurrency
 
-Digest state is scoped by notification type, recipient member, and the group returned by
-`extractGroupId`. The worker atomically claims each recipient/group digest with Redis `SET NX`, so
-concurrent first events cannot both start the same digest. The delayed BullMQ job uses the same
-three-part scope for de-duplication; conversations for the same recipient must never share a
-de-duplication ID. One canonical `DigestScope` encoder produces both identities; do not construct
-Redis keys or BullMQ IDs independently.
-
-The immediate notification is the primary delivery guarantee. If delayed-job scheduling fails,
-keep and publish that notification, report the scheduling error, and release the digest claim. A
-later event can then start a fresh digest window; never delete the immediate notification merely to
-restore digest bookkeeping.
-
-The delayed worker reads the collected event IDs without deleting them. It removes the event list
-and claim only after the digested notification has been successfully created, so BullMQ retries see
-the same events after a transient digest or persistence failure. Empty and intentionally filtered
-digests still clean up their state immediately.
+Post activity uses durable notification episodes, grouped by recipient and post. The episode
+factory owns window scheduling and persisted state; the retired generic Redis digest coordinator
+and separate reply/sub-reply handlers are no longer registered. Ordinary notifications use
+`createNotification`, while episode definitions use `createNotificationEpisode`.
 
 Every failed notification-job attempt is reported to Sentry before its original Effect cause is
 returned to BullMQ. Events include the configured attempt count, current attempt number, terminal
@@ -305,8 +287,29 @@ status, and stable notification type; digested jobs also include their group ID.
 do not emit another error event. Keep per-recipient and idempotency-bearing BullMQ job names in event
 context rather than tags or fingerprints so Sentry's default stack-based grouping remains useful.
 
-When rolling out a digest-scope or payload change, allow the previous digest window to drain and
-remove legacy markers older than that window before deploying the new worker.
+## Compatibility cleanup deployment
+
+Before deploying the compatibility-removal migration, verify that every producer uses the current
+contracts and no waiting, active, delayed, or retryable failed jobs use `new-post-reply` or
+`new-post-subreply`, or omit required mention/exclusion arrays from source and new-post jobs.
+Elapsed time alone does not prove that those queues have drained. Old jobs no
+longer have a registered handler after this release.
+
+The code cleanup keeps `subscribed` and `receiveNotifications` physically present as Prisma
+`@ignore` fields. Generated Prisma and Zero clients omit them. Deploy this code cleanup before
+merging the separate column-drop PR; each target environment must run the cleanup revision before
+its follow-up migration removes the columns. Do not release both PRs together to an environment
+still running the old readers or writers.
+Preserve the notification transport decoder for already displayed OS notifications until its
+separate expiry condition is met.
+
+The migration preserves explicit canonical preferences, maps null post preferences from the old
+boolean, preserves thread mutes, and maps null circle modes to their former `relevant` fallback.
+Legacy positive thread-only follows become whole-post follows, including existing `default` post
+preferences; explicit post mutes remain muted. Multiple followed threads create one post-follow row.
+Canonical unmuted threads do not imply a post follow.
+New memberships default to `all`. No new analytics event is added because this cleanup retains the
+existing notification creation, delivery, and interaction outcome owners.
 
 ## Implementation rules
 

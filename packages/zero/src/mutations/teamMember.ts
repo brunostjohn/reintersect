@@ -102,7 +102,6 @@ const setNotificationMode = Effect.fn("teamMember.setNotificationMode")(function
   yield* tx.mutate.teamMember.update({
     id: teamMember.id,
     notificationMode,
-    subscribed: notificationMode === "all",
     updatedAt: now,
   });
 });
@@ -201,7 +200,6 @@ export const teamMemberClientMutators = {
         updatedAt: createdAt,
         disabled: false,
         notificationMode: "all",
-        subscribed: true,
         lastSeenActivityId: team.latestActivityId,
       });
     }),
@@ -267,7 +265,6 @@ export const teamMemberClientMutators = {
           updatedAt: createdAt,
           disabled: false,
           notificationMode: "all",
-          subscribed: true,
           lastSeenActivityId: team.latestActivityId,
         });
       }
@@ -566,22 +563,6 @@ export const teamMemberClientMutators = {
       ctx,
     }) {
       yield* setNotificationMute({ teamSlug, preset, ctx });
-    }),
-  ),
-  subscribe: defineEffectMutator(
-    Schema.Struct({
-      teamSlug: Schema.String,
-    }),
-    Effect.fn("teamMember.subscribe.client")(function* ({ args: { teamSlug }, ctx }) {
-      yield* setNotificationMode({ teamSlug, notificationMode: "all", ctx });
-    }),
-  ),
-  unsubscribe: defineEffectMutator(
-    Schema.Struct({
-      teamSlug: Schema.String,
-    }),
-    Effect.fn("teamMember.unsubscribe.client")(function* ({ args: { teamSlug }, ctx }) {
-      yield* setNotificationMode({ teamSlug, notificationMode: "relevant", ctx });
     }),
   ),
 };

@@ -78,5 +78,4 @@ export const notificationQueries = {
   ),
 };
 
-export type NotificationsResult = QueryResultType<typeof notificationQueries.list>;
 export type NotificationsPaginatedResult = QueryResultType<typeof notificationQueries.paginated>;

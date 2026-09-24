@@ -4,14 +4,12 @@ import type {
 } from "@reintersect/zero/mutations";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators, type Schema } from "@reintersect/zero";
-import { resolvePostNotificationPreference } from "@reintersect/zero/mutations";
 import { useCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
 import { useZero, type Z } from "$lib/components/zero";
 import { invariant, standardErrorHandler } from "$lib/utils";
 
 interface PostNotificationSubscriber {
-  notificationPreference: PostNotificationPreference | null;
-  receiveNotifications: boolean;
+  notificationPreference: PostNotificationPreference;
 }
 
 interface UsePostNotificationPreferenceOptions {
@@ -34,10 +32,7 @@ class PostNotificationPreferenceStore {
     invariant(this.#postId, "Post ID is required");
 
     this.#subscriber = $derived(options().subscriber);
-    this.#preference = $derived.by<PostNotificationPreference>(() => {
-      if (!this.#subscriber) return "default";
-      return resolvePostNotificationPreference(this.#subscriber);
-    });
+    this.#preference = $derived(this.#subscriber?.notificationPreference ?? "default");
   }
 
   get preference() {

@@ -26,7 +26,7 @@
   interface Props {
     circleMute: CircleNotificationMute;
     circleRead?: CircleReadStateStore;
-    notificationMode: TeamNotificationMode | null | undefined;
+    notificationMode: TeamNotificationMode | undefined;
     slug: string;
     onLeaveRequest: () => void;
   }

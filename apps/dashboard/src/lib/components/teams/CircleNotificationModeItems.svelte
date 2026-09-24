@@ -6,7 +6,7 @@
   import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
-    notificationMode: TeamNotificationMode | null | undefined;
+    notificationMode: TeamNotificationMode | undefined;
     teamSlug: string;
   }
 

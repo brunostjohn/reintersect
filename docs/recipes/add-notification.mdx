@@ -12,20 +12,25 @@ Notifications must be correct about recipients and durable enough for both realt
   <Step title="Persist notification records">
     Durable notifications create records after the product event commits. Set `deleteKeys` for
     cascade cleanup and `readKeys` for auto-read destinations. For an immediate transport-only
-    alert that must never enter the notification feed, use an undigested definition with
+    alert that must never enter the notification feed, use `createNotification` with
     `ephemeral: true`; the standard worker then emits the same stream/Web Push envelope without a
     database insert. Its `create` result must provide a stable `ephemeralId`.
   </Step>
   <Step title="Deliver realtime and push updates">
-    Fan out only to authorized recipients. The shared creation helper publishes the legacy stream
+    Fan out only to authorized recipients. The shared creation helper publishes the realtime stream
     event and attempts visible Web Push delivery from the same persisted notification row. Do not
     create cleanup-only pushes; read/archive cleanup is queued as exact IDs and piggybacked on a
     later real notification.
   </Step>
   <Step title="Handle digest behavior">
-    Decide whether the notification is digested, undigested, or both. For digested notifications,
-    set the window with an Effect duration such as `digest: Duration.minutes(5)`, and make
-    `extractGroupId` identify the exact conversation or thread that owns one digest window.
+    Use `createNotification` for ordinary notifications. Use `createNotificationEpisode` when
+    related activities should update one durable unread notification. Set `digest.initial` and
+    `digest.subsequent`, each with an Effect-duration `quietPeriod` and `maximumDuration`.
+    `extractGroupId` identifies the conversation; `extractActivity` supplies a stable activity ID
+    and occurrence time. `createFirst` creates the initial content, and `createDigested` reloads
+    authorized activity through `throughActivityId` for the supplied `current` episode. Return
+    `undefined` when nothing renderable remains. Follow `PostActivityNotification` for recipient
+    revalidation, read boundaries, and shared episode scheduling.
   </Step>
   <Step title="Test recipient rules">
     Test author exclusion, membership checks, deactivated members, and cross-workspace isolation.

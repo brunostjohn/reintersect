@@ -5,10 +5,6 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
-import {
-  canonicalPostNotificationFields,
-  canonicalThreadNotificationFields,
-} from "#mutations/notificationPreferences";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 
 const PostWatermarkSchema = Schema.Struct({
@@ -185,7 +181,7 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
           id: watermark.subscriberId,
           postId,
           teamMemberId,
-          ...canonicalPostNotificationFields("default"),
+          notificationPreference: "default",
           hasUnreadActivity: !caughtUp,
           ...(caughtUp ? { lastSeenActivityId: observedActivityId } : {}),
           lastSeenReplyId: watermark.seenId,
@@ -251,7 +247,7 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
             id: watermark.subscriberId,
             commentId: watermark.commentId,
             teamMemberId,
-            ...canonicalThreadNotificationFields(false),
+            notificationsMuted: false,
             lastSeenSubreplyId: watermark.seenId,
             lastSeenSubreplyTime: watermark.seenTime,
           }),

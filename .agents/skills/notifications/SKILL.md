@@ -9,6 +9,7 @@ Use this skill for the notification-definition and persistence boundary. Inspect
 factory, types, registry, and nearest notification before designing a change:
 
 - `apps/background-jobs/src/lib/notifications/createNotification.ts`
+- `apps/background-jobs/src/lib/notifications/createNotificationEpisode.ts`
 - `apps/background-jobs/src/lib/notifications/types.ts`
 - `apps/background-jobs/src/notificationsList.ts`
 - `apps/background-jobs/src/notifications/`
@@ -32,7 +33,8 @@ current implementation.
 
 ## Stable invariants
 
-- Define notifications with `createNotification` from `#lib/notifications/index`.
+- Define ordinary notifications with `createNotification` and grouped notification episodes with
+  `createNotificationEpisode` from `#lib/notifications/index`.
 - Decode queue payloads with an exact Effect Schema owned by the definition.
 - Resolve recipients from trusted payload/context and current data. Never accept recipients or
   workspace scope as unchecked caller authority.

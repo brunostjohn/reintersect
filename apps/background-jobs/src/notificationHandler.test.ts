@@ -16,8 +16,6 @@ import {
   PersonMentionedInCommentNotification,
   PersonMentionedInPostNotification,
   PostActivityNotification,
-  PostReplyNotification,
-  PostSubReplyNotification,
 } from "#notifications/index";
 import { createNotificationProcessor, type NotificationQueueData } from "#services/index";
 
@@ -169,9 +167,8 @@ describe("registered notification jobs", () => {
         notification.parsePayload({ excludedMemberIds: ["member-1"], postId: "post-1" }),
       ),
     ).resolves.toEqual({ excludedMemberIds: ["member-1"], postId: "post-1" });
-    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
     await expect(
-      Effect.runPromise(notification.parsePayload({ postId: "post-1" })),
+      Effect.runPromise(notification.parsePayload({ excludedMemberIds: [], postId: "post-1" })),
     ).resolves.toEqual({ excludedMemberIds: [], postId: "post-1" });
   });
 
@@ -196,36 +193,6 @@ describe("registered notification jobs", () => {
 
     expect(notification.isJob(`${id}-source-1`)).toBe(true);
     await expect(Effect.runPromise(notification.parsePayload(payload))).resolves.toEqual(payload);
-  });
-
-  test("parses first and digested post-reply jobs", async () => {
-    const notification = PostReplyNotification as unknown as DigestedNotificationForTest;
-
-    expect(notification.first.isJob("new-post-reply-reply-1")).toBe(true);
-    expect(notification.digested.isJob("new-post-reply-digested-member-1")).toBe(true);
-
-    await expect(
-      Effect.runPromise(
-        notification.first.parsePayload({ excludedMemberIds: [], replyId: "reply-1" }),
-      ),
-    ).resolves.toEqual({ excludedMemberIds: [], replyId: "reply-1" });
-    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
-    await expect(
-      Effect.runPromise(notification.first.parsePayload({ replyId: "reply-1" })),
-    ).resolves.toEqual({ excludedMemberIds: [], replyId: "reply-1" });
-    await expect(
-      Effect.runPromise(
-        notification.digested.parsePayload({
-          groupId: "post-1",
-          memberId: "member-1",
-          payload: { excludedMemberIds: [], replyId: "reply-1" },
-        }),
-      ),
-    ).resolves.toEqual({
-      groupId: "post-1",
-      memberId: "member-1",
-      payload: { excludedMemberIds: [], replyId: "reply-1" },
-    });
   });
 
   test("parses first and digested post-activity jobs", async () => {
@@ -264,68 +231,12 @@ describe("registered notification jobs", () => {
     });
   });
 
-  test("parses first and digested post-subreply jobs", async () => {
-    const notification = PostSubReplyNotification as unknown as DigestedNotificationForTest;
-
-    expect(notification.first.isJob("new-post-subreply-reply-1")).toBe(true);
-    expect(notification.digested.isJob("new-post-subreply-digested-member-1")).toBe(true);
-
-    await expect(
-      Effect.runPromise(
-        notification.first.parsePayload({
-          excludedMemberIds: [],
-          repliesToId: "parent-reply-1",
-          replyId: "reply-1",
-        }),
-      ),
-    ).resolves.toEqual({
-      excludedMemberIds: [],
-      repliesToId: "parent-reply-1",
-      replyId: "reply-1",
-    });
-    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
-    await expect(
-      Effect.runPromise(
-        notification.first.parsePayload({ repliesToId: "parent-reply-1", replyId: "reply-1" }),
-      ),
-    ).resolves.toEqual({
-      excludedMemberIds: [],
-      repliesToId: "parent-reply-1",
-      replyId: "reply-1",
-    });
-    await expect(
-      Effect.runPromise(
-        notification.digested.parsePayload({
-          groupId: "post-1-parent-reply-1",
-          memberId: "member-1",
-          payload: {
-            excludedMemberIds: [],
-            repliesToId: "parent-reply-1",
-            replyId: "reply-1",
-          },
-        }),
-      ),
-    ).resolves.toEqual({
-      groupId: "post-1-parent-reply-1",
-      memberId: "member-1",
-      payload: {
-        excludedMemberIds: [],
-        repliesToId: "parent-reply-1",
-        replyId: "reply-1",
-      },
-    });
-  });
-
   test("rejects malformed registered notification payloads", async () => {
     const addedToCircle = AddedToCircleNotification as unknown as UndigestedNotificationForTest;
     const postActivity = PostActivityNotification as unknown as DigestedNotificationForTest;
-    const postSubReply = PostSubReplyNotification as unknown as DigestedNotificationForTest;
 
     await expect(
       Effect.runPromiseExit(addedToCircle.parsePayload({ memberId: "member-1" })),
-    ).resolves.satisfies(Exit.isFailure);
-    await expect(
-      Effect.runPromiseExit(postSubReply.first.parsePayload({ replyId: "reply-1" })),
     ).resolves.satisfies(Exit.isFailure);
     await expect(
       Effect.runPromiseExit(postActivity.first.parsePayload({ replyId: "reply-1" })),
@@ -495,27 +406,27 @@ describe("createNotificationProcessor", () => {
     await expect(
       processor(
         createQueuedNotificationJob(
-          "new-post-reply-digested-member-1",
+          "new-post-activity-digested-member-1",
           { groupId: "post-1", memberId: "member-1" },
-          { notificationId: "new-post-reply-digested" },
+          { notificationId: "new-post-activity-digested" },
         ),
       ),
     ).rejects.toThrow("digest failed");
 
     expect(sentryMock.scope.setTag).toHaveBeenCalledWith(
       "notification.type",
-      "new-post-reply-digested",
+      "new-post-activity-digested",
     );
     expect(sentryMock.scope.setTag).not.toHaveBeenCalledWith(
       "notification.type",
-      "new-post-reply-digested-member-1",
+      "new-post-activity-digested-member-1",
     );
     expect(sentryMock.scope.setContext).toHaveBeenCalledWith(
       "notification_job",
       expect.objectContaining({
         digestGroupId: "post-1",
-        name: "new-post-reply-digested-member-1",
-        notificationId: "new-post-reply-digested",
+        name: "new-post-activity-digested-member-1",
+        notificationId: "new-post-activity-digested",
       }),
     );
   });

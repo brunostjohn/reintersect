@@ -59,16 +59,6 @@ export const commentServerMutators = {
       yield* commentClientMutators.setNotificationMute.effect({ args, ctx });
     }),
   ),
-  subscribeThread: defineServerEffectMutator(
-    Schema.Struct({
-      commentId: Schema.String,
-      id: Cuid2Schema,
-      receiveNotifications: Schema.Boolean,
-    }),
-    Effect.fn("comment.subscribeThread.server")(function* ({ args: { id, ...restArgs }, ctx }) {
-      yield* commentClientMutators.subscribeThread.effect({ args: { id, ...restArgs }, ctx });
-    }),
-  ),
   delete: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,

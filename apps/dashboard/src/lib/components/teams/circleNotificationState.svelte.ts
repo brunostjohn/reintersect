@@ -8,14 +8,11 @@ interface CircleNotificationState {
 }
 
 export const provideCircleNotificationState = (
-  notificationMode: () => TeamNotificationMode | null | undefined,
+  notificationMode: () => TeamNotificationMode | undefined,
 ) =>
   setContext<CircleNotificationState>(CIRCLE_NOTIFICATION_STATE_CTX_KEY, {
     get notificationMode() {
-      const currentMode = notificationMode();
-      if (currentMode === undefined) return undefined;
-
-      return currentMode ?? "relevant";
+      return notificationMode();
     },
   });
 

@@ -346,13 +346,11 @@ export const createCircle = async ({
               memberId: ownerMemberId,
               notificationMode: "relevant",
               role: "owner",
-              subscribed: false,
             },
             ...members.map(({ memberId, role = "member" }) => ({
               memberId,
               notificationMode: "relevant" as const,
               role,
-              subscribed: false,
             })),
           ],
         },
@@ -415,7 +413,6 @@ export const createCircleMembership = async ({
         memberId,
         notificationMode: "relevant",
         role,
-        subscribed: false,
         teamId: circle.id,
       },
     });
@@ -638,8 +635,8 @@ export const createCommentThread = async ({
             id: createId(),
             lastSeenReplyId: rootId,
             lastSeenReplyTime: rootCreatedAt,
+            notificationPreference: "muted",
             postId: post.id,
-            receiveNotifications: false,
             teamMemberId: teamMember.id,
           },
         });
@@ -649,7 +646,7 @@ export const createCommentThread = async ({
             id: createId(),
             lastSeenSubreplyId: subreplyId,
             lastSeenSubreplyTime: subreplyCreatedAt,
-            receiveNotifications: false,
+            notificationsMuted: true,
             teamMemberId: teamMember.id,
           },
         });

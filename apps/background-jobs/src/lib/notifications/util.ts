@@ -1,4 +1,3 @@
-import type { ChainableCommander } from "ioredis";
 import type { CreatedNotificationRow, Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -14,12 +13,6 @@ import { stringify } from "superjson";
 import { captureCreatedNotifications } from "./notificationAnalytics";
 import { tryPipeline } from "./redis";
 import { sendNewNotificationPushes } from "./webPush";
-
-export const DigestPayloadSchema = Schema.Struct({
-  memberId: Schema.String,
-  groupId: Schema.String,
-  payload: Schema.Any,
-});
 
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
 
@@ -116,12 +109,11 @@ const reportRealtimePublishError = ({
 
 export const publishNotifications = Effect.fn("notifications.publishNotifications")(function* (
   deliveries: ReadonlyArray<NotificationDeliveryEncoded>,
-  txn?: ChainableCommander,
 ) {
   const redis = yield* RedisClientService;
   const traceContext = yield* currentTraceContext;
 
-  const pipeline = txn ?? redis.getConnection.pipeline();
+  const pipeline = redis.getConnection.pipeline();
 
   yield* Effect.annotateCurrentSpan({
     "messaging.batch.message_count": deliveries.length,
@@ -151,22 +143,19 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
     ),
   );
 
-  if (!txn) {
-    yield* tryPipeline(async () => await pipeline.exec(), pipeline).pipe(
-      Effect.catchAll((cause) =>
-        reportRealtimePublishError({
-          cause,
-          message: "Failed to publish realtime notifications",
-          context: { notificationCount: deliveries.length },
-        }),
-      ),
-    );
-  }
+  yield* tryPipeline(async () => await pipeline.exec(), pipeline).pipe(
+    Effect.catchAll((cause) =>
+      reportRealtimePublishError({
+        cause,
+        message: "Failed to publish realtime notifications",
+        context: { notificationCount: deliveries.length },
+      }),
+    ),
+  );
 });
 
 interface CreateNotificationsOptions {
   alertMemberIds?: ReadonlyArray<string>;
-  txn?: ChainableCommander;
 }
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
@@ -184,7 +173,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     deleteKeys,
     readKeys,
   }: NotificationContent & { notificationType: string },
-  { alertMemberIds = memberIds, txn }: CreateNotificationsOptions = {},
+  { alertMemberIds = memberIds }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
 
@@ -221,7 +210,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 
   const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
 
-  yield* publishNotifications(alertDeliveries, txn);
+  yield* publishNotifications(alertDeliveries);
   yield* sendNewNotificationPushes(alertDeliveries);
 
   return notifications;

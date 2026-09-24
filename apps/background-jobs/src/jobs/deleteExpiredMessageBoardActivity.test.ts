@@ -132,7 +132,6 @@ describe("DeleteExpiredMessageBoardActivity", () => {
             postId: ALL_HANDS_DISCUSSION_POST_ID,
             teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
             notificationPreference: "following",
-            receiveNotifications: true,
             hasUnreadActivity: true,
           },
           update: { hasUnreadActivity: true },

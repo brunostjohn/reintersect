@@ -80,28 +80,28 @@ const notificationVariant = ({ index, targets }: VariantOptions) => {
     case 1:
       return {
         avatar: null,
-        data: replyData("new-post-reply", { replyAuthor: REPLY_AUTHORS[index % 2] }),
+        data: replyData("new-post-activity", { replyAuthors: [REPLY_AUTHORS[index % 2]] }),
         redirectUrl: `${THREAD_PATH}#reply-${topLevel}`,
-        notificationType: "new-post-reply",
+        notificationType: "new-post-activity",
         ...replyKeys([topLevel]),
       };
     case 2:
       return {
         avatar: null,
-        data: replyData("new-post-reply", {
-          workflowVariant: "grouped",
-          replyAuthor: REPLY_AUTHORS.slice(0, 2 + (index % 3)),
+        data: replyData("new-post-activity", {
+          workflowVariant: "multiple",
+          replyAuthors: REPLY_AUTHORS.slice(0, 2 + (index % 3)),
         }),
         redirectUrl: `${THREAD_PATH}#reply-${topLevel}`,
-        notificationType: "new-post-reply",
+        notificationType: "new-post-activity",
         ...replyKeys([topLevel]),
       };
     case 3:
       return {
         avatar: null,
-        data: replyData("new-post-subreply", { replyAuthor: REPLY_AUTHORS[index % 3] }),
+        data: replyData("new-post-activity", { replyAuthors: [REPLY_AUTHORS[index % 3]] }),
         redirectUrl: `${THREAD_PATH}#reply-${subreply.repliesToId}-subreply-${subreply.id}`,
-        notificationType: "new-post-subreply",
+        notificationType: "new-post-activity",
         ...replyKeys([subreply.repliesToId, subreply.id]),
       };
     case 4:
@@ -117,9 +117,9 @@ const notificationVariant = ({ index, targets }: VariantOptions) => {
     case 5:
       return {
         avatar: null,
-        data: replyData("new-post-reply", { replyAuthor: REPLY_AUTHORS[index % 4] }),
+        data: replyData("new-post-activity", { replyAuthors: [REPLY_AUTHORS[index % 4]] }),
         redirectUrl: THREAD_PATH,
-        notificationType: "new-post-reply",
+        notificationType: "new-post-activity",
         ...replyKeys([]),
       };
     default:
@@ -127,7 +127,7 @@ const notificationVariant = ({ index, targets }: VariantOptions) => {
         avatar: null,
         data: {},
         redirectUrl: "/",
-        notificationType: "new-post-reply",
+        notificationType: "new-post-activity",
         tags: [],
         deleteKeys: [],
         readKeys: [],

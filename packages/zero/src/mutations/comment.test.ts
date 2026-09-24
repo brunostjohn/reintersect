@@ -289,10 +289,8 @@ describe("[zero.client] comment.create", () => {
 
         expect(postSubscribers).toHaveLength(1);
         expect(postSubscribers[0]?.notificationPreference).toBe("following");
-        expect(postSubscribers[0]?.receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
         expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
-        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -319,7 +317,7 @@ describe("[zero.client] comment.create", () => {
           data: {
             postId: testPostId(7),
             teamMemberId: teamMember.id,
-            receiveNotifications: true,
+            notificationPreference: "following",
           },
         });
 
@@ -335,7 +333,7 @@ describe("[zero.client] comment.create", () => {
             data: {
               commentId: parentComment.id,
               teamMemberId: teamMember.id,
-              receiveNotifications: true,
+              notificationsMuted: false,
             },
           });
 
@@ -382,11 +380,9 @@ describe("[zero.client] comment.create", () => {
         expect(subscribers).toHaveLength(1);
         expect(subscribers[0].id).toBe(existingSubscriber.id);
         expect(subscribers[0].notificationPreference).toBe("following");
-        expect(subscribers[0].receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
         expect(threadSubscribers[0]?.id).toBe(existingThreadSubscriber.id);
         expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
-        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -456,10 +452,8 @@ describe("[zero.client] comment.create", () => {
 
         expect(postSubscribers).toHaveLength(1);
         expect(postSubscribers[0]?.notificationPreference).toBe("following");
-        expect(postSubscribers[0]?.receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
         expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
-        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -484,7 +478,6 @@ describe("[zero.client] comment.create", () => {
             postId,
             teamMemberId: teamMember.id,
             notificationPreference: "default",
-            receiveNotifications: false,
           },
         });
 
@@ -509,10 +502,7 @@ describe("[zero.client] comment.create", () => {
           where: { id: existingSubscriber.id },
         });
 
-        expect(updatedSubscriber).toMatchObject({
-          notificationPreference: "following",
-          receiveNotifications: true,
-        });
+        expect(updatedSubscriber.notificationPreference).toBe("following");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -616,12 +606,10 @@ describe("[zero.client] comment.create", () => {
 
         expect(postSubscriberBefore).toMatchObject({
           notificationPreference: "muted",
-          receiveNotifications: false,
         });
         expect(postSubscriberBefore.lastSeenReplyId).toBe(topLevelComment.id);
         expect(threadSubscriberBefore).toMatchObject({
           notificationsMuted: true,
-          receiveNotifications: false,
         });
         expect(threadSubscriberBefore.lastSeenSubreplyId).toBe(existingSubreply.id);
 
@@ -661,7 +649,6 @@ describe("[zero.client] comment.create", () => {
         expect(postSubscribersAfter[0]).toMatchObject({
           id: postSubscriberBefore.id,
           notificationPreference: "muted",
-          receiveNotifications: false,
           lastSeenReplyId: postSubscriberBefore.lastSeenReplyId,
           lastSeenReplyTime: postSubscriberBefore.lastSeenReplyTime,
         });
@@ -669,7 +656,6 @@ describe("[zero.client] comment.create", () => {
         expect(threadSubscribersAfter[0]).toMatchObject({
           id: threadSubscriberBefore.id,
           notificationsMuted: true,
-          receiveNotifications: false,
           lastSeenSubreplyId: threadSubscriberBefore.lastSeenSubreplyId,
           lastSeenSubreplyTime: threadSubscriberBefore.lastSeenSubreplyTime,
         });

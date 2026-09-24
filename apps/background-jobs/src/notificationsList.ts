@@ -16,8 +16,6 @@ import {
   PersonMentionedInPostNotification,
   PostActivityNotification,
   PostDecidedNotification,
-  PostReplyNotification,
-  PostSubReplyNotification,
 } from "#notifications/index";
 
 export const notifications = [
@@ -33,8 +31,6 @@ export const notifications = [
   PersonMentionedInCommentNotification,
   PostActivityNotification,
   PostDecidedNotification,
-  PostReplyNotification,
-  PostSubReplyNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

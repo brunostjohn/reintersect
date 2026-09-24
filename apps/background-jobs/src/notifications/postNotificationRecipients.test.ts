@@ -12,13 +12,10 @@ import { Clock, Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
-  filterPostDigestAlertRecipients,
   resolveNewPostRecipients,
   resolvePostActivityEpisodeCreators,
   resolvePostActivityEpisodeCreatorsAtInsert,
   resolvePostActivityRecipients,
-  resolvePostReplyRecipients,
-  resolvePostSubReplyRecipients,
 } from "#notifications/postNotificationRecipients";
 
 const ACTOR_ID = "actor";
@@ -46,7 +43,6 @@ const findMany = vi.fn(() =>
     { memberId: OTHER_MEMBER_ID },
   ]),
 );
-const findFirstComment = vi.fn(() => Effect.succeed({ post: { teamId: "team-1" } }));
 const findNotifications = vi.fn(() => Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
 const findReadPostSubscriptions = vi.fn(() =>
   Effect.succeed<Array<{ teamMember: { memberId: string } }>>([]),
@@ -57,9 +53,6 @@ const PrismaLayer = Layer.succeed(PrismaService, {
   $queryRaw: lockPostWatermarks,
   teamMember: {
     findMany,
-  },
-  teamMessageBoardPostComment: {
-    findFirst: findFirstComment,
   },
   notification: {
     findMany: findNotifications,
@@ -91,10 +84,6 @@ describe("generic post notification recipients", () => {
         }),
       ).toEqual([OTHER_MEMBER_ID]);
       expect(yield* resolvePostActivityRecipients(options)).toEqual([OTHER_MEMBER_ID]);
-      expect(yield* resolvePostReplyRecipients(options)).toEqual([OTHER_MEMBER_ID]);
-      expect(
-        yield* resolvePostSubReplyRecipients({ ...options, repliesToId: "parent-reply-1" }),
-      ).toEqual([OTHER_MEMBER_ID]);
     }).pipe(Effect.provide(PrismaLayer)),
   );
 
@@ -127,22 +116,18 @@ describe("generic post notification recipients", () => {
     }).pipe(Effect.provide(PrismaLayer)),
   );
 
-  it.effect("uses canonical preferences with legacy thread fallbacks", () =>
+  it.effect("uses canonical post preferences", () =>
     Effect.gen(function* () {
       yield* resolveNewPostRecipients({
         actorId: ACTOR_ID,
         excludedMemberIds: [],
         postId: "post-1",
       });
-      yield* resolvePostReplyRecipients({
+      yield* resolvePostActivityRecipients({
         actorId: ACTOR_ID,
         excludedMemberIds: [],
         replyId: "reply-1",
-      });
-      yield* resolvePostSubReplyRecipients({
-        actorId: ACTOR_ID,
-        excludedMemberIds: [],
-        repliesToId: "parent-reply-1",
+        repliesToId: null,
       });
 
       expect(findMany).toHaveBeenNthCalledWith(1, {
@@ -163,10 +148,7 @@ describe("generic post notification recipients", () => {
               postSubscriptions: {
                 some: {
                   post: { comments: { some: { id: "reply-1" } } },
-                  OR: [
-                    { notificationPreference: "following" },
-                    { notificationPreference: null, receiveNotifications: true },
-                  ],
+                  notificationPreference: "following",
                 },
               },
             },
@@ -177,68 +159,7 @@ describe("generic post notification recipients", () => {
                 postSubscriptions: {
                   some: {
                     post: { comments: { some: { id: "reply-1" } } },
-                    OR: [
-                      { notificationPreference: "muted" },
-                      { notificationPreference: null, receiveNotifications: false },
-                    ],
-                  },
-                },
-              },
-            },
-          ],
-        },
-        select: { memberId: true },
-      });
-      expect(findMany).toHaveBeenNthCalledWith(3, {
-        where: {
-          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
-          team: { posts: { some: { comments: { some: { id: "parent-reply-1" } } } } },
-          OR: [
-            { notificationMode: "all" },
-            {
-              postSubscriptions: {
-                some: {
-                  post: { comments: { some: { id: "parent-reply-1" } } },
-                  OR: [
-                    { notificationPreference: "following" },
-                    { notificationPreference: null, receiveNotifications: true },
-                  ],
-                },
-              },
-            },
-            {
-              teamMessageBoardPostCommentThreadSubscribers: {
-                some: {
-                  commentId: "parent-reply-1",
-                  notificationsMuted: null,
-                  receiveNotifications: true,
-                },
-              },
-            },
-          ],
-          AND: [
-            {
-              NOT: {
-                postSubscriptions: {
-                  some: {
-                    post: { comments: { some: { id: "parent-reply-1" } } },
-                    OR: [
-                      { notificationPreference: "muted" },
-                      { notificationPreference: null, receiveNotifications: false },
-                    ],
-                  },
-                },
-              },
-            },
-            {
-              NOT: {
-                teamMessageBoardPostCommentThreadSubscribers: {
-                  some: {
-                    commentId: "parent-reply-1",
-                    OR: [
-                      { notificationsMuted: true },
-                      { notificationsMuted: null, receiveNotifications: false },
-                    ],
+                    notificationPreference: "muted",
                   },
                 },
               },
@@ -338,31 +259,6 @@ describe("generic post notification recipients", () => {
           teamId: "team-1",
         }),
       ).toEqual([OTHER_MEMBER_ID]);
-      expect(findMany).toHaveBeenCalledWith({
-        where: {
-          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
-          memberId: { in: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID] },
-          teamId: "team-1",
-        },
-        select: { memberId: true },
-      });
-    }).pipe(Effect.provide(PrismaLayer));
-  });
-
-  it.effect("rechecks circle mute state before delivering a post digest alert", () => {
-    findMany.mockReturnValueOnce(Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
-
-    return Effect.gen(function* () {
-      expect(
-        yield* filterPostDigestAlertRecipients({
-          eventIds: ["reply-1", "reply-2"],
-          memberIds: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID],
-        }),
-      ).toEqual([OTHER_MEMBER_ID]);
-      expect(findFirstComment).toHaveBeenCalledWith({
-        where: { id: { in: ["reply-1", "reply-2"] } },
-        select: { post: { select: { teamId: true } } },
-      });
       expect(findMany).toHaveBeenCalledWith({
         where: {
           ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,

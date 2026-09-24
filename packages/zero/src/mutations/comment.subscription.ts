@@ -3,9 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
-import { ensurePostFollow } from "#mutations/comment.utils";
 import { findLockedCommentPost } from "#mutations/lockedEntities";
-import { canonicalThreadNotificationFields } from "#mutations/notificationPreferences";
 
 interface SetThreadNotificationMuteOptions {
   commentId: string;
@@ -37,20 +35,13 @@ const setThreadNotificationMute = Effect.fn("comment.setNotificationMute.client"
         .one(),
     )
     .pipe(Effect.map(Option.fromNullable));
-  const notificationFields = canonicalThreadNotificationFields(notificationsMuted);
-
   yield* Option.match(subscriber, {
     onSome: (existing) => {
-      if (
-        existing.notificationsMuted === notificationFields.notificationsMuted &&
-        existing.receiveNotifications === notificationFields.receiveNotifications
-      ) {
-        return Effect.void;
-      }
+      if (existing.notificationsMuted === notificationsMuted) return Effect.void;
 
       return tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
         id: existing.id,
-        ...notificationFields,
+        notificationsMuted,
       });
     },
     onNone: () =>
@@ -58,11 +49,9 @@ const setThreadNotificationMute = Effect.fn("comment.setNotificationMute.client"
         id,
         commentId,
         teamMemberId: teamMember.id,
-        ...notificationFields,
+        notificationsMuted,
       }),
   });
-
-  return { postId: post.id, teamMemberId: teamMember.id };
 });
 
 export const commentSubscriptionClientMutators = {
@@ -74,28 +63,6 @@ export const commentSubscriptionClientMutators = {
     }),
     Effect.fn("comment.setNotificationMute.clientMutator")(function* ({ args, ctx }) {
       yield* setThreadNotificationMute({ ...args, ctx });
-    }),
-  ),
-  subscribeThread: defineEffectMutator(
-    Schema.Struct({
-      commentId: Schema.String,
-      id: Schema.String,
-      receiveNotifications: Schema.Boolean,
-    }),
-    Effect.fn("comment.subscribeThread.client")(function* ({
-      args: { commentId, id, receiveNotifications },
-      ctx,
-    }) {
-      const { postId, teamMemberId } = yield* setThreadNotificationMute({
-        commentId,
-        ctx,
-        id,
-        notificationsMuted: !receiveNotifications,
-      });
-
-      yield* ensurePostFollow({ postId, subscriberId: id, teamMemberId }).pipe(
-        Effect.when(() => receiveNotifications),
-      );
     }),
   ),
 };

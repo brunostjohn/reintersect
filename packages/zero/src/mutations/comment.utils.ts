@@ -4,12 +4,6 @@ import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
-import {
-  canonicalPostNotificationFields,
-  canonicalThreadNotificationFields,
-  resolvePostNotificationPreference,
-  resolveThreadNotificationMute,
-} from "#mutations/notificationPreferences";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -121,24 +115,15 @@ export const ensurePostFollow = Effect.fn("comment.ensurePostFollow.client")(fun
         id: subscriberId,
         postId,
         teamMemberId,
-        ...canonicalPostNotificationFields("following"),
+        notificationPreference: "following",
         hasUnreadActivity: false,
       }),
     onSome: (existing) => {
-      const currentPreference = resolvePostNotificationPreference(existing);
-      const targetPreference = currentPreference === "muted" ? "muted" : "following";
-      const notificationFields = canonicalPostNotificationFields(targetPreference);
-
-      if (
-        existing.notificationPreference === notificationFields.notificationPreference &&
-        existing.receiveNotifications === notificationFields.receiveNotifications
-      ) {
-        return Effect.void;
-      }
+      if (existing.notificationPreference !== "default") return Effect.void;
 
       return tx.mutate.teamMessageBoardPostSubscriber.update({
         id: existing.id,
-        ...notificationFields,
+        notificationPreference: "following",
       });
     },
   });
@@ -169,25 +154,9 @@ export const ensureThreadWatermarkRow = Effect.fn("comment.ensureThreadWatermark
           id: subscriberId,
           commentId: rootReplyId,
           teamMemberId,
-          ...canonicalThreadNotificationFields(false),
+          notificationsMuted: false,
         }),
-      onSome: (existing) => {
-        const notificationFields = canonicalThreadNotificationFields(
-          resolveThreadNotificationMute(existing),
-        );
-
-        if (
-          existing.notificationsMuted === notificationFields.notificationsMuted &&
-          existing.receiveNotifications === notificationFields.receiveNotifications
-        ) {
-          return Effect.void;
-        }
-
-        return tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
-          id: existing.id,
-          ...notificationFields,
-        });
-      },
+      onSome: () => Effect.void,
     });
   },
 );

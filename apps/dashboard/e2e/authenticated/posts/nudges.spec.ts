@@ -198,7 +198,7 @@ test.describe("conversation nudges", () => {
       circle,
       title: `Settled workspace ${shortId()}`,
     });
-    const membership = await createCircleMembership({ circle, memberId: testUser.memberId });
+    await createCircleMembership({ circle, memberId: testUser.memberId });
 
     await createCommentThread({ authorMemberId: workspaceActors.admin.memberId, post });
     await createTestTopCommenters({
@@ -218,7 +218,12 @@ test.describe("conversation nudges", () => {
     await expect(testUserPage.getByTestId("postContent")).toBeVisible({ timeout: 30_000 });
     await expect(decideNudge(testUserPage)).toBeHidden();
 
-    await membership.deleteMembership();
+    for (const page of [adminPage, testUserPage]) {
+      await page.getByRole("link", { name: "Home", exact: true }).click();
+      await expect(page.getByTestId("postContent")).toBeHidden();
+      await awaitServerMutations(page);
+    }
+
     await decided.deletePost();
   });
 });

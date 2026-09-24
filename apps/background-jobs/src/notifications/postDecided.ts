@@ -18,7 +18,7 @@ export const PostDecidedNotification = createNotification({
     const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
       where: {
         postId,
-        receiveNotifications: true,
+        notificationPreference: "following",
         teamMember: { disabled: false, member: { deactivated: false } },
       },
       select: { teamMember: { select: { memberId: true } } },

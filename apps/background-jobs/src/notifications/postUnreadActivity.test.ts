@@ -88,13 +88,11 @@ describe("markPostUnreadActivity", () => {
           expect.objectContaining({
             teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
             notificationPreference: "default",
-            receiveNotifications: false,
             hasUnreadActivity: true,
           }),
           expect.objectContaining({
             teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
             notificationPreference: "default",
-            receiveNotifications: false,
             hasUnreadActivity: true,
           }),
         ]);

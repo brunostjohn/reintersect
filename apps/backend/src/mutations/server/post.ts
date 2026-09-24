@@ -129,16 +129,6 @@ export const postServerMutators = {
       yield* postClientMutators.setNotificationPreference.effect({ args, ctx });
     }),
   ),
-  subscribeComments: defineServerEffectMutator(
-    Schema.Struct({
-      postId: Schema.String,
-      id: Cuid2Schema,
-      receiveNotifications: Schema.Boolean,
-    }),
-    Effect.fn("post.subscribeComments.server")(function* ({ args: { id, ...restArgs }, ctx }) {
-      yield* postClientMutators.subscribeComments.effect({ args: { id, ...restArgs }, ctx });
-    }),
-  ),
   create: defineServerEffectMutator(
     Schema.Struct({
       title: TiptapTitleSchema,
@@ -211,7 +201,6 @@ export const postServerMutators = {
         postId: id,
         teamMemberId: teamMember.id,
         notificationPreference: "following",
-        receiveNotifications: true,
         hasUnreadActivity: false,
       });
 

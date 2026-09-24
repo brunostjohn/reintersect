@@ -5,7 +5,12 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
-Membership creation and seed code explicitly initialize All activity. Database defaults remain unchanged.
+Membership creation, seed code, and the required circle notification mode default to All activity.
+The notification compatibility migration preserves existing canonical preferences and maps null circle
+modes to Relevant, their previous fallback. Post preferences and thread mute values are required;
+the legacy `subscribed` and `receiveNotifications` columns remain physically present with Prisma
+`@ignore`, so generated Prisma and Zero clients no longer read or write them. A separate follow-up
+migration removes the columns after the code cleanup has been deployed to every reader and writer.
 See [circle membership defaults](/architecture/notifications#circle-membership-defaults).
 
 ## Export surface

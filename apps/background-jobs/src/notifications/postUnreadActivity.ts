@@ -44,7 +44,6 @@ export const markPostUnreadActivity = Effect.fn("PostUnreadActivity.mark")(funct
       postId: identity.postId,
       teamMemberId,
       notificationPreference: "default" as const,
-      receiveNotifications: false,
       hasUnreadActivity: true,
     })),
     skipDuplicates: true,

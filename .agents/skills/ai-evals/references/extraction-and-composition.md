@@ -70,8 +70,7 @@ Evaluate the generated summary separately for:
 
 Current summary prompts include:
 
-- `apps/background-jobs/src/notifications/postReply.prompt.ts`
-- `apps/background-jobs/src/notifications/postSubReply.prompt.ts`
+- `apps/background-jobs/src/notifications/postActivitySummary.prompt.ts`
 
 No notification-specific model-eval corpus or CLI domain is currently established. Start with a
 small sanitized corpus and deterministic input-membership tests before proposing domain commands.

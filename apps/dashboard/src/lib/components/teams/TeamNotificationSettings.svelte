@@ -10,7 +10,7 @@
 
   interface Props {
     circleMute: CircleNotificationMute;
-    notificationMode: TeamNotificationMode | null | undefined;
+    notificationMode: TeamNotificationMode | undefined;
     teamSlug: string;
   }
 

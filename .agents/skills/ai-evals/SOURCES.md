@@ -13,8 +13,7 @@
 | `apps/background-jobs/src/decisions/model.ts` | Decisions model timeouts, transient-failure classification, and bounded retry |
 | `apps/background-jobs/src/evals/decisions/fixtures/` | Current corpus semantics, counterfactuals, and recorded baselines |
 | `packages/decisions/src/prompts.ts` | Decisions prompt versions and model-facing contracts |
-| `apps/background-jobs/src/notifications/postReply.prompt.ts` | Current post-reply summary prompt |
-| `apps/background-jobs/src/notifications/postSubReply.prompt.ts` | Current sub-reply summary prompt |
+| `apps/background-jobs/src/notifications/postActivitySummary.prompt.ts` | Current post-activity summary prompt |
 | `.agents/skills/notifications/` | Deterministic notification ownership boundary |
 | Former `.agents/skills/decision-evals/SKILL.md` | Migrated Decisions commands, graph semantics, and known failure modes |
 

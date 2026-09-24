@@ -96,7 +96,6 @@ describe("workspace.seedWelcomePost", () => {
 
         expect(subscriber.teamMemberId).toBe(teamMember.id);
         expect(subscriber.notificationPreference).toBe("following");
-        expect(subscriber.receiveNotifications).toBe(true);
         expect(subscriber.hasUnreadActivity).toBe(false);
 
         const feedEvent = yield* db.teamMessageBoardEvent.findFirstOrThrow({

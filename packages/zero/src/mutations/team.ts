@@ -69,7 +69,6 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       disabled: false,
       role: "member" as const,
       notificationMode: "all" as const,
-      subscribed: true,
       lastSeenActivityId: team.latestActivityId,
       createdAt,
       updatedAt: createdAt,
@@ -133,7 +132,6 @@ export const teamClientMutators = {
         role: "owner",
         disabled: false,
         notificationMode: "all",
-        subscribed: true,
         createdAt,
         updatedAt: createdAt,
       });
