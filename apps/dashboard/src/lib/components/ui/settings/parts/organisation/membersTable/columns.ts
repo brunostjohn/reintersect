@@ -30,7 +30,7 @@ export const membersTableColumns: () => ColumnDef<
     header: "Role",
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
-        value: row.original.role as "admin" | "member",
+        value: row.original.role,
         id: row.original.id,
       }),
   },

@@ -2,7 +2,11 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { InvalidArgumentException, NoActionsOnYourselfException } from "#effect/errors";
+import {
+  InvalidArgumentException,
+  NoActionsOnYourselfException,
+  NotAllowedException,
+} from "#effect/errors";
 import { hasName } from "#helpers/user";
 import { lockMemberRow, lockTeamRow } from "#mutations/locking";
 
@@ -144,7 +148,7 @@ export const orgClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* tx
+      const updatedMember = yield* tx
         .run(
           builder.member
             .where("id", "=", updatedMemberId)
@@ -154,6 +158,10 @@ export const orgClientMutators = {
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      if (updatedMember.role === "owner") {
+        return yield* new NotAllowedException({ message: "Cannot demote the workspace owner" });
+      }
 
       yield* tx.mutate.member.update({
         id: updatedMemberId,

@@ -12,7 +12,11 @@ import {
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
-import { InvalidArgumentException, NoActionsOnYourselfException } from "#effect/errors";
+import {
+  InvalidArgumentException,
+  NoActionsOnYourselfException,
+  NotAllowedException,
+} from "#effect/errors";
 import { orgClientMutators } from "#mutations/index";
 
 describe("[zero.client] org.update", () => {
@@ -271,6 +275,44 @@ describe("[zero.client] org.removeMember", () => {
 });
 
 describe("[zero.client] org.setMemberRole", () => {
+  for (const actorRole of ["admin", "owner"] as const) {
+    for (const role of ["admin", "member"] as const) {
+      it.effect(
+        `rejects ${actorRole} changing an owner's role to ${role}`,
+        Effect.fn(
+          function* () {
+            const db = yield* PrismaService;
+
+            yield* db.member.update({
+              where: { id: FABIA_MEMBER_ID },
+              data: { role: actorRole },
+            });
+
+            const result = yield* runMutator(orgClientMutators.setMemberRole, {
+              args: { memberId: BRUNO_MEMBER_ID, role },
+              ctx: {
+                memberId: FABIA_MEMBER_ID,
+                orgId: REINTERSECT_ORG_ID,
+                userId: FABIA_USER_ID,
+              },
+            }).pipe(Effect.exit);
+
+            expect(result).toStrictEqual(
+              Exit.fail(new NotAllowedException({ message: "Cannot demote the workspace owner" })),
+            );
+
+            const owner = yield* db.member.findUniqueOrThrow({
+              where: { id: BRUNO_MEMBER_ID },
+            });
+
+            expect(owner.role).toBe("owner");
+          },
+          Effect.provide(createAllDbsLayer({ seed: true })),
+        ),
+      );
+    }
+  }
+
   it.effect(
     "should set member role when user is admin",
     Effect.fn(

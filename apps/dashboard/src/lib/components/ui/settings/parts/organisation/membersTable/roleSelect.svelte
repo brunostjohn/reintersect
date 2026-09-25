@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { cn, Select } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -7,7 +9,7 @@
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
-    value: "admin" | "member";
+    value: QueryResultType<typeof queries.orgs.orgMembers>[number]["role"];
     id: string;
     onSuccess?: () => void;
   }
@@ -46,7 +48,12 @@
   };
 </script>
 
-<Select.Root onValueChange={handleValueChange} disabled={isMe || isUpdating} {value} type="single">
+<Select.Root
+  onValueChange={handleValueChange}
+  disabled={value === "owner" || isMe || isUpdating}
+  {value}
+  type="single"
+>
   <Select.Trigger
     class="w-full max-w-48 justify-between overflow-hidden !text-primary transition-all"
   >
