@@ -10,7 +10,7 @@
   const { class: className, imageUrl }: Props = $props();
 </script>
 
-<Avatar.Root class={cn("bg-muted", className)}>
+<Avatar.Root class={cn("bg-muted ring-1 ring-black/10 dark:ring-white/15", className)}>
   <Avatar.Image src={imageUrl} alt="" class="object-cover" />
   <Avatar.Fallback>
     <UserRound class="size-1/2 text-muted-foreground" />
