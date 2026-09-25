@@ -577,10 +577,10 @@ see
   subtitle, and the sidebar people rows show it in the badge slot for people outside the viewer's
   own time zone when no unread or muted badge is showing. `LocalTime` and the shared minute clock
   live in `@reintersect/tiptap-svelte`.
-- `/circles/[slug]/apps` the circle's app streams and app conversations; `?stream={id}` selects one
-  stream and `?scope=all` includes streams the member unsubscribed from. Without either,
-  `AppStreamsView` derives `excludedStreamIds` from the `forCircle` rows whose subscription has
-  `subscribed === false` and passes it to the list. See
+- `/circles/[slug]/app-streams` the circle's app streams and app conversations;
+  `?stream={id}` selects one stream and `?scope=all` includes streams the member unsubscribed
+  from. Without either, `AppStreamsView` derives `excludedStreamIds` from the `forCircle` rows
+  whose subscription has `subscribed === false` and passes it to the list. See
   [App streams](#app-streams).
 - `/settings/circle/[slug]/apps` app stream management for circle owners and admins.
 - `/people/[id]` member/person view.

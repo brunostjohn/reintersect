@@ -424,7 +424,7 @@ describe("AppStreamActivityNotification", () => {
         ]);
         expect(notification?.readKeys).toEqual([`appStream::${STREAM_ID}`]);
         expect(notification?.redirectUrl).toMatch(
-          new RegExp(`/circles/[^/]+/apps\\?stream=${STREAM_ID}$`),
+          new RegExp(`/circles/[^/]+/app-streams\\?stream=${STREAM_ID}$`),
         );
         expect(notification?.data).toMatchObject({
           workflowVariant: "multiple",

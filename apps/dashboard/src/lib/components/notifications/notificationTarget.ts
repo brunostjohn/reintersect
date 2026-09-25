@@ -41,7 +41,7 @@ export const resolveNotificationPrefetchTarget = (
       segments.length === 3 &&
       circlesSegment === "circles" &&
       circleSlug &&
-      conversationSegment === "apps"
+      conversationSegment === "app-streams"
     ) {
       return {
         kind: "circleApps",

@@ -173,7 +173,7 @@
     subject: "GitHub",
     body: "3 conversations, 1 new",
     avatar: APP_AVATAR,
-    redirectUrl: "/circles/engineering/apps?stream=stream-github",
+    redirectUrl: "/circles/engineering/app-streams?stream=stream-github",
     data: appStreamData("multiple", "digest"),
   } as unknown as StoryNotification;
 

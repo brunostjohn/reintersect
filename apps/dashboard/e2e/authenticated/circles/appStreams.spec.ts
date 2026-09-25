@@ -56,7 +56,7 @@ interface OpenAppsOptions {
 }
 
 const openApps = async ({ circle, page }: OpenAppsOptions) => {
-  await page.goto(`/circles/${circle.slug}/apps`, { waitUntil: "load" });
+  await page.goto(`/circles/${circle.slug}/app-streams`, { waitUntil: "load" });
   await expect(allChip(page)).toBeVisible(SYNC_TIMEOUT);
 };
 
@@ -121,7 +121,7 @@ test.describe("App streams in a circle", () => {
     await expect(row).toContainText("2 new");
 
     await row.click();
-    await expect(userPage).toHaveURL(`/circles/${circle.slug}/apps`);
+    await expect(userPage).toHaveURL(`/circles/${circle.slug}/app-streams`);
     for (const title of titles) {
       await expect(appCard(userPage, title)).toHaveCount(1, SYNC_TIMEOUT);
     }
@@ -159,7 +159,7 @@ test.describe("App streams in a circle", () => {
     await expect(row).toHaveAccessibleName("App streams, 2 new", SYNC_TIMEOUT);
 
     await row.click();
-    await expect(userPage).toHaveURL(`/circles/${circle.slug}/apps`);
+    await expect(userPage).toHaveURL(`/circles/${circle.slug}/app-streams`);
     for (const title of titles) {
       await expect(appCard(userPage, title)).toHaveCount(1, SYNC_TIMEOUT);
     }

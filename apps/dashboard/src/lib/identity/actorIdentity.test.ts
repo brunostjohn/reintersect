@@ -122,7 +122,7 @@ describe("actorIdentity for apps", () => {
       streamId: "stream-1",
       streamName: "GitHub",
       revoked: false,
-      href: "/circles/design/apps?stream=stream-1",
+      href: "/circles/design/app-streams?stream=stream-1",
     });
   });
 

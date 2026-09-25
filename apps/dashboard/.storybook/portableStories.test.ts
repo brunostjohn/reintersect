@@ -274,7 +274,7 @@ describe("portable Svelte CSF stories", () => {
     await tick();
 
     const link = await screen.findByRole("link", { name: "App streams, 12 new" });
-    expect(link.getAttribute("href")).toBe("/circles/product/apps");
+    expect(link.getAttribute("href")).toBe("/circles/product/app-streams");
     expect(within(link).getByText("App streams")).not.toBeNull();
     expect(within(link).getByText("+4")).not.toBeNull();
   });

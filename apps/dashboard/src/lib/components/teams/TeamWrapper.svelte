@@ -38,7 +38,7 @@
     teamSlug: slug,
   }));
 
-  const sectionLabel = $derived(page.route.id?.endsWith("/apps") ? "App streams" : null);
+  const sectionLabel = $derived(page.route.id?.endsWith("/app-streams") ? "App streams" : null);
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   let descriptionExpanded = $state(false);
   let hasDescriptionOverflow = $state(false);
@@ -111,7 +111,7 @@
                 class="size-4 shrink-0 translate-y-px text-muted-foreground"
                 aria-hidden="true"
               />
-              <span class="shrink-0 text-[15px] font-normal leading-none text-muted-foreground">
+              <span class="shrink-0 translate-y-[2px] text-[15px] font-normal leading-none text-muted-foreground">
                 {sectionLabel}
               </span>
             </div>

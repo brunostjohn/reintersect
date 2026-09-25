@@ -61,7 +61,7 @@ test("admins create, verify and revoke an app stream from circle settings", asyn
   const event = await request.post(url, { data: { body: "Build 42 is live.", title } });
   expect(event.status()).toBe(200);
 
-  await adminPage.goto(`/circles/${circle.slug}/apps`, { waitUntil: "load" });
+  await adminPage.goto(`/circles/${circle.slug}/app-streams`, { waitUntil: "load" });
   await expect(adminPage.getByRole("link").filter({ hasText: title })).toHaveCount(1, SYNC_TIMEOUT);
 
   const invalidStatus = await postAppStreamRawBody({

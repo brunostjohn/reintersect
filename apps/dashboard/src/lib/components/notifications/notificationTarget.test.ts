@@ -57,11 +57,11 @@ describe("resolveNotificationPrefetchTarget", () => {
   it("resolves a circle apps target with its stream filter", () => {
     expect(
       resolveNotificationPrefetchTarget(
-        "https://app.reintersect.com/circles/all-hands/apps?stream=stream-1",
+        "https://app.reintersect.com/circles/all-hands/app-streams?stream=stream-1",
         APP_URL,
       ),
     ).toEqual({ kind: "circleApps", circleSlug: "all-hands", streamId: "stream-1" });
-    expect(resolveNotificationPrefetchTarget("/circles/all-hands/apps", APP_URL)).toEqual({
+    expect(resolveNotificationPrefetchTarget("/circles/all-hands/app-streams", APP_URL)).toEqual({
       kind: "circleApps",
       circleSlug: "all-hands",
       streamId: undefined,

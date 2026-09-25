@@ -86,8 +86,8 @@ export interface AppStreamsPathOptions extends CirclePathOptions {
 
 export const appStreamsPath = ({ streamId, teamSlug }: AppStreamsPathOptions) =>
   streamId === undefined
-    ? `${circlePath({ teamSlug })}/apps`
-    : `${circlePath({ teamSlug })}/apps?stream=${encodeURIComponent(streamId)}`;
+    ? `${circlePath({ teamSlug })}/app-streams`
+    : `${circlePath({ teamSlug })}/app-streams?stream=${encodeURIComponent(streamId)}`;
 
 export interface AppStreamPermalinkOptions extends CirclePathOptions {
   appStreamId: string;

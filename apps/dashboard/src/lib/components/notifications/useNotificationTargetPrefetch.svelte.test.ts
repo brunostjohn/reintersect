@@ -263,7 +263,7 @@ test("prefetches only the circle for circle apps targets", () => {
   mocks.nextCircleRow = { id: "team-9" };
 
   const dispose = $effect.root(() => {
-    useNotificationTargetPrefetch(() => "/circles/all-hands/apps?stream=stream-1");
+    useNotificationTargetPrefetch(() => "/circles/all-hands/app-streams?stream=stream-1");
     flushSync();
   });
 

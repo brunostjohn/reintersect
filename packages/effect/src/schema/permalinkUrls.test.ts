@@ -117,18 +117,18 @@ describe("permalink path parsing", () => {
 
 describe("app stream paths", () => {
   it("builds the circle apps path without a stream", () => {
-    expect(appStreamsPath({ teamSlug: "product" })).toBe("/circles/product/apps");
+    expect(appStreamsPath({ teamSlug: "product" })).toBe("/circles/product/app-streams");
   });
 
   it("selects a stream through the query string", () => {
     expect(appStreamsPath({ streamId: "stream 1", teamSlug: "product" })).toBe(
-      "/circles/product/apps?stream=stream%201",
+      "/circles/product/app-streams?stream=stream%201",
     );
   });
 
   it("builds the absolute stream permalink", () => {
     expect(getAppStreamPermalink({ appStreamId: "stream-123", origin, teamSlug: "product" })).toBe(
-      "https://app.reintersect.com/circles/product/apps?stream=stream-123",
+      "https://app.reintersect.com/circles/product/app-streams?stream=stream-123",
     );
   });
 });

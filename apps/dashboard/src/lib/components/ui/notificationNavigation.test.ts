@@ -21,10 +21,10 @@ describe("toAppPath", () => {
 
   it("keeps the app stream filter on a circle apps URL", () => {
     expect(
-      toAppPath("https://app.reintersect.com/circles/general/apps?stream=stream-1", ORIGIN),
-    ).toBe("/circles/general/apps?stream=stream-1");
-    expect(toAppPath("/circles/general/apps?stream=stream-1", ORIGIN)).toBe(
-      "/circles/general/apps?stream=stream-1",
+      toAppPath("https://app.reintersect.com/circles/general/app-streams?stream=stream-1", ORIGIN),
+    ).toBe("/circles/general/app-streams?stream=stream-1");
+    expect(toAppPath("/circles/general/app-streams?stream=stream-1", ORIGIN)).toBe(
+      "/circles/general/app-streams?stream=stream-1",
     );
   });
 });
@@ -56,7 +56,7 @@ describe("notification workspace navigation", () => {
       notificationType: "app-stream-activity",
       channel: "notification_center",
       origin: ORIGIN,
-      redirectUrl: "https://app.reintersect.com/circles/general/apps?stream=stream-1",
+      redirectUrl: "https://app.reintersect.com/circles/general/app-streams?stream=stream-1",
     });
 
     expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toEqual({
@@ -64,7 +64,7 @@ describe("notification workspace navigation", () => {
       notificationId: "notification-1",
       notificationType: "app-stream-activity",
       channel: "notification_center",
-      targetPath: "/circles/general/apps?stream=stream-1",
+      targetPath: "/circles/general/app-streams?stream=stream-1",
     });
   });
 
