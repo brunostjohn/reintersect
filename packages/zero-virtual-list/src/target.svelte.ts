@@ -35,6 +35,7 @@ export class TargetFlow<TRow, TStartRow> {
   #failed = $state(false);
   #interaction = $state(0);
   #navigationKey = $state<RowKey | null>(null);
+  #followingKey = $state<RowKey | null>(null);
   #missing = $state<string | null>(null);
   #targetKey = $state<RowKey | null>(null);
   #bracketOrigin = $state<RowKey | null>(null);
@@ -58,6 +59,7 @@ export class TargetFlow<TRow, TStartRow> {
     $effect(() => {
       const permalink = options.permalinkID() ?? null;
       if (permalink !== handledPermalink) {
+        this.stopFollowing();
         handledPermalink = permalink;
         this.#missing = null;
         if (permalink === null) {
@@ -197,6 +199,11 @@ export class TargetFlow<TRow, TStartRow> {
       const element = options.getScrollElement();
       const cancel = (event: Event) => {
         if (
+          event.target instanceof Element &&
+          event.target.closest('[contenteditable="true"], textarea')
+        )
+          return;
+        if (
           event instanceof KeyboardEvent &&
           (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(
             event.key,
@@ -274,7 +281,7 @@ export class TargetFlow<TRow, TStartRow> {
     if ((ascending ? forward : backward).length < limit) options.run.proveEnd();
     if (pending.kind === "row") {
       this.#pending = null;
-      options.land(pending.key, pending.ensureVisible);
+      options.land(pending.key, { ensureVisible: pending.ensureVisible });
     } else {
       this.#bracketOrigin = pending.id;
       this.#place(destination, pending);
@@ -320,7 +327,21 @@ export class TargetFlow<TRow, TStartRow> {
   get navigationKey() {
     return this.#navigationKey;
   }
+  get followingKey() {
+    return this.#followingKey;
+  }
+  follow(key: RowKey, start?: TStartRow) {
+    this.#navigate({ key, start, ensureVisible: true, follow: true });
+  }
+  stopFollowing() {
+    if (this.#followingKey === null) return;
+
+    this.#followingKey = null;
+    this.#navigationKey = null;
+    this.cancel();
+  }
   recordInteraction() {
+    this.#followingKey = null;
     this.#navigationKey = null;
     this.#interaction += 1;
     if (!this.pending) this.cancel();
@@ -331,13 +352,16 @@ export class TargetFlow<TRow, TStartRow> {
   ensureVisible(key: RowKey, start?: TStartRow) {
     this.#navigate({ key, start, ensureVisible: true });
   }
-  #navigate({ key, start, ensureVisible }: NavigateTargetOptions<TStartRow>) {
-    this.recordInteraction();
+  #navigate({ key, start, ensureVisible, follow }: NavigateTargetOptions<TStartRow>) {
+    const smoothFollow = follow === true && this.#followingKey === null;
+    if (follow) this.cancel();
+    else this.recordInteraction();
+    this.#followingKey = follow ? key : null;
     this.#navigationKey = key;
     this.abandon();
     this.#failed = false;
     if (this.#options.run.hasKey(key)) {
-      this.#options.land(key, ensureVisible);
+      this.#options.land(key, { ensureVisible, ...(follow ? { smoothFollow } : {}) });
       return;
     }
     this.#pending = {
@@ -359,6 +383,7 @@ export class TargetFlow<TRow, TStartRow> {
     this.#pending = { kind: "end" };
   }
   cancel() {
+    this.#followingKey = null;
     this.abandon();
     this.#options.cancelLanding();
   }
@@ -367,6 +392,7 @@ export class TargetFlow<TRow, TStartRow> {
     if (pending.kind === "row" || pending.kind === "end") {
       this.#failed = true;
       this.#navigationKey = null;
+      this.#followingKey = null;
     }
     this.#resolveMissing(pending);
   }

@@ -63,6 +63,75 @@ const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, 
 const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
 
 describe("ZeroVirtualList DOM contract", () => {
+  test("glides to a loaded follow target, then tracks live changes immediately and yields to gestures", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+      viewportInsetBottom: 24,
+    });
+    await settle();
+    const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+    if (sizer === null) throw new Error("Missing list sizer");
+    sizer.getBoundingClientRect = () => ({ ...rowRect, top: -scroller.element.scrollTop });
+    const controller = rendered.component.handle();
+    const destination = 21 * ROW_HEIGHT - 120 + 24;
+    controller?.followKey("r20");
+    await settle();
+    expect(scroller.element.scrollTop).toBe(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(scroller.element.scrollTop).toBeGreaterThan(0);
+    expect(scroller.element.scrollTop).toBeLessThan(destination);
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    scroller.element.append(editor);
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    editor.dispatchEvent(new TouchEvent("touchstart", { touches: [], bubbles: true }));
+    await settle();
+    expect(controller?.followingKey).toBe("r20");
+    fireResize(scroller.element, 120);
+    expect(scroller.element.scrollTop).toBeLessThan(destination);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(scroller.element.scrollTop).toBeCloseTo(destination, 0);
+    expect(controller?.followingKey).toBe("r20");
+
+    controller?.followKey("r21");
+    await settle();
+    expect(scroller.element.scrollTop).toBe(22 * ROW_HEIGHT - 120 + 24);
+    controller?.stopFollowing();
+    controller?.followKey("r6");
+    await vi.advanceTimersByTimeAsync(100);
+    scroller.element.dispatchEvent(new TouchEvent("touchstart", { touches: [] }));
+    await settle();
+    const interrupted = scroller.element.scrollTop;
+    expect(controller?.followingKey).toBeNull();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(scroller.element.scrollTop).toBe(interrupted);
+
+    controller?.followKey("r0");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(scroller.element.scrollTop).toBeCloseTo(0, 0);
+    const button = document.createElement("button");
+    scroller.element.append(button);
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await settle();
+    expect(controller?.followingKey).toBe("r0");
+
+    controller?.stopFollowing();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    controller?.followKey("r6");
+    await settle();
+    expect(scroller.element.scrollTop).toBe(7 * ROW_HEIGHT - 120 + 24);
+    rendered.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   test("navigation-owned scrolling and its stationary idle callback keep their revision", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -102,6 +171,161 @@ describe("ZeroVirtualList DOM contract", () => {
     rendered.unmount();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  test("following aligns an interior row above the composer and tracks inset changes until scrolling", async () => {
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+      viewportInsetBottom: 24,
+    });
+    await settle();
+    const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+    if (sizer === null) throw new Error("Missing list sizer");
+    sizer.getBoundingClientRect = () => ({ ...rowRect, top: -scroller.element.scrollTop });
+    const controller = rendered.component.handle();
+    controller?.followKey("r6");
+    await settle();
+
+    expect(controller?.followingKey).toBe("r6");
+    expect(scroller.element.scrollTop).toBe(7 * ROW_HEIGHT - 120 + 24);
+    expect(rendered.container.querySelector("[data-navigation-target]")).toBeNull();
+    await rendered.rerender({ viewportInsetBottom: 48 });
+    await settle();
+    expect(scroller.element.scrollTop).toBe(7 * ROW_HEIGHT - 120 + 48);
+    const followedRow = rendered.container.querySelector<HTMLElement>('[data-vrow-key="r6"]');
+    if (followedRow === null) throw new Error("Missing followed row");
+    fireResize(followedRow, ROW_HEIGHT * 3);
+    await settle();
+    expect(scroller.element.scrollTop).toBe(9 * ROW_HEIGHT - 120 + 48);
+    expect(controller?.followingKey).toBe("r6");
+    Object.defineProperty(scroller.element, "clientHeight", { get: () => 100 });
+    fireResize(scroller.element, 100);
+    await settle();
+    expect(scroller.element.scrollTop).toBe(9 * ROW_HEIGHT - 100 + 48);
+    scroller.gesture(20);
+    await settle();
+    expect(controller?.followingKey).toBeNull();
+    await rendered.rerender({ viewportInsetBottom: 72 });
+    await settle();
+    expect(scroller.element.scrollTop).toBe(20);
+    rendered.unmount();
+  });
+
+  test("following owns alignment when a live splice inserts inside the visible thread", async () => {
+    const source = sourceOf(40);
+    serveFrom(source);
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(41 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+      viewportInsetBottom: 24,
+    });
+    await settle();
+    const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+    if (sizer === null) throw new Error("Missing list sizer");
+    sizer.getBoundingClientRect = () => ({ ...rowRect, top: -scroller.element.scrollTop });
+    const controller = rendered.component.handle();
+    controller?.followKey("r20");
+    await settle();
+    expect(scroller.element.scrollTop).toBe(21 * ROW_HEIGHT - 120 + 24);
+
+    scroller.writes.length = 0;
+    const fresh: Row = { id: "rNew", createdAt: source.rows[20].createdAt - 1, kind: "fresh" };
+    zeroQueryMock.complete(initialPageKey(40), [
+      ...source.rows.slice(0, 20),
+      fresh,
+      ...source.rows.slice(20, 39),
+    ]);
+    await settle();
+    expect(controller?.loadedRows.find((row) => row.id === "rNew")).toBeDefined();
+    expect(controller?.followingKey).toBe("r20");
+    expect(scroller.element.scrollTop).toBe(22 * ROW_HEIGHT - 120 + 24);
+    expect(scroller.writes.map((write) => write.applied)).toEqual([22 * ROW_HEIGHT - 120 + 24]);
+    rendered.unmount();
+  });
+
+  test.each(["before-resize", "after-resize"])(
+    "following survives a native end clamp when its scroll event arrives %s",
+    async (eventOrder) => {
+      serveFrom(sourceOf(40));
+      const scroller = createScroller(120);
+      scroller.setScrollHeight(40 * ROW_HEIGHT + 72);
+      const rendered = render(Harness, {
+        scroller: scroller.element,
+        pageSize: 40,
+        listDir: "forward",
+        viewportInsetBottom: 72,
+      });
+      await settle();
+      const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+      if (sizer === null) throw new Error("Missing list sizer");
+      sizer.getBoundingClientRect = () => ({ ...rowRect, top: -scroller.element.scrollTop });
+      const controller = rendered.component.handle();
+      controller?.followKey("r39");
+      await settle();
+      expect(scroller.element.scrollTop).toBe(40 * ROW_HEIGHT + 72 - 120);
+
+      scroller.setScrollHeight(40 * ROW_HEIGHT + 24);
+      scroller.element.scrollTop = 40 * ROW_HEIGHT + 24 - 120;
+      if (eventOrder === "before-resize") scroller.element.dispatchEvent(new Event("scroll"));
+      await rendered.rerender({ viewportInsetBottom: 24 });
+      fireResize(scroller.element, 120);
+      if (eventOrder === "after-resize") scroller.element.dispatchEvent(new Event("scroll"));
+      await settle();
+      expect(controller?.followingKey).toBe("r39");
+      expect(scroller.element.scrollTop).toBe(40 * ROW_HEIGHT + 24 - 120);
+      scroller.setScrollHeight(40 * ROW_HEIGHT + 72);
+      await rendered.rerender({ viewportInsetBottom: 72 });
+      await settle();
+      expect(scroller.element.scrollTop).toBe(40 * ROW_HEIGHT + 72 - 120);
+      scroller.gesture(scroller.element.scrollTop - 48);
+      await settle();
+      expect(controller?.followingKey).toBeNull();
+      rendered.unmount();
+    },
+  );
+
+  test("following stays anchored when content above the list grows after the tail settles", async () => {
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT + 200);
+    const article = document.createElement("article");
+    scroller.element.append(article);
+    const rendered = render(Harness, {
+      target: scroller.element,
+      props: {
+        scroller: scroller.element,
+        pageSize: 40,
+        listDir: "forward",
+        viewportInsetBottom: 24,
+      },
+    });
+    await settle();
+    const sizer = scroller.element.querySelector<HTMLElement>("[data-virtual-sizer]");
+    if (sizer === null) throw new Error("Missing list sizer");
+    const origin = { top: 0 };
+    sizer.getBoundingClientRect = () => ({
+      ...rowRect,
+      top: origin.top - scroller.element.scrollTop,
+    });
+    const controller = rendered.component.handle();
+    controller?.followKey("r20");
+    await settle();
+    expect(scroller.element.scrollTop).toBe(21 * ROW_HEIGHT - 120 + 24);
+
+    origin.top = 95;
+    fireResize(article, 95);
+    await settle();
+    expect(controller?.followingKey).toBe("r20");
+    expect(scroller.element.scrollTop).toBe(21 * ROW_HEIGHT - 120 + 24 + origin.top);
+    rendered.unmount();
   });
 
   test("ensuring a visible reply leaves scroll position unchanged and adds no highlight", async () => {

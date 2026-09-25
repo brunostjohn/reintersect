@@ -123,6 +123,21 @@ describe("EffectiveViewport geometry", () => {
     cleanup();
   });
 
+  test("a growing preceding article updates the origin without resizing the list or scroller", async () => {
+    const { viewport, scroller, list, cleanup } = mountViewport();
+    const article = document.createElement("article");
+    scroller.prepend(article);
+    await Promise.resolve();
+    setGeometry(article, { offsetHeight: 95 });
+    setGeometry(list, { top: 145 });
+    for (const observer of resizeObservers) {
+      if (observer.observed.includes(article)) observer.trigger();
+    }
+    expect(viewport.height).toBe(600);
+    expect(viewport.scrollMargin).toBe(145);
+    cleanup();
+  });
+
   test("explicit invalidate picks up new geometry without an event", () => {
     const { viewport, scroller, list, cleanup } = mountViewport();
 

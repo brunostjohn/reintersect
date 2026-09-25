@@ -14,6 +14,7 @@ export type LandingOutcome = "landed" | "capped" | "preempted" | "cancelled";
 export interface LandingRequest {
   target: () => number | null;
   smooth?: boolean;
+  shouldPreempt?: (event: Event) => boolean;
   onStable?: ((stableFrames: number) => void) | undefined;
   onDone?: ((outcome: LandingOutcome) => void) | undefined;
 }
@@ -73,7 +74,12 @@ export class Lander {
     const element = this.#options.getScrollElement();
     if (element === null) return;
 
-    const preempt = () => this.#finish("preempted");
+    const preempt = (event: Event) => {
+      if (this.#active?.request.shouldPreempt?.(event) === false) return;
+
+      this.#finish("preempted");
+    };
+
     for (const gesture of PREEMPT_GESTURES) {
       element.addEventListener(gesture, preempt, { passive: true });
     }

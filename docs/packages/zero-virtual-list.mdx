@@ -290,6 +290,7 @@ surface grows inside a row rather than by appending one.
 | `ZeroVirtualListTailed.svelte` / `tailedProps.ts` | The tailed public shell and its props. |
 | `composite.svelte.ts` | `CompositeRows` — the O(1) index-addressed view over the run plus the tail. |
 | `endFollow.svelte.ts` | `EndFollow` — sole owner of end pinning: boot landing, growth inside the newest row, and appends at the end. |
+| `rowFollow.svelte.ts` | `RowFollow` — selected-row bottom geometry, mutation anchor policy, and scroll-ledger cancellation. |
 | `endGlide.ts` | `EndGlide` — the damped write path for that pin: an exponential approach to the live end, re-targeted every frame. |
 | `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
 
@@ -416,3 +417,27 @@ uses zero overscan and remains gated on row interactivity.
   surface.
 
 Use `controller.ensureVisible(rowKey, cursor?)` after a local send to reveal a reply without a navigation highlight. It loads an absent destination through the existing target query flow, leaves visible replies in place, and otherwise moves only enough to reveal them between the configured viewport insets. Tall replies already spanning the visible area remain in place; offscreen tall replies reveal their start. Ordinary `navigateToKey` behavior remains centered and highlighted.
+
+Use `controller.followKey(rowKey, cursor?)` to keep a selected interior row's bottom above the
+bottom viewport inset. Starting or resuming following glides to an already loaded row with the
+existing 280 ms scroll animation, without another query. Reduced motion keeps that move instant;
+user gestures interrupt it and release following. An unloaded target
+uses the same bounded, complete destination window as ordinary navigation. Following has no
+message highlight and does not advance `navigationInteraction`. Reactive `followingKey` is set
+while resolving and remains active across row growth, composer inset changes, and viewport
+resizing. The effective viewport observes sibling layout along the list’s ancestor path so
+late-loading post content above the list cannot leave its origin stale. Native scroll clamping after the available scroll range shrinks preserves following;
+explicit scrolling away still cancels it. Calling `followKey` with a newer row while already
+following transfers the anchor without a glide. While following, structural row updates preserve
+that bottom anchor instead of restoring the old reading position.
+
+Navigation controls with remembered destinations must release their anchors and pending neighbor
+lookups when `followingKey` becomes non-null. Following owns the destination until another
+navigation command or user scroll releases it; automatic tail updates do not count as new user
+interactions.
+
+Wheel, touch-scroll, keyboard scrolling, scrollbar movement, and other navigation release the
+anchor; scrolling an embedded live editor does not. `stopFollowing()` also cancels an unresolved
+destination, and failure clears `followingKey`. Following never resumes implicitly. Consumers
+should resolve the domain's actual final row, using their contiguous loaded run when a following
+row or proven collection end establishes the boundary, and querying only an unproven tail.

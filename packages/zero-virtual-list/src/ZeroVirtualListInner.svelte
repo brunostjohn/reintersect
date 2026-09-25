@@ -3,12 +3,7 @@
   import type { RowRefreshOptions, ScrollToIndexOptions } from "./props";
   import type { ZeroVirtualListInnerProps } from "./tailedProps";
   import type { RowKey } from "./types";
-  import {
-    measureRow,
-    RunesVirtualizer,
-    recordedScrollTo,
-    withPrependAnchor,
-  } from "@reintersect/virtual-svelte";
+  import { measureRow, RunesVirtualizer, recordedScrollTo } from "@reintersect/virtual-svelte";
   import { flushSync, untrack } from "svelte";
   import { canonicalJson } from "./canonicalJson";
   import { CompositeRows } from "./composite.svelte";
@@ -21,6 +16,7 @@
   import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
+  import { RowFollow } from "./rowFollow.svelte";
   import { provideRowSync, RowSync } from "./rowSync.svelte";
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
   import { provideRowVisibility, ROW_INTERACTIVE_OVERSCAN } from "./rowVisibility.svelte";
@@ -111,7 +107,7 @@
     getScrollElement,
     getListElement: () => listElement,
     ledger: () => virtualizer.ledger,
-    enabled: () => initialAnchor === "end" && !target.veiled,
+    enabled: () => initialAnchor === "end" && !target.veiled && !rowFollow.active,
     engageAway: () => target.targetKey !== null,
     motion: () => followMotion ?? "instant",
   });
@@ -226,13 +222,15 @@
         },
       });
     },
-    land: (key, ensureVisible = false) => {
+    land: (key, { ensureVisible = false, smoothFollow = false }) => {
       target.abandon();
       if (ensureVisible) lander.cancel();
       navigationTarget = null;
       navigationHighlight = ensureVisible ? null : { key };
       hasNavigated = true;
+      if (rowFollow.land({ key, smooth: smoothFollow })) return;
       flushSync();
+
       const targetOf = () => {
         const index = composite.indexOfKey(key);
         if (index === undefined) return null;
@@ -280,6 +278,19 @@
     });
   });
 
+  // svelte-ignore state_referenced_locally
+  const rowFollow = new RowFollow({
+    getScrollElement,
+    getListElement: () => listElement,
+    virtualizer,
+    lander,
+    rows: composite,
+    viewport,
+    insetBottom: () => viewportInsetBottom,
+    sizeOfIndex,
+    target,
+  });
+
   const viewportInsets = () => ({
     top: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
     bottom: Math.max(viewport.scrollPaddingEnd, viewportInsetBottom),
@@ -323,21 +334,6 @@
     return { first, last, center };
   };
 
-  const anchoredMutate = (mutate: () => void) => {
-    if (virtualizer.scrollElement === null) {
-      mutate();
-      return;
-    }
-
-    withPrependAnchor({
-      virtualizer,
-      ledger: virtualizer.ledger,
-      mutate: () => {
-        mutate();
-        flushSync();
-      },
-    });
-  };
   // svelte-ignore state_referenced_locally
   const travel = new Travel({ getScrollElement, suspended: () => target.pending });
 
@@ -356,7 +352,7 @@
   };
 
   const clampedMutate = (mutate: () => void) => {
-    anchoredMutate(mutate);
+    rowFollow.mutate(mutate);
 
     const scroller = getScrollElement();
     if (scroller === null) return;
@@ -390,7 +386,7 @@
     pageContentPx: () => geometry.pageContentPx,
     pageEstimatePx: () => geometry.pageEstimatePx,
     isScrolling: () => virtualizer.isScrolling,
-    anchoredMutate,
+    anchoredMutate: rowFollow.mutate,
     tailMutate,
     targetPending: () => target.pending,
     restoreID: () => target.restoreID,
@@ -431,6 +427,11 @@
     },
     navigateToKey: (key: RowKey, start?: TStartRow) => target.navigate(key, start),
     ensureVisible: (key: RowKey, start?: TStartRow) => target.ensureVisible(key, start),
+    followKey: (key: RowKey, start?: TStartRow) => target.follow(key, start),
+    stopFollowing: () => target.stopFollowing(),
+    get followingKey() {
+      return target.followingKey;
+    },
     navigateToEnd: () => target.navigateToEnd(),
     get navigationPending() {
       return target.navigationPending;
@@ -485,15 +486,6 @@
       return viewportRows();
     },
   };
-
-  $effect(() => {
-    const observed = { offset: getScrollElement()?.scrollTop ?? 0 };
-    return virtualizer.ledger.subscribe((kind, offset) => {
-      const moved = offset !== observed.offset;
-      observed.offset = offset;
-      if (kind === "user" && moved) target.recordInteraction();
-    });
-  });
 
   const scrollHover = provideScrollHover(() => getScrollElement());
   const scrollCalm = new ScrollCalm({

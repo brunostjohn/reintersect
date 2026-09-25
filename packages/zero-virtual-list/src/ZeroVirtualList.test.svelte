@@ -17,6 +17,7 @@
     pageSize?: number;
     itemSize?: number;
     viewportInsetTop?: number;
+    viewportInsetBottom?: number;
     listDir?: ListDir;
     permalinkID?: string | null;
     listContextParams?: unknown;
@@ -28,6 +29,7 @@
     pageSize = 10,
     itemSize = 24,
     viewportInsetTop,
+    viewportInsetBottom,
     listDir,
     permalinkID = null,
     listContextParams = { list: "harness" },
@@ -58,6 +60,7 @@
   {pageSize}
   {itemSize}
   {viewportInsetTop}
+  {viewportInsetBottom}
   {permalinkID}
   class="harness-tiles"
 >

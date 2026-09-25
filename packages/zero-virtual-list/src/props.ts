@@ -72,6 +72,9 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   scrollToStart(): void;
   navigateToKey(key: RowKey, start?: TStartRow): void;
   ensureVisible(key: RowKey, start?: TStartRow): void;
+  followKey(key: RowKey, start?: TStartRow): void;
+  stopFollowing(): void;
+  readonly followingKey: RowKey | null;
   navigateToEnd(): void;
   readonly navigationPending: boolean;
   readonly navigationFailed: boolean;

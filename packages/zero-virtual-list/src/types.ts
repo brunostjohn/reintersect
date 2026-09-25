@@ -5,6 +5,11 @@ export type RowKey = string | number;
 
 export const syntheticKeyOf = (index: number) => `s:${index}`;
 
+export interface RowLandingOptions {
+  ensureVisible?: boolean;
+  smoothFollow?: boolean;
+}
+
 export interface NavigationOptions<TRow, TStartRow> {
   run: RowRun<TRow>;
   keyOf: (row: TRow) => RowKey;
@@ -14,7 +19,7 @@ export interface NavigationOptions<TRow, TStartRow> {
   listDir: () => ListDir;
   pageSize: () => number;
   getScrollElement: () => HTMLElement | null;
-  land: (key: RowKey, ensureVisible?: boolean) => void;
+  land: (key: RowKey, options: RowLandingOptions) => void;
   cancelLanding: () => void;
   landEnd: () => void;
 }
@@ -36,4 +41,5 @@ export interface NavigateTargetOptions<TStartRow> {
   key: RowKey;
   start?: TStartRow;
   ensureVisible?: boolean;
+  follow?: boolean;
 }

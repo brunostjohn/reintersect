@@ -57,6 +57,13 @@ const probeSafeArea = (scroller: HTMLElement): SafeAreaInsets => {
   return safeAreaCache.value;
 };
 
+const layoutParents = (element: Element | null, scroller: HTMLElement): Element[] => {
+  if (element === null || element === scroller || !scroller.contains(element)) return [];
+
+  const parent = element.parentElement;
+  return parent === null ? [] : [parent, ...layoutParents(parent, scroller)];
+};
+
 export class EffectiveViewport {
   readonly #options: EffectiveViewportOptions;
   readonly #occlusions = new Set<Occlusion>();
@@ -79,11 +86,26 @@ export class EffectiveViewport {
 
       const observer = new ResizeObserver(() => this.invalidate());
       this.#observer = observer;
-      observer.observe(scroller);
-      if (list !== null) observer.observe(list);
-      for (const occlusion of this.#occlusions) {
-        if (occlusion.element !== undefined) observer.observe(occlusion.element);
-      }
+      const mutations = new MutationObserver(() => {
+        observeLayout();
+        this.invalidate();
+      });
+      const observeLayout = () => {
+        observer.disconnect();
+        mutations.disconnect();
+        const parents = layoutParents(list, scroller);
+        const elements = new Set<Element>([
+          scroller,
+          ...parents.flatMap((parent) => [...parent.children]),
+          ...[...this.#occlusions].flatMap(({ element }) =>
+            element === undefined ? [] : [element],
+          ),
+        ]);
+        if (list !== null) elements.add(list);
+        for (const element of elements) observer.observe(element);
+        for (const parent of parents) mutations.observe(parent, { childList: true });
+      };
+      observeLayout();
 
       const viewport = scroller.ownerDocument.defaultView?.visualViewport ?? null;
       const offViewport =
@@ -98,6 +120,7 @@ export class EffectiveViewport {
       return () => {
         this.#observer = null;
         observer.disconnect();
+        mutations.disconnect();
         offViewport?.();
       };
     });
