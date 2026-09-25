@@ -1,16 +1,21 @@
 import type { ConversationEvent } from "./types";
 import { createUlid } from "@reintersect/database/ulid";
+import { fireEvent, screen } from "@testing-library/svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { expect, test, vi } from "vitest";
 import ConversationEventRow from "./ConversationEventRow.svelte";
+
+const prefetch = vi.hoisted(() => vi.fn());
 
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
   useIsPhone: () => ({ current: false }),
 }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/zero-svelte")>()),
   useZero: () => ({ context: {} }),
+  usePrefetch: prefetch,
 }));
 vi.mock("$lib/components/zero", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/components/zero")>()),
@@ -22,6 +27,9 @@ vi.mock("$lib/hooks", async (importOriginal) => ({
   useRowInteractive: () => ({ ready: false }),
 }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+vi.mock("$lib/preferences", () => ({
+  useAgentNoun: () => ({ indefinite: "a clanker", title: "Clanker" }),
+}));
 vi.mock("./useDecisionRevision.svelte", () => ({
   useDecisionRevision: () => ({ state: { kind: "loading" } }),
 }));
@@ -76,6 +84,7 @@ test("unknown events render neither an activity row nor a reply skeleton", async
 
 test.each([
   ["postMentioned", 2],
+  ["agentExecutionStarted", 2],
   ["postResolved", 2],
   ["postDecisionUpdated", 2],
   ["futureEvent", 0],
@@ -151,6 +160,63 @@ test.each(["postResolved", "postDecisionUpdated"])(
       );
     } finally {
       await unmount(component);
+    }
+  },
+);
+
+test.each([
+  [
+    "accessible",
+    {
+      id: "agent-run",
+      title: "Release helper",
+      messageCount: 3,
+      lastMessageAt: 2000,
+    },
+    "/agents/agent-run",
+  ],
+  ["missing or inaccessible", null, null],
+])(
+  "renders agent execution activity with a %s conversation",
+  async (_label, agentConversation, href) => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const component = mount(ConversationEventRow, {
+      target,
+      props: {
+        event: {
+          ...eventOfKind("agentExecutionStarted"),
+          agentConversation,
+        } as ConversationEvent,
+        previousEvent: eventOfKind("postMentioned"),
+        nextEvent: eventOfKind("postDecisionUpdated"),
+        teamId: "circle",
+        teamSlug: "circle",
+      },
+    });
+    flushSync();
+
+    try {
+      expect(target.textContent).toContain("started a clanker");
+      expect(target.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(2);
+      if (href === null) {
+        expect(target.querySelector("a")).toBeNull();
+      } else {
+        const link = screen.getByRole("link", { name: "a clanker" });
+        expect(link.getAttribute("href")).toBe(href);
+        const options = prefetch.mock.lastCall?.[0];
+        expect(options().queries).toBeUndefined();
+        await fireEvent.pointerEnter(link, { pointerType: "mouse" });
+        flushSync();
+        expect(options().queries).toBeDefined();
+        expect(link.getAttribute("aria-expanded")).toBe("false");
+        await fireEvent.pointerLeave(link, { pointerType: "mouse" });
+        flushSync();
+        expect(options().queries).toBeUndefined();
+      }
+    } finally {
+      await unmount(component);
+      target.remove();
     }
   },
 );

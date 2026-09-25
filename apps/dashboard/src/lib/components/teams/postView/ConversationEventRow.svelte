@@ -9,9 +9,12 @@
   } from "@reintersect/database/ulid";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
-  import { cn, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
-  import { useZero } from "@reintersect/zero-svelte";
+  import { cn, HoverCard, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
+  import { usePrefetch, useZero } from "@reintersect/zero-svelte";
+  import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import AgentExecutionPreview from "$lib/components/teams/postView/AgentExecutionPreview.svelte";
   import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
   import PostReference from "$lib/components/teams/postView/PostReference.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
@@ -23,6 +26,8 @@
   import { useRowSync } from "$lib/components/zero";
   import { useRowInteractive } from "$lib/hooks";
   import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+  import { useAgentNoun } from "$lib/preferences";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -45,9 +50,19 @@
 
   const composer = useThreadComposerState();
   const rowSync = useRowSync<ConversationEvent>();
+  const agentNoun = useAgentNoun();
+  const agentPreviewIntent = usePrefetchIntent();
+  usePrefetch(() => ({
+    queries:
+      agentPreviewIntent.active && event.kind === "agentExecutionStarted" && event.agentConversation
+        ? queries.ai.executionPreview({ id: event.agentConversation.id })
+        : undefined,
+    ttl: "1m",
+  }));
 
   let blockElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => blockElement);
+  let agentPreviewOpen = $state(false);
 
   const depth = $derived(sortPathDepth(event.sortPath));
   const isBlockStart = $derived(depth === 0);
@@ -143,19 +158,40 @@
     candidate?.kind === "postResolved" || candidate?.kind === "postDecisionUpdated";
 
   const isActivityEvent = (candidate: ConversationEvent | null | undefined) =>
-    candidate?.kind === "postMentioned" || isDecisionEvent(candidate);
+    candidate?.kind === "postMentioned" ||
+    candidate?.kind === "agentExecutionStarted" ||
+    isDecisionEvent(candidate);
 
   const linksToNextEvent = $derived(isActivityEvent(nextEvent));
   const linksToPreviousEvent = $derived(isActivityEvent(previousEvent));
 </script>
 
+{#snippet activityActor()}
+  {#if event.actorMemberId !== null}
+    <PersonReference
+      memberId={event.actorMemberId}
+      name={mentionActorName}
+      user={event.actorMember?.user ?? null}
+      class="shrink-0"
+    />
+  {:else}
+    <span class="shrink-0">{mentionActorName}</span>
+  {/if}
+{/snippet}
+
+{#snippet activityTimestamp()}
+  <span
+    class="shrink-0 whitespace-nowrap tabular-nums"
+    title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
+  >
+    · {mentionTimeLabel}
+  </span>
+{/snippet}
+
 {#if isActivityEvent(event)}
   <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
     <div
-      class={cn(
-        "relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4",
-        isDecisionEvent(event) && "min-h-11",
-      )}
+      class="relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
     >
       {#if linksToNextEvent}
         <span
@@ -174,16 +210,7 @@
       {#if event.kind === "postMentioned"}
         {#if mentionSource !== null}
           <p class="flex min-w-0 items-center">
-            {#if event.actorMemberId !== null}
-              <PersonReference
-                memberId={event.actorMemberId}
-                name={mentionActorName}
-                user={event.actorMember?.user ?? null}
-                class="shrink-0"
-              />
-            {:else}
-              <span class="shrink-0">{mentionActorName}</span>
-            {/if}
+            {@render activityActor()}
             <span class="shrink-0">{m.circles_event_mentioned_in()}</span>
             <PostReference
               postId={mentionSource.id}
@@ -192,12 +219,7 @@
               class="min-w-0"
             />
           </p>
-          <span
-            class="shrink-0 whitespace-nowrap tabular-nums"
-            title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
-          >
-            · {mentionTimeLabel}
-          </span>
+          {@render activityTimestamp()}
         {:else}
           <div
             class="flex items-center gap-2"
@@ -210,6 +232,46 @@
         {/if}
       {:else if isDecisionEvent(event)}
         <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+      {:else if event.kind === "agentExecutionStarted"}
+        <p class="flex min-w-0 items-center gap-1">
+          {@render activityActor()}<span class="shrink-0">started</span>
+          {#if event.agentConversation}
+            {@const agentConversation = event.agentConversation}
+            <HoverCard.Root bind:open={agentPreviewOpen} openDelay={700} closeDelay={120}>
+              <HoverCard.Trigger>
+                {#snippet child({ props: rawTriggerProps })}
+                  {@const { role: _role, ...triggerProps } = rawTriggerProps}
+                  <a
+                    {...triggerProps}
+                    {@attach agentPreviewIntent.attach}
+                    href={resolve(`/agents/${agentConversation.id}`)}
+                    class="relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    aria-label={agentNoun.indefinite}
+                    aria-haspopup="dialog"
+                    aria-expanded={agentPreviewOpen}
+                  >
+                    {agentNoun.indefinite}
+                  </a>
+                {/snippet}
+              </HoverCard.Trigger>
+              <HoverCard.Content
+                class="w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+                align="start"
+                sideOffset={6}
+                role="dialog"
+                aria-label={`${agentNoun.title} conversation preview`}
+                collisionPadding={16}
+              >
+                {#if agentPreviewOpen}
+                  <AgentExecutionPreview conversationId={agentConversation.id} />
+                {/if}
+              </HoverCard.Content>
+            </HoverCard.Root>
+          {:else}
+            <span>{agentNoun.indefinite}</span>
+          {/if}
+        </p>
+        {@render activityTimestamp()}
       {/if}
     </div>
   </div>

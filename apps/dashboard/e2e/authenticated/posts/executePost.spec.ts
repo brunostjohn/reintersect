@@ -152,6 +152,10 @@ test.describe("execute a conversation", () => {
     );
 
     const conversationId = await conversationIdOf(card);
+    await expect(adminPage.getByRole("link", { name: "an agent", exact: true })).toHaveAttribute(
+      "href",
+      `/agents/${conversationId}`,
+    );
     await awaitServerMutations(adminPage);
     expect(await getCircleShareGrants(conversationId)).toContain(circle.id);
 
@@ -173,6 +177,7 @@ test.describe("execute a conversation", () => {
 
     const secondId = await conversationIdOf(runCards(adminPage).first());
     expect(secondId).not.toBe(conversationId);
+    await expect(adminPage.getByRole("link", { name: "an agent", exact: true })).toHaveCount(2);
     await awaitServerMutations(adminPage);
 
     await runCards(adminPage).first().click();
@@ -251,7 +256,17 @@ test.describe("execute a conversation", () => {
     await openRunsBlock(userPage);
     await expect(executeButton(userPage)).toHaveAttribute("aria-disabled", "true");
 
-    await runCards(userPage).first().click();
+    const timelineLink = userPage.getByRole("link", { name: "an agent", exact: true });
+    await expect(timelineLink).toHaveAttribute("href", `/agents/${conversationId}`);
+    await timelineLink.hover();
+    const preview = userPage.getByRole("dialog", { name: "Agent conversation preview" });
+    await expect(preview).toBeVisible();
+    await expect(
+      preview.getByRole("link", { name: "Open conversation", exact: true }),
+    ).toHaveAttribute("href", `/agents/${conversationId}`);
+    await expect(preview.getByText("Finished", { exact: true })).toBeVisible();
+    await expect(preview.getByText("Execute", { exact: true })).toBeVisible();
+    await timelineLink.click();
     await expect(userPage).toHaveURL(new RegExp(`/agents/${conversationId}$`));
     await expect(userPage.getByTestId("startedFromChip")).toBeVisible({ timeout: 15_000 });
     await expect(userPage.locator("[data-permalink-ring]").first()).toBeVisible({
@@ -287,6 +302,8 @@ test.describe("execute a conversation", () => {
 
     await expect(confirm).toBeHidden({ timeout: 5000 });
     await expect(adminPage.getByTestId("agentRunsBlock")).toHaveCount(0, { timeout: 5000 });
+    await expect(adminPage.getByRole("link", { name: "an agent", exact: true })).toHaveCount(0);
+    await expect(adminPage.getByText(/started an agent/, { exact: false })).toBeVisible();
 
     await awaitServerMutations(adminPage);
     expect(await getConversationDeletedAt(conversationId)).not.toBeNull();

@@ -45,7 +45,7 @@
 {#snippet eventRow(open = true, rowEvent = event)}
   <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8">
     <div
-      class="relative flex min-h-11 items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+      class="relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
     >
       <ResolvedDecisionEvent event={rowEvent} teamId={TEAM_ID} {open} />
     </div>

@@ -65,7 +65,7 @@
   const openDetails = () => openDecision(decisionId);
 
   const triggerClass =
-    "relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2";
+    "relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 </script>
 
 <p class="flex min-w-0 items-center gap-1">

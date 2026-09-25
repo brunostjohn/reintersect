@@ -76,7 +76,14 @@
       createdAt: NOW - 5 * 60_000,
     }),
   ];
-  const events = ["postMentioned", "postResolved", "postDecisionUpdated", "postMentioned"].map(
+  const events = [
+    "postMentioned",
+    "agentExecutionStarted",
+    "postResolved",
+    "postDecisionUpdated",
+    "postMentioned",
+    "agentExecutionStarted",
+  ].map(
     (kind, index) =>
       ({
         id: createUlid(NOW + index * 60_000),
@@ -85,7 +92,19 @@
         rootPostId: "post-resolved-decision-story",
         replyId: null,
         parentId: null,
-        decisionId: kind !== "postMentioned" ? "decision-resolved-story" : null,
+        decisionId:
+          kind === "postResolved" || kind === "postDecisionUpdated"
+            ? "decision-resolved-story"
+            : null,
+        agentConversation:
+          kind === "agentExecutionStarted" && index === 1
+            ? {
+                id: "agent-run-story",
+                title: "Release helper",
+                messageCount: 3,
+                lastMessageAt: NOW + index * 60_000,
+              }
+            : null,
         actorMemberId: "member-austin",
         actorMember: { user: { firstName: "Austin", name: "Austin Powers" } },
         reply: null,
@@ -143,7 +162,9 @@
   </DecisionStoryProvider>
 {/snippet}
 
-<Story asChild name="Mixed mentions and decisions"> {@render timeline("populated")} </Story>
+<Story asChild name="Mentions, decisions, and agent starts">
+  {@render timeline("populated")}
+</Story>
 
 <Story asChild name="Loading"> {@render timeline("loading", true)} </Story>
 

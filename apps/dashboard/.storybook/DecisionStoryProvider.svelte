@@ -38,6 +38,14 @@
     destroyView: () => undefined,
     materialize: (...args: [unknown, unknown, unknown, { decisionId?: string }?, string?]) => {
       const [, , , queryArgs, name] = args;
+      if (name === "ai.executionPreview") {
+        return {
+          current: undefined,
+          details: { type: "complete" },
+          destroy: noOp,
+          updateTTL: noOp,
+        };
+      }
       if (name === "decisions.nextForPost" && state === "successor-loading") {
         return {
           current: undefined,
