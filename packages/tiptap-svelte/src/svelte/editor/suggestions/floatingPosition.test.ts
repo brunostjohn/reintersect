@@ -72,6 +72,21 @@ afterEach(() => {
 });
 
 describe("suggestion floating position", () => {
+  it("expands a previously constrained menu into the space above the composer", async () => {
+    const viewport = setViewport();
+    viewport.height = 350;
+    const { menu, reference } = createMenu();
+    reference.getBoundingClientRect = () => new DOMRect(16, 304, 0, 20);
+    menu.style.setProperty("--suggestion-available-height", "8px");
+    updateFloatingPosition(reference, menu);
+
+    await vi.waitFor(() => {
+      const rect = menu.getBoundingClientRect();
+      expect(rect.height).toBeGreaterThan(200);
+      expect(rect.bottom).toBeLessThanOrEqual(296);
+    });
+  });
+
   it("keeps an oversized menu within the visible viewport", async () => {
     setViewport();
     const { menu, reference } = createMenu();

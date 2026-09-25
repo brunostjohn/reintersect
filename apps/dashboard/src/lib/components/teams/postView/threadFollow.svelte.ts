@@ -122,7 +122,7 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
     resume: () => start("target_pill"),
     created: (replyId: string, replyTargetId?: string) => {
       controller?.refresh(replyId, { allowInsert: true });
-      if (!replyTargetId && targetId === null) controller?.ensureVisible(replyId);
+      if ((replyTargetId ?? null) === targetId && !active) controller?.ensureVisible(replyId);
     },
   };
 };

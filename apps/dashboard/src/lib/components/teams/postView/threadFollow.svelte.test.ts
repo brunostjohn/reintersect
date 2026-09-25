@@ -205,7 +205,8 @@ describe("thread following", () => {
     follow.created("own", "root");
     flushSync();
     expect(controller.followKey).not.toHaveBeenCalled();
-    expect(controller.ensureVisible).not.toHaveBeenCalled();
+    expect(controller.refresh).toHaveBeenCalledWith("own", { allowInsert: true });
+    expect(controller.ensureVisible).toHaveBeenCalledWith("own");
     expect(composer.floatingTargetId).toBe("root");
     follow.resume();
     flushSync();
@@ -218,6 +219,58 @@ describe("thread following", () => {
     flushSync();
     expect(controller.followKey).not.toHaveBeenCalled();
     expect(mocks.queries[0]?.()).toBeUndefined();
+  });
+
+  it("reveals a sent reply to a restored thread outside the loaded run", () => {
+    const { composer, controller, follow } = mount([row("other", null)]);
+    composer.restoreTarget("root");
+    flushSync();
+
+    follow.created("own", "root");
+
+    expect(controller.refresh).toHaveBeenCalledWith("own", { allowInsert: true });
+    expect(controller.ensureVisible).toHaveBeenCalledWith("own");
+    expect(controller.followKey).not.toHaveBeenCalled();
+  });
+
+  it("continues active following to the sent reply", () => {
+    const { composer, controller, follow, list } = mount([row("root", null)], true);
+    composer.open("root");
+    flushSync();
+
+    follow.created("own", "root");
+    list.loadedRows = [row("root", null), row("own")];
+    flushSync();
+
+    expect(controller.followKey).toHaveBeenLastCalledWith("own", expect.anything());
+    expect(controller.ensureVisible).not.toHaveBeenCalled();
+  });
+
+  it("does not navigate a late send after the reader selects another target", () => {
+    const { composer, controller, follow } = mount([row("root", null)], true);
+    composer.restoreTarget("other");
+    flushSync();
+
+    follow.created("own", "root");
+
+    expect(controller.refresh).toHaveBeenCalledWith("own", { allowInsert: true });
+    expect(controller.ensureVisible).not.toHaveBeenCalled();
+    expect(controller.followKey).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a late thread reply after its target is cleared without navigation", () => {
+    const { composer, controller, follow } = mount([row("root", null)], true);
+    composer.open("root");
+    flushSync();
+    composer.clearFloatingTarget();
+    flushSync();
+    controller.followKey.mockClear();
+
+    follow.created("own", "root");
+
+    expect(controller.refresh).toHaveBeenCalledWith("own", { allowInsert: true });
+    expect(controller.ensureVisible).not.toHaveBeenCalled();
+    expect(controller.followKey).not.toHaveBeenCalled();
   });
 
   it("does not resume a paused thread when Zero refreshes the post record", () => {

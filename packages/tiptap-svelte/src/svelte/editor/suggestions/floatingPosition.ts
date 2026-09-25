@@ -32,6 +32,9 @@ export const consumeSuggestionKeydown = ({ event }: SuggestionKeyDownProps, hand
 };
 
 export const updateFloatingPosition = (reference: VirtualElement, floatingElement: HTMLElement) => {
+  floatingElement.style.removeProperty("--suggestion-available-height");
+  floatingElement.style.removeProperty("--suggestion-available-width");
+
   const { contextElement } = reference;
   const mainContent = contextElement?.closest('[role="dialog"]')
     ? null

@@ -657,6 +657,8 @@ Compose only the items the surface needs. For example, message composers typical
 
 Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency; do not reintroduce it. Positioning helpers live in `src/svelte/editor/suggestions/floatingPosition.ts`.
 
+Each positioning pass clears the previous available-height and available-width constraints before measuring. Otherwise a menu compressed during keyboard movement can keep fitting on the crowded side of the caret and remain a thin strip even when the opposite side has room.
+
 `SlashCommandExtension` is configurable: `items` (the `SlashMenuItem[]` to filter, defaulting to the block-formatting `blocks`), `menuLabel` (the menu's `aria-label`, default "Block commands"), and `dismissWhenEmpty` (close the menu instead of swallowing `Enter` when the query matches nothing, off by default so the posts/comments menus keep their "No results" row). The `agentPrompt` preset installs it only when `createTiptap` receives a non-empty `slashCommands` array (label "Conversation commands", `dismissWhenEmpty: true`, so a typed path such as `/usr/bin` still sends on `Enter`); items are app closures whose `command` deletes the trigger range and runs the app action.
 
 Suggestion components route arrow-key navigation, `Enter`, and `Escape` through `createMultiHotkeyHandler` from `@tanstack/svelte-hotkeys`. The Tiptap `onKeyDown` callback forwards the event into the returned handler and reports back whether the key was consumed so Tiptap can stop default handling:

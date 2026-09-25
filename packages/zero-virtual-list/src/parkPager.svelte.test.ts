@@ -288,6 +288,26 @@ describe("park pager applies", () => {
     mounted.dispose();
   });
 
+  test("inserts remote arrivals into a parked forward list without navigation", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const mounted = mountPark("forward");
+    mounted.run.seed(source.rows, "start");
+    mounted.run.proveEnd();
+    mounted.state.range = { startIndex: 30, endIndex: 35 };
+    await settle();
+    const incoming = { ...rowAt(30), id: "remote-reply", createdAt: 30.5 };
+    const window = [...source.rows.slice(25, 31), incoming, ...source.rows.slice(31, 44)];
+
+    zeroQueryMock.complete(parkKeyAt("forward", startOf(rowAt(24))), window);
+    await settle();
+
+    expect(ids(mounted.run.rows).slice(30, 33)).toEqual(["r30", "remote-reply", "r31"]);
+    expect(mounted.parkApplies).toHaveLength(1);
+    expect(mounted.emittedPage).toEqual([]);
+    mounted.dispose();
+  });
+
   test("splices covered deletions through the park mutate", async () => {
     const source = sourceOf(60);
     serveFrom(source);

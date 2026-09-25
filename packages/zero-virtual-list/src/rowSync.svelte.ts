@@ -54,7 +54,7 @@ export class RowSync<TRow> implements RowSyncApi<TRow> {
     $effect(() => {
       const task = this.#task;
       if (task === null || built === null) return;
-      if (query.stale) return;
+      if (query.stale || options.targetPending()) return;
 
       const row = (query.current ?? null) as TRow | null;
       if (query.details?.type === "error") {
@@ -125,10 +125,12 @@ export class RowSync<TRow> implements RowSyncApi<TRow> {
 
   #complete(task: RefreshTask, row: TRow | null) {
     if (this.#task !== task) return;
-    if (task.cancelled || this.#options.targetPending()) {
+    if (task.cancelled) {
       this.#finish(task);
       return;
     }
+
+    if (this.#options.targetPending()) return;
 
     if (row === null) {
       this.#removeSettled(task.key);

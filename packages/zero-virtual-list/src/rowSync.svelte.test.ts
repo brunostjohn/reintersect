@@ -191,7 +191,7 @@ describe("rowSync refresh", () => {
     mounted.dispose();
   });
 
-  test("skips applying while a target landing is pending", async () => {
+  test("defers applying until a target landing completes", async () => {
     const mounted = mountRowSync();
     mounted.run.seed([rowAt(0), rowAt(1)], "start");
     const before = mounted.run.rows[1] as Row;
@@ -203,6 +203,11 @@ describe("rowSync refresh", () => {
     await settle();
 
     expect(mounted.run.rows[1]).toBe(before);
+
+    mounted.state.targetPending = false;
+    await settle();
+
+    expect(mounted.run.rows[1]?.kind).toBe("edited");
     mounted.dispose();
   });
 
@@ -238,6 +243,27 @@ describe("rowSync insert", () => {
     await settle();
 
     expect(ids(mounted.run.rows)).toEqual(["r0", "r1", "r2"]);
+    mounted.dispose();
+  });
+
+  test("inserts a sent reply after an in-flight target landing completes", async () => {
+    const mounted = mountRowSync();
+    mounted.run.seed([rowAt(0), rowAt(2)], "start");
+    mounted.run.proveEnd();
+    mounted.state.compare = byCreatedAt;
+    mounted.state.targetPending = true;
+
+    mounted.rowSync.refresh("r1", { allowInsert: true });
+    await settle();
+    zeroQueryMock.complete(singleKey("r1"), rowAt(1));
+    await settle();
+    expect(ids(mounted.run.rows)).toEqual(["r0", "r2"]);
+
+    mounted.state.targetPending = false;
+    await settle();
+
+    expect(ids(mounted.run.rows)).toEqual(["r0", "r1", "r2"]);
+    expect(mounted.clampedApplies).toHaveLength(1);
     mounted.dispose();
   });
 

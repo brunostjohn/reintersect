@@ -308,7 +308,7 @@ fresh. Two composing layers close that gap:
   it on confirmed absence, and — with `allowInsert` and a `compareRows` prop — inserts a missing
   row at its sorted position, skipping inserts that would abut an unproven edge. Reach it with
   `useRowSync()` from row content, or through the controller from the owning surface. Tasks are
-  serialized, skipped while a landing is pending, and a concurrent `remove` cancels an in-flight
+  serialized and deferred while a landing is pending, within the existing refresh timeout. A concurrent `remove` cancels an in-flight
   refresh so removed rows never resurrect.
 - **The park pager** (`parkPager.svelte.ts`) is the background layer for everything else — remote
   edits, deletes, and interior inserts under the viewport you are looking at. It keeps one live
