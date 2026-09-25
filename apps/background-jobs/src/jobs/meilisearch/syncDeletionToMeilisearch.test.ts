@@ -8,6 +8,7 @@ import {
 } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { memberActorRow } from "#testFixtures/actors";
 import { syncCircleToMeilisearch } from "./syncCircleToMeilisearch";
 import { syncCommentToMeilisearch } from "./syncCommentToMeilisearch";
 import { syncPostDecisionToMeilisearch } from "./syncPostDecisionToMeilisearch";
@@ -44,9 +45,15 @@ describe("Meilisearch deletion sync", () => {
             content: document,
             aiGeneratedSummary: null,
             aiGeneratedTitle: null,
+            appStreamId: null,
+            appStream: null,
+            promotedAt: null,
             currentDecision: null,
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
-            author: { user: { firstName: "Ada", lastName: "Lovelace" } },
+            author: memberActorRow({
+              id: "member-1",
+              user: { firstName: "Ada", lastName: "Lovelace" },
+            }),
             team: { id: "circle-1", orgId: "org-1" },
           }),
         ),
@@ -86,7 +93,11 @@ describe("Meilisearch deletion sync", () => {
           parentReplyId: null,
         }),
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(PostLayer, MeilisearchTestLayer, PosthogTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(PostLayer, MeilisearchTestLayer, PosthogTestLayer, S3TestLayer),
+      ),
+    );
   });
 
   it.effect("updates a circle without rewriting its posts or comments", () => {
@@ -136,20 +147,16 @@ describe("Meilisearch deletion sync", () => {
             authorId: "member-1",
             content,
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
-            author: {
-              subtitle: null,
-              user: {
-                firstName: "Ada",
-                lastName: "Lovelace",
-                email: "ada@example.com",
-                image: null,
-              },
-            },
+            author: memberActorRow({
+              id: "member-1",
+              user: { firstName: "Ada", lastName: "Lovelace" },
+            }),
             repliesToId: null,
             post: {
               id: "post-new",
               title,
               aiGeneratedSummary: null,
+              appStream: null,
               team: {
                 id: "circle-1",
                 orgId: "org-1",
@@ -190,7 +197,11 @@ describe("Meilisearch deletion sync", () => {
           parentReplyId: null,
         }),
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer, S3TestLayer),
+      ),
+    );
   });
 
   it.effect("removes a comment that becomes hidden while its document is being added", () => {
@@ -207,20 +218,16 @@ describe("Meilisearch deletion sync", () => {
             authorId: "member-1",
             content,
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
-            author: {
-              subtitle: null,
-              user: {
-                firstName: "Ada",
-                lastName: "Lovelace",
-                email: "ada@example.com",
-                image: null,
-              },
-            },
+            author: memberActorRow({
+              id: "member-1",
+              user: { firstName: "Ada", lastName: "Lovelace" },
+            }),
             repliesToId: null,
             post: {
               id: "post-1",
               title: content,
               aiGeneratedSummary: null,
+              appStream: null,
               team: {
                 id: "circle-1",
                 orgId: "org-1",
@@ -246,7 +253,11 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getComments).deleted).toEqual(["comment-race"]);
       expect((yield* meilisearch.getAgentMessages).deleted).toEqual(["reply_comment-race"]);
       expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0]);
-    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(CommentLayer, MeilisearchTestLayer, PosthogTestLayer, S3TestLayer),
+      ),
+    );
   });
 
   it.effect("removes a missing comment", () =>
@@ -317,7 +328,12 @@ describe("Meilisearch deletion sync", () => {
               ],
             },
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
-            post: { authorId: "member-1", teamId: "circle-1", team: { orgId: "org-1" } },
+            post: {
+              authorId: "member-1",
+              author: { kind: "member" },
+              teamId: "circle-1",
+              team: { orgId: "org-1" },
+            },
             sourceRun: {
               privateData: {
                 extraction: {

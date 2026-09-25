@@ -1,5 +1,9 @@
-import type { ReintersectClientOptions, ReintersectResolvedClientOptions } from "./types";
-import { Either, Predicate } from "effect";
+import type {
+  ReintersectClientOptions,
+  ReintersectResolvedClientOptions,
+  ReintersectStreamOptions,
+} from "./types";
+import { Array, Either, Predicate, pipe } from "effect";
 import {
   ReintersectSdkInvalidConfigurationError,
   ReintersectSdkMissingApiKeyError,
@@ -30,6 +34,43 @@ const parseBaseUrl = (value: string | URL) =>
       }),
   });
 
+const resolveFetch = (fetchImplementation = globalThis.fetch) =>
+  typeof fetchImplementation === "function"
+    ? Either.right(fetchImplementation)
+    : Either.left(
+        new ReintersectSdkMissingFetchError({
+          ...reintersectSdkErrorFields("Pass a Fetch-compatible implementation.", ["fetch"]),
+        }),
+      );
+
+const LOOPBACK_HOSTNAMES = ["localhost", "127.0.0.1", "::1", "[::1]"];
+
+const invalidStreamUrl = (message: string) =>
+  new ReintersectSdkInvalidConfigurationError({
+    ...reintersectSdkErrorFields(message, ["url"]),
+    field: "url",
+    value: "[redacted]",
+  });
+
+const isSecureStreamUrl = (url: URL) =>
+  url.protocol === "https:" ||
+  (url.protocol === "http:" && Array.contains(LOOPBACK_HOSTNAMES, url.hostname));
+
+const parseStreamUrl = (value: string) =>
+  pipe(
+    Either.try({
+      try: () => new URL(value),
+      catch: () => invalidStreamUrl("The stream URL is invalid."),
+    }),
+    Either.filterOrLeft(isSecureStreamUrl, () =>
+      invalidStreamUrl("The stream URL must use https."),
+    ),
+    Either.map((url) => url.toString()),
+  );
+
+export const resolveReintersectStreamOptions = (options: ReintersectStreamOptions) =>
+  Either.all({ fetch: resolveFetch(options.fetch), url: parseStreamUrl(options.url) });
+
 export const resolveReintersectClientOptions = (
   options: ReintersectClientOptions,
 ): Either.Either<
@@ -50,23 +91,16 @@ export const resolveReintersectClientOptions = (
     );
   }
 
-  const fetchImplementation = options.fetch ?? globalThis.fetch;
-  if (typeof fetchImplementation !== "function") {
-    return Either.left(
-      new ReintersectSdkMissingFetchError({
-        ...reintersectSdkErrorFields("Pass a Fetch-compatible implementation.", ["fetch"]),
+  return Either.flatMap(resolveFetch(options.fetch), (fetchImplementation) =>
+    Either.map(
+      parseBaseUrl(
+        options.baseUrl ?? environmentVariable("REINTERSECT_BASE_URL") ?? DEFAULT_BASE_URL,
+      ),
+      (baseUrl) => ({
+        apiKey,
+        baseUrl,
+        fetch: fetchImplementation,
       }),
-    );
-  }
-
-  return Either.map(
-    parseBaseUrl(
-      options.baseUrl ?? environmentVariable("REINTERSECT_BASE_URL") ?? DEFAULT_BASE_URL,
     ),
-    (baseUrl) => ({
-      apiKey,
-      baseUrl,
-      fetch: fetchImplementation,
-    }),
   );
 };

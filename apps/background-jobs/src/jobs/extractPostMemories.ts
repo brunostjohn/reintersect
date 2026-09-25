@@ -5,6 +5,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option, Schema } from "effect";
 import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
+import { memoryOwner } from "#memory/memoryOwner";
 import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -26,6 +27,9 @@ const eventsAfter = Effect.fn("memory.extractPostWindow.eventsAfter")(function* 
     })
     .pipe(Effect.map(Option.fromNullable), Effect.map(Option.isSome));
 });
+
+const memoryEligible = (post: MemoryPost) =>
+  post.appStreamId === null || post.promotedAt !== null || post.engagedAt !== null;
 
 const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* (post: MemoryPost) {
   const agentMemory = yield* AgentMemory;
@@ -74,11 +78,11 @@ const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* (post:
     },
     now,
     organizationId: post.team.orgId,
-    owner: Option.some({
-      memberId: post.authorId,
+    owner: Option.map(memoryOwner(post), ({ memberId, userId }) => ({
+      memberId,
       orgId: post.team.orgId,
-      userId: post.author.userId,
-    }),
+      userId,
+    })),
     source: built.source,
   });
 
@@ -122,9 +126,17 @@ export const ExtractPostMemories = createJob({
     if (Option.isNone(found)) return;
 
     const post = found.value;
+
+    if (!memoryEligible(post)) {
+      return yield* Effect.logInfo("Skipped memory extraction for an unengaged app conversation", {
+        appStreamId: post.appStreamId,
+        postId,
+      });
+    }
+
     const enabled = yield* memoryEnabled({
       organizationId: post.team.orgId,
-      userId: post.author.userId,
+      userId: Option.getOrUndefined(Option.map(memoryOwner(post), ({ userId }) => userId)),
     });
 
     if (!enabled) {

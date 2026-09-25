@@ -259,6 +259,21 @@ test("prefetches the circle and its feed for circle targets", () => {
   dispose();
 });
 
+test("prefetches only the circle for circle apps targets", () => {
+  mocks.nextCircleRow = { id: "team-9" };
+
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/circles/all-hands/apps?stream=stream-1");
+    flushSync();
+  });
+
+  expect(activePrefetches()).toEqual(
+    new Set([{ queries: { kind: "thisCircle", circleSlug: "all-hands" }, ttl: "1m" }]),
+  );
+
+  dispose();
+});
+
 test("prefetches the conversation, first events page, and queue for agent targets", () => {
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/agents/conversation-6");

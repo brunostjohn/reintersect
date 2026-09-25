@@ -1,5 +1,5 @@
 import { composeStories, type composeStory } from "@storybook/sveltekit";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
@@ -14,6 +14,8 @@ import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalK
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
+import * as identity from "$lib/components/identity/Identity.stories.svelte";
+import * as notificationItem from "$lib/components/notifications/NotificationItem.stories.svelte";
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
 import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
@@ -21,19 +23,43 @@ import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.sv
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
 import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
+import * as appConversationPreview from "$lib/components/teams/apps/AppConversationPreview.stories.svelte";
+import * as appStreamChip from "$lib/components/teams/apps/AppStreamChip.stories.svelte";
+import * as appStreamChipMenu from "$lib/components/teams/apps/AppStreamChipMenu.stories.svelte";
+import * as appStreamStrip from "$lib/components/teams/apps/AppStreamStrip.stories.svelte";
+import * as appStreamsRow from "$lib/components/teams/apps/AppStreamsRow.stories.svelte";
+import * as appStreamsView from "$lib/components/teams/apps/AppStreamsView.stories.svelte";
+import * as discussButton from "$lib/components/teams/apps/DiscussButton.stories.svelte";
 import * as circleActions from "$lib/components/teams/CircleActions.stories.svelte";
+import * as circleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.stories.svelte";
 import * as circleBanner from "$lib/components/teams/CircleBanner.stories.svelte";
+import * as deletePostDialog from "$lib/components/teams/DeletePostDialog.stories.svelte";
 import * as inviteTrigger from "$lib/components/teams/InviteTrigger.stories.svelte";
 import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
 import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
+import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
+import * as deleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.stories.svelte";
+import * as replyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.stories.svelte";
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
 import * as avatarWrapper from "$lib/components/ui/AvatarWrapper.stories.svelte";
 import * as orgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.stories.svelte";
 import * as rowAvatar from "$lib/components/ui/RowAvatar.stories.svelte";
+import * as appStreamLogoGrid from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoGrid.stories.svelte";
+import * as appStreamLogoPicker from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoPicker.stories.svelte";
+import * as appStreamUrlDialogs from "$lib/components/ui/settings/parts/circle/apps/AppStreamUrlDialogs.stories.svelte";
+import * as circleSettingsApps from "$lib/components/ui/settings/parts/circle/apps/CircleSettingsApps.stories.svelte";
+import * as createAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/CreateAppStreamDialog.stories.svelte";
+import * as editAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/EditAppStreamDialog.stories.svelte";
 import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
 
-vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
+vi.mock("$app/navigation", () => ({
+  afterNavigate: vi.fn(),
+  beforeNavigate: vi.fn(),
+  goto: vi.fn(),
+  invalidateAll: vi.fn(),
+  preloadCode: vi.fn(),
+}));
 vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
 vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
 vi.mock("$lib/components/Head.svelte", () => ({ default: () => undefined }));
@@ -76,11 +102,25 @@ const modules = {
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
+  identity,
+  notificationItem,
   commandPalette,
   paletteRow,
   fileThumb,
   circleActions,
   circleBanner,
+  circleAppStreamNotificationItems,
+  replyDropdownContents,
+  deleteReplyDialog,
+  deletePostDialog,
+  appConversationNotice,
+  appStreamsRow,
+  appStreamStrip,
+  appStreamChip,
+  appStreamChipMenu,
+  appStreamsView,
+  appConversationPreview,
+  discussButton,
   inviteTrigger,
   teamSidebar,
   circleDialog,
@@ -89,6 +129,12 @@ const modules = {
   memberDrawer,
   mobileMembers,
   userRow,
+  circleSettingsApps,
+  createAppStreamDialog,
+  appStreamUrlDialogs,
+  appStreamLogoGrid,
+  editAppStreamDialog,
+  appStreamLogoPicker,
   orgPicker,
   avatarWrapper,
   orgAvatarWrapper,
@@ -141,6 +187,237 @@ describe("portable Svelte CSF stories", () => {
 
     expect(await screen.findByText("Add members")).not.toBeNull();
     expect(screen.getByText("Add to favorites")).not.toBeNull();
+  });
+
+  it.each([
+    ["AppConversation", "post", "Deploy bot"],
+    ["AppReply", "reply", "Alerts"],
+  ])("renders the %s palette row with the app avatar and chip", async (name, kind, author) => {
+    const story = composed.paletteRow[name];
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    const row = container.querySelector(`[data-result-kind="${kind}"]`);
+    expect(row).not.toBeNull();
+    expect(row?.querySelector("[data-avatar-root]")).toBeNull();
+    expect(row?.textContent).toContain(author);
+    expect(within(row as HTMLElement).getByText("App")).not.toBeNull();
+  });
+
+  it("renders a member palette row with a Facehash avatar", async () => {
+    const story = composed.paletteRow.Conversation;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(container.querySelector('[data-result-kind="post"] [data-avatar-root]')).not.toBeNull();
+    expect(screen.queryByText("App")).toBeNull();
+  });
+
+  it("lists active app streams in the bell menu and keeps it open on toggle", async () => {
+    const story = composed.circleAppStreamNotificationItems.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("App streams")).not.toBeNull();
+    expect(screen.queryByText("Old CI")).toBeNull();
+
+    const sentry = screen.getByRole("menuitemcheckbox", { name: "Sentry alerts" });
+    expect(sentry.getAttribute("aria-checked")).toBe("false");
+
+    await fireEvent.click(sentry);
+
+    await waitFor(() => expect(sentry.getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByRole("menuitemcheckbox", { name: "GitHub" })).not.toBeNull();
+  });
+
+  it("renders no bell menu apps section while the streams are loading", async () => {
+    const story = composed.circleAppStreamNotificationItems.Loading;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("Mute circle")).not.toBeNull();
+    expect(screen.queryByText("App streams")).toBeNull();
+  });
+
+  it("caps the bell menu at one choose item once a circle has many app streams", async () => {
+    const story = composed.circleAppStreamNotificationItems.Many;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("menuitem", { name: /Choose app streams/ })).not.toBeNull();
+    expect(screen.queryAllByRole("menuitemcheckbox")).toHaveLength(0);
+  });
+
+  it("offers Delete but not Edit to a circle admin who did not write the reply", async () => {
+    const story = composed.replyDropdownContents.AdminNotAuthor;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("menuitem", { name: "Delete reply" })).not.toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Edit reply" })).toBeNull();
+  });
+
+  it("holds the Move to circle button disabled while the promotion is pending", async () => {
+    const story = composed.discussButton.Pending;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const button = screen.getByRole("button", { name: "Move to circle" });
+    await fireEvent.click(button);
+
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
+  });
+
+  it("links the app streams row with its unseen count", async () => {
+    const story = composed.appStreamsRow.SixStreamsTwelveNew;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const link = await screen.findByRole("link", { name: "App streams, 12 new" });
+    expect(link.getAttribute("href")).toBe("/circles/product/apps");
+    expect(within(link).getByText("App streams")).not.toBeNull();
+    expect(within(link).getByText("+4")).not.toBeNull();
+  });
+
+  it("renders no app streams row while the streams are loading", async () => {
+    const story = composed.appStreamsRow.Loading;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("filters app streams from the strip chips", async () => {
+    const story = composed.appStreamStrip.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const all = screen.getByRole("button", { name: "All" });
+    const github = screen.getByRole("button", { name: /^GitHub(?!.*options)/ });
+    expect(all.getAttribute("aria-pressed")).toBe("true");
+
+    await fireEvent.click(github);
+    expect(github.getAttribute("aria-pressed")).toBe("true");
+    expect(all.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Show all" })).not.toBeNull();
+  });
+
+  it("counts unseen conversations per stream in the populated view", async () => {
+    const story = composed.appStreamsView.Populated;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("button", { name: "GitHub 2" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Incidents 1" })).not.toBeNull();
+  });
+
+  it("offers the subscription toggle and a settings link in the chip menu", async () => {
+    const story = composed.appStreamChipMenu.Subscribed;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const subscribed = await screen.findByRole("menuitemcheckbox", { name: "Subscribed" });
+    expect(subscribed.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(1);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Settings",
+    ]);
+  });
+
+  it("shows an unchecked subscription toggle when unsubscribed", async () => {
+    const story = composed.appStreamChipMenu.Unsubscribed;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    const subscribe = await screen.findByRole("menuitemcheckbox", { name: "Subscribed" });
+    expect(subscribe.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("menuitem", { name: "Settings" })).not.toBeNull();
+  });
+
+  it("offers admins a way to add the first app stream", async () => {
+    const story = composed.appStreamsView.ZeroStreamsAdmin;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("No app streams in this circle.")).not.toBeNull();
+    const add = screen.getByRole("link", { name: "Add an app stream" });
+    expect(add.getAttribute("href")).toBe("/settings/circle/product/apps?new=1");
+  });
+
+  it("shows members the app streams empty state without the add action", async () => {
+    const story = composed.appStreamsView.ZeroStreamsMember;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("No app streams in this circle.")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Add an app stream" })).toBeNull();
+  });
+
+  it("tells subscribers when their apps have not posted yet", async () => {
+    const story = composed.appStreamsView.NothingYet;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByText("Nothing from your apps yet.")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Show all" })).not.toBeNull();
+  });
+
+  it("labels app conversation updates and promotion", async () => {
+    const story = composed.appConversationPreview.PopulatedListWithoutVirtualizer;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(screen.getByText("3 updates")).not.toBeNull();
+    expect(screen.getByText("Moved to circle")).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: "Move to circle" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows the stream URL and curl snippet after creating an app stream", async () => {
+    const story = composed.createAppStreamDialog.Setup;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("dialog", { name: "Deploys is ready" })).not.toBeNull();
+    expect(screen.getByTestId("app-stream-url").textContent).toContain("/hooks/stream-story/");
+    expect(screen.getByText(/"body":"Deploy finished"/)).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Copy URL" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Send a test event" })).toBeNull();
+  });
+
+  it("opens the create form with the stream defaults", async () => {
+    const story = composed.createAppStreamDialog.Form;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("dialog", { name: "New app stream" })).not.toBeNull();
+    expect(screen.getByPlaceholderText("e.g. GitHub")).not.toBeNull();
+    expect(screen.queryByRole("radio", { name: /Generic/ })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /Remember/ })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Create stream" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("opens the edit dialog with the stream's saved values", async () => {
+    const story = composed.editAppStreamDialog.ToolkitAvatar;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("dialog", { name: "Edit GitHub" })).not.toBeNull();
+    expect((screen.getByPlaceholderText("e.g. GitHub") as HTMLInputElement).value).toBe("GitHub");
+    expect(screen.queryByRole("radio", { name: /Generic/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove" })).not.toBeNull();
+  });
+
+  it("lists seeded logos in the open picker", async () => {
+    const story = composed.appStreamLogoPicker.OpenWithResults;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(await screen.findByRole("button", { name: "Linear" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "GitHub" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("toggles the reaction in the composed story", async () => {

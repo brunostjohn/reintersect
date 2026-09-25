@@ -1,6 +1,7 @@
 import type { ConversationIndex } from "#conversation/index";
 import type { DecidedDecisionExtraction } from "#schemas";
 import { Array, HashSet, Option, pipe } from "effect";
+import { isAppMember } from "#conversation/types";
 
 type RelatedMember = DecidedDecisionExtraction["relatedMembers"][number];
 
@@ -72,7 +73,7 @@ export const deriveRelatedMembers = (
 
   return pipe(
     index.members.values(),
-    Array.filter((member) => HashSet.has(relatedIds, member.memberId)),
+    Array.filter((member) => !isAppMember(member) && HashSet.has(relatedIds, member.memberId)),
     Array.map((member): RelatedMember => {
       const isOwner = HashSet.has(ownerIds, member.memberId);
       const sourceMessageIds = pipe(

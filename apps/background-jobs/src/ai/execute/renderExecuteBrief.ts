@@ -1,12 +1,12 @@
 import type { ExecuteSystemEventData } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
-import { PrismaService, teamAccessibleBy } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { promptContextValue } from "#ai/prompts/index";
 import { EXECUTE_BRIEF_MAX_REPLIES } from "./budget";
 import { ExecuteBriefUnavailableError } from "./errors";
-import { briefText, composeBrief, personLabel } from "./text";
+import { actorLabel, briefText, composeBrief, personLabel } from "./text";
 
 export interface RenderExecuteBriefOptions {
   readonly conversationId: string;
@@ -26,7 +26,7 @@ const replySelect = {
   repliesToId: true,
   content: true,
   createdAt: true,
-  author: userName,
+  author: { select: ACTOR_IDENTITY_SELECT },
 } as const;
 
 export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* ({
@@ -66,7 +66,7 @@ export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* 
         createdAt: true,
         currentDecisionId: true,
         team: { select: { id: true, name: true, slug: true } },
-        author: userName,
+        author: { select: ACTOR_IDENTITY_SELECT },
       },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -117,7 +117,7 @@ export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* 
   const toBriefReply = (reply: (typeof replyRows)[number]) => ({
     id: reply.id,
     parentId: reply.repliesToId,
-    author: personLabel(reply.author.user),
+    author: actorLabel(reply.author),
     createdAt: reply.createdAt,
     body: briefText(agentDocToMarkdown(reply.content)),
   });
@@ -129,7 +129,7 @@ export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* 
       id: post.id,
       title: briefText(agentDocToMarkdown(post.title)),
       body: briefText(agentDocToMarkdown(post.content)),
-      author: personLabel(post.author.user),
+      author: actorLabel(post.author),
       createdAt: post.createdAt,
       circle: { id: post.team.id, name: promptContextValue(post.team.name), slug: post.team.slug },
     },

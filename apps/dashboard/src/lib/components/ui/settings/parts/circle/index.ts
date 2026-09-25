@@ -1,4 +1,5 @@
 export { CircleSettingsEmoji } from "$lib/components/ui/settings/parts/emoji";
+export { CircleSettingsApps } from "./apps";
 export { default as CircleIntegrationPage } from "./CircleIntegrationPage.svelte";
 export { default as CircleIntegrationsDirectory } from "./CircleIntegrationsDirectory.svelte";
 export { default as CircleSettingsAccess } from "./CircleSettingsAccess.svelte";

@@ -245,6 +245,10 @@ export const prepareMemoryBenchCase = Effect.fn("evals.memory.bench.prepareCase"
     })),
     skipDuplicates: true,
   });
+  yield* db.actor.createMany({
+    data: Array.map(people, ({ memberId }) => ({ id: memberId, kind: "member", memberId })),
+    skipDuplicates: true,
+  });
   yield* db.team.createMany({
     data: Array.map(teams, ({ handle, name, teamId }) => ({
       id: teamId,

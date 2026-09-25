@@ -38,6 +38,15 @@
   const isOwner = $derived(circlePermissions.hasRole("owner"));
   const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]));
   const memberCount = $derived((circleQuery.current?.teamMembers.length ?? 0) + 1);
+  const teamId = $derived(circleQuery.current?.id);
+  const appStreamsQuery = useZeroQuery(() =>
+    teamId === undefined ? undefined : queries.appStreams.forCircle({ teamId }),
+  );
+  const activeAppStreamCount = $derived(
+    appStreamsQuery.loading || appStreamsQuery.error
+      ? undefined
+      : appStreamsQuery.current?.filter((stream) => stream.revokedAt === null).length,
+  );
   const emojiCount = $derived(
     Array.filter(
       customEmoji?.all ?? [],
@@ -85,6 +94,13 @@
       icon: Bell,
       title: "Notifications",
       description: "How this circle reaches you",
+    },
+    {
+      path: "apps",
+      icon: Blocks,
+      title: "Apps",
+      description: "App streams that post here",
+      count: activeAppStreamCount,
     },
     ...(memoryFeature.current
       ? [

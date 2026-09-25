@@ -577,6 +577,12 @@ see
   subtitle, and the sidebar people rows show it in the badge slot for people outside the viewer's
   own time zone when no unread or muted badge is showing. `LocalTime` and the shared minute clock
   live in `@reintersect/tiptap-svelte`.
+- `/circles/[slug]/apps` the circle's app streams and app conversations; `?stream={id}` selects one
+  stream and `?scope=all` includes streams the member unsubscribed from. Without either,
+  `AppStreamsView` derives `excludedStreamIds` from the `forCircle` rows whose subscription has
+  `subscribed === false` and passes it to the list. See
+  [App streams](#app-streams).
+- `/settings/circle/[slug]/apps` app stream management for circle owners and admins.
 - `/people/[id]` member/person view.
 - Cmd+K palette (`?search=<category>` on any route). Search has no route of its own; see
   [Search palette](#search-palette). The one-sentence answer card
@@ -823,6 +829,34 @@ see
   subscription checks. The card captures `domain_join_offer_shown`, then
   `domain_join_offer_accepted` or `domain_join_offer_dismissed`, both carrying `workspace_id`, and
   calls `DomainJoinRPC` for the write. See [Auth and authorization](/architecture/auth).
+
+## App streams
+
+App conversations live in `src/lib/components/teams/apps/`; the backend model is in
+[App streams](/architecture/app-streams).
+
+- **Apps row.** `AppStreamsRow` sits above the circle feed when the circle has at least one stream.
+  It shows up to four stream avatars, the stream count, and an unseen count (capped at `99+`), and
+  links to the Apps page.
+- **Apps page.** `AppStreamsView` renders the breadcrumb, `AppStreamStrip` of stream chips (with
+  per-stream unseen counts, a Revoked label, and a subscribe menu in `AppStreamChipMenu`), and
+  `AppConversationList`, a virtual list over `getAppConversationPageQuery` with the view's
+  `excludedStreamIds`. `AppConversationPreview`
+  and the conversation page's `AppConversationNotice` carry the Discuss button, which runs
+  `post.promote`. Replying from the conversation page promotes through `comment.create`.
+- **Unseen counts.** `unseen.ts` compares each conversation's `lastAppActivityAt` with the
+  subscription's `lastSeenAt`, or with the later of the stream's and the circle membership's
+  `createdAt` when there is no watermark, and ignores unsubscribed and revoked streams. It feeds
+  `queries.appStreams.unseenConversations` (100 rows) with the lowest watermark.
+  `useAppStreamVisit` runs `appStream.markSeen` for the selected stream, or every stream with
+  unseen rows, once the list has loaded rows. Each chip keeps the count it showed on arrival until
+  that stream is selected.
+- **Settings.** `/settings/circle/[slug]/apps` renders `CircleSettingsApps` with create, edit,
+  regenerate URL, revoke, and send-test dialogs from
+  `src/lib/components/ui/settings/parts/circle/apps/`. Create, URL, rotate, test, and avatar upload
+  call the backend `AppStreams` group through `APIClient`; edits and revoke are Zero mutators. The
+  circle actions menu links to it as "Add an app stream" (`?new=1` opens the create dialog) and
+  lists per-stream notification toggles in `CircleAppStreamNotificationItems`.
 
 ## Search palette
 
@@ -1431,7 +1465,8 @@ Current event groups:
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
 | Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
-| Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
+| Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
+| App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
 | Sidebar activity | `sidebar_activity_navigation_requested` (`direction: "above" \| "below"`, `strength: "unread" \| "ambient"`) | A member requests that the sidebar reveal offscreen activity; no read state changes. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |

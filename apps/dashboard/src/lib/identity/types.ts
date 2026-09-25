@@ -1,0 +1,64 @@
+export type AppAvatar =
+  | { readonly kind: "toolkit"; readonly slug: string }
+  | { readonly kind: "image"; readonly url: string }
+  | { readonly kind: "glyph" };
+
+export interface ActorUser {
+  readonly id?: string | null;
+  readonly name?: string | null;
+  readonly firstName?: string | null;
+  readonly lastName?: string | null;
+  readonly image?: string | null;
+  readonly imageTransformedAt?: number | null;
+}
+
+export interface ActorSource {
+  readonly id: string;
+  readonly kind: "member" | "app";
+  readonly displayName?: string | null;
+  readonly avatarUrl?: string | null;
+  readonly member?: {
+    readonly id: string;
+    readonly userId?: string | null;
+    readonly subtitle?: string | null;
+    readonly user?: ActorUser | null;
+  } | null;
+  readonly appStream?: {
+    readonly id: string;
+    readonly name: string;
+    readonly avatarKey?: string | null;
+    readonly avatarUrl?: string | null;
+    readonly avatarToolkitSlug?: string | null;
+    readonly revokedAt?: number | null;
+  } | null;
+}
+
+export interface MemberIdentity {
+  readonly kind: "member";
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle: string | null;
+  readonly avatarId: string;
+  readonly user: ActorUser | null;
+  readonly href: string;
+}
+
+export interface AppIdentity {
+  readonly kind: "app";
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle: string | null;
+  readonly avatarId: string;
+  readonly avatar: AppAvatar;
+  readonly streamId: string | null;
+  readonly streamName: string | null;
+  readonly revoked: boolean;
+  readonly href: string | undefined;
+}
+
+export type ActorIdentity = MemberIdentity | AppIdentity;
+
+export interface ActorIdentityOptions {
+  readonly fallbackId: string;
+  readonly teamSlug?: string;
+}

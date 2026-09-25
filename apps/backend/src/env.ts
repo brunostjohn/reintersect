@@ -30,6 +30,7 @@ export const env = createValidatedEnv(
     FEATUREBASE_USER_HASH_KEY: Schema.String,
     FEATUREBASE_JWT_SECRET: Schema.String,
     ASSET_THUMBNAIL_SIGNING_SECRET: Schema.String,
+    APP_STREAM_SIGNING_SECRET: Schema.String,
     AI_PROVIDER: Schema.Union(
       Schema.Literal("openai"),
       Schema.Literal("azure"),

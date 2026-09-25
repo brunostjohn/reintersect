@@ -20,9 +20,13 @@ export const markPostUnreadActivity = Effect.fn("PostUnreadActivity.mark")(funct
     where: { id: commentId, authorId: actorId },
     select: {
       event: { select: { id: true } },
-      post: { select: { id: true, teamId: true } },
+      post: { select: { id: true, teamId: true, appStreamId: true, promotedAt: true } },
     },
   });
+  if (comment.post.appStreamId !== null && comment.post.promotedAt === null) {
+    return Option.none();
+  }
+
   const eventId = yield* Option.fromNullable(comment.event?.id);
   const identity = {
     eventId,
@@ -36,7 +40,7 @@ export const markPostUnreadActivity = Effect.fn("PostUnreadActivity.mark")(funct
     postId: identity.postId,
     teamId: identity.teamId,
   });
-  if (teamMemberIds.length === 0) return identity;
+  if (teamMemberIds.length === 0) return Option.some(identity);
 
   yield* db.teamMessageBoardPostSubscriber.createMany({
     data: teamMemberIds.map((teamMemberId) => ({
@@ -59,5 +63,5 @@ export const markPostUnreadActivity = Effect.fn("PostUnreadActivity.mark")(funct
     data: { hasUnreadActivity: true },
   });
 
-  return identity;
+  return Option.some(identity);
 });

@@ -13,6 +13,7 @@
     NewPost,
     PostPreviewSkeleton,
   } from "$lib/components/teams";
+  import AppStreamsRow from "$lib/components/teams/apps/AppStreamsRow.svelte";
   import { CircleCatchUpStrip } from "$lib/components/teams/catchUp";
   import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
   import {
@@ -54,6 +55,7 @@
     circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
   );
   const teamId = $derived(circle?.id ?? null);
+  const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: data.slug }));
   const visit = useCircleActivityVisit(() => circle);
   const memoryExtras = useMemoryExtrasFeature();
 
@@ -138,6 +140,12 @@
       </ActivityPill>
     </div>
   {/if}
+
+  <AppStreamsRow
+    {teamId}
+    teamSlug={data.slug}
+    myMembershipCreatedAt={meMemberQuery.current?.createdAt ?? null}
+  />
 
   <ZeroVirtualList
     bind:controller={feedController}

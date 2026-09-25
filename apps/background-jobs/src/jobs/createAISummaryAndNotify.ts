@@ -1,4 +1,4 @@
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
@@ -38,15 +38,17 @@ export const CreateAISummaryAndNotify = createJob({
         teamId,
       },
       include: {
-        author: {
-          include: {
-            organization: true,
-            user: true,
-          },
-        },
+        author: { select: ACTOR_IDENTITY_SELECT },
         team: true,
       },
     });
+
+    if (post.appStreamId !== null) {
+      return yield* Effect.logInfo("Skipped the AI summary for an app conversation", {
+        appStreamId: post.appStreamId,
+        postId,
+      });
+    }
 
     const excludedMemberIds = yield* schedulePostMentionNotifications({
       actorId: post.author.id,

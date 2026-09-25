@@ -14,6 +14,9 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
   const dmTarget = $derived(target?.kind === "dm" ? target : undefined);
   const circleTarget = $derived(target?.kind === "circle" ? target : undefined);
   const agentTarget = $derived(target?.kind === "agent" ? target : undefined);
+  const circleSlug = $derived(
+    target?.kind === "circle" || target?.kind === "circleApps" ? target.circleSlug : undefined,
+  );
 
   usePostPrefetch(() => ({
     active: postTarget !== undefined,
@@ -40,9 +43,7 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
   }));
 
   const _circlePrefetch = usePrefetch(() => ({
-    queries: circleTarget
-      ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug })
-      : undefined,
+    queries: circleSlug ? queries.circles.thisCircle({ circleSlug }) : undefined,
     ttl: "1m",
   }));
 

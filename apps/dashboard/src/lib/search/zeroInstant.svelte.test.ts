@@ -2,8 +2,13 @@ import type { SearchCategory } from "./types";
 import type { CircleMembershipRow, PersonRow } from "./zeroInstant.svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toolkitLogoUrl } from "$lib/utils";
 import { KEYWORD_DEBOUNCE_MS } from "./meiliQueries";
-import { createZeroInstantSource, ZERO_TITLE_QUERY_OPTIONS } from "./zeroInstant.svelte";
+import {
+  createZeroInstantSource,
+  postResultOf,
+  ZERO_TITLE_QUERY_OPTIONS,
+} from "./zeroInstant.svelte";
 
 interface FakeQuery {
   name: string;
@@ -103,7 +108,11 @@ describe("createZeroInstantSource", () => {
           id: "p1",
           aiGeneratedTitle: "Design review",
           team,
-          author: { user: { name: "Ada", image: null } },
+          author: {
+            id: "m1",
+            kind: "member",
+            member: { id: "m1", user: { name: "Ada", image: null } },
+          },
         },
       ],
       decisions: [
@@ -145,7 +154,7 @@ describe("createZeroInstantSource", () => {
     ]);
     expect(source.results.find(({ key }) => key === "post:p1")).toMatchObject({
       circleSlug: "design",
-      authorName: "Ada",
+      author: { kind: "member", name: "Ada", avatarUrl: null },
     });
     expect(source.results.find(({ key }) => key === "decision:p2")).toMatchObject({
       circleSlug: "design",
@@ -153,6 +162,23 @@ describe("createZeroInstantSource", () => {
     });
 
     dispose();
+  });
+
+  it("resolves an app author's toolkit logo for an instant post result", () => {
+    expect(
+      postResultOf({
+        id: "p3",
+        aiGeneratedTitle: "Build failed",
+        team,
+        author: {
+          id: "app-github",
+          kind: "app",
+          appStream: { id: "stream-github", name: "GitHub", avatarToolkitSlug: "github" },
+        },
+      }),
+    ).toMatchObject({
+      author: { kind: "app", name: "GitHub", avatarUrl: toolkitLogoUrl("github") },
+    });
   });
 
   it("narrows to the category and hides agent chats when agents are off", () => {

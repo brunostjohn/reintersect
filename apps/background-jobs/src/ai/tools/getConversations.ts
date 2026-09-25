@@ -1,14 +1,14 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe, Schema } from "effect";
-import { EntityId, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+import { EntityId, formatActorName, withSafeToolFailure } from "#ai/tools/lib";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const PAGE_SIZE = 20;
@@ -160,17 +160,7 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
         id: true,
         title: true,
         aiGeneratedSummary: true,
-        author: {
-          select: {
-            user: {
-              select: {
-                firstName: true,
-                lastName: true,
-                name: true,
-              },
-            },
-          },
-        },
+        author: { select: ACTOR_IDENTITY_SELECT },
         team: {
           select: {
             emoji: true,
@@ -194,7 +184,7 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
               id,
               title: titleText,
               summary: aiGeneratedSummary,
-              authorName: formatDisplayName(author.user),
+              authorName: formatActorName(author),
               circle: team,
               createdAt,
               url: getConversationPermalink({ origin: appUrl, postId: id, teamSlug: team.slug }),

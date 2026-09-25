@@ -42,6 +42,7 @@ model Team {
   integrationCircleLinks   WorkspaceIntegrationCircleLink[]
   connectorImports         ConnectorImport[]
   customEmojis             CustomEmoji[]
+  appStreams               AppStream[]
   latestActivityId         String?
 
   @@index([slug, orgId])
@@ -49,7 +50,7 @@ model Team {
 }
 
 model TeamMessageBoardPost {
-  id                  String    @id @default(cuid())
+  id                  String     @id @default(cuid())
   /// [TiptapDocument]
   title               Json
   aiGeneratedTitle    String?
@@ -57,17 +58,26 @@ model TeamMessageBoardPost {
   /// [TiptapDocument]
   content             Json
   teamId              String
-  team                Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  team                Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
   editedAt            DateTime?
   authorId            String
-  author              Member    @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  commentCount        Int       @default(0)
-  eventCount          Int       @default(0)
-  seeded              Boolean   @default(false)
-  currentDecisionId   String?   @unique
-  latestDecisionRunId String?   @unique
+  author              Actor      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  appStreamId         String?
+  appStream           AppStream? @relation("AppStreamConversations", fields: [appStreamId], references: [id], onDelete: Cascade)
+  appThreadKey        String?
+  promotedAt          DateTime?
+  promotedByMemberId  String?
+  promotedByMember    Member?    @relation("AppConversationPromotedBy", fields: [promotedByMemberId], references: [id], onDelete: SetNull)
+  engagedAt           DateTime?
+  lastAppActivityAt   DateTime?
+  appEventCount       Int        @default(0)
+  commentCount        Int        @default(0)
+  eventCount          Int        @default(0)
+  seeded              Boolean    @default(false)
+  currentDecisionId   String?    @unique
+  latestDecisionRunId String?    @unique
 
   currentDecision          TeamMessageBoardPostDecision?      @relation("CurrentPostDecision", fields: [currentDecisionId], references: [id], onDelete: SetNull)
   latestDecisionRun        TeamMessageBoardPostDecisionRun?   @relation("LatestPostDecisionRun", fields: [latestDecisionRunId], references: [id], onDelete: SetNull)
@@ -91,8 +101,12 @@ model TeamMessageBoardPost {
   mentions                 PostLink[]                         @relation("PostLinkFrom")
   mentionedIn              PostLink[]                         @relation("PostLinkTo")
 
+  @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
+  @@index([appStreamId, lastAppActivityAt(sort: Desc)])
+  @@index([teamId, lastAppActivityAt(sort: Desc)])
+  @@index([appStreamId, createdAt])
 }
 
 enum PostLinkKind {
@@ -274,7 +288,7 @@ model TeamMessageBoardPostComment {
   repliesToId             String?
   repliesTo               TeamMessageBoardPostComment?                  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
   replies                 TeamMessageBoardPostComment[]                 @relation("RepliesTo")
-  author                  Member                                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author                  Actor                                         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions               TeamMessageBoardPostCommentReaction[]
   subscribers             TeamMessageBoardPostCommentThreadSubscriber[]
   event                   TeamMessageBoardPostEvent?                    @relation("PostEventReply")
@@ -343,16 +357,16 @@ model TeamMessageBoardEvent {
 }
 
 model TeamMessageBoardActivity {
-  id            String                       @id
-  createdAt     DateTime
-  teamId        String
-  team          Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  postId        String
-  post          TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
-  replyId       String?                      @unique
-  reply         TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
-  actorMemberId String
-  actorMember   Member                       @relation(fields: [actorMemberId], references: [id], onDelete: Cascade)
+  id        String                       @id
+  createdAt DateTime
+  teamId    String
+  team      Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId    String
+  post      TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId   String?                      @unique
+  reply     TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     Actor                        @relation(fields: [actorId], references: [id], onDelete: Cascade)
 
   @@index([teamId, id(sort: Desc)])
   @@index([postId, id(sort: Desc)])
@@ -405,6 +419,7 @@ model TeamMember {
   postSubscriptions                            TeamMessageBoardPostSubscriber[]
   postReactions                                TeamMessageBoardPostReaction[]
   teamMessageBoardPostCommentThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[]
+  appStreamSubscriptions                       AppStreamSubscription[]
 
   @@unique([teamId, memberId])
   @@index([teamId, disabled, createdAt(sort: Desc)])

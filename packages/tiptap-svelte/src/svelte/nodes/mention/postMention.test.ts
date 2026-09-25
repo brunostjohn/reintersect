@@ -167,7 +167,22 @@ describe("PostMention", () => {
   it("feeds the author rung from the adapter's srcset resolver into the hover card", () => {
     const author = {
       id: "member-1",
-      user: { name: "Ada", image: "avatars/ada.png", imageTransformedAt: 1_700_000_000_000 },
+      kind: "member" as const,
+      displayName: null,
+      avatarUrl: null,
+      member: {
+        id: "member-1",
+        userId: "user-1",
+        organizationId: "org-1",
+        user: {
+          name: "Ada",
+          firstName: null,
+          lastName: null,
+          image: "avatars/ada.png",
+          imageTransformedAt: 1_700_000_000_000,
+        },
+      },
+      appStream: null,
     };
     const srcset = "https://apollo.test/avatars/ada.png__v/w64.webp 64w";
 
@@ -183,7 +198,7 @@ describe("PostMention", () => {
 
     const avatar = document.querySelector<HTMLImageElement>("[role='dialog'] img");
 
-    expect(resolveSrcset).toHaveBeenCalledWith(author.user);
+    expect(resolveSrcset).toHaveBeenCalledWith(author.member.user);
     expect(avatar?.getAttribute("src")).toBe("https://apollo.test/avatars/ada.png");
     expect(avatar?.getAttribute("srcset")).toBe(srcset);
     expect(avatar?.getAttribute("sizes")).toBe("16px");

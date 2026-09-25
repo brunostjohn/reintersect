@@ -1,17 +1,17 @@
-import type { PrismaService } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type {
   ReintersectSearchCircle,
   ReintersectSearchResult,
   ReintersectSearchSubject,
 } from "#services/reintersectSearch/types";
+import { ACTOR_IDENTITY_SELECT, type PrismaService } from "@reintersect/database";
 import {
   getCirclePermalink,
   getConversationPermalink,
   getPersonPermalink,
   getReplyPermalink,
 } from "@reintersect/effect/schema";
-import { appUrl, userDisplayName } from "@reintersect/effect/utils";
+import { actorIdentity, appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
@@ -90,13 +90,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
           id: true,
           createdAt: true,
           teamId: true,
-          author: {
-            select: {
-              user: {
-                select: { firstName: true, lastName: true, name: true },
-              },
-            },
-          },
+          author: { select: ACTOR_IDENTITY_SELECT },
         },
       }),
       db.teamMessageBoardPostDecision.findMany({
@@ -134,13 +128,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
         select: {
           id: true,
           createdAt: true,
-          author: {
-            select: {
-              user: {
-                select: { firstName: true, lastName: true, name: true },
-              },
-            },
-          },
+          author: { select: ACTOR_IDENTITY_SELECT },
           post: { select: { id: true, teamId: true, title: true } },
           repliesToId: true,
         },
@@ -202,7 +190,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 }),
                 Option.map(({ circle, conversation }) => ({
                   kind: "conversation" as const,
-                  authorName: userDisplayName(conversation.author.user),
+                  authorName: actorIdentity(conversation.author).name,
                   circle: circleContext(circle),
                   createdAt: conversation.createdAt,
                   excerpt: excerpt(
@@ -236,7 +224,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 }),
                 Option.map(({ circle, reply }) => ({
                   kind: "reply" as const,
-                  authorName: userDisplayName(reply.author.user),
+                  authorName: actorIdentity(reply.author).name,
                   circle: circleContext(circle),
                   conversationId: reply.post.id,
                   conversationTitle: reply.conversationTitle,

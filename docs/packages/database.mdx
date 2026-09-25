@@ -163,6 +163,7 @@ Important domains:
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
 - `waitlist.prisma`: waitlist entries.
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
+- `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
 
 ## Agent memory models
 
@@ -229,6 +230,47 @@ share a transaction with a statement that uses the new value.
 `reason`, and the same `dismissedAt`/`dismissedById` pair as a binding, unique on
 `(fromPostId, toPostId, kind)`. A dismissal is what keeps a rebuilt link from coming back, so the
 derived binders only ever replace rows whose `dismissedAt` is null.
+
+## Actors and app streams
+
+Every post, reply, and activity row is authored by an `Actor` from `prisma/appStreams.prisma`:
+`TeamMessageBoardPost.authorId`, `TeamMessageBoardPostComment.authorId`, and
+`TeamMessageBoardActivity.actorId` all reference `Actor`. `ActorKind` is `member` or `app`.
+
+A member actor shares its member's id (`Actor.id = Actor.memberId = Member.id`), so ownership
+checks that compare `authorId` with a member id stay valid, and an app actor's id never matches
+one. The migration backfills one member actor per existing member. New members get theirs when
+they join, and seeds and fixtures insert them after members.
+
+An app actor is a persona of one `AppStream`: `appStreamId` plus `personaKey` is unique, and the key
+identifies a (stream, name, avatar) combination so a sender that overrides its display name or
+avatar gets a stable author per identity. `displayName` and `avatarUrl` hold the override; without
+one the reader falls back to the stream's name and avatar.
+
+The migration appends `Actor_shape_check`, which Prisma cannot express: a `member` actor has
+`memberId = id` and no stream or persona key, and an `app` actor has no `memberId` and both
+`appStreamId` and `personaKey`.
+
+`AppStream` belongs to one circle (`teamId`) and owns the identity (`name`, and one of `avatarKey`,
+`avatarUrl`, or `avatarToolkitSlug`), the `delivery` mode (`digest` or `instant`), the `remember`
+flag (defaults to off and is not set from the dashboard), and a `revokedAt` tombstone.
+`lastFailureAt` and `lastFailureReason` (`AppStreamFailureReason`) record the last delivery the
+webhook route rejected after the token matched; an accepted event doesn't clear them. `AppStreamSecret`
+holds only the nonce the webhook URL token is derived from and is in `excludeTables`, so it never
+reaches Zero.
+
+`AppStreamSubscription` rows are sparse. Absence of a row means the team member is subscribed; a
+row exists only once a member unsubscribes or marks a stream seen (`lastSeenAt`).
+
+App conversations are ordinary `TeamMessageBoardPost` rows with `appStreamId` set, grouped by
+`@@unique([appStreamId, appThreadKey])`, and carry `lastAppActivityAt` and `appEventCount`. Until a
+member promotes one (`promotedAt`, `promotedByMemberId`), it has no `TeamMessageBoardEvent` feed
+event and no `TeamMessageBoardActivity` rows, so it never touches the circle feed, badge, or
+ambient activity. `Team.postCount` counts posts that have a feed event, which excludes unpromoted
+app conversations; the event materializer and verifier must apply the same rule. `engagedAt` records
+the first member engagement with an unpromoted app conversation (a reaction, a 15 second visible
+dwell, a copied link, or a full agent read). It makes the conversation eligible for memory
+extraction without promoting it, so it adds no feed event or activity row.
 
 ## Memory access predicates
 

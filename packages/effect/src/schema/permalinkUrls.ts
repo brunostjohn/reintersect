@@ -80,6 +80,27 @@ export const getAgentConversationPermalink = ({
   ...path
 }: AgentConversationPermalinkOptions) => new URL(agentConversationPath(path), origin).toString();
 
+export interface AppStreamsPathOptions extends CirclePathOptions {
+  streamId?: string;
+}
+
+export const appStreamsPath = ({ streamId, teamSlug }: AppStreamsPathOptions) =>
+  streamId === undefined
+    ? `${circlePath({ teamSlug })}/apps`
+    : `${circlePath({ teamSlug })}/apps?stream=${encodeURIComponent(streamId)}`;
+
+export interface AppStreamPermalinkOptions extends CirclePathOptions {
+  appStreamId: string;
+  origin: string;
+}
+
+export const getAppStreamPermalink = ({
+  appStreamId,
+  origin,
+  teamSlug,
+}: AppStreamPermalinkOptions) =>
+  new URL(appStreamsPath({ streamId: appStreamId, teamSlug }), origin).toString();
+
 export type PermalinkPathTarget =
   | { kind: "person"; personId: string }
   | { kind: "circle"; teamSlug: string }

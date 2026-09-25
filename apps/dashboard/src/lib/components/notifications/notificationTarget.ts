@@ -6,6 +6,7 @@ export type NotificationPrefetchTarget =
   | { kind: "post"; postId: string; replyId?: string }
   | { kind: "dm"; memberId: string }
   | { kind: "circle"; circleSlug: string }
+  | { kind: "circleApps"; circleSlug: string; streamId?: string }
   | { kind: "agent"; conversationId: string };
 
 export const resolveNotificationPrefetchTarget = (
@@ -34,6 +35,19 @@ export const resolveNotificationPrefetchTarget = (
     const [circlesSegment, circleSlug, conversationSegment, postId] = segments;
     if (segments.length === 2 && circlesSegment === "circles" && circleSlug) {
       return { kind: "circle", circleSlug };
+    }
+
+    if (
+      segments.length === 3 &&
+      circlesSegment === "circles" &&
+      circleSlug &&
+      conversationSegment === "apps"
+    ) {
+      return {
+        kind: "circleApps",
+        circleSlug,
+        streamId: url.searchParams.get("stream") ?? undefined,
+      };
     }
 
     if (

@@ -3,7 +3,12 @@ import type { WithMemberId, WithUserId } from "#helpers/index";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { accessibleAgentConversation, hasAccess, isMember } from "#helpers/index";
+import {
+  accessibleAgentConversation,
+  hasAccess,
+  isMember,
+  withActorIdentity,
+} from "#helpers/index";
 import { SearchSurfaceSchema } from "#helpers/search";
 
 const SearchHistoryArgs = Schema.Struct({
@@ -31,10 +36,7 @@ export const mySearchHistory = defineQuery(SearchHistoryArgs, ({ args, ctx }) =>
 export const mySearches = defineQuery(SearchHistoryArgs, ({ args, ctx }) =>
   ownSearches(ctx, args)
     .related("selectedPost", (post) =>
-      post
-        .whereExists("team", hasAccess(ctx))
-        .related("team")
-        .related("author", (author) => author.related("user")),
+      post.whereExists("team", hasAccess(ctx)).related("team").related("author", withActorIdentity),
     )
     .related("selectedCircle")
     .related("selectedMember", (member) => member.related("user"))

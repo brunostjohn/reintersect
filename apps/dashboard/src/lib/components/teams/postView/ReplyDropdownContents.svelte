@@ -16,7 +16,8 @@
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useThreadNotificationMute } from "$lib/hooks";
+  import { useCirclePermissions, useThreadNotificationMute } from "$lib/hooks";
+  import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { getReplyShareData } from "$lib/sharing";
 
   const phone = new IsPhone();
@@ -33,6 +34,7 @@
   const { reply, isSubReply = false, teamSlug, onDelete, onEdit, onReplySelect }: Props = $props();
 
   const auth = useAuthContext();
+  const circlePermissions = useCirclePermissions(() => ({ slug: teamSlug }));
   const decisions = usePostDecisionState();
   const execute = usePostExecuteState();
 
@@ -48,8 +50,8 @@
     altHeld = event.altKey;
   };
 
-  const isAuthor = $derived(reply.author?.user?.id === auth.userId);
-  const canDelete = $derived(isAuthor);
+  const isAuthor = $derived(isOwnedBy(reply.authorId, auth.memberId));
+  const canDelete = $derived(isAuthor || circlePermissions.hasRole(["owner", "admin"]));
 
   const rootReplyId = $derived(isSubReply && reply.repliesToId ? reply.repliesToId : reply.id);
 

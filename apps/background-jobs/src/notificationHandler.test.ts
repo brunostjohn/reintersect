@@ -166,10 +166,10 @@ describe("registered notification jobs", () => {
       Effect.runPromise(
         notification.parsePayload({ excludedMemberIds: ["member-1"], postId: "post-1" }),
       ),
-    ).resolves.toEqual({ excludedMemberIds: ["member-1"], postId: "post-1" });
+    ).resolves.toEqual({ excludedMemberIds: ["member-1"], postId: "post-1", reason: "created" });
     await expect(
       Effect.runPromise(notification.parsePayload({ excludedMemberIds: [], postId: "post-1" })),
-    ).resolves.toEqual({ excludedMemberIds: [], postId: "post-1" });
+    ).resolves.toEqual({ excludedMemberIds: [], postId: "post-1", reason: "created" });
   });
 
   test("parses new-direct-message jobs", async () => {

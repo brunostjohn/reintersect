@@ -1,5 +1,6 @@
-import type { Prisma } from "@reintersect/database";
+import type { ACTOR_IDENTITY_SELECT, Prisma } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
+import { actorIdentity } from "@reintersect/effect/utils";
 import { Config, Effect } from "effect";
 import { generateText } from "#ai";
 import { customEmojiLegendForTexts } from "#emoji/legendForTexts";
@@ -16,7 +17,7 @@ interface SummarizePostContext {
   teamId: string;
   post: Prisma.TeamMessageBoardPostGetPayload<{
     include: {
-      author: { include: { user: true } };
+      author: { select: typeof ACTOR_IDENTITY_SELECT };
       team: true;
     };
   }>;
@@ -48,7 +49,7 @@ export const summarizePost = Effect.fn("summarizePost")(
     const { text: contentSummary } = yield* generateText({
       model,
       prompt: createAISummaryPrompt(contentMarkdown, titleMarkdown, {
-        userName: post.author.user.name,
+        userName: actorIdentity(post.author).name,
         teamName: post.team.name,
         customEmojiLegend,
       }),

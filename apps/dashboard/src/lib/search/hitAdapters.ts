@@ -7,6 +7,7 @@ import type {
   MemberSearchResult,
   PostSearchResult,
   ReplySearchResult,
+  SearchAuthor,
   SearchResult,
   SnippetToken,
 } from "./types";
@@ -41,12 +42,25 @@ const MeiliMember = Schema.Struct({
   avatar: Schema.optional(Schema.String),
 });
 
+const MeiliAuthorFields = {
+  author: Schema.optional(
+    Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
+  ),
+  authorName: Schema.optional(Schema.String),
+  authorKind: Schema.optionalWith(Schema.Literal("member", "app"), {
+    default: () => "member" as const,
+  }),
+  authorAvatarUrl: Schema.optional(Schema.String),
+};
+
+type MeiliAuthorHit = Schema.Struct.Type<typeof MeiliAuthorFields>;
+
 const MeiliPost = Schema.Struct({
   id: Schema.String,
   titleWithoutMarkdown: Schema.String,
   betterTitle: Schema.optional(Schema.String),
   decidedAt: Schema.optional(Schema.Number),
-  author: Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
+  ...MeiliAuthorFields,
   circle: MeiliCircle,
 });
 
@@ -55,7 +69,7 @@ const MeiliComment = Schema.Struct({
   postId: Schema.String,
   parentId: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.String,
-  author: Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
+  ...MeiliAuthorFields,
   circle: MeiliCircle,
   post: Schema.Struct({
     id: Schema.String,
@@ -134,6 +148,18 @@ const meiliFields = (hit: Hit, snippet: SnippetToken[] | undefined) => ({
   snippet: snippet?.length ? snippet : undefined,
 });
 
+const searchAuthorOf = (hit: MeiliAuthorHit) =>
+  Option.fromNullable(hit.author?.name.trim() || hit.authorName?.trim() || undefined).pipe(
+    Option.map(
+      (name): SearchAuthor => ({
+        kind: hit.authorKind,
+        name,
+        avatarUrl: hit.author?.avatar ?? hit.authorAvatarUrl ?? null,
+      }),
+    ),
+    Option.getOrNull,
+  );
+
 const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => ({
   key: resultKey("post", post.id),
   kind: "post",
@@ -143,8 +169,7 @@ const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => ({
   circleSlug: post.circle.slug,
   circleEmoji: post.circle.emoji ?? null,
   circleName: post.circle.name,
-  authorName: post.author.name.trim() || null,
-  authorAvatar: post.author.avatar ?? null,
+  author: searchAuthorOf(post),
   decidedAt: post.decidedAt,
   ...meiliFields(hit, snippetOf(hit, POST_SNIPPET_FIELDS)),
 });
@@ -172,8 +197,7 @@ const toReply = (hit: Hit) =>
         circleSlug: reply.circle.slug,
         circleEmoji: reply.circle.emoji ?? null,
         circleName: reply.circle.name,
-        authorName: reply.author.name.trim() || null,
-        authorAvatar: reply.author.avatar ?? null,
+        author: searchAuthorOf(reply),
         ...meiliFields(hit, snippetOf(hit, REPLY_SNIPPET_FIELDS)),
       }),
     ),

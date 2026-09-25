@@ -190,7 +190,12 @@ const addMemberToOrganizationEffect = Effect.fn("AddMemberToOrganization")(funct
   subtitle,
 }: AddMemberToOrganizationOptions) {
   const db = yield* PrismaService;
-  return yield* db.member.create({ data: { userId, organizationId, role, subtitle } });
+
+  const member = yield* db.member.create({ data: { userId, organizationId, role, subtitle } });
+  yield* db.actor.create({
+    data: { id: member.id, kind: "member", memberId: member.id, createdAt: member.createdAt },
+  });
+  return member;
 });
 
 export const addMemberToOrganization = async (info: AddMemberToOrganizationOptions) =>
@@ -534,7 +539,7 @@ export const createPost = async ({
 
         yield* db.teamMessageBoardActivity.create({
           data: {
-            actorMemberId: authorMemberId,
+            actorId: authorMemberId,
             createdAt,
             id: eventId,
             postId: id,
@@ -879,7 +884,7 @@ export const createTestPostDecision = async ({
             createdAt: decision.createdAt,
             teamId: candidate.teamId,
             postId: post.id,
-            actorMemberId: resolvedByMemberId,
+            actorId: resolvedByMemberId,
           },
         });
         yield* db.teamMessageBoardEvent.updateMany({

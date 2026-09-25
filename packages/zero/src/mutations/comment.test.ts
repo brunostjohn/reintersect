@@ -16,7 +16,6 @@ import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
-import { NotAllowedException } from "#effect/errors";
 import { commentClientMutators, postClientMutators } from "#mutations/index";
 
 describe("[zero.client] comment.delete", () => {
@@ -62,42 +61,6 @@ describe("[zero.client] comment.delete", () => {
           .pipe(Effect.map(Option.fromNullable));
 
         expect(foundComment.pipe(Option.isNone)).toBe(true);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-
-  it.effect(
-    "should fail to delete another member's comment in an accessible team",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-
-        const comment = yield* db.teamMessageBoardPostComment.create({
-          data: {
-            postId: testPostId(0),
-            authorId: BRUNO_MEMBER_ID,
-            content: { type: "doc", content: [] },
-          },
-        });
-
-        const result = yield* runMutator(commentClientMutators.delete, {
-          args: { id: comment.id },
-          ctx: {
-            memberId: AUSTIN_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: AUSTIN_USER_ID,
-          },
-        }).pipe(Effect.exit);
-
-        expect(result).toStrictEqual(
-          Exit.fail(new NotAllowedException({ message: "You can only modify your own comments" })),
-        );
-
-        const persisted = yield* db.teamMessageBoardPostComment.findUnique({
-          where: { id: comment.id },
-        });
-        expect(persisted).not.toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -235,7 +198,7 @@ describe("[zero.client] comment.create", () => {
           where: { id: eventId },
         });
         expect(activity).toMatchObject({
-          actorMemberId: BRUNO_MEMBER_ID,
+          actorId: BRUNO_MEMBER_ID,
           postId: testPostId(0),
           teamId: FRENS_TEAM_ID,
         });
@@ -694,6 +657,9 @@ describe("[zero.client] comment.create", () => {
             organizationId: REINTERSECT_ORG_ID,
             role: "member",
           },
+        });
+        yield* db.actor.create({
+          data: { id: newMember.id, kind: "member", memberId: newMember.id },
         });
 
         // User with no team membership should fail

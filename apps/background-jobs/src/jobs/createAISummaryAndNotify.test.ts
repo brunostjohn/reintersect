@@ -1,0 +1,84 @@
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
+import { describe, expect, it } from "@effect/vitest";
+import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
+import { PrismaService } from "@reintersect/database";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_USER_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+  seedAppConversation,
+  seedAppStream,
+} from "@reintersect/zero/test";
+import { Effect, Layer, Option, Redacted } from "effect";
+import { CreateAISummaryAndNotify } from "#jobs/createAISummaryAndNotify";
+import { MemoryScheduling } from "#memory/scheduling";
+import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+
+const scheduled: string[] = [];
+
+const testLayer = Layer.mergeAll(
+  createAllDbsLayer({ seed: true }),
+  NotificationsTestLayer,
+  Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
+    scheduleAssetSync: () => Effect.void,
+    schedulePostSync: (postId: string) =>
+      Effect.sync(() => {
+        scheduled.push(`sync:${postId}`);
+      }),
+    schedulePostDecisionSync: () => Effect.void,
+    scheduleMemorySync: () => Effect.void,
+  }),
+  Layer.succeed(MemoryScheduling, {
+    ...memorySchedulingNoop,
+    schedulePostExtraction: ({ postId }) =>
+      Effect.sync(() => {
+        scheduled.push(`memory:${postId}`);
+      }),
+  }),
+  AiObservabilityDisabled,
+  OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
+    Layer.provide(FetchHttpClient.layer),
+  ),
+);
+
+describe("CreateAISummaryAndNotify", () => {
+  it.effect(
+    "skips app conversations before any model call, notification or scheduling",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const notifications = yield* NotificationsTest;
+
+        scheduled.length = 0;
+        const appStreamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const postId = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId,
+          lastAppActivityAt: new Date("2026-09-13T09:00:00.000Z"),
+        });
+
+        yield* CreateAISummaryAndNotify.run(
+          {
+            teamId: ALL_HANDS_TEAM_ID,
+            postId,
+            userId: BRUNO_USER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            mentionedMemberIds: [],
+          },
+          Option.none(),
+        );
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+
+        expect(post.aiGeneratedSummary).toBeNull();
+        expect(scheduled).toEqual([]);
+        expect(yield* notifications.getScheduledNotifications).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});

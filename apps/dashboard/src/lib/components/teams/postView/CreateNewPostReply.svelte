@@ -8,7 +8,7 @@
   import type { ConversationEvent } from "./types";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { IsPhone, KeyboardInset } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
@@ -116,8 +116,8 @@
   const expanded = $derived(tiptap.isFocused || !tiptap.isBlank || actionActive || resolveOnSend);
   const canSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
   const targetName = $derived.by(() => {
-    const author = targetRow?.reply?.author?.user;
-    return author?.firstName?.trim() || userDisplayName(author, "");
+    const author = targetRow?.reply?.author;
+    return author?.member?.user?.firstName?.trim() || actorDisplayName(author, "");
   });
   const targetLabel = $derived.by(() => {
     if (targetError) return "Could not load thread";

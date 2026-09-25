@@ -35,4 +35,5 @@ export {
 } from "../generatedEffect";
 export * from "../seed/seed";
 export * from "./accessPolicies";
+export * from "./actors";
 export * from "./browser";

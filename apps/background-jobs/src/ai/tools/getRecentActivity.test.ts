@@ -5,6 +5,7 @@ import { CurrentUser, RecentActivity } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Schema, TestClock } from "effect";
 import { vi } from "vitest";
+import { memberActorRow } from "#testFixtures/actors";
 import { GetRecentActivityLive } from "./getRecentActivity";
 
 const SUBJECT = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -24,12 +25,13 @@ const doc = (text: string) => ({
 
 const circle = { id: "circle-1", name: "Frens", slug: "frens", emoji: "🌱" };
 const author = { user: { firstName: "Ada", lastName: "Lovelace", name: null } };
+const actor = memberActorRow({ id: "member-1", user: { firstName: "Ada", lastName: "Lovelace" } });
 
 const postRow = (id: string, title: string) => ({
   id,
   title: doc(title),
   content: doc(`${title} body`),
-  author,
+  author: actor,
   team: circle,
 });
 

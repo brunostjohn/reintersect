@@ -123,7 +123,7 @@
                         teamId: circle.slug,
                         postId: `post-${circle.slug}`,
                         replyId: null,
-                        actorMemberId: "member-other",
+                        actorId: "member-other",
                         createdAt: 1,
                       }
                     : undefined,

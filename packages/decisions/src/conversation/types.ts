@@ -18,6 +18,11 @@ export const decisionObjectReferenceKey = (
   reference: Pick<DecisionObjectReference, "kind" | "referenceId">,
 ) => `${reference.kind}:${reference.referenceId}`;
 
+export const isAppMember = (member: Pick<DecisionMember, "kind">) => member.kind === "app";
+
+export const memberPromptName = (member: Pick<DecisionMember, "displayName" | "kind">) =>
+  isAppMember(member) ? `${member.displayName} (app)` : member.displayName;
+
 export interface EntityLookup<K, V> {
   readonly get: (key: K) => Option.Option<V>;
   readonly has: (key: K) => boolean;

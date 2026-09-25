@@ -96,7 +96,7 @@ export const recordPostResolutionActivityInTransaction = Effect.fn(
         createdAt: decision.createdAt,
         teamId,
         postId: decision.postId,
-        actorMemberId: decision.resolvedById,
+        actorId: decision.resolvedById,
       },
     ],
     skipDuplicates: true,

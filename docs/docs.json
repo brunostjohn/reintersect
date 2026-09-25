@@ -46,6 +46,7 @@
               "architecture/files",
               "architecture/search",
               "architecture/notifications",
+              "architecture/app-streams",
               "architecture/marketing",
               "architecture/ai",
               "architecture/agent-collaboration",

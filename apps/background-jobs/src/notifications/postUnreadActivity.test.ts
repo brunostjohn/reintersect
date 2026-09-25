@@ -11,10 +11,107 @@ import {
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
+interface AppConversationOptions {
+  promotedAt: Date | null;
+}
+
+const createAppConversation = Effect.fn("test.createAppConversation")(function* ({
+  promotedAt,
+}: AppConversationOptions) {
+  const db = yield* PrismaService;
+  const appStreamId = createId();
+  const appActorId = createId();
+  const postId = createId();
+  const commentId = createId();
+  const activityId = deterministicUlid(Date.UTC(2026, 7, 26), "app-reply");
+
+  yield* db.teamMember.update({
+    where: { id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID },
+    data: { notificationMode: "all" },
+  });
+  yield* db.appStream.create({
+    data: { id: appStreamId, teamId: ALL_HANDS_TEAM_ID, name: "GitHub" },
+  });
+  yield* db.actor.create({ data: { id: appActorId, kind: "app", appStreamId } });
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: postId,
+      title: {},
+      content: {},
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: appActorId,
+      appStreamId,
+      promotedAt,
+      promotedByMemberId: promotedAt === null ? null : BRUNO_MEMBER_ID,
+    },
+  });
+  yield* db.teamMessageBoardPostComment.create({
+    data: { id: commentId, content: {}, postId, authorId: appActorId },
+  });
+  if (promotedAt !== null) {
+    yield* db.teamMessageBoardPostEvent.create({
+      data: { id: activityId, rootPostId: postId, sortPath: activityId, replyId: commentId },
+    });
+  }
+
+  return { appActorId, commentId, postId };
+});
+
 describe("markPostUnreadActivity", () => {
+  it.effect(
+    "skips subscriber writes for an unpromoted app conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const { appActorId, commentId, postId } = yield* createAppConversation({
+          promotedAt: null,
+        });
+
+        const result = yield* markPostUnreadActivity({
+          actorId: appActorId,
+          commentId,
+          mentionedMemberIds: [],
+        });
+
+        expect(Option.isNone(result)).toBe(true);
+        expect(yield* db.teamMessageBoardPostSubscriber.findMany({ where: { postId } })).toEqual(
+          [],
+        );
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "marks unread activity for a promoted app conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const { appActorId, commentId, postId } = yield* createAppConversation({
+          promotedAt: new Date(Date.UTC(2026, 7, 26)),
+        });
+
+        const result = yield* markPostUnreadActivity({
+          actorId: appActorId,
+          commentId,
+          mentionedMemberIds: [],
+        });
+        const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
+          where: { postId },
+          select: { teamMemberId: true, hasUnreadActivity: true },
+        });
+
+        expect(Option.isSome(result)).toBe(true);
+        expect(subscribers).toContainEqual({
+          teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+          hasUnreadActivity: true,
+        });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
   it.effect(
     "marks circle-wide and mentioned recipients without following or notifying the actor",
     () =>

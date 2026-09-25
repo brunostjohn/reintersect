@@ -128,7 +128,7 @@ describe("circles.myCircles", () => {
             createdAt: new Date("2032-01-01T00:00:00.000Z"),
             teamId: ALL_HANDS_TEAM_ID,
             postId: ALL_HANDS_DISCUSSION_POST_ID,
-            actorMemberId: FABIA_MEMBER_ID,
+            actorId: FABIA_MEMBER_ID,
           },
         });
 
@@ -167,21 +167,21 @@ describe("circles.myCircles", () => {
               createdAt: new Date("2030-01-01T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: FABIA_MEMBER_ID,
+              actorId: FABIA_MEMBER_ID,
             },
             {
               id: latestOtherActivityId,
               createdAt: new Date("2030-01-02T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: FABIA_MEMBER_ID,
+              actorId: FABIA_MEMBER_ID,
             },
             {
               id: selfActivityId,
               createdAt: new Date("2030-01-03T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: BRUNO_MEMBER_ID,
+              actorId: BRUNO_MEMBER_ID,
             },
           ],
         });
@@ -219,14 +219,14 @@ describe("circles.unseenActivityOutsidePost", () => {
               createdAt: new Date("2031-01-01T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
-              actorMemberId: FABIA_MEMBER_ID,
+              actorId: FABIA_MEMBER_ID,
             },
             {
               id: latestExcludedPostActivityId,
               createdAt: new Date("2031-01-02T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: FABIA_MEMBER_ID,
+              actorId: FABIA_MEMBER_ID,
             },
           ],
         });
@@ -288,7 +288,7 @@ describe("circles.unseenActivityOutsidePost", () => {
           createdAt: new Date("2031-01-03T00:00:00.000Z"),
           teamId: ALL_HANDS_TEAM_ID,
           postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
-          actorMemberId: FABIA_MEMBER_ID,
+          actorId: FABIA_MEMBER_ID,
         },
       });
 
@@ -318,7 +318,7 @@ describe("circles.unseenActivityOutsidePost", () => {
           createdAt: new Date("2031-01-04T00:00:00.000Z"),
           teamId: ALL_HANDS_TEAM_ID,
           postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
-          actorMemberId: FABIA_MEMBER_ID,
+          actorId: FABIA_MEMBER_ID,
         },
       });
       yield* deactivateMember(BRUNO_MEMBER_ID);

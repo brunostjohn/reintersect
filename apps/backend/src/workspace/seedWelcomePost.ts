@@ -87,7 +87,7 @@ export const seedWelcomePost = Effect.fn("workspace.seedWelcomePost")(
             createdAt,
             teamId: general.id,
             postId,
-            actorMemberId: owner.id,
+            actorId: owner.id,
           },
         });
 

@@ -5,6 +5,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { memberActorRow } from "#testFixtures/actors";
 import { ReadConversationLive } from "./readConversation";
 
 const SUBJECT = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -13,7 +14,8 @@ const textDocument = (text: string) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
-const author = (firstName: string, lastName: string) => ({ user: { firstName, lastName } });
+const author = (firstName: string, lastName: string) =>
+  memberActorRow({ id: `member-${firstName.toLowerCase()}`, user: { firstName, lastName } });
 const at = (minute: number) => new Date(`2026-09-01T10:${String(minute).padStart(2, "0")}:00.000Z`);
 
 interface IdFilter {

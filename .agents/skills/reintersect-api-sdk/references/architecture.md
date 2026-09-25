@@ -38,6 +38,13 @@ Reads may use bounded jittered retries for modeled retryable failures. Mutating 
 make one transport attempt in the MVP. Effect callers can explicitly compose their own retry if they
 understand the duplicate-write risk.
 
+The app stream client (`streams.ts`, `streamPayload.ts`, `streamClient.ts`) posts to a webhook URL
+that carries its own credential, so it takes no API key and does not use the generated `HttpApi`
+client. It renders JSX through the reply document path with an upload that always fails, rejects
+file, image, and mention nodes, encodes `ReintersectStreamEventPayloadSchema`, and makes one
+attempt. It forwards the caller's idempotency key, which only the webhook contract accepts, and
+reports network failures with the URL origin only.
+
 ## Backend and settings
 
 `apps/backend/src/public` owns reusable domain operations. `apps/backend/src/routes/public` owns one

@@ -16,4 +16,5 @@ export * from "./mention";
 export * from "./nodes";
 export * from "./plainText";
 export * from "./provenance";
+export * from "./safeLink";
 export * from "./validators";

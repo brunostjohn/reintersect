@@ -3,6 +3,7 @@ import { RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { postReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
+import { engageAppConversation } from "#appStreams/engagement";
 import { scheduleActivation } from "#marketing/scheduling";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { capturePostReactionAdded } from "#mutations/server/reactionAnalytics";
@@ -31,6 +32,7 @@ export const postReactionServerMutators = {
         ctx,
       });
 
+      yield* engageAppConversation({ postId, signal: "reaction", subject: ctx });
       yield* capturePostReactionAdded({ ctx, emoji, emojiKind: kind, postId });
 
       yield* defer(scheduleActivation("postReaction", ctx.userId));

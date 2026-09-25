@@ -15,21 +15,26 @@
   import { conversationPath, getConversationPermalink } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
+  import { useZeroMutation } from "$lib/components/zero";
   import {
+    useCirclePermissions,
     useFeatureFlag,
     useOrgPermissions,
     usePostNotificationPreference,
     usePostReadState,
     useStartPostDecision,
   } from "$lib/hooks";
+  import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { getConversationShareData } from "$lib/sharing";
 
   const phone = new IsPhone();
@@ -64,14 +69,16 @@
 
   const auth = useAuthContext();
   const orgPermissions = useOrgPermissions();
+  const circlePermissions = useCirclePermissions(() => ({ slug: teamSlug }));
   const startDecision = useStartPostDecision();
   const decisionsFeatureFlag = useFeatureFlag(
     () => "decisions",
     () => ({ inDevValue: true, fallbackValue: false }),
   );
 
-  const isAuthor = $derived(post.author?.user?.id === auth.userId);
+  const isAuthor = $derived(isOwnedBy(post.authorId, auth.memberId));
   const canEdit = $derived(isAuthor && onEdit !== undefined);
+  const canDelete = $derived(isAuthor || circlePermissions.hasRole(["owner", "admin"]));
 
   const canInviteHere = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const invitePath = $derived(
@@ -95,14 +102,26 @@
     removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim(),
   );
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(
+  const engage = useZeroMutation(() => ({
+    mutator: mutators.appConversation.engage,
+    key: (args) => args.postId,
+  }));
+
+  const engageAppConversation = () => {
+    if (!isUnpromotedAppConversation(post)) return;
+
+    void engage.mutate({ postId: post.id, signal: "copy_link" });
+  };
+
+  const handleCopyLink = async () => {
+    await navigator.clipboard.writeText(
       getConversationPermalink({
         origin: window.location.origin,
         postId: post.id,
         teamSlug,
       }),
     );
+    engageAppConversation();
   };
 
   const decisionState = useDecisionState(() => post);
@@ -131,10 +150,10 @@
     source: "dropdown",
     onOpenDialog: () => onExecute?.(),
   }));
-  const canDecide = $derived(decisionsFeatureFlag.flagValue || decisionState.decided);
-  const hasConversationActions = $derived(
-    canDecide || (executeIntent.enabled && onExecute !== undefined),
-  );
+  const inCircle = $derived(!isUnpromotedAppConversation(post));
+  const canDecide = $derived(inCircle && (decisionsFeatureFlag.flagValue || decisionState.decided));
+  const canExecute = $derived(inCircle && executeIntent.enabled && onExecute !== undefined);
+  const hasConversationActions = $derived(canDecide || canExecute);
 
   const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
   let altHeld = $state(false);
@@ -164,12 +183,13 @@
     <DropdownContextMenu.Separator />
   {/if}
 
-  <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
+  <DropdownContextMenu.Item closeOnSelect onSelect={() => void handleCopyLink()}>
     <LinkIcon class="mr-2 size-4" />
     Copy link
   </DropdownContextMenu.Item>
   <SharePermalinkMenuItem
     label="Share conversation"
+    onShared={engageAppConversation}
     getShareData={() =>
       getConversationShareData({
         origin: window.location.origin,
@@ -203,7 +223,7 @@
         {decisionState.decided ? "Update decision" : "Resolve conversation"}
       </DropdownContextMenu.Item>
     {/if}
-    {#if executeIntent.enabled && onExecute}
+    {#if canExecute}
       <DropdownContextMenu.Item
         closeOnSelect
         disabled={executeIntent.blockedReason !== undefined || executeIntent.pending}
@@ -258,7 +278,7 @@
     {/if}
   </DropdownContextMenu.Item>
 
-  {#if isAuthor}
+  {#if canDelete}
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />

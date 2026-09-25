@@ -66,7 +66,7 @@ describe("posts.searchTitles", () => {
 
       expect(rows.map(({ id }) => id)).toEqual([ALL_HANDS_LAUNCH_RETRO_POST_ID]);
       expect(rows[0]?.team?.slug).toBe("all-hands");
-      expect(rows[0]?.author?.user?.firstName).toBe("Fabia");
+      expect(rows[0]?.author?.member?.user?.firstName).toBe("Fabia");
     }, Effect.provide(layer())),
   );
 

@@ -2,7 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import type { ExecutionLedgerEntry } from "#ai/executionResources";
 import { Tool } from "@effect/ai";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import {
   getAgentConversationPermalink,
@@ -25,7 +25,7 @@ import {
 import { ConversationNotFoundError, resolveReply } from "#ai/tools/getConversation";
 import {
   EntityId,
-  formatDisplayName,
+  formatActorName,
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
@@ -46,9 +46,7 @@ import { activeCircleWhere } from "#services/reintersectSearch/access";
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 40;
 
-const AUTHOR_SELECT = {
-  select: { user: { select: { firstName: true, lastName: true, name: true } } },
-} as const;
+const AUTHOR_SELECT = { select: ACTOR_IDENTITY_SELECT } as const;
 
 export const ReadConversation = Tool.make("ReadConversation", {
   description:
@@ -207,7 +205,7 @@ const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function* ({
       Effect.map(userMessageText(row.content as JSONContent), (text) => ({
         messageId: agentMessageDocumentId(row.id),
         role: "person" as const,
-        authorName: formatDisplayName(row.author.user),
+        authorName: formatActorName(row.author),
         createdAt: row.createdAt,
         text,
       })),
@@ -305,7 +303,7 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
             {
               messageId: postMessageDocumentId(post.id),
               role: "person" as const,
-              authorName: formatDisplayName(post.author.user),
+              authorName: formatActorName(post.author),
               createdAt: post.createdAt,
               text,
             },

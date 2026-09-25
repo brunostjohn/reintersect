@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { vi } from "vitest";
+import { memberActorRow } from "#testFixtures/actors";
 import { type IndexedSearchHit, makeSearchResultHydrator } from "./results";
 
 const SUBJECT = {
@@ -49,17 +50,19 @@ describe("hydrateSearchResults", () => {
           id: "conversation-2",
           createdAt: new Date("2026-08-20T09:00:00.000Z"),
           teamId: "circle-1",
-          author: {
+          author: memberActorRow({
+            id: "member-grace",
             user: { firstName: "Grace", lastName: "Hopper", name: "Grace Hopper" },
-          },
+          }),
         },
         {
           id: "conversation-1",
           createdAt: new Date("2026-08-20T10:00:00.000Z"),
           teamId: "circle-1",
-          author: {
+          author: memberActorRow({
+            id: "member-ada",
             user: { firstName: "Ada", lastName: "Lovelace", name: "Ada Lovelace" },
-          },
+          }),
         },
       ]),
     );

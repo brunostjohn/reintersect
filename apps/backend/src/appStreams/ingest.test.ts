@@ -1,0 +1,389 @@
+import type { ReintersectDocument } from "@reintersect/api";
+import type { AppStreamEvent } from "./types";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
+import { Effect, Layer, Option, TestClock } from "effect";
+import { vi } from "vitest";
+import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
+import { AppStreamIngest } from "./ingest";
+import { AppStreamEventBody } from "./types";
+
+const TestLayer = AppStreamIngest.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(createServerTestLayer({ seed: true })),
+);
+
+const markdownEvent = (overrides: Partial<AppStreamEvent> = {}) =>
+  ({
+    source: "reintersect",
+    title: Option.none(),
+    body: AppStreamEventBody.Markdown({ markdown: "## Deploy finished\n\nAll checks passed." }),
+    threadKey: Option.none(),
+    persona: { displayName: Option.none(), avatarUrl: Option.none() },
+    idempotencyKey: Option.none(),
+    ...overrides,
+  }) satisfies AppStreamEvent;
+
+const createStream = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const team = yield* db.team.create({
+    data: {
+      id: createId(),
+      name: "Releases",
+      emoji: "📦",
+      slug: createId(),
+      orgId: REINTERSECT_ORG_ID,
+    },
+  });
+
+  return yield* db.appStream.create({
+    data: { id: createId(), teamId: team.id, name: "Deploy bot" },
+  });
+});
+
+const ingestEvent = Effect.fn("test.ingestEvent")(function* (
+  stream: { id: string; teamId: string },
+  event: AppStreamEvent,
+) {
+  const service = yield* AppStreamIngest;
+
+  return yield* service.ingest({ stream, event });
+});
+
+const promote = Effect.fn("test.promote")(function* (postId: string, teamId: string) {
+  const db = yield* PrismaService;
+
+  const feedId = deterministicUlid(1000, postId);
+
+  yield* db.teamMessageBoardPost.update({
+    where: { id: postId },
+    data: { promotedAt: new Date() },
+  });
+  yield* db.teamMessageBoardEvent.create({
+    data: { id: feedId, teamId, postId, sortPath: feedId, activitySortPath: feedId },
+  });
+  yield* db.team.update({ where: { id: teamId }, data: { latestActivityId: feedId } });
+
+  return feedId;
+});
+
+const withTestLayer = <A, E>(effect: Effect.Effect<A, E, PrismaService | AppStreamIngest>) =>
+  effect.pipe(Effect.provide(TestLayer), Effect.withConfigProvider(MockConfigProvider));
+
+describe("AppStreamIngest", () => {
+  it.effect("creates a conversation with the sender title", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const result = yield* ingestEvent(
+          stream,
+          markdownEvent({ title: Option.some("Deploy finished on main") }),
+        );
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: result.postId },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
+        const updatedStream = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+
+        expect(result).toMatchObject({ created: true, promoted: false, teamId: stream.teamId });
+        expect(Option.isNone(result.commentId)).toBe(true);
+        expect(post).toMatchObject({
+          aiGeneratedTitle: "Deploy finished on main",
+          appStreamId: stream.id,
+          appThreadKey: null,
+          authorId: result.actorId,
+          appEventCount: 1,
+          commentCount: 0,
+          eventCount: 0,
+        });
+        expect(post.createdAt.getTime()).toBe(decodeUlidTime(result.eventId));
+        expect(post.lastAppActivityAt).toEqual(post.createdAt);
+        expect(team).toMatchObject({ postCount: 0, latestActivityId: null });
+        expect(updatedStream.eventCount).toBe(1);
+        expect(updatedStream.lastEventAt).toEqual(post.createdAt);
+        expect(yield* db.teamMessageBoardEvent.count({ where: { postId: post.id } })).toBe(0);
+        expect(yield* db.teamMessageBoardActivity.count({ where: { postId: post.id } })).toBe(0);
+      }),
+    ),
+  );
+
+  it.effect("titles an untitled Markdown event from its first line", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const result = yield* ingestEvent(stream, markdownEvent());
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: result.postId },
+        });
+
+        expect(post.aiGeneratedTitle).toBe("Deploy finished");
+      }),
+    ),
+  );
+
+  it.effect("titles an untitled document from its first text", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const document = {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "  Nightly backup done  " }] },
+            { type: "paragraph", content: [{ type: "text", text: "42 GB copied." }] },
+          ],
+        } as ReintersectDocument;
+        const stream = yield* createStream;
+        const result = yield* ingestEvent(
+          stream,
+          markdownEvent({ body: AppStreamEventBody.Document({ document }) }),
+        );
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: result.postId },
+        });
+
+        expect(post.aiGeneratedTitle).toBe("Nightly backup done");
+      }),
+    ),
+  );
+
+  it.effect("appends to an unpromoted thread without touching the circle feed", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:42") });
+        const first = yield* ingestEvent(stream, event);
+        const second = yield* ingestEvent(stream, event);
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: first.postId },
+        });
+        const commentId = Option.getOrThrow(second.commentId);
+        const postEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { id: second.eventId },
+        });
+        const comment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: commentId },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
+
+        expect(second).toMatchObject({
+          postId: first.postId,
+          created: false,
+          promoted: false,
+          engaged: false,
+        });
+        expect(post).toMatchObject({ appEventCount: 2, commentCount: 1, eventCount: 1 });
+        expect(post.lastAppActivityAt).toEqual(comment.createdAt);
+        expect(postEvent).toMatchObject({
+          kind: "reply",
+          rootPostId: first.postId,
+          parentId: null,
+          sortPath: second.eventId,
+          replyId: commentId,
+        });
+        expect(comment).toMatchObject({ authorId: second.actorId, repliesToId: null });
+        expect(comment.createdAt.getTime()).toBe(decodeUlidTime(second.eventId));
+        expect(team).toMatchObject({ postCount: 0, latestActivityId: null });
+        expect(yield* db.teamMessageBoardActivity.count({ where: { postId: post.id } })).toBe(0);
+        expect(yield* db.teamMessageBoardEvent.count({ where: { postId: post.id } })).toBe(0);
+        expect(yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).toMatchObject({
+          eventCount: 2,
+          lastEventAt: comment.createdAt,
+        });
+      }),
+    ),
+  );
+
+  it.effect("records circle activity when appending to a promoted thread", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:43") });
+        const first = yield* ingestEvent(stream, event);
+        const feedId = yield* promote(first.postId, stream.teamId);
+        const second = yield* ingestEvent(stream, event);
+        const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
+          where: { id: second.eventId },
+        });
+        const feed = yield* db.teamMessageBoardEvent.findUniqueOrThrow({ where: { id: feedId } });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
+
+        expect(second.promoted).toBe(true);
+        expect(second.eventId > feedId).toBe(true);
+        expect(activity).toMatchObject({
+          teamId: stream.teamId,
+          postId: first.postId,
+          replyId: Option.getOrThrow(second.commentId),
+          actorId: second.actorId,
+        });
+        expect(activity.createdAt.getTime()).toBe(decodeUlidTime(second.eventId));
+        expect(feed.activitySortPath).toBe(second.eventId);
+        expect(team.latestActivityId).toBe(second.eventId);
+      }),
+    ),
+  );
+
+  it.effect("reports an engaged thread without touching the circle feed", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:44") });
+        const first = yield* ingestEvent(stream, event);
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: first.postId },
+          data: { engagedAt: new Date() },
+        });
+
+        const second = yield* ingestEvent(stream, event);
+
+        expect(first).toMatchObject({ created: true, promoted: false, engaged: false });
+        expect(second).toMatchObject({ created: false, promoted: false, engaged: true });
+        expect(yield* db.teamMessageBoardActivity.count({ where: { postId: first.postId } })).toBe(
+          0,
+        );
+      }),
+    ),
+  );
+
+  it.effect("reuses persona actors by their overrides", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const persona = (displayName: string) => ({
+          displayName: Option.some(displayName),
+          avatarUrl: Option.some("https://example.com/avatar.png"),
+        });
+        const defaultActor = yield* ingestEvent(stream, markdownEvent());
+        const first = yield* ingestEvent(stream, markdownEvent({ persona: persona("Ship it") }));
+        const again = yield* ingestEvent(stream, markdownEvent({ persona: persona("Ship it") }));
+        const other = yield* ingestEvent(stream, markdownEvent({ persona: persona("Rollback") }));
+        const actors = yield* db.actor.findMany({ where: { appStreamId: stream.id } });
+        const defaultRow = yield* db.actor.findUniqueOrThrow({
+          where: { id: defaultActor.actorId },
+        });
+
+        expect(again.actorId).toBe(first.actorId);
+        expect(other.actorId).not.toBe(first.actorId);
+        expect(actors).toHaveLength(3);
+        expect(defaultRow).toMatchObject({
+          kind: "app",
+          personaKey: "",
+          displayName: null,
+          avatarUrl: null,
+        });
+        expect(yield* db.actor.findUniqueOrThrow({ where: { id: first.actorId } })).toMatchObject({
+          displayName: "Ship it",
+          avatarUrl: "https://example.com/avatar.png",
+        });
+      }),
+    ),
+  );
+
+  it.effect("keeps one conversation when two events race on a new thread key", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:race") });
+        const results = yield* Effect.all(
+          [ingestEvent(stream, event), ingestEvent(stream, event)],
+          {
+            concurrency: 2,
+          },
+        );
+        const posts = yield* db.teamMessageBoardPost.findMany({
+          where: { appStreamId: stream.id },
+        });
+
+        expect(posts).toHaveLength(1);
+        expect(posts[0]).toMatchObject({ appEventCount: 2, commentCount: 1 });
+        expect(results.map((result) => result.created).sort()).toEqual([false, true]);
+        expect(yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).toMatchObject({
+          eventCount: 2,
+        });
+      }),
+    ),
+  );
+
+  it.effect("orders same-millisecond events on one stream by strictly later createdAt", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(Date.UTC(2026, 8, 24));
+        const stream = yield* createStream;
+        const first = yield* ingestEvent(stream, markdownEvent());
+        const second = yield* ingestEvent(stream, markdownEvent());
+        const [firstPost, secondPost] = yield* Effect.all([
+          db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: first.postId } }),
+          db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: second.postId } }),
+        ]);
+        const updatedStream = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+
+        expect(firstPost.createdAt.getTime()).toBe(Date.UTC(2026, 8, 24));
+        expect(secondPost.createdAt.getTime()).toBeGreaterThan(firstPost.createdAt.getTime());
+        expect(updatedStream.lastEventAt).toEqual(secondPost.createdAt);
+      }),
+    ),
+  );
+
+  it.effect("locks the team, then the stream, then the thread", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:locks") });
+        const first = yield* ingestEvent(stream, event);
+        const queryRaw = vi.spyOn(db, "$queryRaw");
+        yield* ingestEvent(stream, event);
+        const expectedLocks = [
+          { table: "Team", id: stream.teamId },
+          { table: "AppStream", id: stream.id },
+          { table: "TeamMessageBoardPost", id: first.postId },
+        ];
+
+        expect(queryRaw.mock.calls).toEqual(
+          expectedLocks.map(({ table, id }) => [
+            expect.objectContaining({
+              sql: `SELECT "id" FROM "${table}" WHERE "id" = ? FOR UPDATE`,
+              values: [id],
+            }),
+          ]),
+        );
+        queryRaw.mockRestore();
+      }),
+    ),
+  );
+
+  it.effect("rejects events for a stream revoked before the lock", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        yield* db.appStream.update({ where: { id: stream.id }, data: { revokedAt: new Date() } });
+        const error = yield* Effect.flip(ingestEvent(stream, markdownEvent()));
+
+        expect(error._tag).toBe("AppStreamRevokedError");
+        expect(yield* db.teamMessageBoardPost.count({ where: { appStreamId: stream.id } })).toBe(0);
+      }),
+    ),
+  );
+});

@@ -35,7 +35,7 @@ describe("Meilisearch index definitions", () => {
       { fieldName: "circle", foreignIndexUid: "circles" },
     ]);
     expect(posts.settings.searchableAttributes).toContain("authorName");
-    expect(posts.settings.displayedAttributes).not.toContain("authorName");
+    expect(posts.settings.displayedAttributes).toContain("authorName");
     expect(posts.settings.displayedAttributes).not.toContain("teamName");
     expect(textDocumentTemplate("posts")).toBe(
       `${DOCUMENT_PREFIX}A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown | truncatewords: 150}}.{% endif %}{% if doc.decisionTitle %} Decision: {{doc.decisionTitle}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}`,

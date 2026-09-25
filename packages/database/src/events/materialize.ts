@@ -32,7 +32,7 @@ export const materializeTeamFeedEvents = async (
 ): Promise<void> => {
   const posts = await db.teamMessageBoardPost.findMany({
     where: { teamId },
-    select: { id: true, createdAt: true },
+    select: { id: true, createdAt: true, appStreamId: true, promotedAt: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   const existing = await db.teamMessageBoardEvent.findMany({
@@ -52,7 +52,9 @@ export const materializeTeamFeedEvents = async (
         SELECT count(*)::int FROM "TeamMessageBoardEvent" WHERE "teamId" = ${teamId}
       ),
       "postCount" = (
-        SELECT count(*)::int FROM "TeamMessageBoardPost" WHERE "teamId" = ${teamId}
+        SELECT count(*)::int
+        FROM "TeamMessageBoardPost"
+        WHERE "teamId" = ${teamId} AND ("appStreamId" IS NULL OR "promotedAt" IS NOT NULL)
       )
     WHERE "id" = ${teamId}`;
 };

@@ -1,12 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
+import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
+import { appActorRow, memberActorRow } from "#testFixtures/actors";
 import { buildPostDocument } from "./postDocuments";
 
 const POST = {
   aiGeneratedSummary: null,
   aiGeneratedTitle: null,
-  author: { user: { firstName: "Ada", lastName: "Lovelace", name: "Countess Lovelace" } },
+  author: memberActorRow({
+    id: "member-1",
+    user: { firstName: "Ada", lastName: "Lovelace", name: "Countess Lovelace" },
+  }),
   authorId: "member-1",
+  appStreamId: null,
+  appStream: null,
+  appThreadKey: null,
+  promotedAt: null,
+  promotedByMemberId: null,
+  engagedAt: null,
+  lastAppActivityAt: null,
+  appEventCount: 0,
   content: {
     content: [{ content: [{ text: "Body", type: "text" }], type: "paragraph" }],
     type: "doc",
@@ -52,6 +65,56 @@ describe("buildPostDocument", () => {
         decisionTitle: "Roll the replica back",
         decidedAt: Math.floor(new Date("2026-08-12T09:30:00.000Z").getTime() / 1000),
       });
-    }),
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("keeps the member author foreign key and marks a member conversation", () =>
+    Effect.gen(function* () {
+      const document = yield* buildPostDocument(POST);
+
+      expect(document).toMatchObject({
+        author: "member-1",
+        authorName: "Countess Lovelace",
+        authorKind: "member",
+        appConversation: false,
+        promoted: false,
+      });
+      expect(document).not.toHaveProperty("authorAvatarUrl");
+      expect(document).not.toHaveProperty("appStreamId");
+      expect(document).not.toHaveProperty("appStreamName");
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect(
+    "omits the author foreign key and carries the app identity for an app conversation",
+    () =>
+      Effect.gen(function* () {
+        const document = yield* buildPostDocument({
+          ...POST,
+          author: appActorRow({
+            id: "actor-app-1",
+            streamId: "stream-1",
+            streamName: "GitHub",
+            displayName: "Dependabot",
+            avatarUrl: "https://example.com/dependabot.png",
+          }),
+          authorId: "actor-app-1",
+          appStreamId: "stream-1",
+          appStream: { id: "stream-1", name: "GitHub" },
+          promotedAt: new Date("2026-08-11T10:00:00.000Z"),
+          promotedByMemberId: "member-1",
+        });
+
+        expect(document).not.toHaveProperty("author");
+        expect(document).toMatchObject({
+          authorName: "Dependabot",
+          authorKind: "app",
+          authorAvatarUrl: "https://example.com/dependabot.png",
+          appStreamId: "stream-1",
+          appStreamName: "GitHub",
+          appConversation: true,
+          promoted: true,
+        });
+      }).pipe(Effect.provide(S3TestLayer)),
   );
 });

@@ -164,10 +164,7 @@ model Member {
   setupSkippedItems                             String[]                                  @default([])
   createdAt                                     DateTime                                  @default(now())
   updatedAt                                     DateTime                                  @updatedAt
-  teamMessageBoardPost                          TeamMessageBoardPost[]
-  teamMessageBoardPostComment                   TeamMessageBoardPostComment[]
   teamMessageBoardPostEvents                    TeamMessageBoardPostEvent[]
-  teamMessageBoardActivity                      TeamMessageBoardActivity[]
   teamMember                                    TeamMember[]
   fromChatMessages                              MemberChatMessage[]                       @relation("fromMember")
   toChatMessages                                MemberChatMessage[]                       @relation("toMember")
@@ -219,6 +216,9 @@ model Member {
   dismissedPostResources                        PostResource[]
   dismissedPostLinks                            PostLink[]
   addedCustomEmojis                             CustomEmoji[]
+  actor                                         Actor?
+  createdAppStreams                             AppStream[]                               @relation("AppStreamCreatedBy")
+  promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

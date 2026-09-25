@@ -1,0 +1,73 @@
+{
+  "action": "completed",
+  "workflow_run": {
+    "id": 11223344556,
+    "name": "CI",
+    "node_id": "WFR_kwLOMG1uTs8AAAACnPv",
+    "head_branch": "main",
+    "head_sha": "c0ffee1234567890abcdef1234567890abcdef12",
+    "path": ".github/workflows/ci.yml",
+    "display_title": "Add rate limiting to the ingest route",
+    "run_number": 1287,
+    "event": "push",
+    "status": "completed",
+    "conclusion": "failure",
+    "workflow_id": 71234567,
+    "html_url": "https://github.com/acme/api/actions/runs/11223344556",
+    "created_at": "2026-09-24T11:41:00Z",
+    "updated_at": "2026-09-24T11:52:00Z",
+    "actor": {
+      "login": "linus",
+      "id": 1003,
+      "node_id": "U_kgDO1003",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1003?v=4",
+      "html_url": "https://github.com/linus",
+      "type": "User",
+      "site_admin": false
+    },
+    "run_attempt": 1,
+    "triggering_actor": {
+      "login": "linus",
+      "id": 1003,
+      "node_id": "U_kgDO1003",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1003?v=4",
+      "html_url": "https://github.com/linus",
+      "type": "User",
+      "site_admin": false
+    }
+  },
+  "workflow": {
+    "id": 71234567,
+    "node_id": "W_kwDOMG1uTs4EQHbH",
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "state": "active"
+  },
+  "repository": {
+    "id": 812345678,
+    "node_id": "R_kgDOMG1uTg",
+    "name": "api",
+    "full_name": "acme/api",
+    "private": true,
+    "owner": {
+      "login": "acme",
+      "id": 9919,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/acme/api",
+    "default_branch": "main"
+  },
+  "organization": {
+    "login": "acme",
+    "id": 9919
+  },
+  "sender": {
+    "login": "linus",
+    "id": 1003,
+    "node_id": "U_kgDO1003",
+    "avatar_url": "https://avatars.githubusercontent.com/u/1003?v=4",
+    "html_url": "https://github.com/linus",
+    "type": "User",
+    "site_admin": false
+  }
+}

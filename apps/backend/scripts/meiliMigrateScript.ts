@@ -8,9 +8,10 @@ import {
   POST_SEARCH_INCLUDE,
 } from "@reintersect/background-jobs/meilisearchDocuments";
 import { PrismaClient } from "@reintersect/database";
+import { S3Service } from "@reintersect/effect/services";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect } from "effect";
+import { Effect, ManagedRuntime } from "effect";
 import { Meilisearch } from "meilisearch";
 import { waitForMeilisearchTasks } from "./meiliTasks";
 
@@ -70,6 +71,7 @@ const decisionsIndex = meili.index("decisions");
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
+const documentRuntime = ManagedRuntime.make(S3Service.Default);
 const indexingTaskUids: number[] = [];
 
 console.log("Getting all members");
@@ -151,7 +153,7 @@ console.log(`Found ${allPosts.length} posts`);
 
 console.log("Adding posts to MeiliSearch");
 const postsMapped = await Promise.all(
-  allPosts.map((post) => Effect.runPromise(buildPostDocument(post))),
+  allPosts.map((post) => buildPostDocument(post).pipe(documentRuntime.runPromise)),
 );
 indexingTaskUids.push(
   ...(await addDocumentsInBatches(postsMapped, (batch) =>
@@ -169,7 +171,7 @@ console.log(`Found ${allDecisions.length} current decisions`);
 
 console.log("Adding decisions to MeiliSearch");
 const decisionsMapped = await Promise.all(
-  allDecisions.map((decision) => Effect.runPromise(buildDecisionDocument(decision))),
+  allDecisions.map((decision) => buildDecisionDocument(decision).pipe(documentRuntime.runPromise)),
 );
 indexingTaskUids.push(
   ...(await addDocumentsInBatches(decisionsMapped, (batch) =>
@@ -222,5 +224,6 @@ indexingTaskUids.push(
 console.log("Comments added to MeiliSearch");
 
 await waitForMeilisearchTasks(meili, indexingTaskUids);
+await documentRuntime.dispose();
 await prisma.$disconnect();
 console.log("MeiliSearch migration complete");

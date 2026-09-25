@@ -10,6 +10,7 @@
   import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
   import { cn, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
   import { useZero } from "@reintersect/zero-svelte";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
   import PostReference from "$lib/components/teams/postView/PostReference.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
@@ -20,6 +21,8 @@
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import { useRowSync } from "$lib/components/zero";
   import { useRowInteractive } from "$lib/hooks";
+  import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+  import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 
   interface Props {
     event: ConversationEvent;
@@ -111,15 +114,27 @@
     const comment = event.sourceComment;
     if (!comment) return null;
 
+    const author = actorIdentity(comment.author, { fallbackId: comment.authorId });
+
     return {
       id: comment.id,
       repliesToId: comment.repliesToId ?? null,
       content: comment.content,
       createdAt: comment.createdAt,
       authorId: comment.authorId,
-      authorName: userDisplayName(comment.author?.user),
-      authorImage: comment.author?.user?.image ?? null,
-      authorImageTransformedAt: comment.author?.user?.imageTransformedAt ?? null,
+      authorName: author.name,
+      authorImageUrl:
+        author.kind === "app"
+          ? appAvatarUrl(author.avatar, toolkitLogoUrl)
+          : wrapApollo(author.user?.image),
+      authorImageSrcset:
+        author.kind === "member"
+          ? buildAvatarSrcset({
+              image: author.user?.image,
+              imageTransformedAt: author.user?.imageTransformedAt,
+            })
+          : undefined,
+      authorIsApp: author.kind === "app",
     };
   });
   const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>

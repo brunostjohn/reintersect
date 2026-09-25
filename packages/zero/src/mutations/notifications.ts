@@ -73,6 +73,30 @@ export const markNotificationsReadByDeleteKey = Effect.fn(
   );
 });
 
+interface DeleteNotificationsByDeleteKeyOptions {
+  ctx: SessionCtx;
+  deleteKey: NotificationKey;
+}
+
+export const deleteNotificationsByDeleteKey = Effect.fn("notifications.deleteByDeleteKey.client")(
+  function* ({ ctx, deleteKey }: DeleteNotificationsByDeleteKeyOptions) {
+    const tx = yield* TransactionService;
+
+    const notifications = yield* tx.run(builder.notification.where("memberId", "=", ctx.memberId));
+    const deletedIds = pipe(
+      notifications,
+      Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
+      Array.map(({ id }) => id),
+    );
+
+    yield* Effect.forEach(deletedIds, (id) => tx.mutate.notification.delete({ id }), {
+      discard: true,
+    });
+
+    return deletedIds;
+  },
+);
+
 export const notificationsClientMutators = {
   changeReadStatus: defineEffectMutator(
     Schema.Struct({
@@ -119,21 +143,11 @@ export const notificationsClientMutators = {
     Schema.Struct({
       deleteKey: NotificationKeySchema,
     }),
-    Effect.fn("notifications.deleteByDeleteKey.client")(function* ({ args: { deleteKey }, ctx }) {
-      const tx = yield* TransactionService;
-
-      const notifications = yield* tx.run(
-        builder.notification.where("memberId", "=", ctx.memberId),
-      );
-
-      yield* Effect.forEach(
-        pipe(
-          notifications,
-          Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
-        ),
-        ({ id }) => tx.mutate.notification.delete({ id }),
-        { discard: true },
-      );
+    Effect.fn("notifications.deleteByDeleteKey.clientMutator")(function* ({
+      args: { deleteKey },
+      ctx,
+    }) {
+      yield* deleteNotificationsByDeleteKey({ ctx, deleteKey });
     }),
   ),
   changeArchivedStatus: defineEffectMutator(

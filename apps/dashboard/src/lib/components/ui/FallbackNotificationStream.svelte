@@ -12,6 +12,7 @@
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { useNotificationSubscription } from "$lib/components/notifications/useNotificationSubscription.svelte";
   import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
+  import { shouldPresentNotificationToast } from "$lib/components/ui/notificationToast";
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
   import { useIsDesktop, useWindowFocus } from "$lib/hooks";
@@ -101,7 +102,10 @@
       if (!isEphemeralNotificationData(delivery.data)) {
         notificationReadContext.notifyReceived(delivery.readKeys);
       }
-      if (!notificationReadContext.isReading(delivery.readKeys)) {
+      if (
+        shouldPresentNotificationToast(delivery) &&
+        !notificationReadContext.isReading(delivery.readKeys)
+      ) {
         sendLocalNotification(delivery);
       }
       return;

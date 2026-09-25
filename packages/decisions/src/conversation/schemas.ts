@@ -3,10 +3,13 @@ import { Schema } from "effect";
 import { ConversationTextSchema, IdentifierSchema } from "#shared/schemaPrimitives";
 import { TimestampSchema } from "#shared/timestamp";
 
+export const DecisionMemberKindSchema = Schema.Literal("person", "app");
+
 export const DecisionMemberSchema = Schema.Struct({
   memberId: IdentifierSchema,
   displayName: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
   firstName: Schema.optional(Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200))),
+  kind: Schema.optional(DecisionMemberKindSchema),
 });
 
 export const DECISION_OBJECT_REFERENCE_LABEL_MAX_LENGTH = 500;
@@ -128,6 +131,7 @@ export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
   Schema.annotations({ identifier: "DecisionConversation" }),
 );
 
+export type DecisionMemberKind = typeof DecisionMemberKindSchema.Type;
 export type DecisionMember = typeof DecisionMemberSchema.Type;
 export type DecisionObjectReference = typeof DecisionObjectReferenceSchema.Type;
 export type DecisionContentSegment = typeof DecisionContentSegmentSchema.Type;

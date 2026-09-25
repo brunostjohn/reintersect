@@ -13,6 +13,34 @@
 
   const SLUG = "design-systems";
   const MUTED_UNTIL = Date.now() + 5 * 60 * 60 * 1000;
+  const CREATED_AT = Date.UTC(2026, 0, 1);
+
+  interface StreamOptions {
+    id: string;
+    name: string;
+    toolkit?: string;
+    subscribed?: boolean;
+  }
+
+  const stream = ({ id, name, toolkit, subscribed }: StreamOptions) => ({
+    id,
+    name,
+    avatarKey: null,
+    avatarUrl: null,
+    avatarToolkitSlug: toolkit ?? null,
+    createdAt: CREATED_AT,
+    revokedAt: null,
+    subscriptions: subscribed === undefined ? undefined : { subscribed, lastSeenAt: null },
+  });
+
+  const STREAMS = [
+    stream({ id: "stream-github", name: "GitHub", toolkit: "github" }),
+    stream({ id: "stream-sentry", name: "Sentry alerts", toolkit: "sentry", subscribed: false }),
+    stream({ id: "stream-linear", name: "Linear triage", toolkit: "linear" }),
+    stream({ id: "stream-stripe", name: "Stripe payouts", toolkit: "stripe", subscribed: true }),
+    stream({ id: "stream-vercel", name: "Vercel builds", toolkit: "vercel" }),
+    stream({ id: "stream-deploys", name: "Deploys" }),
+  ];
 </script>
 
 <Story name="Overview">
@@ -47,6 +75,12 @@
 
 <Story name="Notifications">
   <CircleNotificationsPlayground member={{ notificationMode: "relevant" }}>
+    <CircleSettingsNotifications slug={SLUG} />
+  </CircleNotificationsPlayground>
+</Story>
+
+<Story name="Notifications with app streams">
+  <CircleNotificationsPlayground member={{ notificationMode: "relevant" }} streams={STREAMS}>
     <CircleSettingsNotifications slug={SLUG} />
   </CircleNotificationsPlayground>
 </Story>

@@ -1,7 +1,14 @@
 import { getCirclePermalink, getConversationPermalink } from "@reintersect/effect/schema";
-import { appUrl, profileName, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
+import {
+  type ActorIdentitySource,
+  actorIdentity,
+  appUrl,
+  profileName,
+  SYSTEM_METADATA_SENTINEL,
+  UNKNOWN_MEMBER_NAME,
+} from "@reintersect/effect/utils";
 import { serializeAgentMention } from "@reintersect/tiptap/isomorphic";
-import { Array, Option, Order, pipe } from "effect";
+import { Array, Option, Order, pipe, String } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
 import {
   EXECUTE_BRIEF_MAX_CHARS,
@@ -59,6 +66,15 @@ export const briefText = (value: string) => value.replaceAll(SYSTEM_METADATA_SEN
 
 export const personLabel = (user: BriefUser | null | undefined) =>
   promptContextValue(profileName(user)) || UNNAMED_PERSON;
+
+export const actorLabel = (actor: ActorIdentitySource) =>
+  pipe(
+    actorIdentity(actor).name,
+    Option.liftPredicate((name) => name !== UNKNOWN_MEMBER_NAME),
+    Option.map(promptContextValue),
+    Option.filter(String.isNonEmpty),
+    Option.getOrElse(() => UNNAMED_PERSON),
+  );
 
 const mention = (itemType: "circle" | "post", id: string, label: string) =>
   serializeAgentMention({ itemType, id, label }) ?? label;

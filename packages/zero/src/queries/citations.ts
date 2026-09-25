@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess } from "#helpers/index";
+import { hasAccess, withActorIdentity } from "#helpers/index";
 
 export const citationQueries = {
   citedSource: defineQuery(
@@ -24,12 +24,9 @@ export const citationQueries = {
 
       return post
         .whereExists("team", hasAccess(ctx))
-        .related("author", (q) => q.related("user").one())
+        .related("author", withActorIdentity)
         .related("comments", (q) =>
-          q
-            .where("id", "=", ref)
-            .related("author", (mq) => mq.related("user").one())
-            .one(),
+          q.where("id", "=", ref).related("author", withActorIdentity).one(),
         )
         .related("decisions", (q) =>
           q

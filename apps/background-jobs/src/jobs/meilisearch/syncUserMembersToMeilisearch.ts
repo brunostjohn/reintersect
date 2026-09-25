@@ -14,7 +14,7 @@ export const syncUserMembersToMeilisearch = Effect.fn("SyncUserMembersToMeilisea
 
     const memberDocuments = yield* loadUserMemberDocuments(userId);
     const authoredPosts = yield* db.teamMessageBoardPost.findMany({
-      where: { author: { userId } },
+      where: { author: { member: { userId } } },
       select: { id: true },
     });
 

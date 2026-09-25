@@ -34,8 +34,14 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
-import { PosthogSessionIdSchema } from "@reintersect/zero/mutations";
+import {
+  AppStreamAvatarToolkitSlugSchema,
+  AppStreamAvatarUrlSchema,
+  AppStreamNameSchema,
+  PosthogSessionIdSchema,
+} from "@reintersect/zero/mutations";
 import { Schema } from "effect";
+import { AppStreamNotFoundError, AppStreamRevokedError } from "#appStreams/errors";
 import {
   BetterAuthError,
   CustomEmojiNameInvalidError,
@@ -330,6 +336,57 @@ export const CustomEmojiApi = HttpApiGroup.make("CustomEmoji")
       .addError(GenericError)
       .addError(HttpApiError.HttpApiDecodeError),
   )
+  .middleware(PaidMiddleware);
+
+const AppStreamCirclePath = Schema.Struct({ slug: Schema.String });
+
+const AppStreamPath = Schema.Struct({ slug: Schema.String, id: Schema.String });
+
+const AppStreamUrl = Schema.Struct({ url: Schema.String });
+
+const AppStreamImageFile = Multipart.SingleFileSchema.pipe(
+  Schema.filter((file) => file.contentType.startsWith("image/"), {
+    message: () => "The avatar must be an image",
+  }),
+);
+
+const CreateAppStreamPayload = Schema.Struct({
+  name: AppStreamNameSchema,
+  delivery: Schema.Literal("digest", "instant"),
+  avatarUrl: Schema.optional(AppStreamAvatarUrlSchema),
+  avatarToolkitSlug: Schema.optional(AppStreamAvatarToolkitSlugSchema),
+});
+
+export const AppStreamApi = HttpApiGroup.make("AppStreams")
+  .add(
+    HttpApiEndpoint.post("createAppStream", "/team/:slug/app-streams")
+      .setPath(AppStreamCirclePath)
+      .setPayload(CreateAppStreamPayload)
+      .addSuccess(Schema.Struct({ id: Schema.String, url: Schema.String })),
+  )
+  .add(
+    HttpApiEndpoint.get("getAppStreamUrl", "/team/:slug/app-streams/:id/url")
+      .setPath(AppStreamPath)
+      .addSuccess(AppStreamUrl),
+  )
+  .add(
+    HttpApiEndpoint.post("rotateAppStreamSecret", "/team/:slug/app-streams/:id/rotate")
+      .setPath(AppStreamPath)
+      .addSuccess(AppStreamUrl),
+  )
+  .add(
+    HttpApiEndpoint.put("uploadAppStreamAvatar", "/team/:slug/app-streams/:id/avatar")
+      .setPath(AppStreamPath)
+      .setPayload(HttpApiSchema.Multipart(Schema.Struct({ avatar: AppStreamImageFile })))
+      .addSuccess(Schema.Struct({ avatarKey: Schema.String }))
+      .addError(S3Error)
+      .addError(GenericError),
+  )
+  .addError(NotFoundError)
+  .addError(AppStreamNotFoundError, { status: 404 })
+  .addError(AppStreamRevokedError, { status: 409 })
+  .addError(DbError)
+  .addError(HttpApiError.HttpApiDecodeError)
   .middleware(PaidMiddleware);
 
 export const FileApi = HttpApiGroup.make("Files")
@@ -723,6 +780,7 @@ export const Api = HttpApi.make("Api")
   .add(OrganisationApi)
   .add(TeamApi)
   .add(CustomEmojiApi)
+  .add(AppStreamApi)
   .add(ZeroApi)
   .add(UserApi)
   .add(InviteApi)

@@ -18,6 +18,15 @@ describe("toAppPath", () => {
       ),
     ).toBe("/circles/general/conversation/post-1?tab=all#reply-1");
   });
+
+  it("keeps the app stream filter on a circle apps URL", () => {
+    expect(
+      toAppPath("https://app.reintersect.com/circles/general/apps?stream=stream-1", ORIGIN),
+    ).toBe("/circles/general/apps?stream=stream-1");
+    expect(toAppPath("/circles/general/apps?stream=stream-1", ORIGIN)).toBe(
+      "/circles/general/apps?stream=stream-1",
+    );
+  });
 });
 
 describe("notification workspace navigation", () => {
@@ -37,6 +46,25 @@ describe("notification workspace navigation", () => {
       notificationType: "new-direct-message",
       channel: "web_push",
       targetPath: "/circles/general?tab=all",
+    });
+  });
+
+  it("round-trips an app stream apps URL through the open path", () => {
+    const path = toNotificationOpenPath({
+      organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "app-stream-activity",
+      channel: "notification_center",
+      origin: ORIGIN,
+      redirectUrl: "https://app.reintersect.com/circles/general/apps?stream=stream-1",
+    });
+
+    expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toEqual({
+      organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "app-stream-activity",
+      channel: "notification_center",
+      targetPath: "/circles/general/apps?stream=stream-1",
     });
   });
 

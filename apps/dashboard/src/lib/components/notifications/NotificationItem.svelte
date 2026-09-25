@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import Bell from "@lucide/svelte/icons/bell";
+  import Blocks from "@lucide/svelte/icons/blocks";
   import Bot from "@lucide/svelte/icons/bot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
@@ -13,6 +14,7 @@
     "agent-needs-attention": Bot,
     "agent-needs-attention-shared": Bot,
     "agent-task-outcome": Bot,
+    "app-stream-activity": Blocks,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-activity": MessageCircleReply,
@@ -32,6 +34,7 @@
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
+  import { AppStreamAvatar } from "$lib/components/identity";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import NotificationGroup from "$lib/components/notifications/NotificationGroup.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
@@ -40,7 +43,11 @@
     notificationLeadsTheInbox,
     notificationTouchesWork,
   } from "$lib/components/notifications/notificationFilters";
-  import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
+  import {
+    getNotificationVisual,
+    showsAppIcon,
+    toAppAvatar,
+  } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { useNotificationClick } from "$lib/components/notifications/useNotificationClick";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
@@ -107,6 +114,7 @@
   const primaryReplyAuthor = $derived(
     notificationVisual.replyAuthors.length === 1 ? notificationVisual.replyAuthors[0] : undefined,
   );
+  const appIcon = $derived(showsAppIcon(notificationVisual));
 
   const z = useZero();
   useNotificationTargetPrefetch(() => (interactive.ready ? notification.redirectUrl : undefined));
@@ -116,6 +124,32 @@
     void closeBrowserNotificationsByIds([notification.id]);
   };
 </script>
+
+{#snippet workflowBadge()}
+  {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
+  {#if Icon}
+    <div
+      class={cn(
+        "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
+        {
+          "bg-opacity-20": !(
+            notification.isRead &&
+            !notification.isArchived &&
+            !notification.isSnoozed
+          ),
+        }
+      )}
+    >
+      <Icon />
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet iconCircle(Icon: typeof Bell)}
+  <div class="flex size-10 items-center justify-center rounded-full bg-muted xl:size-12">
+    <Icon class="size-5 xl:size-6" />
+  </div>
+{/snippet}
 
 {#snippet actionsButton(triggerProps: Record<string, unknown>)}
   <Button
@@ -151,13 +185,23 @@
     )}
   >
     <div class="relative">
-      {#if notificationVisual.replyAuthors.length > 1}
+      {#if appIcon}
+        {@render iconCircle(Blocks)}
+      {:else if notificationVisual.appStream}
+        <AppStreamAvatar avatar={notificationVisual.appStream.avatar} class="size-10 xl:size-12" />
+        {@render workflowBadge()}
+      {:else if notificationVisual.replyAuthors.length > 1}
         <ReplyAuthorAvatars
           authors={notificationVisual.replyAuthors}
           class="h-10 min-h-10 w-10 min-w-10 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
         />
       {:else if notificationVisual.notificationAvatar || primaryReplyAuthor}
-        {#if primaryReplyAuthor}
+        {#if primaryReplyAuthor?.kind === "app"}
+          <AppStreamAvatar
+            avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}
+            class="size-10 xl:size-12"
+          />
+        {:else if primaryReplyAuthor}
           <FacehashAvatar
             id={primaryReplyAuthor.id}
             name={primaryReplyAuthor.name}
@@ -170,32 +214,9 @@
             class="size-10 min-h-10 min-w-10 rounded-full bg-opacity-100 xl:size-12 xl:min-h-12 xl:min-w-12"
           />
         {/if}
-        {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
-        {#if Icon}
-          <div
-            class={cn(
-              "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
-              {
-                "bg-opacity-20": !(
-                  notification.isRead &&
-                  !notification.isArchived &&
-                  !notification.isSnoozed
-                ),
-              }
-            )}
-          >
-            <Icon />
-          </div>
-        {/if}
+        {@render workflowBadge()}
       {:else}
-        {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
-        <div class="flex size-10 items-center justify-center rounded-full bg-muted xl:size-12">
-          {#if Icon}
-            <Icon class="size-5 xl:size-6" />
-          {:else}
-            <Bell class="size-5 xl:size-6" />
-          {/if}
-        </div>
+        {@render iconCircle(workflowIdToIconMap[notificationVisual.workflow ?? ""] ?? Bell)}
       {/if}
     </div>
     <div class="min-w-0 flex-1">

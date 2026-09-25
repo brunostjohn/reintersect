@@ -261,7 +261,7 @@
     hideWhenDetached={dropdownHideWhenDetached ?? hideWhenDetached}
     updatePositionStrategy={dropdownUpdatePositionStrategy ?? updatePositionStrategy}
     strategy={dropdownStrategy ?? strategy}
-    customAnchor={ctx.triggerElement ?? dropdownCustomAnchor ?? customAnchor}
+    customAnchor={dropdownCustomAnchor ?? customAnchor ?? ctx.triggerElement}
     preventScroll={dropdownPreventScroll ?? preventScroll}
     onEscapeKeydown={dropdownOnEscapeKeydown ?? onEscapeKeydown}
     escapeKeydownBehavior={dropdownEscapeKeydownBehavior ?? escapeKeydownBehavior}

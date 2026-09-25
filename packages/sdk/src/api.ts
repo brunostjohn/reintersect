@@ -22,6 +22,10 @@ export type {
   ReintersectReply,
   ReintersectReplyId,
   ReintersectReplyPage,
+  ReintersectStreamErrorCode,
+  ReintersectStreamErrorResponse,
+  ReintersectStreamEventPayload,
+  ReintersectStreamEventResponse,
   ReintersectUserId,
   ReintersectWorkspaceId,
 } from "@reintersect/api";
@@ -97,6 +101,10 @@ export {
   ReintersectReplyIdSchema,
   ReintersectReplyPageSchema,
   ReintersectReplySchema,
+  ReintersectStreamErrorCodeSchema,
+  ReintersectStreamErrorResponseSchema,
+  ReintersectStreamEventPayloadSchema,
+  ReintersectStreamEventResponseSchema,
   ReintersectUserIdSchema,
   ReintersectWorkspaceIdSchema,
 } from "@reintersect/api";

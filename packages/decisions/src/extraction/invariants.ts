@@ -1,6 +1,7 @@
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type { DecidedDecisionExtractionFields } from "./schemas";
 import { Array, HashSet, Option } from "effect";
+import { isAppMember } from "#conversation/types";
 import { makeDecisionValidationIssue } from "#shared/validation";
 
 type AttributedNode =
@@ -67,6 +68,11 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
   const memberIds = HashSet.fromIterable(
     Array.map(extraction.members, (member) => member.memberId),
   );
+  const appMemberIds = HashSet.fromIterable(
+    Array.filterMap(extraction.members, (member) =>
+      isAppMember(member) ? Option.some(member.memberId) : Option.none(),
+    ),
+  );
   const goalIds = HashSet.fromIterable(Array.map(extraction.goals, (item) => item.id));
   const evidenceIds = HashSet.fromIterable(Array.map(extraction.evidence, (item) => item.id));
 
@@ -119,6 +125,15 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
       ...(HashSet.has(memberIds, item.ownerMemberId)
         ? []
         : [unknownReference(["actionItems", index, "ownerMemberId"])]),
+      ...(HashSet.has(appMemberIds, item.ownerMemberId)
+        ? [
+            issue(
+              "ownership_mismatch",
+              ["actionItems", index, "ownerMemberId"],
+              "Apps cannot own action items",
+            ),
+          ]
+        : []),
       ...(item.assignedByMemberId === null || HashSet.has(memberIds, item.assignedByMemberId)
         ? []
         : [unknownReference(["actionItems", index, "assignedByMemberId"])]),

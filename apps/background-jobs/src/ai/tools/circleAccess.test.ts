@@ -9,11 +9,12 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { CurrentUser, MeilisearchService } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser, MeilisearchService } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { GetCirclesLive } from "./getCircles";
 import { GetConversationLive } from "./getConversation";
 import { GetConversationsLive } from "./getConversations";
@@ -24,8 +25,14 @@ const BRUNO = {
   userId: BRUNO_USER_ID,
 };
 
+const BRUNO_TOOL_SERVICES = Layer.mergeAll(
+  Layer.succeed(CurrentUser, BRUNO),
+  MemorySchedulingNoop,
+  Layer.succeed(AnalyticsService, { forSubject: () => ({ capture: () => Effect.void }) } as never),
+);
+
 const asBruno = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.provideService(effect, CurrentUser, BRUNO);
+  Effect.provide(effect, BRUNO_TOOL_SERVICES);
 
 const circleIds = asBruno(GetCirclesLive()).pipe(
   Effect.map(({ circles }) => circles.map(({ id }) => id)),

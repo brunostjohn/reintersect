@@ -20,6 +20,7 @@ import {
   upsertChatAndGetMessages,
 } from "#ai/upsertChatAndGetMessages";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memberActorRow } from "#testFixtures/actors";
 
 const NOOP_SERVICES = Layer.merge(
   Layer.succeed(AnalyticsService, {
@@ -683,7 +684,10 @@ describe("upsertChatAndGetMessages for an execute run", () => {
       createdAt: new Date("2026-08-20T09:00:00.000Z"),
       currentDecisionId: null,
       team: { id: "team-1", name: "Design" },
-      author: { user: { firstName: "Grace", lastName: "Hopper" } },
+      author: memberActorRow({
+        id: "member-grace",
+        user: { firstName: "Grace", lastName: "Hopper" },
+      }),
     };
     const layer = Layer.succeed(PrismaService, {
       $executeRaw: () => Effect.succeed(1),

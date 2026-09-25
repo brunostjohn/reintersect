@@ -8,16 +8,16 @@ import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
-import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import {
+  assertCommentDeletable,
   commentClientMutators,
   findLockedAccessiblePostWithTeam,
   findLockedCommentPost,
   lockPostMentionParticipants,
   MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
-import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import {
   scheduleAnswerReplyQuestion,
   scheduleBindPostLinks,
@@ -26,7 +26,7 @@ import {
   scheduleReplyMemoryRetraction,
 } from "#agentMemorySync";
 import { scheduleActivation } from "#marketing/scheduling";
-import { scheduleCommentSync } from "#meilisearchSync";
+import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { clampEventArgs } from "#mutations/server/createdAt";
@@ -66,12 +66,11 @@ export const commentServerMutators = {
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const schedule = yield* BackgroundJobs;
       const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
 
-      const { comment } = yield* findLockedCommentPost({ commentId: id, ctx });
+      const { comment, post } = yield* findLockedCommentPost({ commentId: id, ctx });
 
-      if (comment.authorId !== ctx.memberId) {
-        return yield* new NotAllowedException({ message: "You can only modify your own comments" });
-      }
+      yield* assertCommentDeletable({ comment, post, ctx });
 
       const eventMaybe = yield* tx
         .run(builder.teamMessageBoardPostEvent.where("replyId", "=", id).one())
@@ -119,10 +118,17 @@ export const commentServerMutators = {
         triggerNow: Option.isSome(authorInTop),
       });
 
+      const session = analytics.sessionFromCtx(ctx, { circleId: post.teamId });
+
       yield* defer(
         schedule("remove-comment-subtree-artifacts", {
           payload: { commentIds: affectedCommentIds },
           idempotencyKey: id,
+        }),
+        session.capture("message_board_post_comment_deleted", {
+          comment_id: id,
+          post_id: comment.postId,
+          deleted_by: comment.authorId === ctx.memberId ? "author" : "circle_admin",
         }),
       );
       yield* defer(scheduleBindPostResources(comment.postId));
@@ -164,7 +170,7 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      const { team } = yield* findLockedAccessiblePostWithTeam({
+      const { post: before, team } = yield* findLockedAccessiblePostWithTeam({
         postId,
         ctx: { memberId, userId, orgId },
       });
@@ -274,6 +280,29 @@ export const commentServerMutators = {
           parentReplyId: repliesToId,
         }),
       );
+
+      const promotion = Option.all({
+        appStreamId: Option.fromNullable(post.appStreamId),
+        promotedAt: Option.fromNullable(post.promotedAt),
+      }).pipe(
+        Option.filter(() => before.promotedAt === null && post.promotedByMemberId === memberId),
+      );
+
+      yield* Option.match(promotion, {
+        onNone: () => Effect.void,
+        onSome: ({ appStreamId, promotedAt }) =>
+          defer(
+            schedulePostSync(postId),
+            session.capture("app_conversation_promoted", {
+              stream_id: appStreamId,
+              conversation_id: postId,
+              via: "reply",
+              minutes_since_created: Math.floor(
+                Duration.toMinutes(Duration.millis(promotedAt - post.createdAt)),
+              ),
+            }),
+          ),
+      });
 
       yield* associateUploads(memberId, "Comment", id, content);
     }),

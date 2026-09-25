@@ -1,8 +1,9 @@
 import type { DecisionConversationSchema } from "./schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
-import { Effect, Option, type Schema } from "effect";
+import { Array, Effect, Option, type Schema } from "effect";
 import { decodePreparedDecisionConversation, prepareDecisionConversation } from "./index";
+import { isAppMember, memberPromptName } from "./types";
 
 const conversation = {
   schemaVersion: "1",
@@ -307,6 +308,66 @@ describe("prepareDecisionConversation", () => {
         },
       ]);
       expect(JSON.stringify(error)).not.toContain(missingAnchorMessageId);
+    }),
+  );
+
+  it.effect("decodes stored members without a kind as people", () =>
+    Effect.gen(function* () {
+      const prepared = yield* decodePreparedDecisionConversation(conversation);
+
+      expect(
+        Array.map(prepared.conversation.members, (member) => isAppMember(member)),
+      ).toStrictEqual([false, false]);
+    }),
+  );
+
+  it.effect("accepts messages authored by a declared app member", () =>
+    Effect.gen(function* () {
+      const prepared = yield* decodePreparedDecisionConversation({
+        ...conversation,
+        members: [
+          ...conversation.members,
+          { memberId: "app-plain-id", displayName: "GitHub", kind: "app" },
+        ],
+        messages: [
+          ...conversation.messages,
+          {
+            messageId: "app-reply-id",
+            kind: "reply",
+            authorMemberId: "app-plain-id",
+            parentMessageId: "post-not-a-cuid",
+            createdAt: "2026-08-13T17:20:00.000Z",
+            content: [{ type: "text", text: "Deploy failed on main." }],
+          },
+        ],
+      });
+
+      expect(
+        prepared.index.members.get("app-plain-id").pipe(Option.map((member) => member.kind)),
+      ).toStrictEqual(Option.some("app"));
+    }),
+  );
+
+  it.effect("keeps a maximum-length app name intact and suffixes it only for prompts", () =>
+    Effect.gen(function* () {
+      const names = ["G".repeat(199), "G".repeat(200)];
+      const prepared = yield* decodePreparedDecisionConversation({
+        ...conversation,
+        members: [
+          ...conversation.members,
+          ...Array.map(names, (displayName, index) => ({
+            memberId: `app-plain-id-${index}`,
+            displayName,
+            kind: "app" as const,
+          })),
+        ],
+      });
+      const apps = Array.filter(prepared.conversation.members, isAppMember);
+
+      expect(Array.map(apps, (member) => member.displayName)).toStrictEqual(names);
+      expect(Array.map(apps, memberPromptName)).toStrictEqual(
+        Array.map(names, (name) => `${name} (app)`),
+      );
     }),
   );
 

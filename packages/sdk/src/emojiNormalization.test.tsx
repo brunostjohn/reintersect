@@ -32,9 +32,11 @@ describe("SDK emoji normalization", () => {
       return new Response(
         JSON.stringify({
           author: {
+            appStream: null,
             avatarUrl: null,
             displayName: "Ada Lovelace",
             id: "member-id",
+            kind: "member",
           },
           content: NORMALIZED_CONTENT,
           conversationId: "conversation-id",
@@ -61,9 +63,11 @@ describe("SDK emoji normalization", () => {
     expect(result).toEqual({
       data: {
         author: {
+          appStream: null,
           avatarUrl: null,
           displayName: "Ada Lovelace",
           id: "member-id",
+          kind: "member",
         },
         content: NORMALIZED_CONTENT,
         conversationId: "conversation-id",

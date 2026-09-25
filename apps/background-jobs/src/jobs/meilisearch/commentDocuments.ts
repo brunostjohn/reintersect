@@ -1,12 +1,19 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Either, Option } from "effect";
+import { Array, Effect, Either, Option, Struct } from "effect";
+import { searchAuthorFields } from "./authorFields";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const COMMENT_SEARCH_INCLUDE = {
-  post: { include: { team: { select: { id: true, orgId: true } } } },
+  author: { select: ACTOR_IDENTITY_SELECT },
+  post: {
+    include: {
+      appStream: { select: { id: true, name: true } },
+      team: { select: { id: true, orgId: true } },
+    },
+  },
 } as const;
 
 type SearchComment = Prisma.TeamMessageBoardPostCommentGetPayload<{
@@ -17,14 +24,18 @@ const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(funct
   comment: SearchComment,
 ) {
   const content = comment.content as JSONContent;
+  const authorFields = yield* searchAuthorFields({
+    author: comment.author,
+    appStream: comment.post.appStream,
+  });
 
   return {
+    ...(authorFields.authorKind === "app" ? authorFields : Struct.omit(authorFields, "authorName")),
     id: comment.id,
     orgId: comment.post.team.orgId,
     teamId: comment.post.team.id,
     postId: comment.postId,
     ...(comment.repliesToId === null ? {} : { parentId: comment.repliesToId }),
-    author: comment.authorId,
     circle: comment.post.team.id,
     post: comment.postId,
     createdAt: Math.floor(comment.createdAt.getTime() / 1000),
@@ -67,6 +78,7 @@ export const loadCommentDocumentsPage = Effect.fn("meilisearch.loadCommentDocume
             Effect.succeed(Either.left({ errorTag: _tag, id: comment.id })),
           MarkdownConvertError: ({ _tag }) =>
             Effect.succeed(Either.left({ errorTag: _tag, id: comment.id })),
+          S3Error: ({ _tag }) => Effect.succeed(Either.left({ errorTag: _tag, id: comment.id })),
         }),
       ),
     );

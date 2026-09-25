@@ -7,7 +7,7 @@ import type {
 import type { IndexedMessage } from "#conversation/types";
 import { Array, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
-import { decisionObjectReferenceKey } from "#conversation/types";
+import { decisionObjectReferenceKey, memberPromptName } from "#conversation/types";
 import { createExtractionHandleRegistry } from "./memberHandles";
 import { ExtractionMemberNotRegisteredError, ExtractionReferenceNotRegisteredError } from "./types";
 
@@ -106,7 +106,7 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
       ...resolution,
       members: Array.map(members.values(), (member) => ({
         memberId: memberHandle(member.memberId),
-        displayName: member.displayName,
+        displayName: memberPromptName(member),
       })),
       references: Array.map(index.references.values(), (reference) =>
         projectDecisionObjectReference({

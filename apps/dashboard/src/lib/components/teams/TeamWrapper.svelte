@@ -3,8 +3,11 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Sticker from "@lucide/svelte/icons/sticker";
+  import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
+  import { page } from "$app/state";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
@@ -35,6 +38,7 @@
     teamSlug: slug,
   }));
 
+  const sectionLabel = $derived(page.route.id?.endsWith("/apps") ? "App streams" : null);
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   let descriptionExpanded = $state(false);
   let hasDescriptionOverflow = $state(false);
@@ -91,11 +95,33 @@
           >
             {emoji}
           </span>
-          <h1
-            class="min-w-0 flex-1 break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:order-1 sm:flex-none sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
-          >
-            {name}
-          </h1>
+          {#if sectionLabel}
+            <div class="flex min-w-0 items-center gap-2 sm:order-1">
+              <h1
+                class="min-w-0 flex-none break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
+              >
+                <a
+                  href={circlePath({ teamSlug: slug })}
+                  class="rounded-sm transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {name}
+                </a>
+              </h1>
+              <ChevronRight
+                class="size-4 shrink-0 translate-y-px text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span class="shrink-0 text-[15px] font-normal leading-none text-muted-foreground">
+                {sectionLabel}
+              </span>
+            </div>
+          {:else}
+            <h1
+              class="min-w-0 flex-1 break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:order-1 sm:flex-none sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
+            >
+              {name}
+            </h1>
+          {/if}
           {#if description}
             <span
               class={descriptionExpanded
@@ -131,6 +157,7 @@
         </div>
         <div class="flex shrink-0 -translate-y-2 items-center gap-1 pr-2 sm:translate-y-0 sm:pr-3">
           <TeamNotificationSettings
+            teamId={thisCircleQuery.current.id}
             teamSlug={slug}
             {circleMute}
             notificationMode={teamMemberQuery.current?.notificationMode}

@@ -3,21 +3,25 @@
   const STORY_TEAM_ID = "team-reply-menu-story";
   const STORY_REPLY_ID = "reply-menu-story";
   const STORY_ROOT_REPLY_ID = "reply-menu-story-root";
-  const STORY_OTHER_USER_ID = "user-morgan";
+  const STORY_OTHER_MEMBER_ID = "member-morgan";
 </script>
 
 <script lang="ts">
-  import type { ConversationEventReply, DecisionPost } from "./types";
+  import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
+  import type { PostDecisionModel } from "./postDecisionState.svelte";
+  import type { ConversationEventReply } from "./types";
   import { DropdownContextMenu, setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
+  import { availableModelsQueryKey } from "$lib/components/agents/composer/modelQueries";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import {
-    provideStoryZero,
     STORY_COMPLETE,
+    STORY_ERRORED,
+    STORY_UNKNOWN,
     STORY_ZERO_SESSION,
   } from "$lib/components/zero/storyZero";
-  import { providePostDecisionState } from "./postDecisionState.svelte";
   import { providePostExecuteState } from "./postExecuteState.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
 
@@ -25,11 +29,40 @@
     authored?: boolean;
     isSubReply?: boolean;
     menu?: "dropdown" | "contextMenu";
+    circleRole?: "owner" | "admin" | "member";
+    state?: "populated" | "loading" | "error" | "empty";
   }
 
-  const { authored = true, isSubReply = false, menu = "dropdown" }: Props = $props();
+  const {
+    authored = true,
+    isSubReply = false,
+    menu = "dropdown",
+    circleRole = "member",
+    state: fixtureState = "populated",
+  }: Props = $props();
 
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
+  });
+  const membership = $derived({ teamId: STORY_TEAM_ID, role: circleRole });
+  const details = $derived.by(() => {
+    if (fixtureState === "error") return STORY_ERRORED;
+    if (fixtureState === "loading") return STORY_UNKNOWN;
+    return STORY_COMPLETE;
+  });
+  const decisions = {
+    decision: null,
+    latestRun: null,
+    enabled: true,
+    pending: false,
+    failed: false,
+    decided: false,
+    removing: false,
+    resolve: () => Promise.resolve(true),
+    remove: () => Promise.resolve(true),
+  } satisfies PostDecisionModel;
+
+  queryClient.setQueryData(availableModelsQueryKey(STORY_ZERO_SESSION.userId), { models: [] });
 
   setIsPhoneContext();
   setContext(AUTH_CTX_KEY, {
@@ -37,16 +70,33 @@
     orgId: STORY_ZERO_SESSION.orgId,
     userId: STORY_ZERO_SESSION.userId,
   });
-  provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
-  providePostDecisionState(
-    () =>
-      ({
-        id: STORY_POST_ID,
-        teamId: STORY_TEAM_ID,
-        currentDecision: undefined,
-        latestDecisionRun: undefined,
-      }) as unknown as DecisionPost,
-  );
+  setContext<ZeroMutationErrorReporter>(Symbol.for("zero-mutation-reporter"), () => undefined);
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: STORY_ZERO_SESSION,
+    current: {},
+    destroyView: () => undefined,
+    // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize boundary
+    materialize: (
+      _query: unknown,
+      _refetch: () => void,
+      _options: unknown,
+      _args: unknown,
+      queryName: string,
+    ) => ({
+      get current() {
+        if (fixtureState !== "populated") return undefined;
+        if (queryName === "circles.meMember") return membership;
+        return undefined;
+      },
+      get details() {
+        return details;
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+  setContext("postDecisionState", decisions);
   providePostExecuteState(() => ({
     postId: STORY_POST_ID,
     teamId: STORY_TEAM_ID,
@@ -57,7 +107,7 @@
     id: STORY_REPLY_ID,
     postId: STORY_POST_ID,
     repliesToId: isSubReply ? STORY_ROOT_REPLY_ID : null,
-    author: { user: { id: authored ? STORY_ZERO_SESSION.userId : STORY_OTHER_USER_ID } },
+    authorId: authored ? STORY_ZERO_SESSION.memberId : STORY_OTHER_MEMBER_ID,
   } as unknown as ConversationEventReply);
   const authorName = $derived(authored ? "You" : "Morgan Lee");
 </script>

@@ -47,6 +47,9 @@ test("A palette pick opens the conversation and the next open starts fresh", asy
       summary: content,
       summaryWithoutMarkdown: content,
       betterTitle: post.title,
+      authorKind: "member",
+      appConversation: false,
+      promoted: false,
       createdAt: Date.now(),
       author: {
         id: workspaceActors.admin.memberId,

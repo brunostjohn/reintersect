@@ -1,0 +1,40 @@
+{
+  "text": "Approval needed",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Release v4.2.0* is waiting for approval from <!subteam^S0123ABC|@release-managers>"
+      }
+    },
+    {
+      "type": "rich_text",
+      "elements": [
+        { "type": "rich_text_section", "elements": [{ "type": "text", "text": "ignored" }] }
+      ]
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "Approve" },
+          "style": "primary",
+          "value": "approve",
+          "action_id": "approve"
+        },
+        {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "Open release" },
+          "url": "https://deploy.example.com/releases/4.2.0"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "image_url": "https://deploy.example.com/releases/4.2.0/diff.png",
+      "alt_text": "Release diff"
+    }
+  ]
+}

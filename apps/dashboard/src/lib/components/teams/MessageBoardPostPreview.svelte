@@ -3,7 +3,6 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
   import { decisionSummaryDocument } from "@reintersect/decisions";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
     DESKTOP_REGIME,
@@ -25,6 +24,7 @@
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
+  import { ActorAvatar, AppChip } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -36,9 +36,9 @@
   import { AgentRunsChip } from "$lib/components/teams/postView/agentRuns";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
-  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
+  import { actorIdentity } from "$lib/identity/actorIdentity";
   import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
   import { INTENT_PREFETCH_TTL } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
@@ -65,6 +65,7 @@
   }: Props = $props();
 
   const activityVisit = useCircleActivityVisitContext();
+  const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
   const decision = $derived(post.currentDecision);
   const decisionSummary = $derived(
     decisionSummaryDocument(decision?.document as JSONContent | undefined),
@@ -177,20 +178,23 @@
         class:hover:border-muted-foreground={!expandComments}
       >
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
-          <RowAvatar
+          <ActorAvatar
+            identity={author}
             sizes="(min-width: 640px) 40px, 36px"
-            memberId={post.authorId}
-            user={post.author?.user ?? null}
             class="size-9 sm:size-10"
           />
           <div class="flex min-w-0 flex-col gap-1">
             <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
-              {userDisplayName(post.author?.user)}
-              posted...
+              {#if author.kind === "app"}
+                <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
+              {:else}
+                {author.name}
+                posted...
+              {/if}
             </p>
-            {#if post.author?.subtitle}
+            {#if author.subtitle}
               <p class="text-xs leading-none tracking-tighter text-muted-foreground">
-                {post.author?.subtitle}
+                {author.subtitle}
               </p>
             {/if}
           </div>
@@ -308,7 +312,13 @@
   </DropdownContextMenu.Root>
 
   {#if deleteDialogOpen}
-    <DeletePostDialog bind:open={deleteDialogOpen} postId={post.id} {teamSlug} />
+    <DeletePostDialog
+      bind:open={deleteDialogOpen}
+      postId={post.id}
+      {teamSlug}
+      authorId={post.authorId}
+      authorName={author.name}
+    />
   {/if}
 
   {#if updateDecisionDialogOpen}

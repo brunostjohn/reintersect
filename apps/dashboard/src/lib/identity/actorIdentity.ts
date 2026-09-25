@@ -1,0 +1,141 @@
+import type {
+  ActorIdentity,
+  ActorIdentityOptions,
+  ActorSource,
+  AppAvatar,
+  AppIdentity,
+  MemberIdentity,
+} from "./types";
+import {
+  ActorAvatar,
+  actorIdentity as resolveActorIdentity,
+  appStreamAvatar as resolveAppStreamAvatar,
+  UNKNOWN_MEMBER_NAME,
+} from "@reintersect/effect/clientUtils";
+import { appStreamsPath, personPath } from "@reintersect/effect/schema";
+import { Match, Option, pipe, String } from "effect";
+import { wrapApollo } from "$lib/utils";
+
+export type {
+  ActorIdentity,
+  ActorIdentityOptions,
+  ActorSource,
+  ActorUser,
+  AppAvatar,
+  AppIdentity,
+  MemberIdentity,
+} from "./types";
+
+const GLYPH_AVATAR: AppAvatar = { kind: "glyph" };
+
+const imageAvatar = (url: string | undefined): AppAvatar =>
+  pipe(
+    Option.fromNullable(url),
+    Option.match({
+      onNone: () => GLYPH_AVATAR,
+      onSome: (resolved) => ({ kind: "image", url: resolved }),
+    }),
+  );
+
+const appAvatar = (avatar: Option.Option<ActorAvatar>) =>
+  Option.match(avatar, {
+    onNone: () => GLYPH_AVATAR,
+    onSome: ActorAvatar.$match({
+      StorageKey: ({ key }) => imageAvatar(wrapApollo(key)),
+      Url: ({ url }) => imageAvatar(url),
+      Toolkit: ({ slug }): AppAvatar => ({ kind: "toolkit", slug }),
+    }),
+  });
+
+export const appStreamAvatar = (stream: NonNullable<ActorSource["appStream"]>) =>
+  appAvatar(resolveAppStreamAvatar(stream));
+
+const unknownMember = (fallbackId: string): MemberIdentity => ({
+  kind: "member",
+  id: fallbackId,
+  name: UNKNOWN_MEMBER_NAME,
+  subtitle: null,
+  avatarId: fallbackId,
+  user: null,
+  href: personPath({ personId: fallbackId }),
+});
+
+const memberIdentity = (source: ActorSource): MemberIdentity => {
+  const resolved = resolveActorIdentity(source);
+  const avatarId = Option.getOrElse(resolved.memberId, () => source.id);
+
+  return {
+    kind: "member",
+    id: source.id,
+    name: resolved.name,
+    subtitle: source.member?.subtitle ?? null,
+    avatarId,
+    user: source.member?.user ?? null,
+    href: personPath({ personId: avatarId }),
+  };
+};
+
+const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIdentity => {
+  const resolved = resolveActorIdentity(source);
+  const streamId = Option.getOrNull(Option.map(resolved.appStream, (stream) => stream.id));
+  const streamName = Option.getOrNull(Option.map(resolved.appStream, (stream) => stream.name));
+
+  return {
+    kind: "app",
+    id: source.id,
+    name: resolved.name,
+    subtitle: pipe(
+      Option.fromNullable(streamName),
+      Option.map(String.trim),
+      Option.filter((name) => String.isNonEmpty(name) && name !== resolved.name),
+      Option.getOrNull,
+    ),
+    avatarId: source.id,
+    avatar: appAvatar(resolved.avatar),
+    streamId,
+    streamName,
+    revoked: source.appStream?.revokedAt != null,
+    href:
+      teamSlug === undefined || streamId === null
+        ? undefined
+        : appStreamsPath({ teamSlug, streamId }),
+  };
+};
+
+export const actorIdentity = (
+  actor: ActorSource | null | undefined,
+  { fallbackId, teamSlug }: ActorIdentityOptions,
+): ActorIdentity =>
+  pipe(
+    Option.fromNullable(actor),
+    Option.filter(
+      (source) =>
+        (source.kind === "member" && source.member != null) ||
+        (source.kind === "app" && source.appStream != null),
+    ),
+    Option.match({
+      onNone: () => unknownMember(fallbackId),
+      onSome: (source) =>
+        Match.value(source.kind).pipe(
+          Match.when("member", (): ActorIdentity => memberIdentity(source)),
+          Match.when("app", (): ActorIdentity => appIdentity(source, teamSlug)),
+          Match.exhaustive,
+        ),
+    }),
+  );
+
+export const isOwnedBy = (
+  authorId: string | null | undefined,
+  memberId: string | null | undefined,
+) => authorId != null && memberId != null && authorId === memberId;
+
+export const appAvatarUrl = (
+  avatar: AppAvatar,
+  toolkitLogoUrl: (slug: string) => string | undefined,
+) =>
+  Match.value(avatar).pipe(
+    Match.when({ kind: "image" }, ({ url }): string | undefined => url),
+    Match.when({ kind: "toolkit" }, ({ slug }) => toolkitLogoUrl(slug)),
+    Match.when({ kind: "glyph" }, () => undefined),
+    Match.exhaustive,
+  );

@@ -49,6 +49,7 @@ import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#aut
 import { resolveGoogleOAuthProxyPlugin } from "#auth/googleOAuthProxy";
 import { enforceGoogleSignup } from "#auth/googleSignup";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
+import { ensureMemberActor } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
 import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
@@ -269,6 +270,8 @@ export const auth = betterAuth({
             span.setAttribute("subscription.trial_start", trialStart.toISOString());
             span.setAttribute("subscription.trial_end", trialEnd.toISOString());
 
+            await ensureMemberActor(member).pipe(ReintersectRuntime.runPromise);
+
             // Create General Chat
             const [team] = await drizzle
               .insert(Team)
@@ -306,6 +309,10 @@ export const auth = betterAuth({
               trialEnd,
             });
           }),
+        afterAddMember: async ({ member }) =>
+          ensureMemberActor(member).pipe(Effect.asVoid, ReintersectRuntime.runPromise),
+        afterAcceptInvitation: async ({ member }) =>
+          ensureMemberActor(member).pipe(Effect.asVoid, ReintersectRuntime.runPromise),
         beforeDeleteOrganization: async ({ organization }) =>
           startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
             span.setAttribute("organization.id", organization.id);

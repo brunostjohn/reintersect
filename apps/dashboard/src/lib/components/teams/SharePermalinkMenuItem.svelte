@@ -7,9 +7,10 @@
   interface Props {
     getShareData: () => ShareData;
     label: string;
+    onShared?: () => void;
   }
 
-  const { getShareData, label }: Props = $props();
+  const { getShareData, label, onShared }: Props = $props();
 
   let supported = $state(false);
 
@@ -18,7 +19,7 @@
   });
 
   const handleShare = () => {
-    sharePermalink(getShareData());
+    sharePermalink(getShareData(), { onShared });
   };
 </script>
 

@@ -6,6 +6,7 @@
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import ExecuteActionButton from "$lib/components/teams/postView/ExecuteActionButton.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
@@ -40,6 +41,8 @@
     source: "actions_bar",
     onOpenDialog: onExecute,
   }));
+
+  const inCircle = $derived(!isUnpromotedAppConversation(post));
 
   const handleDecide = (event: MouseEvent) => {
     if (event.altKey) {
@@ -107,7 +110,7 @@
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
-  {#if decisions.enabled}
+  {#if inCircle && decisions.enabled}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
@@ -135,7 +138,7 @@
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
-  {#if executeIntent.enabled}
+  {#if inCircle && executeIntent.enabled}
     <ExecuteActionButton intent={executeIntent} {variant} />
   {/if}
 </div>

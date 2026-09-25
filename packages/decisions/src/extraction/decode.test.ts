@@ -1,7 +1,7 @@
 import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 import { prepareDecisionConversation } from "#conversation/index";
 import { DecisionExtractionContext, prepareDecisionExtraction } from "./context";
 import { decodeDecisionExtraction, decodePreparedDecisionExtraction } from "./decode";
@@ -70,6 +70,36 @@ const expectIssue = (
   expected: Pick<DecisionValidationIssue, "code" | "path" | "message">,
 ) => expect(issues).toContainEqual(expect.objectContaining(expected));
 
+const appConversation = {
+  ...conversation,
+  members: [...conversation.members, { memberId: "app-1", displayName: "GitHub", kind: "app" }],
+  messages: [
+    ...conversation.messages,
+    {
+      messageId: "message-2",
+      kind: "reply",
+      authorMemberId: "app-1",
+      parentMessageId: "message-1",
+      createdAt: "2026-08-13T17:05:00.000Z",
+      content: [{ type: "text", text: "I will page the on-call engineer." }],
+    },
+  ],
+} satisfies DecisionConversation;
+
+const appEvidenceWire = {
+  ...wire,
+  evidence: [
+    ...wire.evidence,
+    {
+      id: "evidence-2",
+      kind: "incident",
+      statement: "The on-call engineer was paged.",
+      contributors: [{ memberId: "m3", kind: "reported" }],
+      sources: [{ messageId: "message-2", quote: null }],
+    },
+  ],
+} satisfies DecisionExtractionWire;
+
 describe("decision extraction decode", () => {
   it.effect("restores persistent member identities from the supplied request context", () =>
     Effect.gen(function* () {
@@ -92,6 +122,111 @@ describe("decision extraction decode", () => {
       expect(JSON.stringify(extraction)).not.toContain('"memberId":"m1"');
     }),
   );
+
+  it.effect("keeps app members out of the related members that become participants", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(appConversation, appEvidenceWire);
+
+      expect(extraction.outcome).toBe("decided");
+      if (extraction.outcome !== "decided") throw new Error("Expected a decided extraction");
+
+      expect(extraction.evidence[1]?.contributors).toEqual([
+        { memberId: "app-1", kind: "reported" },
+      ]);
+      expect(Array.map(extraction.relatedMembers, (member) => member.memberId)).toEqual([
+        "member-1",
+      ]);
+    }),
+  );
+
+  it.effect("rejects an action item owned by an app member", () => {
+    const invalid = {
+      ...wire,
+      actionItems: [
+        {
+          statement: "Page the on-call engineer.",
+          ownerMemberId: "m3",
+          ownershipKind: "self_committed",
+          assignedByMemberId: null,
+          dueText: null,
+          ownershipSources: [
+            {
+              messageId: "message-2",
+              quote: "I will page the on-call engineer.",
+              role: "commitment",
+            },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(appConversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(error.issues).toEqual([
+        expect.objectContaining({
+          code: "ownership_mismatch",
+          path: ["actionItems", 0, "ownerMemberId"],
+          message: "Apps cannot own action items",
+        }),
+      ]);
+    });
+  });
+
+  it.effect("decodes an extraction whose app member name is at the length limit", () =>
+    Effect.gen(function* () {
+      const displayName = "G".repeat(200);
+      const extraction = yield* decodeDecisionExtraction(
+        {
+          ...appConversation,
+          members: [...conversation.members, { memberId: "app-1", displayName, kind: "app" }],
+        },
+        appEvidenceWire,
+      );
+
+      expect(extraction.outcome).toBe("decided");
+      if (extraction.outcome !== "decided") throw new Error("Expected a decided extraction");
+
+      expect(extraction.members[2]).toEqual({ memberId: "app-1", displayName, kind: "app" });
+    }),
+  );
+
+  it.effect("accepts an app member as the assigner of a person's action item", () => {
+    const assignedByApp = {
+      ...appEvidenceWire,
+      actionItems: [
+        {
+          statement: "Page the on-call engineer.",
+          ownerMemberId: "m1",
+          ownershipKind: "directly_assigned",
+          assignedByMemberId: "m3",
+          dueText: null,
+          ownershipSources: [
+            {
+              messageId: "message-2",
+              quote: "I will page the on-call engineer.",
+              role: "assignment",
+            },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(appConversation, assignedByApp);
+
+      expect(extraction.outcome).toBe("decided");
+      if (extraction.outcome !== "decided") throw new Error("Expected a decided extraction");
+
+      expect(extraction.actionItems[0]).toEqual(
+        expect.objectContaining({ ownerMemberId: "member-1", assignedByMemberId: "app-1" }),
+      );
+      expect(Array.map(extraction.relatedMembers, (member) => member.memberId)).toEqual([
+        "member-1",
+      ]);
+    });
+  });
 
   it.effect("reports each missing reference at its value index", () => {
     const invalid = {

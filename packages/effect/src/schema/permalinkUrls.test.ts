@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   agentConversationPath,
+  appStreamsPath,
   circlePath,
   conversationPath,
   getAgentConversationPermalink,
+  getAppStreamPermalink,
   getConversationPermalink,
   getMessagePermalink,
   getReplyPermalink,
@@ -110,5 +112,23 @@ describe("permalink path parsing", () => {
     "/agents/agent-1/messages/message-1",
   ])("rejects unsupported path %s", (pathname) => {
     expect(parsePermalinkPath(pathname)).toBeUndefined();
+  });
+});
+
+describe("app stream paths", () => {
+  it("builds the circle apps path without a stream", () => {
+    expect(appStreamsPath({ teamSlug: "product" })).toBe("/circles/product/apps");
+  });
+
+  it("selects a stream through the query string", () => {
+    expect(appStreamsPath({ streamId: "stream 1", teamSlug: "product" })).toBe(
+      "/circles/product/apps?stream=stream%201",
+    );
+  });
+
+  it("builds the absolute stream permalink", () => {
+    expect(getAppStreamPermalink({ appStreamId: "stream-123", origin, teamSlug: "product" })).toBe(
+      "https://app.reintersect.com/circles/product/apps?stream=stream-123",
+    );
   });
 });

@@ -625,6 +625,7 @@ describe("[zero.client] teamMember.add", () => {
             role: "member",
           },
         });
+        yield* db.actor.create({ data: { id: member.id, kind: "member", memberId: member.id } });
         const teamMemberId = createId();
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
@@ -903,6 +904,9 @@ describe("[zero.client] teamMember.batchAdd", () => {
             userId: FABIA_USER_ID,
             role: "member",
           },
+        });
+        yield* db.actor.create({
+          data: { id: foreignMember.id, kind: "member", memberId: foreignMember.id },
         });
         const validTeamMemberId = createId();
         const foreignTeamMemberId = createId();

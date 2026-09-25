@@ -36,6 +36,10 @@ the SDK instead of depending on this package directly.
   slug. Slugs are resolved inside the authenticated workspace and replaced with canonical IDs;
   resolved responses never contain the temporary slug reference. Person and conversation mentions
   remain ID-only.
+- Conversation and reply `author` objects carry `kind` (`"member"` or `"app"`) and `appStream`
+  (`{ id, name }` for app authors, `null` for people). `author.id` is the actor ID, which equals
+  the workspace member ID for people. App authors show the stream name, or the sender's name
+  override, as `displayName`.
 - Every modeled failure is a direct tagged error with `message`, `requestId`, and `path`. Category
   schemas group errors without changing their top-level tag.
 - Authentication middleware exposes only API-key, user, member, workspace, and access identifiers.
@@ -69,3 +73,58 @@ return the same invalid-cursor error.
 
 Create, update, and upload make one request attempt in version 0. The customer contract does not
 promise automatic mutation replay.
+
+## Webhook streams
+
+App stream webhooks sit outside `ReintersectApi` and `/v0`: they take no API key, because the URL
+itself is the credential. `@reintersect/api` still owns their wire schemas so the backend route and
+the SDK stream client share one definition: `ReintersectStreamEventPayloadSchema`,
+`ReintersectStreamEventResponseSchema`, `ReintersectStreamErrorCodeSchema`, and
+`ReintersectStreamErrorResponseSchema`.
+
+```
+POST https://api.reintersect.com/hooks/{streamId}/{token}
+```
+
+The JSON payload is strict, so unknown fields (there is no `event` field) fail it, and it takes
+exactly one of `body` or `document`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `title` | string, at most 300 characters | Conversation title, used only when the event creates the conversation. Defaults to the first line of the content, then the stream name. |
+| `body` | Markdown, 1 to 40,000 characters | Converted to a document on the server. |
+| `document` | semantic document | Same shape as reply content. `image`, `file`, and `mention` nodes are rejected. |
+| `thread_key` | string, at most 200 characters | Events with the same key on the same stream append to one conversation. |
+| `name` | string, at most 80 characters | Display-name override for this event. |
+| `avatar_url` | `https://` URL, at most 2,048 characters | Avatar override for this event. |
+| `idempotency_key` | string, at most 200 characters | An accepted key is remembered for 24 hours; a resend returns the stored response. |
+
+A body that is not a Reintersect payload but has at least one of `text`, `blocks`, or `attachments`
+is read as a Slack incoming-webhook payload, sent as JSON or as a form with a `payload` field. Slack
+`mrkdwn` is converted to Markdown and `username` and `icon_url` become the persona override.
+A request carrying `X-GitHub-Event` is parsed as a GitHub webhook: the header names the event type,
+`X-GitHub-Delivery` becomes the idempotency key, and an optional
+`X-Hub-Signature-256` is verified with the URL token as the secret. Leave the GitHub webhook secret
+empty; a mismatch is `403 invalid_token` with the message "The X-Hub-Signature-256 header doesn't
+match this URL's token. Leave the GitHub webhook secret empty." A `ping` returns
+`200 { ok: true, ignored: "ping" }`. An event or action the parser doesn't handle is still ingested
+when the body is a Reintersect or Slack payload; otherwise it returns
+`202 { ok: true, ignored: "{event}.{action}" }` and writes nothing. A GitHub body sent without
+`X-GitHub-Event` is `400 invalid_payload` with the message "The body isn't a recognized event.
+GitHub webhooks need the X-GitHub-Event header." Bodies must be `application/json` or form-encoded
+with a `payload` field.
+
+An accepted event returns `200 { ok: true, conversation_id, url, created }`. Rejections return
+`{ ok: false, error, message }`, plus `retry_after_seconds` on 429:
+
+| Status | `error` | Cause |
+| --- | --- | --- |
+| 400 | `invalid_payload` | Malformed JSON, unsupported content type, unrecognized payload, invalid document, unsupported node, or empty content. |
+| 403 | `invalid_token` | Unknown stream or wrong token, which return the same answer, or a GitHub signature mismatch, whose message names the `X-Hub-Signature-256` header. |
+| 410 | `stream_revoked` | The stream was revoked. Checked after the token. |
+| 413 | `payload_too_large` | The body is over 256 KB (262,144 bytes). |
+| 429 | `rate_limited` | The stream's token bucket (60 events per minute) is empty. A `Retry-After` header is also set. |
+
+Webhook streams are the one customer surface that accepts an idempotency key. The authenticated
+`/v0` API still makes one attempt per mutation without replay. See
+[App streams](/architecture/app-streams) for the full model.

@@ -121,7 +121,7 @@ describe("citations.citedSource post", () => {
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
         expect(post?.author?.id).toBe(BRUNO_MEMBER_ID);
-        expect(post?.author?.user?.id).toBe(BRUNO_USER_ID);
+        expect(post?.author?.member?.user?.id).toBe(BRUNO_USER_ID);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -202,7 +202,7 @@ describe("citations.citedSource reply", () => {
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
         expect(reply?.author?.id).toBe(AUSTIN_MEMBER_ID);
-        expect(reply?.author?.user?.id).toBe(AUSTIN_USER_ID);
+        expect(reply?.author?.member?.user?.id).toBe(AUSTIN_USER_ID);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

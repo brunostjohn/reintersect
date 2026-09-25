@@ -3,15 +3,15 @@ import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import {
   bySlug,
+  hasTeamAccessBySession,
   inAccessiblePostBySession,
   inAccessibleTeamBySession,
-  isActiveTeamMemberBySession,
   isMemberFull,
   type SessionCtx,
+  type TeamAccess,
 } from "#helpers/index";
 import { lockConversationPair, lockPostRow, lockTeamRow } from "#mutations/locking";
-
-type TeamAccess = "member" | "admin" | "owner";
+import { assertPostDeletable } from "#mutations/post.utils";
 
 interface FindLockedAccessibleTeamBySlugOptions {
   teamSlug: string;
@@ -32,16 +32,7 @@ export const findLockedAccessibleTeamById = Effect.fn(
 
   const teamQuery = builder.team
     .where("id", "=", teamId)
-    .whereExists("teamMembers", (query) => {
-      const activeMembership = isActiveTeamMemberBySession(ctx)(query);
-
-      if (access === "member") return activeMembership;
-      if (access === "owner") return activeMembership.where("role", "=", "owner");
-
-      return activeMembership.where(({ or, cmp }) =>
-        or(cmp("role", "=", "owner"), cmp("role", "=", "admin")),
-      );
-    })
+    .whereExists("teamMembers", hasTeamAccessBySession(ctx, access))
     .one();
   const candidate = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
@@ -59,16 +50,7 @@ export const findLockedAccessibleTeamBySlug = Effect.fn(
     ctx,
     teamSlug,
   )(builder.team)
-    .whereExists("teamMembers", (query) => {
-      const activeMembership = isActiveTeamMemberBySession(ctx)(query);
-
-      if (access === "member") return activeMembership;
-      if (access === "owner") return activeMembership.where("role", "=", "owner");
-
-      return activeMembership.where(({ or, cmp }) =>
-        or(cmp("role", "=", "owner"), cmp("role", "=", "admin")),
-      );
-    })
+    .whereExists("teamMembers", hasTeamAccessBySession(ctx, access))
     .one();
   const candidate = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
@@ -118,7 +100,7 @@ export const findLockedAccessiblePost = Effect.fn("locking.findLockedAccessibleP
   },
 );
 
-interface FindLockedOwnedPostByTeamSlugOptions {
+interface FindLockedPostByTeamSlugOptions {
   postId: string;
   teamSlug: string;
   ctx: SessionCtx;
@@ -126,7 +108,7 @@ interface FindLockedOwnedPostByTeamSlugOptions {
 
 export const findLockedOwnedPostByTeamSlug = Effect.fn(
   "locking.findLockedOwnedPostByTeamSlug.client",
-)(function* ({ postId, teamSlug, ctx }: FindLockedOwnedPostByTeamSlugOptions) {
+)(function* ({ postId, teamSlug, ctx }: FindLockedPostByTeamSlugOptions) {
   const tx = yield* TransactionService;
 
   const team = yield* findLockedAccessibleTeamBySlug({ teamSlug, ctx, access: "member" });
@@ -140,6 +122,27 @@ export const findLockedOwnedPostByTeamSlug = Effect.fn(
   yield* lockPostRow(candidate.id);
 
   const post = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
+
+  return { post, team };
+});
+
+export const findLockedDeletablePostByTeamSlug = Effect.fn(
+  "locking.findLockedDeletablePostByTeamSlug.client",
+)(function* ({ postId, teamSlug, ctx }: FindLockedPostByTeamSlugOptions) {
+  const tx = yield* TransactionService;
+
+  const team = yield* findLockedAccessibleTeamBySlug({ teamSlug, ctx, access: "member" });
+  const postQuery = builder.teamMessageBoardPost
+    .where("id", "=", postId)
+    .where("teamId", "=", team.id)
+    .one();
+  const candidate = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
+
+  yield* lockPostRow(candidate.id);
+
+  const post = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
+
+  yield* assertPostDeletable({ post, ctx });
 
   return { post, team };
 });

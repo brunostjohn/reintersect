@@ -35,13 +35,16 @@ describe("orgs.orgMembers search", () => {
           data: { createdAt: new Date("2100-01-01T00:00:00Z") },
         });
         const otherWorkspace = yield* db.organization.create({ data: { name: "Search outsider" } });
-        yield* db.member.create({
+        const outsider = yield* db.member.create({
           data: {
             organizationId: otherWorkspace.id,
             userId: AUSTIN_USER_ID,
             role: "member",
             createdAt: new Date("2300-01-01T00:00:00Z"),
           },
+        });
+        yield* db.actor.create({
+          data: { id: outsider.id, kind: "member", memberId: outsider.id },
         });
 
         yield* Effect.forEach(

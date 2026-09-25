@@ -4,18 +4,42 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
 import { CreateCommentNotifications } from "#jobs/createCommentNotifications";
 
-const PrismaTestLayer = Layer.succeed(PrismaService, {
-  $transaction: (effect: Effect.Effect<unknown>) => effect,
-  teamMember: { findMany: () => Effect.succeed([]) },
-  teamMessageBoardPostComment: {
-    findFirstOrThrow: () =>
-      Effect.succeed({
-        event: { id: "activity-1" },
-        post: { authorId: "actor-1", id: "post-1", teamId: "team-1" },
-      }),
+interface CommentPostForTest {
+  appStreamId: string | null;
+  promotedAt: Date | null;
+}
+
+const layerFor = ({ appStreamId, promotedAt }: CommentPostForTest) =>
+  Layer.merge(
+    NotificationsTestLayer,
+    Layer.succeed(PrismaService, {
+      $transaction: (effect: Effect.Effect<unknown>) => effect,
+      teamMember: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostComment: {
+        findFirstOrThrow: () =>
+          Effect.succeed({
+            event: appStreamId !== null && promotedAt === null ? null : { id: "activity-1" },
+            post: { appStreamId, id: "post-1", promotedAt, teamId: "team-1" },
+          }),
+      },
+    } as never),
+  );
+const TestLayer = layerFor({ appStreamId: null, promotedAt: null });
+
+const appReplyActivity = {
+  id: "new-post-activity",
+  payload: {
+    eventId: "activity-1",
+    excludedMemberIds: [],
+    postId: "post-1",
+    repliesToId: null,
+    replyId: "comment-1",
+    teamId: "team-1",
   },
-} as never);
-const TestLayer = Layer.merge(NotificationsTestLayer, PrismaTestLayer);
+  actorId: "app-actor-1",
+  idempotencyKey: "comment-1",
+  options: { delay: 10_000 },
+};
 
 describe("createCommentNotifications", () => {
   it.effect("schedules mentions before a generic reply with the same recipients excluded", () =>
@@ -95,5 +119,31 @@ describe("createCommentNotifications", () => {
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("skips reply activity on an unpromoted app conversation", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+
+      yield* CreateCommentNotifications.run(
+        { actorId: "app-actor-1", commentId: "comment-1", mentionedMemberIds: [] },
+        Option.none(),
+      );
+
+      expect(yield* notifications.getScheduledNotifications).toEqual([]);
+    }).pipe(Effect.provide(layerFor({ appStreamId: "stream-1", promotedAt: null }))),
+  );
+
+  it.effect("notifies reply activity once an app conversation is promoted", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+
+      yield* CreateCommentNotifications.run(
+        { actorId: "app-actor-1", commentId: "comment-1", mentionedMemberIds: [] },
+        Option.none(),
+      );
+
+      expect(yield* notifications.getScheduledNotifications).toEqual([appReplyActivity]);
+    }).pipe(Effect.provide(layerFor({ appStreamId: "stream-1", promotedAt: new Date(0) }))),
   );
 });

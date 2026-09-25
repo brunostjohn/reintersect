@@ -41,9 +41,11 @@ describe("circle mention submissions", () => {
       return new Response(
         JSON.stringify({
           author: {
+            appStream: null,
             avatarUrl: null,
             displayName: "Ada Lovelace",
             id: "member-id",
+            kind: "member",
           },
           content: {
             content: [
@@ -99,9 +101,11 @@ describe("circle mention submissions", () => {
     expect(result).toEqual({
       data: {
         author: {
+          appStream: null,
           avatarUrl: null,
           displayName: "Ada Lovelace",
           id: "member-id",
+          kind: "member",
         },
         content: {
           content: [

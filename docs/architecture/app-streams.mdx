@@ -1,0 +1,409 @@
+---
+title: "App streams"
+description: "How webhook events from outside tools become app conversations in a circle."
+---
+
+An app stream is a webhook URL owned by one circle. Tools such as CI, monitoring, or a deploy
+script post events to it, and each event becomes an app conversation, or a reply in one. App
+conversations stay out of the circle feed until a member engages with them, so noisy tools don't
+bury the conversations people are having.
+
+```mermaid
+flowchart LR
+  Sender[Tool, SDK, Slack payload, or GitHub webhook] --> Route["POST /hooks/{streamId}/{token}"]
+  Route --> Ingest[AppStreamIngest transaction]
+  Ingest --> AppConversation[App conversation]
+  AppConversation -->|member reply or Move to circle| Feed[Circle feed]
+  Ingest --> Jobs[Search sync, app-stream-activity, memory]
+```
+
+The route lives in `apps/backend/src/routes/appStreamHooks.ts`, the transaction in
+`apps/backend/src/appStreams/ingest.ts`, the post-commit work in `afterIngest.ts`, and the payload
+parsers in `apps/backend/src/appStreams/sources/`.
+
+## Streams and personas
+
+`AppStream` (`packages/database/prisma/appStreams.prisma`) belongs to a team (circle) and holds the
+identity: `name`, an avatar (`avatarKey` for an uploaded image, `avatarUrl` for an absolute
+`https://` URL, or `avatarToolkitSlug` for a catalogue logo), `delivery` (`digest` or `instant`),
+`remember` (parked: off by default, not exposed in the dashboard, and no longer read by memory
+extraction), and `revokedAt`. It also tracks
+`lastEventAt`, `eventCount`, and the last failed delivery in `lastFailureAt` and
+`lastFailureReason`. The same tool in two circles uses two streams with two URLs.
+
+Every author of a conversation, reply, or activity row is an `Actor`. A member actor shares the
+member's id, so ownership checks compare `authorId` with the member id directly. App actors
+reference their stream and are keyed by `(appStreamId, personaKey)`. An event without a name or
+avatar override posts as the stream's default actor (`personaKey` is the empty string). An event
+with `name` and `avatar_url`, or Slack's `username` and `icon_url`, posts as the persona actor
+whose key is a hash of that pair; the actor is created on first use and reused by later events.
+
+`actorIdentity` in `@reintersect/effect/utils` resolves an app actor's name as the persona's
+`displayName`, then the stream `name`. Its avatar resolves in the order persona `avatarUrl`, stream
+`avatarKey`, stream `avatarUrl`, then the toolkit logo; the dashboard falls back to a glyph.
+
+## URL and secret
+
+The URL is `{backend}/hooks/{streamId}/{token}` (the backend is `https://api.reintersect.com` in
+production). Every stream has one URL for every payload format. The token is never stored:
+
+```
+token = base64url(HMAC-SHA256(APP_STREAM_SIGNING_SECRET, "app-stream-v1:{streamId}:{nonce}"))
+```
+
+`AppStreamSecret` stores only the per-stream nonce, 24 random bytes in base64url
+(`packages/effect/src/utils/appStreamToken.ts`). The route recomputes the token and compares it
+with `timingSafeEqual`. Because the URL can always be derived again, admins can copy it at any
+time. Rotating a stream writes a new nonce and `rotatedAt`, which invalidates only that URL.
+Rotating `APP_STREAM_SIGNING_SECRET` invalidates every stream URL. A database leak alone reveals
+no URL.
+
+## Ingest
+
+The route checks, in order:
+
+1. The stream exists and the token matches. An unknown stream and a wrong token both return
+   `403 invalid_token`.
+2. The stream is not revoked (`410 stream_revoked`).
+3. The body is at most 256 KB (262,144 bytes), checked against `content-length` and again after
+   reading (`413 payload_too_large`).
+4. A request carrying `X-GitHub-Event` is parsed as a GitHub webhook. Its `X-Hub-Signature-256`
+   header, when present, is verified with the URL token as the webhook secret (see
+   [Signature failures](#signature-failures)).
+5. The body is `application/json`, or `application/x-www-form-urlencoded` with the JSON in a
+   `payload` field. Any other content type, malformed JSON, or a form without `payload` is
+   `400 invalid_payload`.
+6. A GitHub request parses as a GitHub event. Any other request parses as a Reintersect event, then
+   as a Slack payload. Anything else is `400 invalid_payload`, whose message points out that GitHub
+   webhooks need the `X-GitHub-Event` header.
+7. The stream has budget in its token bucket: 60 events per minute per stream, keyed
+   `app-stream::{streamId}` (`429 rate_limited` with `Retry-After` and `retry_after_seconds`). The
+   bucket is consumed after the body is read and classified and before ingest, so oversized,
+   invalid, badly signed, and replayed requests count, while GitHub pings and ignored GitHub events
+   don't.
+
+Rejections return `{ ok: false, error, message }` and capture `app_stream_event_rejected` for the
+stream's creator when the stream exists.
+
+When the token matched and the request fails with `400 invalid_payload`, `413 payload_too_large`,
+`429 rate_limited`, or a GitHub signature mismatch, the route writes `lastFailureAt` and
+`lastFailureReason` on the stream before answering (`appStreams/hookRejection.ts`). The reason is
+the snake_case payload reason (`invalid_json`, `unsupported_content_type`, `unrecognized_payload`,
+`invalid_document`, `unsupported_node`, `empty`), `payload_too_large`, `rate_limited`, or
+`invalid_signature`. An invalid token or a revoked stream writes nothing, and a failed write is
+logged without changing the response. A later accepted event leaves both columns as they are; the
+dashboard compares `lastFailureAt` with `lastEventAt` to decide whether the failure is current.
+Because ingest can move `lastEventAt` slightly ahead of the wall clock, `lastFailureAt` is the later
+of now and one millisecond after the stream's `lastEventAt`, so a rejection right after an accepted
+event always reads as current.
+
+### Signature failures
+
+GitHub signs a delivery only when its webhook secret is set. The URL token is the only secret a
+stream accepts, so the setup guidance is to leave GitHub's secret empty. A delivery whose
+`X-Hub-Signature-256` doesn't match the URL token fails with `AppStreamInvalidSignatureError`: it
+answers `403` with the wire code `invalid_token` and the message "The X-Hub-Signature-256 header
+doesn't match this URL's token. Leave the GitHub webhook secret empty.", and records
+`invalid_signature` as the stream's last failure, since the URL token was already verified. A
+wrong URL token stays `AppStreamInvalidTokenError` and records nothing.
+
+### Reintersect payload
+
+`ReintersectStreamEventPayloadSchema` in `@reintersect/api` is strict, so unknown fields fail it.
+There is no `event` field.
+
+| Field | Rule |
+| --- | --- |
+| `body` | Markdown, 1 to 40,000 characters. |
+| `document` | A semantic document, the same shape as public API reply content. |
+| `title` | Optional, at most 300 characters. Used only when the event creates a conversation. |
+| `thread_key` | Optional, at most 200 characters. |
+| `name` | Optional persona name, at most 80 characters. |
+| `avatar_url` | Optional persona avatar, an `https://` URL of at most 2,048 characters. |
+| `idempotency_key` | Optional, at most 200 characters. |
+
+Exactly one of `body` or `document` is required. Markdown is converted to a document on the
+server. Documents go through the public API checks for links and emoji names, and `mention`,
+`file`, `image`, and their placeholder nodes are rejected because a stream can't upload files or
+resolve people. An empty result is rejected too. The `invalid_payload` message names the reason.
+
+### Slack payloads
+
+When the Reintersect schema fails and the JSON has at least one of `text`, `blocks`, or
+`attachments`, the Slack incoming-webhook parser runs. Otherwise the Reintersect error stands.
+
+- Rendered `blocks` are used when they produce text; otherwise `text` is used. `text` is read as
+  mrkdwn unless the payload sets `mrkdwn: false`.
+- `section` text and fields (a field whose first line is `*Title*` becomes `- **Title:** value`),
+  `header` as `## heading`, `context` elements joined with ` · `, `divider` as `---`, `image` as a
+  link, and `actions` buttons with a URL as links. Unknown blocks and elements are dropped.
+- Each attachment renders `pretext`, then a quote holding the author, bold title, text, fields,
+  image link, and a footer line with `ts` as an ISO timestamp. An empty attachment falls back to
+  `fallback`. `color` is ignored.
+- `username` (trimmed to 80 characters) and an `https://` `icon_url` become the persona.
+  `icon_emoji` is ignored.
+- The title is the first line of the converted Markdown. Slack events have no thread key and no
+  idempotency key, so each one creates a conversation.
+
+mrkdwn conversion (`sources/mrkdwn.ts`) keeps inline code and code fences verbatim, then:
+
+- `<url|label>` and `<url>` become Markdown links, and `<mailto:…|label>` a mail link.
+- `<@U123|name>` becomes `@name`, `<#C123|name>` becomes `#name`; without a label the raw id is kept
+  as text.
+- `<!here>`, `<!channel>`, and `<!everyone>` become `@here`, `@channel`, and `@everyone`;
+  `<!subteam^ID|label>` becomes the label or `@ID`; other `<!…>` tokens keep only their label.
+- `•`, `◦`, and `▪` bullets become `- `.
+- `*bold*`, `_italic_`, and `~strike~` become `**bold**`, `*italic*`, and `~~strike~~` at word
+  boundaries.
+- `&lt;`, `&gt;`, and `&amp;` are unescaped last.
+
+### GitHub events
+
+The event type comes from `X-GitHub-Event` and the idempotency key from `X-GitHub-Delivery`. GitHub
+events post as the stream itself, with no persona. Bodies are clipped at 4,000 characters.
+
+| Event | Handled actions | Thread key | Title |
+| --- | --- | --- | --- |
+| `pull_request` | `opened`, `closed` (merged or closed), `reopened`, `ready_for_review`, `review_requested` | `{repo}#{number}` | `#{number} {title}` |
+| `pull_request_review` | `submitted` | `{repo}#{number}` | `#{number} {title}` |
+| `issues` | `opened`, `closed`, `reopened` | `{repo}#{number}` | `#{number} {title}` |
+| `issue_comment` | `created` | `{repo}#{number}` | `#{number} {title}` |
+| `release` | `published` | `release:{repo}@{tag}` | `{repo} {release name or tag}` |
+| `workflow_run` | `completed`, unless the conclusion is `skipped` | `workflow:{repo}:{workflow}:{branch}` | `{workflow} on {branch}` |
+| `push` | Pushes to the default branch with at least one commit (lists up to 10) | `push:{repo}:{branch}` | `Pushes to {branch}` |
+
+`{repo}` is the repository's `full_name`. Comments on a pull request arrive as `issue_comment` with
+the pull request's number, so they land in the same conversation.
+
+A `ping` returns `200 { ok: true, ignored: "ping" }` and updates the stream's `lastEventAt`. Any
+other event or action first tries the Reintersect and Slack parsers, so a Reintersect or Slack
+body sent with a stray `X-GitHub-Event` header is still ingested as that event. When neither
+parser accepts it, it returns `202 { ok: true, ignored: "{event}.{action}" }` (or just the event
+name when there is no action) and writes nothing. Without `X-GitHub-Event` the request takes the
+Reintersect and Slack parsers instead.
+
+### Markdown limits
+
+Every source ends up as Markdown for `markdownToDocument` in `@reintersect/tiptap/server`, and
+`prepareStreamDocument` (`appStreams/document.ts`) applies the same limits to all of them. Markdown
+longer than `MAX_MARKDOWN_CHARS` (40,000 characters) is cut to that length, ending with `…`, because
+senders such as GitHub can't fix their payloads. Before lexing, `isMarkdownTooComplex`
+(`server/markdownComplexity.ts`) does one linear pass. It rejects a line nested more than 16 levels
+deep (blockquote and list markers plus indentation in steps of 4 columns), and a document whose
+inline emphasis/link/HTML delimiter load and block count, taken together, would lex slowly. When
+the guard trips, or the lexer or the mapping throws, the event is still posted, as
+plain text: paragraphs split on blank lines, with the other line breaks kept. A complexity limit
+never rejects an event. Markdown that converts to nothing (whitespace, or only HTML comments) is
+still rejected as `empty`. Only `document` bodies are rejected for invalid content.
+
+marked's slow paths are specific to JavaScriptCore. Under Bun, `"a\n\n"` repeated to 40,000
+characters lexes in 6.2 s and 2,100 short blocks take about 450 ms. Under Node, where vitest runs,
+the same inputs take 6 to 9 ms, so a timing test in vitest understates the backend's cost. Measure
+threshold changes under Bun. The guard's limits keep every accepted input under about 250 ms on a
+quiet machine, and a 40,000-character prose pull request body lexes in 48 to 67 ms. Large bodies
+with many short blocks (roughly more than 250 non-blank lines at 40,000 characters) degrade to
+plain text.
+
+## The transaction
+
+`AppStreamIngest` converts the content before the transaction (as a post, or as a reply when the
+thread key already matches a conversation), then writes each event in one transaction. It locks
+rows in the order Team, then AppStream, then the thread's post (`FOR UPDATE`), the same order the
+rest of the backend uses, so ingest and member mutations can't deadlock. Inside the locks it
+re-checks that the stream isn't revoked and converts the content again if the thread appeared or
+vanished meanwhile.
+
+Each event gets one ULID event id, clamped after the circle's `latestActivityId` and the thread's
+last event, and the row's `createdAt` is decoded from it. Two first events racing on one thread key
+hit the `(appStreamId, appThreadKey)` unique constraint; the transaction is retried once, and the
+second event becomes a reply.
+
+The conversation title is the event's `title`, else the first line of the Markdown body, else the
+first text in the document, else the stream name. A title on a later event in the same thread is
+ignored.
+
+The route responds with `200 { ok: true, conversation_id, url, created }` only after the
+transaction commits. `url` is the conversation permalink and `created` is `false` when the event
+became a reply.
+
+## Thread keys
+
+A `thread_key` groups events about one object. `(appStreamId, appThreadKey)` is unique on posts:
+the first event with a key creates the app conversation, and later events with the same key append
+a reply. Without a key, every event creates a new conversation. The GitHub parser chooses keys
+itself (see the table above), so one pull request is one conversation. Senders never need a
+message id back.
+
+## Idempotency
+
+A sender may include `idempotency_key` (the SDK's `idempotencyKey`). Before ingesting, the route
+looks up `app-stream::idem::{streamId}::{sha256(key)}` in Redis and, on a hit, returns the stored
+response body with status 200 without writing again. After a commit it stores the response under
+that key for 24 hours with a set-if-absent write; a failure to store is logged and doesn't fail the
+request. The lookup and the write aren't atomic, so two identical requests in flight at once can
+both write. GitHub deliveries use `X-GitHub-Delivery` as the key automatically; Slack payloads have
+none. The SDK stream client forwards the key and makes one attempt; it never retries on its own.
+The authenticated `/v0` API has no idempotency contract.
+
+## What an event writes
+
+| Write | New conversation | Reply, unpromoted | Reply, promoted |
+| --- | --- | --- | --- |
+| Post row (`appStreamId`, `appThreadKey`, `lastAppActivityAt`, `appEventCount: 1`) | Yes | | |
+| Reply row and conversation event | | Yes | Yes |
+| Post `commentCount`, `eventCount`, `appEventCount`, `lastAppActivityAt` | | Incremented | Incremented |
+| Circle feed event (`TeamMessageBoardEvent`) | No | No | `activitySortPath` bumped |
+| Activity row (`TeamMessageBoardActivity`) | No | No | Yes |
+| Team `latestActivityId` and post counters | No | No | `latestActivityId` bumped |
+| Stream `lastEventAt` and `eventCount` | Yes | Yes | Yes |
+
+So an unpromoted app conversation has no feed event, no activity rows, and doesn't change the
+team's post or activity counters, the circle badge, or the unread dot. App conversations also get
+no AI summary (`createAISummaryAndNotify` skips them), and top commenters count only member
+authors.
+
+### Toolkit autodetection
+
+When a stream has no avatar (no `avatarKey`, `avatarUrl`, or `avatarToolkitSlug`), `afterIngest`
+picks a Composio toolkit logo from the first accepted event. `detectToolkitSlug`
+(`appStreams/toolkitDetection.ts`) returns `github` for a GitHub source; otherwise it maps the
+hosts of the persona avatar URL and the body's links (Markdown URLs or document link marks)
+through a domain table, matching the host or any parent domain, and takes the most frequent
+toolkit, the first on a tie. Avatar hosts such as `avatars.githubusercontent.com` and
+`slack-edge.com` are in the table. The slug is written once, with a conditional update that only
+applies while all three avatar columns are still empty, so an admin's choice is never overwritten.
+
+After the commit, `afterIngest` schedules a search sync for the post or reply, schedules memory
+extraction when the conversation is promoted or engaged, and captures
+`app_conversation_created` for a new conversation. For an unpromoted conversation it enqueues
+`app-stream-activity` with a 5 second delay; for a reply on a promoted conversation it schedules
+the ordinary `create-comment-notifications` job instead. Each scheduling failure is logged and
+doesn't change the response.
+
+## Promotion
+
+A conversation is promoted into the circle when:
+
+- a member replies to it. `comment.create` promotes an unpromoted app conversation in the same
+  transaction, whether the reply comes from the dashboard or the public API. The server override
+  then schedules a post search sync and captures `app_conversation_promoted` with `via: "reply"`.
+  Normal reply notifications apply.
+- a member chooses Move to circle, which runs `post.promote`, the internal promote path. Besides promoting, it writes an activity row
+  and makes the member follow the conversation. The server override schedules a post search sync
+  and memory extraction, captures `app_conversation_promoted` with `via: "discuss"`, and sends
+  `new-circle-post` with `reason: "promoted"` to circle members, with the subject
+  `{first name} moved "{title}" into {circle}.`
+
+`promoteLockedAppConversation` in `packages/zero/src/mutations/appConversation.ts` inserts the
+feed event, sets `promotedAt` and `promotedByMemberId`, adds one to the team's post and event
+counters, and advances `latestActivityId`. App events and reactions don't promote. From then on the
+conversation behaves like any other, and later app events append replies that notify followers like
+a normal reply.
+
+Circle owners and admins may delete any conversation or reply in the circle, including app
+conversations; other members may delete only their own.
+
+## Subscriptions and delivery
+
+`AppStreamSubscription` rows are sparse. No row means subscribed; a row with `subscribed: false`
+records an unsubscribe. Because absence means subscribed, the Apps list can't filter
+unsubscribed streams with a Zero join (the client can't evaluate `not(exists(...))`). The dashboard
+reads the member's tombstoned rows from `appStreams.forCircle` and passes their stream ids as
+`excludedStreamIds`, applied as `appStreamId NOT IN`. `lastSeenAt` is the member's watermark. A conversation is unseen when its
+`lastAppActivityAt` is later than `lastSeenAt`, or, with no watermark, later than the stream's or
+the member's circle membership's creation time, whichever is later. Opening the Apps page runs
+`appStream.markSeen`, which advances `lastSeenAt` (creating the row if needed) and marks the
+stream's notifications read.
+
+Members manage subscriptions in two places. The circle's bell menu lists the circle's active
+streams as checkboxes under "App streams" when there are at most five; with more, it shows one
+"Choose app streams" item with the subscribed count, which opens the circle's notification
+settings (`/settings/circle/{slug}/notifications`). That page has an "App streams" list with a
+switch per active stream.
+
+Subscribed, active, unmuted circle members of a stream that isn't revoked get the
+`app-stream-activity` notification. It is an episode notification grouped by stream, and a member
+whose `lastSeenAt` already covers the event is skipped.
+
+| Delivery | Behavior |
+| --- | --- |
+| `digest` (default) | One inbox row per member per stream episode. It alerts when the episode opens and is then updated without alerting. The episode closes after 10 quiet minutes or 30 minutes in total. Updates skip events older than `lastSeenAt`, and stop if the member unsubscribes or the stream is revoked. |
+| `instant` | Zero-length windows with `alertOnUpdate`, so every event alerts again. An admin opts a stream into this. |
+
+The notification carries `deleteKeys` `team::{teamId}` and `appStream::{appStreamId}`, and
+`readKeys` `appStream::{appStreamId}`. When the episode covers a single conversation it also carries
+`post::{postId}` in both and links to that conversation; otherwise it links to the stream on the
+Apps page.
+
+`appStream.unsubscribe` deletes the member's notifications for that stream, and revoking a stream
+removes them for everyone. Promoted conversations use the normal conversation notifications
+instead.
+
+## Search and memory
+
+App conversations and their replies are indexed for search and readable by agents as soon as they
+are written. Search documents for app authors carry `authorKind: "app"`, `authorName` (persona or
+stream name), and `authorAvatarUrl` instead of a member `author`. Documents in a stream's
+conversation carry `appStreamId` and `appStreamName`, and post documents add `appConversation` and
+`promoted`. Renaming a stream or changing its avatar or persona doesn't reindex existing documents,
+so older hits keep the name and `authorAvatarUrl` they were indexed with, including a toolkit avatar
+URL built on the backend host of that time. Revisit when a member reports a stale stream name or
+avatar in search results.
+
+Memory extraction runs for ordinary posts and for app conversations that are promoted or engaged
+(`appStreamId === null || promotedAt !== null || engagedAt !== null`); otherwise the job skips it.
+There is no per-stream or per-member choice. An app conversation becomes engaged, and
+`TeamMessageBoardPost.engagedAt` is set, the first time a human signal shows it matters:
+
+- a member reacts to it or to one of its replies (`signal: "reaction"`). The `postReaction.create`
+  and `commentReaction.create` overrides call `engageAppConversation`. Reactions still never
+  promote.
+- a member stays on its page for 15 seconds with the tab visible (`signal: "dwell"`).
+- a member copies its link (`signal: "copy_link"`).
+- an agent tool reads it in full (`signal: "agent_read"`).
+
+The dashboard signals run the `appConversation.engage({ postId, signal })` mutator, which requires
+an active member of the circle and sets `engagedAt` only on an unpromoted, not yet engaged app
+conversation; anything else is a no-op. `engageAppConversation` in
+`apps/backend/src/appStreams/engagement.ts` runs that mutator and, only on the first engagement,
+defers `extract-post-memories` and captures `app_conversation_engaged` with `stream_id`,
+`conversation_id`, and `signal`. Engagement writes no feed event or activity row. After that, app
+events on the conversation re-extract the way they do for a promoted one. App-authored entries
+use the `system` role and have no member provenance. The memory owner is the author when it is a
+member, else the member who promoted the conversation, else the stream's creator.
+
+The decision gatherer passes app authors as members with `kind: "app"`, shown to the model as
+`{name} (app)`. Apps are never stored as decision participants, and an action item owned by an app
+fails the extraction invariants.
+
+## Public API and SDK
+
+Public API `author` objects carry `kind` (`"member"` or `"app"`) and `appStream` (`{ id, name }` for
+app authors, `null` for people). The customer-facing contract for payloads, Slack detection,
+GitHub detection, and error codes is in the [API contract](/packages/api-contract#webhook-streams). The SDK
+client is described in [Posting to an app stream](/packages/sdk#posting-to-an-app-stream).
+
+## Operations
+
+- `APP_STREAM_SIGNING_SECRET` is required on the backend; see
+  [environment variables](/reference/env-vars).
+- Circle owners and admins manage streams on `/settings/circle/[slug]/apps` in the dashboard. It
+  calls the `AppStreams` HTTP group under `/team/:slug/app-streams`: create (returns the URL),
+  `GET …/:id/url`, `POST …/:id/rotate`, and `PUT …/:id/avatar`. Create takes
+  `{ name, delivery, avatarUrl?, avatarToolkitSlug? }`. A revoked stream
+  returns `409` there and a missing one `404`. A caller who isn't an active circle owner or admin
+  gets the same `404` as an unknown slug, so the group never reveals that a private circle exists.
+- Uploaded stream avatars are public CDN objects in the apollo bucket, like user avatars, stored
+  under `{teamId}/app-stream/{streamId}/`.
+- Renaming, avatar URL or logo changes, delivery, and revoking are admin-only Zero mutators
+  (`appStream.update`, `setDelivery`, `revoke`). Subscribing,
+  unsubscribing, and `markSeen` are open to every circle member.
+
+## Deploying
+
+The deploy that ships the `Actor` migration renames `actorMemberId` to `actorId`, so the backend
+and the dashboard ship together. The migration backfills an actor for every existing member, but a
+member the old backend creates between the migration and the new backend starting has no actor and
+can't post. Run `pnpm --filter @reintersect/backend db:backfill:member-actors` once after that
+deploy. It creates the missing member actors, reports how many members it scanned and how many
+actors it created, and is safe to run again.

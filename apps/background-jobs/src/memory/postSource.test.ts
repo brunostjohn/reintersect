@@ -38,6 +38,7 @@ const UNREACTED_POST_ID = "memory-post-source-unreacted";
 const SHIP_IT_EMOJI_ID = "memory-post-source-ship-it";
 const OTHER_ORG_USER_ID = "memory-post-source-other-org-user";
 const OTHER_ORG_MEMBER_ID = "memory-post-source-other-org-member";
+const APP_POST_ID = "memory-post-source-app";
 const CURRENT_DATE = "2026-09-14";
 const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
@@ -342,6 +343,92 @@ describe("buildPostMemorySource", () => {
           sortPath: "a1",
         });
         expect(built.truncated).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "renders app messages as system messages with no handle or provenance member",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.appStream.create({
+          data: { id: "memory-app-stream", teamId: ALL_HANDS_TEAM_ID, name: "GitHub" },
+        });
+        yield* db.actor.create({
+          data: { id: "memory-app-actor", kind: "app", appStreamId: "memory-app-stream" },
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: APP_POST_ID,
+            authorId: "memory-app-actor",
+            appStreamId: "memory-app-stream",
+            promotedAt: WRITTEN_AT,
+            promotedByMemberId: FABIA_MEMBER_ID,
+            content: doc("Pull request 42 opened: search rewrite."),
+            createdAt: WRITTEN_AT,
+            teamId: ALL_HANDS_TEAM_ID,
+            title: doc("Search rewrite PR"),
+            updatedAt: WRITTEN_AT,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: `${APP_POST_ID}-comment-a1`,
+            authorId: FABIA_MEMBER_ID,
+            content: doc("I'll review it tomorrow."),
+            createdAt: WRITTEN_AT,
+            postId: APP_POST_ID,
+            updatedAt: WRITTEN_AT,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: `${APP_POST_ID}-event-a1`,
+            replyId: `${APP_POST_ID}-comment-a1`,
+            rootPostId: APP_POST_ID,
+            sortPath: "a1",
+          },
+        });
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: APP_POST_ID },
+          select: POST_SELECT,
+        });
+        const window = yield* loadPostMemoryWindow(APP_POST_ID);
+        const built = yield* buildPostMemorySource({
+          currentDate: CURRENT_DATE,
+          events: window.events,
+          includePost: window.includePost,
+          post,
+        });
+
+        expect(built.source.newMessages.map(({ from, role }) => ({ from, role }))).toEqual([
+          { from: null, role: "system" },
+          { from: "m1", role: "person" },
+        ]);
+        expect(built.source.identities.messageIds).toEqual([
+          { handle: "s1", kind: "post", postId: APP_POST_ID, authorMemberId: null },
+          {
+            handle: "s2",
+            kind: "reply",
+            postId: APP_POST_ID,
+            replyId: `${APP_POST_ID}-comment-a1`,
+            authorMemberId: FABIA_MEMBER_ID,
+          },
+        ]);
+        expect(built.source.identities.members[0]).toEqual({
+          handle: "m1",
+          memberId: FABIA_MEMBER_ID,
+        });
+        expect(built.source.identities.members.map(({ handle }) => handle)).toEqual([
+          "m1",
+          ...built.source.members.map(({ handle }) => handle),
+        ]);
+        expect(built.source.people.map(({ handle, isOwner }) => ({ handle, isOwner }))).toEqual([
+          { handle: "m1", isOwner: true },
+        ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

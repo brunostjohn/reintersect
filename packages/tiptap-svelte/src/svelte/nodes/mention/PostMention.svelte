@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath, conversationPath, personPath } from "@reintersect/effect/schema";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
+  import { actorImageUrl } from "./actorImage";
   import {
     MentionCardSkeleton,
     MentionErrorCard,
@@ -28,7 +29,7 @@
 
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
 
-  const { imageResolver, imageSrcsetResolver } = useMentionAdapter();
+  const { imageResolver, imageSrcsetResolver, toolkitLogoResolver } = useMentionAdapter();
   const postQuery = useZeroQuery(() => queries.posts.reference({ postId: id }));
   const post = $derived(postQuery.current);
   let detailsActive = $state(false);
@@ -47,9 +48,13 @@
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
-  const authorName = $derived(userDisplayName(post?.author?.user, "Unknown author"));
+  const authorName = $derived(actorDisplayName(post?.author, "Unknown author"));
+  const authorIsApp = $derived(post?.author?.kind === "app");
+  const authorImageUrl = $derived(
+    actorImageUrl(post?.author, { imageResolver, toolkitLogoResolver }),
+  );
   const authorImageSrcset = $derived(
-    post?.author?.user ? imageSrcsetResolver?.(post.author.user) : undefined,
+    post?.author?.member?.user ? imageSrcsetResolver?.(post.author.member.user) : undefined,
   );
   const status = $derived.by<MentionStatus>(() => {
     if (postQuery.error) return "error";
@@ -65,7 +70,7 @@
     post?.team?.slug ? circlePath({ teamSlug: post.team.slug }) : undefined,
   );
   const authorHref = $derived(
-    post?.author?.id ? personPath({ personId: post.author.id }) : undefined,
+    post?.author?.kind === "member" ? personPath({ personId: post.author.id }) : undefined,
   );
 
   const activate = () => {
@@ -100,8 +105,9 @@
       <PostMentionCard
         authorId={post.author?.id}
         {authorName}
-        authorImageUrl={imageResolver(post.author?.user?.image)}
+        {authorImageUrl}
         {authorImageSrcset}
+        {authorIsApp}
         circleName={circleLabel}
         circleEmoji={post.team.emoji}
         createdAt={post.createdAt}

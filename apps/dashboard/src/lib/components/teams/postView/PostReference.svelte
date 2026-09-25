@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath, conversationPath, personPath, replyPath } from "@reintersect/effect/schema";
   import {
     getMentionDisplayLabel,
@@ -14,9 +13,10 @@
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
   import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
-  import { wrapApollo } from "$lib/utils";
+  import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 
   interface SourceComment {
     id: string;
@@ -25,8 +25,9 @@
     createdAt: number;
     authorId: string;
     authorName: string;
-    authorImage: string | null;
-    authorImageTransformedAt: number | null;
+    authorImageUrl: string | undefined;
+    authorImageSrcset: string | undefined;
+    authorIsApp: boolean;
   }
 
   interface Props {
@@ -53,7 +54,25 @@
 
   const title = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, ""));
-  const authorName = $derived(userDisplayName(post?.author?.user, "Unknown author"));
+  const author = $derived(
+    post?.author
+      ? actorIdentity(post.author, { fallbackId: post.authorId, teamSlug: post.team?.slug })
+      : null,
+  );
+  const authorName = $derived(author?.name ?? "Unknown author");
+  const authorImageUrl = $derived(
+    author?.kind === "app"
+      ? appAvatarUrl(author.avatar, toolkitLogoUrl)
+      : wrapApollo(author?.user?.image),
+  );
+  const authorImageSrcset = $derived(
+    author?.kind === "member"
+      ? buildAvatarSrcset({
+          image: author.user?.image,
+          imageTransformedAt: author.user?.imageTransformedAt,
+        })
+      : undefined,
+  );
   const href = $derived.by(() => {
     if (!post?.team?.slug) return undefined;
     if (sourceComment === null) {
@@ -158,24 +177,22 @@
       content={sourceComment.content}
       authorId={sourceComment.authorId}
       authorName={sourceComment.authorName}
-      authorImageUrl={wrapApollo(sourceComment.authorImage)}
-      authorImageSrcset={buildAvatarSrcset({
-        image: sourceComment.authorImage,
-        imageTransformedAt: sourceComment.authorImageTransformedAt,
-      })}
+      authorImageUrl={sourceComment.authorImageUrl}
+      authorImageSrcset={sourceComment.authorImageSrcset}
+      authorIsApp={sourceComment.authorIsApp}
       {href}
       {circleHref}
-      authorHref={personPath({ personId: sourceComment.authorId })}
+      authorHref={sourceComment.authorIsApp
+        ? undefined
+        : personPath({ personId: sourceComment.authorId })}
     />
   {:else if post?.team?.slug}
     <PostMentionCard
       authorId={post.author?.id}
       {authorName}
-      authorImageUrl={wrapApollo(post.author?.user?.image)}
-      authorImageSrcset={buildAvatarSrcset({
-        image: post.author?.user?.image,
-        imageTransformedAt: post.author?.user?.imageTransformedAt,
-      })}
+      {authorImageUrl}
+      {authorImageSrcset}
+      authorIsApp={author?.kind === "app"}
       circleName={circleLabel}
       circleEmoji={post.team.emoji}
       createdAt={post.createdAt}
@@ -184,7 +201,7 @@
       replyCount={post.commentCount}
       {href}
       {circleHref}
-      authorHref={post.author?.id ? personPath({ personId: post.author.id }) : undefined}
+      authorHref={author?.kind === "member" ? author.href : undefined}
     />
   {:else if postQuery.notFound}
     <MentionUnavailableCard label="Post unavailable" />

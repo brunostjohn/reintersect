@@ -156,6 +156,46 @@ describe("toBrowserNotificationArgs", () => {
   });
 });
 
+describe("app stream episodes", () => {
+  const appStreamData = {
+    workflow: "app-stream-activity",
+    workflowVariant: "multiple",
+    delivery: "instant",
+    browserTag: "app-stream-activity:stream-1",
+    circleId: "circle-1",
+    appStreamId: "stream-1",
+    appStreamName: "GitHub",
+    conversationCount: 2,
+    newConversationCount: 1,
+    eventCount: 5,
+    conversations: [
+      { postId: "post-1", title: "Deploy failed" },
+      { postId: "post-2", title: "Deploy recovered" },
+    ],
+  };
+
+  it("replaces the stream's episode notification quietly", () => {
+    const [subject, options] = toBrowserNotificationArgs({
+      ...delivery,
+      data: { ...appStreamData, browserRenotify: false },
+    });
+
+    expect(subject).toBe("A useful subject");
+    expect(options.tag).toBe("app-stream-activity:stream-1");
+    expect(options).not.toHaveProperty("renotify");
+  });
+
+  it("requests attention only when the episode asks to renotify", () => {
+    const [, options] = toBrowserNotificationArgs({
+      ...delivery,
+      data: { ...appStreamData, browserRenotify: true },
+    });
+
+    expect(options.tag).toBe("app-stream-activity:stream-1");
+    expect(options).toHaveProperty("renotify", true);
+  });
+});
+
 describe("shouldCloseBrowserNotification", () => {
   const target = {
     tag: "notification-1",

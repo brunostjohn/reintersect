@@ -45,6 +45,7 @@ describe("orgs.myOrgs", () => {
             createdAt: joinedAt,
           },
         });
+        yield* db.actor.create({ data: { id: member.id, kind: "member", memberId: member.id } });
         yield* db.notification.createMany({
           data: [
             {
@@ -297,6 +298,9 @@ describe("orgs.pendingInvitations", () => {
         });
         const outsider = yield* db.member.create({
           data: { organizationId: organization.id, userId: FABIA_USER_ID, role: "admin" },
+        });
+        yield* db.actor.create({
+          data: { id: outsider.id, kind: "member", memberId: outsider.id },
         });
 
         const invitations = yield* queryPendingInvitations({

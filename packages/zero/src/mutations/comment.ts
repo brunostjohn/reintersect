@@ -4,11 +4,12 @@ import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
+import { promoteLockedAppConversation } from "#mutations/appConversation";
 import {
   adjustLockedPostCounters,
+  assertCommentDeletable,
   assertCommentOwnership,
   computeEventPlacement,
   ensurePostFollow,
@@ -72,8 +73,16 @@ export const commentCoreClientMutators = {
         teamId: team.id,
         postId,
         replyId: id,
-        actorMemberId: ctx.memberId,
+        actorId: ctx.memberId,
       });
+
+      yield* promoteLockedAppConversation({
+        post,
+        team,
+        eventId,
+        createdAt,
+        promotedByMemberId: ctx.memberId,
+      }).pipe(Effect.when(() => post.appStreamId !== null && post.promotedAt === null));
 
       const feedEvent = yield* tx
         .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
@@ -137,19 +146,23 @@ export const commentCoreClientMutators = {
         orgId: ctx.orgId,
       });
 
-      const { comment } = yield* findLockedCommentPost({ commentId: id, ctx }).pipe(
+      const { comment, post } = yield* findLockedCommentPost({ commentId: id, ctx }).pipe(
         Effect.onError(() => Effect.annotateCurrentSpan({ commentFound: false })),
       );
 
-      if (comment.authorId !== ctx.memberId) {
-        return yield* new NotAllowedException({ message: "You can only modify your own comments" });
-      }
+      yield* assertCommentDeletable({ comment, post, ctx });
 
       yield* Effect.annotateCurrentSpan({
         commentFound: true,
         commentId: id,
         postId: comment.postId,
       });
+
+      const removedAppReplies = yield* tx.run(
+        builder.teamMessageBoardPostComment
+          .where(({ or, cmp }) => or(cmp("id", "=", id), cmp("repliesToId", "=", id)))
+          .whereExists("author", (author) => author.where("kind", "=", "app")),
+      );
 
       const eventMaybe = yield* tx
         .run(builder.teamMessageBoardPostEvent.where("replyId", "=", id).one())
@@ -184,6 +197,12 @@ export const commentCoreClientMutators = {
         commentDelta: -Math.max(1, removedEventCount),
         eventDelta: -removedEventCount,
       });
+      yield* tx.mutate.teamMessageBoardPost
+        .update({
+          id: post.id,
+          appEventCount: Math.max(0, post.appEventCount - removedAppReplies.length),
+        })
+        .pipe(Effect.when(() => removedAppReplies.length > 0));
     }),
   ),
 

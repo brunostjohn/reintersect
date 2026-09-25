@@ -22,7 +22,7 @@ const HINT_REPLY_SELECT = {
   content: true,
   postId: true,
   authorId: true,
-  author: { select: { userId: true } },
+  author: { select: { member: { select: { userId: true } } } },
   post: { select: { teamId: true, team: { select: { orgId: true } } } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
@@ -43,7 +43,11 @@ export const AnswerReplyQuestion = createJob({
 
     const reply = loaded.value;
     const organizationId = reply.post.team.orgId;
-    const { userId } = reply.author;
+    const { member } = reply.author;
+
+    if (member === null) return;
+
+    const { userId } = member;
     const extrasOn = yield* memoryExtrasOn({
       job: ANSWER_REPLY_QUESTION_JOB,
       organizationId,

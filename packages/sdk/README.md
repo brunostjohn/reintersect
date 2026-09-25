@@ -755,6 +755,8 @@ continuing to validate every known field.
 | Reply page | `ReintersectReplyPage` | `ReintersectReplyPageSchema` |
 | Structured document | `ReintersectDocument` | `ReintersectDocumentSchema` |
 
+`ReintersectPublicAuthor.kind` is `"member"` or `"app"`; `appStream` is `{ id, name }` for app authors and `null` for people, and `id` is the actor ID (the member ID for people).
+
 Branded identifier types and their schemas are also exported for users, members, workspaces,
 circles, conversations, replies, files, circle slugs, and cursors. `ReintersectApiAccess` is
 `"read" | "readWrite"`. JSON-safe raw document helpers are exported as `ReintersectJsonValue` and

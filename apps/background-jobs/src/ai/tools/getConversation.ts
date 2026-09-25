@@ -1,21 +1,24 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
-import { type Prisma, PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
-import { CurrentUser } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { AttachmentSummary, attachmentSummaries } from "#ai/tools/attachmentSummaries";
 import {
   EntityId,
+  formatActorName,
   formatDisplayName,
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
+import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
+import { MemoryScheduling } from "#memory/scheduling";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const PAGE_SIZE = 20;
@@ -50,7 +53,7 @@ export const REPLY_SELECT = {
   repliesToId: true,
   content: true,
   createdAt: true,
-  author: { select: { user: { select: { firstName: true, lastName: true, name: true } } } },
+  author: { select: ACTOR_IDENTITY_SELECT },
 } as const;
 
 export type ReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
@@ -101,7 +104,7 @@ export const GetConversation = Tool.make("GetConversation", {
   },
   description:
     "Read one conversation by exact ID, including its formal Decision when present and its first page of replies by default. To open a reply found by SearchReintersect, pass the result's conversationId and use its reply id as replyCursor. Set includeReplies to false when only the conversation and Decision are needed.",
-  dependencies: [CurrentUser, PrismaService],
+  dependencies: [CurrentUser, PrismaService, MemoryScheduling, AnalyticsService],
   success: Schema.Struct({
     id: Schema.String,
     title: Schema.String,
@@ -178,7 +181,7 @@ export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(functio
     id: reply.id,
     parentReplyId: reply.repliesToId,
     content,
-    authorName: formatDisplayName(reply.author.user),
+    authorName: formatActorName(reply.author),
     createdAt: reply.createdAt,
     url: getReplyPermalink({
       origin: appUrl,
@@ -212,13 +215,10 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         content: true,
         createdAt: true,
         commentCount: true,
-        author: {
-          select: {
-            user: {
-              select: { firstName: true, lastName: true, name: true },
-            },
-          },
-        },
+        appStreamId: true,
+        promotedAt: true,
+        engagedAt: true,
+        author: { select: ACTOR_IDENTITY_SELECT },
         team: {
           select: {
             emoji: true,
@@ -295,13 +295,31 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     id: conversation.id,
     title,
     content,
-    authorName: formatDisplayName(conversation.author.user),
+    authorName: formatActorName(conversation.author),
     circle: conversation.team,
     createdAt: conversation.createdAt,
     replyCount: conversation.commentCount,
     url: conversationUrl,
     decision,
   };
+
+  const engage = pipe(
+    conversation.appStreamId,
+    Option.fromNullable,
+    Option.filter(() => conversation.promotedAt === null && conversation.engagedAt === null),
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (streamId) =>
+        engageAppConversationOnAgentRead({ conversationId: conversation.id, streamId }).pipe(
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning("Could not record the app conversation engagement", {
+              cause,
+              conversationId: conversation.id,
+            }),
+          ),
+        ),
+    }),
+  );
 
   const hydrate = (rows: ReadonlyArray<ReplyRow>) =>
     Effect.gen(function* () {
@@ -327,6 +345,8 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
 
   if (includeReplies === false) {
     const { attachments } = yield* hydrate([]);
+
+    yield* engage;
 
     return { ...result, attachments };
   }
@@ -379,6 +399,8 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
   );
   const { attachments, replies } = yield* hydrate(replyRows.slice(0, pageSize));
   const hasMoreReplies = replyRows.length > pageSize;
+
+  yield* engage;
 
   return {
     ...result,

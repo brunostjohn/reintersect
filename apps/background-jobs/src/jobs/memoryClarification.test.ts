@@ -63,11 +63,13 @@ const POST = {
   teamId: TEAM_ID,
   title: "Billing handover",
   author: {
-    agentInitiationsEnabled: true,
-    deactivated: false,
-    organizationId: ORGANIZATION_ID,
-    userId: USER_ID,
-    user: { firstName: "Bruno", lastName: "St John" },
+    member: {
+      agentInitiationsEnabled: true,
+      deactivated: false,
+      organizationId: ORGANIZATION_ID,
+      userId: USER_ID,
+      user: { firstName: "Bruno", lastName: "St John" },
+    },
   },
   team: { name: "Platform" },
 };
@@ -348,7 +350,10 @@ describe("openMemoryClarification", () => {
   it.effect("asks nothing when the author turned agent initiations off", () =>
     Effect.gen(function* () {
       yield* reset({
-        post: { ...POST, author: { ...POST.author, agentInitiationsEnabled: false } },
+        post: {
+          ...POST,
+          author: { member: { ...POST.author.member, agentInitiationsEnabled: false } },
+        },
       });
       yield* runClarification();
 
@@ -364,7 +369,9 @@ describe("openMemoryClarification", () => {
 
       expect(store.conversations).toStrictEqual([]);
 
-      yield* reset({ post: { ...POST, author: { ...POST.author, deactivated: true } } });
+      yield* reset({
+        post: { ...POST, author: { member: { ...POST.author.member, deactivated: true } } },
+      });
       yield* runClarification();
 
       expect(store.conversations).toStrictEqual([]);

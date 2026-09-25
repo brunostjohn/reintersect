@@ -1,39 +1,70 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
-import { Effect } from "effect";
+import { ActorAvatar } from "@reintersect/effect/utils";
+import { Effect, Option } from "effect";
 import { generateHeading } from "#notifications/postActivitySummary";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 
 const TRANSFORMED_AT = new Date("2026-09-24T12:00:00.000Z");
+const ada = {
+  firstName: "Ada",
+  id: "member-1",
+  kind: "member",
+  avatar: Option.some(ActorAvatar.StorageKey({ key: "ada.png" })),
+  imageTransformedAt: null,
+} as const;
+const grace = {
+  firstName: "Grace",
+  id: "member-2",
+  kind: "member",
+  avatar: Option.none(),
+  imageTransformedAt: null,
+} as const;
+const linus = {
+  firstName: "Linus",
+  id: "member-3",
+  kind: "member",
+  avatar: Option.some(ActorAvatar.StorageKey({ key: "linus.png" })),
+  imageTransformedAt: TRANSFORMED_AT,
+} as const;
+const github = {
+  firstName: "GitHub",
+  id: "app-actor-1",
+  kind: "app",
+  avatar: Option.none(),
+  imageTransformedAt: null,
+} as const;
 
 describe("resolveReplyNotificationAuthors", () => {
   it.effect("deduplicates non-consecutive authors and orders them by reply count", () =>
     Effect.gen(function* () {
-      expect(
-        yield* resolveReplyNotificationAuthors([
-          { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-          { firstName: "Grace", id: "member-2", image: null, imageTransformedAt: null },
-          { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-          {
-            firstName: "Linus",
-            id: "member-3",
-            image: "linus.png",
-            imageTransformedAt: TRANSFORMED_AT,
-          },
-          { firstName: "Grace", id: "member-2", image: null, imageTransformedAt: null },
-          { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-        ]),
-      ).toEqual([
+      expect(yield* resolveReplyNotificationAuthors([ada, grace, ada, linus, grace, ada])).toEqual([
         {
           firstName: "Ada",
           avatar: "https://apollo.cdn.reintersect.com/ada.png",
           id: "member-1",
+          kind: "member",
         },
-        { firstName: "Grace", avatar: undefined, id: "member-2" },
+        { firstName: "Grace", avatar: undefined, id: "member-2", kind: "member" },
         {
           firstName: "Linus",
           avatar: "https://apollo.cdn.reintersect.com/linus.png__v/w128.webp",
           id: "member-3",
+          kind: "member",
+        },
+      ]);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("keeps the app kind for an app author without an avatar", () =>
+    Effect.gen(function* () {
+      expect(yield* resolveReplyNotificationAuthors([github, ada])).toEqual([
+        { firstName: "GitHub", avatar: undefined, id: "app-actor-1", kind: "app" },
+        {
+          firstName: "Ada",
+          avatar: "https://apollo.cdn.reintersect.com/ada.png",
+          id: "member-1",
+          kind: "member",
         },
       ]);
     }).pipe(Effect.provide(S3TestLayer)),
@@ -41,14 +72,7 @@ describe("resolveReplyNotificationAuthors", () => {
 
   it.effect("uses the reply-count order for the digest heading", () =>
     Effect.gen(function* () {
-      const authors = yield* resolveReplyNotificationAuthors([
-        { firstName: "Grace", id: "member-2", image: null, imageTransformedAt: null },
-        { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-        { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-        { firstName: "Linus", id: "member-3", image: "linus.png", imageTransformedAt: null },
-        { firstName: "Ada", id: "member-1", image: "ada.png", imageTransformedAt: null },
-        { firstName: "Linus", id: "member-3", image: "linus.png", imageTransformedAt: null },
-      ]);
+      const authors = yield* resolveReplyNotificationAuthors([grace, ada, ada, linus, ada, linus]);
 
       expect(generateHeading(authors)).toBe("Ada, Linus, and Grace");
     }).pipe(Effect.provide(S3TestLayer)),

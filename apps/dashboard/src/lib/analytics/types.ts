@@ -74,6 +74,8 @@ export type AuthGuardRedirectReason =
 
 export type EmptyStateKind =
   | "agents_new_conversation"
+  | "app_stream_conversations"
+  | "app_streams"
   | "circles_sidebar"
   | "message_board"
   | "search_results";
@@ -212,6 +214,12 @@ export interface FrontendAnalyticsEventProperties {
   };
   app_opened: {
     app_surface: AppSurface;
+  };
+  app_streams_opened: {
+    target_circle_id: string;
+    stream_count: number;
+    subscribed_count: number;
+    unseen_count: number;
   };
   auth_guard_redirected: {
     reason: AuthGuardRedirectReason;

@@ -8,8 +8,12 @@ import { MeilisearchTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   createAllDbsLayer,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  seedAppConversation,
+  seedAppStream,
 } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
@@ -178,6 +182,49 @@ const seedPost = Effect.fn("test.seedPost")(function* () {
   yield* db.teamMessageBoardPostEvent.create({
     data: { id: EVENT_ID, replyId: REPLY_ID, rootPostId: POST_ID, sortPath: "a1" },
   });
+});
+
+interface SeedAppPostOptions {
+  readonly promotedByMemberId?: string;
+  readonly engaged?: boolean;
+  readonly createdByMemberId?: string;
+}
+
+const seedAppPost = Effect.fn("test.seedAppPost")(function* (options: SeedAppPostOptions) {
+  const db = yield* PrismaService;
+
+  const appStreamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID, name: "GitHub" });
+  const postId = yield* seedAppConversation({
+    teamId: ALL_HANDS_TEAM_ID,
+    appStreamId,
+    lastAppActivityAt: WRITTEN_AT,
+  });
+
+  yield* db.appStream.update({
+    where: { id: appStreamId },
+    data: { createdByMemberId: options.createdByMemberId ?? null },
+  });
+  yield* db.teamMessageBoardPost.update({
+    where: { id: postId },
+    data: {
+      content: doc("Pull request 42 opened: search rewrite ships on the last Thursday."),
+      promotedAt: options.promotedByMemberId === undefined ? null : WRITTEN_AT,
+      promotedByMemberId: options.promotedByMemberId ?? null,
+      engagedAt: options.engaged === true ? WRITTEN_AT : null,
+    },
+  });
+
+  return postId;
+});
+
+const extractedDistinctIds = Effect.gen(function* () {
+  const posthog = yield* PosthogTest;
+
+  const events = yield* posthog.getCapturedEvents;
+
+  return events
+    .filter(({ event }) => event === "agent_memory_extracted")
+    .map(({ distinctId }) => distinctId);
 });
 
 const replySortPath = (index: number) => `r${String(index).padStart(4, "0")}`;
@@ -352,6 +399,92 @@ describe("ExtractPostMemories", () => {
         expect(modelMocks.calls).toEqual(["initial", "initial"]);
         expect(cursor.lastExtractedSortPath).toBe("a1");
         expect(cursor.lastExtractedAt).toStrictEqual(EDITED_AT);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips an unpromoted app conversation before any model call",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        modelMocks.calls.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        const postId = yield* seedAppPost({ createdByMemberId: BRUNO_MEMBER_ID });
+
+        yield* ExtractPostMemories.run({ postId }, Option.none());
+
+        const cursor = yield* db.agentMemoryPostCursor.findUnique({ where: { postId } });
+
+        expect(modelMocks.calls).toEqual([]);
+        expect(cursor).toBeNull();
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts a promoted app conversation on behalf of the promoter",
+    () =>
+      Effect.gen(function* () {
+        modelMocks.calls.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        const postId = yield* seedAppPost({
+          promotedByMemberId: FABIA_MEMBER_ID,
+          createdByMemberId: BRUNO_MEMBER_ID,
+        });
+
+        yield* ExtractPostMemories.run({ postId }, Option.none());
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(yield* extractedDistinctIds).toEqual([FABIA_USER_ID]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts an engaged conversation on behalf of the stream creator",
+    () =>
+      Effect.gen(function* () {
+        modelMocks.calls.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        const postId = yield* seedAppPost({ engaged: true, createdByMemberId: BRUNO_MEMBER_ID });
+
+        yield* ExtractPostMemories.run({ postId }, Option.none());
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(yield* extractedDistinctIds).toEqual([BRUNO_USER_ID]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts an engaged conversation without a stream creator and captures no owner analytics",
+    () =>
+      Effect.gen(function* () {
+        modelMocks.calls.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        const postId = yield* seedAppPost({ engaged: true });
+
+        yield* ExtractPostMemories.run({ postId }, Option.none());
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(yield* extractedDistinctIds).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "captures a member post's analytics on behalf of its author",
+    () =>
+      Effect.gen(function* () {
+        modelMocks.calls.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedPost();
+
+        yield* ExtractPostMemories.run({ postId: POST_ID }, Option.none());
+
+        expect(yield* extractedDistinctIds).toEqual([BRUNO_USER_ID]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

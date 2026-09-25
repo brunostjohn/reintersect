@@ -5,9 +5,17 @@ import {
   ReintersectConversationPageSchema,
   ReintersectConversationSchema,
   ReintersectIdentitySchema,
+  ReintersectPublicAuthorSchema,
 } from "./dtos";
 
 const document = { type: "doc", content: [{ type: "paragraph" }] };
+const memberAuthor = {
+  id: "member-id",
+  kind: "member",
+  displayName: "Ada",
+  avatarUrl: null,
+  appStream: null,
+};
 
 describe("Reintersect DTO schemas", () => {
   it("decodes minimal DTOs and wire dates", () => {
@@ -16,7 +24,7 @@ describe("Reintersect DTO schemas", () => {
       circleId: "circle-id",
       title: document,
       content: document,
-      author: { id: "member-id", displayName: "Ada", avatarUrl: null },
+      author: memberAuthor,
       replyCount: 3,
       createdAt: "2026-07-17T12:00:00.000Z",
       updatedAt: "2026-07-17T13:00:00.000Z",
@@ -24,6 +32,21 @@ describe("Reintersect DTO schemas", () => {
 
     expect(conversation.title).toEqual(document);
     expect(conversation.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("decodes app authors with their stream", () => {
+    const appAuthor = {
+      id: "actor-id",
+      kind: "app",
+      displayName: "Deploy bot",
+      avatarUrl: "https://example.com/bot.png",
+      appStream: { id: "stream-id", name: "GitHub" },
+    };
+
+    expect(Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)(appAuthor)).toEqual(appAuthor);
+    expect(() =>
+      Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)({ ...appAuthor, kind: "bot" }),
+    ).toThrow();
   });
 
   it("drops additive top-level response fields", () => {
@@ -105,12 +128,7 @@ describe("Reintersect DTO schemas", () => {
           id: "conversation-id",
           circleId: "circle-id",
           title: document,
-          author: {
-            id: "member-id",
-            displayName: "Ada",
-            avatarUrl: null,
-            futureAuthorField: true,
-          },
+          author: { ...memberAuthor, futureAuthorField: true },
           replyCount: 3,
           createdAt: "2026-07-17T12:00:00.000Z",
           updatedAt: "2026-07-17T13:00:00.000Z",
@@ -127,7 +145,7 @@ describe("Reintersect DTO schemas", () => {
           id: "conversation-id",
           circleId: "circle-id",
           title: document,
-          author: { id: "member-id", displayName: "Ada", avatarUrl: null },
+          author: memberAuthor,
           replyCount: 3,
           createdAt: new Date("2026-07-17T12:00:00.000Z"),
           updatedAt: new Date("2026-07-17T13:00:00.000Z"),

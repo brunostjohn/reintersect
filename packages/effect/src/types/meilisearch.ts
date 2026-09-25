@@ -34,12 +34,20 @@ export interface CirclesIndexDocument {
   orgId: string;
 }
 
+export type IndexedAuthorKind = "member" | "app";
+
 export interface PostsIndexDocument {
   id: string;
   orgId: string;
   teamId: string;
-  author: string;
+  author?: string;
   authorName: string;
+  authorKind: IndexedAuthorKind;
+  authorAvatarUrl?: string;
+  appStreamId?: string;
+  appStreamName?: string;
+  appConversation: boolean;
+  promoted: boolean;
   circle: string;
   title: JsonValue;
   titleMarkdown: string;
@@ -61,7 +69,7 @@ export interface DecisionsIndexDocument {
   orgId: string;
   teamId: string;
   postId: string;
-  author: string;
+  author?: string;
   circle: string;
   post: string;
   title: string;
@@ -77,7 +85,12 @@ export interface CommentsIndexDocument {
   teamId: string;
   postId: string;
   parentId?: string;
-  author: string;
+  author?: string;
+  authorName?: string;
+  authorKind: IndexedAuthorKind;
+  authorAvatarUrl?: string;
+  appStreamId?: string;
+  appStreamName?: string;
   circle: string;
   post: string;
   createdAt: number;
@@ -186,13 +199,13 @@ export interface AgentConversationsIndexDocument {
 
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
-  author: MembersIndexDocument;
+  author?: MembersIndexDocument | null;
   circle: CirclesIndexDocument;
 }
 
 export interface CommentsSearchDocument
   extends Omit<CommentsIndexDocument, "author" | "circle" | "post"> {
-  author: MembersIndexDocument;
+  author?: MembersIndexDocument | null;
   circle: CirclesIndexDocument;
   post: Omit<PostsIndexDocument, "authorName">;
 }

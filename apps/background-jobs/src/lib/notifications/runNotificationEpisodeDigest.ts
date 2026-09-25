@@ -126,7 +126,9 @@ const digestNotificationEpisodeWindow = Effect.fn("notifications.digestEpisodeWi
       rows: [{ id: current.id, memberId: current.memberId }],
     });
     yield* completeDigestWindow(context, context.schedule.subsequent);
-    yield* deliverUpdatedEpisode(context, updated.value);
+    yield* deliverUpdatedEpisode(context, updated.value).pipe(
+      Effect.when(() => context.schedule.alertOnUpdate),
+    );
     return;
   }
 

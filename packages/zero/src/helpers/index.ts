@@ -1,4 +1,5 @@
-export type { SessionCtx, WithMemberId, WithOrgId, WithUserId } from "./types";
+export type { SessionCtx, TeamAccess, WithMemberId, WithOrgId, WithUserId } from "./types";
+export { withActorIdentity } from "./actor";
 export {
   accessibleAgentConversation,
   accessibleAgentConversationById,
@@ -31,6 +32,7 @@ export {
   readableScopeProfile,
   uniqueMemoryTexts,
 } from "./agentMemory";
+export { mySubscription } from "./appStream";
 export {
   commentReactions,
   inAccessiblePost,
@@ -71,6 +73,7 @@ export {
   hasActiveTeamMemberBySession,
 } from "./team";
 export {
+  hasTeamAccessBySession,
   isActiveTeamMember,
   isActiveTeamMemberBySession,
   isTeamAdminOrOwner,

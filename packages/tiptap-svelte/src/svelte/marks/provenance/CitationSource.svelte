@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { FacehashAvatar, Timestamp, useIsPhone } from "@reintersect/ui";
+  import { actorDisplayName } from "@reintersect/effect/clientUtils";
+  import { Timestamp, useIsPhone } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
+  import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
+  import AuthorFace from "#svelte/nodes/mention/cards/AuthorFace.svelte";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
   import { useDecisionContext } from "./decisionContext.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
@@ -21,15 +23,15 @@
 
   const CONTEXT_WINDOW = 90;
 
-  const { imageResolver } = useMentionAdapter();
+  const { imageResolver, toolkitLogoResolver } = useMentionAdapter();
   const isPhone = useIsPhone();
   const decisionContext = useDecisionContext();
   const citationSource = useCitationSource(() => ({ kind, ref }));
   const citation = $derived(citationSource.current);
   const source = $derived(citation.source);
 
-  const author = $derived(source?.author?.user ?? null);
-  const authorName = $derived(userDisplayName(author, "Unknown"));
+  const authorName = $derived(actorDisplayName(source?.author, "Unknown"));
+  const authorIsApp = $derived(source?.author?.kind === "app");
 
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
   const body = $derived(
@@ -81,10 +83,11 @@
 
 <div class="relative flex gap-2.5 rounded-[9px] px-2.5 py-2 transition-colors hover:bg-muted/60">
   <div class="flex w-5 shrink-0 flex-col items-center">
-    <FacehashAvatar
+    <AuthorFace
       id={source?.authorId ?? ref}
       name={authorName}
-      imageUrl={imageResolver(author?.image)}
+      imageUrl={actorImageUrl(source?.author, { imageResolver, toolkitLogoResolver })}
+      isApp={authorIsApp}
       class="size-5 shrink-0"
     />
     <div class="mb-px mt-1.5 w-px flex-1 bg-muted-foreground/35" aria-hidden="true"></div>

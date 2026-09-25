@@ -71,11 +71,16 @@ const DECIDED_EXTRACTION_WITH_ENTITIES = {
   relatedMembers: [],
 };
 
-const makeDecisionRow = (privateData: unknown) => ({
+const makeDecisionRow = (privateData: unknown, authorKind = "member") => ({
   createdAt: CREATED_AT,
   document: DECISION_DOCUMENT,
   id: "decision-1",
-  post: { authorId: "member-1", teamId: "team-1", team: { orgId: "org-1" } },
+  post: {
+    authorId: "member-1",
+    author: { kind: authorKind },
+    teamId: "team-1",
+    team: { orgId: "org-1" },
+  },
   postId: POST_ID,
   sourceRun: { privateData },
   summaryText: "The team rolled the replica back to the previous image.",
@@ -96,10 +101,10 @@ const DECISION_DOCUMENT_WITHOUT_ENTITY_NAMES = {
   decidedAt: Math.floor(CREATED_AT.getTime() / 1000),
 };
 
-const makePrismaLayer = (privateData: unknown) =>
+const makePrismaLayer = (privateData: unknown, authorKind = "member") =>
   Layer.succeed(PrismaService, {
     teamMessageBoardPostDecision: {
-      findFirst: vi.fn(() => Effect.succeed(makeDecisionRow(privateData))),
+      findFirst: vi.fn(() => Effect.succeed(makeDecisionRow(privateData, authorKind))),
     },
   } as never);
 
@@ -192,5 +197,13 @@ describe("loadPostDecisionDocument", () => {
         }),
       ),
     ),
+  );
+
+  it.effect("omits the author foreign key when an app authored the conversation", () =>
+    Effect.gen(function* () {
+      const document = yield* loadPostDecisionDocument(POST_ID);
+
+      expect(Option.map(document, (value) => "author" in value)).toEqual(Option.some(false));
+    }).pipe(Effect.provide(makePrismaLayer(null, "app"))),
   );
 });

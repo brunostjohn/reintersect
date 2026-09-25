@@ -149,4 +149,63 @@ describe("post mention event backfill", () => {
     ),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "skips app-authored mentions but keeps member replies under app conversations",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const target = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          select: { teamId: true },
+        });
+        const appStreamId = createId();
+        const actorId = createId();
+        const appPostId = createId();
+        const memberCommentId = createId();
+        const commentedAt = new Date(MENTIONED_AT.getTime() + 60_000);
+
+        yield* db.appStream.create({
+          data: { id: appStreamId, teamId: target.teamId, name: "Deploys" },
+        });
+        yield* db.actor.create({
+          data: { id: actorId, kind: "app", appStreamId, personaKey: "default" },
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: appPostId,
+            title: { type: "doc", content: [] },
+            content: contentWithPostMention(ALL_HANDS_LAUNCH_RETRO_POST_ID),
+            teamId: target.teamId,
+            authorId: actorId,
+            createdAt: MENTIONED_AT,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: memberCommentId,
+            postId: appPostId,
+            authorId: BRUNO_MEMBER_ID,
+            content: contentWithPostMention(ALL_HANDS_LAUNCH_RETRO_POST_ID),
+            createdAt: commentedAt,
+            updatedAt: commentedAt,
+          },
+        });
+
+        yield* backfillPostMentionEvents;
+
+        const mentionEvents = yield* db.teamMessageBoardPostEvent.findMany({
+          where: { kind: "postMentioned", sourcePostId: appPostId },
+        });
+
+        expect(mentionEvents).toHaveLength(1);
+        expect(mentionEvents[0]?.sourceCommentId).toBe(memberCommentId);
+        expect(mentionEvents[0]?.actorMemberId).toBe(BRUNO_MEMBER_ID);
+        expect(decodeUlidTime(mentionEvents[0]?.id ?? "")).toBe(commentedAt.getTime());
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
 });

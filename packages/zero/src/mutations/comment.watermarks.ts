@@ -150,7 +150,8 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
         .one(),
     )
     .pipe(Effect.map(Option.fromNullable));
-  const caughtUp = currentActivityId !== null && currentActivityId <= observedActivityId;
+  const hasFeedActivity = currentActivityId !== null;
+  const caughtUp = hasFeedActivity && currentActivityId <= observedActivityId;
 
   return yield* Option.match(subscriber, {
     onSome: (sub) => {
@@ -182,7 +183,7 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
           postId,
           teamMemberId,
           notificationPreference: "default",
-          hasUnreadActivity: !caughtUp,
+          hasUnreadActivity: hasFeedActivity && !caughtUp,
           ...(caughtUp ? { lastSeenActivityId: observedActivityId } : {}),
           lastSeenReplyId: watermark.seenId,
           lastSeenReplyTime: watermark.seenTime,

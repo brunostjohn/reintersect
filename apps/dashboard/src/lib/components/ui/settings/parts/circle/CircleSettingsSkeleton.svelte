@@ -5,7 +5,15 @@
   import { useAgentMemoryFeature, useMemoryExtrasFeature } from "$lib/hooks";
 
   interface Props {
-    variant: "overview" | "general" | "access" | "members" | "memory" | "emoji" | "notifications";
+    variant:
+      | "overview"
+      | "general"
+      | "access"
+      | "members"
+      | "memory"
+      | "emoji"
+      | "notifications"
+      | "apps";
     canManage?: boolean;
   }
 
@@ -20,6 +28,7 @@
     { key: "all", title: "w-24", subtitle: "w-36" },
     { key: "relevant", title: "w-28", subtitle: "w-52" },
   ];
+  const appRows = ["first", "second", "third"];
   const overviewRows = $derived([
     ...(canManage
       ? [
@@ -30,6 +39,7 @@
       : []),
     { key: "emoji", subtitle: "w-44", counted: true },
     { key: "notifications", subtitle: "w-40" },
+    { key: "apps", subtitle: "w-48", counted: true },
     ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
     ...(canManage && extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
   ]);
@@ -157,6 +167,28 @@
           </div>
           <Skeleton class="h-6 w-11 shrink-0 rounded-full" />
         </div>
+      </div>
+    {:else if variant === "apps"}
+      <div class="mb-4 flex justify-end">
+        <Skeleton class="h-10 w-40 rounded-md" />
+      </div>
+
+      <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
+        {#each appRows as row, index (row)}
+          <div
+            class={[
+              "flex h-14 items-center gap-3 px-4 sm:px-5",
+              index > 0 && "border-t border-border/70",
+            ]}
+          >
+            <Skeleton class="size-8 shrink-0 rounded-full" />
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <Skeleton class="h-3.5 w-32" />
+              <Skeleton class="h-3 w-48 max-w-[50vw]" />
+            </div>
+            <Skeleton class="h-5 w-16 shrink-0 rounded-full" />
+          </div>
+        {/each}
       </div>
     {:else if variant === "memory"}
       <div class="mb-4 space-y-2">

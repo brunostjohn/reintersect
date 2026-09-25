@@ -2,13 +2,14 @@
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import { RadioGroup, Switch } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import {
     CIRCLE_NOTIFICATION_MODES,
     describeCircleMute,
   } from "$lib/components/teams/circleNotificationCopy";
-  import { useZeroMutation } from "$lib/components/zero";
+  import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
+  import CircleAppStreamSubscriptions from "./CircleAppStreamSubscriptions.svelte";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
 
   interface Props {
@@ -17,6 +18,7 @@
 
   const { slug }: Props = $props();
 
+  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memberQuery = circlePermissions.query;
   const circleMute = useCircleNotificationMute(() => ({
@@ -99,6 +101,10 @@
         />
       </div>
     </div>
+
+    {#if circleQuery.current?.id}
+      <CircleAppStreamSubscriptions teamId={circleQuery.current.id} />
+    {/if}
   {:else if memberQuery.error}
     <div
       class="flex items-center gap-3 rounded-xl border border-muted-foreground/20 px-4 py-4 sm:px-5"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -13,7 +14,13 @@ import {
 import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import {
+  appStreamActorId,
+  createAllDbsLayer,
+  runMutator,
+  seedAppConversation,
+  seedAppStream,
+} from "#__test__/index";
 import { commentClientMutators } from "#mutations/index";
 
 const BRUNO_CTX = {
@@ -64,6 +71,35 @@ const createComment = Effect.fn("createComment")(function* (options: {
   return { ...comment, eventId };
 });
 
+interface CreateAppReplyOptions {
+  postId: string;
+  appStreamId: string;
+  createdAt: number;
+}
+
+const createAppReply = Effect.fn("createAppReply")(function* ({
+  postId,
+  appStreamId,
+  createdAt,
+}: CreateAppReplyOptions) {
+  const db = yield* PrismaService;
+  const eventId = createUlid(createdAt);
+
+  const reply = yield* db.teamMessageBoardPostComment.create({
+    data: {
+      postId,
+      authorId: appStreamActorId(appStreamId),
+      createdAt: new Date(createdAt),
+      content: EMPTY_DOC,
+    },
+  });
+  yield* db.teamMessageBoardPostEvent.create({
+    data: { id: eventId, replyId: reply.id, rootPostId: postId, sortPath: eventId },
+  });
+
+  return reply;
+});
+
 const findBrunoTeamMemberId = Effect.fn("findBrunoTeamMemberId")(function* (postId: string) {
   const db = yield* PrismaService;
 
@@ -78,6 +114,45 @@ const findBrunoTeamMemberId = Effect.fn("findBrunoTeamMemberId")(function* (post
 });
 
 describe("[zero.client] comment.markManyAsRead", () => {
+  it.effect(
+    "viewing an unpromoted app conversation never flags unread activity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const appStreamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const postId = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId,
+          lastAppActivityAt: new Date(1000),
+        });
+        const teamMemberId = yield* findBrunoTeamMemberId(postId);
+        yield* createAppReply({ postId, appStreamId, createdAt: 2000 });
+        const latestReply = yield* createAppReply({ postId, appStreamId, createdAt: 3000 });
+
+        expect(yield* db.teamMessageBoardEvent.findUnique({ where: { postId } })).toBeNull();
+
+        yield* runMutator(commentClientMutators.markManyAsRead, {
+          args: {
+            postId,
+            post: { seenReplyId: latestReply.id, subscriberId: createId() },
+            threads: [],
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        const postSub = yield* db.teamMessageBoardPostSubscriber
+          .findFirst({ where: { postId, teamMemberId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(postSub).toMatchObject({
+          hasUnreadActivity: false,
+          lastSeenActivityId: null,
+          lastSeenReplyId: latestReply.id,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
   it.effect(
     "advances existing watermarks without changing notification preferences",
     Effect.fn(

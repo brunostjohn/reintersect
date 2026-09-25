@@ -314,12 +314,21 @@ export const seed = async (db: PrismaClient) => {
       lastName: `User ${12 - idx}`,
     })),
   });
-  await db.member.createMany({
+  const testMembers = await db.member.createManyAndReturn({
     data: testUserIds.map((userId) => ({
       organizationId: reintersect.id,
       userId,
       role: "member",
     })),
+  });
+  await db.actor.createMany({
+    data: testMembers.map((member) => ({
+      id: member.id,
+      kind: "member",
+      memberId: member.id,
+      createdAt: member.createdAt,
+    })),
+    skipDuplicates: true,
   });
 
   const bruno = await db.user.create({
@@ -369,7 +378,7 @@ export const seed = async (db: PrismaClient) => {
     },
   });
 
-  await db.member.create({
+  const brunoReMember = await db.member.create({
     data: {
       id: BRUNO_RE_MEMBER_ID,
       organizationId: reintersect.id,
@@ -407,6 +416,15 @@ export const seed = async (db: PrismaClient) => {
       role: "owner",
     },
   });
+  await db.actor.createMany({
+    data: [brunoReMember, fabiaMember, austinMember, brunoMember].map((member) => ({
+      id: member.id,
+      kind: "member",
+      memberId: member.id,
+      createdAt: member.createdAt,
+    })),
+    skipDuplicates: true,
+  });
 
   await db.subscription.create({
     data: {
@@ -428,6 +446,15 @@ export const seed = async (db: PrismaClient) => {
       userId,
       role: userId === bruno.id ? "owner" : "member",
     })),
+  });
+  await db.actor.createMany({
+    data: sandboxMembers.map((member) => ({
+      id: member.id,
+      kind: "member",
+      memberId: member.id,
+      createdAt: member.createdAt,
+    })),
+    skipDuplicates: true,
   });
 
   await db.notification.createMany({

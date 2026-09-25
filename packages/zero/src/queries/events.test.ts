@@ -134,14 +134,14 @@ describe("events.conversationEvents", () => {
               createdAt: new Date("2030-01-02T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: FABIA_MEMBER_ID,
+              actorId: FABIA_MEMBER_ID,
             },
             {
               id: selfActivityId,
               createdAt: new Date("2030-01-03T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: BRUNO_MEMBER_ID,
+              actorId: BRUNO_MEMBER_ID,
             },
           ],
         });
@@ -489,7 +489,7 @@ describe("events.conversationEvents", () => {
         expect(brunoVisible?.sourcePost?.id).toBe(ALL_HANDS_LAUNCH_RETRO_POST_ID);
         expect(brunoVisible?.sourcePost?.team?.id).toBe(ALL_HANDS_TEAM_ID);
         expect(brunoVisible?.sourceComment?.id).toBe(ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
-        expect(brunoVisible?.sourceComment?.author?.user?.id).toBeDefined();
+        expect(brunoVisible?.sourceComment?.author?.member?.user?.id).toBeDefined();
         expect(brunoVisible?.actorMember?.id).toBe(FABIA_MEMBER_ID);
         expect(brunoEvents.find(({ id }) => id === hiddenId)).toBeUndefined();
         expect(brunoReplies.length).toBeGreaterThan(0);

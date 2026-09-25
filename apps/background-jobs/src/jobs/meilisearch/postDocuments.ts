@@ -1,19 +1,16 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import { PrismaService } from "@reintersect/database";
-import { userDisplayName } from "@reintersect/effect/utils";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option } from "effect";
 import removeMarkdown from "remove-markdown";
 import { decisionDocumentText } from "#decisions/decisionText";
+import { searchAuthorFields } from "./authorFields";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 export const POST_SEARCH_INCLUDE = {
-  author: {
-    select: {
-      user: { select: { firstName: true, lastName: true, name: true } },
-    },
-  },
+  author: { select: ACTOR_IDENTITY_SELECT },
+  appStream: { select: { id: true, name: true } },
   currentDecision: {
     select: {
       titleText: true,
@@ -47,14 +44,19 @@ export const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(func
   const content = post.content as JSONContent;
   const summary = post.aiGeneratedSummary ?? "";
   const decisionFields = yield* decisionDocumentFields(post.currentDecision);
+  const authorFields = yield* searchAuthorFields({
+    author: post.author,
+    appStream: post.appStream,
+  });
 
   return {
     ...decisionFields,
+    ...authorFields,
     id: post.id,
     orgId: post.team.orgId,
     teamId: post.teamId,
-    author: post.authorId,
-    authorName: userDisplayName(post.author.user),
+    appConversation: post.appStreamId !== null,
+    promoted: post.promotedAt !== null,
     circle: post.teamId,
     title: post.title,
     titleMarkdown: yield* convertToMarkdown("title", title),
@@ -103,6 +105,7 @@ export const loadPostDocumentsPage = Effect.fn("meilisearch.loadPostDocumentsPag
           Effect.succeed(Either.left({ errorTag: _tag, id: post.id })),
         MarkdownConvertError: ({ _tag }) =>
           Effect.succeed(Either.left({ errorTag: _tag, id: post.id })),
+        S3Error: ({ _tag }) => Effect.succeed(Either.left({ errorTag: _tag, id: post.id })),
       }),
     ),
   );

@@ -3,9 +3,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { PosthogService } from "@reintersect/effect/services";
-import { Cause, Effect, Layer, Option } from "effect";
+import { Cause, Effect, Layer, Logger, Option } from "effect";
 import { vi } from "vitest";
 import { gatherDecisionConversation } from "#decisions/gather";
+import { appActorRow, memberActorRow } from "#testFixtures/actors";
 
 const document = (content: JSONContent[]): JSONContent => ({
   type: "doc",
@@ -40,10 +41,7 @@ describe("decision conversation gathering", () => {
     const post = {
       id: "post-1",
       team: { orgId: "organization-1" },
-      author: {
-        id: "author-1",
-        user: { name: "Post Author", email: "author@example.com" },
-      },
+      author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
       createdAt: new Date("2026-08-14T17:00:00.000Z"),
       reactions: [],
       title: document([
@@ -148,10 +146,7 @@ describe("decision conversation gathering", () => {
     const post = {
       id: "post-1",
       team: { orgId: "organization-1" },
-      author: {
-        id: "author-1",
-        user: { name: "Post Author", email: "author@example.com" },
-      },
+      author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
       createdAt: new Date("2026-08-14T17:00:00.000Z"),
       reactions: [],
       title: document([
@@ -280,10 +275,7 @@ describe("decision conversation gathering", () => {
   const resolutionPost = {
     id: "post-1",
     team: { orgId: "organization-1" },
-    author: {
-      id: "author-1",
-      user: { name: "Post Author", email: "author@example.com" },
-    },
+    author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
     createdAt: new Date("2026-08-14T17:00:00.000Z"),
     reactions: [],
     title: document([{ type: "text", text: "Decision" }]),
@@ -334,15 +326,10 @@ describe("decision conversation gathering", () => {
         requestedByMemberId: "author-1",
         post: {
           ...resolutionPost,
-          author: {
-            ...resolutionPost.author,
-            user: {
-              ...resolutionPost.author.user,
-              name: " ",
-              firstName: "Austin",
-              lastName: "Powers",
-            },
-          },
+          author: memberActorRow({
+            id: "author-1",
+            user: { name: " ", firstName: "Austin", lastName: "Powers" },
+          }),
         },
       });
 
@@ -370,7 +357,7 @@ describe("decision conversation gathering", () => {
       const comments = [
         {
           id: "reply-1",
-          author: { id: "author-1", user: { name: "Post Author", email: "author@example.com" } },
+          author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
           repliesToId: null,
           createdAt: new Date("2026-08-14T17:30:00.000Z"),
           reactions: [],
@@ -394,7 +381,7 @@ describe("decision conversation gathering", () => {
     Effect.gen(function* () {
       const reply = (id: string, content: JSONContent) => ({
         id,
-        author: { id: "author-1", user: { name: "Post Author", email: "author@example.com" } },
+        author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
         repliesToId: null,
         createdAt: new Date("2026-08-14T17:30:00.000Z"),
         reactions: [],
@@ -589,6 +576,78 @@ describe("decision conversation gathering", () => {
         { memberId: "lurker-1", displayName: "Lurking Resolver", firstName: "Lurking Resolver" },
       ]);
       expect(conversation.resolution).toEqual({ resolverMemberId: "lurker-1", mode: "resolve" });
+    }),
+  );
+
+  it.effect("adds one synthetic app member per app actor without a missing-name warning", () => {
+    const messages: Array<string> = [];
+    const captureLogger = Logger.make(({ message }) => {
+      messages.push(String(message));
+    });
+    const appAuthor = appActorRow({ id: "actor-app-1", streamName: "GitHub" });
+    const replier = memberActorRow({
+      id: "member-1",
+      user: { name: "Ada Lovelace", firstName: "Ada" },
+    });
+    const comments = [
+      {
+        id: "reply-app",
+        author: appAuthor,
+        repliesToId: null,
+        createdAt: new Date("2026-08-14T17:10:00.000Z"),
+        reactions: [],
+        content: document([{ type: "text", text: "CI passed" }]),
+      },
+      {
+        id: "reply-member",
+        author: replier,
+        repliesToId: null,
+        createdAt: new Date("2026-08-14T17:20:00.000Z"),
+        reactions: [],
+        content: document([{ type: "text", text: "Merging it" }]),
+      },
+    ];
+
+    return Effect.gen(function* () {
+      const conversation = yield* gatherWithResolution({
+        requestedByMemberId: "member-1",
+        post: { ...resolutionPost, author: appAuthor },
+        comments,
+      });
+
+      expect(conversation.members).toContainEqual({
+        memberId: "actor-app-1",
+        displayName: "GitHub",
+        kind: "app",
+      });
+      expect(
+        conversation.members.filter((member) => member.memberId === "actor-app-1"),
+      ).toHaveLength(1);
+      expect(conversation.members).toContainEqual({
+        memberId: "member-1",
+        displayName: "Ada Lovelace",
+        firstName: "Ada",
+      });
+      expect(conversation.messages.map((message) => message.authorMemberId)).toEqual([
+        "actor-app-1",
+        "actor-app-1",
+        "member-1",
+      ]);
+      expect(conversation.resolution?.resolverMemberId).toBe("member-1");
+      expect(messages.some((message) => message.includes("missing a name"))).toBe(false);
+    }).pipe(Effect.provide(Logger.replace(Logger.defaultLogger, captureLogger)));
+  });
+
+  it.effect("dies when the resolver is an app actor", () =>
+    Effect.gen(function* () {
+      const cause = yield* gatherWithResolution({
+        requestedByMemberId: "actor-app-1",
+        post: { ...resolutionPost, author: appActorRow({ id: "actor-app-1" }) },
+      }).pipe(Effect.sandbox, Effect.flip);
+
+      expect(Cause.pretty(cause)).toContain(
+        "Decision resolver is not a member of the post organization",
+      );
     }),
   );
 

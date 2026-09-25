@@ -1,18 +1,18 @@
-import { S3Service } from "@reintersect/effect/services";
-import { Array, Effect, Order, pipe, Record } from "effect";
-import { notificationAvatarKey } from "#notifications/avatarKey";
+import type { ActorAvatar } from "@reintersect/effect/utils";
+import { resolveActorAvatarUrl } from "@reintersect/effect/services";
+import { Array, Effect, Option, Order, pipe, Record } from "effect";
+import { actorNotificationAvatar } from "#notifications/avatarKey";
 
 interface ReplyNotificationAuthorSource {
-  firstName: string;
-  id: string;
-  image: string | null;
-  imageTransformedAt: Date | null;
+  readonly firstName: string;
+  readonly id: string;
+  readonly kind: "member" | "app";
+  readonly avatar: Option.Option<ActorAvatar>;
+  readonly imageTransformedAt: Date | null;
 }
 
 export const resolveReplyNotificationAuthors = Effect.fn("replyNotificationAuthors.resolve")(
   function* (authors: readonly ReplyNotificationAuthorSource[]) {
-    const { getFileIfKey } = yield* S3Service;
-
     return yield* pipe(
       authors,
       Array.groupBy((author) => author.id),
@@ -21,10 +21,16 @@ export const resolveReplyNotificationAuthors = Effect.fn("replyNotificationAutho
       Array.map(Array.headNonEmpty),
       Array.map(
         Effect.fn(function* (author) {
+          const avatar = yield* resolveActorAvatarUrl({
+            avatar: yield* actorNotificationAvatar(author),
+            cdn: "apollo",
+          });
+
           return {
             firstName: author.firstName,
-            avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(author) }),
+            avatar: Option.getOrUndefined(avatar),
             id: author.id,
+            kind: author.kind,
           };
         }),
       ),

@@ -6,7 +6,7 @@ import {
   ReintersectApiReplyNotFoundError,
   ReintersectApiReplyNotOwnedError,
 } from "@reintersect/api/errors";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Effect, Option, pipe } from "effect";
 import { loadAccessibleReply, requireCursor } from "#public/access";
 import { toReintersectReply } from "#public/dto";
@@ -143,7 +143,7 @@ export const loadReplyPage = Effect.fn("reintersectApi.replies.loadPage")(functi
   return yield* db.teamMessageBoardPostComment
     .findMany({
       where: parent,
-      include: { author: { include: { user: true } } },
+      include: { author: { select: ACTOR_IDENTITY_SELECT } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: limit + 1,
       ...prismaCursor(cursor),

@@ -2,7 +2,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
-import { inAccessibleTeamBySession, type SessionCtx } from "#helpers/index";
+import { hasTeamAccessBySession, inAccessibleTeamBySession, type SessionCtx } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 
 export const assertPostOwnership = Effect.fn("post.assertOwnership.client")(function* (
@@ -22,6 +22,29 @@ export const assertPostOwnership = Effect.fn("post.assertOwnership.client")(func
   }
 
   return post;
+});
+
+interface AssertPostDeletableOptions {
+  post: { authorId: string; teamId: string };
+  ctx: SessionCtx;
+}
+
+export const assertPostDeletable = Effect.fn("post.assertDeletable.client")(function* ({
+  post,
+  ctx,
+}: AssertPostDeletableOptions) {
+  const tx = yield* TransactionService;
+
+  if (post.authorId === ctx.memberId) return;
+
+  const circleMembers = builder.teamMember.where("teamId", "=", post.teamId);
+  const moderator = yield* tx.run(hasTeamAccessBySession(ctx, "admin")(circleMembers).one());
+
+  if (moderator === undefined) {
+    return yield* new NotAllowedException({
+      message: "Only the author or a circle admin can delete this post",
+    });
+  }
 });
 
 interface AdjustTeamCountersOptions {

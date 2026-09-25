@@ -1,5 +1,5 @@
-import type { ReintersectResult, RunPromiseResultOptions } from "./types";
-import { Cause, Exit, Option } from "effect";
+import type { ReintersectResult, RunEffectResultOptions, RunPromiseResultOptions } from "./types";
+import { Cause, Effect, Exit, Option } from "effect";
 
 class ReintersectAbortError extends Error {
   override readonly name = "AbortError";
@@ -10,12 +10,7 @@ const abortError = (): Error =>
     ? new DOMException("The operation was aborted.", "AbortError")
     : new ReintersectAbortError("The operation was aborted.");
 
-export const runPromiseResult = async <R, LayerError, A, E>({
-  effect,
-  runtime,
-  signal,
-}: RunPromiseResultOptions<R, LayerError, A, E>): Promise<ReintersectResult<A, E | LayerError>> => {
-  const exit = await runtime.runPromiseExit(effect, { signal });
+const exitResult = <A, E>(exit: Exit.Exit<A, E>): ReintersectResult<A, E> => {
   if (Exit.isSuccess(exit)) return { data: exit.value, error: null };
   if (Cause.isInterrupted(exit.cause)) throw abortError();
   if (Cause.defects(exit.cause).length > 0) throw Cause.squash(exit.cause);
@@ -27,3 +22,13 @@ export const runPromiseResult = async <R, LayerError, A, E>({
     onSome: (error) => ({ data: null, error }),
   });
 };
+
+export const runPromiseResult = async <R, LayerError, A, E>({
+  effect,
+  runtime,
+  signal,
+}: RunPromiseResultOptions<R, LayerError, A, E>): Promise<ReintersectResult<A, E | LayerError>> =>
+  exitResult(await runtime.runPromiseExit(effect, { signal }));
+
+export const runEffectResult = async <A, E>({ effect, signal }: RunEffectResultOptions<A, E>) =>
+  exitResult(await Effect.runPromiseExit(effect, { signal }));

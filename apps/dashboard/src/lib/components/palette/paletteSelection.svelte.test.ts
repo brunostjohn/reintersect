@@ -50,8 +50,7 @@ const post: PostSearchResult = {
   circleSlug: "product",
   circleEmoji: "🌱",
   circleName: "Product",
-  authorName: "Ada Lovelace",
-  authorAvatar: null,
+  author: { kind: "member", name: "Ada Lovelace", avatarUrl: null },
 };
 
 const decision: DecisionSearchResult = {
@@ -141,8 +140,7 @@ describe("destinationOf", () => {
         circleSlug: "design",
         circleEmoji: null,
         circleName: "Design",
-        authorName: "Ada",
-        authorAvatar: null,
+        author: { kind: "member", name: "Ada", avatarUrl: null },
       },
       "/base/circles/design/conversation/post-3#reply-reply-1",
     ],
@@ -160,8 +158,7 @@ describe("destinationOf", () => {
         circleSlug: "design",
         circleEmoji: null,
         circleName: "Design",
-        authorName: "Ada",
-        authorAvatar: null,
+        author: { kind: "member", name: "Ada", avatarUrl: null },
       },
       "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
     ],

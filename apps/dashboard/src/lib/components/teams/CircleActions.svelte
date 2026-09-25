@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
+  import Blocks from "@lucide/svelte/icons/blocks";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import LogOut from "@lucide/svelte/icons/log-out";
@@ -12,6 +13,7 @@
   import { page } from "$app/state";
   import { FavouriteMenuItems } from "$lib/components/favourites";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
+  import CircleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
   import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -73,6 +75,17 @@
     <Settings class="mr-2 size-4" />
     <span>{canEdit ? "Edit circle" : "Circle settings"}</span>
   </DropdownContextMenu.Item>
+
+  <DropdownContextMenu.Item
+    onSelect={() => {
+      void goto(`/settings/circle/${slug}/apps?new=1`, {
+        state: { settingsReturnMeToUrl: page.url.pathname },
+      });
+    }}
+  >
+    <Blocks class="mr-2 size-4" />
+    <span>Add an app stream</span>
+  </DropdownContextMenu.Item>
 {/if}
 
 <DropdownContextMenu.Item onSelect={copyCircleLink}>
@@ -98,6 +111,9 @@
   </DropdownContextMenu.SubTrigger>
   <DropdownContextMenu.SubContent>
     <CircleNotificationModeItems teamSlug={slug} {notificationMode} />
+    {#if thisCircleQuery.current}
+      <CircleAppStreamNotificationItems teamId={thisCircleQuery.current.id} teamSlug={slug} />
+    {/if}
   </DropdownContextMenu.SubContent>
 </DropdownContextMenu.Sub>
 

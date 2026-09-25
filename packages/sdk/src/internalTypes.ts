@@ -23,6 +23,16 @@ export interface ReintersectResolvedClientOptions {
   readonly fetch: ReintersectFetch;
 }
 
+export interface ReintersectResolvedStreamOptions {
+  readonly fetch: ReintersectFetch;
+  readonly url: string;
+}
+
+export interface RunEffectResultOptions<A, E> {
+  readonly effect: Effect.Effect<A, E>;
+  readonly signal?: AbortSignal | undefined;
+}
+
 export interface RunPromiseResultOptions<R, LayerError, A, E> {
   readonly effect: Effect.Effect<A, E, R>;
   readonly runtime: ManagedRuntime.ManagedRuntime<R, LayerError>;

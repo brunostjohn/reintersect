@@ -1,0 +1,63 @@
+{
+  "action": "opened",
+  "issue": {
+    "url": "https://api.github.com/repos/acme/api/issues/17",
+    "id": 2512345678,
+    "html_url": "https://github.com/acme/api/issues/17",
+    "number": 17,
+    "title": "Webhook retries flood the feed",
+    "user": {
+      "login": "linus",
+      "id": 1003,
+      "node_id": "U_kgDO1003",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1003?v=4",
+      "html_url": "https://github.com/linus",
+      "type": "User",
+      "site_admin": false
+    },
+    "labels": [
+      {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a"
+      }
+    ],
+    "state": "open",
+    "locked": false,
+    "assignee": null,
+    "assignees": [],
+    "comments": 2,
+    "created_at": "2026-09-23T15:00:00Z",
+    "updated_at": "2026-09-24T08:00:00Z",
+    "closed_at": null,
+    "author_association": "MEMBER",
+    "body": "Every retry creates a new conversation instead of appending."
+  },
+  "repository": {
+    "id": 812345678,
+    "node_id": "R_kgDOMG1uTg",
+    "name": "api",
+    "full_name": "acme/api",
+    "private": true,
+    "owner": {
+      "login": "acme",
+      "id": 9919,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/acme/api",
+    "default_branch": "main"
+  },
+  "organization": {
+    "login": "acme",
+    "id": 9919
+  },
+  "sender": {
+    "login": "linus",
+    "id": 1003,
+    "node_id": "U_kgDO1003",
+    "avatar_url": "https://avatars.githubusercontent.com/u/1003?v=4",
+    "html_url": "https://github.com/linus",
+    "type": "User",
+    "site_admin": false
+  }
+}

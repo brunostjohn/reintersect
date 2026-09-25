@@ -37,7 +37,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -528,6 +528,63 @@ backend overrides capture `custom_emoji_renamed`, `custom_emoji_meaning_set` (wi
 `custom_emoji_removed` after commit, passing the circle to the session so a circle emoji also
 carries `circle_id`. Adding an emoji is not a mutator: it goes
 through `POST /custom-emoji` on the backend.
+### App streams
+
+`queries.appStreams` (`src/queries/appStreams.ts`) reads the streams and app conversations of one
+circle. Every query gates on `hasAccessToTeam(ctx, teamId)` with a scalar hint pinned by the
+`teamId` literal.
+
+| Query | Returns |
+| --- | --- |
+| `forCircle({ teamId })` | The circle's streams, including revoked ones, oldest first, each with the caller's own `subscriptions` row. |
+| `byId({ teamId, appStreamId })` | One stream with the caller's subscription row. |
+| `conversations({ teamId, appStreamId?, excludedStreamIds, limit, dir, start })` | App conversations ordered by `lastAppActivityAt`, then `id`, with the actor-identity `author`, the `appStream`, the caller's post subscription, the `reactions` with their member users, and the `currentDecision` and `latestDecisionRun` the card's actions menu reads. |
+| `conversationCursors(...)` | The same rows and ordering without relations, for pagination cursors. |
+| `conversationByPostId({ teamId, postId })` | One app conversation with the same relations. |
+| `unseenConversations({ teamId, appStreamId?, after, limit })` | Conversations with `lastAppActivityAt` after `after`, newest first; `limit` is 1 to `UNSEEN_APP_CONVERSATIONS_MAX_LIMIT` (500). |
+
+`excludedStreamIds` (at most `EXCLUDED_APP_STREAMS_MAX`, 50, and possibly empty) is applied as
+`where("appStreamId", "NOT IN", excludedStreamIds)`; an empty list adds no filter. The query can't
+filter unsubscribed streams itself: subscription rows are sparse, so it would need
+`not(exists(...))`, which the Zero client can't evaluate (rocicorp issue 3438) and which only ever
+worked server-side. Instead the caller passes the ids of the streams whose `forCircle`
+subscription row has `subscribed === false`. `getAppConversationPageQuery`, exported from the root
+entrypoint, is the canonical builder the Apps list uses for its pages and takes the same
+`excludedStreamIds`. The list passes the unsubscribed ids only when no stream is selected and the
+"all" scope is off, and an empty list otherwise.
+
+`mutators.appStream` (`src/mutations/appStream.ts`) holds the stream mutators. `update` (name,
+`avatarUrl`, `avatarToolkitSlug`, `clearAvatarKey`), `setDelivery`, and `revoke` lock the circle
+with admin access; the first two refuse a revoked stream. `subscribe` and
+`unsubscribe` upsert the caller's sparse subscription row, and `unsubscribe` also deletes the
+caller's notifications by `appStream::{id}`. `markSeen({ teamId, streams, throughActivityAt })`
+takes 1 to `APP_STREAM_MARK_SEEN_MAX_STREAMS` (50) streams, advances each `lastSeenAt` to
+`min(throughActivityAt, now)` without moving it backwards, and marks the streams' notifications read.
+Creating a stream, reading or rotating its URL, and avatar uploads go through the
+backend `AppStreams` HTTP group instead, because they need the signing secret or storage.
+
+`mutators.appConversation` (`src/mutations/appConversation.ts`) holds
+`engage({ postId, signal })`, where `signal` is `"reaction"`, `"dwell"`, or `"copy_link"`. The
+caller must be an active member of the post's circle. On an unpromoted app conversation with a null
+`engagedAt` it sets `engagedAt` to now and returns `{ teamId, changed: true, signal }`; on an
+ordinary post, a promoted conversation, or one already engaged it returns `changed: false` and
+writes nothing. The backend override schedules memory extraction and captures
+`app_conversation_engaged` on the first engagement; see
+[App streams](/architecture/app-streams#search-and-memory).
+
+`post.promote({ postId, eventId, createdAt, subscriberId })` is the "Move to circle" action
+(internally the Discuss promotion). On an unpromoted app conversation it calls `promoteLockedAppConversation` (feed event, `promotedAt`,
+`promotedByMemberId`, team post and event counters, `latestActivityId`), writes an activity row,
+and makes the caller follow the post; on any other post it does nothing. `comment.create` promotes
+implicitly: a reply to an unpromoted app conversation runs the same helper in its transaction.
+The backend overrides add the search sync, memory extraction, analytics, and the "Move to circle"
+`new-circle-post` notification; see [App streams](/architecture/app-streams#promotion).
+
+`post.delete` and `comment.delete` allow the author or a circle owner or admin.
+`findLockedDeletablePostByTeamSlug` locks the post and runs `assertPostDeletable`;
+`assertCommentDeletable` applies the same rule to replies. Both are exported from
+`@reintersect/zero/mutations` so backend overrides use the same predicate. Editing stays
+author-only through `assertPostOwnership` and `assertCommentOwnership`.
 
 ## Build and typecheck
 

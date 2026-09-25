@@ -35,8 +35,7 @@ export const STORY_POST: PostSearchResult = {
   circleSlug: PRODUCT_CIRCLE.slug,
   circleEmoji: PRODUCT_CIRCLE.emoji,
   circleName: PRODUCT_CIRCLE.name,
-  authorName: "Ada Lovelace",
-  authorAvatar: null,
+  author: { kind: "member", name: "Ada Lovelace", avatarUrl: null },
   snippet: [
     { text: "…we ship the ", highlighted: false },
     { text: "palette", highlighted: true },
@@ -55,13 +54,40 @@ export const STORY_REPLY: ReplySearchResult = {
   circleSlug: PRODUCT_CIRCLE.slug,
   circleEmoji: PRODUCT_CIRCLE.emoji,
   circleName: PRODUCT_CIRCLE.name,
-  authorName: "Grace Hopper",
-  authorAvatar: null,
+  author: { kind: "member", name: "Grace Hopper", avatarUrl: null },
   snippet: [
     { text: "…needs the ", highlighted: false },
     { text: "frecency", highlighted: true },
     { text: " boost before we announce it", highlighted: false },
   ],
+};
+
+const STORY_APP_AVATAR_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
+  '<circle cx="16" cy="16" r="16" fill="#0ea5e9"/>',
+  "</svg>",
+].join("");
+
+export const STORY_APP_POST: PostSearchResult = {
+  ...STORY_POST,
+  key: resultKey("post", "post-deploy"),
+  id: "post-deploy",
+  title: "Deploy finished for the search palette",
+  author: {
+    kind: "app",
+    name: "Deploy bot",
+    avatarUrl: `data:image/svg+xml,${encodeURIComponent(STORY_APP_AVATAR_SVG)}`,
+  },
+  snippet: undefined,
+};
+
+export const STORY_APP_REPLY: ReplySearchResult = {
+  ...STORY_REPLY,
+  key: resultKey("reply", "reply-alert"),
+  id: "reply-alert",
+  title: "Error rate for the palette search endpoint is back under 1%.",
+  author: { kind: "app", name: "Alerts", avatarUrl: null },
+  snippet: undefined,
 };
 
 export const STORY_DECIDED_POST: PostSearchResult = {
@@ -275,7 +301,11 @@ export const STORY_ZERO_POSTS = [
     id: STORY_POST.id,
     aiGeneratedTitle: STORY_POST.title,
     team: PRODUCT_CIRCLE,
-    author: { user: { name: "Ada Lovelace", image: null } },
+    author: {
+      id: "member-ada",
+      kind: "member",
+      member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
+    },
   },
 ];
 

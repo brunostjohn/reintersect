@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
 import {
   AgentConversationNotificationKeySchema,
+  AppStreamNotificationKeySchema,
+  NotificationKeySchema,
   NotificationKeys,
   TeamNotificationKeySchema,
 } from "./notificationKeys";
@@ -29,5 +31,24 @@ describe("notification keys", () => {
     expect(key).toBe("agentConversation::conversation-id::share::member-id");
     expect(Schema.decodeUnknownSync(AgentConversationNotificationKeySchema)(key)).toBe(key);
     expect(key).not.toBe(NotificationKeys.agentConversation("conversation-id"));
+  });
+
+  it("round-trips app stream keys", () => {
+    const key = NotificationKeys.appStream("stream-id");
+
+    expect(key).toBe("appStream::stream-id");
+    expect(Schema.decodeUnknownSync(AppStreamNotificationKeySchema)(key)).toBe(key);
+  });
+
+  it("rejects other prefixes as app stream keys", () => {
+    expect(() =>
+      Schema.decodeUnknownSync(AppStreamNotificationKeySchema)("post::stream-id"),
+    ).toThrow();
+  });
+
+  it("accepts app stream keys in the notification key union", () => {
+    const key = NotificationKeys.appStream("stream-id");
+
+    expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
   });
 });

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { CurrentUser } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { MemoryScheduling } from "#memory/scheduling";
+import { memberActorRow } from "#testFixtures/actors";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { GetConversationLive } from "./getConversation";
 
 const SUBJECT = {
@@ -15,9 +18,13 @@ const textDocument = (text: string) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
-const author = (firstName: string, lastName: string) => ({
-  user: { firstName, lastName },
-});
+const author = (firstName: string, lastName: string) =>
+  memberActorRow({ id: `member-${firstName}`, user: { firstName, lastName } });
+
+const ENGAGEMENT_SERVICES = Layer.mergeAll(
+  MemorySchedulingNoop,
+  Layer.succeed(AnalyticsService, { forSubject: () => ({ capture: () => Effect.void }) } as never),
+);
 
 const CONVERSATION_URL = `${appUrl}/circles/launch/conversation/conversation-1`;
 
@@ -74,6 +81,7 @@ describe("GetConversation", () => {
     );
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         teamMessageBoardPost: { findUnique: findConversation },
         teamMessageBoardPostComment: { findMany: findReplies },
@@ -158,6 +166,7 @@ describe("GetConversation", () => {
     );
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         teamMessageBoardPost: {
           findUnique: () =>
@@ -255,6 +264,7 @@ describe("GetConversation", () => {
     );
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         teamMessageBoardPost: {
           findUnique: () =>
@@ -329,6 +339,7 @@ describe("GetConversation", () => {
     );
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         fileUpload: { findMany: findUploads },
         teamMessageBoardPost: {
@@ -437,6 +448,7 @@ describe("GetConversation", () => {
     () => {
       const layer = Layer.mergeAll(
         Layer.succeed(CurrentUser, SUBJECT),
+        ENGAGEMENT_SERVICES,
         Layer.succeed(PrismaService, {
           teamMessageBoardPost: {
             findUnique: () =>
@@ -469,6 +481,7 @@ describe("GetConversation", () => {
   it.effect("returns a safe typed error when the conversation lookup fails", () => {
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         teamMessageBoardPost: {
           findUnique: () =>
@@ -499,6 +512,7 @@ describe("GetConversation", () => {
     const findReplyCursor = vi.fn(() => Effect.succeed(null));
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         teamMessageBoardPost: {
           findUnique: () =>
@@ -552,5 +566,139 @@ describe("GetConversation", () => {
       );
       expect(findReplies).not.toHaveBeenCalled();
     }).pipe(Effect.provide(layer));
+  });
+
+  describe("app conversation engagement", () => {
+    interface EngagementFixtureOptions {
+      readonly appStreamId: string | null;
+      readonly promotedAt: Date | null;
+      readonly updateFails?: boolean;
+    }
+
+    const engagementFixture = ({
+      appStreamId,
+      promotedAt,
+      updateFails = false,
+    }: EngagementFixtureOptions) => {
+      const post = { engagedAt: null as Date | null };
+      const updateMany = vi.fn(({ data }: { data: { engagedAt: Date } }) => {
+        if (updateFails) return Effect.fail({ _tag: "DatabaseFailure" } as const);
+
+        const eligible = appStreamId !== null && promotedAt === null && post.engagedAt === null;
+
+        if (eligible) post.engagedAt = data.engagedAt;
+
+        return Effect.succeed({ count: eligible ? 1 : 0 });
+      });
+      const schedulePostExtraction = vi.fn(() => Effect.void);
+      const capture = vi.fn(() => Effect.void);
+      const layer = Layer.mergeAll(
+        Layer.succeed(CurrentUser, SUBJECT),
+        Layer.succeed(MemoryScheduling, { schedulePostExtraction } as never),
+        Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
+        Layer.succeed(PrismaService, {
+          teamMessageBoardPost: {
+            findUnique: () =>
+              Effect.sync(() => ({
+                id: "conversation-1",
+                title: textDocument("Deploy failed"),
+                content: textDocument("Build 42 failed"),
+                createdAt: new Date("2026-08-20T09:00:00.000Z"),
+                commentCount: 0,
+                appStreamId,
+                promotedAt,
+                engagedAt: post.engagedAt,
+                author: author("Ada", "Lovelace"),
+                team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
+                currentDecision: null,
+              })),
+            updateMany,
+          },
+          teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
+        } as never),
+      );
+      const read = GetConversationLive({ conversationId: "conversation-1" }).pipe(
+        Effect.provide(layer),
+      );
+
+      return { capture, post, read, schedulePostExtraction, updateMany };
+    };
+
+    it.effect("engages an unpromoted app conversation once when the agent reads it", () => {
+      const { capture, post, read, schedulePostExtraction, updateMany } = engagementFixture({
+        appStreamId: "stream-1",
+        promotedAt: null,
+      });
+
+      return Effect.gen(function* () {
+        yield* read;
+        yield* read;
+
+        expect(post.engagedAt).toBeInstanceOf(Date);
+        expect(updateMany).toHaveBeenCalledOnce();
+        expect(updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: "conversation-1",
+              appStreamId: { not: null },
+              promotedAt: null,
+              engagedAt: null,
+            },
+          }),
+        );
+        expect(schedulePostExtraction).toHaveBeenCalledOnce();
+        expect(schedulePostExtraction).toHaveBeenCalledWith({ postId: "conversation-1" });
+        expect(capture).toHaveBeenCalledOnce();
+        expect(capture).toHaveBeenCalledWith("app_conversation_engaged", {
+          stream_id: "stream-1",
+          conversation_id: "conversation-1",
+          signal: "agent_read",
+        });
+      });
+    });
+
+    it.effect("leaves a promoted app conversation untouched", () => {
+      const { capture, read, schedulePostExtraction, updateMany } = engagementFixture({
+        appStreamId: "stream-1",
+        promotedAt: new Date("2026-08-20T09:10:00.000Z"),
+      });
+
+      return Effect.gen(function* () {
+        yield* read;
+
+        expect(updateMany).not.toHaveBeenCalled();
+        expect(schedulePostExtraction).not.toHaveBeenCalled();
+        expect(capture).not.toHaveBeenCalled();
+      });
+    });
+
+    it.effect("leaves an ordinary conversation untouched", () => {
+      const { capture, read, schedulePostExtraction, updateMany } = engagementFixture({
+        appStreamId: null,
+        promotedAt: null,
+      });
+
+      return Effect.gen(function* () {
+        yield* read;
+
+        expect(updateMany).not.toHaveBeenCalled();
+        expect(schedulePostExtraction).not.toHaveBeenCalled();
+        expect(capture).not.toHaveBeenCalled();
+      });
+    });
+
+    it.effect("still returns the conversation when the engagement write fails", () => {
+      const { capture, read, schedulePostExtraction } = engagementFixture({
+        appStreamId: "stream-1",
+        promotedAt: null,
+        updateFails: true,
+      });
+
+      return Effect.gen(function* () {
+        expect((yield* read).id).toBe("conversation-1");
+        expect(schedulePostExtraction).not.toHaveBeenCalled();
+        expect(capture).not.toHaveBeenCalled();
+      });
+    });
   });
 });

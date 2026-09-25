@@ -44,4 +44,7 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
   expectTypeOf<string>().not.toExtend<
     NonNullable<BackendAnalyticsEventProperties["agent_coding_sandbox_woken"]["failure_reason"]>
   >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["app_conversation_engaged"]["signal"]
+  >();
 });

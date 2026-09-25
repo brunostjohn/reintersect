@@ -105,14 +105,14 @@ describe("DeleteExpiredMessageBoardActivity", () => {
               createdAt: new Date("2026-08-18T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: BRUNO_MEMBER_ID,
+              actorId: BRUNO_MEMBER_ID,
             },
             {
               id: newerId,
               createdAt: new Date("2026-08-21T00:00:00.000Z"),
               teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
-              actorMemberId: BRUNO_MEMBER_ID,
+              actorId: BRUNO_MEMBER_ID,
             },
           ],
         });
@@ -170,7 +170,7 @@ describe("DeleteExpiredMessageBoardActivity", () => {
             createdAt: new Date("2026-08-19T00:00:00.000Z"),
             teamId: ALL_HANDS_TEAM_ID,
             postId: ALL_HANDS_DISCUSSION_POST_ID,
-            actorMemberId: BRUNO_MEMBER_ID,
+            actorId: BRUNO_MEMBER_ID,
           },
         });
 

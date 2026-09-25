@@ -31,7 +31,7 @@ export const favouriteQueries = {
       .related("team", (team) =>
         team
           .related("messageBoardActivity", (activity) =>
-            activity.where("actorMemberId", "!=", ctx.memberId).orderBy("id", "desc").one(),
+            activity.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
           )
           .related("teamMembers", (membership) =>
             membership.where("memberId", "=", ctx.memberId).where("disabled", "=", false).one(),

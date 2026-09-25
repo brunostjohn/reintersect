@@ -32,7 +32,8 @@ Preserve this flow:
 - Preserve known API errors. Sanitize unrecognized non-success responses as
   `ReintersectApiUnknownError` without retaining their body, tag, or cause.
 - Add Promise conversion only through the managed runtime facade.
-- Apply bounded jittered retries only to reads. Do not accept or generate mutation idempotency keys.
+- Apply bounded jittered retries only to reads. Do not accept or generate mutation idempotency keys
+  for the authenticated API; only the app stream client forwards a caller-supplied key.
 - Preserve fiber interruption and convert caller `AbortSignal` cancellation to `AbortError`.
 
 ## Change API-key settings

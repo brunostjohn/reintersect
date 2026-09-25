@@ -37,6 +37,8 @@ export const ReintersectConversationIdSchema = identifier;
 export const ReintersectReplyIdSchema = identifier;
 /** Schema for a file ID. */
 export const ReintersectFileIdSchema = identifier;
+/** Schema for an app stream ID. */
+export const ReintersectAppStreamIdSchema = identifier;
 export const ReintersectApiKeyIdSchema = identifier;
 /** Schema for the database-ID cursor returned by a list operation. */
 export const ReintersectCursorSchema = identifier;

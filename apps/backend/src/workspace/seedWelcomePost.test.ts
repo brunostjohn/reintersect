@@ -26,7 +26,7 @@ const createWorkspace = Effect.gen(function* () {
     data: { id: ORGANIZATION_ID, name: WORKSPACE_NAME, slug: "northwind" },
   });
 
-  return yield* db.member.create({
+  const member = yield* db.member.create({
     data: {
       id: createId(),
       organizationId: ORGANIZATION_ID,
@@ -34,6 +34,12 @@ const createWorkspace = Effect.gen(function* () {
       role: "owner",
     },
   });
+
+  yield* db.actor.create({
+    data: { id: member.id, kind: "member", memberId: member.id, createdAt: member.createdAt },
+  });
+
+  return member;
 });
 
 const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* (memberId: string) {
@@ -111,7 +117,7 @@ describe("workspace.seedWelcomePost", () => {
         });
 
         expect(activity.id).toBe(feedEvent.id);
-        expect(activity.actorMemberId).toBe(member.id);
+        expect(activity.actorId).toBe(member.id);
 
         const seededTeam = yield* db.team.findUniqueOrThrow({ where: { id: team.id } });
 

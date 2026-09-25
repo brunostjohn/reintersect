@@ -1,7 +1,7 @@
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { getReplyPermalink, UlidSchema } from "@reintersect/effect/schema";
-import { appUrl } from "@reintersect/effect/utils";
+import { actorIdentity, appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
 import { createNotificationEpisode } from "#lib/notifications/index";
@@ -34,6 +34,18 @@ const PostActivityEpisodeDataSchema = Schema.Struct({
   postTitle: Schema.optional(Schema.String),
 });
 
+const POST_ACTIVITY_SCHEDULE = {
+  alertOnUpdate: true,
+  initial: {
+    maximumDuration: Duration.minutes(5),
+    quietPeriod: Duration.seconds(90),
+  },
+  subsequent: {
+    maximumDuration: Duration.minutes(5),
+    quietPeriod: Duration.minutes(5),
+  },
+};
+
 export const PostActivityNotification = createNotificationEpisode({
   id: "new-post-activity",
   payload: Schema.Struct({
@@ -44,16 +56,7 @@ export const PostActivityNotification = createNotificationEpisode({
     replyId: Schema.String,
     teamId: Schema.String,
   }),
-  digest: {
-    initial: {
-      maximumDuration: Duration.minutes(5),
-      quietPeriod: Duration.seconds(90),
-    },
-    subsequent: {
-      maximumDuration: Duration.minutes(5),
-      quietPeriod: Duration.minutes(5),
-    },
-  },
+  digest: () => POST_ACTIVITY_SCHEDULE,
   membersToNotify: (payload, { actorId }) =>
     resolvePostActivityRecipients({ ...payload, actorId, excludedMemberIds: [] }),
   membersToCreate: (memberIds, { eventId, excludedMemberIds, postId }) =>
@@ -80,11 +83,12 @@ export const PostActivityNotification = createNotificationEpisode({
     const reply = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
       where: { id: replyId, postId },
       include: {
-        author: { include: { user: true } },
+        author: { select: ACTOR_IDENTITY_SELECT },
         post: { include: { team: true } },
       },
     });
-    const replyAuthorFirstName = reply.author.user.firstName ?? "";
+    const author = actorIdentity(reply.author);
+    const replyAuthorFirstName = author.firstName;
     const postTitle = yield* convertToPlainText("title", reply.post.title);
     const subject = yield* notificationText(
       [text(`${replyAuthorFirstName} replied to "`), inline(reply.post.title), text('".')],
@@ -97,10 +101,11 @@ export const PostActivityNotification = createNotificationEpisode({
     });
     const replyAuthors = yield* resolveReplyNotificationAuthors([
       {
+        avatar: author.avatar,
         firstName: replyAuthorFirstName,
-        id: reply.author.id,
-        image: reply.author.user.image,
-        imageTransformedAt: reply.author.user.imageTransformedAt,
+        id: author.id,
+        imageTransformedAt: reply.author.member?.user.imageTransformedAt ?? null,
+        kind: author.kind,
       },
     ]);
 

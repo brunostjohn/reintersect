@@ -54,6 +54,20 @@ describe("resolveNotificationPrefetchTarget", () => {
     });
   });
 
+  it("resolves a circle apps target with its stream filter", () => {
+    expect(
+      resolveNotificationPrefetchTarget(
+        "https://app.reintersect.com/circles/all-hands/apps?stream=stream-1",
+        APP_URL,
+      ),
+    ).toEqual({ kind: "circleApps", circleSlug: "all-hands", streamId: "stream-1" });
+    expect(resolveNotificationPrefetchTarget("/circles/all-hands/apps", APP_URL)).toEqual({
+      kind: "circleApps",
+      circleSlug: "all-hands",
+      streamId: undefined,
+    });
+  });
+
   it("resolves an agent conversation target from an agent attention href", () => {
     expect(
       resolveNotificationPrefetchTarget(

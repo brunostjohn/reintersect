@@ -148,7 +148,7 @@ describe("post resolution activity", () => {
         ).toMatchObject({
           createdAt: decision.createdAt,
           postId: decision.postId,
-          actorMemberId: BRUNO_MEMBER_ID,
+          actorId: BRUNO_MEMBER_ID,
         });
         expect(
           yield* db.teamMessageBoardPost.findUniqueOrThrow({

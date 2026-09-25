@@ -1,0 +1,88 @@
+enum ActorKind {
+  member
+  app
+}
+
+enum AppStreamDelivery {
+  digest
+  instant
+}
+
+enum AppStreamFailureReason {
+  invalid_json
+  unsupported_content_type
+  unrecognized_payload
+  invalid_document
+  unsupported_node
+  empty
+  payload_too_large
+  rate_limited
+  invalid_signature
+}
+
+model Actor {
+  id          String                        @id @default(cuid())
+  kind        ActorKind
+  memberId    String?                       @unique
+  member      Member?                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  appStreamId String?
+  appStream   AppStream?                    @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  personaKey  String?
+  displayName String?
+  avatarUrl   String?
+  createdAt   DateTime                      @default(now())
+  posts       TeamMessageBoardPost[]
+  comments    TeamMessageBoardPostComment[]
+  activity    TeamMessageBoardActivity[]
+
+  @@unique([appStreamId, personaKey])
+}
+
+model AppStream {
+  id                String                  @id @default(cuid())
+  teamId            String
+  team              Team                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name              String
+  avatarKey         String?
+  avatarUrl         String?
+  avatarToolkitSlug String?
+  delivery          AppStreamDelivery       @default(digest)
+  remember          Boolean                 @default(false)
+  revokedAt         DateTime?
+  createdByMemberId String?
+  createdByMember   Member?                 @relation("AppStreamCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  lastEventAt       DateTime?
+  eventCount        Int                     @default(0)
+  lastFailureAt     DateTime?
+  lastFailureReason AppStreamFailureReason?
+  secret            AppStreamSecret?
+  actors            Actor[]
+  conversations     TeamMessageBoardPost[]  @relation("AppStreamConversations")
+  subscriptions     AppStreamSubscription[]
+
+  @@index([teamId, createdAt])
+}
+
+model AppStreamSecret {
+  appStreamId String    @id
+  appStream   AppStream @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  nonce       String
+  rotatedAt   DateTime  @default(now())
+}
+
+model AppStreamSubscription {
+  id           String     @id @default(cuid())
+  appStreamId  String
+  appStream    AppStream  @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  teamMemberId String
+  teamMember   TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  subscribed   Boolean    @default(true)
+  lastSeenAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([appStreamId, teamMemberId])
+  @@index([teamMemberId])
+}

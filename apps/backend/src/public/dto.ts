@@ -6,8 +6,8 @@ import {
   ReintersectPublicAuthorSchema,
   ReintersectReplySchema,
 } from "@reintersect/api";
-import { S3Service } from "@reintersect/effect/services";
-import { userDisplayName } from "@reintersect/effect/utils";
+import { resolveActorAvatarUrl, S3Service } from "@reintersect/effect/services";
+import { actorIdentity } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { internalError } from "./errors";
@@ -28,25 +28,24 @@ const storedDocument = (value: unknown) =>
 export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(function* (
   row: AuthorRow | null,
 ) {
-  const s3 = yield* S3Service;
-
   const author = yield* Option.fromNullable(row).pipe(
+    Effect.map(actorIdentity),
     Effect.catchTag("NoSuchElementException", () =>
       Effect.fail(internalError("The response author is unavailable.")),
     ),
   );
-  const avatarUrl = yield* s3
-    .getFileIfKey({ cdn: "apollo", key: author.user.image })
-    .pipe(
-      Effect.catchTag("S3Error", () =>
-        Effect.fail(internalError("Failed to resolve an author image.")),
-      ),
-    );
+  const avatarUrl = yield* resolveActorAvatarUrl({ avatar: author.avatar, cdn: "apollo" }).pipe(
+    Effect.catchTag("S3Error", () =>
+      Effect.fail(internalError("Failed to resolve an author image.")),
+    ),
+  );
 
   return yield* validateResponse(ReintersectPublicAuthorSchema, {
     id: author.id,
-    displayName: userDisplayName(author.user),
-    avatarUrl: avatarUrl ?? null,
+    kind: author.kind,
+    displayName: author.name,
+    avatarUrl: Option.getOrNull(avatarUrl),
+    appStream: Option.getOrNull(author.appStream),
   });
 });
 

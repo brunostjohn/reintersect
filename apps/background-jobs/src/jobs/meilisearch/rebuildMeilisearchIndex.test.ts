@@ -9,6 +9,9 @@ import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 const makePostDocument = (id: string): PostsIndexDocument => ({
   author: "member-1",
   authorName: "Ada Lovelace",
+  authorKind: "member",
+  appConversation: false,
+  promoted: false,
   betterTitle: "",
   circle: "circle-1",
   content: {},

@@ -9,6 +9,7 @@ import {
   inAccessiblePost,
   inAccessibleTeam,
   myCommentSub,
+  withActorIdentity,
 } from "#helpers/index";
 
 const AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT = 2;
@@ -44,12 +45,12 @@ export const repliesQueries = {
       .whereExists("post", (q) => q.whereExists("team", hasAccess(ctx), { scalar: true }), {
         scalar: true,
       })
-      .related("author", (q) => q.related("user"))
+      .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("subscribers", myCommentSub(ctx))
       .related("replies", (q) =>
         q
-          .related("author", (q) => q.related("user"))
+          .related("author", withActorIdentity)
           .orderBy("createdAt", "asc")
           .related("reactions", commentReactions),
       )

@@ -2,16 +2,23 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useRowSync, useZeroMutation } from "$lib/components/zero";
+  import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open: boolean;
     replyId: string;
+    authorId: string;
+    authorName: string;
     onDeleted: () => void;
   }
 
-  let { open = $bindable(), replyId, onDeleted }: Props = $props();
+  let { open = $bindable(), replyId, authorId, authorName, onDeleted }: Props = $props();
+
+  const auth = useAuthContext();
+  const isAuthor = $derived(isOwnedBy(authorId, auth.memberId));
 
   const rowSync = useRowSync();
 
@@ -45,9 +52,11 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
-        This action cannot be undone. This will permanently delete the reply and remove all data
-        associated with it. This includes all replies, and other data. We cannot recover this data
-        once it is deleted.
+        {#if isAuthor}
+          This deletes your reply for everyone. It can't be undone.
+        {:else}
+          This removes {authorName}'s reply for everyone. It can't be undone.
+        {/if}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
@@ -60,8 +69,10 @@
         {#if deleteReply.isPending}
           <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
           Deleting…
-        {:else}
+        {:else if isAuthor}
           Delete my reply
+        {:else}
+          Delete reply
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

@@ -23,10 +23,9 @@ const followsPost = (postId: string) =>
 const participatesInPost = (postId: string) =>
   ({
     member: {
-      OR: [
-        { teamMessageBoardPost: { some: { id: postId } } },
-        { teamMessageBoardPostComment: { some: { postId } } },
-      ],
+      actor: {
+        OR: [{ posts: { some: { id: postId } } }, { comments: { some: { postId } } }],
+      },
     },
   }) satisfies Prisma.TeamMemberWhereInput;
 

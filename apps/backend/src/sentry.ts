@@ -30,6 +30,7 @@ import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "#env";
 import { posthog } from "#posthog";
+import { isHookTransaction, scrubHookTokens } from "#sentryScrub";
 
 declare const COMMIT_SHORT_SHA: string;
 
@@ -105,6 +106,8 @@ const sentryOptions: Sentry.NodeOptions =
           console.error(error, "A Sentry error occurred");
         },
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
+        beforeSend: scrubHookTokens,
+        beforeSendTransaction: (event) => (isHookTransaction(event) ? null : event),
       };
 
 if (!isTest) Sentry.init(sentryOptions);

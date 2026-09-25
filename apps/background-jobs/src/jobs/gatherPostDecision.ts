@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { DECISION_GATHER_VERSION } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
 import { gatherDecisionConversation } from "#decisions/gather";
@@ -64,14 +64,14 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
   const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
     where: { id: run.postId },
     include: {
-      author: { include: { user: true } },
+      author: { select: ACTOR_IDENTITY_SELECT },
       team: true,
       reactions: DECISION_REACTION_QUERY,
     },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
     where: { postId: run.postId },
-    include: { author: { include: { user: true } }, reactions: DECISION_REACTION_QUERY },
+    include: { author: { select: ACTOR_IDENTITY_SELECT }, reactions: DECISION_REACTION_QUERY },
     orderBy: { createdAt: "asc" },
   });
   const anchorReplyId = Option.fromNullable(run.privateData.anchorReplyId).pipe(

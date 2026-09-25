@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, Input, Label, Select, Textarea } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -100,11 +101,11 @@
       onValueChange={(value) => (authorMemberId = value)}
     >
       <Select.Trigger>
-        {selectedAuthor?.user?.name ?? "Choose an author"}
+        {selectedAuthor ? userDisplayName(selectedAuthor.user) : "Choose an author"}
       </Select.Trigger>
       <Select.Content portalProps={{ disabled: true }}>
         {#each members as member (member.id)}
-          <Select.Item value={member.id}>{member.user?.name}</Select.Item>
+          <Select.Item value={member.id}>{userDisplayName(member.user)}</Select.Item>
         {/each}
       </Select.Content>
     </Select.Root>

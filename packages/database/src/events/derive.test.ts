@@ -110,8 +110,8 @@ describe("deriveReplyEvents", () => {
 describe("deriveFeedEvents", () => {
   it("mints one deterministic event per post and skips existing ones", () => {
     const posts = [
-      { id: "post-1", createdAt: at(1000) },
-      { id: "post-2", createdAt: at(2000) },
+      { id: "post-1", createdAt: at(1000), appStreamId: null, promotedAt: null },
+      { id: "post-2", createdAt: at(2000), appStreamId: null, promotedAt: null },
     ];
 
     const first = deriveFeedEvents({ teamId: "team-1", posts });
@@ -138,5 +138,18 @@ describe("deriveFeedEvents", () => {
       existing: first.map(({ postId }) => ({ postId })),
     });
     expect(second).toEqual([]);
+  });
+
+  it("skips unpromoted app conversations and mints events for promoted ones", () => {
+    const derived = deriveFeedEvents({
+      teamId: "team-1",
+      posts: [
+        { id: "app-unpromoted", createdAt: at(1000), appStreamId: "stream-1", promotedAt: null },
+        { id: "app-promoted", createdAt: at(2000), appStreamId: "stream-1", promotedAt: at(3000) },
+      ],
+    });
+
+    expect(derived.map(({ postId }) => postId)).toEqual(["app-promoted"]);
+    expect(derived[0]?.id).toBe(deterministicUlid(2000, "app-promoted"));
   });
 });

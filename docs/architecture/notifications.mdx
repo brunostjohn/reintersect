@@ -41,7 +41,8 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | Notification | Typical event |
 | --- | --- |
 | `AddedToCircleNotification` | Member added to a circle. |
-| `NewPostNotification` | New post in an accessible circle. |
+| `NewPostNotification` | `new-circle-post`: a new post in an accessible circle (`reason: "created"`, the default), or an app conversation a member moved into the circle with Discuss (`reason: "promoted"`). `data` carries `reason` and `appStreamId`. |
+| `AppStreamActivityNotification` | `app-stream-activity`: events on unpromoted app conversations, one episode per member and stream. |
 | `NewDirectMessageNotification` | Ephemeral stream/Web Push alert for the other DM participant. |
 | `PersonMentionedInPostNotification` | Person mentioned in a newly created post. |
 | `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
@@ -182,6 +183,23 @@ to the oldest active admin or member, and deletes a circle with no eligible succ
 ordinary circle-deletion side effects. If the workspace member is reactivated before reconciliation,
 the job leaves their owner memberships intact. Otherwise, reactivation restores the workspace
 identity and public-circle access while private-circle access must be explicitly granted again.
+
+## App streams
+
+`new-circle-post` takes an optional `reason`. `created` requires the AI summary and reads
+`New conversation in {circle}.` `promoted` is sent by the `post.promote` (Discuss) override with
+idempotency key `promoted-{postId}`; its subject is `{first name} moved "{title}" into {circle}.`
+and its body is the AI summary or a 280-character excerpt.
+
+`app-stream-activity` is an episode notification grouped by stream and enqueued by the webhook
+route with a 5 second delay for every event on an unpromoted app conversation. Recipients are
+active, unmuted circle members who haven't unsubscribed from the stream; members whose
+`lastSeenAt` covers the event are skipped. A `digest` stream alerts when an episode opens and then
+updates the row without alerting (10 quiet minutes, 30 minutes at most). An `instant` stream uses
+zero-length windows and alerts on every update. Keys are `team::{teamId}` and
+`appStream::{appStreamId}`, plus `post::{postId}` when the episode covers a single conversation.
+Unsubscribing deletes the member's rows by the stream key, `appStream.markSeen` reads them, and
+revoking the stream removes them for everyone. See [App streams](/architecture/app-streams).
 
 ## Direct messages
 

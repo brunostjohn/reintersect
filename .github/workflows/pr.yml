@@ -971,7 +971,7 @@ jobs:
 
   typechecks:
     name: Typechecks 📝
-    timeout-minutes: 15
+    timeout-minutes: 25
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404

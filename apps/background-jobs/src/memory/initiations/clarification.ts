@@ -48,11 +48,15 @@ const CLARIFICATION_POST_SELECT = {
   title: true,
   author: {
     select: {
-      agentInitiationsEnabled: true,
-      deactivated: true,
-      organizationId: true,
-      userId: true,
-      user: { select: { firstName: true, lastName: true } },
+      member: {
+        select: {
+          agentInitiationsEnabled: true,
+          deactivated: true,
+          organizationId: true,
+          userId: true,
+          user: { select: { firstName: true, lastName: true } },
+        },
+      },
     },
   },
   team: { select: { name: true } },
@@ -108,7 +112,7 @@ const clarificationText = Effect.fn("memory.clarification.text")(function* ({
 }: ClarificationTextOptions) {
   const title = yield* convertToMarkdown("title", post.title);
   const body = yield* convertToMarkdown("posts", post.content);
-  const authorName = profileName(post.author.user, UNNAMED_MEMBER);
+  const authorName = profileName(post.author.member?.user, UNNAMED_MEMBER);
   const postTitle = safeText(title);
   const quote = handoverQuote({
     holderName: newHolderName,
@@ -154,6 +158,7 @@ interface CreateClarificationConversationOptions {
   readonly model: InitiationModel;
   readonly now: Date;
   readonly opener: string;
+  readonly organizationId: string;
   readonly post: ClarificationPost;
 }
 
@@ -164,6 +169,7 @@ const createClarificationConversation = Effect.fn("memory.clarification.createCo
     model,
     now,
     opener,
+    organizationId,
     post,
   }: CreateClarificationConversationOptions) {
     const db = yield* PrismaService;
@@ -179,7 +185,7 @@ const createClarificationConversation = Effect.fn("memory.clarification.createCo
           data: {
             id: conversationId,
             memberId: post.authorId,
-            organizationId: post.author.organizationId,
+            organizationId,
             purpose: "chat",
             title: INITIATION_TITLES[CLARIFICATION_TRIGGER],
             initiatedFromPostId: post.id,
@@ -271,7 +277,11 @@ export const openMemoryClarification = Effect.fn("memory.clarification.open")(fu
   if (Option.isNone(found)) return yield* skip("post_gone", postId, role);
 
   const post = found.value;
-  const { organizationId, userId } = post.author;
+  const { member: author } = post.author;
+
+  if (author === null) return yield* skip("inactive", postId, role);
+
+  const { organizationId, userId } = author;
   const now = new Date(yield* Clock.currentTimeMillis);
 
   if (now.getTime() - post.createdAt.getTime() > Duration.toMillis(CLARIFICATION_POST_MAX_AGE)) {
@@ -282,9 +292,9 @@ export const openMemoryClarification = Effect.fn("memory.clarification.open")(fu
 
   if (!extrasOn) return;
 
-  if (post.author.deactivated) return yield* skip("inactive", postId, role);
+  if (author.deactivated) return yield* skip("inactive", postId, role);
 
-  if (!post.author.agentInitiationsEnabled) {
+  if (!author.agentInitiationsEnabled) {
     return yield* skip("disabled_by_member", postId, role);
   }
 
@@ -338,6 +348,7 @@ export const openMemoryClarification = Effect.fn("memory.clarification.open")(fu
 
   yield* Effect.gen(function* () {
     yield* createClarificationConversation({
+      organizationId,
       brief: text.value.brief,
       conversationId,
       model: model.value,

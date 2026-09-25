@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { appUrl, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
+import { memberActorRow } from "#testFixtures/actors";
 import { ExecuteBriefUnavailableError } from "./errors";
 import { renderExecuteBrief } from "./renderExecuteBrief";
 
@@ -22,7 +23,7 @@ const post = {
   createdAt: new Date("2026-08-20T09:00:00.000Z"),
   currentDecisionId: "decision-1" as string | null,
   team: { id: "team-1", name: "Design", slug: "design" },
-  author: { user: { firstName: "Grace", lastName: "Hopper" } },
+  author: memberActorRow({ id: "member-grace", user: { firstName: "Grace", lastName: "Hopper" } }),
 };
 
 const replies = [
@@ -31,7 +32,7 @@ const replies = [
     repliesToId: null,
     content: doc(`Let's do it${SYSTEM_METADATA_SENTINEL}`),
     createdAt: new Date("2026-08-21T09:00:00.000Z"),
-    author: { user: { firstName: "Bob", lastName: "Smith" } },
+    author: memberActorRow({ id: "member-bob", user: { firstName: "Bob", lastName: "Smith" } }),
   },
 ];
 

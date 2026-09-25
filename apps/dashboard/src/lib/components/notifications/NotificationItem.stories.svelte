@@ -4,9 +4,12 @@
   import NotificationItemPlayground, {
     storyNotification,
   } from "./NotificationItemPlayground.svelte";
+  import NotificationItemSkeleton from "./NotificationItemSkeleton.svelte";
+  import NotificationItemStoryFrame from "./NotificationItemStoryFrame.svelte";
 
   const { Story } = defineMeta({
-    title: "Dashboard/Notifications/Notification row",
+    title: "Dashboard/Notifications/Notification item",
+    component: NotificationItem,
     parameters: { layout: "fullscreen" },
   });
 
@@ -100,77 +103,227 @@
   });
 </script>
 
-<Story name="Without the marker">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={UNSCORED} />
-    </div>
-  </NotificationItemPlayground>
+<script lang="ts">
+  import type { ComponentProps } from "svelte";
+
+  type StoryNotification = ComponentProps<typeof NotificationItem>["notification"];
+
+  const APP_AVATAR =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23111827'/%3E%3Ccircle cx='20' cy='20' r='9' fill='%23f9fafb'/%3E%3C/svg%3E";
+
+  const BASE = {
+    memberId: "member-story",
+    notificationType: "app-stream-activity",
+    isRead: false,
+    isArchived: false,
+    isSnoozed: false,
+    snoozedUntil: null,
+    deliveredAt: [],
+    createdAt: 1_758_000_000_000,
+    updatedAt: 1_758_000_000_000,
+    readAt: null,
+    firstSeenAt: null,
+    archivedAt: null,
+    primaryActionLabel: null,
+    primaryActionUrl: null,
+    secondaryActionLabel: null,
+    secondaryActionUrl: null,
+    tags: [],
+    deleteKeys: [],
+    readKeys: [],
+    activeEpisodeGroupId: null,
+  };
+
+  const appStreamData = (variant: "single" | "multiple", delivery: "digest" | "instant") => ({
+    workflow: "app-stream-activity",
+    workflowVariant: variant,
+    delivery,
+    browserTag: "app-stream-activity:stream-github",
+    browserRenotify: false,
+    circleId: "circle-story",
+    appStreamId: "stream-github",
+    appStreamName: "GitHub",
+    firstActivityId: "activity-1",
+    throughActivityId: "activity-4",
+    conversationCount: variant === "single" ? 1 : 3,
+    newConversationCount: 1,
+    eventCount: 4,
+    conversations: [{ postId: "post-1", title: "Deploy failed on main" }],
+  });
+
+  const SINGLE_WITH_AVATAR = {
+    ...BASE,
+    id: "notification-single-avatar",
+    subject: "GitHub",
+    body: "Deploy failed on main",
+    avatar: APP_AVATAR,
+    redirectUrl: "/circles/engineering/conversation/post-1",
+    data: { ...appStreamData("single", "instant"), postId: "post-1" },
+  } as unknown as StoryNotification;
+
+  const SINGLE_GLYPH = {
+    ...SINGLE_WITH_AVATAR,
+    id: "notification-single-glyph",
+    avatar: null,
+  } as unknown as StoryNotification;
+
+  const MULTIPLE_WITH_AVATAR = {
+    ...BASE,
+    id: "notification-multiple-avatar",
+    subject: "GitHub",
+    body: "3 conversations, 1 new",
+    avatar: APP_AVATAR,
+    redirectUrl: "/circles/engineering/apps?stream=stream-github",
+    data: appStreamData("multiple", "digest"),
+  } as unknown as StoryNotification;
+
+  const MULTIPLE_GLYPH = {
+    ...MULTIPLE_WITH_AVATAR,
+    id: "notification-multiple-glyph",
+    avatar: null,
+  } as unknown as StoryNotification;
+
+  const APP_REPLY = {
+    ...BASE,
+    id: "notification-app-reply",
+    notificationType: "new-post-reply",
+    subject: "Deploy failed on main",
+    body: "Build 482 is green again",
+    avatar: null,
+    redirectUrl: "/circles/engineering/conversation/post-1",
+    data: {
+      workflow: "new-post-activity",
+      replyAuthors: [{ id: "app-github", kind: "app", firstName: "GitHub", avatar: null }],
+    },
+  } as unknown as StoryNotification;
+</script>
+
+<Story asChild name="Loading">
+  <NotificationItemStoryFrame>
+    <NotificationItemSkeleton />
+    <NotificationItemSkeleton />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Touches your work">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={SCORED} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="App stream single with avatar">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={SINGLE_WITH_AVATAR} />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Touches your work at the threshold">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={AT_THRESHOLD} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="App stream single without avatar">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={SINGLE_GLYPH} />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Touches your work once read">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={SCORED_AND_READ} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="App stream multiple with avatar">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={MULTIPLE_WITH_AVATAR} />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Custom emoji in the subject and body">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={RICH_CUSTOM_EMOJI} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="App stream multiple without avatar">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={MULTIPLE_GLYPH} />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Removed custom emoji">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={REMOVED_CUSTOM_EMOJI} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="App reply author without avatar">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={APP_REPLY} />
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Mention chip">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={MENTION} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="Without the marker">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={UNSCORED} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Plain shortcode fallback">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={PLAIN_SHORTCODE} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="Touches your work">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={SCORED} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
 </Story>
 
-<Story name="Plain and rich rows share a height">
-  <NotificationItemPlayground>
-    <div class={FRAME}>
-      <NotificationItem notification={UNSCORED} />
-      <NotificationItem notification={RICH_CUSTOM_EMOJI} />
-      <NotificationItem notification={MENTION} />
-      <NotificationItem notification={PLAIN_SHORTCODE} />
-    </div>
-  </NotificationItemPlayground>
+<Story asChild name="Touches your work at the threshold">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={AT_THRESHOLD} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Touches your work once read">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={SCORED_AND_READ} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Custom emoji in the subject and body">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={RICH_CUSTOM_EMOJI} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Removed custom emoji">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={REMOVED_CUSTOM_EMOJI} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Mention chip">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={MENTION} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Plain shortcode fallback">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={PLAIN_SHORTCODE} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Plain and rich rows share a height">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={UNSCORED} />
+        <NotificationItem notification={RICH_CUSTOM_EMOJI} />
+        <NotificationItem notification={MENTION} />
+        <NotificationItem notification={PLAIN_SHORTCODE} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
 </Story>

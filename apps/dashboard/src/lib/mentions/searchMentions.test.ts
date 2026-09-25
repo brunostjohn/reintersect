@@ -183,6 +183,23 @@ describe("createMentionSearch", () => {
     ]);
   });
 
+  it("bylines a post hit from its author name when the hit carries no member author", async () => {
+    const { author: _, ...appPostHit } = postHit("post-app", "Ada deploy");
+
+    multiSearch.mockResolvedValueOnce({ hits: [{ ...appPostHit, authorName: "Deploy bot" }] });
+
+    const results = await searchWith()("Ada");
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        id: "post-app",
+        type: "post",
+        imageUrl: null,
+        subtitle: "by Deploy bot · General",
+      }),
+    ]);
+  });
+
   it("preserves federation order within each literal-match tier without frecency", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [

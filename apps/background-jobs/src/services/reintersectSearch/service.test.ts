@@ -5,6 +5,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
+import { memberActorRow } from "#testFixtures/actors";
 
 const SUBJECT = {
   memberId: "member-1",
@@ -138,9 +139,10 @@ describe("ReintersectSearch", () => {
         id: "post-1",
         createdAt: new Date("2026-08-20T09:00:00.000Z"),
         teamId: "circle-1",
-        author: {
-          user: { firstName: "Ada", lastName: "Lovelace", name: null },
-        },
+        author: memberActorRow({
+          id: "member-ada",
+          user: { firstName: "Ada", lastName: "Lovelace" },
+        }),
       },
     ];
 
@@ -196,7 +198,10 @@ describe("ReintersectSearch", () => {
         id: "reply-2",
         createdAt: new Date("2026-08-20T10:01:00.000Z"),
         repliesToId: "reply-1",
-        author: { user: { firstName: "Grace", lastName: "Hopper", name: null } },
+        author: memberActorRow({
+          id: "member-grace",
+          user: { firstName: "Grace", lastName: "Hopper" },
+        }),
         post: {
           id: "post-1",
           teamId: "circle-1",

@@ -30,6 +30,8 @@ export interface AnalyticsSpecialProperties {
 
 export type AgentAttachmentMediaCategory = "audio" | "document" | "image" | "other" | "video";
 
+export type ConversationContentDeletedBy = "author" | "circle_admin";
+
 export type AgentAttachmentSource =
   | "picker"
   | "drop"
@@ -248,10 +250,57 @@ export interface BackendAnalyticsEventProperties {
   };
   message_board_post_deleted: {
     post_id: string;
+    deleted_by: ConversationContentDeletedBy;
   };
   message_board_post_comment_created: {
     comment_id: string;
     post_id: string;
+  };
+  message_board_post_comment_deleted: {
+    comment_id: string;
+    post_id: string;
+    deleted_by: ConversationContentDeletedBy;
+  };
+  app_stream_created: {
+    stream_id: string;
+    delivery: AppStreamDelivery;
+  };
+  app_stream_updated: {
+    stream_id: string;
+    setting: AppStreamSetting;
+    delivery?: AppStreamDelivery;
+  };
+  app_stream_secret_rotated: {
+    stream_id: string;
+  };
+  app_stream_revoked: {
+    stream_id: string;
+  };
+  app_conversation_created: {
+    stream_id: string;
+    conversation_id: string;
+    format: AppStreamPayloadFormat;
+    has_thread_key: boolean;
+    persona_override: boolean;
+  };
+  app_stream_event_rejected: {
+    stream_id?: string;
+    reason: AppStreamEventRejectedReason;
+  };
+  app_conversation_promoted: {
+    stream_id: string;
+    conversation_id: string;
+    via: AppConversationPromotedVia;
+    minutes_since_created: number;
+  };
+  app_conversation_engaged: {
+    stream_id: string;
+    conversation_id: string;
+    signal: AppConversationEngagementSignal;
+  };
+  app_stream_subscription_changed: {
+    stream_id: string;
+    subscribed: boolean;
   };
   dm_sent: {
     message_id: string;
@@ -1053,6 +1102,25 @@ export type AgentHistoryLoadPurpose = "generation" | "compaction";
 export type ConnectionScope = "member" | "workspace";
 
 export type CustomEmojiScope = "workspace" | "circle";
+
+export type AppStreamDelivery = "digest" | "instant";
+
+export type AppStreamSetting = "name" | "avatar" | "delivery";
+
+export type AppStreamPayloadFormat = "reintersect" | "jsx" | "slack" | "github";
+
+export type AppStreamEventRejectedReason =
+  | "invalid_json"
+  | "unsupported_content_type"
+  | "unrecognized_payload"
+  | "invalid_document"
+  | "unsupported_node"
+  | "empty"
+  | "payload_too_large";
+
+export type AppConversationPromotedVia = "reply" | "discuss";
+
+export type AppConversationEngagementSignal = "reaction" | "dwell" | "copy_link" | "agent_read";
 
 export type BackendAnalyticsEvent = keyof BackendAnalyticsEventProperties;
 

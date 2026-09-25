@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import {
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
@@ -10,6 +9,7 @@
   import { Badge, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { REPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { ActorAvatar, AppChip } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { ReplyHint } from "$lib/components/teams/postView/hints";
@@ -20,8 +20,8 @@
   import ReplySubscriptionIndicator from "$lib/components/teams/postView/ReplySubscriptionIndicator.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
+  import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
@@ -56,7 +56,8 @@
 
   const editKey = $derived(commentEditKey(reply.id));
   const isEditing = $derived(editDrafts.has(editKey));
-  const isOwnComment = $derived(reply.author?.user?.id === auth.userId);
+  const isOwnComment = $derived(isOwnedBy(reply.authorId, auth.memberId));
+  const author = $derived(actorIdentity(reply.author, { fallbackId: reply.authorId, teamSlug }));
 
   const handleEdit = () => {
     editDrafts.start(editKey, reply.content as JSONContent);
@@ -70,7 +71,13 @@
   {@attach seen.attachment}
 >
   {#if deleteDialogOpen}
-    <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} {onDeleted} />
+    <DeleteReplyDialog
+      bind:open={deleteDialogOpen}
+      replyId={reply.id}
+      authorId={reply.authorId}
+      authorName={author.name}
+      {onDeleted}
+    />
   {/if}
 
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
@@ -81,23 +88,21 @@
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
         <div class="relative flex items-center gap-2 px-5">
-          <RowAvatar
-            sizes="24px"
-            memberId={reply.authorId}
-            user={reply.author?.user ?? null}
-            class="size-6"
-          />
+          <ActorAvatar identity={author} sizes="24px" class="size-6" />
           <div class="flex min-w-0 flex-col gap-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <p class="text-sm font-medium leading-none">
-                {userDisplayName(reply.author?.user)}
+                {author.name}
               </p>
+              {#if author.kind === "app"}
+                <AppChip />
+              {/if}
               <Timestamp time={reply.createdAt} live={interactive.ready} />
               {#if reply.editedAt}
                 <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
               {/if}
               <ReplySubscriptionIndicator commentId={reply.id} live={interactive.ready} />
-              {#if seen.loaded && !seen.seen && reply.author?.user?.id !== auth.userId}
+              {#if seen.loaded && !seen.seen && !isOwnComment}
                 <span out:newReplyIndicatorExit class="will-change-opacity">
                   <Badge
                     variant="secondary"

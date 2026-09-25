@@ -1,5 +1,10 @@
-import { userDisplayName } from "@reintersect/effect/utils";
-import { Effect, HashSet, Option, Schema } from "effect";
+import {
+  type ActorIdentitySource,
+  actorIdentity,
+  UNKNOWN_MEMBER_NAME,
+  userDisplayName,
+} from "@reintersect/effect/utils";
+import { Effect, HashSet, Option, pipe, Schema } from "effect";
 
 export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
 
@@ -56,3 +61,10 @@ interface DisplayNameParts {
 }
 
 export const formatDisplayName = (user: DisplayNameParts) => userDisplayName(user, "") || null;
+
+export const formatActorName = (actor: ActorIdentitySource) =>
+  pipe(
+    actorIdentity(actor).name,
+    Option.liftPredicate((name) => name !== UNKNOWN_MEMBER_NAME),
+    Option.getOrNull,
+  );

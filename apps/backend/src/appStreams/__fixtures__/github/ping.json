@@ -1,0 +1,39 @@
+{
+  "zen": "Keep it logically awesome.",
+  "hook_id": 498765432,
+  "hook": {
+    "type": "Repository",
+    "id": 498765432,
+    "name": "web",
+    "active": true,
+    "events": ["*"],
+    "config": {
+      "content_type": "json",
+      "insecure_ssl": "0",
+      "url": "https://api.reintersect.com/hooks/stream/secret/github"
+    }
+  },
+  "repository": {
+    "id": 812345678,
+    "node_id": "R_kgDOMG1uTg",
+    "name": "api",
+    "full_name": "acme/api",
+    "private": true,
+    "owner": {
+      "login": "acme",
+      "id": 9919,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/acme/api",
+    "default_branch": "main"
+  },
+  "sender": {
+    "login": "ada",
+    "id": 1001,
+    "node_id": "U_kgDO1001",
+    "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+    "html_url": "https://github.com/ada",
+    "type": "User",
+    "site_admin": false
+  }
+}

@@ -129,8 +129,9 @@ describe("PostReference", () => {
           createdAt: 1,
           authorId: "member-1",
           authorName: "Author",
-          authorImage: null,
-          authorImageTransformedAt: null,
+          authorImageUrl: undefined,
+          authorImageSrcset: undefined,
+          authorIsApp: false,
         },
       });
       await tick();
@@ -179,8 +180,11 @@ describe("PostReference", () => {
         createdAt: 1,
         authorId: "member-1",
         authorName: "Author",
-        authorImage: "avatars/author.png",
-        authorImageTransformedAt: stamp,
+        authorImageUrl: "https://apollo.test/avatars/author.png",
+        authorImageSrcset: stamped
+          ? "https://apollo.test/avatars/author.png__v/w64.webp 64w"
+          : undefined,
+        authorIsApp: false,
       },
     });
     await tick();

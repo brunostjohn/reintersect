@@ -94,7 +94,7 @@ export const circleQueries = {
       .orderBy("createdAt", "desc")
       .related("team", (q) =>
         q.related("messageBoardActivity", (q) =>
-          q.where("actorMemberId", "!=", ctx.memberId).orderBy("id", "desc").one(),
+          q.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
         ),
       ),
   ),
@@ -108,7 +108,7 @@ export const circleQueries = {
       const unseenActivity = builder.teamMessageBoardActivity
         .where("teamId", "=", teamId)
         .where("postId", "!=", excludedPostId)
-        .where("actorMemberId", "!=", ctx.memberId)
+        .where("actorId", "!=", ctx.memberId)
         .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true });
       const activityAfterWatermark =
         afterActivityId === undefined

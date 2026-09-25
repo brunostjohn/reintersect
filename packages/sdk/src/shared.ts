@@ -24,6 +24,10 @@ export type {
   ReintersectRepliesUpdateError,
   ReintersectReplyContent,
   ReintersectReplyInput,
+  ReintersectStreamConfigurationError,
+  ReintersectStreamOptions,
+  ReintersectStreamPostError,
+  ReintersectStreamPostInput,
   ReintersectSubrepliesInput,
   ReintersectUpdateReplyInput,
 } from "./types";
@@ -43,4 +47,10 @@ export {
   ReintersectSdkTimeoutError,
   ReintersectSdkTransportError,
   ReintersectSdkUnreadableAssetSourceError,
+  ReintersectStreamError,
+  ReintersectStreamInvalidPayloadError,
+  ReintersectStreamInvalidTokenError,
+  ReintersectStreamPayloadTooLargeError,
+  ReintersectStreamRateLimitedError,
+  ReintersectStreamRevokedError,
 } from "./errors";

@@ -4,13 +4,17 @@
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useRowSync, useZeroMutation } from "$lib/components/zero";
+  import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open: boolean;
     postId: string;
     teamSlug: string;
+    authorId: string;
+    authorName: string;
     redirectToCircleAfterDelete?: boolean;
   }
 
@@ -18,8 +22,13 @@
     open = $bindable(),
     postId,
     teamSlug,
+    authorId,
+    authorName,
     redirectToCircleAfterDelete = false,
   }: Props = $props();
+
+  const auth = useAuthContext();
+  const isAuthor = $derived(isOwnedBy(authorId, auth.memberId));
 
   const rowSync = useRowSync();
 
@@ -55,9 +64,11 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
-        This action cannot be undone. This will permanently delete the conversation and remove all
-        data associated with it. This includes all replies, reactions, and other data. We cannot
-        recover this data once it is deleted.
+        {#if isAuthor}
+          This deletes your conversation and its replies for everyone. It can't be undone.
+        {:else}
+          This removes {authorName}'s conversation for everyone. It can't be undone.
+        {/if}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

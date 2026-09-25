@@ -1,4 +1,6 @@
 export * from "../errors";
+export * from "./actorIdentity";
+export * from "./appStreamToken";
 export * from "./appUrl";
 export * from "./arrayIf";
 export * from "./assert";

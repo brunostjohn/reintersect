@@ -103,7 +103,17 @@
           "foreignIndexUid": "circles"
         }
       ],
-      "filterableAttributes": ["id", "orgId", "createdAt", "teamId", "decidedAt"],
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "createdAt",
+        "teamId",
+        "decidedAt",
+        "authorKind",
+        "appStreamId",
+        "appConversation",
+        "promoted"
+      ],
       "searchableAttributes": [
         "titleWithoutMarkdown",
         "contentWithoutMarkdown",
@@ -115,7 +125,13 @@
       ],
       "sortableAttributes": ["createdAt", "decidedAt"],
       "displayedAttributes": [
+        "appConversation",
+        "appStreamId",
+        "appStreamName",
         "author",
+        "authorAvatarUrl",
+        "authorKind",
+        "authorName",
         "betterTitle",
         "content",
         "contentMarkdown",
@@ -127,6 +143,7 @@
         "decisionDocumentText",
         "id",
         "orgId",
+        "promoted",
         "summary",
         "summaryWithoutMarkdown",
         "teamId",
@@ -184,11 +201,24 @@
           "foreignIndexUid": "posts"
         }
       ],
-      "filterableAttributes": ["id", "orgId", "teamId", "postId", "createdAt"],
-      "searchableAttributes": ["contentWithoutMarkdown"],
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "teamId",
+        "postId",
+        "createdAt",
+        "authorKind",
+        "appStreamId"
+      ],
+      "searchableAttributes": ["contentWithoutMarkdown", "authorName"],
       "sortableAttributes": ["createdAt"],
       "displayedAttributes": [
+        "appStreamId",
+        "appStreamName",
         "author",
+        "authorAvatarUrl",
+        "authorKind",
+        "authorName",
         "circle",
         "content",
         "contentMarkdown",

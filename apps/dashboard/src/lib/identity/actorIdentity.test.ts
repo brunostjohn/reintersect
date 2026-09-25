@@ -1,0 +1,233 @@
+import { describe, expect, it, vi } from "vitest";
+import { actorIdentity, appAvatarUrl, isOwnedBy } from "./actorIdentity";
+
+vi.mock("$lib/utils", () => ({
+  wrapApollo: (key?: string | null) => (key ? `https://apollo.test/${key}` : undefined),
+}));
+
+const MEMBER_ACTOR = {
+  id: "member-1",
+  kind: "member" as const,
+  member: {
+    id: "member-1",
+    subtitle: "Design lead",
+    user: {
+      id: "user-1",
+      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      image: "avatars/ada.png",
+    },
+  },
+};
+
+const APP_STREAM = { id: "stream-1", name: "GitHub" };
+
+interface AppActorOverrides {
+  readonly displayName?: string | null;
+  readonly avatarUrl?: string | null;
+  readonly appStream?: {
+    readonly avatarKey?: string | null;
+    readonly avatarUrl?: string | null;
+    readonly avatarToolkitSlug?: string | null;
+    readonly revokedAt?: number | null;
+  };
+}
+
+const appActor = (overrides: AppActorOverrides) => ({
+  id: "app-actor-1",
+  kind: "app" as const,
+  displayName: overrides.displayName,
+  avatarUrl: overrides.avatarUrl,
+  appStream: { ...APP_STREAM, ...overrides.appStream },
+});
+
+describe("actorIdentity for a missing actor", () => {
+  it.each([null, undefined])("resolves %s to the unknown member on the fallback id", (actor) => {
+    expect(actorIdentity(actor, { fallbackId: "fallback-1", teamSlug: "design" })).toEqual({
+      kind: "member",
+      id: "fallback-1",
+      name: "Unknown member",
+      subtitle: null,
+      avatarId: "fallback-1",
+      user: null,
+      href: "/people/fallback-1",
+    });
+  });
+});
+
+describe("actorIdentity for a partially synced actor", () => {
+  it.each([
+    { label: "member without its member row", actor: { id: "member-3", kind: "member" as const } },
+    {
+      label: "app without its stream row",
+      actor: {
+        id: "app-actor-2",
+        kind: "app" as const,
+        displayName: "Deploy bot",
+        appStream: null,
+      },
+    },
+  ])("resolves the $label to the unknown member on the fallback id", ({ actor }) => {
+    expect(actorIdentity(actor, { fallbackId: "fallback-1", teamSlug: "design" })).toEqual({
+      kind: "member",
+      id: "fallback-1",
+      name: "Unknown member",
+      subtitle: null,
+      avatarId: "fallback-1",
+      user: null,
+      href: "/people/fallback-1",
+    });
+  });
+});
+
+describe("actorIdentity for members", () => {
+  it("keeps the member id, subtitle and user", () => {
+    expect(actorIdentity(MEMBER_ACTOR, { fallbackId: "fallback-1" })).toEqual({
+      kind: "member",
+      id: "member-1",
+      name: "Ada Lovelace",
+      subtitle: "Design lead",
+      avatarId: "member-1",
+      user: MEMBER_ACTOR.member.user,
+      href: "/people/member-1",
+    });
+  });
+
+  it("returns null subtitle and user when the member has neither", () => {
+    const identity = actorIdentity(
+      { id: "member-2", kind: "member", member: { id: "member-2", subtitle: null, user: null } },
+      { fallbackId: "fallback-1" },
+    );
+
+    expect(identity).toMatchObject({
+      kind: "member",
+      avatarId: "member-2",
+      subtitle: null,
+      user: null,
+      name: "Unknown member",
+    });
+  });
+});
+
+describe("actorIdentity for apps", () => {
+  it("uses the stream as the default persona without a subtitle", () => {
+    expect(actorIdentity(appActor({}), { fallbackId: "fallback-1", teamSlug: "design" })).toEqual({
+      kind: "app",
+      id: "app-actor-1",
+      name: "GitHub",
+      subtitle: null,
+      avatarId: "app-actor-1",
+      avatar: { kind: "glyph" },
+      streamId: "stream-1",
+      streamName: "GitHub",
+      revoked: false,
+      href: "/circles/design/apps?stream=stream-1",
+    });
+  });
+
+  it("names the stream in the subtitle when the persona overrides the name", () => {
+    expect(
+      actorIdentity(appActor({ displayName: "dependabot" }), { fallbackId: "f" }),
+    ).toMatchObject({
+      name: "dependabot",
+      subtitle: "GitHub",
+    });
+  });
+
+  it("omits the subtitle when the persona repeats the stream name", () => {
+    expect(actorIdentity(appActor({ displayName: "GitHub" }), { fallbackId: "f" })).toMatchObject({
+      name: "GitHub",
+      subtitle: null,
+    });
+  });
+
+  it.each(["", "  "])("omits the subtitle when the stream name is blank (%j)", (name) => {
+    expect(
+      actorIdentity(
+        { ...appActor({ displayName: "Deploy bot" }), appStream: { id: "stream-1", name } },
+        { fallbackId: "f" },
+      ),
+    ).toMatchObject({ kind: "app", name: "Deploy bot", subtitle: null });
+  });
+
+  it("omits href without a team slug", () => {
+    expect(actorIdentity(appActor({}), { fallbackId: "f" })).toMatchObject({ href: undefined });
+  });
+
+  it("marks revoked streams", () => {
+    expect(
+      actorIdentity(appActor({ appStream: { revokedAt: 1_700_000_000_000 } }), { fallbackId: "f" }),
+    ).toMatchObject({ revoked: true });
+  });
+
+  it.each([
+    {
+      label: "persona avatar url first",
+      actor: appActor({
+        avatarUrl: "https://example.com/persona.png",
+        appStream: { avatarKey: "streams/key.png", avatarToolkitSlug: "github" },
+      }),
+      avatar: { kind: "image", url: "https://example.com/persona.png" },
+    },
+    {
+      label: "stream storage key through apollo",
+      actor: appActor({
+        appStream: { avatarKey: "streams/key.png", avatarUrl: "https://example.com/stream.png" },
+      }),
+      avatar: { kind: "image", url: "https://apollo.test/streams/key.png" },
+    },
+    {
+      label: "stream avatar url before toolkit",
+      actor: appActor({
+        appStream: { avatarUrl: "https://example.com/stream.png", avatarToolkitSlug: "github" },
+      }),
+      avatar: { kind: "image", url: "https://example.com/stream.png" },
+    },
+    {
+      label: "toolkit slug",
+      actor: appActor({ appStream: { avatarToolkitSlug: "github" } }),
+      avatar: { kind: "toolkit", slug: "github" },
+    },
+    {
+      label: "glyph for blank values",
+      actor: appActor({ avatarUrl: "  ", appStream: { avatarKey: "", avatarToolkitSlug: " " } }),
+      avatar: { kind: "glyph" },
+    },
+  ])("resolves the $label", ({ actor, avatar }) => {
+    expect(actorIdentity(actor, { fallbackId: "f" })).toMatchObject({ kind: "app", avatar });
+  });
+});
+
+describe("isOwnedBy", () => {
+  it.each([
+    { authorId: "member-1", memberId: "member-1", owned: true },
+    { authorId: "member-1", memberId: "member-2", owned: false },
+    { authorId: null, memberId: "member-1", owned: false },
+    { authorId: "member-1", memberId: undefined, owned: false },
+    { authorId: null, memberId: null, owned: false },
+    { authorId: undefined, memberId: undefined, owned: false },
+  ])("returns $owned for $authorId and $memberId", ({ authorId, memberId, owned }) => {
+    expect(isOwnedBy(authorId, memberId)).toBe(owned);
+  });
+});
+
+describe("appAvatarUrl", () => {
+  const toolkitLogoUrl = (slug: string) => `https://api.test/toolkit-logo/${slug}`;
+
+  it.each([
+    {
+      label: "image url",
+      avatar: { kind: "image" as const, url: "https://example.com/a.png" },
+      url: "https://example.com/a.png",
+    },
+    {
+      label: "toolkit logo",
+      avatar: { kind: "toolkit" as const, slug: "github" },
+      url: "https://api.test/toolkit-logo/github",
+    },
+    { label: "glyph", avatar: { kind: "glyph" as const }, url: undefined },
+  ])("maps the $label", ({ avatar, url }) => {
+    expect(appAvatarUrl(avatar, toolkitLogoUrl)).toBe(url);
+  });
+});

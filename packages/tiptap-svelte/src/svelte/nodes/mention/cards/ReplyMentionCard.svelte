@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { FacehashAvatar, useIsPhone, useTimestamp } from "@reintersect/ui";
+  import { useIsPhone, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
+  import AuthorFace from "./AuthorFace.svelte";
 
   interface Props {
     circleName?: string | null;
@@ -12,6 +13,7 @@
     authorName: string;
     authorImageUrl?: string;
     authorImageSrcset?: string;
+    authorIsApp?: boolean;
     href?: string;
     circleHref?: string;
     authorHref?: string;
@@ -27,6 +29,7 @@
     authorName,
     authorImageUrl,
     authorImageSrcset,
+    authorIsApp = false,
     href,
     circleHref,
     authorHref,
@@ -65,12 +68,13 @@
   <div class="flex items-center gap-[7px] text-xs text-muted-foreground/80">
     <a href={authorHref} class="flex min-w-0 items-center gap-[7px] {SEGMENT_CLASS}">
       {#if authorId}
-        <FacehashAvatar
+        <AuthorFace
           id={authorId}
           name={authorName}
           imageUrl={authorImageUrl}
           srcset={authorImageSrcset}
           sizes="16px"
+          isApp={authorIsApp}
           class="size-4 shrink-0"
         />
       {/if}

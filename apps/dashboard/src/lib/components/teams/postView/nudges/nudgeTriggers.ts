@@ -18,6 +18,7 @@ export interface NudgeSignals {
   readonly workspaceHasExecution: boolean;
   readonly dismissedDecide: boolean;
   readonly dismissedExecute: boolean;
+  readonly unpromotedApp: boolean;
 }
 
 export const MIN_DISCUSSION_REPLIES = 2;
@@ -29,6 +30,7 @@ const isSettledWorkspace = (signals: NudgeSignals) =>
   (signals.workspaceHasDecision || signals.workspaceHasExecution);
 
 export const resolveNudge = (signals: NudgeSignals): ConversationNudgeKind | null => {
+  if (signals.unpromotedApp) return null;
   if (!signals.activationReady || isSettledWorkspace(signals)) return null;
 
   if (

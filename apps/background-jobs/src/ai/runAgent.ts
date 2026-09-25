@@ -10,6 +10,7 @@ import type { AgentStreamEnd } from "#ai/agentStream";
 import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclaration";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
+import type { MemoryScheduling } from "#memory/scheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
@@ -131,7 +132,7 @@ import { viewAssetModelOutput } from "./viewAssetModelOutput";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
-type AgentTurnServices = LayersProvidedByMainLive | SearchSyncScheduler;
+type AgentTurnServices = LayersProvidedByMainLive | MemoryScheduling | SearchSyncScheduler;
 
 export interface CreateAgentOptions {
   codingEnabled: boolean;

@@ -164,11 +164,18 @@ export const backfillPostMentionEvents = Effect.gen(function* () {
           select: {
             id: true,
             authorId: true,
+            author: { select: { kind: true } },
             content: true,
             createdAt: true,
             team: { select: { orgId: true } },
             comments: {
-              select: { id: true, authorId: true, content: true, createdAt: true },
+              select: {
+                id: true,
+                authorId: true,
+                author: { select: { kind: true } },
+                content: true,
+                createdAt: true,
+              },
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             },
           },
@@ -179,29 +186,28 @@ export const backfillPostMentionEvents = Effect.gen(function* () {
         const candidates = firstMentionCandidates(
           pipe(
             posts,
-            Array.flatMap((post) => [
-              ...mentionCandidates({
-                sourcePostId: post.id,
-                sourceOrgId: post.team.orgId,
-                actorMemberId: post.authorId,
-                sourceCommentId: null,
-                mentionedAt: post.createdAt.getTime(),
-                content: post.content,
-              }),
-              ...pipe(
-                post.comments,
-                Array.flatMap((comment) =>
+            Array.flatMap((post) =>
+              pipe(
+                [
+                  { ...post, sourceCommentId: null },
+                  ...pipe(
+                    post.comments,
+                    Array.map((comment) => ({ ...comment, sourceCommentId: comment.id })),
+                  ),
+                ],
+                Array.filter((source) => source.author.kind === "member"),
+                Array.flatMap((source) =>
                   mentionCandidates({
                     sourcePostId: post.id,
                     sourceOrgId: post.team.orgId,
-                    actorMemberId: comment.authorId,
-                    sourceCommentId: comment.id,
-                    mentionedAt: comment.createdAt.getTime(),
-                    content: comment.content,
+                    actorMemberId: source.authorId,
+                    sourceCommentId: source.sourceCommentId,
+                    mentionedAt: source.createdAt.getTime(),
+                    content: source.content,
                   }),
                 ),
               ),
-            ]),
+            ),
           ),
         );
         const targetIds = HashSet.fromIterable(

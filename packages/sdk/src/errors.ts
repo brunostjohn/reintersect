@@ -27,7 +27,7 @@ export class ReintersectSdkInvalidConfigurationError extends Schema.TaggedError<
   "ReintersectSdkInvalidConfigurationError",
   {
     ...common,
-    field: Schema.Literal("baseUrl"),
+    field: Schema.Literal("baseUrl", "url"),
     value: Schema.String,
   },
 ) {}
@@ -77,6 +77,49 @@ export class ReintersectSdkUnreadableAssetSourceError extends Schema.TaggedError
     reason: Schema.Literal("blob-construction", "multipart-construction", "multipart-unavailable"),
   },
 ) {}
+
+/** The app stream URL is unknown or its token does not match. */
+export class ReintersectStreamInvalidTokenError extends Schema.TaggedError<ReintersectStreamInvalidTokenError>()(
+  "ReintersectStreamInvalidTokenError",
+  common,
+) {}
+
+/** The app stream was revoked and no longer accepts events. */
+export class ReintersectStreamRevokedError extends Schema.TaggedError<ReintersectStreamRevokedError>()(
+  "ReintersectStreamRevokedError",
+  common,
+) {}
+
+/** The app stream received too many events; retry after the given number of seconds. */
+export class ReintersectStreamRateLimitedError extends Schema.TaggedError<ReintersectStreamRateLimitedError>()(
+  "ReintersectStreamRateLimitedError",
+  {
+    ...common,
+    retryAfterSeconds: Schema.optional(Schema.JsonNumber),
+  },
+) {}
+
+/** The app stream rejected the event content. `message` explains why. */
+export class ReintersectStreamInvalidPayloadError extends Schema.TaggedError<ReintersectStreamInvalidPayloadError>()(
+  "ReintersectStreamInvalidPayloadError",
+  common,
+) {}
+
+/** The app stream event exceeded the request size limit. */
+export class ReintersectStreamPayloadTooLargeError extends Schema.TaggedError<ReintersectStreamPayloadTooLargeError>()(
+  "ReintersectStreamPayloadTooLargeError",
+  common,
+) {}
+
+/** Runtime schema and union for errors returned by an app stream. */
+export const ReintersectStreamError = Schema.Union(
+  ReintersectStreamInvalidTokenError,
+  ReintersectStreamRevokedError,
+  ReintersectStreamRateLimitedError,
+  ReintersectStreamInvalidPayloadError,
+  ReintersectStreamPayloadTooLargeError,
+);
+export type ReintersectStreamError = Schema.Schema.Type<typeof ReintersectStreamError>;
 
 /** Runtime schema and union for all SDK configuration errors. */
 export const ReintersectSdkConfigurationError = Schema.Union(

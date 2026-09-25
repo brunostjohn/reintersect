@@ -10,6 +10,7 @@ import {
   NotificationRelevanceScheduling,
   type ScheduleNotificationRelevanceOptions,
 } from "#notifications/relevance";
+import { appActorRow, memberActorRow } from "#testFixtures/actors";
 
 const extras = vi.hoisted(() => ({ enabled: true }));
 
@@ -36,7 +37,7 @@ const post = {
   id: "post-1",
   title: content("Post title"),
   content: content("Post body"),
-  author: { user: { firstName: "Post author" } },
+  author: memberActorRow({ id: "member-0", user: { firstName: "Post author" } }),
   team: { id: "team-1", name: "Circle", slug: "circle" },
 };
 const replies = [
@@ -44,22 +45,19 @@ const replies = [
     id: "reply-1",
     repliesToId: null,
     content: content("First reply"),
-    author: {
-      id: "member-1",
-      user: { firstName: "Ada", image: "ada.png", imageTransformedAt: null },
-    },
+    author: memberActorRow({ id: "member-1", user: { firstName: "Ada", image: "ada.png" } }),
   },
   {
     id: "reply-2",
     repliesToId: "reply-1",
     content: content("Nested reply"),
-    author: { id: "member-2", user: { firstName: "Grace", image: null, imageTransformedAt: null } },
+    author: memberActorRow({ id: "member-2", user: { firstName: "Grace" } }),
   },
   {
     id: "reply-3",
     repliesToId: "reply-root-2",
     content: content("Other thread"),
-    author: { id: "member-3", user: { firstName: "Linus", image: null, imageTransformedAt: null } },
+    author: appActorRow({ id: "app-actor-1", streamName: "GitHub" }),
   },
 ];
 const activityIds = [
@@ -269,6 +267,7 @@ describe("PostActivityNotification", () => {
             firstName: "Ada",
             avatar: "https://apollo.cdn.reintersect.com/ada.png",
             id: "member-1",
+            kind: "member",
           },
         ],
       });
@@ -304,9 +303,10 @@ describe("PostActivityNotification", () => {
             firstName: "Ada",
             avatar: "https://apollo.cdn.reintersect.com/ada.png",
             id: "member-1",
+            kind: "member",
           },
-          { firstName: "Grace", avatar: undefined, id: "member-2" },
-          { firstName: "Linus", avatar: undefined, id: "member-3" },
+          { firstName: "Grace", avatar: undefined, id: "member-2", kind: "member" },
+          { firstName: "GitHub", avatar: undefined, id: "app-actor-1", kind: "app" },
         ],
       });
     }).pipe(Effect.provide(TestLayer)),
@@ -323,7 +323,7 @@ describe("PostActivityNotification", () => {
         throughActivityId: activityIds[2],
       })) as { body: string; data: { replyCount: number }; subject: string };
 
-      expect(notification.body).toBe("Ada: First reply; Grace: Nested reply; Linus: Other thread");
+      expect(notification.body).toBe("Ada: First reply; Grace: Nested reply; GitHub: Other thread");
       expect(notification.subject).toBe('3 new replies across 2 threads in "Post title".');
       expect(notification.data.replyCount).toBe(3);
     }).pipe(Effect.provide(TestLayer)),

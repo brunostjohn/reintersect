@@ -42,12 +42,17 @@ export interface SearchResultBase<Kind extends SearchKind> {
   snippet?: SnippetToken[];
 }
 
+export interface SearchAuthor {
+  kind: "member" | "app";
+  name: string;
+  avatarUrl: string | null;
+}
+
 export interface PostSearchResult extends SearchResultBase<"post"> {
   circleSlug: string;
   circleEmoji: string | null;
   circleName: string;
-  authorName: string | null;
-  authorAvatar: string | null;
+  author: SearchAuthor | null;
   decidedAt?: number;
 }
 
@@ -58,8 +63,7 @@ export interface ReplySearchResult extends SearchResultBase<"reply"> {
   circleSlug: string;
   circleEmoji: string | null;
   circleName: string;
-  authorName: string | null;
-  authorAvatar: string | null;
+  author: SearchAuthor | null;
 }
 
 export interface MemberSearchResult extends SearchResultBase<"member"> {

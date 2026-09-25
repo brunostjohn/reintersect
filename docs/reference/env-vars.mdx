@@ -69,6 +69,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `FEATUREBASE_USER_HASH_KEY` | Featurebase user hash key. |
 | `FEATUREBASE_JWT_SECRET` | Featurebase JWT secret. |
 | `ASSET_THUMBNAIL_SIGNING_SECRET` | Required on the backend and on the production worker (it signs `thumbnailUrl` for asset search documents there). HMAC secret that signs and verifies `/asset/thumb/:fileUploadId/:token` capability URLs. Rotating it invalidates every issued thumbnail URL. |
+| `APP_STREAM_SIGNING_SECRET` | Required on the backend. HMAC secret that derives the token in every app stream webhook URL (`/hooks/:streamId/:token`) from the per-stream nonce stored in the database. Tokens are never stored. Rotating a stream's nonce invalidates only that stream's URL; rotating this secret invalidates every app stream URL at once. |
 | `AI_PROVIDER` | AI provider selector. |
 | `AI_KEY` | AI provider key. |
 | `AI_SUMMARY_MODEL` | AI summary model name. |

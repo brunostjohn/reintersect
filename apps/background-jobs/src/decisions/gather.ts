@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { type Prisma, PrismaService } from "@reintersect/database";
+import { type ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import {
   type DecisionContentSegment,
   DecisionConversationSchema,
@@ -7,7 +7,7 @@ import {
   decisionObjectReferenceKey,
   prepareDecisionConversation,
 } from "@reintersect/decisions";
-import { userDisplayName } from "@reintersect/effect/utils";
+import { actorIdentity, userDisplayName } from "@reintersect/effect/utils";
 import { getCustomEmojiAttrs } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   type ProjectedSegment,
@@ -35,19 +35,24 @@ class DecisionConversationTooLargeError extends Schema.TaggedError<DecisionConve
 
 type PostForDecision = Prisma.TeamMessageBoardPostGetPayload<{
   include: {
-    author: { include: { user: true } };
+    author: { select: typeof ACTOR_IDENTITY_SELECT };
     team: true;
     reactions: typeof DECISION_REACTION_QUERY;
   };
 }>;
 
 type CommentForDecision = Prisma.TeamMessageBoardPostCommentGetPayload<{
-  include: { author: { include: { user: true } }; reactions: typeof DECISION_REACTION_QUERY };
+  include: {
+    author: { select: typeof ACTOR_IDENTITY_SELECT };
+    reactions: typeof DECISION_REACTION_QUERY;
+  };
 }>;
 
 interface MemberReference {
-  memberId: string;
-  displayName: string;
+  readonly memberId: string;
+  readonly displayName: string;
+  readonly firstName?: string;
+  readonly kind?: "app";
 }
 
 interface GatherDecisionConversationOptions {
@@ -64,14 +69,42 @@ interface GatherDecisionConversationOptions {
   timezone: string;
 }
 
-const memberNames = (author: PostForDecision["author"]) => {
-  const displayName = userDisplayName(author.user);
+interface NamedMember {
+  readonly id: string;
+  readonly user: {
+    readonly firstName: string | null;
+    readonly lastName: string | null;
+    readonly name: string;
+  };
+}
 
-  return { displayName, firstName: author.user.firstName?.trim() || displayName };
+const memberNames = (member: NamedMember) => {
+  const displayName = userDisplayName(member.user);
+
+  return { displayName, firstName: member.user.firstName?.trim() || displayName };
 };
 
-const isMissingName = (author: PostForDecision["author"]) =>
-  author.user.name.trim() === "" || (author.user.firstName?.trim() ?? "") === "";
+const APP_DISPLAY_NAME_MAX_LENGTH = 200;
+
+const authorReference = (author: PostForDecision["author"]) => {
+  const identity = actorIdentity(author);
+
+  return Option.match(identity.memberId, {
+    onNone: () => ({
+      memberId: identity.id,
+      displayName: identity.name.slice(0, APP_DISPLAY_NAME_MAX_LENGTH),
+      kind: "app" as const,
+    }),
+    onSome: (memberId) => ({
+      memberId,
+      displayName: identity.name,
+      firstName: identity.firstName,
+    }),
+  });
+};
+
+const isMissingName = (member: NamedMember) =>
+  member.user.name.trim() === "" || (member.user.firstName?.trim() ?? "") === "";
 
 const mentionedMemberId = (segment: ProjectedSegment): Option.Option<string> =>
   segment.type === "mention" && segment.attrs.itemType === "person"
@@ -161,13 +194,8 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
 
   const reactions = yield* gatherDecisionReactions({ orgId: post.team.orgId, post, comments });
 
-  const authorMembers = [
-    { memberId: post.author.id, ...memberNames(post.author) },
-    ...Array.map(comments, (comment) => ({
-      memberId: comment.author.id,
-      ...memberNames(comment.author),
-    })),
-  ];
+  const authors = [post.author, ...Array.map(comments, (comment) => comment.author)];
+  const authorMembers = Array.map(authors, authorReference);
   const projectedTitle = projectDocumentSegments(post.title);
   const projectedPost = projectDocumentSegments(post.content);
   const projectedComments = Array.map(comments, (comment) => ({
@@ -215,7 +243,10 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     })),
   ]);
   const membersMissingNames = pipe(
-    [post.author, ...Array.map(comments, (comment) => comment.author), ...fetchedMembers],
+    [
+      ...Array.filterMap(authors, (author) => Option.fromNullable(author.member)),
+      ...fetchedMembers,
+    ],
     Array.filter(isMissingName),
     Array.map((author) => author.id),
     Array.dedupe,
@@ -228,8 +259,14 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   }
 
   const memberIds = HashSet.fromIterable(Array.map(members, (member) => member.memberId));
+  const personMemberIds = pipe(
+    members,
+    Array.filter((member) => member.kind !== "app"),
+    Array.map((member) => member.memberId),
+    HashSet.fromIterable,
+  );
 
-  if (!HashSet.has(memberIds, requestedByMemberId)) {
+  if (!HashSet.has(personMemberIds, requestedByMemberId)) {
     return yield* Effect.dieMessage("Decision resolver is not a member of the post organization");
   }
 

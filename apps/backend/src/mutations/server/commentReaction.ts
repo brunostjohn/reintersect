@@ -1,8 +1,11 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
 import { commentReactionClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { engageAppConversation } from "#appStreams/engagement";
 import { scheduleActivation } from "#marketing/scheduling";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { captureCommentReactionAdded } from "#mutations/server/reactionAnalytics";
@@ -21,6 +24,7 @@ export const commentReactionServerMutators = {
       args: { emoji, commentId, id, createdAt: rawCreatedAt },
       ctx,
     }) {
+      const tx = yield* TransactionService;
       const activity = yield* RecentActivity;
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
@@ -31,6 +35,11 @@ export const commentReactionServerMutators = {
         ctx,
       });
 
+      const comment = yield* tx
+        .run(builder.teamMessageBoardPostComment.where("id", "=", commentId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* engageAppConversation({ postId: comment.postId, signal: "reaction", subject: ctx });
       yield* captureCommentReactionAdded({ commentId, ctx, emoji, emojiKind: kind });
 
       yield* defer(scheduleActivation("commentReaction", ctx.userId));

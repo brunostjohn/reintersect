@@ -3,7 +3,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
+import { hasTeamAccessBySession, inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -180,4 +180,29 @@ export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client"
   }
 
   return comment;
+});
+
+interface AssertCommentDeletableOptions {
+  comment: { authorId: string };
+  post: { teamId: string };
+  ctx: SessionCtx;
+}
+
+export const assertCommentDeletable = Effect.fn("comment.assertDeletable.client")(function* ({
+  comment,
+  post,
+  ctx,
+}: AssertCommentDeletableOptions) {
+  const tx = yield* TransactionService;
+
+  if (comment.authorId === ctx.memberId) return;
+
+  const circleMembers = builder.teamMember.where("teamId", "=", post.teamId);
+  const moderator = yield* tx.run(hasTeamAccessBySession(ctx, "admin")(circleMembers).one());
+
+  if (moderator === undefined) {
+    return yield* new NotAllowedException({
+      message: "Only the author or a circle admin can delete this reply",
+    });
+  }
 });

@@ -8,9 +8,11 @@ import {
   inAccessibleTeam,
   inAccessibleTeamBySession,
   isActiveTeamMemberBySession,
+  isTeamMember,
   myPostSub,
   postReactions,
   topCommenters,
+  withActorIdentity,
 } from "#helpers/index";
 import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
 
@@ -37,7 +39,7 @@ export const postQueries = {
     builder.teamMessageBoardPost
       .where("id", "=", postId)
       .whereExists("team", hasAccess(ctx))
-      .related("author", (q) => q.related("user").one())
+      .related("author", withActorIdentity)
       .related("team")
       .one(),
   ),
@@ -50,7 +52,7 @@ export const postQueries = {
         .whereExists("team", hasAccess(ctx))
         .where("id", "=", postId)
         .related("reactions", postReactions)
-        .related("author", (q) => q.related("user").one())
+        .related("author", withActorIdentity)
         .related("subscribers", myPostSub(ctx))
         .related("topCommenters", topCommenters)
         .related("team")
@@ -86,6 +88,13 @@ export const postQueries = {
             .related("fromPost", (post) => post.related("team"))
             .orderBy("createdAt", "desc")
             .limit(POST_LINKS_LIMIT),
+        )
+        .related("appStream", (stream) =>
+          stream
+            .related("subscriptions", (subscription) =>
+              subscription.whereExists("teamMember", isTeamMember(ctx)).one(),
+            )
+            .one(),
         )
         .one(),
   ),
@@ -149,7 +158,7 @@ export const postQueries = {
         .whereExists("team", hasAccess(ctx))
         .where("aiGeneratedTitle", "ILIKE", ilikeContains(search))
         .related("team")
-        .related("author", (q) => q.related("user").one())
+        .related("author", withActorIdentity)
         .orderBy("createdAt", "desc")
         .limit(limit ?? SEARCH_TITLES_DEFAULT_LIMIT),
   ),

@@ -1,7 +1,7 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { ReintersectApi } from "@reintersect/api";
 import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Effect, Option, pipe } from "effect";
 import { loadAccessibleCircle, loadAccessibleConversation, requireCursor } from "#public/access";
 import { toReintersectConversation, toReintersectConversationSummary } from "#public/dto";
@@ -51,7 +51,7 @@ export const ReintersectConversationsApiLive = HttpApiBuilder.group(
           const rows = yield* db.teamMessageBoardPost
             .findMany({
               where: { teamId: circle.id },
-              include: { author: { include: { user: true } } },
+              include: { author: { select: ACTOR_IDENTITY_SELECT } },
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               take: limit + 1,
               ...prismaCursor(urlParams.cursor),

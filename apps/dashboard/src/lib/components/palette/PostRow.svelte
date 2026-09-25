@@ -1,7 +1,9 @@
 <script lang="ts">
+  import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { PostSearchResult, SearchResult } from "$lib/search/types";
   import CheckCheck from "@lucide/svelte/icons/check-check";
   import { Badge } from "@reintersect/ui";
+  import { AppChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import PaletteRow from "./PaletteRow.svelte";
@@ -16,17 +18,23 @@
 
   const prefetch = usePostPrefetchIntent(() => ({ postId: result.id, includeAgentRuns: true }));
   const circle = $derived([result.circleEmoji, result.circleName].filter(Boolean).join(" "));
-  const byline = $derived(result.authorName ? `${result.authorName} in ${circle}` : circle);
+  const appAvatar = $derived<AppAvatar>(
+    result.author?.avatarUrl ? { kind: "image", url: result.author.avatarUrl } : { kind: "glyph" },
+  );
 </script>
 
 <PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
   {#snippet leading()}
-    <AvatarWrapper
-      sizes="32px"
-      memberId={result.authorName ?? result.id}
-      user={{ name: result.authorName, image: result.authorAvatar }}
-      class="size-8"
-    />
+    {#if result.author?.kind === "app"}
+      <AppStreamAvatar avatar={appAvatar} class="size-8" />
+    {:else}
+      <AvatarWrapper
+        sizes="32px"
+        memberId={result.author?.name ?? result.id}
+        user={{ name: result.author?.name ?? null, image: result.author?.avatarUrl ?? null }}
+        class="size-8"
+      />
+    {/if}
   {/snippet}
 
   {#snippet title()}
@@ -34,7 +42,15 @@
   {/snippet}
 
   {#snippet context()}
-    {byline}
+    {#if result.author}
+      {result.author.name}
+      {#if result.author.kind === "app"}
+        <AppChip class="align-middle" />
+      {/if}
+      in {circle}
+    {:else}
+      {circle}
+    {/if}
     {#if result.snippet}
       <span aria-hidden="true">·</span>
       <SnippetText tokens={result.snippet} />

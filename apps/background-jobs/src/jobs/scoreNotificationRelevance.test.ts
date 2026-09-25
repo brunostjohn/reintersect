@@ -42,7 +42,9 @@ const NOTIFICATIONS = [
   { id: "notification-fabia", memberId: "fabia", notificationType: "new-circle-post" },
 ];
 
-const makeLayer = (post: unknown = { authorId: "author", author: { userId: "author-user" } }) => {
+const makeLayer = (
+  post: unknown = { authorId: "author", author: { member: { userId: "author-user" } } },
+) => {
   const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
 
   return {

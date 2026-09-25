@@ -1,10 +1,18 @@
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
-import { S3Service } from "@reintersect/effect/services";
-import { appUrl, assert } from "@reintersect/effect/utils";
-import { Effect, Array as EffectArray, Schema } from "effect";
+import { resolveActorAvatarUrl } from "@reintersect/effect/services";
+import {
+  actorIdentity,
+  appUrl,
+  assert,
+  profileName,
+  userDisplayName,
+} from "@reintersect/effect/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
+import { Effect, Array as EffectArray, Match, Option, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
-import { notificationAvatarKey } from "#notifications/avatarKey";
+import { actorNotificationAvatar } from "#notifications/avatarKey";
+import { notificationExcerpt } from "#notifications/notificationExcerpt";
 import { resolveNewPostRecipients } from "#notifications/postNotificationRecipients";
 import {
   NotificationRelevanceScheduling,
@@ -12,17 +20,22 @@ import {
 } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
 
+const PROMOTED_EXCERPT_LENGTH = 280;
+const UNKNOWN_PROMOTER_NAME = "A member";
+
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
   payload: Schema.Struct({
     excludedMemberIds: Schema.Array(Schema.String),
     postId: Schema.String,
+    reason: Schema.optionalWith(Schema.Literal("created", "promoted"), {
+      default: () => "created",
+    }),
   }),
   membersToNotify: (payload, { actorId }) => resolveNewPostRecipients({ ...payload, actorId }),
 
-  create: Effect.fn("NewPostNotification.create")(function* ({ postId }) {
+  create: Effect.fn("NewPostNotification.create")(function* ({ postId, reason }) {
     const db = yield* PrismaService;
-    const { getFileIfKey } = yield* S3Service;
 
     const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: {
@@ -30,28 +43,63 @@ export const NewPostNotification = createNotification({
       },
       include: {
         team: true,
-        author: {
-          include: {
-            user: true,
-          },
+        author: { select: ACTOR_IDENTITY_SELECT },
+        promotedByMember: {
+          select: { user: { select: { firstName: true, lastName: true, name: true } } },
         },
       },
     });
+    const author = actorIdentity(post.author);
+    const avatar = yield* resolveActorAvatarUrl({
+      avatar: yield* actorNotificationAvatar({
+        avatar: author.avatar,
+        imageTransformedAt: post.author.member?.user.imageTransformedAt ?? null,
+      }),
+      cdn: "apollo",
+    });
+    const circle = `${post.team.emoji}${post.team.name}`;
 
-    yield* assert(post.aiGeneratedSummary, "Post has no summary!");
+    const { subject, body } = yield* Match.value(reason).pipe(
+      Match.when("created", () =>
+        Effect.gen(function* () {
+          yield* assert(post.aiGeneratedSummary, "Post has no summary!");
+
+          return { subject: `New conversation in ${circle}.`, body: post.aiGeneratedSummary! };
+        }),
+      ),
+      Match.when("promoted", () =>
+        Effect.gen(function* () {
+          const promoter = post.promotedByMember?.user;
+          const promoterFirstName = profileName(
+            { firstName: promoter?.firstName },
+            userDisplayName(promoter, UNKNOWN_PROMOTER_NAME),
+          );
+          const title = yield* convertToPlainText("title", post.title);
+          const content = yield* convertToPlainText("posts", post.content);
+
+          return {
+            subject: `${promoterFirstName} moved "${title}" into ${circle}.`,
+            body: post.aiGeneratedSummary ?? notificationExcerpt(content, PROMOTED_EXCERPT_LENGTH),
+          };
+        }),
+      ),
+      Match.exhaustive,
+    );
 
     return {
       tags: ["circles", "posts"],
       deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(postId)],
       readKeys: [NotificationKeys.post(postId)],
-      subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
-      body: post.aiGeneratedSummary!,
-      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(post.author.user) }),
+      subject,
+      body,
+      avatar: Option.getOrUndefined(avatar),
       data: {
+        appStreamId: post.appStreamId,
         circleId: post.team.id,
         circleName: post.team.name,
         circleEmoji: post.team.emoji,
         postId,
+        reason,
         workflow: "new-circle-post",
         tags: ["circles", "posts"],
       },

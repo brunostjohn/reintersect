@@ -68,6 +68,7 @@ const ORGANIZATION_OWNED = '"organizationId" = $1';
 const MEMBERS = 'SELECT id FROM member WHERE "organizationId" = $1';
 const MEMBER_USERS = 'SELECT "userId" FROM member WHERE "organizationId" = $1';
 const TEAMS = 'SELECT id FROM "Team" WHERE "orgId" = $1';
+const APP_STREAMS = `SELECT id FROM "AppStream" WHERE "teamId" IN (${TEAMS})`;
 const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
 const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
 const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
@@ -109,6 +110,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "AnthropicClaudeCodeAuth",
   "AgentEnvironmentVariable",
   "AgentEnvironmentVariableSecret",
+  "AppStreamSecret",
   "MemberAgentConversationCodingSandboxSecret",
   "MemberAgentConversationCodingCommandEnvironment",
   "MemberAgentConversationCodingCommandOutputChunk",
@@ -147,7 +149,10 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { stripeCustomerId: "NULL", stripeSubscriptionId: "NULL" },
   },
   { table: "Team", where: '"orgId" = $1' },
+  { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
+  { table: "Actor", where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS})` },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
+  { table: "AppStreamSubscription", where: `"appStreamId" IN (${APP_STREAMS})` },
   { table: "TeamPin", where: `"teamId" IN (${TEAMS})` },
   { table: "CustomEmoji", where: ORGANIZATION_OWNED },
   { table: "TeamMessageBoardPost", where: `"teamId" IN (${TEAMS})` },

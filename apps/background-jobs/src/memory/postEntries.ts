@@ -1,0 +1,132 @@
+import type { Prisma } from "@reintersect/database";
+import type { MemoryAttachment } from "#memory/sourceAttachments";
+import { scrubSecretShapes } from "@reintersect/agent-memory";
+import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
+import { convertToMarkdown } from "@reintersect/tiptap/server";
+import { Effect, Option, pipe } from "effect";
+import { withAttachmentBlock } from "#memory/sourceAttachments";
+
+export const POST_ROOT_SORT_PATH = "";
+
+type EntryPost = Prisma.TeamMessageBoardPostGetPayload<{
+  select: {
+    id: true;
+    authorId: true;
+    content: true;
+    createdAt: true;
+    title: true;
+    author: { select: { kind: true } };
+  };
+}>;
+
+export const REPLY_EVENT_SELECT = {
+  id: true,
+  sortPath: true,
+  reply: {
+    select: {
+      id: true,
+      authorId: true,
+      content: true,
+      createdAt: true,
+      author: { select: { kind: true } },
+    },
+  },
+} satisfies Prisma.TeamMessageBoardPostEventSelect;
+
+export type PostReplyEvent = Prisma.TeamMessageBoardPostEventGetPayload<{
+  select: typeof REPLY_EVENT_SELECT;
+}>;
+
+type PostEntryIdentity =
+  | { readonly kind: "post"; readonly postId: string; readonly authorMemberId: string | null }
+  | {
+      readonly kind: "reply";
+      readonly postId: string;
+      readonly replyId: string;
+      readonly authorMemberId: string | null;
+    };
+
+interface PostMemoryEntry {
+  readonly authorMemberId: string | null;
+  readonly role: "person" | "system";
+  readonly eventId: string;
+  readonly identity: PostEntryIdentity;
+  readonly observedOn: string;
+  readonly sortPath: string;
+  readonly text: string;
+}
+
+export const entryAuthor = (author: { readonly kind: "member" | "app" }, authorId: string) =>
+  author.kind === "app"
+    ? { authorMemberId: null, role: "system" as const }
+    : { authorMemberId: authorId, role: "person" as const };
+
+const safeText = (text: string) =>
+  neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
+
+interface PostEntryOptions {
+  readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly post: EntryPost;
+}
+
+interface ReplyEntryOptions {
+  readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly event: PostReplyEvent;
+  readonly postId: string;
+}
+
+export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
+  attachments,
+  post,
+}: PostEntryOptions) {
+  const title = yield* convertToMarkdown("title", post.title);
+  const body = yield* convertToMarkdown("posts", post.content);
+  const text = safeText(withAttachmentBlock(`${title}\n\n${body}`, attachments));
+  const author = entryAuthor(post.author, post.authorId);
+
+  return pipe(
+    text,
+    Option.liftPredicate((value) => value.length > 0),
+    Option.map(
+      (value): PostMemoryEntry => ({
+        ...author,
+        eventId: post.id,
+        identity: { kind: "post", postId: post.id, authorMemberId: author.authorMemberId },
+        observedOn: post.createdAt.toISOString(),
+        sortPath: POST_ROOT_SORT_PATH,
+        text: value,
+      }),
+    ),
+  );
+});
+
+export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
+  options: ReplyEntryOptions,
+) {
+  const { reply } = options.event;
+
+  if (reply === null) return Option.none<PostMemoryEntry>();
+
+  const body = yield* convertToMarkdown("comments", reply.content);
+  const author = entryAuthor(reply.author, reply.authorId);
+
+  return pipe(
+    safeText(withAttachmentBlock(body, options.attachments)),
+    Option.liftPredicate((value) => value.length > 0),
+    Option.map(
+      (value): PostMemoryEntry => ({
+        ...author,
+        eventId: options.event.id,
+        identity: {
+          kind: "reply",
+          postId: options.postId,
+          replyId: reply.id,
+          authorMemberId: author.authorMemberId,
+        },
+        observedOn: reply.createdAt.toISOString(),
+        sortPath: options.event.sortPath,
+        text: value,
+      }),
+    ),
+  );
+});

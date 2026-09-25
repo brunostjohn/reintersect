@@ -16,6 +16,7 @@ import {
   type SessionCtx,
   topCommenters,
   WithPagination,
+  withActorIdentity,
 } from "#helpers/index";
 
 export const CircleFeedSort = Schema.Union(Schema.Literal("activity"), Schema.Literal("created"));
@@ -167,12 +168,12 @@ export const eventQueries = {
         accessibleConversationEvents({ ctx, postId, teamId })
           .related("reply", (q) =>
             q
-              .related("author", (q) => q.related("user"))
+              .related("author", withActorIdentity)
               .related("reactions", commentReactions)
               .related("subscribers", myCommentSub(ctx)),
           )
           .related("sourcePost", (q) => q.related("team"))
-          .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+          .related("sourceComment", (q) => q.related("author", withActorIdentity))
           .related("actorMember", (q) => q.related("user")),
         { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
@@ -211,7 +212,7 @@ export const eventQueries = {
           .related("post", (q) =>
             q
               .related("reactions", postReactions)
-              .related("author", (q) => q.related("user").one())
+              .related("author", withActorIdentity)
               .related("subscribers", myPostSub(ctx))
               .related("currentDecision")
               .related("latestDecisionRun")
@@ -219,7 +220,7 @@ export const eventQueries = {
               .related("memberAgentConversations", executeConversationsChip(ctx))
               .related("activity", (q) =>
                 (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
-                  .where("actorMemberId", "!=", ctx.memberId)
+                  .where("actorId", "!=", ctx.memberId)
                   .orderBy("id", "desc")
                   .limit(1),
               ),
@@ -241,7 +242,7 @@ export const eventQueries = {
         .related("post", (q) =>
           q
             .related("reactions", postReactions)
-            .related("author", (q) => q.related("user").one())
+            .related("author", withActorIdentity)
             .related("subscribers", myPostSub(ctx))
             .related("currentDecision")
             .related("latestDecisionRun")
@@ -249,7 +250,7 @@ export const eventQueries = {
             .related("memberAgentConversations", executeConversationsChip(ctx))
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
-                .where("actorMemberId", "!=", ctx.memberId)
+                .where("actorId", "!=", ctx.memberId)
                 .orderBy("id", "desc")
                 .limit(1),
             ),
@@ -270,7 +271,7 @@ export const eventQueries = {
         .related("post", (q) =>
           q
             .related("reactions", postReactions)
-            .related("author", (q) => q.related("user").one())
+            .related("author", withActorIdentity)
             .related("subscribers", myPostSub(ctx))
             .related("currentDecision")
             .related("latestDecisionRun")
@@ -278,7 +279,7 @@ export const eventQueries = {
             .related("memberAgentConversations", executeConversationsChip(ctx))
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
-                .where("actorMemberId", "!=", ctx.memberId)
+                .where("actorId", "!=", ctx.memberId)
                 .orderBy("id", "desc")
                 .limit(1),
             ),
@@ -302,12 +303,12 @@ export const eventQueries = {
       )
         .related("reply", (q) =>
           q
-            .related("author", (q) => q.related("user"))
+            .related("author", withActorIdentity)
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -326,12 +327,12 @@ export const eventQueries = {
         )
         .related("reply", (q) =>
           q
-            .related("author", (q) => q.related("user"))
+            .related("author", withActorIdentity)
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -352,12 +353,12 @@ export const eventQueries = {
       )
         .related("reply", (replyQuery) =>
           replyQuery
-            .related("author", (authorQuery) => authorQuery.related("user"))
+            .related("author", withActorIdentity)
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),

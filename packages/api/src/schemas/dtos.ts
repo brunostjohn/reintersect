@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { ReintersectDocumentSchema } from "./documents";
 import {
   ReintersectApiAccessSchema,
+  ReintersectAppStreamIdSchema,
   ReintersectCircleDescriptionSchema,
   ReintersectCircleIdSchema,
   ReintersectCircleSlugSchema,
@@ -19,11 +20,23 @@ import {
   ReintersectWorkspaceIdSchema,
 } from "./primitives";
 
+/** Schema for the kind of actor that authored a conversation or reply. */
+export const ReintersectPublicAuthorKindSchema = Schema.Literal("member", "app");
+
 /** Schema for public author details embedded in conversations and replies. */
 export const ReintersectPublicAuthorSchema = Schema.Struct({
-  id: ReintersectMemberIdSchema,
+  id: ReintersectMemberIdSchema.annotations({
+    description: "Actor ID. For people it equals the workspace member ID.",
+  }),
+  kind: ReintersectPublicAuthorKindSchema,
   displayName: ReintersectNonBlankStringSchema,
   avatarUrl: Schema.NullOr(ReintersectHttpUrlSchema),
+  appStream: Schema.NullOr(
+    Schema.Struct({
+      id: ReintersectAppStreamIdSchema,
+      name: ReintersectNonBlankStringSchema,
+    }),
+  ),
 });
 
 /** Schema for the identity and access attached to the current API key. */

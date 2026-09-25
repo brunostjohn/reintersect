@@ -70,6 +70,7 @@ const createMember = Effect.fn(function* ({ deactivated, organizationId }: Creat
   const member = yield* db.member.create({
     data: { id: createId(), userId, organizationId, role: "member", deactivated },
   });
+  yield* db.actor.create({ data: { id: member.id, kind: "member", memberId: member.id } });
 
   return member.id;
 });

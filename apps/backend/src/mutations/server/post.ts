@@ -20,7 +20,7 @@ import {
   DismissPostLinkArgsSchema,
   DismissPostResourceArgsSchema,
   findLockedAccessibleTeamBySlug,
-  findLockedOwnedPostByTeamSlug,
+  findLockedDeletablePostByTeamSlug,
   lockPostMentionParticipants,
   PostNotificationPreferenceActionSchema,
   postClientMutators,
@@ -263,7 +263,7 @@ export const postServerMutators = {
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
-      const { team } = yield* findLockedOwnedPostByTeamSlug({
+      const { post, team } = yield* findLockedDeletablePostByTeamSlug({
         postId,
         teamSlug,
         ctx: { memberId, userId, orgId },
@@ -290,6 +290,7 @@ export const postServerMutators = {
       yield* defer(
         session.capture("message_board_post_deleted", {
           post_id: postId,
+          deleted_by: post.authorId === memberId ? "author" : "circle_admin",
         }),
       );
 

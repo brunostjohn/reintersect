@@ -28,6 +28,7 @@ export interface MentionImageSource {
 }
 
 export type MentionImageSrcsetResolver = (source: MentionImageSource) => string | undefined;
+export type MentionToolkitLogoResolver = (slug: string) => string | undefined;
 
 export type MentionLinkNode = ReturnType<typeof makeMentionNode>;
 
@@ -63,6 +64,7 @@ export interface MentionAdapter {
   instant?: MentionInstantFn;
   imageResolver: MentionImageResolver;
   imageSrcsetResolver?: MentionImageSrcsetResolver;
+  toolkitLogoResolver?: MentionToolkitLogoResolver;
   onSelect?: (item: MentionSuggestionItem, query: string) => void;
 }
 

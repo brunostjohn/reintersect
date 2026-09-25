@@ -121,6 +121,24 @@ describe("extraction conversation projection", () => {
     }),
   );
 
+  it.effect("labels app members so the model can tell a system from a person", () =>
+    Effect.gen(function* () {
+      const { modelInput: projected } = yield* prepareExtraction({
+        ...conversation,
+        members: [
+          ...conversation.members,
+          { memberId: "app-1", displayName: "GitHub", kind: "app" },
+        ],
+      });
+
+      expect(projected.members).toEqual([
+        { memberId: "m1", displayName: "Austin" },
+        { memberId: "m2", displayName: "Bruno" },
+        { memberId: "m3", displayName: "GitHub (app)" },
+      ]);
+    }),
+  );
+
   it.effect("projects object references as typed handles with deduplicated metadata", () =>
     Effect.gen(function* () {
       const circleId = "circle-persistent-id";

@@ -21,7 +21,9 @@ async function main() {
     failures.push(`comments (${commentCount}) != reply events (${replyEventCount})`);
   }
 
-  const postCount = await db.teamMessageBoardPost.count();
+  const postCount = await db.teamMessageBoardPost.count({
+    where: { OR: [{ appStreamId: null }, { promotedAt: { not: null } }] },
+  });
   const feedEventCount = await db.teamMessageBoardEvent.count({ where: { postId: { not: null } } });
   if (postCount !== feedEventCount) {
     failures.push(`posts (${postCount}) != feed events (${feedEventCount})`);
@@ -65,7 +67,9 @@ async function main() {
     WHERE t."eventCount" <> (
       SELECT count(*) FROM "TeamMessageBoardEvent" e WHERE e."teamId" = t."id"
     ) OR t."postCount" <> (
-      SELECT count(*) FROM "TeamMessageBoardPost" p WHERE p."teamId" = t."id"
+      SELECT count(*)
+      FROM "TeamMessageBoardPost" p
+      WHERE p."teamId" = t."id" AND (p."appStreamId" IS NULL OR p."promotedAt" IS NOT NULL)
     )
     LIMIT 20`;
   if (badTeamCounters.length > 0) {

@@ -1,4 +1,4 @@
-import { Duration, Effect, Schema } from "effect";
+import { Duration, Effect, Option, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
@@ -22,7 +22,7 @@ export const CreateCommentNotifications = createJob({
   }) {
     const notify = yield* Notifications;
 
-    const { eventId, postId, teamId } = yield* markPostUnreadActivity({
+    const activity = yield* markPostUnreadActivity({
       actorId,
       commentId,
       mentionedMemberIds,
@@ -34,18 +34,22 @@ export const CreateCommentNotifications = createJob({
       mentionedMemberIds,
     });
 
-    yield* notify("new-post-activity", {
-      payload: {
-        eventId,
-        excludedMemberIds,
-        postId,
-        repliesToId: repliesToId ?? null,
-        replyId: commentId,
-        teamId,
-      },
-      actorId,
-      delay: Duration.toMillis(POST_ACTIVITY_NOTIFICATION_DELAY),
-      idempotencyKey: commentId,
+    yield* Option.match(activity, {
+      onNone: () => Effect.void,
+      onSome: ({ eventId, postId, teamId }) =>
+        notify("new-post-activity", {
+          payload: {
+            eventId,
+            excludedMemberIds,
+            postId,
+            repliesToId: repliesToId ?? null,
+            replyId: commentId,
+            teamId,
+          },
+          actorId,
+          delay: Duration.toMillis(POST_ACTIVITY_NOTIFICATION_DELAY),
+          idempotencyKey: commentId,
+        }),
     });
   }),
 });

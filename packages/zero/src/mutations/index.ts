@@ -51,8 +51,20 @@ import {
   upsertMessageAttachments,
   upsertParticipant,
 } from "#mutations/ai/index";
+import {
+  AppConversationEngagementSignalSchema,
+  appConversationClientMutators,
+} from "#mutations/appConversation";
+import {
+  APP_STREAM_MARK_SEEN_MAX_STREAMS,
+  AppStreamAvatarToolkitSlugSchema,
+  AppStreamAvatarUrlSchema,
+  AppStreamNameSchema,
+  appStreamClientMutators,
+} from "#mutations/appStream";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
+import { assertCommentDeletable } from "#mutations/comment.utils";
 import {
   commentWatermarkClientMutators,
   MarkManyAsReadSchema,
@@ -86,6 +98,7 @@ import {
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
   findLockedCommentPost,
+  findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { lockPostMentionParticipants, lockPostRow } from "#mutations/locking";
@@ -168,6 +181,8 @@ export const messageClientMutators = {
 
 const __clientMutators = {
   ai: aiClientMutators,
+  appConversation: appConversationClientMutators,
+  appStream: appStreamClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   conversationNudges: conversationNudgeClientMutators,
@@ -200,13 +215,21 @@ export {
   AddMessageReactionArgsSchema,
   AddPanelTabArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
+  APP_STREAM_MARK_SEEN_MAX_STREAMS,
+  AppConversationEngagementSignalSchema,
+  AppStreamAvatarToolkitSlugSchema,
+  AppStreamAvatarUrlSchema,
+  AppStreamNameSchema,
   aiClientMutators,
   aiClientToolMutators,
   aiCopyClientMutators,
   aiExecuteClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
+  appConversationClientMutators,
+  appStreamClientMutators,
   areAttachmentsFinalizedFor,
+  assertCommentDeletable,
   assistantPlaceholderMessage,
   bumpSharedParticipants,
   CircleDescriptionSchema,
@@ -241,6 +264,7 @@ export {
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
   findLockedCommentPost,
+  findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,

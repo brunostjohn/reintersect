@@ -31,6 +31,11 @@ interface NativeShareTarget {
   share?: (data?: ShareData) => Promise<void>;
 }
 
+interface SharePermalinkOptions {
+  readonly target?: NativeShareTarget | undefined;
+  readonly onShared?: () => void;
+}
+
 const getNativeShareTarget = (): NativeShareTarget | undefined =>
   typeof navigator === "undefined" ? undefined : navigator;
 
@@ -43,11 +48,11 @@ const isShareCancellation = (error: unknown) =>
 
 export const sharePermalink = (
   data: ShareData,
-  target: NativeShareTarget | undefined = getNativeShareTarget(),
+  { target = getNativeShareTarget(), onShared }: SharePermalinkOptions = {},
 ) => {
   if (!target?.share) return false;
 
-  void target.share(data).catch((error: unknown) => {
+  void target.share(data).then(onShared, (error: unknown) => {
     if (isShareCancellation(error)) return;
 
     captureException(error);

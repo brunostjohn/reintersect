@@ -8,6 +8,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
+import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
 import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
 import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
 import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
@@ -93,6 +94,7 @@ export class ConversationNudgesState {
       workspaceHasExecution: (this.#workspaceExecutionsQuery.current?.length ?? 0) > 0,
       dismissedDecide: this.#isDismissed("decide"),
       dismissedExecute: this.#isDismissed("execute"),
+      unpromotedApp: isUnpromotedAppConversation(this.#post()),
     });
     this.#nudge = $derived(resolveNudge(this.#signals));
     this.#body = $derived(decideNudgeBody({ names: this.#others, includesMe: this.#includesMe }));

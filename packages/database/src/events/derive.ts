@@ -23,6 +23,8 @@ export interface DerivedReplyEvent {
 export interface FeedEventSource {
   id: string;
   createdAt: Date;
+  appStreamId: string | null;
+  promotedAt: Date | null;
 }
 
 export interface DerivedFeedEvent {
@@ -115,6 +117,7 @@ export const deriveFeedEvents = (options: DeriveFeedEventsOptions): DerivedFeedE
   );
 
   return options.posts
+    .filter(({ appStreamId, promotedAt }) => appStreamId === null || promotedAt !== null)
     .filter(({ id }) => !existingPostIds.has(id))
     .map((post) => {
       const id = deterministicUlid(post.createdAt.getTime(), post.id);

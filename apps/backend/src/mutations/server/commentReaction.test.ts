@@ -2,8 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
@@ -12,11 +15,15 @@ import { customReactionKey } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
+  appStreamActorId,
   createAllDbsLayer,
   createServerTestLayer,
   expectParseError,
   MockConfigProvider,
   runMutator,
+  seedAppConversation,
+  seedAppStream,
+  validParagraphContent,
 } from "#__test__/index";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 
@@ -158,6 +165,60 @@ describe("[zero.server] commentReaction.create — custom emoji", () => {
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.server] commentReaction.create on an unpromoted app conversation", () => {
+  it.effect(
+    "engages the conversation once without promoting it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+        const posthog = yield* PosthogTest;
+
+        const ctx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
+
+        const streamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const postId = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: new Date(Date.now() - 60_000),
+        });
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: { postId, authorId: appStreamActorId(streamId), content: validParagraphContent },
+        });
+
+        yield* runMutator(commentReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id: createId(), commentId: comment.id, emoji: "👀" },
+          ctx,
+        });
+        yield* runMutator(commentReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id: createId(), commentId: comment.id, emoji: "👍" },
+          ctx,
+        });
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const captures = yield* posthog.getCapturedEvents;
+        const events = captures.map(({ event }) => event);
+
+        expect(post.promotedAt).toBeNull();
+        expect(post.engagedAt).toBeInstanceOf(Date);
+        expect(jobs.filter(({ jobId }) => jobId === "extract-post-memories")).toMatchObject([
+          { payload: { postId } },
+        ]);
+        expect(captures.filter(({ event }) => event === "app_conversation_engaged")).toMatchObject([
+          {
+            properties: { stream_id: streamId, conversation_id: postId, signal: "reaction" },
+          },
+        ]);
+        expect(events).toContain("comment_reaction_added");
+        expect(events).not.toContain("app_conversation_promoted");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
     ),
   );
 });

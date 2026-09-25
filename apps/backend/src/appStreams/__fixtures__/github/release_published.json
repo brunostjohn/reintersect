@@ -1,0 +1,54 @@
+{
+  "action": "published",
+  "release": {
+    "url": "https://api.github.com/repos/acme/api/releases/178901234",
+    "html_url": "https://github.com/acme/api/releases/tag/v2.4.0",
+    "id": 178901234,
+    "author": {
+      "login": "grace",
+      "id": 1002,
+      "node_id": "U_kgDO1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "html_url": "https://github.com/grace",
+      "type": "User",
+      "site_admin": false
+    },
+    "node_id": "RE_kwDOMG1uTs4KqX2y",
+    "tag_name": "v2.4.0",
+    "target_commitish": "main",
+    "name": "v2.4.0 Stream grouping",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-09-24T12:00:00Z",
+    "published_at": "2026-09-24T12:05:00Z",
+    "assets": [],
+    "body": "## Highlights\n\n- Events group by thread key\n- Faster ingest"
+  },
+  "repository": {
+    "id": 812345678,
+    "node_id": "R_kgDOMG1uTg",
+    "name": "api",
+    "full_name": "acme/api",
+    "private": true,
+    "owner": {
+      "login": "acme",
+      "id": 9919,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/acme/api",
+    "default_branch": "main"
+  },
+  "organization": {
+    "login": "acme",
+    "id": 9919
+  },
+  "sender": {
+    "login": "grace",
+    "id": 1002,
+    "node_id": "U_kgDO1002",
+    "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+    "html_url": "https://github.com/grace",
+    "type": "User",
+    "site_admin": false
+  }
+}

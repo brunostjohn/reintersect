@@ -100,6 +100,76 @@ drop additive unknown object properties recursively, including page items and ne
 new server field does not break an older SDK. Missing fields, malformed known fields, unknown closed
 literals, and malformed JSON still fail as `ReintersectSdkInvalidResponseError`.
 
+## Posting to an app stream
+
+An app stream is a webhook URL that a circle admin creates for one tool, such as a deploy script
+or a monitoring job. `createReintersectStream` posts events to it. The URL is the credential, so
+no API key is needed and the client never reads `REINTERSECT_API_KEY`. Keep the URL in a secret
+store; anyone holding it can post as the stream. The client accepts only `https://` URLs, plus
+`http://` on `localhost`, `127.0.0.1`, or `[::1]` for local stacks, so the token never travels in
+cleartext.
+
+```tsx
+/** @jsxImportSource @reintersect/sdk */
+
+import { Bold, createReintersectStream, Link } from "@reintersect/sdk";
+
+const stream = createReintersectStream({ url: process.env.REINTERSECT_STREAM_URL ?? "" });
+
+const { data, error } = await stream.post({
+  title: "Deploy web",
+  markdown: "Deploy **finished** in 4m 12s. [Logs](https://ci.example.com/runs/812)",
+  threadKey: "deploy:web",
+});
+
+await stream.post({
+  content: (
+    <>
+      <Bold>Build failed</Bold> on main. <Link href="https://ci.example.com/runs/813">Open the run</Link>
+    </>
+  ),
+  threadKey: "deploy:web",
+  name: "CI",
+  avatarUrl: "https://ci.example.com/logo.png",
+});
+```
+
+Each post takes exactly one of `markdown` or `content` (JSX or a structured document). Other
+fields are optional:
+
+| Field | Behavior |
+| --- | --- |
+| `title` | Conversation title, used only when the event starts a conversation. Without it, the first line of the content is used, then the stream name. |
+| `threadKey` | Groups events about one object. The first event with a key starts a conversation; later events with the same key become replies in it. Without a key, every event starts a new conversation. |
+| `name`, `avatarUrl` | Override the stream's display name and avatar for this event. `avatarUrl` must be `https://`. |
+| `idempotencyKey` | The backend remembers an accepted key for 24 hours and answers a resend with the original response instead of posting twice. |
+
+Success returns `{ ok: true, conversation_id, url, created }`; `created` is `false` when the event
+became a reply in an existing conversation. The Effect entrypoint exposes the same operation as
+`ReintersectStream.make({ url })`, which returns an `Either` that can be yielded inside
+`Effect.gen`; its `post` returns an `Effect`.
+
+Streams can't upload files or resolve mentions. `Image`, `File`, and `Mention` nodes, including
+existing `{ assetId }` references, fail locally with `ReintersectSdkInvalidInputError` before any
+request is sent. Link to the resource instead.
+
+`post` makes exactly one request attempt and never retries, including after a timeout or a server
+error. Pass an `idempotencyKey` if your own code retries. Rejections map to direct tagged errors:
+
+| Error | Status | Meaning |
+| --- | --- | --- |
+| `ReintersectStreamInvalidPayloadError` | 400 | The event was rejected; `message` explains why. |
+| `ReintersectStreamInvalidTokenError` | 403 | The URL is unknown or its token was rotated. |
+| `ReintersectStreamRevokedError` | 410 | An admin revoked the stream. |
+| `ReintersectStreamPayloadTooLargeError` | 413 | The request body is over 256 KB. |
+| `ReintersectStreamRateLimitedError` | 429 | The stream's budget of 60 events per minute is used up; `retryAfterSeconds` says when to try again. |
+
+Network failures, timeouts, and unreadable responses use the usual `ReintersectSdkNetworkError`,
+`ReintersectSdkTimeoutError`, and `ReintersectSdkInvalidResponseError`. Network errors carry only the
+URL's origin, never the stream token. An invalid URL or missing Fetch implementation throws
+`ReintersectSdkInvalidConfigurationError` or `ReintersectSdkMissingFetchError` when the client is
+created. See [App streams](/architecture/app-streams) for how events become conversations.
+
 ## Pagination and errors
 
 List operations accept `{ cursor, limit }` and return `{ items, nextCursor }`. A cursor is the final
@@ -135,7 +205,7 @@ remain compatible with older SDK clients. Request inputs remain strict.
 
 | Entrypoint | Purpose |
 | --- | --- |
-| `@reintersect/sdk` | Self-contained async client, JSX, schemas, types, and semantic errors. |
-| `@reintersect/sdk/effect` | Effect-native client and shared public surface; uses optional Effect peers. |
+| `@reintersect/sdk` | Self-contained async client, app stream client, JSX, schemas, types, and semantic errors. |
+| `@reintersect/sdk/effect` | Effect-native client and app stream client plus the shared public surface; uses optional Effect peers. |
 | `@reintersect/sdk/jsx-runtime` | Production automatic JSX runtime. |
 | `@reintersect/sdk/jsx-dev-runtime` | Development automatic JSX runtime. |

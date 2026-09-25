@@ -75,7 +75,7 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 createdAt,
                 teamId: payload.teamId,
                 postId: id,
-                actorMemberId: payload.authorMemberId,
+                actorId: payload.authorMemberId,
               },
             });
             yield* db.teamMessageBoardPostSubscriber.create({

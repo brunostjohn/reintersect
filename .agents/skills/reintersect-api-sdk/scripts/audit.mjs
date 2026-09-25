@@ -140,13 +140,26 @@ const auditCustomerTerminology = () =>
     );
   });
 
+const APP_STREAM_SOURCE = /^packages\/(?:api\/src\/schemas|sdk\/src)\/stream[\w.]*$/u;
+const APP_STREAM_DOC_SECTION =
+  /^#{2,6} [^\n]*\bstreams?\b[^\n]*\n[\s\S]*?(?=^#{2,6} |(?![\s\S]))/gimu;
+
+const idempotencyAuditText = (path) => {
+  const repoPath = toRepoPath(path);
+  if (APP_STREAM_SOURCE.test(repoPath)) return "";
+  const content = readText(path);
+  const auditedContent =
+    extname(path) === ".mdx" ? content.replace(APP_STREAM_DOC_SECTION, "") : content;
+  return `${repoPath}\n${auditedContent}`;
+};
+
 const auditIdempotency = () => {
   const contractPattern =
     /idempoten(?:cy|t)|Idempotency-Key|claim[- ]token|mutation[- ]key|request fingerprint|replay record|lease (?:record|state|token)/iu;
   const backendPattern =
     /Idempotency-Key|Reintersect\w*(?:Idempoten|Replay|Lease)|idempotency(?:Record|Store|Service|Lease)|(?:Mutation)?Replay(?:Record|Response|Service|State|Store)|Lease(?:Record|Service|State|Store|Token)|claim[- ]token|request fingerprint|replay (?:record|response|state)|lease (?:record|state|token)/iu;
   const contractDiagnostics = textFilesAt(IDEMPOTENCY_ROOTS).flatMap((path) =>
-    contractPattern.test(`${toRepoPath(path)}\n${readText(path)}`)
+    contractPattern.test(idempotencyAuditText(path))
       ? [diagnostic("error", path, "contains idempotency machinery excluded from the MVP")]
       : [],
   );

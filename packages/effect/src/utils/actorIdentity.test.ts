@@ -1,0 +1,216 @@
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import {
+  ActorAvatar,
+  actorDisplayName,
+  actorIdentity,
+  appStreamAvatar,
+  hasActorIdentitySource,
+} from "./actorIdentity";
+
+const memberActor = {
+  id: "actor-member",
+  kind: "member" as const,
+  displayName: null,
+  avatarUrl: null,
+  member: {
+    id: "member-1",
+    userId: "user-1",
+    user: { firstName: "Ada", lastName: "Lovelace", name: null, image: null },
+  },
+  appStream: null,
+};
+
+const appStream = {
+  id: "stream-1",
+  name: "Deploy bot",
+  avatarKey: null,
+  avatarUrl: null,
+  avatarToolkitSlug: null,
+};
+
+const appActor = {
+  id: "actor-app",
+  kind: "app" as const,
+  displayName: null,
+  avatarUrl: null,
+  member: null,
+  appStream,
+};
+
+describe("actorIdentity for members", () => {
+  it("joins first and last names and keeps the first name", () => {
+    const identity = actorIdentity(memberActor);
+
+    expect(identity.name).toBe("Ada Lovelace");
+    expect(identity.firstName).toBe("Ada");
+    expect(identity.memberId).toStrictEqual(Option.some("member-1"));
+    expect(identity.userId).toStrictEqual(Option.some("user-1"));
+    expect(identity.avatar).toStrictEqual(Option.none());
+    expect(identity.appStream).toStrictEqual(Option.none());
+  });
+
+  it("prefers the canonical user name and falls back to it for the first name", () => {
+    const identity = actorIdentity({
+      ...memberActor,
+      member: { id: "member-1", user: { name: " Countess ", firstName: null, lastName: null } },
+    });
+
+    expect(identity.name).toBe("Countess");
+    expect(identity.firstName).toBe("Countess");
+    expect(identity.userId).toStrictEqual(Option.none());
+  });
+
+  it("maps the user image to a storage key", () => {
+    const identity = actorIdentity({
+      ...memberActor,
+      member: { ...memberActor.member, user: { ...memberActor.member.user, image: "avatars/ada" } },
+    });
+
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.StorageKey({ key: "avatars/ada" })),
+    );
+  });
+});
+
+describe("actorIdentity for apps", () => {
+  it("uses the stream name for the default persona", () => {
+    const identity = actorIdentity(appActor);
+
+    expect(identity.name).toBe("Deploy bot");
+    expect(identity.firstName).toBe("Deploy bot");
+    expect(identity.memberId).toStrictEqual(Option.none());
+    expect(identity.userId).toStrictEqual(Option.none());
+    expect(identity.avatar).toStrictEqual(Option.none());
+    expect(identity.appStream).toStrictEqual(Option.some({ id: "stream-1", name: "Deploy bot" }));
+  });
+
+  it("prefers the stream avatar key over its url and toolkit", () => {
+    const identity = actorIdentity({
+      ...appActor,
+      appStream: {
+        ...appStream,
+        avatarKey: "streams/key",
+        avatarUrl: "https://example.com/a.png",
+        avatarToolkitSlug: "github",
+      },
+    });
+
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.StorageKey({ key: "streams/key" })),
+    );
+  });
+
+  it("prefers the stream avatar url over its toolkit", () => {
+    const identity = actorIdentity({
+      ...appActor,
+      appStream: {
+        ...appStream,
+        avatarUrl: "https://example.com/a.png",
+        avatarToolkitSlug: "github",
+      },
+    });
+
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.Url({ url: "https://example.com/a.png" })),
+    );
+  });
+
+  it("falls back to the toolkit logo", () => {
+    const identity = actorIdentity({
+      ...appActor,
+      appStream: { ...appStream, avatarToolkitSlug: "github" },
+    });
+
+    expect(identity.avatar).toStrictEqual(Option.some(ActorAvatar.Toolkit({ slug: "github" })));
+  });
+
+  it("applies persona overrides ahead of the stream identity", () => {
+    const identity = actorIdentity({
+      ...appActor,
+      displayName: "  Release notes ",
+      avatarUrl: "https://example.com/persona.png",
+      appStream: { ...appStream, avatarKey: "streams/key" },
+    });
+
+    expect(identity.name).toBe("Release notes");
+    expect(identity.firstName).toBe("Release notes");
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.Url({ url: "https://example.com/persona.png" })),
+    );
+    expect(identity.appStream).toStrictEqual(Option.some({ id: "stream-1", name: "Deploy bot" }));
+  });
+
+  it("ignores a blank persona name", () => {
+    expect(actorIdentity({ ...appActor, displayName: "  " }).name).toBe("Deploy bot");
+  });
+});
+
+describe("actorIdentity defects", () => {
+  it("throws for a member actor without a member", () => {
+    expect(() => actorIdentity({ ...memberActor, member: null })).toThrow(
+      "Member actor actor-member has no member row",
+    );
+  });
+
+  it("throws for an app actor without a stream", () => {
+    expect(() => actorIdentity({ ...appActor, appStream: null })).toThrow(
+      "App actor actor-app has no app stream row",
+    );
+  });
+});
+
+describe("actorDisplayName", () => {
+  it("returns the resolved name", () => {
+    expect(actorDisplayName(appActor)).toBe("Deploy bot");
+  });
+
+  it("uses the default or caller-provided fallback for a missing actor", () => {
+    expect(actorDisplayName(null)).toBe("Unknown member");
+    expect(actorDisplayName(undefined, "Former member")).toBe("Former member");
+  });
+
+  it("uses the fallback while the relation the kind needs has not synced", () => {
+    expect(actorDisplayName({ ...memberActor, member: null })).toBe("Unknown member");
+    expect(actorDisplayName({ ...appActor, appStream: undefined }, "Former member")).toBe(
+      "Former member",
+    );
+  });
+});
+
+describe("hasActorIdentitySource", () => {
+  it("requires the relation that matches the kind", () => {
+    expect(hasActorIdentitySource(memberActor)).toBe(true);
+    expect(hasActorIdentitySource(appActor)).toBe(true);
+    expect(hasActorIdentitySource({ ...memberActor, member: null })).toBe(false);
+    expect(hasActorIdentitySource({ ...appActor, appStream: null })).toBe(false);
+    expect(hasActorIdentitySource({ ...memberActor, member: null, appStream })).toBe(false);
+  });
+});
+
+describe("appStreamAvatar", () => {
+  it("prefers the storage key, then the url, then the toolkit", () => {
+    const stream = {
+      avatarKey: "streams/key",
+      avatarUrl: "https://example.com/logo.png",
+      avatarToolkitSlug: "github",
+    };
+
+    expect(appStreamAvatar(stream)).toStrictEqual(
+      Option.some(ActorAvatar.StorageKey({ key: "streams/key" })),
+    );
+    expect(appStreamAvatar({ ...stream, avatarKey: null })).toStrictEqual(
+      Option.some(ActorAvatar.Url({ url: "https://example.com/logo.png" })),
+    );
+    expect(appStreamAvatar({ avatarToolkitSlug: "github" })).toStrictEqual(
+      Option.some(ActorAvatar.Toolkit({ slug: "github" })),
+    );
+  });
+
+  it("skips blank values and returns none without any avatar", () => {
+    expect(
+      appStreamAvatar({ avatarKey: "  ", avatarUrl: "", avatarToolkitSlug: " github " }),
+    ).toStrictEqual(Option.some(ActorAvatar.Toolkit({ slug: "github" })));
+    expect(appStreamAvatar({ avatarKey: null, avatarUrl: undefined })).toStrictEqual(Option.none());
+  });
+});

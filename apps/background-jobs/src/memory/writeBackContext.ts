@@ -1,10 +1,10 @@
 import type { Prisma } from "@reintersect/database";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, Order, pipe } from "effect";
-import { formatDisplayName } from "#ai/tools/lib";
+import { formatActorName, formatDisplayName } from "#ai/tools/lib";
 
 export interface WriteBackItem {
   readonly kind: "decision" | "thread";
@@ -26,7 +26,7 @@ const CONTEXT_POST_SELECT = {
   id: true,
   aiGeneratedTitle: true,
   title: true,
-  author: { select: { user: { select: CONTEXT_USER_SELECT } } },
+  author: { select: ACTOR_IDENTITY_SELECT },
   team: { select: { slug: true } },
   currentDecision: {
     select: {
@@ -89,7 +89,7 @@ const writeBackItem = Effect.fn("memory.writeBack.item")(function* (post: Contex
     postId: post.id,
     title,
     url,
-    owner: formatDisplayName(post.author.user),
+    owner: formatActorName(post.author),
   } satisfies WriteBackItem;
 });
 

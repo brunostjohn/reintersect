@@ -16,10 +16,13 @@ import {
   type SessionCtx,
 } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
+import { promoteLockedAppConversation } from "#mutations/appConversation";
+import { ensurePostFollow } from "#mutations/comment.utils";
 import {
   findLockedAccessiblePost,
+  findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamBySlug,
-  findLockedOwnedPostByTeamSlug,
+  findLockedDeletablePostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { lockPostRow } from "#mutations/locking";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
@@ -318,6 +321,7 @@ export const postClientMutators = {
         updatedAt: createdAt,
         commentCount: 0,
         eventCount: 0,
+        appEventCount: 0,
         seeded: false,
       });
 
@@ -334,7 +338,7 @@ export const postClientMutators = {
         createdAt,
         teamId: team.id,
         postId: id,
-        actorMemberId: ctx.memberId,
+        actorId: ctx.memberId,
       });
 
       yield* adjustLockedTeamCounters({
@@ -359,7 +363,8 @@ export const postClientMutators = {
     Effect.fn("post.delete.client")(function* ({ args: { postId, teamSlug }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { team } = yield* findLockedOwnedPostByTeamSlug({ postId, teamSlug, ctx });
+      const { post, team } = yield* findLockedDeletablePostByTeamSlug({ postId, teamSlug, ctx });
+      const countedInTeam = post.appStreamId === null || post.promotedAt !== null;
 
       const feedEventMaybe = yield* tx
         .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
@@ -376,7 +381,7 @@ export const postClientMutators = {
 
       yield* adjustLockedTeamCounters({
         teamId: team.id,
-        postDelta: -1,
+        postDelta: countedInTeam ? -1 : 0,
         eventDelta: Option.isSome(feedEventMaybe) ? -1 : 0,
       });
     }),
@@ -501,6 +506,47 @@ export const postClientMutators = {
       );
 
       return { kind, teamId: post.teamId };
+    }),
+  ),
+  promote: defineEffectMutator(
+    Schema.Struct({
+      postId: Schema.String,
+      eventId: UlidSchema,
+      createdAt: Schema.Int,
+      subscriberId: Cuid2Schema,
+    }),
+    Effect.fn("post.promote.client")(function* ({
+      args: { postId, eventId, createdAt, subscriberId },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+
+      const { post, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
+
+      if (post.appStreamId === null || post.promotedAt !== null) return;
+
+      yield* promoteLockedAppConversation({
+        post,
+        team,
+        eventId,
+        createdAt,
+        promotedByMemberId: ctx.memberId,
+      });
+      yield* tx.mutate.teamMessageBoardActivity.insert({
+        id: eventId,
+        createdAt,
+        teamId: team.id,
+        postId,
+        actorId: ctx.memberId,
+      });
+
+      const teamMember = yield* tx
+        .run(
+          isActiveTeamMemberBySession(ctx)(builder.teamMember).where("teamId", "=", team.id).one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* ensurePostFollow({ postId, teamMemberId: teamMember.id, subscriberId });
     }),
   ),
 };

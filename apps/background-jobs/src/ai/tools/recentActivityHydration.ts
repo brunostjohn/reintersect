@@ -13,7 +13,7 @@ import type {
   ReplySummary,
   SelectedCircleSummary,
 } from "./recentActivityOutput";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import {
   getCirclePermalink,
   getConversationPermalink,
@@ -26,7 +26,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
-import { formatDisplayName } from "./lib";
+import { formatActorName, formatDisplayName } from "./lib";
 import { loadCustomEmojiNames, reactionEmojiLabel } from "./recentActivityEmoji";
 import { formatRelativeTime } from "./relativeTime";
 
@@ -117,7 +117,7 @@ const loadPostSummaries = Effect.fn("ai.GetRecentActivity.loadPosts")(function* 
         id: true,
         title: true,
         content: true,
-        author: { select: { user: userNameSelect } },
+        author: { select: ACTOR_IDENTITY_SELECT },
         team: circleSelect,
       },
     }),
@@ -134,7 +134,7 @@ const loadPostSummaries = Effect.fn("ai.GetRecentActivity.loadPosts")(function* 
           postId: post.id,
           title,
           snippet: snippetOf(text),
-          authorName: formatDisplayName(post.author.user),
+          authorName: formatActorName(post.author),
           url: getConversationPermalink({
             origin: appUrl,
             postId: post.id,
@@ -161,7 +161,7 @@ const loadReplySummaries = Effect.fn("ai.GetRecentActivity.loadReplies")(functio
         repliesToId: true,
         postId: true,
         content: true,
-        author: { select: { user: userNameSelect } },
+        author: { select: ACTOR_IDENTITY_SELECT },
         post: { select: { id: true, title: true, team: circleSelect } },
       },
     }),
@@ -181,7 +181,7 @@ const loadReplySummaries = Effect.fn("ai.GetRecentActivity.loadReplies")(functio
             replyId: reply.id,
             parentReplyId: reply.repliesToId,
             snippet: snippetOf(text),
-            authorName: formatDisplayName(reply.author.user),
+            authorName: formatActorName(reply.author),
             url: getReplyPermalink({
               origin: appUrl,
               parentReplyId: reply.repliesToId,

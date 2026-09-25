@@ -59,7 +59,7 @@ const createAmbientActivity = () => {
       team: {
         id: "team-1",
         messageBoardActivity: {
-          actorMemberId: "member-2",
+          actorId: "member-2",
           createdAt: 2,
           id: "activity-2",
           postId: "post-1",

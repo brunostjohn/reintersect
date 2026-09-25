@@ -2,6 +2,7 @@ import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#help
 import { defineQueries } from "@reintersect/database/zero";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
+import { appStreamQueries } from "#queries/appStreams";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
 import { connectorResourceQueries } from "#queries/connectorResources";
@@ -22,9 +23,12 @@ import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { repliesQueries } from "#queries/replies";
 
+export { EXCLUDED_APP_STREAMS_MAX } from "#queries/appStreams";
+
 export const queries = defineQueries({
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   ai: aiQueries,
+  appStreams: appStreamQueries,
   citations: citationQueries,
   circles: circleQueries,
   connectorResources: connectorResourceQueries,
@@ -50,6 +54,7 @@ export const queries = defineQueries({
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 11;
+export const APP_CONVERSATIONS_PAGE_SIZE = 25;
 export const CIRCLE_FEED_PAGE_SIZE = 25;
 export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
@@ -159,6 +164,16 @@ export const getCircleFeedPageQuery = ({
   start,
 }: Omit<Parameters<typeof queries.events.circleFeed>[0], "afterActivityId">) =>
   queries.events.circleFeed({ teamId, sort, dir, limit, start });
+
+export const getAppConversationPageQuery = ({
+  teamId,
+  appStreamId,
+  excludedStreamIds,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.appStreams.conversations>[0]) =>
+  queries.appStreams.conversations({ teamId, appStreamId, excludedStreamIds, dir, limit, start });
 
 export const getDmMessagesPageQuery = ({
   personId,

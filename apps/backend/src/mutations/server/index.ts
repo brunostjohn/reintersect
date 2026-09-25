@@ -2,6 +2,11 @@ import type { Mutators } from "@reintersect/zero";
 import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
 import { aiServerMutators } from "#mutations/server/ai/index";
+import {
+  appConversationServerMutators,
+  postPromotionServerMutators,
+} from "#mutations/server/appConversation";
+import { appStreamServerMutators } from "#mutations/server/appStream";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { conversationNudgeServerMutators } from "#mutations/server/conversationNudges";
@@ -25,6 +30,8 @@ import { workspaceIntegrationsServerMutators } from "#mutations/server/workspace
 
 const __serverOverrides = {
   ai: aiServerMutators,
+  appConversation: appConversationServerMutators,
+  appStream: appStreamServerMutators,
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
   conversationNudges: conversationNudgeServerMutators,
@@ -38,7 +45,7 @@ const __serverOverrides = {
   notifications: notificationsServerMutators,
   org: orgServerMutators,
   panelTab: panelTabServerMutators,
-  post: postServerMutators,
+  post: { ...postServerMutators, ...postPromotionServerMutators },
   postDraft: postDraftServerMutators,
   postReaction: postReactionServerMutators,
   searches: searchesServerMutators,

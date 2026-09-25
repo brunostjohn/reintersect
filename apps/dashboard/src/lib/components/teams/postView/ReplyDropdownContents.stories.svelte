@@ -23,3 +23,23 @@
 <Story name="Right-click menu">
   <ReplyDropdownContentsPlayground menu="contextMenu" />
 </Story>
+
+<Story name="Admin not author">
+  <ReplyDropdownContentsPlayground authored={false} circleRole="admin" />
+</Story>
+
+<Story name="Owner not author">
+  <ReplyDropdownContentsPlayground authored={false} circleRole="owner" />
+</Story>
+
+<Story name="Loading">
+  <ReplyDropdownContentsPlayground authored={false} circleRole="admin" state="loading" />
+</Story>
+
+<Story name="Error">
+  <ReplyDropdownContentsPlayground authored={false} circleRole="admin" state="error" />
+</Story>
+
+<Story name="Empty">
+  <ReplyDropdownContentsPlayground authored={false} circleRole="admin" state="empty" />
+</Story>

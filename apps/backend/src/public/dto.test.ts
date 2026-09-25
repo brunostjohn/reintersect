@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { toReintersectReply } from "#public/dto";
+import { toReintersectAuthor, toReintersectReply } from "#public/dto";
 
 describe("public document responses", () => {
   it.effect("normalizes verbatim emoji in stored reply documents", () =>
@@ -11,7 +11,22 @@ describe("public document responses", () => {
       const reply = yield* toReintersectReply({
         author: {
           id: "member-id",
-          user: { image: null, name: "Ada Lovelace" },
+          kind: "member",
+          displayName: null,
+          avatarUrl: null,
+          member: {
+            id: "member-id",
+            userId: "user-id",
+            organizationId: "organization-id",
+            user: {
+              firstName: "Ada",
+              lastName: "Lovelace",
+              name: "Ada Lovelace",
+              image: null,
+              imageTransformedAt: null,
+            },
+          },
+          appStream: null,
         },
         authorId: "member-id",
         content: {
@@ -30,6 +45,13 @@ describe("public document responses", () => {
         updatedAt,
       });
 
+      expect(reply.author).toEqual({
+        id: "member-id",
+        kind: "member",
+        displayName: "Ada Lovelace",
+        avatarUrl: null,
+        appStream: null,
+      });
       expect(reply.content).toEqual({
         content: [
           {
@@ -41,6 +63,33 @@ describe("public document responses", () => {
           },
         ],
         type: "doc",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("describes app authors with their stream and persona avatar", () =>
+    Effect.gen(function* () {
+      const author = yield* toReintersectAuthor({
+        id: "actor-id",
+        kind: "app",
+        displayName: "Deploy bot",
+        avatarUrl: "https://example.com/bot.png",
+        member: null,
+        appStream: {
+          id: "stream-id",
+          name: "GitHub",
+          avatarKey: null,
+          avatarUrl: null,
+          avatarToolkitSlug: "github",
+        },
+      });
+
+      expect(author).toEqual({
+        id: "actor-id",
+        kind: "app",
+        displayName: "Deploy bot",
+        avatarUrl: "https://example.com/bot.png",
+        appStream: { id: "stream-id", name: "GitHub" },
       });
     }).pipe(Effect.provide(S3TestLayer)),
   );

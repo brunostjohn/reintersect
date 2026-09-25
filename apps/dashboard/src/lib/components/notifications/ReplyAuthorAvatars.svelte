@@ -1,10 +1,12 @@
 <script lang="ts">
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import { cn, FacehashAvatar } from "@reintersect/ui";
+  import { AppStreamAvatar } from "$lib/components/identity";
 
   interface ReplyAuthor {
     avatar?: string;
     id: string;
+    kind: "member" | "app";
     name: string;
   }
 
@@ -22,16 +24,21 @@
   aria-label={`Replies from ${authors.length} people`}
 >
   {#each authors.slice(0, 3) as author, index (author.id)}
-    <FacehashAvatar
-      id={author.id}
-      name={author.name}
-      imageUrl={author.avatar}
-      class={cn("col-span-1 row-span-1 size-full rounded-none", {
-        "rounded-tl-md": index === 0,
-        "rounded-bl-md": index === 2,
-        "rounded-tr-md": index === 1,
-      })}
-    />
+    {@const cornerClass = cn("col-span-1 row-span-1 size-full rounded-none", {
+      "rounded-tl-md": index === 0,
+      "rounded-bl-md": index === 2,
+      "rounded-tr-md": index === 1,
+    })}
+    {#if author.kind === "app" && author.avatar === undefined}
+      <AppStreamAvatar avatar={{ kind: "glyph" }} class={cn(cornerClass, "ring-0 dark:ring-0")} />
+    {:else}
+      <FacehashAvatar
+        id={author.id}
+        name={author.name}
+        imageUrl={author.avatar}
+        class={cornerClass}
+      />
+    {/if}
   {/each}
   {#if authors.length === 3 || authors.length === 2}
     <div

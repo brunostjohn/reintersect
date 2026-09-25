@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { ActorIdentitySource } from "@reintersect/effect/clientUtils";
 import type { AssetKind } from "@reintersect/effect/types";
 import type {
   AgentConversationSearchResult,
@@ -7,13 +8,18 @@ import type {
   FileSearchResult,
   MemberSearchResult,
   PostSearchResult,
+  SearchAuthor,
   SearchCategory,
   SearchResult,
 } from "./types";
+import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
 import { queries } from "@reintersect/zero";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
+import { Match, Option } from "effect";
 import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
+import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+import { toolkitLogoUrl } from "$lib/utils";
 import { categoryIncludesKind } from "./categories";
 import { compareMatches, createMatchIndex, type MatchIndex } from "./fuzzyMatch";
 import { AGENT_CHAT_CONTEXT, UNTITLED_AGENT_CONVERSATION } from "./hitAdapters";
@@ -43,7 +49,7 @@ interface PostSource {
   readonly id: string;
   readonly aiGeneratedTitle: string | null;
   readonly team?: CircleSource;
-  readonly author?: { readonly user?: { readonly name: string; readonly image: string | null } };
+  readonly author?: ActorIdentitySource;
 }
 
 interface DecisionSource {
@@ -88,6 +94,33 @@ export const ZERO_TITLE_QUERY_OPTIONS = { ttl: "5s" } as const;
 
 const UNTITLED_POST = "Untitled conversation";
 
+const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
+  Option.fromNullable(author).pipe(
+    Option.filter(hasActorIdentitySource),
+    Option.map((source) =>
+      Match.value(actorIdentity(source, { fallbackId: source.id })).pipe(
+        Match.when(
+          { kind: "member" },
+          (member): SearchAuthor => ({
+            kind: "member",
+            name: member.name,
+            avatarUrl: member.user?.image ?? null,
+          }),
+        ),
+        Match.when(
+          { kind: "app" },
+          (app): SearchAuthor => ({
+            kind: "app",
+            name: app.name,
+            avatarUrl: appAvatarUrl(app.avatar, toolkitLogoUrl) ?? null,
+          }),
+        ),
+        Match.exhaustive,
+      ),
+    ),
+    Option.getOrNull,
+  );
+
 export const postResultOf = (post: PostSource): PostSearchResult => ({
   key: resultKey("post", post.id),
   kind: "post",
@@ -97,8 +130,7 @@ export const postResultOf = (post: PostSource): PostSearchResult => ({
   circleSlug: post.team?.slug ?? "",
   circleEmoji: post.team?.emoji ?? null,
   circleName: post.team?.name ?? "",
-  authorName: post.author?.user?.name.trim() || null,
-  authorAvatar: post.author?.user?.image ?? null,
+  author: searchAuthorOf(post.author),
 });
 
 export const decisionResultOf = (

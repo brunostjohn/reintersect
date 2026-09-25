@@ -1,0 +1,52 @@
+{
+  "text": "New issue in checkout-web: TypeError: Cannot read properties of undefined",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "TypeError: Cannot read properties of undefined",
+        "emoji": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*<https://sentry.io/organizations/acme/issues/4521/|CHECKOUT-WEB-1Z>* in `cart/summary.tsx`\nFirst seen 2 minutes ago, affecting 18 users"
+      },
+      "fields": [
+        { "type": "mrkdwn", "text": "*Environment*\nproduction" },
+        { "type": "mrkdwn", "text": "*Release*\ncheckout-web@2026.09.24-3" }
+      ]
+    },
+    { "type": "divider" },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "image",
+          "image_url": "https://sentry.io/_static/logo.png",
+          "alt_text": "Sentry"
+        },
+        { "type": "mrkdwn", "text": "Assigned to <@U02ABCDEF>" },
+        { "type": "plain_text", "text": "Project checkout-web" }
+      ]
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "View issue" },
+          "url": "https://sentry.io/organizations/acme/issues/4521/"
+        },
+        {
+          "type": "static_select",
+          "placeholder": { "type": "plain_text", "text": "Assign" },
+          "action_id": "assign"
+        }
+      ]
+    }
+  ]
+}

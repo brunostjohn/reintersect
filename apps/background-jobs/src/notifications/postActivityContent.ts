@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { NotificationEpisodeState } from "#lib/notifications/notificationEpisode";
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getReplyPermalink } from "@reintersect/effect/schema";
-import { appUrl } from "@reintersect/effect/utils";
+import { actorIdentity, appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { inline, notificationText, text } from "#lib/notifications/notificationText";
@@ -42,7 +42,7 @@ const loadPostActivityDigest = Effect.fn("PostActivityNotification.loadDigest")(
     db.teamMessageBoardPost.findUniqueOrThrow({
       where: { id: postId },
       include: {
-        author: { include: { user: true } },
+        author: { select: ACTOR_IDENTITY_SELECT },
         team: true,
       },
     }),
@@ -58,7 +58,7 @@ const loadPostActivityDigest = Effect.fn("PostActivityNotification.loadDigest")(
   );
   const replies = yield* db.teamMessageBoardPostComment.findMany({
     where: { id: { in: replyIds }, postId },
-    include: { author: { include: { user: true } } },
+    include: { author: { select: ACTOR_IDENTITY_SELECT } },
   });
   const repliesById = pipe(
     replies,
@@ -136,12 +136,15 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       activityReplies,
       Array.map((reply) =>
         Effect.gen(function* () {
+          const author = actorIdentity(reply.author);
+
           return {
             author: {
-              firstName: reply.author.user.firstName ?? "",
-              id: reply.author.id,
-              image: reply.author.user.image,
-              imageTransformedAt: reply.author.user.imageTransformedAt,
+              avatar: author.avatar,
+              firstName: author.firstName,
+              id: author.id,
+              imageTransformedAt: reply.author.member?.user.imageTransformedAt ?? null,
+              kind: author.kind,
             },
             content: yield* convertToPlainText("comments", reply.content as JSONContent),
           };

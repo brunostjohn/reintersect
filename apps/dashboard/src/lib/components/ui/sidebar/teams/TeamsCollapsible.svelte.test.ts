@@ -170,7 +170,7 @@ test("warms an ambient-activity circle without a numeric count", async () => {
         teamId: TEAM.id,
         postId: "post-1",
         replyId: null,
-        actorMemberId: "member-other",
+        actorId: "member-other",
         createdAt: 1,
       },
     },

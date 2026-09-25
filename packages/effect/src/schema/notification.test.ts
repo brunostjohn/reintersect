@@ -4,6 +4,7 @@ import {
   NotificationDeliveryEnvelopeSchema,
   NotificationDeliverySchema,
   NotificationSchema,
+  normalizeNotificationType,
 } from "./notification";
 import { NotificationKeys } from "./notificationKeys";
 
@@ -252,5 +253,15 @@ describe("notification delivery envelope", () => {
     });
 
     expect(decoded).not.toHaveProperty("traceContext");
+  });
+});
+
+describe("normalizeNotificationType", () => {
+  test("keeps the app stream activity type", () => {
+    expect(normalizeNotificationType("app-stream-activity")).toBe("app-stream-activity");
+  });
+
+  test("normalizes an unregistered type to unknown", () => {
+    expect(normalizeNotificationType("app-stream-something")).toBe("unknown");
   });
 });

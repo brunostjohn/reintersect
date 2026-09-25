@@ -4,6 +4,7 @@ export type {
 } from "./utils/contextMenuInvocation";
 export { default as Area } from "./Area.svelte";
 export { default as Button } from "./Button.svelte";
+export { default as CheckboxItem } from "./CheckboxItem.svelte";
 export { default as Content } from "./Content.svelte";
 export { default as ContextOnly } from "./ContextOnly.svelte";
 export { default as ContextRoot } from "./ContextRoot.svelte";

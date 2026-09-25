@@ -44,7 +44,13 @@ const makeReplyFetch = ({ createContent, updateContent }: ReplyFetchOptions) =>
 
     return new Response(
       JSON.stringify({
-        author: { avatarUrl: null, displayName: "Ada Lovelace", id: "member-id" },
+        author: {
+          appStream: null,
+          avatarUrl: null,
+          displayName: "Ada Lovelace",
+          id: "member-id",
+          kind: "member",
+        },
         content,
         conversationId: "conversation-id",
         createdAt: CREATED_AT,

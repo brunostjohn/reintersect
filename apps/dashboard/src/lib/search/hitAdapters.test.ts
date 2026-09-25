@@ -89,8 +89,7 @@ describe("hitsToResults per index", () => {
       circleSlug: "launch",
       circleEmoji: "🚀",
       circleName: "Launch",
-      authorName: "Ada Lovelace",
-      authorAvatar: "https://avatar/ada.png",
+      author: { kind: "member", name: "Ada Lovelace", avatarUrl: "https://avatar/ada.png" },
       decidedAt: undefined,
       meiliScore: 0.8,
       snippet: [
@@ -99,6 +98,36 @@ describe("hitsToResults per index", () => {
         { text: " on Friday", highlighted: false },
       ],
     });
+  });
+
+  it("carries an app author's name and avatar url from a post hit", () => {
+    const { author: _, ...appPostHit } = postHit;
+
+    expect(
+      adapt(
+        {
+          ...appPostHit,
+          authorKind: "app",
+          authorName: " Deploy bot ",
+          authorAvatarUrl: "https://cdn.example.com/deploy.png",
+        },
+        "posts",
+      ),
+    ).toMatchObject({
+      author: { kind: "app", name: "Deploy bot", avatarUrl: "https://cdn.example.com/deploy.png" },
+    });
+    expect(
+      adapt({ ...appPostHit, authorKind: "app", authorName: "Alerts" }, "posts"),
+    ).toMatchObject({ author: { kind: "app", name: "Alerts", avatarUrl: null } });
+  });
+
+  it("reads a post hit without an author kind as a member", () => {
+    const { author: _, ...namedPostHit } = postHit;
+
+    expect(adapt({ ...namedPostHit, authorName: "Ada" }, "posts")).toMatchObject({
+      author: { kind: "member", name: "Ada", avatarUrl: null },
+    });
+    expect(adapt(namedPostHit, "posts")).toMatchObject({ author: null });
   });
 
   it("drops a post without hydrated relations", () => {
@@ -225,11 +254,28 @@ describe("hitsToResults per index", () => {
       postTitle: "Launch plan",
       circleSlug: "launch",
       circleEmoji: "🚀",
-      authorName: "Grace Hopper",
+      author: { kind: "member", name: "Grace Hopper", avatarUrl: null },
       meiliScore: 0.7,
     });
     expect(adapt({ ...commentHit, parentId: "reply-0" }, "comments")).toMatchObject({
       parentReplyId: "reply-0",
+    });
+
+    const { author: _, ...appReplyHit } = commentHit;
+
+    expect(
+      adapt(
+        {
+          ...appReplyHit,
+          authorKind: "app",
+          authorName: "Deploy bot",
+          authorAvatarUrl: "https://cdn.example.com/deploy.png",
+        },
+        "comments",
+      ),
+    ).toMatchObject({
+      kind: "reply",
+      author: { kind: "app", name: "Deploy bot", avatarUrl: "https://cdn.example.com/deploy.png" },
     });
   });
 

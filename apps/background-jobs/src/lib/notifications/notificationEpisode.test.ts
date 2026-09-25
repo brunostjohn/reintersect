@@ -105,7 +105,8 @@ const makeDefinition = ({
         ? selectCreationMembers(memberIds)
         : Effect.succeed(excludedMemberIds.includes(BRUNO_MEMBER_ID) ? [] : memberIds),
     ...(selectAlertMembers ? { filterAlertRecipients: selectAlertMembers } : {}),
-    digest: {
+    digest: () => ({
+      alertOnUpdate: true,
       initial: {
         maximumDuration: Duration.minutes(5),
         quietPeriod: Duration.seconds(90),
@@ -114,7 +115,7 @@ const makeDefinition = ({
         maximumDuration: Duration.minutes(5),
         quietPeriod: Duration.minutes(5),
       },
-    },
+    }),
     createFirst: ({ eventId }) =>
       onCreateFirst(eventId).pipe(
         Effect.as(

@@ -4,7 +4,7 @@ import type {
   ReintersectJsonObject,
   ReintersectMimeType,
 } from "@reintersect/api";
-import type { PrismaService } from "@reintersect/database";
+import type { ActorIdentityRow, PrismaService } from "@reintersect/database";
 import type { Redacted } from "effect";
 import type { BetterAuth } from "#services/index";
 
@@ -17,13 +17,7 @@ export interface AuthenticateApiKeyOptions {
   readonly token: Redacted.Redacted;
 }
 
-export interface AuthorRow {
-  readonly id: string;
-  readonly user: {
-    readonly image: string | null;
-    readonly name: string;
-  };
-}
+export type AuthorRow = ActorIdentityRow;
 
 export interface CircleRow {
   readonly description: string | null;

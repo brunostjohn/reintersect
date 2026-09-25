@@ -2,16 +2,17 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
+  import { AppChip } from "$lib/components/identity";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
   import { POST_FLOATING_SURFACE_CLASS } from "$lib/components/teams/postView/postFloatingSurface";
+  import { actorIdentity } from "$lib/identity/actorIdentity";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -52,6 +53,7 @@
     removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim() ||
       "Untitled post",
   );
+  const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
 </script>
 
 <div
@@ -87,7 +89,10 @@
           >
             <span class="truncate">{post.team?.name ?? "Circle"}</span>
             <span aria-hidden="true">·</span>
-            <span class="truncate">{userDisplayName(post.author?.user)}</span>
+            <span class="truncate">{author.name}</span>
+            {#if author.kind === "app"}
+              <AppChip class="shrink-0" />
+            {/if}
             {#if viewerCount > 0}
               <span aria-hidden="true">·</span>
               <span class="shrink-0 tabular-nums">{viewerCount} here</span>

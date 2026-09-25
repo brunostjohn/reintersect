@@ -9,12 +9,14 @@ import type {
   ReintersectFileSchema,
   ReintersectFileUploadSchema,
   ReintersectIdentitySchema,
+  ReintersectPublicAuthorKindSchema,
   ReintersectPublicAuthorSchema,
   ReintersectReplyPageSchema,
   ReintersectReplySchema,
 } from "./dtos";
 import type {
   ReintersectApiAccessSchema,
+  ReintersectAppStreamIdSchema,
   ReintersectCircleIdSchema,
   ReintersectCircleSlugSchema,
   ReintersectConversationIdSchema,
@@ -36,6 +38,12 @@ import type {
   ReintersectReplyPathSchema,
   ReintersectUpdateReplyPayloadSchema,
 } from "./requests";
+import type {
+  ReintersectStreamErrorCodeSchema,
+  ReintersectStreamErrorResponseSchema,
+  ReintersectStreamEventPayloadSchema,
+  ReintersectStreamEventResponseSchema,
+} from "./streams";
 
 /** A JSON-safe value accepted in a structured Reintersect document. */
 export type ReintersectJsonValue =
@@ -68,6 +76,8 @@ export type ReintersectConversationId = Schema.Schema.Type<typeof ReintersectCon
 export type ReintersectReplyId = Schema.Schema.Type<typeof ReintersectReplyIdSchema>;
 /** File ID. */
 export type ReintersectFileId = Schema.Schema.Type<typeof ReintersectFileIdSchema>;
+/** App stream ID. */
+export type ReintersectAppStreamId = Schema.Schema.Type<typeof ReintersectAppStreamIdSchema>;
 /** Database-ID cursor returned by a list operation. */
 export type ReintersectCursor = Schema.Schema.Type<typeof ReintersectCursorSchema>;
 /** Exact, case-sensitive circle slug. */
@@ -76,6 +86,10 @@ export type ReintersectCircleSlug = Schema.Schema.Type<typeof ReintersectCircleS
 export type ReintersectApiAccess = Schema.Schema.Type<typeof ReintersectApiAccessSchema>;
 export type ReintersectMentionType = Schema.Schema.Type<typeof ReintersectMentionTypeSchema>;
 
+/** Kind of actor that authored a conversation or reply. */
+export type ReintersectPublicAuthorKind = Schema.Schema.Type<
+  typeof ReintersectPublicAuthorKindSchema
+>;
 /** Public author details embedded in conversations and replies. */
 export type ReintersectPublicAuthor = Schema.Schema.Type<typeof ReintersectPublicAuthorSchema>;
 /** Identity and access attached to the current API key. */
@@ -117,4 +131,21 @@ export type ReintersectUpdateReplyPayload = Schema.Schema.Type<
 >;
 export type ReintersectFileUploadPayload = Schema.Schema.Type<
   typeof ReintersectFileUploadPayloadSchema
+>;
+
+/** One event posted to an app stream webhook URL. */
+export type ReintersectStreamEventPayload = Schema.Schema.Type<
+  typeof ReintersectStreamEventPayloadSchema
+>;
+/** Response to an accepted app stream event. */
+export type ReintersectStreamEventResponse = Schema.Schema.Type<
+  typeof ReintersectStreamEventResponseSchema
+>;
+/** Reason an app stream event was rejected. */
+export type ReintersectStreamErrorCode = Schema.Schema.Type<
+  typeof ReintersectStreamErrorCodeSchema
+>;
+/** Response to a rejected app stream event. */
+export type ReintersectStreamErrorResponse = Schema.Schema.Type<
+  typeof ReintersectStreamErrorResponseSchema
 >;

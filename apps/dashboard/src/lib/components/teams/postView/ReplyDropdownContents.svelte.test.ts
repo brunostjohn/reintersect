@@ -4,8 +4,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import ReplyDropdownContentsTest from "./ReplyDropdownContents.test.svelte";
 
-const VIEWER_USER = "user-me";
-const OTHER_USER = "user-someone-else";
+const VIEWER = "member-me";
+const OTHER = "member-other";
+
+const state = vi.hoisted(() => ({ circleRole: undefined as string | undefined }));
+
+vi.mock("$lib/hooks", () => ({
+  useCirclePermissions: () => ({
+    hasRole: (roles: readonly string[]) =>
+      state.circleRole !== undefined && roles.includes(state.circleRole),
+  }),
+  useThreadNotificationMute: () => ({
+    isReady: true,
+    isMuted: false,
+    isPending: false,
+    toggle: vi.fn(),
+  }),
+}));
+
+vi.mock("$lib/components/teams/postView/executeIntent.svelte", () => ({
+  useExecuteIntent: () => ({ enabled: false, pending: false, blockedReason: undefined }),
+}));
 
 vi.mock("$lib/components/teams/postView/postDecisionState.svelte", () => ({
   usePostDecisionState: () => ({
@@ -20,19 +39,6 @@ vi.mock("$lib/components/teams/postView/postExecuteState.svelte", () => ({
   usePostExecuteState: () => ({ postId: "post-1", teamId: "team-1", open: vi.fn() }),
 }));
 
-vi.mock("$lib/components/teams/postView/executeIntent.svelte", () => ({
-  useExecuteIntent: () => ({ enabled: false }),
-}));
-
-vi.mock("$lib/hooks", () => ({
-  useThreadNotificationMute: () => ({
-    isReady: true,
-    isPending: false,
-    isMuted: false,
-    toggle: vi.fn(),
-  }),
-}));
-
 vi.mock("$lib/sharing", () => ({
   getReplyShareData: () => ({}),
   sharePermalink: vi.fn(),
@@ -40,30 +46,30 @@ vi.mock("$lib/sharing", () => ({
 }));
 
 const AUTH_CONTEXT = new Map([
-  [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: VIEWER_USER }],
+  [AUTH_CTX_KEY, { memberId: VIEWER, orgId: "org-1", userId: "user-me" }],
 ]);
 
 const onEdit = vi.fn();
 const onReplySelect = vi.fn();
 
-const reply = (authorUserId: string, repliesToId: string | null) =>
+const reply = (authorId: string, repliesToId: string | null) =>
   ({
     id: "reply-1",
+    authorId,
     postId: "post-1",
     repliesToId,
-    author: { user: { id: authorUserId } },
   }) as unknown as ConversationEventReply;
 
 interface MenuOptions {
   menu?: "dropdown" | "contextMenu";
-  authorUserId?: string;
+  authorId?: string;
   isSubReply?: boolean;
   withComposer?: boolean;
 }
 
 const renderMenu = ({
   menu = "dropdown",
-  authorUserId = VIEWER_USER,
+  authorId = VIEWER,
   isSubReply = false,
   withComposer = true,
 }: MenuOptions = {}) =>
@@ -73,7 +79,7 @@ const renderMenu = ({
       isSubReply,
       onEdit,
       onReplySelect: withComposer ? onReplySelect : undefined,
-      reply: reply(authorUserId, isSubReply ? "reply-root" : null),
+      reply: reply(authorId, isSubReply ? "reply-root" : null),
     },
     context: AUTH_CONTEXT,
   });
@@ -83,6 +89,7 @@ const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  state.circleRole = "member";
 });
 
 describe("ReplyDropdownContents", () => {
@@ -110,7 +117,7 @@ describe("ReplyDropdownContents", () => {
   });
 
   it("withholds Edit reply from somebody who did not write the reply", async () => {
-    renderMenu({ authorUserId: OTHER_USER, menu: "contextMenu" });
+    renderMenu({ authorId: OTHER, menu: "contextMenu" });
 
     expect(await screen.findByRole("menuitem", { name: "Reply" })).toBeTruthy();
     expect(menuItem("Edit reply")).toBeNull();
@@ -138,4 +145,31 @@ describe("ReplyDropdownContents", () => {
     expect(menuItem("Delete reply")).toBeTruthy();
     expect(menuItem("Reply")).toBeTruthy();
   });
+
+  it("offers Edit and Delete to the author", async () => {
+    renderMenu();
+
+    expect(await screen.findByRole("menuitem", { name: "Delete reply" })).toBeTruthy();
+    expect(menuItem("Edit reply")).toBeTruthy();
+  });
+
+  it("withholds Edit and Delete from a circle member who did not write the reply", async () => {
+    renderMenu({ authorId: OTHER, menu: "contextMenu" });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Delete reply")).toBeNull();
+    expect(menuItem("Edit reply")).toBeNull();
+  });
+
+  it.each(["owner", "admin"])(
+    "offers Delete but not Edit to a circle %s who did not write the reply",
+    async (role) => {
+      state.circleRole = role;
+
+      renderMenu({ authorId: OTHER, menu: "contextMenu" });
+
+      expect(await screen.findByRole("menuitem", { name: "Delete reply" })).toBeTruthy();
+      expect(menuItem("Edit reply")).toBeNull();
+    },
+  );
 });

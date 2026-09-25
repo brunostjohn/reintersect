@@ -561,7 +561,7 @@ describe("[zero.client] post.create", () => {
         expect(feedEvent.activitySortPath).toBe(eventId);
         expect(team.latestActivityId).toBe(eventId);
         expect(activity).toMatchObject({
-          actorMemberId: BRUNO_MEMBER_ID,
+          actorId: BRUNO_MEMBER_ID,
           postId,
           teamId: ALL_HANDS_TEAM_ID,
         });
@@ -757,31 +757,6 @@ describe("[zero.client] post.delete", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-
-  it.effect(
-    "should fail to delete another member's post when in same team",
-    Effect.fn(
-      function* () {
-        // testPostId(1) is created by Bruno in frens team
-        // Austin is also in the frens team (as Admin), but should not be able to delete Bruno's post
-        const mutatorResult = yield* runMutator(postClientMutators.delete, {
-          args: {
-            postId: testPostId(1),
-            teamSlug: "frens",
-          },
-          ctx: {
-            memberId: AUSTIN_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: AUSTIN_USER_ID,
-          },
-        }).pipe(Effect.exit);
-
-        // Should fail because Austin is not the author
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

@@ -5,11 +5,6 @@ import type {
   MentionOccurrence,
   PrepareReplyDocumentOptions,
 } from "./types";
-import { ReintersectEmojiNameSchema } from "@reintersect/api";
-import {
-  ReintersectApiInvalidEmojiNameError,
-  ReintersectApiUnsafeLinkError,
-} from "@reintersect/api/errors";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { getServerExtensions } from "@reintersect/tiptap/server";
 import { getSchema } from "@tiptap/core";
@@ -17,72 +12,22 @@ import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
 import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { inspectDocumentAsset } from "./documentAssetOccurrences";
 import { canonicalizeDocumentAssets } from "./documentAssets";
+import { inspectEmoji, inspectNodeLinks } from "./documentInspection";
 import { inspectMentionOccurrence } from "./documentMentionOccurrences";
 import { resolveDocumentMentions } from "./documentMentions";
-import { collectDocumentNodes, enrichDocumentMentions, isRecord } from "./documentTraversal";
-import { invalidDocument, reintersectApiErrorFields } from "./errors";
-import { isSafeLink } from "./linkSafety";
+import { collectDocumentNodes, enrichDocumentMentions } from "./documentTraversal";
+import { invalidDocument } from "./errors";
 
 const replySchema = getSchema(getServerExtensions({ type: "comments" }));
-
-const attributesOf = (occurrence: DocumentNodeOccurrence) =>
-  Effect.succeed(occurrence.node.attrs).pipe(
-    Effect.filterOrFail(isRecord, () =>
-      invalidDocument([...occurrence.path, "attrs"], "invalid-attributes"),
-    ),
-  );
-
-const inspectLink = (mark: unknown, path: ReadonlyArray<string | number>) =>
-  Effect.gen(function* () {
-    if (!isRecord(mark) || mark.type !== "link") return;
-
-    const attributes = isRecord(mark.attrs) ? mark.attrs : undefined;
-    const href = attributes?.href;
-
-    if (typeof href !== "string" || href.trim().length === 0) {
-      return yield* invalidDocument([...path, "attrs", "href"], "invalid-attributes");
-    }
-    if (!isSafeLink(href)) {
-      return yield* new ReintersectApiUnsafeLinkError({
-        ...reintersectApiErrorFields("The link is unsafe.", [...path, "attrs", "href"]),
-        href,
-      });
-    }
-  });
 
 const inspectNode = Effect.fn("reintersectApi.document.inspectNode")(function* (
   occurrence: DocumentNodeOccurrence,
 ) {
   const { node, path } = occurrence;
-  const marks = Array.isArray(node.marks) ? node.marks : [];
 
-  yield* Effect.forEach(
-    pipe(
-      marks,
-      Array.map((mark, index) => [mark, index] as const),
-    ),
-    ([mark, index]) => inspectLink(mark, [...path, "marks", index]),
-    { discard: true },
-  );
+  yield* inspectNodeLinks(occurrence);
 
-  if (node.type === "emoji") {
-    const attributes = yield* attributesOf(occurrence);
-    const name = Option.getOrElse(
-      Schema.decodeUnknownOption(Schema.String)(attributes.name),
-      () => "",
-    );
-
-    yield* Schema.decodeUnknown(ReintersectEmojiNameSchema)(attributes.name).pipe(
-      Effect.catchTag("ParseError", () =>
-        Effect.fail(
-          new ReintersectApiInvalidEmojiNameError({
-            ...reintersectApiErrorFields("The emoji name is invalid.", [...path, "attrs", "name"]),
-            name,
-          }),
-        ),
-      ),
-    );
-  }
+  if (node.type === "emoji") yield* inspectEmoji(occurrence);
 
   if (node.type === "customEmoji") {
     return yield* invalidDocument(path, "unsupported");

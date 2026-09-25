@@ -59,7 +59,7 @@ interface CreateNotificationEpisodeOptions<
   createFirst: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => NotificationEpisodeEffect<Notification>;
-  digest: NotificationEpisodeSchedule;
+  digest: (payload: Schema.Schema.Type<Schema.Struct<Fields>>) => NotificationEpisodeSchedule;
   extractActivity: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => NotificationEpisodeEffect<NotificationEpisodeActivity>;
@@ -135,6 +135,7 @@ export const createNotificationEpisode = <
 
         const activity = yield* extractActivity(payload);
         const groupId = yield* extractGroupId(payload);
+        const schedule = digest(payload);
         const { acceptedEpisodes, created, episodes } = yield* createOrLoadNotificationEpisodes({
           activityId: activity.id,
           groupId,
@@ -195,7 +196,7 @@ export const createNotificationEpisode = <
             Array.map((episode) => ({
               memberId: episode.memberId,
               notificationId: episode.id,
-              ...timingForNotificationEpisode(digest, episode),
+              ...timingForNotificationEpisode(schedule, episode),
             })),
           ),
         });
@@ -237,7 +238,7 @@ export const createNotificationEpisode = <
             createDigested,
             filterAlertRecipients,
             notificationType: id,
-            schedule: digest,
+            schedule: digest(digestPayload.payload),
           }),
       ),
     },

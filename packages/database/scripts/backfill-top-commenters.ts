@@ -30,10 +30,12 @@ async function main() {
         where: {
           postId,
           author: {
-            deactivated: false,
-            user: {
-              firstName: { not: "null" },
-              lastName: { not: "null" },
+            member: {
+              deactivated: false,
+              user: {
+                firstName: { not: "null" },
+                lastName: { not: "null" },
+              },
             },
           },
         },

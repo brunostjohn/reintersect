@@ -6,6 +6,8 @@
   import {
     STORY_ACTION,
     STORY_AGENT_CHAT,
+    STORY_APP_POST,
+    STORY_APP_REPLY,
     STORY_ASK,
     STORY_CIRCLE,
     STORY_CIRCLE_SETTINGS_ACTION,
@@ -40,6 +42,18 @@
 <Story asChild name="Reply">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_REPLY} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="App conversation">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_APP_POST} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="App reply">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_APP_REPLY} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

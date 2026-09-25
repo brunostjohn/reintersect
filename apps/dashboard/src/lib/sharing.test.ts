@@ -78,7 +78,7 @@ describe("native sharing", () => {
 
   it("reports unsupported targets without attempting to share", () => {
     expect(supportsNativeShare({})).toBe(false);
-    expect(sharePermalink(data, {})).toBe(false);
+    expect(sharePermalink(data, { target: {} })).toBe(false);
     expect(mocks.captureException).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
@@ -86,29 +86,42 @@ describe("native sharing", () => {
   it("invokes share synchronously with the exact payload", () => {
     const share = vi.fn(() => new Promise<void>(() => {}));
 
-    expect(sharePermalink(data, { share })).toBe(true);
+    expect(sharePermalink(data, { target: { share } })).toBe(true);
     expect(share).toHaveBeenCalledWith(data);
   });
 
+  it("reports a completed share", async () => {
+    const onShared = vi.fn();
+
+    sharePermalink(data, { target: { share: vi.fn().mockResolvedValue(undefined) }, onShared });
+    await Promise.resolve();
+
+    expect(onShared).toHaveBeenCalledOnce();
+  });
+
   it("silently ignores user cancellation", async () => {
+    const onShared = vi.fn();
     const cancellation = new DOMException("Share cancelled", "AbortError");
 
-    sharePermalink(data, { share: vi.fn().mockRejectedValue(cancellation) });
+    sharePermalink(data, { target: { share: vi.fn().mockRejectedValue(cancellation) }, onShared });
     await Promise.resolve();
 
     expect(mocks.captureException).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(onShared).not.toHaveBeenCalled();
   });
 
   it("captures genuine errors and directs the user to Copy link", async () => {
+    const onShared = vi.fn();
     const error = new Error("Native share failed");
 
-    sharePermalink(data, { share: vi.fn().mockRejectedValue(error) });
+    sharePermalink(data, { target: { share: vi.fn().mockRejectedValue(error) }, onShared });
     await Promise.resolve();
 
     expect(mocks.captureException).toHaveBeenCalledWith(error);
     expect(mocks.toastError).toHaveBeenCalledWith("Couldn't share this link", {
       description: "Use Copy link instead.",
     });
+    expect(onShared).not.toHaveBeenCalled();
   });
 });

@@ -2,13 +2,19 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import Bell from "@lucide/svelte/icons/bell";
+  import Blocks from "@lucide/svelte/icons/blocks";
   import { FacehashAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
   import { setContext, untrack } from "svelte";
+  import { AppStreamAvatar } from "$lib/components/identity";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
   import NotificationText from "$lib/components/notifications/NotificationText.svelte";
-  import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
+  import {
+    getNotificationVisual,
+    showsAppIcon,
+    toAppAvatar,
+  } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -34,6 +40,7 @@
     notificationVisual.replyAuthors.length === 1 ? notificationVisual.replyAuthors[0] : undefined,
   );
   const Icon = $derived(workflowIdToIconMap[notificationVisual.workflow ?? ""]);
+  const appIcon = $derived(showsAppIcon(notificationVisual));
 
   let toastParent = $state<HTMLDivElement>();
 
@@ -47,8 +54,19 @@
     class="toast group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border border-border bg-background p-4 align-middle text-foreground shadow-lg"
   >
     <div class="relative size-12">
-      {#if notificationVisual.replyAuthors.length > 1}
+      {#if appIcon}
+        <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+          <Blocks class="size-6" />
+        </div>
+      {:else if notificationVisual.appStream}
+        <AppStreamAvatar avatar={notificationVisual.appStream.avatar} class="size-12" />
+      {:else if notificationVisual.replyAuthors.length > 1}
         <ReplyAuthorAvatars authors={notificationVisual.replyAuthors} class="size-12" />
+      {:else if primaryReplyAuthor?.kind === "app"}
+        <AppStreamAvatar
+          avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}
+          class="size-12"
+        />
       {:else if primaryReplyAuthor}
         <FacehashAvatar
           id={primaryReplyAuthor.id}
@@ -70,7 +88,7 @@
           {/if}
         </div>
       {/if}
-      {#if notificationVisual.replyAuthors.length <= 1 && (primaryReplyAuthor || notificationVisual.notificationAvatar) && Icon}
+      {#if !appIcon && notificationVisual.replyAuthors.length <= 1 && (notificationVisual.appStream || primaryReplyAuthor || notificationVisual.notificationAvatar) && Icon}
         <div
           class={cn(
             "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",

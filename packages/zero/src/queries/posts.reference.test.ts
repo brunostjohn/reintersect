@@ -27,8 +27,14 @@ describe("posts.reference", () => {
 
     expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual(["author", "team"]);
     expect(ast.related?.[0]?.subquery.related?.map(({ subquery }) => subquery.alias)).toEqual([
-      "user",
+      "member",
+      "appStream",
     ]);
+    expect(
+      ast.related?.[0]?.subquery.related?.[0]?.subquery.related?.map(
+        ({ subquery }) => subquery.alias,
+      ),
+    ).toEqual(["user"]);
   });
 
   it.effect("returns the post's preview fields and circle without detail relationships", () =>
@@ -39,7 +45,7 @@ describe("posts.reference", () => {
       const reference = yield* runZQL(postQueries.reference.fn({ args, ctx }));
       const stored = yield* db.teamMessageBoardPost.findUniqueOrThrow({
         where: { id: args.postId },
-        include: { author: { include: { user: true } }, team: true },
+        include: { author: { include: { member: { include: { user: true } } } }, team: true },
       });
 
       expect(reference?.id).toBe(DECISION_DEMO_POST_ID);
@@ -49,7 +55,10 @@ describe("posts.reference", () => {
         content: stored.content,
         commentCount: stored.commentCount,
         createdAt: stored.createdAt.getTime(),
-        author: { id: stored.author.id, user: { name: stored.author.user.name } },
+        author: {
+          id: stored.author.id,
+          member: { user: { name: stored.author.member?.user.name } },
+        },
         team: {
           id: stored.team.id,
           slug: stored.team.slug,

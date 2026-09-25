@@ -27,12 +27,18 @@ const baseSignals = (overrides: Partial<NudgeSignals> = {}): NudgeSignals => ({
   workspaceHasExecution: false,
   dismissedDecide: false,
   dismissedExecute: false,
+  unpromotedApp: false,
   ...overrides,
 });
 
 describe("resolveNudge", () => {
   it("nudges a busy undecided conversation towards a decision", () => {
     expect(resolveNudge(baseSignals())).toBe("decide");
+  });
+
+  it("stays quiet on an app conversation nobody has moved into the circle", () => {
+    expect(resolveNudge(baseSignals({ unpromotedApp: true }))).toBeNull();
+    expect(resolveNudge(baseSignals({ unpromotedApp: true, decided: true }))).toBeNull();
   });
 
   it("stays quiet until activation is ready", () => {

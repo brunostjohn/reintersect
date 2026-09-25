@@ -29,7 +29,7 @@
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { useImageLinkPaste } from "$lib/useImageLinkPaste";
-  import { wrapApollo } from "$lib/utils";
+  import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 
   interface Props {
     children: Snippet;
@@ -203,6 +203,7 @@
     instant: createMentionInstant(mentionSearchOptions),
     imageResolver: wrapApollo,
     imageSrcsetResolver: buildAvatarSrcset,
+    toolkitLogoResolver: toolkitLogoUrl,
     onSelect: (item, query) => {
       z.tryMutate(
         mutators.searches.create({

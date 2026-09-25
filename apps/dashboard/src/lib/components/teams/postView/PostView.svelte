@@ -4,6 +4,7 @@
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { NotificationKeys } from "@reintersect/effect/schema";
   import {
     MaybeStaticContent,
     provideDecisionContext,
@@ -21,11 +22,14 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
+  import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
+  import { useAppConversationDwell } from "$lib/components/teams/apps/useAppConversationDwell.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
+  import AppConversationNotice from "$lib/components/teams/postView/AppConversationNotice.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
   import { AgentRunsBlock } from "$lib/components/teams/postView/agentRuns";
   import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
@@ -58,7 +62,8 @@
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
-  import { usePermalinkHash, usePostPresence } from "$lib/hooks";
+  import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
+  import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -105,6 +110,10 @@
 
   provideReadMarkQueue(() => post.id);
   provideReplyComposerTarget();
+  useNotificationRead(() =>
+    isUnpromotedAppConversation(post) ? NotificationKeys.post(post.id) : undefined,
+  );
+  useAppConversationDwell(() => ({ post }));
 
   const titleEditKey = $derived(postTitleEditKey(post.id));
   const contentEditKey = $derived(postContentEditKey(post.id));
@@ -124,7 +133,10 @@
     analytics.capture("post_navigation_requested", { post_id: post.id, destination: "top" });
   };
 
-  const isOwnPost = $derived(post.author?.user?.id === auth.userId);
+  const isOwnPost = $derived(isOwnedBy(post.authorId, auth.memberId));
+  const authorName = $derived(
+    actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }).name,
+  );
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
@@ -241,6 +253,8 @@
       bind:open={deleteDialogOpen}
       postId={post.id}
       {teamSlug}
+      authorId={post.authorId}
+      {authorName}
       redirectToCircleAfterDelete
     />
   {/if}
@@ -249,7 +263,7 @@
     <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
       <div class="flex flex-col gap-6">
         <div class="flex items-center justify-between">
-          <Author {post} />
+          <Author {post} {teamSlug} />
           <div class="ml-auto flex items-center gap-2">
             <Timestamp time={post.createdAt} />
             {#if post.editedAt}
@@ -320,6 +334,8 @@
   </DropdownContextMenu.Root>
 
   <Separator />
+
+  <AppConversationNotice {post} />
 
   <div class="-mb-2 flex min-h-8 items-center gap-3">
     <p class="text-lg font-semibold">Activity</p>

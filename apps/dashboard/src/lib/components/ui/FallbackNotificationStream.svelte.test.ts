@@ -287,6 +287,21 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
+  it("records a focused digest app stream episode without presenting a toast", async () => {
+    mocks.focus = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({
+      ...delivery,
+      data: { workflow: "app-stream-activity", delivery: "digest", appStreamId: "stream-1" },
+    });
+
+    expect(mocks.notifyReceived).toHaveBeenCalledOnce();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+  });
+
   it("keeps quiet focused reading on the in-app path", async () => {
     vi.useFakeTimers();
     mocks.focus = true;

@@ -50,6 +50,7 @@
     if (routeId?.endsWith("/memory")) return "memory";
     if (routeId?.endsWith("/emoji")) return "emoji";
     if (routeId?.endsWith("/notifications")) return "notifications";
+    if (routeId?.endsWith("/apps")) return "apps";
 
     return "overview";
   });

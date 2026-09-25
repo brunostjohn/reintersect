@@ -43,7 +43,13 @@ export const useCitationSource = (getInput: () => CitationSourceInput) => {
         return run
           ? {
               authorId: run.requestedByMemberId,
-              author: run.requestedByMember,
+              author: run.requestedByMember
+                ? {
+                    id: run.requestedByMember.id,
+                    kind: "member" as const,
+                    member: run.requestedByMember,
+                  }
+                : null,
               content: run.resolutionNote,
               createdAt: run.createdAt,
               editedAt: null,

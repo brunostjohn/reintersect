@@ -3,3 +3,4 @@ export * from "./documents";
 export * from "./dtos";
 export * from "./primitives";
 export * from "./requests";
+export * from "./streams";

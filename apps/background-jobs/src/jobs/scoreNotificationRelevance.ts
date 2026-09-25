@@ -11,7 +11,7 @@ import {
 
 const POST_SELECT = {
   authorId: true,
-  author: { select: { userId: true } },
+  author: { select: { member: { select: { userId: true } } } },
   team: { select: { orgId: true } },
 } as const;
 
@@ -38,6 +38,8 @@ export const ScoreNotificationRelevance = createJob({
     if (Option.isNone(found)) return;
 
     const { authorId, author, team } = found.value;
+
+    if (author.member === null) return;
     const enabled = yield* relevanceScoringEnabled(team.orgId);
 
     if (!enabled) return;
@@ -64,7 +66,7 @@ export const ScoreNotificationRelevance = createJob({
     );
     yield* analytics.capture({
       event: "notification_relevance_scored",
-      subject: { memberId: authorId, orgId: team.orgId, userId: author.userId },
+      subject: { memberId: authorId, orgId: team.orgId, userId: author.member.userId },
       properties: {
         notification_type: EffectArray.headNonEmpty(notifications).notificationType,
         post_id: postId,

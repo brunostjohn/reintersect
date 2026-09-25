@@ -1,0 +1,4 @@
+{
+  "contentType": "application/x-www-form-urlencoded",
+  "body": "payload=%7B%22text%22%3A%22Backup%20~failed~%20succeeded%20for%20%3Chttps%3A%2F%2Fbackups.example.com%2Fjobs%2F77%7Cnightly%3E%22%2C%22username%22%3A%22backup-bot%22%7D"
+}

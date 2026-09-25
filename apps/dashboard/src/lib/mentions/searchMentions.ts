@@ -51,11 +51,13 @@ const allowedTypes = (
   return requested?.length ? requested.filter((type) => allowed.includes(type)) : allowed;
 };
 
-const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
-  typeof hit.author === "object" &&
-  hit.author !== null &&
-  typeof hit.circle === "object" &&
-  hit.circle !== null;
+interface PostMentionHit extends Omit<PostsSearchDocument, "author"> {
+  author?: PostsSearchDocument["author"];
+  authorName?: string;
+}
+
+const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostMentionHit> =>
+  typeof hit.circle === "object" && hit.circle !== null;
 
 const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
   const index = hit._federation?.indexUid as MeiliIndexName | undefined;
@@ -98,13 +100,13 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
     if (!hasHydratedPostRelations(hit)) return Option.none();
 
     const post = hit;
-    const author = post.author.name.trim();
+    const author = (post.author?.name ?? post.authorName ?? "").trim();
     const subtitle = [author && `by ${author}`, post.circle.name].filter(Boolean).join(" · ");
     return Option.some({
       id: post.id,
       type: "post",
       text: post.titleWithoutMarkdown || "Untitled post",
-      imageUrl: post.author.avatar ?? null,
+      imageUrl: post.author?.avatar ?? null,
       emoji: post.circle.emoji,
       contextLabel: post.circle.name,
       subtitle: subtitle || null,

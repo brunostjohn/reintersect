@@ -5,7 +5,7 @@ import type { DecidedDecisionExtraction } from "#schemas";
 import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Array, HashSet, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
-import { decisionObjectReferenceKey } from "#conversation/types";
+import { decisionObjectReferenceKey, memberPromptName } from "#conversation/types";
 import {
   type CompositionHandleRegistry,
   CompositionMemberNotRegisteredError,
@@ -294,7 +294,7 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
     ] satisfies readonly Handle[],
     members: Array.map(selected.members, (member) => ({
       memberId: requiredMemberHandle(registry, member.memberId),
-      displayName: member.displayName,
+      displayName: memberPromptName(member),
     })),
     references: Array.map(references, (reference) =>
       projectDecisionObjectReference({

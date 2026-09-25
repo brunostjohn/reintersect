@@ -19,6 +19,7 @@ export const RecomputeTopCommenters = createJob({
           by: ["authorId"],
           where: {
             postId,
+            author: { kind: "member" },
           },
           _count: { authorId: true },
           orderBy: [{ _count: { authorId: "desc" } }, { authorId: "asc" }],

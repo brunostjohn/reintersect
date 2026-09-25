@@ -140,6 +140,9 @@ describe("[zero.client] message.create", () => {
             deactivated: true,
           },
         });
+        yield* db.actor.create({
+          data: { id: deactivatedMember.id, kind: "member", memberId: deactivatedMember.id },
+        });
 
         const content = {
           type: "doc",
@@ -217,6 +220,9 @@ describe("[zero.client] message.create", () => {
             userId: FABIA_USER_ID,
             role: "member",
           },
+        });
+        yield* db.actor.create({
+          data: { id: recipient.id, kind: "member", memberId: recipient.id },
         });
         const messageId = createId();
 

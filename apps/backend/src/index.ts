@@ -1,7 +1,7 @@
 import "#sentry";
 
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
-import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
+import { FetchHttpClient, HttpApiScalar, HttpLayerRouter, HttpMiddleware } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime, BunSocket } from "@effect/platform-bun";
 import { ReintersectApi } from "@reintersect/api";
 import { BackgroundJobs, GithubCoding, Notifications } from "@reintersect/background-jobs";
@@ -42,6 +42,7 @@ import { ServerZero } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
+import { AppStreamIngest } from "#appStreams/ingest";
 import { CorsMiddleware } from "#cors";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
@@ -55,6 +56,8 @@ import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
 } from "#public/request";
+import { AppStreamHookRoutes } from "#routes/appStreamHooks";
+import { AppStreamApiLive } from "#routes/appStreams";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
 import {
   AgentAttachmentRoutes,
@@ -154,6 +157,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       OrganisationApiLive,
       TeamApiLive,
       CustomEmojiApiLive,
+      AppStreamApiLive,
       WorkspaceApiLive,
       ZeroApiLive,
       UserApiLive,
@@ -196,6 +200,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   SentryProxy,
   ToolkitLogoProxy,
   AssetThumbnailRoute,
+  ...AppStreamHookRoutes,
 ]);
 
 const InternalRoutes = Layer.mergeAll(
@@ -307,6 +312,7 @@ const LayersLive = Layer.mergeAll(
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   BackgroundJobs.Default,
+  AppStreamIngest.DefaultWithoutDependencies.pipe(Layer.provide(PrismaLayer)),
   VercelSandbox.Default,
   CodingSandboxRuntimeLive.pipe(Layer.provide(VercelSandbox.Default)),
   Notifications.Default,
@@ -362,7 +368,10 @@ const LayersLive = Layer.mergeAll(
   ),
 );
 
-const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));
+const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(
+  HttpMiddleware.withTracerDisabledWhen((request) => request.url.startsWith("/hooks/")),
+  Layer.provide(LayersLive),
+);
 
 const minimumLogLevel = () => {
   if (process.env.IN_PLAYWRIGHT) return LogLevel.Warning;

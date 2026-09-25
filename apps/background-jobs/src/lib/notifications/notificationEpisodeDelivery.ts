@@ -14,6 +14,7 @@ export interface NotificationEpisodeTiming {
 }
 
 export interface NotificationEpisodeSchedule {
+  alertOnUpdate: boolean;
   initial: NotificationEpisodeTiming;
   subsequent: NotificationEpisodeTiming;
 }
