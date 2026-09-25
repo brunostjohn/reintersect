@@ -1,23 +1,107 @@
 import type { DecisionPost } from "./types";
+import { ACTIVE_DECISION_RUN_STATUSES } from "@reintersect/decisions/utils";
 import { flushSync } from "svelte";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { providePostDecisionState } from "./postDecisionState.svelte";
 
 const mocks = vi.hoisted(() => ({
-  flag: { flagValue: false },
-  start: vi.fn().mockResolvedValue(true),
+  flag: { flagValue: true },
+  startDecision: vi.fn<() => Promise<boolean>>(),
+  capture: vi.fn(),
 }));
 
-vi.mock("svelte", async (original) => ({
-  ...(await original<typeof import("svelte")>()),
-  setContext: (_key: unknown, value: unknown) => value,
-}));
 vi.mock("$lib/hooks", () => ({
   useFeatureFlag: () => mocks.flag,
-  useStartPostDecision: () => mocks.start,
+  useStartPostDecision: () => mocks.startDecision,
   useRemovePostDecision: () => vi.fn(),
 }));
-vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
+
+vi.mock("svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("svelte")>()),
+  setContext: <T>(_key: unknown, value: T) => value,
+}));
+
+const createDecisionState = (status = "queued") => {
+  const post = {
+    id: "post-id",
+    teamId: "team-id",
+    currentDecision: undefined,
+    latestDecisionRun: { id: "pending-run", status, updatedAt: Date.now() },
+  } as DecisionPost;
+  const holder: { state?: ReturnType<typeof providePostDecisionState> } = {};
+  const cleanup = $effect.root(() => {
+    holder.state = providePostDecisionState(() => post);
+  });
+  onTestFinished(cleanup);
+  flushSync();
+
+  if (!holder.state) throw new Error("Missing decision state");
+
+  return holder.state;
+};
+
+beforeEach(() => {
+  mocks.flag.flagValue = true;
+  mocks.startDecision.mockReset().mockResolvedValue(true);
+  mocks.capture.mockClear();
+});
+
+describe("post decision resolution", () => {
+  it.each(ACTIVE_DECISION_RUN_STATUSES)(
+    "allows a reply to replace a %s decision run",
+    async (status) => {
+      const state = createDecisionState(status);
+
+      expect(state.pending).toBe(true);
+      await expect(
+        state.resolve({ mode: "reply_and_resolve", replyId: "reply-id" }, "reply_and_resolve"),
+      ).resolves.toBe(true);
+      expect(mocks.startDecision).toHaveBeenCalledWith({
+        postId: "post-id",
+        teamId: "team-id",
+        source: "reply_and_resolve",
+        isUpdate: false,
+        mode: "reply_and_resolve",
+        replyId: "reply-id",
+      });
+      expect(mocks.capture).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps ordinary resolution blocked while a decision run is pending", async () => {
+    const state = createDecisionState();
+
+    await expect(state.resolve({ mode: "resolve" }, "resolve_dialog")).resolves.toBe(false);
+    expect(mocks.startDecision).not.toHaveBeenCalled();
+    expect(mocks.capture).toHaveBeenCalledWith("decision_request_blocked", {
+      post_id: "post-id",
+      source: "resolve_dialog",
+    });
+  });
+
+  it("blocks duplicate reply resolution until the local request settles", async () => {
+    const start = Promise.withResolvers<boolean>();
+    mocks.startDecision.mockReturnValueOnce(start.promise);
+    const state = createDecisionState("published");
+    const resolution = { mode: "reply_and_resolve", replyId: "reply-id" } as const;
+    const first = state.resolve(resolution, "reply_and_resolve");
+
+    expect(state.pending).toBe(true);
+    await expect(state.resolve(resolution, "reply_and_resolve")).resolves.toBe(false);
+    expect(mocks.startDecision).toHaveBeenCalledTimes(1);
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("decision_request_blocked", {
+      post_id: "post-id",
+      source: "reply_and_resolve",
+    });
+
+    start.resolve(true);
+    await expect(first).resolves.toBe(true);
+    await expect(state.resolve(resolution, "reply_and_resolve")).resolves.toBe(true);
+    expect(mocks.startDecision).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("decision action availability", () => {
   it.each([false, true])("keeps existing decisions editable with creation flag %s", (enabled) => {

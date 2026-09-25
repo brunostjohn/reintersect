@@ -77,7 +77,10 @@ class PostDecisionState implements PostDecisionModel {
   }
 
   async resolve(resolution: DecisionResolution, source: DecisionSource) {
-    if (this.pending) {
+    if (
+      this.#starting ||
+      (this.#decisionState.pending && resolution.mode !== "reply_and_resolve")
+    ) {
       analytics.capture("decision_request_blocked", { post_id: this.#post.id, source });
       return false;
     }
