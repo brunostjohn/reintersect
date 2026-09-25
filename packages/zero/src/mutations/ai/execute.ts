@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { EXECUTE_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
-import { clampSortPath } from "@reintersect/database/ulid";
+import { buildSortPath, clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
@@ -158,6 +158,19 @@ export const aiExecuteClientMutators = {
         conversationId,
         sortPath: clampSortPath({ candidate: assistantEventId, lastSortPath: eventId, nowMs: now }),
         assistantMessageId,
+      });
+
+      yield* tx.mutate.teamMessageBoardPostEvent.insert({
+        id: eventId,
+        kind: "agentExecutionStarted",
+        rootPostId: post.id,
+        sortPath: buildSortPath(null, eventId),
+        actorMemberId: ctx.memberId,
+        agentConversationId: conversationId,
+      });
+      yield* tx.mutate.teamMessageBoardPost.update({
+        id: post.id,
+        eventCount: post.eventCount + 1,
       });
     }),
   ),

@@ -160,6 +160,20 @@ kind determines the timeline wording: "resolved this conversation" for the first
 query or any dependency on the currently loaded timeline page. Unknown event kinds render nothing
 and do not receive timeline connectors on older clients.
 
+`ai.executePost` atomically adds one `agentExecutionStarted` post event for every new Execute
+conversation, including runs started from replies. Replayed requests do not duplicate the event
+or increment the post count again. Event pages, cursors, and individual lookups include the event;
+hydrated reads relate the run through `accessibleAgentConversation`. Runs the viewer can no longer
+access keep their historical activity row without exposing the conversation or a link to it. The existing
+server-owned `agent_execute_started` analytics event covers this committed outcome.
+
+`ai.executionPreview({ id })` loads one accessible Execute conversation with its latest
+assistant message for an on-demand status preview. The timeline prefetches this same query and
+argument shape on hover or focus intent with a one-minute TTL. Opening the card subscribes to the
+query and live run activity; closing it releases those subscriptions. It returns no row for deleted,
+non-Execute, or inaccessible conversations. The preview adds no new analytics outcome; execution
+is already captured at the committed server boundary.
+
 Resolution events carry a nullable `decisionId` pointing to the immutable decision recorded at
 that moment. `decisions.byId({ decisionId, postId })` loads that revision on preview intent and
 checks active circle membership, user identity, and workspace through the owning post. It preserves

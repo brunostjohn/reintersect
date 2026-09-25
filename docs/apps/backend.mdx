@@ -37,6 +37,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `test` | Vitest with Infisical dev env. |
 | `build` | Runs `build.ts` to compile deployable backend artifacts: Linux x64 and arm64 Bun binaries with bytecode and `format: "esm"`. The format is required, not cosmetic: with the default format, the bytecode build crashes at boot with `Expected CommonJS module to have a function wrapper` once the bundle includes an ESM-only dependency such as `unpdf`, which the agent tool registry reaches through `@reintersect/background-jobs/ai/tools`. |
 | `codegen` | Runs `tsdown`. |
+| `db:backfill:post-executions` | Reports missing Execute timeline events; add `--apply` to insert them. |
 | `meili:setup` | Sets up local Meilisearch with Infisical dev secrets: creates and configures every index, reconciles embedders, and migrates data. Under `APP_STAGE=local-dev` it enables the `foreignKeys` and `multimodal` experimental features. |
 
 ## Testing

@@ -87,6 +87,11 @@ export const aiQueries = {
         .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
         .limit(EXECUTE_CONVERSATIONS_FOR_POST_LIMIT),
   ),
+  executionPreview: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    executeConversations(ctx)(builder.memberAgentConversation.where("id", "=", id))
+      .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
+      .one(),
+  ),
   executedByMe: defineQuery(
     Schema.Struct({ limit: Schema.optional(Schema.Number) }),
     ({ args: { limit }, ctx }) =>

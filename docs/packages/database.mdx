@@ -374,6 +374,26 @@ Activity actor references remain required: member removal deactivates the retain
 A historical decision without a resolver still receives its timeline event and increments
 `eventCount`, but creates no activity row and does not advance activity heads.
 
+`TeamMessageBoardPostEvent.agentExecutionStarted` records each new Execute run in the same
+transaction as its agent conversation. Its unique nullable `agentConversationId` links to the
+run and becomes null if the run is permanently deleted, retaining the timeline history. The
+post event reuses the agent's initial system-event timeline ULID, with its own table namespace.
+It increments only the post's `eventCount`; it does not add a reply or unread activity.
+
+Backfill retained root Execute conversations after applying the event migration:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/backend db:backfill:post-executions
+pnpm stack exec -- pnpm --filter @reintersect/backend db:backfill:post-executions --apply
+```
+
+The first command is a dry run. The backfill uses each conversation's creation time and owner,
+including soft-deleted runs, and skips child agents, copies, and conversations whose source post
+is gone. Existing linked events stay unchanged. Each post is locked while its missing events and
+counter increment commit together, so reruns do not duplicate rows or counts. It does not replay
+notifications, analytics, or read markers. For a deployed database, run the backend package command
+with that environment's `DATABASE_URL`; `pnpm stack exec` always targets the local worktree database.
+
 The resolution-specific backfill lives in the background-jobs package. See
 [resolution history](/packages/decisions#resolution-history-and-activity) for its dry-run and
 apply commands. It preserves read markers and does not replay notifications.

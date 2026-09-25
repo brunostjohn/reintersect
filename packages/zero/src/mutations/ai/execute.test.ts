@@ -57,6 +57,9 @@ describe("[zero.client] ai.executePost", () => {
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const args = executeArgs(DECISION_DEMO_POST_ID);
+      const postBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: args.postId },
+      });
 
       const result = yield* runMutator(aiExecuteClientMutators.executePost, {
         args,
@@ -64,6 +67,25 @@ describe("[zero.client] ai.executePost", () => {
       }).pipe(Effect.exit);
 
       expect(result).toStrictEqual(Exit.succeed(undefined));
+
+      const postEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+        where: { id: args.eventId },
+      });
+      const postAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: args.postId },
+      });
+
+      expect(postEvent).toMatchObject({
+        kind: "agentExecutionStarted",
+        rootPostId: args.postId,
+        sortPath: args.eventId,
+        actorMemberId: BRUNO_MEMBER_ID,
+        agentConversationId: args.conversationId,
+        parentId: null,
+        replyId: null,
+      });
+      expect(postAfter.eventCount).toBe(postBefore.eventCount + 1);
+      expect(postAfter.commentCount).toBe(postBefore.commentCount);
 
       const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
         where: { id: args.conversationId },
@@ -119,10 +141,13 @@ describe("[zero.client] ai.executePost", () => {
   );
 
   it.effect(
-    "replays the same request as a no-op",
+    "records each new execution once and replays the same request as a no-op",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const args = executeArgs(DECISION_DEMO_POST_ID);
+      const postBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: args.postId },
+      });
 
       const first = yield* runMutator(aiExecuteClientMutators.executePost, {
         args,
@@ -145,6 +170,25 @@ describe("[zero.client] ai.executePost", () => {
 
       expect(shares).toHaveLength(1);
       expect(events).toHaveLength(2);
+
+      const anotherRun = executeArgs(args.postId);
+      yield* runMutator(aiExecuteClientMutators.executePost, {
+        args: anotherRun,
+        ctx: brunoContext,
+      });
+
+      const postEvents = yield* db.teamMessageBoardPostEvent.findMany({
+        where: { rootPostId: args.postId, kind: "agentExecutionStarted" },
+      });
+      const postAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: args.postId },
+      });
+
+      expect(postEvents.map(({ agentConversationId }) => agentConversationId).sort()).toEqual(
+        [args.conversationId, anotherRun.conversationId].sort(),
+      );
+      expect(postAfter.eventCount).toBe(postBefore.eventCount + 2);
+      expect(postAfter.commentCount).toBe(postBefore.commentCount);
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );
@@ -169,6 +213,9 @@ describe("[zero.client] ai.executePost", () => {
       });
 
       expect(conversation).toBeNull();
+      expect(
+        yield* db.teamMessageBoardPostEvent.findUnique({ where: { id: args.eventId } }),
+      ).toBeNull();
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );
@@ -200,6 +247,9 @@ describe("[zero.client] ai.executePost", () => {
         postId: DECISION_DEMO_POST_ID,
         focusReplyId: reply.id,
       });
+      expect(
+        yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({ where: { id: args.eventId } }),
+      ).toMatchObject({ rootPostId: args.postId, parentId: null, replyId: null });
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );
@@ -233,6 +283,9 @@ describe("[zero.client] ai.executePost", () => {
       });
 
       expect(conversation).toBeNull();
+      expect(
+        yield* db.teamMessageBoardPostEvent.findUnique({ where: { id: args.eventId } }),
+      ).toBeNull();
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );

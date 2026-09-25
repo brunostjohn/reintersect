@@ -242,3 +242,88 @@ describe("executeConversationsChip", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("ai.executionPreview", () => {
+  it.effect(
+    "returns an accessible Execute conversation and only its latest assistant message",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+        const olderMessageId = createId();
+        const latestMessageId = createId();
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { ongoingStreamId: "stream-preview" },
+        });
+        yield* db.memberAgentConversationAssistantMessage.create({
+          data: {
+            id: olderMessageId,
+            conversationId,
+            message: { id: olderMessageId, role: "assistant", parts: [] },
+            createdAt: at(1),
+          },
+        });
+        yield* db.memberAgentConversationAssistantMessage.create({
+          data: {
+            id: latestMessageId,
+            conversationId,
+            message: { id: latestMessageId, role: "assistant", parts: [] },
+            createdAt: at(2),
+          },
+        });
+
+        const asOwner = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: brunoContext }),
+        );
+        const asCircleMember = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: fabiaContext }),
+        );
+
+        expect(asOwner?.id).toBe(conversationId);
+        expect(asOwner?.ongoingStreamId).toBe("stream-preview");
+        expect(asOwner?.assistantMessages.map(({ id }) => id)).toStrictEqual([latestMessageId]);
+        expect(asOwner?.assistantMessages[0]?.message).toEqual({
+          id: latestMessageId,
+          role: "assistant",
+          parts: [],
+        });
+        expect(asCircleMember?.id).toBe(conversationId);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect("hides inaccessible, deleted, and non-Execute conversations", () =>
+    Effect.gen(function* () {
+      const inaccessible = yield* seedExecuteConversation({
+        memberId: FABIA_MEMBER_ID,
+        postId: DECISION_DEMO_POST_ID,
+        createdAt: at(0),
+        shareWithTeamId: FABIA_TEAM_ID,
+      });
+      const deleted = yield* seedExecuteConversation({
+        memberId: BRUNO_MEMBER_ID,
+        postId: DECISION_DEMO_POST_ID,
+        createdAt: at(1),
+        deletedAt: at(2),
+      });
+      const chat = yield* seedExecuteConversation({
+        memberId: BRUNO_MEMBER_ID,
+        postId: DECISION_DEMO_POST_ID,
+        createdAt: at(3),
+        purpose: "chat",
+      });
+      const rows = yield* Effect.forEach([inaccessible, deleted, chat], (id) =>
+        runZQL(aiQueries.executionPreview.fn({ args: { id }, ctx: brunoContext })),
+      );
+
+      expect(rows).toStrictEqual([undefined, undefined, undefined]);
+    }).pipe(Effect.provide(layer())),
+  );
+});

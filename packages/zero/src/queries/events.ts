@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  accessibleAgentConversation,
   commentReactions,
   executeConversationsChip,
   hasAccessToTeam,
@@ -33,6 +34,7 @@ const withVisibleEventKinds =
         cmp("kind", "=", "reply"),
         cmp("kind", "=", "postResolved"),
         cmp("kind", "=", "postDecisionUpdated"),
+        cmp("kind", "=", "agentExecutionStarted"),
         and(
           cmp("kind", "=", "postMentioned"),
           exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost), {
@@ -174,6 +176,7 @@ export const eventQueries = {
           )
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", withActorIdentity))
+          .related("agentConversation", accessibleAgentConversation(ctx))
           .related("actorMember", (q) => q.related("user")),
         { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
@@ -309,6 +312,7 @@ export const eventQueries = {
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("agentConversation", accessibleAgentConversation(ctx))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -333,6 +337,7 @@ export const eventQueries = {
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("agentConversation", accessibleAgentConversation(ctx))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -359,6 +364,7 @@ export const eventQueries = {
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("agentConversation", accessibleAgentConversation(ctx))
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),

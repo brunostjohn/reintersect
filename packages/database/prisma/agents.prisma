@@ -47,6 +47,7 @@ model MemberAgentConversation {
   parentOf                MemberAgentConversation[]                 @relation("parent")
   initiatedFromPost       TeamMessageBoardPost?                     @relation(fields: [initiatedFromPostId], references: [id])
   initiatedFromPostId     String?
+  postExecutionEvent      TeamMessageBoardPostEvent?
   summaries               MemberAgentConversationSummary[]
   copiedFromId            String?
   copiedFrom              MemberAgentConversation?                  @relation(fields: [copiedFromId], references: [id], name: "copiedFrom", onDelete: SetNull)

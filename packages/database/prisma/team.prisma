@@ -313,27 +313,30 @@ enum TeamMessageBoardPostEventKind {
   postMentioned
   postResolved
   postDecisionUpdated
+  agentExecutionStarted
 }
 
 model TeamMessageBoardPostEvent {
-  id              String                        @id
-  kind            TeamMessageBoardPostEventKind @default(reply)
-  rootPostId      String
-  rootPost        TeamMessageBoardPost          @relation("PostOwnedEvents", fields: [rootPostId], references: [id], onDelete: Cascade)
-  parentId        String?
-  parent          TeamMessageBoardPostEvent?    @relation("PostEventParent", fields: [parentId], references: [id], onDelete: Cascade)
-  children        TeamMessageBoardPostEvent[]   @relation("PostEventParent")
-  sortPath        String
-  replyId         String?                       @unique
-  reply           TeamMessageBoardPostComment?  @relation("PostEventReply", fields: [replyId], references: [id], onDelete: Cascade)
-  sourcePostId    String?
-  sourcePost      TeamMessageBoardPost?         @relation("PostEventSource", fields: [sourcePostId], references: [id], onDelete: SetNull)
-  sourceCommentId String?
-  sourceComment   TeamMessageBoardPostComment?  @relation("PostEventSourceComment", fields: [sourceCommentId], references: [id], onDelete: SetNull)
-  actorMemberId   String?
-  actorMember     Member?                       @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
-  decisionId      String?                       @unique
-  decision        TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  id                  String                        @id
+  kind                TeamMessageBoardPostEventKind @default(reply)
+  rootPostId          String
+  rootPost            TeamMessageBoardPost          @relation("PostOwnedEvents", fields: [rootPostId], references: [id], onDelete: Cascade)
+  parentId            String?
+  parent              TeamMessageBoardPostEvent?    @relation("PostEventParent", fields: [parentId], references: [id], onDelete: Cascade)
+  children            TeamMessageBoardPostEvent[]   @relation("PostEventParent")
+  sortPath            String
+  replyId             String?                       @unique
+  reply               TeamMessageBoardPostComment?  @relation("PostEventReply", fields: [replyId], references: [id], onDelete: Cascade)
+  sourcePostId        String?
+  sourcePost          TeamMessageBoardPost?         @relation("PostEventSource", fields: [sourcePostId], references: [id], onDelete: SetNull)
+  sourceCommentId     String?
+  sourceComment       TeamMessageBoardPostComment?  @relation("PostEventSourceComment", fields: [sourceCommentId], references: [id], onDelete: SetNull)
+  actorMemberId       String?
+  actorMember         Member?                       @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
+  decisionId          String?                       @unique
+  decision            TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  agentConversationId String?                       @unique
+  agentConversation   MemberAgentConversation?      @relation(fields: [agentConversationId], references: [id], onDelete: SetNull)
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])
