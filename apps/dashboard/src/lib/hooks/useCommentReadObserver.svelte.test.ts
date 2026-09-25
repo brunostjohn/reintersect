@@ -217,6 +217,8 @@ describe("reply read observation", () => {
     mocks.insets = () => insets;
     const visit = createVisit();
     const row = mountObserver();
+    mocks.callback?.(false);
+    expect(mocks.unread?.totalUnread).toBe(2);
     insets.top = 100;
     insets.bottom = 80;
     flushSync();
@@ -224,6 +226,16 @@ describe("reply read observation", () => {
       rootMargin: "-100px 0px -80px 0px",
       threshold: 0.5,
     });
+    mocks.callback?.(false);
+    expect(mocks.unread?.totalUnread).toBe(2);
+    insets.bottom = 20;
+    flushSync();
+    expect(mocks.observe).toHaveBeenLastCalledWith(expect.any(Element), expect.any(Function), {
+      rootMargin: "-100px 0px -20px 0px",
+      threshold: 0.5,
+    });
+    mocks.callback?.(true);
+    expect(mocks.unread?.totalUnread).toBe(1);
     row.cleanup();
     visit.cleanup();
   });
@@ -250,11 +262,13 @@ describe("reply read observation", () => {
     flushSync();
     expect(row.observer.seen).toBe(false);
     expect(mocks.report).not.toHaveBeenCalled();
+    expect(mocks.unread?.totalUnread).toBe(2);
     flushSync(() => {
       focus.value = true;
     });
     expect(row.observer.seen).toBe(true);
     expect(mocks.report).toHaveBeenCalledOnce();
+    expect(mocks.unread?.totalUnread).toBe(1);
     row.cleanup();
     visit.cleanup();
   });

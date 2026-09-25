@@ -8,6 +8,7 @@ import { on } from "svelte/events";
 import { beforeNavigate } from "$app/navigation";
 import { useZero } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
+import { useAppShellContext } from "$lib/stores/appShell.svelte";
 import { useIsIdle } from "$lib/stores/idle.svelte";
 
 const READ_MARK_QUEUE_CTX_KEY = "readMarkQueue";
@@ -15,6 +16,7 @@ const READ_MARK_QUEUE_CTX_KEY = "readMarkQueue";
 const FLUSH_DEBOUNCE_MS = 1000;
 const FLUSH_MAX_WAIT_MS = 5000;
 const THREADS_PER_MUTATION = 200;
+const WHEEL_READ_WINDOW_MS = 1500;
 
 type ReadMarkSettled = (success: boolean) => void;
 
@@ -57,7 +59,11 @@ class ReadMarkQueue {
   #z = useZero();
   #windowFocus = useWindowFocus();
   #idle = useIsIdle(60_000);
-  #getPostId: () => string;
+  #shell = useAppShellContext();
+  #visible = $state(false);
+  #wheelActive = $state(false);
+  #wheelTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #postId;
   #debouncedFlush = useDebounce(() => this.flush(), FLUSH_DEBOUNCE_MS);
 
   #pendingPostId: string | null = null;
@@ -67,18 +73,51 @@ class ReadMarkQueue {
   #firstPendingAt: number | null = null;
 
   constructor(getPostId: () => string) {
-    this.#getPostId = getPostId;
+    this.#postId = $derived(getPostId());
+
+    $effect(() => {
+      void this.#postId;
+      const viewport = this.#shell.mainContent;
+      this.#updateVisibility();
+
+      const offWheel = viewport && on(viewport, "wheel", this.#handleWheel, { passive: true });
+      const offVisibility = on(document, "visibilitychange", this.#updateVisibility);
+
+      return () => {
+        offWheel?.();
+        offVisibility();
+        this.#stopWheel();
+      };
+    });
   }
 
+  #stopWheel = () => {
+    clearTimeout(this.#wheelTimer);
+    this.#wheelActive = false;
+  };
+
+  #updateVisibility = () => {
+    this.#visible = document.visibilityState === "visible";
+    this.#stopWheel();
+  };
+
+  #handleWheel = (event: WheelEvent) => {
+    if (!event.isTrusted || event.ctrlKey || event.deltaY === 0 || !this.#visible) return;
+
+    clearTimeout(this.#wheelTimer);
+    this.#wheelActive = true;
+    this.#wheelTimer = setTimeout(this.#stopWheel, WHEEL_READ_WINDOW_MS);
+  };
+
   get canMarkRead() {
-    return this.#windowFocus.value && !this.#idle.current;
+    return this.#visible && (this.#wheelActive || (this.#windowFocus.value && !this.#idle.current));
   }
 
   report(comment: ReportedComment, onSettled?: ReadMarkSettled) {
-    if (this.#pendingPostId !== null && this.#pendingPostId !== this.#getPostId()) {
+    if (this.#pendingPostId !== null && this.#pendingPostId !== this.#postId) {
       this.flush();
     }
-    this.#pendingPostId ??= this.#getPostId();
+    this.#pendingPostId ??= this.#postId;
 
     const seen = { seenId: comment.id, seenTime: comment.createdAt };
     const callbacks = EffectArray.fromNullable(onSettled);

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   beforeNavigate: vi.fn(),
   markManyAsRead: vi.fn((args: MarkManyAsReadArgs) => args),
   tryMutate: vi.fn(),
+  focused: true,
+  viewport: undefined as HTMLElement | undefined,
 }));
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
@@ -27,7 +29,20 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("$app/navigation", () => ({ beforeNavigate: mocks.beforeNavigate }));
-vi.mock("$lib/hooks/useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ value: true }) }));
+vi.mock("$lib/hooks/useWindowFocus.svelte", () => ({
+  useWindowFocus: () => ({
+    get value() {
+      return mocks.focused;
+    },
+  }),
+}));
+vi.mock("$lib/stores/appShell.svelte", () => ({
+  useAppShellContext: () => ({
+    get mainContent() {
+      return mocks.viewport;
+    },
+  }),
+}));
 
 vi.mock("svelte", async (importOriginal) => {
   const actual = await importOriginal<typeof import("svelte")>();
@@ -43,12 +58,12 @@ vi.mock("svelte", async (importOriginal) => {
   };
 });
 
-const harness = { postId: "post-1" };
+const harness = $state({ post: { id: "post-1" } });
 
 const createQueue = () => {
   const holder: { queue?: ReturnType<typeof provideReadMarkQueue> } = {};
   const cleanup = $effect.root(() => {
-    holder.queue = provideReadMarkQueue(() => harness.postId);
+    holder.queue = provideReadMarkQueue(() => harness.post.id);
   });
 
   flushSync();
@@ -69,7 +84,10 @@ const setDocumentHidden = (hidden: boolean) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  harness.postId = "post-1";
+  harness.post.id = "post-1";
+  mocks.focused = true;
+  mocks.viewport = document.createElement("div");
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   mocks.tryMutate.mockReturnValue({
     client: Promise.resolve({ type: "success" }),
     server: Promise.resolve({ type: "success" }),
@@ -77,11 +95,70 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   Reflect.deleteProperty(document, "hidden");
 });
 
 describe("ReadMarkQueue", () => {
+  it("allows unfocused wheel reading only in the visible post viewport and expires it", () => {
+    mocks.focused = false;
+    const { viewport } = mocks;
+    if (!viewport) throw new Error("Expected viewport");
+    const listeners = vi.spyOn(viewport, "addEventListener");
+    const removed = vi.spyOn(viewport, "removeEventListener");
+    const { cleanup, queue } = createQueue();
+    const wheelListener = listeners.mock.calls.find(([type]) => type === "wheel")?.[1];
+    if (typeof wheelListener !== "function") throw new Error("Expected wheel listener");
+    const wheel = (init: WheelEventInit = {}) => {
+      const event = new Proxy(new WheelEvent("wheel", { deltaY: 30, ...init }), {
+        get: (target, key) => key === "isTrusted" || Reflect.get(target, key, target),
+      });
+      wheelListener.call(viewport, event);
+      flushSync();
+    };
+
+    expect(queue.canMarkRead).toBe(false);
+    viewport.dispatchEvent(new Event("scroll"));
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: 30 }));
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 30 }));
+    flushSync();
+    expect(queue.canMarkRead).toBe(false);
+    wheel({ ctrlKey: true });
+    wheel({ deltaY: 0, deltaX: 30 });
+    expect(queue.canMarkRead).toBe(false);
+
+    wheel();
+    expect(queue.canMarkRead).toBe(true);
+    harness.post = { id: "post-1" };
+    flushSync();
+    expect(queue.canMarkRead).toBe(true);
+    expect(removed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    wheel();
+    vi.advanceTimersByTime(1000);
+    expect(queue.canMarkRead).toBe(true);
+    vi.advanceTimersByTime(500);
+    expect(queue.canMarkRead).toBe(false);
+
+    wheel();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    wheel();
+    expect(queue.canMarkRead).toBe(false);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(queue.canMarkRead).toBe(false);
+
+    wheel();
+    harness.post = { id: "post-2" };
+    flushSync();
+    expect(queue.canMarkRead).toBe(false);
+    cleanup();
+    expect(queue.canMarkRead).toBe(false);
+    expect(removed).toHaveBeenCalledWith("wheel", wheelListener, { passive: true });
+  });
+
   it("accumulates the newest watermark per scope", () => {
     const { cleanup, queue } = createQueue();
 
@@ -363,7 +440,7 @@ describe("ReadMarkQueue", () => {
 
     queue.report({ id: "old-reply", createdAt: 100, repliesToId: null }, firstSettled);
     queue.flush();
-    harness.postId = "post-2";
+    harness.post.id = "post-2";
     queue.report({ id: "new-reply", createdAt: 200, repliesToId: null }, secondSettled);
     queue.flush();
 
@@ -401,7 +478,7 @@ describe("ReadMarkQueue", () => {
     const { cleanup, queue } = createQueue();
 
     queue.report({ id: "old-reply", createdAt: 100, repliesToId: null });
-    harness.postId = "post-2";
+    harness.post.id = "post-2";
     queue.report({ id: "new-reply", createdAt: 200, repliesToId: null });
 
     expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
