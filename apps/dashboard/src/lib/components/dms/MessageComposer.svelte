@@ -1,18 +1,16 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
-  import { cn, IsPhone } from "@reintersect/ui";
+  import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
+  import { IsPhone } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { onMount } from "svelte";
-  import BottomAccessories from "$lib/components/dms/BottomAccessories.svelte";
-  import TopAccessories from "$lib/components/dms/TopAccessories.svelte";
-  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { useZero } from "$lib/components/zero";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
+  import MessageComposerView from "./MessageComposerView.svelte";
 
   interface ConversationDisplay {
     scrollToBottom: () => void;
@@ -63,7 +61,7 @@
   const tiptap = createTiptap({
     type: "messages",
     placeholder: "Type a message",
-    editorClass: "max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain p-3",
+    editorClass: "p-3",
     disableDefaultExtensions: true,
     onSend: () => void handleSendMessage(),
     onContentChangeSync: () => {
@@ -104,38 +102,10 @@
   });
 </script>
 
-<!-- eslint-disable-next-line svelte/valid-compile -->
-<div
-  class={cn(
-    "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-0 pb-0 sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
-  )}
-  {@attach editLastMessageHotkey}
->
-  <TypersWrapper
-    typers={typing.activeTypers}
-    containerClass="mx-auto w-[98%] rounded-lg rounded-b-none border border-b-0 border-muted-foreground/10 bg-muted/30 p-2"
-  />
-  <div
-    class={cn(
-      "flex w-full flex-col items-center justify-center border-t border-muted-foreground/10 shadow-lg shadow-black/20 sm:rounded-t-lg sm:border-l sm:border-r sm:border-muted-foreground/15",
-      "bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
-      {
-        "sm:border-muted-foreground/30": tiptap.isFocused,
-      }
-    )}
-  >
-    <div class="w-full px-0 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
-      <TopAccessories {tiptap} />
-      <div
-        class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-105 dark:backdrop-brightness-75 sm:mx-0"
-      >
-        <Tiptap controller={tiptap} fuckYourPadding />
-        <BottomAccessories
-          {tiptap}
-          readyToSend={readyToSend.current}
-          onSendMessage={handleSendMessage}
-        />
-      </div>
-    </div>
-  </div>
-</div>
+<MessageComposerView
+  {tiptap}
+  typers={typing.activeTypers}
+  readyToSend={readyToSend.current}
+  onSendMessage={handleSendMessage}
+  {editLastMessageHotkey}
+/>

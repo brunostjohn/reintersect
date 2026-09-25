@@ -7,6 +7,21 @@ description: "Reference for @reintersect/ui and @reintersect/effect-atom-svelte 
 
 `packages/ui` is the shared Svelte component library. It uses Svelte 5, bits-ui, shadcn-style components, Storybook, and the shared Tailwind config.
 
+### Scrollbar visibility
+
+Scrolling containers should keep a scrollbar visible while content overflows, including when idle
+on mobile. Use the shared `ScrollArea.Root` with `type="auto"`: it shows the scrollbar whenever
+content overflows and hides it when everything fits. Native overlay scrollbars and
+`scrollbar-gutter` alone do not provide that persistent overflow cue.
+
+For a virtualized list that needs a direct viewport reference, compose `ScrollArea.PrimitiveRoot`,
+`ScrollArea.Viewport`, and `ScrollArea.Scrollbar`. The DM list extends 24px behind the
+composer, while its scrollbar track ends above that overlap.
+
+The mobile DM editor uses a stable 8rem maximum scroll-viewport height before and after keyboard
+focus. Its toolbar and send controls stay outside that viewport. Avoid a `dvh`-based phone editor
+cap that changes the draft height again while the keyboard is opening.
+
 ### Exports
 
 - `@reintersect/ui`
@@ -267,6 +282,13 @@ the on-screen keyboard. It listens to visual-viewport resize and scroll events, 
 browser panning, ignores pinch zoom, and returns zero when the Visual Viewport API is
 unavailable. Use it to add keyboard-dependent space at a scroll or dialog boundary rather than
 configuring individual editors.
+
+The dashboard shell uses `100dvh`, which can shrink independently of `window.innerHeight`
+during a mobile keyboard transition. Its bottom padding is the positive difference between
+`100dvh` and the visible viewport height (`window.innerHeight - keyboardInset.scrollPadding`).
+Applying `scrollPadding` directly subtracts keyboard space twice when the CSS viewport has
+already shrunk, pushing bottom composers upward and clipping them. Regression coverage must
+exercise both an overlaid keyboard and a shrinking CSS viewport.
 
 ### Timer hooks
 

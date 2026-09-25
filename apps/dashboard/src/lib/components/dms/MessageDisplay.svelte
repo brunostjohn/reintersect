@@ -3,6 +3,7 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
+  import { ScrollArea } from "@reintersect/ui";
   import {
     DM_MESSAGES_PAGE_SIZE,
     getDmMessagesPageQuery,
@@ -37,7 +38,7 @@
 
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
 
-  let containerRef = $state<HTMLDivElement | undefined>();
+  let containerRef = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<Message>>();
 
   const isIdle = useIsIdle(5000);
@@ -130,10 +131,11 @@
   });
 </script>
 
-<div class="relative h-full w-full min-w-0">
-  <div
-    class="z-0 flex h-full max-h-full min-h-full w-full max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain"
-    bind:this={containerRef}
+<ScrollArea.PrimitiveRoot type="auto" class="relative h-full w-full min-w-0 overflow-hidden">
+  <ScrollArea.Viewport
+    data-testid="dm-message-scroll"
+    class="h-full w-full overscroll-contain pb-6 [&>[data-scroll-area-content]]:flex [&>[data-scroll-area-content]]:flex-col"
+    bind:ref={containerRef}
     onscroll={handleScroll}
   >
     <div class="flex-grow"></div>
@@ -210,5 +212,6 @@
         </div>
       {/snippet}
     </ZeroVirtualList>
-  </div>
-</div>
+  </ScrollArea.Viewport>
+  <ScrollArea.Scrollbar orientation="vertical" class="h-[calc(100%_-_1.5rem)]" />
+</ScrollArea.PrimitiveRoot>

@@ -96,7 +96,7 @@
   const keyboardInset = new KeyboardInset();
   const mainKeyboardPadding = $derived(
     isPhone.current && keyboardInset.scrollPadding > 0
-      ? `${keyboardInset.scrollPadding}px`
+      ? `max(0px, calc(100dvh - ${window.innerHeight - keyboardInset.scrollPadding}px))`
       : undefined,
   );
 

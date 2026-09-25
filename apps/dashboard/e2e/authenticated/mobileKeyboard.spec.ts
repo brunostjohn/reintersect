@@ -7,6 +7,7 @@ import {
   createCommentThread,
   createPost,
   isolatedTest,
+  sendMessage,
   shortId,
 } from "$e2e/fixtures";
 
@@ -269,6 +270,35 @@ test.describe("Mobile keyboard typing stability", () => {
     }
   });
 
+  test("desktop DM composer keeps rounded corners and an unobstructed scrollbar", async ({
+    adminPage: page,
+    workspaceActors,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
+    await sendMessage({ page, content: WRAPPING_TEXT.repeat(40) });
+
+    const composer = page.getByRole("group", { name: "Message composer", exact: true });
+    await expect(composer).toHaveCSS("border-top-left-radius", "24px");
+    await expect(composer).toHaveCSS("border-bottom-left-radius", "24px");
+    const viewport = page.getByTestId("dm-message-scroll");
+    const scrollbar = viewport.locator("..").locator("[data-scroll-area-scrollbar]");
+    await expect(scrollbar).toBeVisible();
+    await expect
+      .poll(async () => {
+        const composerBox = await composer.boundingBox();
+        const viewportBox = await viewport.boundingBox();
+        const scrollbarBox = await scrollbar.boundingBox();
+        return composerBox && viewportBox && scrollbarBox
+          ? {
+              overlap: viewportBox.y + viewportBox.height - composerBox.y,
+              trackOverlap: scrollbarBox.y + scrollbarBox.height - composerBox.y,
+            }
+          : null;
+      })
+      .toEqual({ overlap: 24, trackOverlap: 0 });
+  });
+
   test("DM field lifts above the keyboard and stays still on the second line", async ({
     browser,
     workspaceActors,
@@ -278,19 +308,78 @@ test.describe("Mobile keyboard typing stability", () => {
       workspaceActors,
       run: async (page) => {
         await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
+        await sendMessage({ page, content: WRAPPING_TEXT.repeat(20) });
 
-        const editor = page.getByRole("textbox");
-        await editor.click();
-        await openKeyboard(page);
-
-        const keyboardTop = VIEWPORT.height - KEYBOARD_INSET;
+        const composer = page.getByRole("group", { name: "Message composer", exact: true });
         const sendButton = page.getByTestId("sendMessageButton");
+        await expect(composer).toBeVisible();
         await expect
           .poll(async () => {
-            const box = await sendButton.boundingBox();
+            const messagesBox = await page.getByTestId("dm-message-scroll").boundingBox();
+            const composerBox = await composer.boundingBox();
+            return messagesBox && composerBox
+              ? messagesBox.y + messagesBox.height - composerBox.y
+              : 0;
+          })
+          .toBe(24);
+        const messageScrollbar = page
+          .getByTestId("dm-message-scroll")
+          .locator("..")
+          .locator("[data-scroll-area-scrollbar]");
+        await expect(messageScrollbar).toBeVisible();
+        await expect
+          .poll(async () => {
+            const trackBox = await messageScrollbar.boundingBox();
+            const composerBox = await composer.boundingBox();
+            return trackBox && composerBox
+              ? trackBox.y + trackBox.height - composerBox.y
+              : Number.POSITIVE_INFINITY;
+          })
+          .toBe(0);
+        const restingSendBox = await sendButton.boundingBox();
+        await expect
+          .poll(async () => {
+            const box = await composer.boundingBox();
+            return box ? VIEWPORT.height - box.y - box.height : 0;
+          })
+          .toBeGreaterThanOrEqual(12);
+
+        const editor = page.getByRole("textbox");
+        await editor.fill(Array.from({ length: 12 }, () => WRAPPING_TEXT).join("\n"));
+        await editor.evaluate((element) => element.blur());
+        const scrollViewport = composer.locator("[data-scroll-area-viewport]");
+        const scrollbar = composer.locator("[data-scroll-area-scrollbar]");
+        await expect(scrollbar).toBeVisible();
+        await expect
+          .poll(() =>
+            scrollViewport.evaluate((element) => element.scrollHeight > element.clientHeight),
+          )
+          .toBe(true);
+        const restingEditorHeight = await scrollViewport.evaluate(
+          (element) => element.clientHeight,
+        );
+        await editor.click();
+        await openKeyboard(page);
+        await expect(scrollViewport).toHaveJSProperty("clientHeight", restingEditorHeight);
+        await expect(scrollbar).toBeVisible();
+
+        const keyboardTop = VIEWPORT.height - KEYBOARD_INSET;
+        await expect
+          .poll(async () => {
+            const box = await composer.boundingBox();
             return box ? box.y + box.height : Number.POSITIVE_INFINITY;
           })
-          .toBeLessThanOrEqual(keyboardTop + 1);
+          .toBeLessThanOrEqual(keyboardTop - 8);
+        await expect
+          .poll(async () => {
+            const box = await composer.boundingBox();
+            return box ? box.y + box.height : 0;
+          })
+          .toBeGreaterThanOrEqual(keyboardTop - 10);
+        await expect(page.locator("#main-content")).toHaveJSProperty("scrollTop", 0);
+        const raisedSendBox = await sendButton.boundingBox();
+        expect(raisedSendBox?.width).toBe(restingSendBox?.width);
+        expect(raisedSendBox?.height).toBe(restingSendBox?.height);
 
         await editor.pressSequentially(WRAPPING_TEXT);
         const editorBox = await editor.boundingBox();
@@ -302,6 +391,21 @@ test.describe("Mobile keyboard typing stability", () => {
 
         const scrollY = await page.evaluate(() => window.scrollY);
         expect(scrollY).toBe(0);
+
+        await page.evaluate((height) => {
+          Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+        }, VIEWPORT.height);
+        await page.setViewportSize({ width: VIEWPORT.width, height: keyboardTop });
+        await openKeyboard(page);
+        await expect
+          .poll(async () => {
+            const box = await composer.boundingBox();
+            return box ? box.y + box.height : 0;
+          })
+          .toBeGreaterThanOrEqual(keyboardTop - 10);
+        await expect(composer).toBeInViewport({ ratio: 1 });
+        await expect(scrollViewport).toHaveJSProperty("clientHeight", restingEditorHeight);
+        await expect(scrollbar).toBeVisible();
       },
     });
   });
