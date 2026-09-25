@@ -176,7 +176,7 @@
               <Button
                 {...props}
                 variant="ghost"
-                class="size-8 shrink-0 p-0 text-foreground/90 hover:bg-transparent hover:text-foreground [&_svg]:size-[18px]"
+                class="size-8 shrink-0 p-0 text-foreground/90 hover:text-foreground desktop:hover:bg-muted-foreground/25 [&_svg]:size-[18px]"
                 aria-label="Search"
                 aria-keyshortcuts="Meta+K Control+K"
                 onclick={openPalette}
