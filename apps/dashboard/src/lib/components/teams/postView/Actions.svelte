@@ -102,7 +102,7 @@
           </MessageBoardPostReactionPicker>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+      <Tooltip.Content>
         <p>Add a reaction</p>
       </Tooltip.Content>
     </Tooltip.Root>
@@ -127,7 +127,7 @@
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+      <Tooltip.Content>
         <p>{decisions.pending ? "Working on it…" : decisionLabel}</p>
         {#if !decisions.pending}
           <HoldToSkipHint />

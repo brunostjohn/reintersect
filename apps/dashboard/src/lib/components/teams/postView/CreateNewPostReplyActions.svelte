@@ -114,7 +114,7 @@
             </Button>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+        <Tooltip.Content>
           <p>{resolveTooltip}</p>
         </Tooltip.Content>
       </Tooltip.Root>

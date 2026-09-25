@@ -37,9 +37,7 @@
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content
-    class="max-w-xs whitespace-normal break-words bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
-  >
+  <Tooltip.Content class="max-w-xs whitespace-normal break-words">
     {#if intent.blockedReason}
       <p>{intent.blockedReason}</p>
     {:else}
