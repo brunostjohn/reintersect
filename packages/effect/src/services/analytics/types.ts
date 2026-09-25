@@ -45,6 +45,8 @@ export interface PreviewOutcomeProperties {
   protocol: PreviewProtocol;
 }
 
+export type SignInMethod = "email_otp" | "google";
+
 export interface BackendAnalyticsEventProperties {
   external_reference_request_completed: {
     provider: "linear" | "github" | "granola";
@@ -265,10 +267,10 @@ export interface BackendAnalyticsEventProperties {
   };
   user_signed_up: {
     onboarding_flow_id?: string;
-    signup_method: string;
+    signup_method: SignInMethod;
     email_domain: string;
   };
-  user_logged_in: Record<never, never>;
+  user_logged_in: { login_method?: SignInMethod };
   workspace_deleted: {
     target_workspace_id: string;
   };

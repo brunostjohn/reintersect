@@ -9,6 +9,11 @@ export type ActiveApiKeyMember = Prisma.MemberGetPayload<{
   };
 }>;
 
+export interface AuthRouteContext {
+  readonly path?: string;
+  readonly params?: { readonly id?: string };
+}
+
 export interface ApiKeySessionScope {
   readonly activeOrganizationId: string;
   readonly userId: string;

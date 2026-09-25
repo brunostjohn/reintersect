@@ -11,6 +11,7 @@ export const env = createValidatedEnv(
     ),
     GOOGLE_CLIENT_ID: Schema.String,
     GOOGLE_CLIENT_SECRET: Schema.String,
+    GOOGLE_OAUTH_PROXY_SECRET: Schema.optional(Schema.String),
     RESEND_API_KEY: Schema.String,
     SENTRY_DSN: Schema.String,
     POSTHOG_API_TOKEN: Schema.String,

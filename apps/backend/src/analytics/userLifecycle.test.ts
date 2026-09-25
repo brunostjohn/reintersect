@@ -14,12 +14,18 @@ describe("signup journey correlation", () => {
         email: "New@Example.COM ",
         onboardingFlowId: FLOW_ID,
         product: "pwa",
+        signupMethod: "google",
       });
       expect(yield* posthog.getCapturedEvents).toMatchObject([
         {
           event: "user_signed_up",
           distinctId: "user-1",
-          properties: { onboarding_flow_id: FLOW_ID, product: "pwa", email_domain: "example.com" },
+          properties: {
+            onboarding_flow_id: FLOW_ID,
+            product: "pwa",
+            email_domain: "example.com",
+            signup_method: "google",
+          },
         },
       ]);
     }).pipe(Effect.provide(AnalyticsTestLayer)),

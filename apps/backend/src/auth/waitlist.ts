@@ -84,6 +84,33 @@ export const findAutoJoinWorkspaceForEmail = async (
   return { ...workspace, memberCount: members?.total ?? 0 };
 };
 
+export const canCreateUserWithEmail = async (email: string) => {
+  if (env.DISABLE_WAITLIST) return true;
+
+  const [waitlist] = await drizzle
+    .select({ accepted: Waitlist.accepted })
+    .from(Waitlist)
+    .where(eq(Waitlist.email, email.toLowerCase()))
+    .limit(1);
+  if (waitlist?.accepted) return true;
+
+  const invitation = await drizzle.query.Invitation.findFirst({
+    where: { email: email.toLowerCase(), status: "pending", expiresAt: { gt: new Date() } },
+  });
+  if (invitation) return true;
+
+  return (await findAutoJoinWorkspaceForEmail(email)) !== null;
+};
+
+export const addPendingWaitlistEmail = async (email: string) => {
+  const now = new Date();
+
+  await drizzle
+    .insert(Waitlist)
+    .values({ id: createId(), email: email.toLowerCase(), createdAt: now, updatedAt: now })
+    .onConflictDoNothing({ target: Waitlist.email });
+};
+
 export const waitlistPlugin = () =>
   ({
     id: "waitlistPlugin",

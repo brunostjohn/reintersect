@@ -45,3 +45,15 @@ index 113b749d3b7bee90ea0764cd90277786c6bb0aef..db377210ec8646b0151436f882731c8f
 -export { getMCPProtectedResourceMetadata, getMCPProviderMetadata, mcp, oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata, withMcpAuth };
 \ No newline at end of file
 +export { getMCPProtectedResourceMetadata, getMCPProviderMetadata, mcp, oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata, withMcpAuth, MCPOptions };
+diff --git a/dist/plugins/oauth-proxy/index.mjs b/dist/plugins/oauth-proxy/index.mjs
+--- a/dist/plugins/oauth-proxy/index.mjs
++++ b/dist/plugins/oauth-proxy/index.mjs
+@@ -102,7 +102,7 @@ const oAuthProxy = (opts) => {
+ 			});
+ 			if (result.error || !result.data) {
+ 				ctx.context.logger.error("Failed to create user or session", result.error);
+-				throw redirectOnError(ctx, errorURL, "user_creation_failed");
++				throw redirectOnError(ctx, errorURL, (result.error ?? "user creation failed").split(" ").join("_"));
+ 			}
+ 			await setSessionCookie(ctx, result.data);
+ 			const finalURL = result.isRegister ? payload.newUserURL || payload.callbackURL : payload.callbackURL;

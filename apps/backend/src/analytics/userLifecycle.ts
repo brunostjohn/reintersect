@@ -1,4 +1,5 @@
 import type { AnalyticsProduct } from "@reintersect/effect/product";
+import type { SignInMethod } from "@reintersect/effect/services";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Clock, Effect, Option, Schema } from "effect";
 
@@ -7,6 +8,7 @@ interface RecordUserSignupOptions {
   email?: string;
   product?: AnalyticsProduct;
   onboardingFlowId?: unknown;
+  signupMethod?: SignInMethod;
 }
 
 export const recordUserSignup = Effect.fn("analytics.recordUserSignup")(function* (
@@ -18,7 +20,7 @@ export const recordUserSignup = Effect.fn("analytics.recordUserSignup")(function
   yield* analytics
     .forSubject({ userId: user.id, product: user.product })
     .capture("user_signed_up", {
-      signup_method: "email_otp",
+      signup_method: user.signupMethod ?? "email_otp",
       onboarding_flow_id: Schema.decodeUnknownOption(Schema.UUID)(user.onboardingFlowId).pipe(
         Option.getOrUndefined,
       ),

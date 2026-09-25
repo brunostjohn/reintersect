@@ -31,6 +31,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `REDIS_URL` | Redis connection string. |
 | `GOOGLE_CLIENT_ID` | Google OAuth client id. |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. |
+| `GOOGLE_OAUTH_PROXY_SECRET` | Shared dedicated OAuth proxy secret for the deployed dev backend and local backends. Set the same value in Infisical `dev` (local) and `staging` (deployed dev); production does not use the proxy. Local Google sign-in uses `https://dev.api-internal.corp.reintersect.com/auth/callback/google` as its registered Google redirect URI. |
 | `RESEND_API_KEY` | Resend email provider key. |
 | `LOOPS_API_KEY` | Loops API key used by the live marketing and lifecycle integration. Playwright removes it from E2E server environments. |
 | `SENTRY_DSN` | Server-side Sentry project DSN. |

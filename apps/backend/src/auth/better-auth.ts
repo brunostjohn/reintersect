@@ -22,7 +22,6 @@ import {
   sql,
   Team,
   TeamMember,
-  Waitlist,
 } from "@reintersect/database/drizzle";
 import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
 import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
@@ -47,9 +46,12 @@ import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
 import { resolveAuthCookiePrefix } from "#auth/authCookiePrefix";
 import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
+import { resolveGoogleOAuthProxyPlugin } from "#auth/googleOAuthProxy";
+import { enforceGoogleSignup } from "#auth/googleSignup";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { secondaryStorage } from "#auth/redisStorage";
-import { findAutoJoinWorkspaceForEmail, waitlistPlugin } from "#auth/waitlist";
+import { resolveSignInMethod } from "#auth/signInMethod";
+import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
 import { bunRedis, drizzle, prisma } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
@@ -66,6 +68,12 @@ import { AUTO_TRIAL_DAYS } from "#schema/index";
 import { stripe } from "#stripe";
 
 const MCP_REFRESH_TOKEN_LIFETIME_SECONDS = Duration.toSeconds(Duration.days(90));
+const googleOAuthProxyPlugin = resolveGoogleOAuthProxyPlugin({
+  currentURL: backendUrl,
+  development: dev,
+  secret: env.GOOGLE_OAUTH_PROXY_SECRET,
+  stage: env.APP_STAGE,
+});
 
 const isStoredImage = (image: string) =>
   Option.isSome(stripKnownCdnPrefixes(image, cdnPrefixesForStage(env.APP_STAGE)));
@@ -138,6 +146,7 @@ export const auth = betterAuth({
   },
   secondaryStorage,
   plugins: [
+    ...Option.toArray(googleOAuthProxyPlugin),
     expo(),
     apiKey({
       defaultKeyLength: 64,
@@ -482,37 +491,13 @@ export const auth = betterAuth({
           where: { email },
         });
 
-        if (!existingUser) {
-          if (env.DISABLE_WAITLIST) {
-            log.debug("Allowing new user because waitlist is disabled", { type });
-          } else {
-            const [waitlist] = await drizzle
-              .select()
-              .from(Waitlist)
-              .where(eq(Waitlist.email, email))
-              .limit(1);
-
-            const now = new Date();
-
-            const invite = await drizzle.query.Invitation.findFirst({
-              where: { email, status: "pending", expiresAt: { gt: now } },
-            });
-
-            const allowed =
-              waitlist?.accepted ||
-              !!invite ||
-              (await findAutoJoinWorkspaceForEmail(email)) !== null;
-
-            if (!allowed) {
-              log.debug(
-                "Rejecting user who doesn't already exist, and is not accepted or invited",
-                { type },
-              );
-              throw new APIError("FORBIDDEN", {
-                message: "You are not allowed to sign in",
-              });
-            }
-          }
+        if (!(existingUser || (await canCreateUserWithEmail(email)))) {
+          log.debug("Rejecting user who doesn't already exist, and is not accepted or invited", {
+            type,
+          });
+          throw new APIError("FORBIDDEN", {
+            message: "You are not allowed to sign in",
+          });
         }
 
         await Effect.gen(function* () {
@@ -549,6 +534,13 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: false,
     disableSignUp: true,
+  },
+  socialProviders: {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+      disableIdTokenSignIn: true,
+    },
   },
   advanced: {
     generateId: () => createId(),
@@ -617,6 +609,7 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
+        before: enforceGoogleSignup,
         after: async (user, ctx) =>
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
             span.setAttribute("user.id", user.id);
@@ -625,6 +618,7 @@ export const auth = betterAuth({
               ...user,
               product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
               onboardingFlowId: ctx?.headers?.get("x-reintersect-onboarding-flow-id"),
+              signupMethod: Option.getOrUndefined(resolveSignInMethod(ctx)),
             });
             await scheduleSignupMarketing(user);
           }),
@@ -648,6 +642,7 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
+            const loginMethod = Option.getOrUndefined(resolveSignInMethod(ctx));
             const lastOrg = await bunRedis.get(
               `reintersect::{better-auth}::lastOrg::${session.userId}`,
             );
@@ -657,6 +652,7 @@ export const auth = betterAuth({
                 orgId: lastOrg,
                 userId: session.userId,
                 product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
+                loginMethod,
               });
 
               return {
@@ -677,6 +673,7 @@ export const auth = betterAuth({
               orgId: member?.organizationId,
               userId: session.userId,
               product: normalizeProduct(ctx?.headers?.get(PRODUCT_HEADER)),
+              loginMethod,
             });
 
             return {

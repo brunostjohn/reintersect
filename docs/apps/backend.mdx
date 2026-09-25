@@ -48,6 +48,12 @@ Use package scripts so Infisical and test env are applied correctly:
 pnpm --filter @reintersect/backend test
 ```
 
+## Google sign-in
+
+Better Auth uses its default verified-email account linking, so Google and email OTP can sign in to the same user. New Google users pass the same waitlist, invitation, and claimed-domain gate as email OTP. Google ID-token sign-in is disabled so account creation always runs through the gated OAuth callbacks. The browser callback is `/auth/google/complete` on the dashboard.
+
+Register a Google Web application client for the deployed dev backend with redirect URI `https://dev.api-internal.corp.reintersect.com/auth/callback/google`, and a separate production client with `https://api.reintersect.com/auth/callback/google`. This server-side flow does not need Google Authorized JavaScript origins. Local stacks proxy through the deployed dev backend; Infisical `dev` (local), Infisical `staging`, and the deployed dev backend must use the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Infisical `dev` and `staging` also share a dedicated `GOOGLE_OAUTH_PROXY_SECRET`, which is bound to the staging Railway Backend service. A local or `APP_STAGE=dev` backend refuses to boot without that secret. The proxy plugin is given `currentURL` from `backendUrl` because Better Auth sees the raw Bun request, whose URL is `http://` plus the Host header behind Portless and the Railway edge; without it the proxy would advertise an unreachable plain-HTTP callback and the deployed dev backend would proxy to itself. Production Google sign-in is direct and does not use the proxy.
+
 ## Connections RPC
 
 `src/rpc.ts` exposes `ConnectionsRPC` over `/rpc/connections` behind `PaidRpcMiddleware`. It backs

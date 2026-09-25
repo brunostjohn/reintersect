@@ -1,6 +1,10 @@
 import type { Subscription as StripeSubscription } from "@better-auth/stripe";
 import type { AnalyticsProduct } from "@reintersect/effect/product";
-import type { AnalyticsSubject, BackendAnalyticsEvent } from "@reintersect/effect/services";
+import type {
+  AnalyticsSubject,
+  BackendAnalyticsEvent,
+  SignInMethod,
+} from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { runAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -40,11 +44,12 @@ export const captureUserLoggedIn = (options: {
   userId: string;
   orgId?: string;
   product?: AnalyticsProduct;
+  loginMethod?: SignInMethod;
 }) =>
   capture(
     { orgId: options.orgId, userId: options.userId, product: options.product },
     "user_logged_in",
-    {},
+    { login_method: options.loginMethod },
   );
 
 export const captureApiKeyLifecycle = (options: Parameters<typeof recordApiKeyLifecycle>[0]) =>
