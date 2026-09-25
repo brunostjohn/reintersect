@@ -1,7 +1,7 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsService, buildScopedKey, RedisClientService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { DateTime, Effect, Option } from "effect";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
@@ -17,7 +17,7 @@ const UNAVAILABLE_MESSAGE = "This workspace is no longer open to joining by emai
 const lastOrgKey = (userId: string) => `reintersect::{better-auth}::lastOrg::${userId}`;
 
 const orgForUserKey = (organizationId: string, userId: string) =>
-  `reintersect::{orgForUser}::${organizationId}::${userId}`;
+  `${buildScopedKey("reintersect::{orgForUser}")}::${organizationId}::${userId}`;
 
 export interface DomainJoinOffer {
   readonly organizationId: string;

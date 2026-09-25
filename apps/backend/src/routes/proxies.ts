@@ -106,6 +106,7 @@ export const SentryProxy = HttpLayerRouter.route(
         EffectHeaders.set("host", dsnHost),
         EffectHeaders.set("x-forwarded-for", remoteAddr),
         EffectHeaders.set("content-type", "application/x-sentry-envelope"),
+        EffectHeaders.set("accept-encoding", "identity"),
       );
 
       const res = yield* client.post(`https://${dsnHost}/api/${dsnProjectId}/envelope/`, {
@@ -113,9 +114,16 @@ export const SentryProxy = HttpLayerRouter.route(
         body: HttpBody.text(body),
       });
 
-      const newHeaders = pipe(res.headers, EffectHeaders.remove("access-control-allow-origin"));
+      const newHeaders = pipe(
+        res.headers,
+        EffectHeaders.remove("access-control-allow-origin"),
+        EffectHeaders.remove("content-encoding"),
+        EffectHeaders.remove("content-length"),
+        EffectHeaders.remove("transfer-encoding"),
+        EffectHeaders.remove("connection"),
+      );
 
-      return HttpServerResponse.text(yield* res.text).pipe(
+      return HttpServerResponse.text(yield* res.text, { status: res.status }).pipe(
         HttpServerResponse.setHeaders(newHeaders),
       );
     },

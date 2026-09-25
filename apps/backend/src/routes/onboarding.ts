@@ -1,7 +1,7 @@
 import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, buildScopedKey } from "@reintersect/effect/services";
 import { profileName } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { Api } from "#api";
@@ -109,12 +109,16 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
 
         // bust org and member cache
         if (activeOrganizationId) {
-          yield* kv.remove(`reintersect::{orgForUser}::${activeOrganizationId}::${user.id}`).pipe(
-            Effect.tapError((error) =>
-              Effect.logError("Failed to clear cached org and member", { cause: error }),
-            ),
-            Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
-          );
+          yield* kv
+            .remove(
+              `${buildScopedKey("reintersect::{orgForUser}")}::${activeOrganizationId}::${user.id}`,
+            )
+            .pipe(
+              Effect.tapError((error) =>
+                Effect.logError("Failed to clear cached org and member", { cause: error }),
+              ),
+              Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
+            );
         }
 
         const joined = yield* autoJoinByEmail({

@@ -19,6 +19,7 @@ export type {
   RedisSynchronizationFailure,
 } from "#services/redis/synchronization/types";
 export type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis/types";
+export { BUILD_IDENTITY, buildScopedKey } from "#services/redis/buildScope";
 
 export class RedisClientService extends Effect.Service<RedisClientService>()(
   "@reintersect/backend/redis/RedisClientService",

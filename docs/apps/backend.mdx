@@ -636,6 +636,22 @@ people can still join an existing reaction. Anything else fails `InvalidArgument
 `emoji`. The resulting kind is captured as `emoji_kind` on `post_reaction_added`,
 `comment_reaction_added` and `agent_message_reaction_added`.
 
+## Build-scoped Redis caches
+
+Any Redis cache whose value is computed by our code (query transforms, tokens with embedded rules,
+serialized lookup shapes) must build its key with `buildScopedKey` from
+`@reintersect/effect/services`, so a deploy never reads a previous build's derived values. Every
+read, write and invalidation of such a key goes through the same helper. Keys that carry state,
+such as invite codes, download links, presence, Better Auth storage, the paid cache and push
+dismissals, stay unscoped. `BUILD_IDENTITY` comes from `RAILWAY_GIT_COMMIT_SHA`, then the
+`COMMIT_SHORT_SHA` build define, then a per-process nonce locally.
+
+- `reintersect::zero::{queries}::v5` in `src/routes/zero.ts` (Zero query transforms).
+- `meilisearchTokenKey` in `src/meilisearchTokens.ts` (Meilisearch tenant tokens).
+- `reintersect::{featurebaseTokens}` in `src/routes/member.ts` (Featurebase JWTs).
+- `reintersect::{orgForUser}` in `src/middleware/org/implementation.ts` (org and member lookups).
+- `reintersect::{sessionData}::subsCached` in `src/routes/user.ts` (subscription snapshots).
+
 ## Deployment
 
 The push workflow builds backend binaries, uploads Sentry sourcemaps to the `backend` Sentry project, builds a multi-arch GHCR image `ghcr.io/reintersect/server`, and triggers Railway deployment through GraphQL.

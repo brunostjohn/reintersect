@@ -1,6 +1,7 @@
 import type { DrizzleService } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  buildScopedKey,
   Drizzle,
   makeRedisKeyValueStoreKey,
   RedisClientService,
@@ -98,7 +99,7 @@ describe("OrgMiddlewareImpl", () => {
       );
 
       const cacheKey = makeRedisKeyValueStoreKey(
-        `reintersect::{orgForUser}::${org.id}::${user.id}`,
+        `${buildScopedKey("reintersect::{orgForUser}")}::${org.id}::${user.id}`,
       );
 
       const first = yield* middleware();

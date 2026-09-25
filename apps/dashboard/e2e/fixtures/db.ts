@@ -1134,7 +1134,10 @@ export const markWorkspaceStripeSubscriptionActive = async (organizationId: stri
       });
     }
 
-    yield* redis.delete(`reintersect::{sessionData}::subsCached::${organizationId}`);
+    const subsCachedKeys = yield* Effect.promise(() =>
+      redis.getConnection.keys(`reintersect::{sessionData}::subsCached::*::${organizationId}`),
+    );
+    yield* Effect.forEach(subsCachedKeys, redis.delete, { discard: true });
     yield* redis.delete(`reintersect::{paid}::${organizationId}`);
 
     return { organizationId, periodEnd };

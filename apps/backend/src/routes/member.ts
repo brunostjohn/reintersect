@@ -13,6 +13,7 @@ import {
 } from "@reintersect/effect/errors";
 import {
   AnalyticsService,
+  buildScopedKey,
   Drizzle,
   MeilisearchService,
   makeRedisKeyValueStoreKey,
@@ -587,7 +588,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     const db = yield* Drizzle;
     const redis = yield* RedisClientService;
 
-    const cacheKey = `reintersect::{featurebaseTokens}::${user.id}`;
+    const cacheKey = `${buildScopedKey("reintersect::{featurebaseTokens}")}::${user.id}`;
 
     const featurebaseCached = yield* redis.get(cacheKey).pipe(
       Effect.map(Option.fromNullable),

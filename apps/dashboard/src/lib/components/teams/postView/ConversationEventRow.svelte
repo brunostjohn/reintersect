@@ -234,7 +234,10 @@
         <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
       {:else if event.kind === "agentExecutionStarted"}
         <p class="flex min-w-0 items-center gap-1">
-          {@render activityActor()}<span class="shrink-0">started</span>
+          <!-- biome-ignore format: a line break here renders a visible space before the verb -->
+          {@render activityActor()}<span class="shrink-0"
+            >{m.circles_event_agent_execution_started()}</span
+          >
           {#if event.agentConversation}
             {@const agentConversation = event.agentConversation}
             <HoverCard.Root bind:open={agentPreviewOpen} openDelay={700} closeDelay={120}>
@@ -259,7 +262,7 @@
                 align="start"
                 sideOffset={6}
                 role="dialog"
-                aria-label={`${agentNoun.title} conversation preview`}
+                aria-label={m.circles_event_agent_preview_label({ nounTitle: agentNoun.title })}
                 collisionPadding={16}
               >
                 {#if agentPreviewOpen}

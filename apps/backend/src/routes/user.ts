@@ -1,6 +1,6 @@
 import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { GenericError } from "@reintersect/effect/errors";
-import { Drizzle, RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, Drizzle, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Option, Schema } from "effect";
 import { parse, stringify } from "superjson";
 import { Api, FullAuthData, PartialAuthData } from "#api";
@@ -153,7 +153,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           );
 
         const subsCached = yield* redis
-          .get(`reintersect::{sessionData}::subsCached::${org.id}`)
+          .get(`${buildScopedKey("reintersect::{sessionData}::subsCached")}::${org.id}`)
           .pipe(
             Effect.withSpan("getCachedSubs"),
             Effect.map((v) => (v ? parse(v) : null)),
@@ -211,7 +211,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
               onNone: () => Effect.void,
               onSome: (expire) =>
                 redis.set(
-                  `reintersect::{sessionData}::subsCached::${org.id}`,
+                  `${buildScopedKey("reintersect::{sessionData}::subsCached")}::${org.id}`,
                   stringify({ subscriptions, activeSubscription }),
                   { expire },
                 ),

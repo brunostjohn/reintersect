@@ -1,5 +1,5 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
-import { RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
 import { externalSpanFromTraceparent } from "@reintersect/effect/utils";
 import {
   Cache,
@@ -140,7 +140,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
 
             const transformKey = new TransformCacheKey({
               body: json,
-              cacheKey: `reintersect::zero::{queries}::v4::${org.id}::${member.id}::${user.id}::${jsonHash}`,
+              cacheKey: `${buildScopedKey("reintersect::zero::{queries}::v5")}::${org.id}::${member.id}::${user.id}::${jsonHash}`,
               memberId: member.id,
               orgId: org.id,
               userId: user.id,

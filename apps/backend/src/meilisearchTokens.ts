@@ -1,11 +1,11 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashSet, pipe } from "effect";
 
 export const MEILISEARCH_SEARCH_RULES_VERSION = 3;
 
 export const meilisearchTokenKey = (memberId: string) =>
-  `reintersect::{meilisearchTokens}::v${MEILISEARCH_SEARCH_RULES_VERSION}::${memberId}`;
+  `${buildScopedKey(`reintersect::{meilisearchTokens}::v${MEILISEARCH_SEARCH_RULES_VERSION}`)}::${memberId}`;
 
 export const invalidateMeilisearchTokens = Effect.fn("meilisearch.invalidateTokens")(function* (
   memberIds: ReadonlyArray<string>,

@@ -4,6 +4,7 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import Clock from "@lucide/svelte/icons/clock";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { cn, useTimestamp } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { resolve } from "$app/paths";
@@ -24,8 +25,14 @@
   const agentNoun = useAgentNoun();
   const activity = useAgentRunActivity(() => run);
   const timestamp = useTimestamp(() => ({ time: new Date(run.createdAt), format: "compact" }));
-  const timeLabel = $derived(timestamp.time === "now" ? "just now" : `${timestamp.time} ago`);
-  const title = $derived(run.title?.replace(/^Execute: /, "") || "Untitled conversation");
+  const timeLabel = $derived(
+    timestamp.time === "now"
+      ? m.common_time_just_now()
+      : m.circles_event_time_ago({ time: timestamp.time }),
+  );
+  const title = $derived(
+    run.title?.replace(/^Execute: /, "") || m.common_labels_untitled_conversation(),
+  );
   const modelName = $derived(formatAgentModelName(run.modelId));
   const excerpt = $derived(
     activity.message ? removeMarkdown(getMessageText(activity.message)).trim() : "",
@@ -44,7 +51,7 @@
       case "running":
         return "Running";
       case "awaiting":
-        return "Needs input";
+        return m.circles_run_needs_input();
       case "settled":
         return "Finished";
     }
@@ -60,7 +67,7 @@
       class="size-5 shrink-0"
     />
     <span class="font-medium">{agentNoun.title}</span>
-    <span>Execute</span>
+    <span>{m.circles_execute_action()}</span>
     <time
       datetime={new Date(run.createdAt).toISOString()}
       title={new Date(run.createdAt).toLocaleString()}
@@ -116,7 +123,8 @@
     <a
       {href}
       class="-my-1 -mr-1.5 ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-      >Open conversation <ArrowRight class="size-3" aria-hidden="true" /></a
+      >{m.mentions_agent_conversation_card_open()}
+      <ArrowRight class="size-3" aria-hidden="true" /></a
     >
   </div>
 </div>

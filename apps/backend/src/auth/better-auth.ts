@@ -25,7 +25,7 @@ import {
 } from "@reintersect/database/drizzle";
 import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
 import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
@@ -109,7 +109,9 @@ const preparedOrganization = drizzle.query.Member.findFirst({
 const invalidateSubsCache = (referenceId: string) =>
   Effect.gen(function* () {
     const redis = yield* RedisClientService;
-    yield* redis.delete(`reintersect::{sessionData}::subsCached::${referenceId}`);
+    yield* redis.delete(
+      `${buildScopedKey("reintersect::{sessionData}::subsCached")}::${referenceId}`,
+    );
     yield* redis.delete(`reintersect::{paid}::${referenceId}`);
   }).pipe(
     Effect.catchAll((e) =>

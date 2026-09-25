@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import {
     MentionCardSkeleton,
     MentionErrorCard,
@@ -20,11 +21,13 @@
 </script>
 
 {#if preview.error}
-  <MentionErrorCard label="Agent preview unavailable" />
+  <MentionErrorCard label={m.circles_event_agent_preview_unavailable()} />
 {:else if preview.current}
   <AgentRunPreviewCard run={preview.current} />
 {:else if preview.notFound}
-  <MentionUnavailableCard label="Conversation unavailable" />
+  <MentionUnavailableCard label={m.mentions_agent_conversation_unavailable()} />
 {:else}
-  <div role="status" aria-label="Loading agent preview"><MentionCardSkeleton /></div>
+  <div role="status" aria-label={m.circles_event_agent_preview_loading()}>
+    <MentionCardSkeleton />
+  </div>
 {/if}

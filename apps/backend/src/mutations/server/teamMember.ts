@@ -2,7 +2,7 @@ import { Notifications } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsService, buildScopedKey, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { teamMemberClientMutators } from "@reintersect/zero/mutations";
@@ -52,7 +52,7 @@ export const teamMemberServerMutators = {
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* invalidateMeilisearchTokens([memberId]);
-        yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
+        yield* redis.delete(`${buildScopedKey("reintersect::{featurebaseTokens}")}::${ctx.userId}`);
 
         yield* defer(
           notify("added-to-circle", {
@@ -199,7 +199,7 @@ export const teamMemberServerMutators = {
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* invalidateMeilisearchTokens([memberId]);
-        yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
+        yield* redis.delete(`${buildScopedKey("reintersect::{featurebaseTokens}")}::${ctx.userId}`);
 
         yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId });
         yield* defer(
@@ -237,7 +237,7 @@ export const teamMemberServerMutators = {
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* invalidateMeilisearchTokens([ctx.memberId]);
-        yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
+        yield* redis.delete(`${buildScopedKey("reintersect::{featurebaseTokens}")}::${ctx.userId}`);
 
         // Check if the team was deleted (owner was sole member)
         const teamAfter = yield* tx
