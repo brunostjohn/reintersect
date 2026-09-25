@@ -95,12 +95,9 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `ZeroVirtualListTailedProps` | type | Props for the tailed variant. |
 | `CompositeRows` | class | The index-addressed run + tail view the tailed variant runs on. |
 | `ZeroVirtualListProps`, `ZeroVirtualListController` | types | Props and the `bind:controller` handle. |
-| `OverlayGeometry` | type | The accessor the `overlay` snippet receives (see the overlay layer below). |
 | `GetPageQuery`, `GetSingleQuery`, `QueryResult`, `PageQueryOptions`, `ListDir`, `PageDir`, `InitialAnchor`, `RowKey`, ... | types | The query contract a surface implements. |
 | `useRowUpgrades`, `useRowVisibility`, `ROW_INTERACTIVE_OVERSCAN`, `ROW_INTERACTIVE_EXIT_OVERSCAN` | context hooks + constants | Row interactivity gating (see below). |
-| `useScrollHover`, `useComposerAnchor` | context hooks | Cross-browser hover reconciliation; composer occlusion reporting. |
-| `useOverlayPin` | context hook | Viewport stationarity for engaged overlay content (see the overlay layer below). |
-| `useRowRemeasure` | context hook | Force a fresh DOM measure of a row (cache-bypassing) so a known same-flush size change settles in one paint. |
+| `useScrollHover` | context hook | Cross-browser hover reconciliation. |
 | `useRowSync`, `RowSyncApi`, `RowRefreshOptions` | context hook + types | Row-sync patching from inside row content: `remove(keys)` and `refresh(key, { allowInsert })` (see row liveness below). |
 | `useFollowSoft`, `DEFAULT_FOLLOW_SLACK` | factory + constant | Bottom-following with slack, for chat-shaped surfaces. |
 | `useContentStable`, `ContentStable` | factory + class | Holds a value's identity steady while its JSON content is unchanged. |
@@ -134,49 +131,10 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`, and `viewportRows`. `viewportRows` is the first, last, and center-nearest row intersecting the actual viewport, excluding overscan, or `null` while landing is veiled, the viewport is unresolved, or no row intersects. |
 
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
-`empty`, `permalinkNotFound`, `error(error)`, `overlay(geometry)`.
+`empty`, `permalinkNotFound`, `error(error)`.
 
 The initial `listSkeleton` waits 300ms before appearing while the list has no rows. Permalink
 veils and edge indicators retain their separate delays.
-
-## The overlay layer
-
-`overlay` renders inside the sizer, above every row (`z-index: 2`), in a full-size wrapper
-(`data-virtual-overlay`) with `pointer-events: none`. It exists for content that must outlive row
-identity churn — the thread composer floats here so a footer migrating between rows never remounts
-the editor. Rules for overlay content:
-
-- Position children absolutely in sizer space and re-enable `pointer-events` on them. The snippet's
-  `OverlayGeometry` param exposes `topOf(key)` / `sizeOf(key)` for the currently rendered rows —
-  `topOf` matches the row wrapper's `style.top` exactly and both commit in the same flush, so an
-  overlay child bound to it can never tear against the rows. Both return `null` for keys outside
-  the render window; hold the key with `useComposerAnchor()` to pin it into the range first.
-- Never set `style:visibility` on overlay content. The landing veil hides the whole sizer through
-  inherited visibility; an explicit value would defeat it. Hide overlay children with
-  `display: none` instead.
-- Components instantiated inside the snippet resolve context from the render site, so the list's
-  contexts (`useComposerAnchor` and friends) are reachable even though the snippet is defined by
-  the consumer.
-- The layer renders only while the run is non-empty, and it remounts with the list epoch whenever
-  `listContextParams` changes — durable state belongs above the list, keyed so a remounted overlay
-  can pick it back up.
-- Content the reader is actively using stays viewport-stationary through `useOverlayPin({ top,
-  active })` (context-provided, like `useComposerAnchor`). While `active`, any change to the
-  sizer-space `top` restores the content's previous viewport offset with a ledger-recorded scroll
-  write. The write compares against the live `scrollTop`, so a core adjustment that already
-  restored the position (an anchored remeasure) becomes a no-op instead of a double compensation;
-  user scrolls rebaseline through the scroller's own scroll events, and content parked outside the
-  viewport is never yanked back in. Nothing else may write `scrollTop` for overlay stationarity.
-- The pin is the sole scroll authority while it can act: a live-window splice normally runs under
-  the prepend anchor (`withPrependAnchor` restores the first visible row's offset), but when the
-  composer anchor is held on a row within the viewport (±200px, the pin's own margin), the splice
-  runs bare and the pin owns stationarity — otherwise the restore would treat the pin's write as
-  drift and revert it. Held-but-off-screen anchors leave the reading anchor in charge.
-- When overlay-adjacent content changes a row's height inside a flush (the composer spacer leaving
-  its old block-end row), call `useRowRemeasure()` with the old row (or any element inside it that
-  was captured while still connected). It clears the row's size cache and re-measures the DOM
-  immediately, so the shrink and its scroll adjustment land in the same paint as the insertion —
-  otherwise the ResizeObserver reports one frame later and the content above visibly twitches.
 
 ## The tailed variant
 
@@ -275,10 +233,6 @@ so a large value drags anyone reading within that distance — a 4000px value pu
 3552px up by the full growth on every chunk.
 </Warning>
 
-The package also does not police `useOverlayPin` against `EndFollow`: no shipping surface engages
-both at once, and a future surface that holds an engaged overlay pin on an end-anchored list would
-set the two writers tugging against each other on every growth tick.
-
 ### Damping the pin
 
 `followMotion="damped"` routes the pin through `EndGlide` (`endGlide.ts`) instead of writing the
@@ -337,7 +291,7 @@ surface grows inside a row rather than by appending one.
 | `composite.svelte.ts` | `CompositeRows` — the O(1) index-addressed view over the run plus the tail. |
 | `endFollow.svelte.ts` | `EndFollow` — sole owner of end pinning: boot landing, growth inside the newest row, and appends at the end. |
 | `endGlide.ts` | `EndGlide` — the damped write path for that pin: an exponential approach to the live end, re-targeted every frame. |
-| `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `composerAnchor.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
+| `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
 
 ## Row liveness and the park window
 

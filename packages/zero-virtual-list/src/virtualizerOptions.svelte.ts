@@ -1,9 +1,8 @@
-import type { Range, RunesVirtualizerOptions } from "@reintersect/virtual-svelte";
+import type { RunesVirtualizerOptions } from "@reintersect/virtual-svelte";
 import type { CompositeRows } from "./composite.svelte";
 import type { EffectiveViewport } from "./effectiveViewport.svelte";
 import type { InitialAnchor } from "./props";
 import type { RowKey } from "./types";
-import { defaultRangeExtractor } from "@reintersect/virtual-svelte";
 import { syntheticKeyOf } from "./types";
 
 export interface EdgeInsets {
@@ -18,19 +17,11 @@ export interface ListGeometryInputs<TRow> {
   itemSize: number;
   overscan: () => number | undefined;
   initialAnchor: InitialAnchor | undefined;
-  pinnedIndex: () => number | null;
   edgeInsets: () => EdgeInsets;
   stationaryReader?: () => boolean;
 }
 
 export const DEFAULT_OVERSCAN = 5;
-
-const withPinnedIndex = (range: Range, pinned: number) => {
-  const indexes = defaultRangeExtractor(range);
-  if (indexes.includes(pinned)) return indexes;
-
-  return [...indexes, pinned].sort((left, right) => left - right);
-};
 
 interface KeyMemo {
   runRows: readonly unknown[];
@@ -62,7 +53,6 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
     }
 
     const { scrollMargin, scrollPaddingStart, scrollPaddingEnd } = inputs.viewport;
-    const pinned = inputs.pinnedIndex();
     const { top: paddingStart, bottom: paddingEnd } = inputs.edgeInsets();
     const overscan = inputs.overscan() ?? DEFAULT_OVERSCAN;
     const stationaryReader = inputs.stationaryReader?.() ?? false;
@@ -79,9 +69,6 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
       paddingEnd,
       overscan,
       stationaryReader,
-      ...(pinned === null
-        ? {}
-        : { rangeExtractor: (range: Range) => withPinnedIndex(range, pinned) }),
       ...(endAnchored
         ? {
             initialOffset: () =>

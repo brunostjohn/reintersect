@@ -4,7 +4,6 @@ export type {
   GetSingleQuery,
   InitialAnchor,
   ListDir,
-  OverlayGeometry,
   PageDir,
   PageQueryOptions,
   QueryOptions,
@@ -20,7 +19,6 @@ export type { ZeroVirtualListTailedProps } from "./tailedProps";
 export type { RowKey } from "./types";
 export { ScrollWriteLedger } from "@reintersect/virtual-svelte";
 export { canonicalJson } from "./canonicalJson";
-export { ComposerAnchor, provideComposerAnchor, useComposerAnchor } from "./composerAnchor.svelte";
 export { CompositeRows, type CompositeRowsOptions } from "./composite.svelte";
 export { ContentStable, useContentStable } from "./contentStable.svelte";
 export { default as DelayedShow } from "./DelayedShow.svelte";
@@ -31,15 +29,6 @@ export {
   type FollowSoftOptions,
   useFollowSoft,
 } from "./followSoft.svelte";
-export {
-  OVERLAY_PIN_VIEW_MARGIN_PX,
-  OverlayPin,
-  type OverlayPinOptions,
-  type OverlayPinRuntime,
-  provideOverlayPin,
-  useOverlayPin,
-} from "./overlayPin.svelte";
-export { provideRowRemeasure, type RowRemeasure, useRowRemeasure } from "./rowRemeasure";
 export { provideRowSync, RowSync, type RowSyncApi, useRowSync } from "./rowSync.svelte";
 export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
 export {

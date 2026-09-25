@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { TypingIndicatorMember } from "./TypingIndicator.svelte";
   import { profileName } from "@reintersect/effect/clientUtils";
-  import { Separator } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
@@ -14,10 +13,9 @@
     typers?: string[];
     class?: string;
     containerClass?: string;
-    separatorAfter?: boolean;
   }
 
-  const { typers = [], class: className, containerClass, separatorAfter = false }: Props = $props();
+  const { typers = [], class: className, containerClass }: Props = $props();
 
   const activeTyperIds = $derived(
     dev && typers.length === 0 ? typingIndicatorDevTools.forcedMemberIds : typers,
@@ -67,6 +65,3 @@
 </script>
 
 <TypingIndicator {members} class={className} {containerClass} />
-{#if separatorAfter && members.length > 0}
-  <Separator />
-{/if}

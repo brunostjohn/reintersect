@@ -109,8 +109,10 @@ and confirmed deletion, without showing a loading label.
 
 Typing follows the selected destination and defaults to the post. Other thread cards keep
 their own typing indicators; the selected thread shows typing only beside the composer. `ThreadComposerState` routes reply actions to the floating target;
-the previous inline implementation is retained but is not opened on this surface. Previously
-saved per-thread drafts are intentionally not migrated or restored into the floating draft.
+the floating composer is the only reply editor on this surface. The former per-thread editors,
+row spacers, and virtual-list overlay coordination have been removed. Previously saved per-thread
+drafts are intentionally not migrated or restored into the floating draft; retired storage keys
+continue to expire through the existing stale-draft sweep.
 Target loading and errors disable sending. A removed target resets to the post with a notice
 and preserves the draft. The post-scoped draft stores its selected thread with the document and
 restores both without opening the keyboard. Mobile editor height is capped by the available pane

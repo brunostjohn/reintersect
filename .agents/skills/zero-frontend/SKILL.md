@@ -247,8 +247,8 @@ The DM scroll container is a flex column with a `flex-grow` filler above the lis
 threads sit at the bottom. That filler is DM-only — the agent chat deliberately omits it so a
 conversation that fits the viewport reads from the top of the scroller, and leans on `EndFollow`
 alone once content overflows. Chat-shaped surfaces that must follow new content use
-`useFollowSoft({ getScrollElement, total, enabled })` — the post view enables it on composer-focus
-intent, the DM view pins to the bottom directly.
+`useFollowSoft({ getScrollElement, total, enabled })`; the DM view pins to the bottom directly.
+The floating post composer does not enable bottom-following when it receives focus.
 
 `DM_MESSAGES_PAGE_SIZE` is 100 and fixed. A conversation with more unread than that does not
 auto-jump to the unread divider on open; the divider appears as the reader pages up. Do not
@@ -317,73 +317,25 @@ Row heights must not depend on run position or interactivity:
   click to a concrete attribute. Measure the `[data-vrow-key]` wrapper, never the anchor inside
   it: row links are `display: contents` and report an all-zero rect.
 
-### The composer overlay layer
+### The floating post composer
 
-The list's `overlay` snippet renders inside the sizer above every row and receives an
-`OverlayGeometry` param (`topOf(key)` / `sizeOf(key)`). The post view's thread composer lives
-there so `isBlockEnd` migrating the footer between rows never remounts the tiptap editor —
-caret, undo, suggestion popups, IME composition, and pending uploads all survive arrivals.
-Rules when touching this layer:
+`PostView` owns one `CreateNewPostReply` editor outside the virtualized rows. Selecting a
+thread updates `ThreadComposerState` without remounting the editor or replacing its post-scoped
+draft. Text, selection, undo history, and pending attachments survive target changes and incoming
+replies. Do not reintroduce per-thread editor hosts, row spacers, or list overlay pins.
 
-- Geometry comes from the snippet param, never from `startOfIndex` (not reactive) or DOM
-  probing. `topOf` matches the row wrapper's `style.top` in the same flush; both return `null`
-  off-window — hold the row key with `useComposerAnchor()` (reachable from overlay content;
-  snippet-instantiated components resolve context from the render site) to pin it in range.
-- Overlay content hides with `display: none`, never `visibility` — the landing veil hides the
-  sizer through inherited visibility. When the slot vanishes while focused, freeze at the last
-  position instead of hiding (hiding blurs the editor).
-- The block-end row's `ThreadFooter` renders only a `data-thread-composer-slot` spacer whose
-  height mirrors the overlay host's measured height through `ThreadComposerState`; the host
-  positions itself at row top + slot offset. Give the host a transparent background so the
-  thread card and permalink ring show through.
-- The closed-composer path must register **zero** observers and slots — the endPark spec gates
-  ResizeObserver churn on a post view that never opens a composer.
-- While a thread composer is open, its overlay host owns the one `useTyping` instance (pulse
-  and typers display); the footer gates its own hook's scope to `null` because a destroyed
-  hook's cleanup calls store-global `stopTyping` and would cancel the host's live pulse.
-- Focus intent is a consumed-signal pair in `ThreadComposerState` (survives list re-keys);
-  hosts never configure tiptap `autofocus` — a fresh editor's draft restore already leaves the
-  selection at the end, so `tiptap.focus(undefined, ...)` lands there without stealing focus
-  on epoch remounts.
-- Scroll stationarity comes from `useOverlayPin({ top, active })` and nowhere else: the host
-  passes its placement's sizer-space top (`null` while hidden) and the structural engagement
-  predicate `focusWithinHost || emojiPickerOpen || sendRecentlyArmed`. No timers:
-  `focusWithinHost` is DOM truth from `onfocusin`/`onfocusout` on the host root (covers the
-  editor, every action button, the attach dialog, and mention/slash menus, which keep DOM
-  focus in the editor); `emojiPickerOpen` is plumbed up from the actions because the picker
-  portals focus out of the host; `sendRecentlyArmed` is a `performance.now()` timestamp set
-  as `handleSend`'s first statement and read lazily in the thunks, which makes own-send pin
-  by construction for button, Enter, and Cmd+Enter alike. Never gate engagement on
-  `tiptap.isFocused` — it is revision-backed and re-fires consumers on every transaction,
-  including the send's own `clear()`. `handleSend` ends with a refocus
-  (`scrollIntoView: false`) so a mouse send does not strand focus on `body` when the send
-  button disables.
-- The engagement predicate also drives the composer-anchor hold and the placement freeze, so
-  a popover blur cannot evict the row from the render range or hide the frozen overlay
-  mid-interaction. The hold doubles as the scroll-authority signal: while held and in-view,
-  the list runs live-window splices bare (no prepend restore) and the pin owns stationarity —
-  see the zero-virtual-list docs' overlay section.
-- On slot migration the host synchronously remeasures the outgoing block-end row through
-  `useRowRemeasure()` (capture the row via `closest("[data-vrow-key]")` while the slot is
-  still connected). Without it the old row's shrink arrives one ResizeObserver frame late and
-  everything above the composer visibly twitches by the spacer height.
-- Do not wire thread-composer focus into `useFollowSoft`/sticky intent — the composer anchor
-  already pins the focused thread; follow-soft would yank the viewport to the bottom on
-  unrelated arrivals.
-- Every open host holds `queries.replies.replyPresenceById` on its root (`ttl: "1m"`). The
-  active query pins the root comment row in the replica — the windowed events query
-  (`ttl: "1m"`) can evict it mid-compose, and `comment.create`'s optimistic parent lookup
-  dies on a missing row with an unpushed `NoSuchElementException`. Its `notFound`
-  (`complete && empty`, still `false` on a dead socket) is the deletion signal: a
-  transition-compared `watch` runs `tiptap.clear()` (synchronously persists the empty draft;
-  editor destroy never re-persists) → `typing.stopTyping()` (clear can re-arm typing) →
-  toast → `composer.close(rootReplyId)`, and `handleSend` no-ops while `notFound`.
-  `close()` deletes the signal/height maps but never `#slots` — slot lifecycle belongs to the
-  footer attachment. The presence query takes literal `postId` + `teamId` args so both
-  `whereExists` levels are scalar-resolvable via `hasAccessToTeam` (see `zero-scalar-check`;
-  a bare comment id cannot prove the chain and would read as empty). The pins assume
-  post→team immutability — a post-move feature must revisit `replyPresenceById`, because a
-  drifted pin resolves empty and reads as thread deletion.
+- `FloatingReplyComposer` is positioned by `floatingReplyPane`; the post view passes its measured
+  height through `viewportInsetBottom` and an end spacer so navigation accounts for covered rows.
+- `ThreadFooter` displays inline typing for other threads and suppresses the selected thread's
+  duplicate indicator. The floating composer owns typing for its selected thread or the post.
+- Keep the selected target's conversation-event query subscribed. Loaded cached rows can make the
+  editor available before server completeness; only confirmed absence clears an unavailable target.
+- Changing the target preserves the draft. Removing a target falls back to the post with a notice,
+  rather than discarding the document. Old per-thread drafts are not restored.
+- A completed send uses `controller.refresh(id, { allowInsert: true })` and `ensureVisible(id)`;
+  do not highlight the author's own reply or move the viewport when it is already visible.
+- Preserve the editor's focus state when clearing the target. Mobile sends blur the editor, while
+  desktop sends retain focus. Empty Escape returns to the post after editor menus handle the key.
 
 ### URL-hash permalinks
 

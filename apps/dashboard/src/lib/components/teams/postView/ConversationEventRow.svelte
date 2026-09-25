@@ -50,8 +50,6 @@
     return event.reply.repliesToId ?? event.reply.id;
   });
 
-  const composerOpen = $derived(rootReplyId !== null && composer.isOpen(rootReplyId));
-
   const handleThreadReplyClick = () => {
     if (rootReplyId === null) return;
     composer.open(rootReplyId);
@@ -209,7 +207,6 @@
         <Subreply
           reply={event.reply}
           onReplySelect={handleThreadReplyClick}
-          openWriteThread={composerOpen}
           {teamId}
           {teamSlug}
           onDeleted={handleDeleted}
@@ -217,13 +214,7 @@
       {/if}
 
       {#if isBlockEnd}
-        <ThreadFooter
-          postId={event.rootPostId}
-          {rootReplyId}
-          {composerOpen}
-          anchorKey={event.replyId ?? event.id}
-          live={interactive.ready}
-        />
+        <ThreadFooter postId={event.rootPostId} {rootReplyId} live={interactive.ready} />
       {/if}
     </div>
   </div>

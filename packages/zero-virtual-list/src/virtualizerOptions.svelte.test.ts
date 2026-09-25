@@ -19,7 +19,7 @@ beforeEach(() => {
 
 const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefined = () => 3) => {
   const scroller = createScroller();
-  const state = $state({ pinnedIndex: null as number | null, tail: [] as readonly Row[] });
+  const state = $state({ tail: [] as readonly Row[] });
   const holder: {
     run: RowRun<Row> | null;
     thunk: ReturnType<typeof createOptionsThunk> | null;
@@ -38,7 +38,6 @@ const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefin
       itemSize: 40,
       overscan,
       initialAnchor,
-      pinnedIndex: () => state.pinnedIndex,
       edgeInsets: () => ({
         top: run.length > 0 && !run.provenStart ? 40 : 0,
         bottom: run.length > 0 && !run.provenEnd ? 40 : 0,
@@ -151,30 +150,6 @@ describe("createOptionsThunk", () => {
 
     expect(thunk()?.count).toBe(1);
     expect(thunk()?.getItemKey?.(0)).toBe("t");
-    dispose();
-  });
-
-  test("injects a pinned index into the extracted range only while one is held", () => {
-    const { run, state, thunk, dispose } = mount();
-    run.seed(
-      Array.from({ length: 40 }, (_, index) => row(`p${index}`)),
-      "start",
-    );
-    flushSync();
-
-    expect(thunk()?.rangeExtractor).toBeUndefined();
-
-    state.pinnedIndex = 30;
-    flushSync();
-    const extractor = thunk()?.rangeExtractor;
-    expect(typeof extractor).toBe("function");
-    if (typeof extractor === "function") {
-      const range = { startIndex: 2, endIndex: 6, overscan: 1, count: 40 };
-      expect(extractor(range)).toEqual([1, 2, 3, 4, 5, 6, 7, 30]);
-
-      const containing = { startIndex: 28, endIndex: 32, overscan: 1, count: 40 };
-      expect(extractor(containing)).toEqual([27, 28, 29, 30, 31, 32, 33]);
-    }
     dispose();
   });
 

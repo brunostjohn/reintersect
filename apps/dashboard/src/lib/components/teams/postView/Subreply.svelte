@@ -25,20 +25,12 @@
   interface Props {
     reply: ConversationEventReply;
     onReplySelect: () => void;
-    openWriteThread?: boolean;
     teamId: string;
     teamSlug: string;
     onDeleted: () => void;
   }
 
-  const {
-    reply,
-    onReplySelect,
-    openWriteThread = false,
-    teamId,
-    teamSlug,
-    onDeleted,
-  }: Props = $props();
+  const { reply, onReplySelect, teamId, teamSlug, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
   let rowElement = $state<HTMLElement | null>(null);
@@ -73,8 +65,8 @@
       bind:this={rowElement}
       {@attach seen.attachment}
       class="flex flex-col gap-2 pb-3 pt-3 sm:pb-4 sm:pt-4"
-      class:pb-2={((reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0)}
-      class:pb-3={!isEditing && reply.reactions?.length > 0 && !openWriteThread}
+      class:pb-2={reply.reactions?.length === 0}
+      class:pb-3={!isEditing && reply.reactions?.length > 0}
       class:!pb-2={isEditing}
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >

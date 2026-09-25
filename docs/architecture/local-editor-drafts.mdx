@@ -75,7 +75,7 @@ unparseable values are treated as absent.
 
 ## Expiry
 
-Reply and DM drafts accumulate one key per post, thread, and recipient, so
+Reply and DM drafts accumulate one key per post and recipient, so
 `sweepStaleLocalEditorDrafts` runs once per app boot and removes drafts whose `updatedAt` is older
 than two weeks. `scheduleStaleLocalEditorDraftSweep` (called from the app layout) defers it to
 `requestIdleCallback` so it never competes with boot-time loading, with a ten-second idle timeout
@@ -89,10 +89,14 @@ Two shipped storage formats migrate lazily:
 - **Per-field composer keys** (`composer::title`, `composer::content`,
   `composer::selectedCircleId`): merged once into the aggregate when the aggregate key is absent,
   then removed.
-- **Reply and DM segments** (`postReply::<postId>`, `threadReply::<replyId>`,
-  `dms::<memberId>`), stored as raw timestamp-less Tiptap documents: migrated to the new segment
+- **Reply and DM segments** (`postReply::<postId>`, `dms::<memberId>`), stored as raw
+  timestamp-less Tiptap documents: migrated to the new segment
   and envelope when their editor next opens. Never-reopened keys are stamped with a timestamp by
   the boot sweep and age out under the two-week TTL.
+
+Retired `threadReply::<replyId>` drafts are not restored into the floating post composer.
+The boot sweep still recognizes these keys, stamps timestamp-less values, and expires them
+under the same TTL.
 
 Per-field composer migration must remain until production usage confirms the old keys are no
 longer present. Reply and DM compatibility naturally ages out through the two-week TTL after a

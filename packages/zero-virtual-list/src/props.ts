@@ -91,11 +91,6 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   readonly viewportRows: { first: TRow; last: TRow; center: TRow } | null;
 }
 
-export interface OverlayGeometry {
-  topOf(key: RowKey): number | null;
-  sizeOf(key: RowKey): number | null;
-}
-
 export interface ZeroVirtualListProps<TRow, TStartRow> {
   getScrollElement: () => HTMLElement | null;
   getPageQuery: GetPageQuery<TRow, TStartRow>;
@@ -136,5 +131,4 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   empty?: Snippet;
   permalinkNotFound?: Snippet;
   error?: Snippet<[error: QueryErrorDetails]>;
-  overlay?: Snippet<[geometry: OverlayGeometry]>;
 }

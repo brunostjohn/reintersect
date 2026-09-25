@@ -210,7 +210,6 @@ describe("useLocalEditorDraft", () => {
 
   it.each([
     { legacySegment: "postReply", scope: "reply" as const },
-    { legacySegment: "threadReply", scope: "reply" as const },
     { legacySegment: "dms", scope: "message" as const },
   ])(
     "migrates a shipped $legacySegment draft into the $scope scope",
@@ -227,6 +226,18 @@ describe("useLocalEditorDraft", () => {
       expect(storedText(`org1::member1::${scope}::item1`)).toBe("legacy draft");
     },
   );
+
+  it("does not restore retired per-thread drafts into the post composer", () => {
+    localStorage.setItem(
+      "drafts::org1::member1::threadReply::item1",
+      JSON.stringify(doc("retired thread draft")),
+    );
+
+    const component = mountHarness({ scope: "reply", initialId: "item1" });
+
+    expect(component.editorText()).toBe("");
+    expect(storedText("org1::member1::reply::item1")).toBeUndefined();
+  });
 
   it("prefers an existing new-format draft over a legacy one", () => {
     localStorage.setItem(
@@ -264,17 +275,14 @@ describe("sweepStaleLocalEditorDrafts", () => {
     expect(storedText("org1::member1::message::fresh")).toBe("new");
   });
 
-  it("stamps shipped timestamp-less drafts so they age out", () => {
+  it.each(["postReply", "threadReply"])("stamps shipped %s drafts so they age out", (kind) => {
     const before = Date.now();
-    localStorage.setItem(
-      "drafts::org1::member1::postReply::unopened",
-      JSON.stringify(doc("legacy")),
-    );
+    localStorage.setItem(`drafts::org1::member1::${kind}::unopened`, JSON.stringify(doc("legacy")));
 
     sweepStaleLocalEditorDrafts();
 
-    const stamped = storedDraft("org1::member1::postReply::unopened");
-    expect(storedText("org1::member1::postReply::unopened")).toBe("legacy");
+    const stamped = storedDraft(`org1::member1::${kind}::unopened`);
+    expect(storedText(`org1::member1::${kind}::unopened`)).toBe("legacy");
     expect(stamped?.updatedAt).toBeGreaterThanOrEqual(before);
   });
 

@@ -47,7 +47,7 @@ const decodeLegacyDocument = Schema.decodeUnknownOption(Schema.parseJson(LegacyE
 const LOCAL_EDITOR_DRAFT_TTL = Duration.weeks(2);
 
 const LEGACY_SCOPE_SEGMENTS: Record<LocalEditorDraftScope, readonly string[]> = {
-  reply: ["postReply", "threadReply"],
+  reply: ["postReply"],
   message: ["dms"],
   agentPrompt: [],
 };
@@ -56,6 +56,7 @@ const EDITOR_DRAFT_KEY_KINDS: ReadonlySet<string> = new Set([
   "reply",
   "message",
   "agentPrompt",
+  "threadReply",
   ...Object.values(LEGACY_SCOPE_SEGMENTS).flat(),
 ]);
 

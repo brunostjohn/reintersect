@@ -52,16 +52,11 @@
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import { PostResources } from "$lib/components/teams/postView/resources";
-  import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import {
-    type OverlayGeometry,
-    ZeroVirtualList,
-    type ZeroVirtualListController,
-  } from "$lib/components/zero";
+  import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
   import { usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
@@ -80,7 +75,7 @@
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
 
-  const threadComposer = provideThreadComposerState({ floating: true });
+  const threadComposer = provideThreadComposerState();
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
 
@@ -389,10 +384,6 @@
 
   {#snippet edgeIndicator()}
     <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
-  {/snippet}
-
-  {#snippet overlay(geometry: OverlayGeometry)}
-    <ThreadComposerOverlay postId={post.id} teamId={post.teamId} {geometry} />
   {/snippet}
 </ZeroVirtualList>
 

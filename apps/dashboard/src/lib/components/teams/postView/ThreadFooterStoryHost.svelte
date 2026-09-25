@@ -53,7 +53,7 @@
 
   setContext(AUTH_CTX_KEY, AUTH_CONTEXT);
 
-  const composer = provideThreadComposerState({ floating: true });
+  const composer = provideThreadComposerState();
   const activity = setRealtimeActivityContext();
 
   activity.registerTypingScope = () => () => {};
@@ -111,7 +111,7 @@
         </p>
       </div>
       <div class="border-t border-border/70 bg-muted/20">
-        <ThreadFooter postId={POST_ID} rootReplyId={ROOT_REPLY_ID} composerOpen={false} />
+        <ThreadFooter postId={POST_ID} rootReplyId={ROOT_REPLY_ID} />
       </div>
     </section>
 

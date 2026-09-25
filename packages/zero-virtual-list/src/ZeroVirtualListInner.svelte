@@ -1,6 +1,6 @@
 <script lang="ts" generics="TRow, TStartRow">
   import type { Attachment } from "svelte/attachments";
-  import type { OverlayGeometry, RowRefreshOptions, ScrollToIndexOptions } from "./props";
+  import type { RowRefreshOptions, ScrollToIndexOptions } from "./props";
   import type { ZeroVirtualListInnerProps } from "./tailedProps";
   import type { RowKey } from "./types";
   import {
@@ -11,7 +11,6 @@
   } from "@reintersect/virtual-svelte";
   import { flushSync, untrack } from "svelte";
   import { canonicalJson } from "./canonicalJson";
-  import { ComposerAnchor, provideComposerAnchor } from "./composerAnchor.svelte";
   import { CompositeRows } from "./composite.svelte";
   import DelayedShow from "./DelayedShow.svelte";
   import { EdgeGeometry } from "./edgeGeometry.svelte";
@@ -20,10 +19,8 @@
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
   import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
-  import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
-  import { provideRowRemeasure } from "./rowRemeasure";
   import { provideRowSync, RowSync } from "./rowSync.svelte";
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
   import { provideRowVisibility, ROW_INTERACTIVE_OVERSCAN } from "./rowVisibility.svelte";
@@ -69,7 +66,6 @@
     empty,
     permalinkNotFound,
     error,
-    overlay,
     ..._reserved
   }: ZeroVirtualListInnerProps<TRow, TStartRow> = $props();
 
@@ -119,10 +115,6 @@
     engageAway: () => target.targetKey !== null,
     motion: () => followMotion ?? "instant",
   });
-  const composerAnchor = provideComposerAnchor(new ComposerAnchor());
-  const anchorIndex = $derived(
-    composerAnchor.heldKey === null ? null : (composite.indexOfKey(composerAnchor.heldKey) ?? null),
-  );
   // svelte-ignore state_referenced_locally
   const geometry: EdgeGeometry<TRow> = new EdgeGeometry({
     run,
@@ -142,7 +134,6 @@
       itemSize,
       overscan: () => overscan,
       initialAnchor,
-      pinnedIndex: () => anchorIndex,
       edgeInsets: () => ({
         top: geometry.topInset,
         bottom: geometry.bottomInset + (endInset ?? 0),
@@ -152,23 +143,6 @@
   );
   // svelte-ignore state_referenced_locally
   const lander = new Lander({ getScrollElement, ledger: virtualizer.ledger });
-  provideOverlayPin({
-    // svelte-ignore state_referenced_locally
-    getScrollElement,
-    ledger: virtualizer.ledger,
-    scrollMargin: () => viewport.scrollMargin,
-  });
-  provideRowRemeasure((element) => {
-    const row = element.closest("[data-vrow-key]");
-    if (!(row instanceof HTMLElement)) return;
-
-    const key = row.getAttribute("data-vrow-key");
-    if (key === null) return;
-    if (String(virtualizer.keyOf(Number(row.dataset.vrowIndex)) ?? "") !== key) return;
-
-    virtualizer.forgetSize(key);
-    virtualizer.measureElement(row);
-  });
 
   const sizeOfIndex = (index: number) => {
     const measured = virtualizer.items.find((item) => item.index === index);
@@ -349,29 +323,9 @@
     return { first, last, center };
   };
 
-  const composerPinHasAuthority = () => {
-    const { heldKey } = composerAnchor;
-    const scroller = virtualizer.scrollElement;
-    if (heldKey === null || scroller === null) return false;
-
-    const item = virtualizer.items.find((candidate) => candidate.key === heldKey);
-    if (item === undefined) return false;
-
-    return (
-      item.end > scroller.scrollTop - OVERLAY_PIN_VIEW_MARGIN_PX &&
-      item.start < scroller.scrollTop + scroller.clientHeight + OVERLAY_PIN_VIEW_MARGIN_PX
-    );
-  };
-
   const anchoredMutate = (mutate: () => void) => {
     if (virtualizer.scrollElement === null) {
       mutate();
-      return;
-    }
-
-    if (composerPinHasAuthority()) {
-      mutate();
-      flushSync();
       return;
     }
 
@@ -574,13 +528,6 @@
   });
 
   $effect(() => {
-    const anchored = anchorIndex;
-    if (anchored === null) return;
-
-    return virtualizer.overrideSizeAdjustment((item) => item.index < anchored);
-  });
-
-  $effect(() => {
     if (!target.veiled || run.length === 0) return;
 
     const scroller = getScrollElement();
@@ -637,16 +584,6 @@
   const isPermalinkTarget = (key: RowKey) => {
     const { targetKey } = target;
     return !hasNavigated && targetKey !== null && String(key) === String(targetKey);
-  };
-
-  const overlayItemOf = (key: RowKey) =>
-    virtualizer.items.find((candidate) => candidate.key === key);
-  const overlayGeometry: OverlayGeometry = {
-    topOf: (key) => {
-      const item = overlayItemOf(key);
-      return item === undefined ? null : item.start - viewport.scrollMargin;
-    },
-    sizeOf: (key) => overlayItemOf(key)?.size ?? null,
   };
 </script>
 
@@ -735,21 +672,6 @@
         </div>
       {/if}
     {/each}
-
-    {#if overlay}
-      <div
-        data-virtual-overlay=""
-        style:position="absolute"
-        style:top="0px"
-        style:left="0px"
-        style:right="0px"
-        style:bottom="0px"
-        style:z-index="2"
-        style:pointer-events="none"
-      >
-        {@render overlay(overlayGeometry)}
-      </div>
-    {/if}
   </div>
   {#if pagers.error !== undefined}
     {@render error?.(pagers.error)}
