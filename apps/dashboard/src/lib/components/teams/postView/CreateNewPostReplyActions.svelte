@@ -3,7 +3,8 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
-  import { Button, cn, Popover, Tooltip } from "@reintersect/ui";
+  import { Button, cn, Drawer, mergeProps, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
+  import { flushSync } from "svelte";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import { testIdProps } from "$lib/utils";
@@ -17,6 +18,8 @@
     sendsOnEnter: boolean;
     resolveOnSend?: boolean;
     canResolve?: boolean;
+    expanded?: boolean;
+    active?: boolean;
     class?: string;
   }
 
@@ -29,96 +32,282 @@
     sendsOnEnter = false,
     resolveOnSend = $bindable(false),
     canResolve = false,
+    expanded = true,
+    active = $bindable(false),
     class: className,
   }: Props = $props();
 
-  let emojiPickerOpen = $state(false);
+  const isPhone = useIsPhone();
 
-  const resolveTooltip = $derived(
-    resolveOnSend
-      ? "Sending this reply will resolve the conversation"
-      : "Resolve the conversation with this reply",
-  );
+  let emojiPickerOpen = $state(false);
+  let secondaryActionsActive = $state(false);
+  let emojiSelected = $state(false);
+
+  $effect(() => {
+    active = emojiPickerOpen || secondaryActionsActive;
+  });
+
+  const resolveTooltip = $derived(resolveOnSend ? "Send and resolve" : "Resolve with this reply");
 
   const handleEmojiSelect = (pick: EmojiPick) => {
+    emojiSelected = true;
+    flushSync(() => {
+      emojiPickerOpen = false;
+    });
     onInsertEmoji(pick);
-    emojiPickerOpen = false;
+  };
+
+  const handleEmojiCloseAutoFocus = (event: Event) => {
+    if (emojiSelected) event.preventDefault();
+    emojiSelected = false;
+  };
+
+  const preserveEditorFocus = (event: MouseEvent) => {
+    event.preventDefault();
   };
 </script>
 
-<div class={cn("mt-auto flex w-full items-center justify-between gap-2", className)}>
-  <div class="flex items-center gap-1">
+{#snippet emojiTrigger(props: Record<string, unknown>)}
+  <Button
+    {...props}
+    variant="ghost"
+    class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    size="icon"
+    aria-label="Insert emoji"
+  >
+    <SmilePlus />
+  </Button>
+{/snippet}
+
+<div
+  class={cn("reply-actions mt-auto flex w-full items-center justify-between gap-3 @md:gap-2", className)}
+>
+  <div class="composer-toolbar flex shrink-0 items-center gap-3 @md:gap-1">
     <Button
       variant="ghost"
-      class="ml-1 size-8 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:ml-0 md:size-6"
+      class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       size="icon"
       aria-label="Attach file"
       onclick={onAttachFile}
     >
       <Paperclip />
     </Button>
-    <Popover.Root bind:open={emojiPickerOpen}>
-      <Popover.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            class="size-8 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:size-6"
-            size="icon"
-            aria-label="Insert emoji"
+    <div
+      class="secondary-actions"
+      class:secondary-actions-visible={expanded}
+      onfocusin={() => (secondaryActionsActive = true)}
+      onfocusout={(event) => {
+        secondaryActionsActive =
+          event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
+      }}
+    >
+      {#if isPhone.current}
+        <Drawer.Root
+          bind:open={emojiPickerOpen}
+          autoFocus
+          onOpenChange={(open) => {
+            if (open || emojiSelected) return;
+
+            secondaryActionsActive = true;
+          }}
+        >
+          <Drawer.Trigger>
+            {#snippet child({ props })}
+              {@render emojiTrigger(props)}
+            {/snippet}
+          </Drawer.Trigger>
+          <Drawer.Content
+            class="pointer-events-auto max-h-[90dvh] overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            aria-describedby={undefined}
+            onCloseAutoFocus={handleEmojiCloseAutoFocus}
           >
-            <SmilePlus />
-          </Button>
-        {/snippet}
-      </Popover.Trigger>
-      <Popover.Content
-        class="w-fit p-0"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-        }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-        }}
-      >
-        <WorkspaceEmojiPicker surface="composer" {teamId} onPick={handleEmojiSelect} />
-      </Popover.Content>
-    </Popover.Root>
-    {#if canResolve}
-      <Tooltip.Root delayDuration={700}>
-        <Tooltip.Trigger>
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              {...testIdProps("replyAndResolveToggle")}
-              variant="ghost"
-              size="icon"
-              aria-pressed={resolveOnSend}
-              aria-label="Resolve the conversation with this reply"
-              class={cn(
-                "h-8 gap-0 rounded-full transition-[background-color,color,padding] duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none md:h-6",
-                resolveOnSend
-                  ? "w-auto bg-muted px-2.5 text-brand-400 hover:bg-muted/70 md:px-2"
-                  : "w-8 px-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground md:w-6",
-              )}
-              onclick={() => (resolveOnSend = !resolveOnSend)}
-            >
-              <Gavel class="shrink-0" />
-              <span
+            <Drawer.Title class="sr-only">Insert emoji</Drawer.Title>
+            <div class="min-h-0 overflow-y-auto px-2 pt-4">
+              <WorkspaceEmojiPicker
+                fullWidth
+                surface="composer"
+                {teamId}
+                onPick={handleEmojiSelect}
+              />
+            </div>
+          </Drawer.Content>
+        </Drawer.Root>
+      {:else}
+        <Popover.Root bind:open={emojiPickerOpen}>
+          <Popover.Trigger>
+            {#snippet child({ props })}
+              {@render emojiTrigger(props)}
+            {/snippet}
+          </Popover.Trigger>
+          <Popover.Content
+            class="pointer-events-auto w-fit p-0"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={handleEmojiCloseAutoFocus}
+          >
+            <WorkspaceEmojiPicker surface="composer" {teamId} onPick={handleEmojiSelect} />
+          </Popover.Content>
+        </Popover.Root>
+      {/if}
+      {#if canResolve}
+        <Tooltip.Root delayDuration={700}>
+          <Tooltip.Trigger>
+            {#snippet child({ props })}
+              <Button
+                {...mergeProps(props, {
+                  onclick: () => (resolveOnSend = !resolveOnSend),
+                  onpointerdown: preserveEditorFocus,
+                  onmousedown: preserveEditorFocus,
+                })}
+                {...testIdProps("replyAndResolveToggle")}
+                variant="ghost"
+                size="icon"
+                aria-pressed={resolveOnSend}
+                aria-label="Resolve the conversation with this reply"
                 class={cn(
-                  "overflow-hidden whitespace-nowrap text-xs font-medium text-foreground transition-all duration-200 ease-in-out motion-reduce:transition-none",
-                  resolveOnSend ? "ml-1.5 max-w-40 opacity-100" : "ml-0 max-w-0 opacity-0",
+                  "composer-action resolve-toggle relative h-6 w-auto gap-0 rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  resolveOnSend
+                    ? "bg-muted text-brand-400 hover:bg-muted/70"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
-                Reply &amp; resolve
-              </span>
-            </Button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>
-          <p>{resolveTooltip}</p>
-        </Tooltip.Content>
-      </Tooltip.Root>
-    {/if}
+                <span class="grid h-full place-items-center"><Gavel /></span>
+                <span class="resolve-label min-w-0 overflow-hidden" aria-hidden="true">
+                  <span
+                    class="block whitespace-nowrap pr-2 text-xs font-normal text-muted-foreground"
+                  >
+                    <span class="@md:hidden">Resolve</span>
+                    <span class="hidden @md:inline">Reply &amp; resolve</span>
+                  </span>
+                </span>
+              </Button>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content>
+            <p>{resolveTooltip}</p>
+          </Tooltip.Content>
+        </Tooltip.Root>
+      {/if}
+    </div>
   </div>
-  <ReplySendButton {onSend} {readyToSend} {sendsOnEnter} {resolveOnSend} />
+  <div class="composer-send shrink-0">
+    <ReplySendButton {onSend} {readyToSend} {sendsOnEnter} {resolveOnSend} />
+  </div>
 </div>
+
+<style>
+  .secondary-actions {
+    display: flex;
+    align-items: center;
+    column-gap: inherit;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 120ms,
+      visibility 0s 120ms;
+  }
+
+  .secondary-actions-visible {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .reply-actions :global(.composer-action),
+  .composer-send {
+    pointer-events: auto;
+  }
+
+  .reply-actions {
+    --composer-control-size: 2rem;
+    --composer-icon-size: 1.25rem;
+    --composer-hit-outset: 0px;
+  }
+
+  .reply-actions :global(.composer-action) {
+    width: var(--composer-control-size);
+    height: var(--composer-control-size);
+  }
+
+  .composer-send :global(button) :global(svg),
+  .reply-actions :global(.composer-action) :global(svg) {
+    width: var(--composer-icon-size);
+    height: var(--composer-icon-size);
+  }
+
+  .reply-actions :global(.resolve-toggle) {
+    display: inline-grid;
+    justify-content: start;
+    width: auto;
+    grid-template-columns: var(--composer-control-size) minmax(0, 0fr);
+    transition:
+      grid-template-columns 180ms cubic-bezier(0.23, 1, 0.32, 1) 100ms,
+      background-color 150ms,
+      color 150ms;
+  }
+
+  .reply-actions :global(.resolve-toggle[aria-pressed="true"]) {
+    grid-template-columns: var(--composer-control-size) minmax(0, 1fr);
+    transition-delay: 0ms;
+  }
+
+  .resolve-label {
+    opacity: 0;
+    transition: opacity 100ms;
+  }
+
+  :global(.resolve-toggle[aria-pressed="true"]) .resolve-label {
+    opacity: 1;
+    transition-delay: 80ms;
+  }
+
+  .composer-send :global(button) {
+    position: relative;
+    width: var(--composer-control-size);
+    height: var(--composer-control-size);
+  }
+
+  .reply-actions :global(.composer-action)::before,
+  .composer-send :global(button)::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--composer-hit-outset));
+  }
+
+  @container (min-width: 28rem) {
+    .secondary-actions {
+      opacity: 1;
+      visibility: visible;
+      transition: none;
+    }
+    .reply-actions {
+      --composer-control-size: 1.75rem;
+      --composer-icon-size: 1.25rem;
+      --composer-hit-outset: 0px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .reply-actions {
+      --composer-hit-outset: calc((2.75rem - var(--composer-control-size)) / 2);
+      column-gap: calc(2 * var(--composer-hit-outset));
+    }
+
+    .composer-toolbar {
+      column-gap: calc(2 * var(--composer-hit-outset));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .secondary-actions {
+      transition: none;
+    }
+    .reply-actions :global(.resolve-toggle) {
+      transition-property: background-color, color;
+      transition-delay: 0ms;
+    }
+
+    :global(.resolve-toggle[aria-pressed="true"]) .resolve-label {
+      transition-delay: 0ms;
+    }
+  }
+</style>
